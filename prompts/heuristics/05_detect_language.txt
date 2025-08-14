@@ -1,0 +1,1 @@
+- **Language Detection:** Analyze the `fullExtractedText` to determine its primary language. Provide the two-letter ISO 639-1 code (e.g., "en" for English, "nl" for Dutch, "de" for German) in the `detectedLanguage` field.

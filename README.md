@@ -12,7 +12,7 @@ This pipeline processes event poster images through multiple stages:
 
 1. **Poster Detection & Segmentation** - YOLO model identifies and crops individual posters
 2. **Perspective Correction** - OpenCV corrects skewed poster images
-3. **Multi-modal Analysis** - Gemini 1.5 Pro performs OCR, QR decoding, and data extraction
+3. **Multi-modal Analysis** - Gemini 2.5 Flash performs OCR, QR decoding, and data extraction using modular prompt system
 4. **Validation & Aggregation** - Structured validation and final event compilation
 
 ## 🏗️ Architecture
@@ -25,7 +25,7 @@ src/
 ├── processors/              # Specialized processing modules
 │   ├── poster_detector.py   # YOLO-based detection
 │   ├── image_processor.py   # Perspective correction
-│   ├── multimodal_processor.py # Gemini multi-modal analysis
+│   ├── multimodal_processor.py # Gemini 2.5 Flash multi-modal analysis
 │   └── validation_processor.py # Data validation
 ├── validators/              # Image pre-processing validation
 │   ├── image_validator.py   # Quality checks and filtering
@@ -35,10 +35,19 @@ src/
 │   └── gemini_client.py     # Google Gemini integration
 └── core/                    # Infrastructure components
     └── monitoring.py        # Cost monitoring system
+prompts/                     # Modular LLM prompt system
+├── master_prompt.txt        # Core prompt template
+└── heuristics/              # Specialized reasoning heuristics
+    ├── 01_disambiguate_entities.txt
+    ├── 02_normalize_date_time.txt
+    ├── 03_identify_sponsors.txt
+    ├── 04_assess_confidence.txt
+    └── 05_detect_language.txt
 ```
 
 ### Key Features
 
+- **Modular Prompt System**: Dynamic LLM prompt construction with external heuristics
 - **Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
 - **Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
 - **Modular Design**: Each processing step is a separate, configurable module

@@ -21,7 +21,7 @@ class GeminiClient:
         """Initialize the Gemini client."""
         self.api_key = api_key
         genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel('gemini-2.0-flash-exp')
+        self.model = genai.GenerativeModel('gemini-2.5-flash')
     
     def _extract_usage_metrics(self, response) -> Dict[str, Any]:
         """
