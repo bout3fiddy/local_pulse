@@ -89,7 +89,12 @@ class Settings:
                 'HUGGINGFACE_API_TOKEN'
             ]
             
-            # Load secrets from environment
+            # Define optional LangSmith configuration
+            optional_secrets = [
+                'LANGCHAIN_API_KEY'
+            ]
+            
+            # Load required secrets from environment
             missing_secrets = []
             for secret_name in required_secrets:
                 value = os.getenv(secret_name)
@@ -98,6 +103,16 @@ class Settings:
                     logger.debug(f"Loaded local secret: {secret_name}")
                 else:
                     missing_secrets.append(secret_name)
+            
+            # Load optional secrets from environment
+            for secret_name in optional_secrets:
+                value = os.getenv(secret_name)
+                if value:
+                    self._secrets[secret_name] = value
+                    logger.debug(f"Loaded optional secret: {secret_name}")
+            
+            # Load LangSmith configuration
+            self._load_langsmith_config()
             
             if missing_secrets:
                 logger.warning(f"Missing local secrets: {missing_secrets}")
@@ -135,19 +150,28 @@ class Settings:
             production_secrets = {
                 'prod-google-api-key': 'GOOGLE_API_KEY',
                 'prod-replicate-api-token': 'REPLICATE_API_TOKEN',
-                'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN'
+                'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN',
+                'prod-langchain-api-key': 'LANGCHAIN_API_KEY'  # Optional for observability
             }
             
             # Fetch secrets from Secret Manager
             failed_secrets = []
+            optional_production_secrets = ['prod-langchain-api-key']
+            
             for secret_id, env_var_name in production_secrets.items():
                 try:
                     secret_value = self._secret_client.get_secret(secret_id)
                     self._secrets[env_var_name] = secret_value
                     logger.debug(f"Loaded production secret: {env_var_name}")
                 except Exception as e:
-                    logger.error(f"Failed to load secret '{secret_id}': {e}")
-                    failed_secrets.append(secret_id)
+                    if secret_id in optional_production_secrets:
+                        logger.warning(f"Optional secret '{secret_id}' not available: {e}")
+                    else:
+                        logger.error(f"Failed to load secret '{secret_id}': {e}")
+                        failed_secrets.append(secret_id)
+            
+            # Load LangSmith configuration
+            self._load_langsmith_config()
             
             if failed_secrets:
                 error_msg = f"Failed to load critical production secrets: {failed_secrets}"
@@ -160,6 +184,52 @@ class Settings:
             error_msg = f"Failed to load production secrets: {e}"
             logger.critical(error_msg)
             raise RuntimeError(error_msg) from e
+    
+    def _load_langsmith_config(self) -> None:
+        """
+        Load LangSmith observability configuration.
+        
+        LangSmith configuration is loaded from environment variables and stored
+        for easy access. These variables are also automatically detected by the
+        LangSmith SDK when present in the environment.
+        """
+        try:
+            # Load LangSmith configuration from environment
+            langsmith_config = {
+                'LANGCHAIN_TRACING_V2': os.getenv('LANGCHAIN_TRACING_V2', 'false'),
+                'LANGCHAIN_ENDPOINT': os.getenv('LANGCHAIN_ENDPOINT', 'https://api.smith.langchain.com'),
+                'LANGCHAIN_PROJECT': os.getenv('LANGCHAIN_PROJECT', 'Event Poster Pipeline'),
+                'LANGCHAIN_API_KEY': self._secrets.get('LANGCHAIN_API_KEY', '')
+            }
+            
+            # Store LangSmith configuration
+            self.LANGSMITH_CONFIG = langsmith_config
+            
+            # Set environment variables for LangSmith SDK auto-detection
+            for key, value in langsmith_config.items():
+                if value:  # Only set non-empty values
+                    os.environ[key] = str(value)
+            
+            # Determine if tracing is enabled
+            tracing_enabled = langsmith_config['LANGCHAIN_TRACING_V2'].lower() == 'true'
+            api_key_available = bool(langsmith_config['LANGCHAIN_API_KEY'])
+            
+            if tracing_enabled and api_key_available:
+                logger.info(f"LangSmith tracing enabled for project: {langsmith_config['LANGCHAIN_PROJECT']}")
+            elif tracing_enabled and not api_key_available:
+                logger.warning("LangSmith tracing enabled but API key not available")
+            else:
+                logger.info("LangSmith tracing disabled")
+                
+        except Exception as e:
+            logger.warning(f"Failed to load LangSmith configuration: {e}")
+            # Set default configuration
+            self.LANGSMITH_CONFIG = {
+                'LANGCHAIN_TRACING_V2': 'false',
+                'LANGCHAIN_ENDPOINT': 'https://api.smith.langchain.com',
+                'LANGCHAIN_PROJECT': 'Event Poster Pipeline',
+                'LANGCHAIN_API_KEY': ''
+            }
     
     def _init_model_configs(self) -> None:
         """
@@ -250,6 +320,21 @@ class Settings:
     def huggingface_api_token(self) -> Optional[str]:
         """Get Hugging Face API token securely."""
         return self._secrets.get('HUGGINGFACE_API_TOKEN')
+    
+    @property
+    def langchain_api_key(self) -> Optional[str]:
+        """Get LangChain API key securely."""
+        return self._secrets.get('LANGCHAIN_API_KEY')
+    
+    @property
+    def langsmith_tracing_enabled(self) -> bool:
+        """Check if LangSmith tracing is enabled."""
+        return getattr(self, 'LANGSMITH_CONFIG', {}).get('LANGCHAIN_TRACING_V2', 'false').lower() == 'true'
+    
+    @property
+    def langsmith_project(self) -> str:
+        """Get LangSmith project name."""
+        return getattr(self, 'LANGSMITH_CONFIG', {}).get('LANGCHAIN_PROJECT', 'Event Poster Pipeline')
     
     def get_secret(self, secret_name: str) -> Optional[str]:
         """

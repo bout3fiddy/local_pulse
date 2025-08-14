@@ -7,12 +7,16 @@ import tempfile
 import shutil
 from typing import List
 import json
+import logging
 from datetime import datetime
 
 from .pipeline import EventPosterPipeline
 from .models.models import EventData, ProcessingResponse, BatchProcessingResponse
 from .core.monitoring import start_monitoring_loop, stop_monitoring_loop
 from .api.v1.monitoring import router as monitoring_router
+from .core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Event Poster Processing API",
@@ -37,7 +41,18 @@ pipeline = EventPosterPipeline()
 
 @app.on_event("startup")
 async def startup_event():
-    """Start the cost monitoring service on application startup."""
+    """Initialize services on application startup."""
+    # Initialize configuration and LangSmith
+    settings = get_settings()
+    
+    # Log LangSmith configuration
+    if settings.langsmith_tracing_enabled:
+        logger.info(f"🔍 LangSmith tracing enabled for project: {settings.langsmith_project}")
+        logger.info("🔍 All AI model interactions will be traced and monitored")
+    else:
+        logger.info("🔍 LangSmith tracing disabled")
+    
+    # Start cost monitoring service
     await start_monitoring_loop()
 
 @app.on_event("shutdown")
