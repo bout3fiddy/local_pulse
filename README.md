@@ -4,12 +4,16 @@ An end-to-end AI system for automatically identifying, reading, and understandin
 
 ## Overview
 
-This pipeline processes event poster images through four main steps:
+This pipeline processes event poster images through multiple stages:
+
+**Pre-processing Stage (CPU-based)**: 0. **Image Validation & Quality Control** - Multi-stage CPU validation to filter low-quality images
+
+**Main Processing Stage (GPU-based)**:
 
 1. **Poster Detection & Segmentation** - YOLO model identifies and crops individual posters
 2. **Perspective Correction** - OpenCV corrects skewed poster images
-3. **Text Recognition (OCR)** - TrOCR extracts text from corrected images
-4. **Language Identification & Data Extraction** - Identifies language and extracts structured event data
+3. **Multi-modal Analysis** - Gemini 1.5 Pro performs OCR, QR decoding, and data extraction
+4. **Validation & Aggregation** - Structured validation and final event compilation
 
 ## 🏗️ Modular Architecture
 
@@ -32,6 +36,8 @@ src/
 
 ### Key Features
 
+- **Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
+- **Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
 - **Modular Design**: Each processing step is a separate, configurable module
 - **Cost Monitoring**: Real-time tracking of API usage and costs
 - **Async Processing**: Non-blocking pipeline execution
@@ -83,12 +89,26 @@ pipeline = EventPosterPipeline(
 
 # Batch processing
 results = await pipeline.process_batch(["img1.jpg", "img2.jpg"])
+
+# Configure pre-processing validation
+pipeline = EventPosterPipeline(
+    enable_preprocessing=True,
+    image_validator_config={
+        "BLUR_THRESHOLD": 120.0,
+        "CONTRAST_THRESHOLD": 60,
+        "MIN_CONTOUR_COUNT": 75
+    }
+)
+
+# Disable pre-processing (for testing)
+pipeline = EventPosterPipeline(enable_preprocessing=False)
 ```
 
 ### Modular Usage
 
 ```python
 from src.processors import PosterDetector, OCRProcessor
+from src.validators import ImageValidator, HashDatabase
 
 # Use individual processors
 detector = PosterDetector(confidence_threshold=0.8)
@@ -96,6 +116,16 @@ posters = await detector.detect_posters("image.jpg")
 
 ocr = OCRProcessor(enhance_before_ocr=True)
 text = await ocr.extract_text(posters[0])
+
+# Use image validator independently
+hash_db = HashDatabase()
+validator = ImageValidator(hash_database=hash_db)
+result = validator.validate_image("test_image.jpg")
+
+if result["is_valid"]:
+    print("✅ Image passed validation")
+else:
+    print(f"❌ Validation failed: {result['reason']}")
 ```
 
 ### Monitoring Dashboard
