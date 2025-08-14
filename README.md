@@ -32,6 +32,8 @@ Create a `.env` file with:
 GOOGLE_API_KEY=your_gemini_api_key
 REPLICATE_API_TOKEN=your_replicate_token
 HUGGINGFACE_API_TOKEN=your_huggingface_token
+ALERT_EMAIL=admin@example.com
+GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 ```
 
 ## Usage
@@ -48,15 +50,33 @@ uvicorn main:app --reload
 from pipeline import EventPosterPipeline
 
 pipeline = EventPosterPipeline()
-result = pipeline.process_image("path/to/image.jpg")
+result = await pipeline.process_image("path/to/image.jpg")
 print(result)
 ```
 
+### Monitoring Dashboard
+
+Open `monitoring_dashboard.html` in your browser to access the cost monitoring dashboard.
+
+### Web Interface
+
+Open `web_interface.html` in your browser to test the API endpoints.
+
 ## API Endpoints
 
+### Core Processing
 - `POST /process-image` - Process a single image
 - `POST /process-batch` - Process multiple images
 - `GET /health` - Health check
+
+### Cost Monitoring
+- `GET /monitoring/status` - Get current monitoring status
+- `GET /monitoring/budget` - Get budget configuration
+- `PUT /monitoring/budget` - Update budget configuration
+- `GET /monitoring/costs/{hours}` - Get cost summary for time period
+- `GET /monitoring/pricing` - Get current API pricing
+- `POST /monitoring/refresh-pricing` - Refresh pricing data
+- `POST /monitoring/test-alert` - Test alert functionality
 
 ## Output Format
 

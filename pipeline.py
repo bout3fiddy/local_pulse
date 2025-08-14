@@ -8,8 +8,13 @@ from typing import List, Dict, Any, Optional
 from PIL import Image
 import io
 from langdetect import detect
-import google.generativeai as genai
+import asyncio
 from dotenv import load_dotenv
+
+# Import monitoring and client modules
+from core.monitoring import log_api_call
+from services.replicate_client import initialize_replicate_client, get_replicate_client
+from services.gemini_client import initialize_gemini_client, get_gemini_client
 
 load_dotenv()
 
@@ -30,10 +35,12 @@ class EventPosterPipeline:
         self.replicate_token = os.getenv('REPLICATE_API_TOKEN')
         self.huggingface_token = os.getenv('HUGGINGFACE_API_TOKEN')
         
-        # Initialize Google Gemini
+        # Initialize API clients with monitoring
+        if self.replicate_token:
+            initialize_replicate_client(self.replicate_token)
+        
         if self.google_api_key:
-            genai.configure(api_key=self.google_api_key)
-            self.gemini_model = genai.GenerativeModel('gemini-2.0-flash-exp')
+            initialize_gemini_client(self.google_api_key)
         
         # Model endpoints (can be configured for different hosting platforms)
         self.yolo_endpoint = "https://api.replicate.com/v1/predictions"
@@ -45,12 +52,13 @@ class EventPosterPipeline:
         # TrOCR model configuration
         self.trocr_model_id = "microsoft/trocr-base-handwritten:1c93a3e3bdc1a15b433d8340c0f3b0d6f2d0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
     
-    def process_image(self, image_path: str) -> Dict[str, Any]:
+    async def process_image(self, image_path: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Process a single image through the complete pipeline.
         
         Args:
             image_path: Path to the input image file
+            user_id: Optional user identifier for cost tracking
             
         Returns:
             Dictionary containing extracted event information
@@ -58,7 +66,7 @@ class EventPosterPipeline:
         try:
             # Step 1: Detect and segment posters
             print("Step 1: Detecting posters...")
-            poster_images = self._detect_posters(image_path)
+            poster_images = await self._detect_posters(image_path, user_id)
             
             if not poster_images:
                 return {"events": [], "error": "No posters detected in image"}
@@ -75,7 +83,7 @@ class EventPosterPipeline:
                 
                 # Step 3: OCR text extraction
                 print("  Step 3: Extracting text...")
-                text = self._extract_text(corrected_img)
+                text = await self._extract_text(corrected_img, user_id)
                 
                 if not text.strip():
                     print(f"  No text extracted from poster {i+1}")
@@ -83,7 +91,7 @@ class EventPosterPipeline:
                 
                 # Step 4: Language identification and data extraction
                 print("  Step 4: Extracting event data...")
-                event_data = self._extract_event_data(text)
+                event_data = await self._extract_event_data(text, user_id)
                 
                 if event_data:
                     events.append(event_data)
@@ -93,12 +101,13 @@ class EventPosterPipeline:
         except Exception as e:
             return {"events": [], "error": str(e)}
     
-    def _detect_posters(self, image_path: str) -> List[np.ndarray]:
+    async def _detect_posters(self, image_path: str, user_id: Optional[str] = None) -> List[np.ndarray]:
         """
         Step 1: Detect and segment individual posters using YOLO.
         
         Args:
             image_path: Path to the input image
+            user_id: Optional user identifier for cost tracking
             
         Returns:
             List of cropped poster images as numpy arrays
@@ -113,42 +122,16 @@ class EventPosterPipeline:
             _, buffer = cv2.imencode('.jpg', image)
             image_base64 = base64.b64encode(buffer).decode('utf-8')
             
-            # Call YOLO API for poster detection
-            payload = {
-                "version": self.yolo_model_id,
-                "input": {
-                    "image": f"data:image/jpeg;base64,{image_base64}",
-                    "conf": 0.25,  # Confidence threshold
-                    "iou": 0.45,   # NMS IoU threshold
-                    "classes": None  # Detect all classes
-                }
-            }
+            # Use Replicate client with monitoring
+            replicate_client = get_replicate_client()
+            result = await replicate_client.predict_yolo(image_base64, user_id)
             
-            headers = {
-                "Authorization": f"Token {self.replicate_token}",
-                "Content-Type": "application/json"
-            }
-            
-            # Make prediction request
-            response = requests.post(self.yolo_endpoint, json=payload, headers=headers)
-            response.raise_for_status()
-            
-            prediction = response.json()
-            
-            # Poll for results
-            while prediction['status'] != 'succeeded':
-                if prediction['status'] == 'failed':
-                    raise Exception("YOLO prediction failed")
-                
-                import time
-                time.sleep(1)
-                
-                response = requests.get(prediction['urls']['get'], headers=headers)
-                prediction = response.json()
+            if result['status'] != 'succeeded':
+                raise Exception(f"YOLO prediction failed: {result['status']}")
             
             # Extract bounding boxes and crop posters
             poster_images = []
-            results = prediction['output']
+            results = result['output']
             
             for detection in results:
                 if detection['class'] == 'poster' or detection['confidence'] > 0.5:
@@ -252,12 +235,13 @@ class EventPosterPipeline:
             print(f"Error in perspective correction: {e}")
             return image
     
-    def _extract_text(self, image: np.ndarray) -> str:
+    async def _extract_text(self, image: np.ndarray, user_id: Optional[str] = None) -> str:
         """
         Step 3: Extract text from image using TrOCR.
         
         Args:
             image: Input image as numpy array
+            user_id: Optional user identifier for cost tracking
             
         Returns:
             Extracted text string
@@ -267,50 +251,28 @@ class EventPosterPipeline:
             _, buffer = cv2.imencode('.jpg', image)
             image_base64 = base64.b64encode(buffer).decode('utf-8')
             
-            # Call TrOCR API
-            payload = {
-                "version": self.trocr_model_id,
-                "input": {
-                    "image": f"data:image/jpeg;base64,{image_base64}"
-                }
-            }
+            # Use Replicate client with monitoring
+            replicate_client = get_replicate_client()
+            result = await replicate_client.predict_trocr(image_base64, user_id)
             
-            headers = {
-                "Authorization": f"Token {self.replicate_token}",
-                "Content-Type": "application/json"
-            }
-            
-            # Make prediction request
-            response = requests.post(self.trocr_endpoint, json=payload, headers=headers)
-            response.raise_for_status()
-            
-            prediction = response.json()
-            
-            # Poll for results
-            while prediction['status'] != 'succeeded':
-                if prediction['status'] == 'failed':
-                    raise Exception("TrOCR prediction failed")
-                
-                import time
-                time.sleep(1)
-                
-                response = requests.get(prediction['urls']['get'], headers=headers)
-                prediction = response.json()
+            if result['status'] != 'succeeded':
+                raise Exception(f"TrOCR prediction failed: {result['status']}")
             
             # Extract text from results
-            text = prediction['output']
+            text = result['output']
             return text if text else ""
             
         except Exception as e:
             print(f"Error in text extraction: {e}")
             return ""
     
-    def _extract_event_data(self, text: str) -> Optional[Dict[str, Any]]:
+    async def _extract_event_data(self, text: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Step 4: Identify language and extract structured event data.
         
         Args:
             text: Raw text extracted from poster
+            user_id: Optional user identifier for cost tracking
             
         Returns:
             Dictionary containing structured event data
@@ -322,53 +284,11 @@ class EventPosterPipeline:
             except:
                 language = "en"  # Default to English
             
-            # Prepare prompt for Gemini
-            prompt = f"""
-            Analyze the following event poster text and extract structured information.
-            Language: {language}
+            # Use Gemini client with monitoring
+            gemini_client = get_gemini_client()
+            event_data = await gemini_client.extract_event_data(text, language, user_id)
             
-            Text: {text}
-            
-            Please return a JSON object with the following structure:
-            {{
-                "title": "Event title",
-                "artists": ["Artist 1", "Artist 2"],
-                "venue": "Venue name",
-                "date": "YYYY-MM-DD",
-                "time": "HH:MM",
-                "language": "{language}",
-                "confidence": 0.95
-            }}
-            
-            If any field cannot be determined, use null. For dates, use ISO format (YYYY-MM-DD).
-            For times, use 24-hour format (HH:MM).
-            """
-            
-            # Call Gemini API
-            if not self.google_api_key:
-                raise Exception("Google API key not configured")
-            
-            response = self.gemini_model.generate_content(prompt)
-            
-            # Parse JSON response
-            try:
-                # Extract JSON from response
-                response_text = response.text
-                json_start = response_text.find('{')
-                json_end = response_text.rfind('}') + 1
-                
-                if json_start != -1 and json_end != 0:
-                    json_str = response_text[json_start:json_end]
-                    event_data = json.loads(json_str)
-                    
-                    # Validate required fields
-                    if event_data.get('title') or event_data.get('artists') or event_data.get('venue'):
-                        return event_data
-                
-            except json.JSONDecodeError:
-                print("Failed to parse JSON response from Gemini")
-            
-            return None
+            return event_data
             
         except Exception as e:
             print(f"Error in event data extraction: {e}")
