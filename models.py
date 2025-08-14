@@ -27,7 +27,9 @@ class EventData(BaseModel):
     sponsors: List[str] = Field(default_factory=list, description="List of sponsors")
     qrCodeURL: Optional[str] = Field(None, description="Decoded QR code URL")
     fullExtractedText: Optional[str] = Field(None, description="All extracted text from poster")
-    confidence: Optional[float] = Field(None, ge=0.0, le=1.0, description="Extraction confidence score")
+    detectedLanguage: Optional[str] = Field(None, description="Detected language (ISO 639-1 code)")
+    extractionConfidence: Optional[float] = Field(None, ge=0.0, le=1.0, description="LLM extraction confidence score")
+    confidence: Optional[float] = Field(None, ge=0.0, le=1.0, description="Overall processing confidence score")
     validation_passed: Optional[bool] = Field(None, description="Whether validation passed")
     validation_score: Optional[float] = Field(None, ge=0.0, le=1.0, description="Validation score")
 

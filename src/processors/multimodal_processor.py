@@ -2,40 +2,48 @@
 Multi-modal Analysis Processor
 
 This module handles the combined OCR, QR code decoding, and structured data extraction
-using Google Gemini 1.5 Pro multi-modal capabilities. This replaces the separate
-OCR and event data extraction steps with a single, more powerful analysis.
+using Google Gemini 2.5 Flash multi-modal capabilities with modular prompt system.
+This replaces the separate OCR and event data extraction steps with a single, 
+more powerful analysis using dynamic prompt construction.
 """
 
 import cv2
 import numpy as np
 import base64
 import json
+import sys
+import os
 from typing import Optional, Dict, Any
 import logging
 
 from ..services.gemini_client import get_gemini_client
+
+# Add project root to path to import prompt_manager
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from prompt_manager import PromptManager
 
 logger = logging.getLogger(__name__)
 
 
 class MultiModalProcessor:
     """
-    Handles multi-modal analysis of poster images using Gemini 1.5 Pro.
+    Handles multi-modal analysis of poster images using Gemini 2.5 Flash.
     
     This processor combines:
     1. OCR text extraction
     2. QR code detection and decoding
     3. Structured event data extraction
-    4. Data validation and formatting
+    4. Language detection
+    5. Data validation and formatting
     
-    Following the hybrid pipeline specification to use a single powerful
-    multi-modal model for comprehensive poster analysis.
+    Uses the modular prompt system for dynamic context-aware analysis.
     """
     
     def __init__(self, 
-                 model_name: str = "gemini-1.5-pro",
+                 model_name: str = "gemini-2.5-flash",
                  confidence_threshold: float = 0.7,
-                 current_year: int = 2025):
+                 current_year: int = 2025,
+                 prompts_dir: str = "prompts"):
         """
         Initialize the multi-modal processor.
         
@@ -43,10 +51,19 @@ class MultiModalProcessor:
             model_name: Gemini model to use for analysis
             confidence_threshold: Minimum confidence for extracted data
             current_year: Current year for date validation
+            prompts_dir: Directory containing prompt files
         """
         self.model_name = model_name
         self.confidence_threshold = confidence_threshold
         self.current_year = current_year
+        
+        # Initialize the prompt manager
+        self.prompt_manager = PromptManager(prompts_dir)
+        
+        # Log initialization
+        prompt_stats = self.prompt_manager.get_prompt_stats()
+        logger.info(f"MultiModalProcessor initialized with {model_name}")
+        logger.info(f"Prompt system: {prompt_stats}")
         
     async def analyze_poster(self, image: np.ndarray, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
@@ -115,51 +132,54 @@ class MultiModalProcessor:
     
     def _create_analysis_prompt(self) -> str:
         """
-        Create the comprehensive analysis prompt for Gemini.
+        Create the comprehensive analysis prompt using the modular prompt system.
         
         Returns:
-            Formatted prompt string
+            Formatted prompt string constructed from external prompt files
         """
-        prompt = f"""Analyze the provided event poster image. Perform OCR to read all text, detect and decode any QR codes, and identify key event details. Structure your response as a single JSON object with the following schema. Do not include any text or formatting outside of this JSON object. If a value is not found, use null for strings or an empty array [] for lists. The current year is {self.current_year}.
+        try:
+            # Use the modular prompt system with current year context
+            context_overrides = {
+                "current_date": f"{self.current_year}-01-01"  # Use current year for date context
+            }
+            
+            prompt = self.prompt_manager.get_full_prompt(context_overrides)
+            
+            if not prompt:
+                logger.error("Failed to construct prompt from prompt manager, using fallback")
+                return self._get_fallback_prompt()
+            
+            logger.debug(f"Constructed modular prompt ({len(prompt)} characters)")
+            return prompt
+            
+        except Exception as e:
+            logger.error(f"Error constructing modular prompt: {e}, using fallback")
+            return self._get_fallback_prompt()
+    
+    def _get_fallback_prompt(self) -> str:
+        """
+        Fallback prompt in case the modular system fails.
+        
+        Returns:
+            Basic fallback prompt string
+        """
+        return f"""Analyze the provided event poster image. Extract structured event data as a JSON object.
 
-You are an expert event data extractor. Please analyze this poster image and extract all relevant information with high accuracy.
+Current year: {self.current_year}
 
-Required JSON Schema:
+Return only valid JSON with this schema:
 {{
   "eventName": "string | null",
   "artists": ["string"],
-  "venue": {{
-    "name": "string | null",
-    "address": "string | null"
-  }},
-  "date": {{
-    "rawText": "string | null",
-    "iso_8601": "YYYY-MM-DD | null"
-  }},
-  "time": {{
-    "rawText": "string | null",
-    "iso_24h": "HH:MM | null"
-  }},
+  "venue": {{ "name": "string | null", "address": "string | null" }},
+  "date": {{ "rawText": "string | null", "iso_8601": "YYYY-MM-DD | null" }},
+  "time": {{ "rawText": "string | null", "iso_24h": "HH:MM | null" }},
   "sponsors": ["string"],
   "qrCodeURL": "string | null",
-  "fullExtractedText": "string"
-}}
-
-Instructions:
-1. Extract the main event name/title
-2. Identify all performing artists or speakers
-3. Find venue name and address if available
-4. Extract date information - provide both raw text and standardized ISO format
-5. Extract time information - provide both raw text and 24-hour format
-6. Identify any sponsors or partners mentioned
-7. Detect and decode any QR codes to extract URLs
-8. Capture all visible text in the fullExtractedText field
-9. Use null for any fields you cannot determine with confidence
-10. For dates, prefer {self.current_year} if year is ambiguous
-11. For times, use 24-hour format (HH:MM)
-12. Return only the JSON object, no additional text or formatting"""
-
-        return prompt
+  "fullExtractedText": "string",
+  "detectedLanguage": "string (ISO 639-1 code) | null",
+  "extractionConfidence": "float (0.0 to 1.0)"
+}}"""
     
     async def _perform_multimodal_analysis(self, image_base64: str, prompt: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """

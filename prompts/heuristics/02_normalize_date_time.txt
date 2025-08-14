@@ -1,0 +1,2 @@
+- **Date Normalization:** Convert all dates to `YYYY-MM-DD` format. Resolve relative terms like "This Saturday" or "Next Friday" based on the provided current date. For "Sat August 4th," infer the year from the current date.
+- **Time Normalization:** Convert all times to 24-hour `HH:MM` format. Assume "8pm" means "20:00". If only a start time is given (e.g., "Doors 8pm"), use that as the time.
