@@ -1,0 +1,2 @@
+- **Date Ranges & Multi-day Events:** For events spanning multiple days (e.g., "June 15-17" or "Friday to Sunday"), set `iso_startDate` to the first date and `iso_endDate` to the last date. For single-day events, set `iso_endDate` to `null`.
+- **Recurring Events:** If the poster indicates recurring events (e.g., "Every Friday" or "Monthly"), capture the pattern in `recurrenceRule` using natural language (e.g., "weekly on Friday" or "monthly"). For one-time events, set `recurrenceRule` to `null`.

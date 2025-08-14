@@ -18,9 +18,7 @@ import logging
 
 from ..services.gemini_client import get_gemini_client
 
-# Add project root to path to import prompt_manager
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from prompt_manager import PromptManager
+from ..core.prompt_manager import PromptManager
 
 logger = logging.getLogger(__name__)
 
@@ -138,12 +136,8 @@ class MultiModalProcessor:
             Formatted prompt string constructed from external prompt files
         """
         try:
-            # Use the modular prompt system with current year context
-            context_overrides = {
-                "current_date": f"{self.current_year}-01-01"  # Use current year for date context
-            }
-            
-            prompt = self.prompt_manager.get_full_prompt(context_overrides)
+            # Use the modular prompt system v3.0
+            prompt = self.prompt_manager.get_full_prompt()
             
             if not prompt:
                 logger.error("Failed to construct prompt from prompt manager, using fallback")
@@ -167,13 +161,31 @@ class MultiModalProcessor:
 
 Current year: {self.current_year}
 
-Return only valid JSON with this schema:
+Return only valid JSON with this comprehensive v3.0 schema:
 {{
   "eventName": "string | null",
+  "categories": ["string"],
   "artists": ["string"],
   "venue": {{ "name": "string | null", "address": "string | null" }},
-  "date": {{ "rawText": "string | null", "iso_8601": "YYYY-MM-DD | null" }},
+  "date": {{ 
+    "rawText": "string | null", 
+    "iso_startDate": "YYYY-MM-DD | null",
+    "iso_endDate": "YYYY-MM-DD | null",
+    "recurrenceRule": "string | null"
+  }},
   "time": {{ "rawText": "string | null", "iso_24h": "HH:MM | null" }},
+  "price": {{
+    "rawText": "string | null",
+    "amount": "float | null",
+    "currency": "string (ISO 4217) | null",
+    "isFree": "boolean"
+  }},
+  "ticketing": {{ "platform": "string | null", "url": "string | null" }},
+  "contactInfo": {{
+    "website": "string | null",
+    "email": "string | null",
+    "socialMedia": [{{"platform": "string", "handle": "string"}}]
+  }},
   "sponsors": ["string"],
   "qrCodeURL": "string | null",
   "fullExtractedText": "string",

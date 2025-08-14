@@ -5,7 +5,7 @@ description = "AI-powered event poster processing pipeline with cost monitoring 
 authors = ["Event Poster Processing Team <team@example.com>"]
 readme = "README.md"
 license = "MIT"
-packages = [{include = "src"}]
+packages = [{include = "app"}]
 keywords = ["ai", "computer-vision", "ocr", "poster", "event-extraction", "machine-learning"]
 classifiers = [
     "Development Status :: 4 - Beta",

@@ -1,0 +1,2 @@
+- **Website & Email:** Extract website URLs (www.example.com, https://...) and email addresses (info@example.com). Look for contact information in small text or footer areas.
+- **Social Media:** Identify social media handles for Instagram (@username), Facebook, Twitter/X, TikTok, etc. Capture both the `platform` name and the `handle` without the @ symbol. Look for social media icons or text references.

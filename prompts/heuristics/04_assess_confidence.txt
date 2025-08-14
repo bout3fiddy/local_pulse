@@ -1,1 +1,0 @@
-- **Confidence Score:** After extracting all data, provide an overall `extractionConfidence` score between 0.0 and 1.0. This score should reflect your certainty that the extracted JSON accurately represents the event. A low score (e.g., < 0.6) should be given if the text is ambiguous, contradictory, or key information like the event name or date is missing.
