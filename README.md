@@ -20,34 +20,54 @@ This pipeline processes event poster images through multiple stages:
 The system is built with a clean, modular architecture:
 
 ```
-src/
+app/                         # Main application directory
+├── main.py                  # FastAPI application entry point
 ├── pipeline.py              # Main pipeline orchestrator
+├── api/                     # API endpoints
+│   └── v1/                  # API version 1
+│       └── monitoring.py    # Monitoring endpoints
+├── core/                    # Core infrastructure
+│   ├── config.py            # Configuration management
+│   ├── monitoring.py        # Cost monitoring system
+│   └── prompt_manager.py    # Advanced prompt system v3.0
+├── models/                  # Data models
+│   └── models.py            # Pydantic models
 ├── processors/              # Specialized processing modules
 │   ├── poster_detector.py   # YOLO-based detection
 │   ├── image_processor.py   # Perspective correction
-│   ├── multimodal_processor.py # Gemini 2.5 Flash multi-modal analysis
+│   ├── multimodal_processor.py # Gemini 2.5 Flash analysis
 │   └── validation_processor.py # Data validation
-├── validators/              # Image pre-processing validation
-│   ├── image_validator.py   # Quality checks and filtering
-│   └── hash_database.py     # Duplicate detection
 ├── services/                # External API clients
 │   ├── replicate_client.py  # Replicate API integration
 │   └── gemini_client.py     # Google Gemini integration
-└── core/                    # Infrastructure components
-    └── monitoring.py        # Cost monitoring system
-prompts/                     # Modular LLM prompt system
+├── utils/                   # Utility functions
+│   └── utils.py             # Helper functions
+└── validators/              # Image pre-processing validation
+    ├── image_validator.py   # Quality checks and filtering
+    └── hash_database.py     # Duplicate detection
+prompts/                     # Advanced Modular LLM Prompt System v3.0
 ├── master_prompt.txt        # Core prompt template
-└── heuristics/              # Specialized reasoning heuristics
+└── heuristics/              # Specialized reasoning heuristics (9 modules)
     ├── 01_disambiguate_entities.txt
     ├── 02_normalize_date_time.txt
-    ├── 03_identify_sponsors.txt
-    ├── 04_assess_confidence.txt
-    └── 05_detect_language.txt
+    ├── 03_handle_date_ranges.txt
+    ├── 04_extract_pricing_tickets.txt
+    ├── 05_extract_contact_info.txt
+    ├── 06_categorize_event.txt
+    ├── 07_identify_sponsors.txt
+    ├── 08_assess_confidence.txt
+    └── 09_detect_language.txt
+tests/                       # Test suite
+├── unit/                    # Unit tests
+├── integration/             # Integration tests
+└── fixtures/                # Test fixtures
+docs/                        # Documentation
+static/                      # Static assets (HTML files)
 ```
 
 ### Key Features
 
-- **Modular Prompt System**: Dynamic LLM prompt construction with external heuristics
+- **Advanced Modular Prompt System v3.0**: Production-grade LLM prompt system with 25+ field comprehensive schema and 9 specialized heuristic modules
 - **Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
 - **Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
 - **Modular Design**: Each processing step is a separate, configurable module
@@ -83,13 +103,13 @@ GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 ### API Server
 
 ```bash
-poetry run uvicorn main:app --reload
+poetry run uvicorn app.main:app --reload
 ```
 
 ### Direct Usage
 
 ```python
-from pipeline import EventPosterPipeline
+from app.pipeline import EventPosterPipeline
 
 # Basic usage
 pipeline = EventPosterPipeline()
@@ -123,8 +143,8 @@ pipeline = EventPosterPipeline(enable_preprocessing=False)
 ### Modular Usage
 
 ```python
-from src.processors import PosterDetector, MultiModalProcessor
-from src.validators import ImageValidator, HashDatabase
+from app.processors import PosterDetector, MultiModalProcessor
+from app.validators import ImageValidator, HashDatabase
 
 # Use individual processors
 detector = PosterDetector(confidence_threshold=0.8)
@@ -158,11 +178,26 @@ Open `monitoring_dashboard.html` in your browser to access the cost monitoring d
 - `GET /monitoring/logs` - API usage logs
 - `POST /monitoring/budget` - Update budget settings
 
+## Comprehensive Event Data Schema
+
+The v3.0 system extracts detailed event information with 25+ fields:
+
+- **Basic Info**: Event name, categories, artists
+- **Venue**: Name and address
+- **Date/Time**: Start/end dates, recurrence patterns, time information
+- **Pricing**: Amount, currency, free events, ticketing platforms
+- **Contact**: Website, email, social media handles
+- **Content**: Full text extraction, language detection, QR codes
+- **Quality**: Extraction confidence scoring
+
 ## Development
 
 ```bash
 # Run tests
 poetry run pytest
+
+# Test prompt system v3.0
+poetry run python tests/integration/test_prompt_v3.py
 
 # Format code
 poetry run black src/
