@@ -1,8 +1,8 @@
 """
-Replicate API Client with Integrated Cost Monitoring
+Replicate API Client with Integrated Cost Monitoring and LangSmith Observability
 
 This module provides a client for Replicate API calls with automatic
-cost tracking and usage metrics extraction.
+cost tracking, usage metrics extraction, and comprehensive tracing via LangSmith.
 """
 
 import requests
@@ -13,6 +13,18 @@ import asyncio
 from typing import Dict, Any, Optional, List
 import logging
 from ..core.monitoring import log_api_call
+
+# LangSmith observability - graceful import
+try:
+    from langsmith import traceable
+    LANGSMITH_AVAILABLE = True
+except ImportError:
+    # Create a no-op decorator if LangSmith is not available
+    def traceable(name: str = None, **kwargs):
+        def decorator(func):
+            return func
+        return decorator
+    LANGSMITH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +93,7 @@ class ReplicateClient:
         
         return metrics
     
+    @traceable(name="Replicate_Model_Prediction")
     async def predict(self, model_version: str, input_data: Dict[str, Any], 
                      user_id: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -162,6 +175,7 @@ class ReplicateClient:
             )
             raise
     
+    @traceable(name="YOLO_Poster_Detection")
     async def predict_yolo(self, image_base64: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Make a YOLO prediction for object detection.

@@ -1,8 +1,8 @@
 """
-Google Gemini API Client with Integrated Cost Monitoring
+Google Gemini API Client with Integrated Cost Monitoring and LangSmith Observability
 
 This module provides a client for Google Gemini API calls with automatic
-cost tracking and usage metrics extraction.
+cost tracking, usage metrics extraction, and comprehensive tracing via LangSmith.
 """
 
 import google.generativeai as genai
@@ -11,6 +11,18 @@ import uuid
 from typing import Dict, Any, Optional, List
 import logging
 from ..core.monitoring import log_api_call
+
+# LangSmith observability - graceful import
+try:
+    from langsmith import traceable
+    LANGSMITH_AVAILABLE = True
+except ImportError:
+    # Create a no-op decorator if LangSmith is not available
+    def traceable(name: str = None, **kwargs):
+        def decorator(func):
+            return func
+        return decorator
+    LANGSMITH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +76,7 @@ class GeminiClient:
         
         return metrics
     
+    @traceable(name="Gemini_Content_Generation")
     async def generate_content(self, prompt: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Generate content using Gemini API with cost monitoring.
@@ -123,6 +136,7 @@ class GeminiClient:
             )
             raise
     
+    @traceable(name="Gemini_Multimodal_Analysis")
     async def analyze_image_with_text(self, image_base64: str, prompt: str, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Analyze an image with text prompt using Gemini's multi-modal capabilities.
