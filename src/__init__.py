@@ -9,12 +9,18 @@ __version__ = "2.0.0"
 __author__ = "Event Poster Processing Team"
 
 from .pipeline import EventPosterPipeline
-from .processors import PosterDetector, ImageProcessor, OCRProcessor, EventDataExtractor
+from .processors import PosterDetector, ImageProcessor, OCRProcessor, EventDataExtractor, MultiModalProcessor, ValidationProcessor
+from .validators import ImageValidator, HashDatabase, InMemoryHashDatabase
 
 __all__ = [
     "EventPosterPipeline",
     "PosterDetector", 
     "ImageProcessor",
     "OCRProcessor",
-    "EventDataExtractor"
+    "EventDataExtractor",
+    "MultiModalProcessor",
+    "ValidationProcessor",
+    "ImageValidator",
+    "HashDatabase",
+    "InMemoryHashDatabase"
 ]

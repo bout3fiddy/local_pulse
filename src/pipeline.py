@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 import asyncio
 
 from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
+from .validators import ImageValidator, HashDatabase
 from .services.replicate_client import initialize_replicate_client, get_replicate_client
 from .services.gemini_client import initialize_gemini_client, get_gemini_client
 from .core.monitoring import log_api_call
@@ -39,7 +40,9 @@ class EventPosterPipeline:
                  poster_detector_config: Optional[Dict[str, Any]] = None,
                  image_processor_config: Optional[Dict[str, Any]] = None,
                  multimodal_processor_config: Optional[Dict[str, Any]] = None,
-                 validation_processor_config: Optional[Dict[str, Any]] = None):
+                 validation_processor_config: Optional[Dict[str, Any]] = None,
+                 image_validator_config: Optional[Dict[str, Any]] = None,
+                 enable_preprocessing: bool = True):
         """
         Initialize the hybrid pipeline with configurable processors.
         
@@ -48,14 +51,33 @@ class EventPosterPipeline:
             image_processor_config: Configuration for image processing
             multimodal_processor_config: Configuration for multi-modal analysis
             validation_processor_config: Configuration for validation and aggregation
+            image_validator_config: Configuration for image pre-processing validation
+            enable_preprocessing: Whether to enable pre-processing validation
         """
         self.pipeline_id = "hybrid_poster_pipeline_v2"
+        self.enable_preprocessing = enable_preprocessing
         
         # Initialize processors with configurations
         self.poster_detector = PosterDetector(**(poster_detector_config or {}))
         self.image_processor = ImageProcessor(**(image_processor_config or {}))
         self.multimodal_processor = MultiModalProcessor(**(multimodal_processor_config or {}))
         self.validation_processor = ValidationProcessor(**(validation_processor_config or {}))
+        
+        # Initialize image validator for pre-processing
+        if self.enable_preprocessing:
+            try:
+                hash_db = HashDatabase()
+            except Exception as e:
+                logger.warning(f"Failed to initialize hash database, using in-memory: {e}")
+                from .validators import InMemoryHashDatabase
+                hash_db = InMemoryHashDatabase()
+            
+            self.image_validator = ImageValidator(
+                config=image_validator_config,
+                hash_database=hash_db
+            )
+        else:
+            self.image_validator = None
         
         # Initialize API clients
         self._initialize_clients()
@@ -100,6 +122,30 @@ class EventPosterPipeline:
         
         try:
             logger.info(f"Starting pipeline processing for image: {image_path}")
+            
+            # Step 0: Pre-processing validation (if enabled)
+            if self.enable_preprocessing and self.image_validator:
+                logger.info("Step 0: Pre-processing validation...")
+                validation_result = self.image_validator.validate_image(image_path)
+                
+                if not validation_result["is_valid"]:
+                    logger.warning(f"Image failed pre-processing validation: {validation_result['reason']}")
+                    return {
+                        "events": [],
+                        "error": f"Image validation failed: {validation_result['reason']}",
+                        "validation_step_failed": validation_result["step_failed"],
+                        "validation_metrics": validation_result["metrics"],
+                        "total_posters": 0,
+                        "processing_time": asyncio.get_event_loop().time() - pipeline_start_time,
+                        "pipeline_version": "2.0.0",
+                        "pipeline_type": "hybrid"
+                    }
+                
+                logger.info("✅ Pre-processing validation passed")
+                # Use the normalized image from validation if available
+                if validation_result.get("cv_image") is not None:
+                    # We could save the normalized image and use it, but for now we'll proceed with original
+                    pass
             
             # Step 1: Detect and segment posters
             logger.info("Step 1: Detecting posters...")
@@ -337,12 +383,16 @@ class EventPosterPipeline:
             "version": "2.0.0",
             "type": "hybrid",
             "processors": {
+                "image_validator": self.image_validator.get_config() if self.image_validator else {"disabled": True},
                 "poster_detector": self.poster_detector.get_detection_stats(),
                 "image_processor": self.image_processor.get_processor_stats(),
                 "multimodal_processor": self.multimodal_processor.get_processor_stats(),
                 "validation_processor": self.validation_processor.get_processor_stats()
             },
             "features": [
+                "image_preprocessing_validation",
+                "duplicate_detection",
+                "quality_filtering",
                 "poster_detection",
                 "perspective_correction_with_corner_detection", 
                 "multimodal_analysis",
@@ -353,6 +403,7 @@ class EventPosterPipeline:
                 "batch_processing"
             ],
             "workflow": [
+                "0. CPU-based image pre-processing and validation",
                 "1. YOLO-based poster detection and segmentation",
                 "2. Shi-Tomasi corner detection and perspective correction",
                 "3. Gemini 1.5 Pro multi-modal analysis (OCR + QR + extraction)",
@@ -389,6 +440,7 @@ class EventPosterPipeline:
                 health_status["components"]["gemini_client"] = f"error: {str(e)}"
             
             # Check processors
+            health_status["components"]["image_validator"] = "healthy" if self.image_validator else "disabled"
             health_status["components"]["poster_detector"] = "healthy"
             health_status["components"]["image_processor"] = "healthy"
             health_status["components"]["multimodal_processor"] = "healthy"
@@ -398,3 +450,23 @@ class EventPosterPipeline:
             health_status["pipeline"] = f"error: {str(e)}"
         
         return health_status
+    
+    def get_validation_stats(self) -> Dict[str, Any]:
+        """
+        Get image validation statistics.
+        
+        Returns:
+            Dictionary with validation statistics
+        """
+        if self.image_validator:
+            return self.image_validator.get_validation_stats()
+        else:
+            return {"message": "Image validation is disabled"}
+    
+    def reset_validation_stats(self) -> None:
+        """Reset image validation statistics."""
+        if self.image_validator:
+            self.image_validator.reset_stats()
+            logger.info("Validation statistics reset")
+        else:
+            logger.warning("Cannot reset stats: Image validation is disabled")
