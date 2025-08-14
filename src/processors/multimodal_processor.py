@@ -1,0 +1,427 @@
+"""
+Multi-modal Analysis Processor
+
+This module handles the combined OCR, QR code decoding, and structured data extraction
+using Google Gemini 1.5 Pro multi-modal capabilities. This replaces the separate
+OCR and event data extraction steps with a single, more powerful analysis.
+"""
+
+import cv2
+import numpy as np
+import base64
+import json
+from typing import Optional, Dict, Any
+import logging
+
+from ..services.gemini_client import get_gemini_client
+
+logger = logging.getLogger(__name__)
+
+
+class MultiModalProcessor:
+    """
+    Handles multi-modal analysis of poster images using Gemini 1.5 Pro.
+    
+    This processor combines:
+    1. OCR text extraction
+    2. QR code detection and decoding
+    3. Structured event data extraction
+    4. Data validation and formatting
+    
+    Following the hybrid pipeline specification to use a single powerful
+    multi-modal model for comprehensive poster analysis.
+    """
+    
+    def __init__(self, 
+                 model_name: str = "gemini-1.5-pro",
+                 confidence_threshold: float = 0.7,
+                 current_year: int = 2025):
+        """
+        Initialize the multi-modal processor.
+        
+        Args:
+            model_name: Gemini model to use for analysis
+            confidence_threshold: Minimum confidence for extracted data
+            current_year: Current year for date validation
+        """
+        self.model_name = model_name
+        self.confidence_threshold = confidence_threshold
+        self.current_year = current_year
+        
+    async def analyze_poster(self, image: np.ndarray, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """
+        Perform comprehensive multi-modal analysis of a poster image.
+        
+        Args:
+            image: Input poster image as numpy array
+            user_id: Optional user identifier for cost tracking
+            
+        Returns:
+            Structured event data dictionary or None if analysis failed
+        """
+        try:
+            logger.info("Starting multi-modal poster analysis")
+            
+            # Convert image to base64 for API
+            image_base64 = self._image_to_base64(image)
+            
+            # Create comprehensive analysis prompt
+            prompt = self._create_analysis_prompt()
+            
+            # Perform multi-modal analysis using Gemini
+            result = await self._perform_multimodal_analysis(image_base64, prompt, user_id)
+            
+            if not result:
+                logger.warning("Multi-modal analysis returned no result")
+                return None
+            
+            # Parse and validate the structured response
+            event_data = self._parse_and_validate_response(result)
+            
+            if event_data:
+                logger.info("Successfully completed multi-modal analysis")
+                return event_data
+            else:
+                logger.warning("Failed to extract valid event data from analysis")
+                return None
+            
+        except Exception as e:
+            logger.error(f"Error in multi-modal analysis: {e}")
+            return None
+    
+    def _image_to_base64(self, image: np.ndarray) -> str:
+        """
+        Convert numpy array image to base64 string.
+        
+        Args:
+            image: Input image as numpy array
+            
+        Returns:
+            Base64 encoded image string
+        """
+        try:
+            # Ensure image is in the right format for encoding
+            if len(image.shape) == 2:
+                # Convert grayscale to BGR for consistent encoding
+                image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            
+            # Encode image with high quality
+            _, buffer = cv2.imencode('.png', image, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+            return base64.b64encode(buffer).decode('utf-8')
+            
+        except Exception as e:
+            logger.error(f"Error converting image to base64: {e}")
+            raise
+    
+    def _create_analysis_prompt(self) -> str:
+        """
+        Create the comprehensive analysis prompt for Gemini.
+        
+        Returns:
+            Formatted prompt string
+        """
+        prompt = f"""Analyze the provided event poster image. Perform OCR to read all text, detect and decode any QR codes, and identify key event details. Structure your response as a single JSON object with the following schema. Do not include any text or formatting outside of this JSON object. If a value is not found, use null for strings or an empty array [] for lists. The current year is {self.current_year}.
+
+You are an expert event data extractor. Please analyze this poster image and extract all relevant information with high accuracy.
+
+Required JSON Schema:
+{{
+  "eventName": "string | null",
+  "artists": ["string"],
+  "venue": {{
+    "name": "string | null",
+    "address": "string | null"
+  }},
+  "date": {{
+    "rawText": "string | null",
+    "iso_8601": "YYYY-MM-DD | null"
+  }},
+  "time": {{
+    "rawText": "string | null",
+    "iso_24h": "HH:MM | null"
+  }},
+  "sponsors": ["string"],
+  "qrCodeURL": "string | null",
+  "fullExtractedText": "string"
+}}
+
+Instructions:
+1. Extract the main event name/title
+2. Identify all performing artists or speakers
+3. Find venue name and address if available
+4. Extract date information - provide both raw text and standardized ISO format
+5. Extract time information - provide both raw text and 24-hour format
+6. Identify any sponsors or partners mentioned
+7. Detect and decode any QR codes to extract URLs
+8. Capture all visible text in the fullExtractedText field
+9. Use null for any fields you cannot determine with confidence
+10. For dates, prefer {self.current_year} if year is ambiguous
+11. For times, use 24-hour format (HH:MM)
+12. Return only the JSON object, no additional text or formatting"""
+
+        return prompt
+    
+    async def _perform_multimodal_analysis(self, image_base64: str, prompt: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """
+        Perform the actual multi-modal analysis using Gemini API.
+        
+        Args:
+            image_base64: Base64 encoded image
+            prompt: Analysis prompt
+            user_id: Optional user identifier for cost tracking
+            
+        Returns:
+            Analysis result or None if failed
+        """
+        try:
+            gemini_client = get_gemini_client()
+            
+            # Perform multi-modal analysis
+            result = await gemini_client.analyze_image_with_text(image_base64, prompt, user_id)
+            
+            if not result or 'text' not in result:
+                logger.error("No text response from Gemini analysis")
+                return None
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Error in Gemini multi-modal analysis: {e}")
+            return None
+    
+    def _parse_and_validate_response(self, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Parse and validate the Gemini response.
+        
+        Args:
+            result: Raw result from Gemini API
+            
+        Returns:
+            Parsed and validated event data or None
+        """
+        try:
+            response_text = result.get('text', '')
+            
+            # Extract JSON from response
+            json_start = response_text.find('{')
+            json_end = response_text.rfind('}') + 1
+            
+            if json_start == -1 or json_end == 0:
+                logger.error("No JSON found in Gemini response")
+                return None
+            
+            json_str = response_text[json_start:json_end]
+            event_data = json.loads(json_str)
+            
+            # Validate the structure
+            if not self._validate_event_data_structure(event_data):
+                logger.error("Event data does not match expected structure")
+                return None
+            
+            # Enhance and normalize the data
+            enhanced_data = self._enhance_event_data(event_data)
+            
+            return enhanced_data
+            
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse JSON from Gemini response: {e}")
+            return None
+        except Exception as e:
+            logger.error(f"Error parsing Gemini response: {e}")
+            return None
+    
+    def _validate_event_data_structure(self, data: Dict[str, Any]) -> bool:
+        """
+        Validate that the extracted data has the expected structure.
+        
+        Args:
+            data: Extracted event data
+            
+        Returns:
+            True if structure is valid, False otherwise
+        """
+        try:
+            # Check required top-level fields
+            required_fields = ['eventName', 'artists', 'venue', 'date', 'time', 'sponsors', 'qrCodeURL', 'fullExtractedText']
+            
+            for field in required_fields:
+                if field not in data:
+                    logger.error(f"Missing required field: {field}")
+                    return False
+            
+            # Check venue structure
+            venue = data.get('venue', {})
+            if not isinstance(venue, dict) or 'name' not in venue or 'address' not in venue:
+                logger.error("Invalid venue structure")
+                return False
+            
+            # Check date structure
+            date_info = data.get('date', {})
+            if not isinstance(date_info, dict) or 'rawText' not in date_info or 'iso_8601' not in date_info:
+                logger.error("Invalid date structure")
+                return False
+            
+            # Check time structure
+            time_info = data.get('time', {})
+            if not isinstance(time_info, dict) or 'rawText' not in time_info or 'iso_24h' not in time_info:
+                logger.error("Invalid time structure")
+                return False
+            
+            # Check arrays
+            if not isinstance(data.get('artists', []), list):
+                logger.error("Artists field must be an array")
+                return False
+            
+            if not isinstance(data.get('sponsors', []), list):
+                logger.error("Sponsors field must be an array")
+                return False
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error validating event data structure: {e}")
+            return False
+    
+    def _enhance_event_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Enhance and normalize the extracted event data.
+        
+        Args:
+            data: Raw extracted data
+            
+        Returns:
+            Enhanced and normalized data
+        """
+        try:
+            enhanced = data.copy()
+            
+            # Clean and normalize text fields
+            enhanced['eventName'] = self._normalize_text(enhanced.get('eventName'))
+            enhanced['venue']['name'] = self._normalize_text(enhanced['venue'].get('name'))
+            enhanced['venue']['address'] = self._normalize_text(enhanced['venue'].get('address'))
+            enhanced['qrCodeURL'] = self._normalize_url(enhanced.get('qrCodeURL'))
+            enhanced['fullExtractedText'] = self._normalize_text(enhanced.get('fullExtractedText'))
+            
+            # Clean arrays
+            enhanced['artists'] = [self._normalize_text(artist) for artist in enhanced.get('artists', []) if self._normalize_text(artist)]
+            enhanced['sponsors'] = [self._normalize_text(sponsor) for sponsor in enhanced.get('sponsors', []) if self._normalize_text(sponsor)]
+            
+            # Validate date format
+            if enhanced['date'].get('iso_8601'):
+                enhanced['date']['iso_8601'] = self._validate_date_format(enhanced['date']['iso_8601'])
+            
+            # Validate time format
+            if enhanced['time'].get('iso_24h'):
+                enhanced['time']['iso_24h'] = self._validate_time_format(enhanced['time']['iso_24h'])
+            
+            # Add confidence score based on data completeness
+            enhanced['confidence'] = self._calculate_confidence_score(enhanced)
+            
+            return enhanced
+            
+        except Exception as e:
+            logger.error(f"Error enhancing event data: {e}")
+            return data
+    
+    def _normalize_text(self, text: Any) -> Optional[str]:
+        """Normalize text fields."""
+        if not text or not isinstance(text, str):
+            return None
+        text = text.strip()
+        return text if text else None
+    
+    def _normalize_url(self, url: Any) -> Optional[str]:
+        """Normalize URL format."""
+        if not url or not isinstance(url, str):
+            return None
+        
+        url = url.strip()
+        if url.startswith(('http://', 'https://', 'www.')):
+            return url
+        return None
+    
+    def _validate_date_format(self, date_str: str) -> Optional[str]:
+        """Validate and normalize date format."""
+        import re
+        if re.match(r'\d{4}-\d{2}-\d{2}', date_str.strip()):
+            return date_str.strip()
+        return None
+    
+    def _validate_time_format(self, time_str: str) -> Optional[str]:
+        """Validate and normalize time format."""
+        import re
+        if re.match(r'\d{2}:\d{2}', time_str.strip()):
+            return time_str.strip()
+        return None
+    
+    def _calculate_confidence_score(self, data: Dict[str, Any]) -> float:
+        """
+        Calculate confidence score based on data completeness and quality.
+        
+        Args:
+            data: Event data
+            
+        Returns:
+            Confidence score between 0 and 1
+        """
+        try:
+            score = 0.0
+            max_score = 0.0
+            
+            # Event name (high importance)
+            if data.get('eventName'):
+                score += 0.25
+            max_score += 0.25
+            
+            # Artists (high importance)
+            if data.get('artists') and len(data['artists']) > 0:
+                score += 0.2
+            max_score += 0.2
+            
+            # Venue name (medium importance)
+            if data.get('venue', {}).get('name'):
+                score += 0.15
+            max_score += 0.15
+            
+            # Date (high importance)
+            if data.get('date', {}).get('iso_8601'):
+                score += 0.2
+            max_score += 0.2
+            
+            # Time (medium importance)
+            if data.get('time', {}).get('iso_24h'):
+                score += 0.1
+            max_score += 0.1
+            
+            # Full text extraction (low importance but indicates OCR success)
+            if data.get('fullExtractedText') and len(data['fullExtractedText']) > 20:
+                score += 0.1
+            max_score += 0.1
+            
+            return score / max_score if max_score > 0 else 0.0
+            
+        except Exception as e:
+            logger.error(f"Error calculating confidence score: {e}")
+            return 0.5
+    
+    def get_processor_stats(self) -> Dict[str, Any]:
+        """
+        Get statistics about the processor configuration.
+        
+        Returns:
+            Dictionary with processor statistics
+        """
+        return {
+            "model_name": self.model_name,
+            "confidence_threshold": self.confidence_threshold,
+            "current_year": self.current_year,
+            "capabilities": [
+                "ocr_text_extraction",
+                "qr_code_decoding", 
+                "structured_data_extraction",
+                "multi_language_support",
+                "confidence_scoring"
+            ],
+            "model_provider": "google",
+            "model_type": "multimodal"
+        }

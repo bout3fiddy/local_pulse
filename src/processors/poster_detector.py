@@ -159,6 +159,8 @@ class PosterDetector:
     def _is_valid_detection(self, detection: Dict[str, Any]) -> bool:
         """
         Check if a detection is valid based on confidence and class.
+        Following the hybrid pipeline specification: only keep detections where
+        class_name is "poster" and confidence is above threshold (default 0.7).
         
         Args:
             detection: Single detection result
@@ -166,17 +168,22 @@ class PosterDetector:
         Returns:
             True if detection is valid, False otherwise
         """
-        # Check confidence threshold
+        # Get class name and confidence
+        class_name = detection.get('class', detection.get('class_name', '')).lower()
         confidence = detection.get('confidence', 0.0)
-        if confidence < self.confidence_threshold:
+        
+        # Must be specifically a "poster" class
+        if class_name != 'poster':
+            logger.debug(f"Filtering out non-poster detection: {class_name}")
             return False
         
-        # Check if it's a poster or high-confidence detection
-        detection_class = detection.get('class', '').lower()
-        if detection_class == 'poster' or confidence > 0.7:
-            return True
+        # Must meet confidence threshold
+        if confidence < self.confidence_threshold:
+            logger.debug(f"Filtering out low-confidence detection: {confidence}")
+            return False
         
-        return False
+        logger.debug(f"Valid poster detection: class={class_name}, confidence={confidence}")
+        return True
     
     def _extract_single_crop(self, image: np.ndarray, detection: Dict[str, Any]) -> Optional[np.ndarray]:
         """
@@ -190,10 +197,13 @@ class PosterDetector:
             Cropped poster image or None if invalid
         """
         try:
-            bbox = detection.get('bbox', [])
+            # Handle different bbox formats from YOLO APIs
+            bbox = detection.get('bbox', detection.get('bounding_box', []))
             if len(bbox) != 4:
+                logger.warning(f"Invalid bounding box format: {bbox}")
                 return None
             
+            # Extract coordinates - handle both [x1, y1, x2, y2] and [x_min, y_min, x_max, y_max] formats
             x1, y1, x2, y2 = map(int, bbox)
             
             # Ensure coordinates are within image bounds

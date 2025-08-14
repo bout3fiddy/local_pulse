@@ -123,6 +123,80 @@ class GeminiClient:
             )
             raise
     
+    async def analyze_image_with_text(self, image_base64: str, prompt: str, user_id: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Analyze an image with text prompt using Gemini's multi-modal capabilities.
+        
+        Args:
+            image_base64: Base64 encoded image
+            prompt: Text prompt for analysis
+            user_id: Optional user identifier for cost tracking
+            
+        Returns:
+            Dictionary containing response and usage metrics
+        """
+        request_id = str(uuid.uuid4())
+        start_time = time.time()
+        
+        try:
+            import base64
+            from PIL import Image
+            import io
+            
+            # Decode base64 image
+            image_data = base64.b64decode(image_base64)
+            image = Image.open(io.BytesIO(image_data))
+            
+            # Generate content with image and text
+            response = self.model.generate_content([prompt, image])
+            
+            # Extract usage metrics
+            usage_metrics = self._extract_usage_metrics(response)
+            
+            # Calculate total request time
+            total_time = time.time() - start_time
+            usage_metrics["image_size_bytes"] = len(image_data)
+            
+            # Log API call for cost monitoring
+            log_api_call(
+                api_name="gemini_multimodal",
+                usage_metrics=usage_metrics,
+                user_id=user_id,
+                request_id=request_id,
+                status="success"
+            )
+            
+            # Calculate estimated cost (higher for multimodal)
+            input_cost = usage_metrics['promptTokenCount'] * 0.000001
+            output_cost = usage_metrics['candidatesTokenCount'] * 0.000002
+            image_cost = len(image_data) * 0.000000001  # Rough estimate for image processing
+            total_cost = input_cost + output_cost + image_cost
+            
+            logger.info(f"Gemini multimodal analysis completed in {total_time:.2f}s - Cost: ${total_cost:.6f}")
+            
+            return {
+                "text": response.text,
+                "usage_metrics": usage_metrics,
+                "request_id": request_id,
+                "total_time": total_time
+            }
+            
+        except Exception as e:
+            # Log failed API call
+            log_api_call(
+                api_name="gemini_multimodal",
+                usage_metrics={
+                    "promptTokenCount": 0,
+                    "candidatesTokenCount": 0,
+                    "image_size_bytes": len(base64.b64decode(image_base64)) if image_base64 else 0
+                },
+                user_id=user_id,
+                request_id=request_id,
+                status="error",
+                error_message=str(e)
+            )
+            raise
+    
     async def extract_event_data(self, text: str, language: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
         Extract structured event data from text using Gemini.

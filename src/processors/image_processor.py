@@ -109,7 +109,9 @@ class ImageProcessor:
     
     def _find_document_corners(self, image: np.ndarray) -> Optional[np.ndarray]:
         """
-        Find the corners of a document/poster in the image.
+        Find the corners of a document/poster using Shi-Tomasi corner detection.
+        Following hybrid pipeline specification: use cv2.goodFeaturesToTrack to find
+        strong corners, then select the four points that form the largest quadrilateral.
         
         Args:
             image: Input image
@@ -122,6 +124,55 @@ class ImageProcessor:
             gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
             
             # Apply Gaussian blur to reduce noise
+            blurred = cv2.GaussianBlur(gray, (self.blur_kernel_size, self.blur_kernel_size), 0)
+            
+            # Use Shi-Tomasi corner detector to find strong corners
+            corners = cv2.goodFeaturesToTrack(
+                blurred,
+                maxCorners=50,  # Find up to 50 corners
+                qualityLevel=0.01,
+                minDistance=30,
+                useHarrisDetector=False,
+                k=0.04
+            )
+            
+            if corners is None or len(corners) < 4:
+                logger.debug("Not enough corners found, falling back to contour method")
+                return self._find_corners_by_contour(image)
+            
+            # Convert corners to the right format
+            corners = corners.reshape(-1, 2)
+            
+            # Find the four corners that form the largest quadrilateral
+            quad_corners = self._select_quadrilateral_corners(corners)
+            
+            if quad_corners is not None:
+                logger.debug(f"Found quadrilateral corners using Shi-Tomasi detector")
+                return quad_corners
+            
+            # Fallback to contour method
+            logger.debug("Could not form quadrilateral from corners, falling back to contour method")
+            return self._find_corners_by_contour(image)
+            
+        except Exception as e:
+            logger.error(f"Error finding document corners: {e}")
+            return None
+    
+    def _find_corners_by_contour(self, image: np.ndarray) -> Optional[np.ndarray]:
+        """
+        Fallback method to find corners using contour detection.
+        
+        Args:
+            image: Input image
+            
+        Returns:
+            Array of 4 corner points or None if not found
+        """
+        try:
+            # Convert to grayscale
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            
+            # Apply Gaussian blur
             blurred = cv2.GaussianBlur(gray, (self.blur_kernel_size, self.blur_kernel_size), 0)
             
             # Edge detection
@@ -147,8 +198,71 @@ class ImageProcessor:
             return None
             
         except Exception as e:
-            logger.error(f"Error finding document corners: {e}")
+            logger.error(f"Error in contour-based corner detection: {e}")
             return None
+    
+    def _select_quadrilateral_corners(self, corners: np.ndarray) -> Optional[np.ndarray]:
+        """
+        Select 4 corners from detected corners that form the largest quadrilateral.
+        
+        Args:
+            corners: Array of detected corner points
+            
+        Returns:
+            Array of 4 corner points forming the largest quadrilateral or None
+        """
+        try:
+            if len(corners) < 4:
+                return None
+            
+            # Find the convex hull of all corners
+            hull_indices = cv2.convexHull(corners, returnPoints=False)
+            hull_points = corners[hull_indices.flatten()]
+            
+            if len(hull_points) >= 4:
+                # If we have exactly 4 points in the hull, use them
+                if len(hull_points) == 4:
+                    return hull_points.astype(np.float32)
+                
+                # If we have more than 4 points, approximate to a quadrilateral
+                epsilon = 0.02 * cv2.arcLength(hull_points, True)
+                approx = cv2.approxPolyDP(hull_points, epsilon, True)
+                
+                if len(approx) == 4:
+                    return approx.reshape(4, 2).astype(np.float32)
+                
+                # If approximation doesn't give 4 points, select the 4 corner-most points
+                return self._select_extreme_corners(hull_points)
+            
+            return None
+            
+        except Exception as e:
+            logger.error(f"Error selecting quadrilateral corners: {e}")
+            return None
+    
+    def _select_extreme_corners(self, points: np.ndarray) -> np.ndarray:
+        """
+        Select the 4 most extreme corners from a set of points.
+        
+        Args:
+            points: Array of corner points
+            
+        Returns:
+            Array of 4 extreme corner points
+        """
+        try:
+            # Find extreme points
+            top_left = points[np.argmin(points.sum(axis=1))]  # min(x + y)
+            bottom_right = points[np.argmax(points.sum(axis=1))]  # max(x + y)
+            top_right = points[np.argmin(points[:, 1] - points[:, 0])]  # min(y - x)
+            bottom_left = points[np.argmax(points[:, 1] - points[:, 0])]  # max(y - x)
+            
+            return np.array([top_left, top_right, bottom_right, bottom_left], dtype=np.float32)
+            
+        except Exception as e:
+            logger.error(f"Error selecting extreme corners: {e}")
+            # Fallback: return first 4 points
+            return points[:4].astype(np.float32)
     
     def _apply_perspective_transform(self, image: np.ndarray, corners: np.ndarray) -> Optional[np.ndarray]:
         """
@@ -168,19 +282,20 @@ class ImageProcessor:
             # Calculate dimensions of the corrected image
             width, height = self._calculate_output_dimensions(rect)
             
-            # Define destination points for a rectangular image
+            # Define destination points for a standard rectangular output (800x1200 as per spec)
+            target_width, target_height = 800, 1200
             dst = np.array([
                 [0, 0],
-                [width - 1, 0],
-                [width - 1, height - 1],
-                [0, height - 1]
+                [target_width - 1, 0],
+                [target_width - 1, target_height - 1],
+                [0, target_height - 1]
             ], dtype=np.float32)
             
             # Calculate perspective transform matrix
             transform_matrix = cv2.getPerspectiveTransform(rect, dst)
             
-            # Apply perspective transform
-            warped = cv2.warpPerspective(image, transform_matrix, (width, height))
+            # Apply perspective transform with standard dimensions
+            warped = cv2.warpPerspective(image, transform_matrix, (target_width, target_height))
             
             return warped
             
