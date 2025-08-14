@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Dict, Any, Optional, List
 import logging
-from core.monitoring import log_api_call
+from ..core.monitoring import log_api_call
 
 logger = logging.getLogger(__name__)
 

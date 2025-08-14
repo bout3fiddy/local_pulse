@@ -1,6 +1,6 @@
 # AI Event Poster Processing Pipeline
 
-An end-to-end AI system for automatically identifying, reading, and understanding event posters from user-submitted photographs.
+An end-to-end AI system for automatically identifying, reading, and understanding event posters from user-submitted photographs with integrated cost monitoring.
 
 ## Overview
 
@@ -11,12 +11,32 @@ This pipeline processes event poster images through four main steps:
 3. **Text Recognition (OCR)** - TrOCR extracts text from corrected images
 4. **Language Identification & Data Extraction** - Identifies language and extracts structured event data
 
-## Architecture
+## 🏗️ Modular Architecture
 
-- **Poster Detection**: YOLO v9/v10 model hosted on Replicate/Hugging Face
-- **Perspective Correction**: OpenCV running on main backend
-- **OCR**: TrOCR model hosted on Replicate/Hugging Face
-- **Data Extraction**: Google Gemini 2.5 Flash API + langdetect
+The system is built with a clean, modular architecture:
+
+```
+src/
+├── pipeline.py              # Main pipeline orchestrator
+├── processors/              # Specialized processing modules
+│   ├── poster_detector.py   # YOLO-based detection
+│   ├── image_processor.py   # Perspective correction
+│   ├── ocr_processor.py     # TrOCR text extraction
+│   └── event_data_extractor.py # Gemini data extraction
+├── services/                # External API clients
+│   ├── replicate_client.py  # Replicate API integration
+│   └── gemini_client.py     # Google Gemini integration
+└── core/                    # Infrastructure components
+    └── monitoring.py        # Cost monitoring system
+```
+
+### Key Features
+
+- **Modular Design**: Each processing step is a separate, configurable module
+- **Cost Monitoring**: Real-time tracking of API usage and costs
+- **Async Processing**: Non-blocking pipeline execution
+- **Batch Support**: Process multiple images concurrently
+- **Error Resilience**: Comprehensive error handling and fallbacks
 
 ## Installation
 
@@ -49,9 +69,33 @@ uvicorn main:app --reload
 ```python
 from pipeline import EventPosterPipeline
 
+# Basic usage
 pipeline = EventPosterPipeline()
 result = await pipeline.process_image("path/to/image.jpg")
 print(result)
+
+# Advanced configuration
+pipeline = EventPosterPipeline(
+    poster_detector_config={"confidence_threshold": 0.7},
+    ocr_processor_config={"enhance_before_ocr": True},
+    event_extractor_config={"confidence_threshold": 0.8}
+)
+
+# Batch processing
+results = await pipeline.process_batch(["img1.jpg", "img2.jpg"])
+```
+
+### Modular Usage
+
+```python
+from src.processors import PosterDetector, OCRProcessor
+
+# Use individual processors
+detector = PosterDetector(confidence_threshold=0.8)
+posters = await detector.detect_posters("image.jpg")
+
+ocr = OCRProcessor(enhance_before_ocr=True)
+text = await ocr.extract_text(posters[0])
 ```
 
 ### Monitoring Dashboard
@@ -65,11 +109,13 @@ Open `web_interface.html` in your browser to test the API endpoints.
 ## API Endpoints
 
 ### Core Processing
+
 - `POST /process-image` - Process a single image
 - `POST /process-batch` - Process multiple images
 - `GET /health` - Health check
 
 ### Cost Monitoring
+
 - `GET /monitoring/status` - Get current monitoring status
 - `GET /monitoring/budget` - Get budget configuration
 - `PUT /monitoring/budget` - Update budget configuration
