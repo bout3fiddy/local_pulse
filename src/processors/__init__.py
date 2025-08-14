@@ -12,10 +12,14 @@ from .poster_detector import PosterDetector
 from .image_processor import ImageProcessor
 from .ocr_processor import OCRProcessor
 from .event_data_extractor import EventDataExtractor
+from .multimodal_processor import MultiModalProcessor
+from .validation_processor import ValidationProcessor
 
 __all__ = [
     "PosterDetector",
     "ImageProcessor", 
     "OCRProcessor",
-    "EventDataExtractor"
+    "EventDataExtractor",
+    "MultiModalProcessor",
+    "ValidationProcessor"
 ]

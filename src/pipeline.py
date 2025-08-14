@@ -14,7 +14,7 @@ import logging
 from typing import List, Dict, Any, Optional
 import asyncio
 
-from .processors import PosterDetector, ImageProcessor, OCRProcessor, EventDataExtractor
+from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
 from .services.replicate_client import initialize_replicate_client, get_replicate_client
 from .services.gemini_client import initialize_gemini_client, get_gemini_client
 from .core.monitoring import log_api_call
@@ -38,24 +38,24 @@ class EventPosterPipeline:
     def __init__(self, 
                  poster_detector_config: Optional[Dict[str, Any]] = None,
                  image_processor_config: Optional[Dict[str, Any]] = None,
-                 ocr_processor_config: Optional[Dict[str, Any]] = None,
-                 event_extractor_config: Optional[Dict[str, Any]] = None):
+                 multimodal_processor_config: Optional[Dict[str, Any]] = None,
+                 validation_processor_config: Optional[Dict[str, Any]] = None):
         """
-        Initialize the pipeline with configurable processors.
+        Initialize the hybrid pipeline with configurable processors.
         
         Args:
             poster_detector_config: Configuration for poster detection
             image_processor_config: Configuration for image processing
-            ocr_processor_config: Configuration for OCR processing
-            event_extractor_config: Configuration for event data extraction
+            multimodal_processor_config: Configuration for multi-modal analysis
+            validation_processor_config: Configuration for validation and aggregation
         """
-        self.pipeline_id = "event_poster_pipeline_v2"
+        self.pipeline_id = "hybrid_poster_pipeline_v2"
         
         # Initialize processors with configurations
         self.poster_detector = PosterDetector(**(poster_detector_config or {}))
         self.image_processor = ImageProcessor(**(image_processor_config or {}))
-        self.ocr_processor = OCRProcessor(**(ocr_processor_config or {}))
-        self.event_extractor = EventDataExtractor(**(event_extractor_config or {}))
+        self.multimodal_processor = MultiModalProcessor(**(multimodal_processor_config or {}))
+        self.validation_processor = ValidationProcessor(**(validation_processor_config or {}))
         
         # Initialize API clients
         self._initialize_clients()
@@ -115,8 +115,8 @@ class EventPosterPipeline:
             
             logger.info(f"Detected {len(poster_images)} poster(s)")
             
-            # Process each detected poster
-            events = []
+            # Process each detected poster through the hybrid pipeline
+            extracted_events = []
             processing_stats = {
                 "total_posters": len(poster_images),
                 "successful_extractions": 0,
@@ -130,46 +130,43 @@ class EventPosterPipeline:
                 try:
                     # Step 2: Image processing and perspective correction
                     step_start = asyncio.get_event_loop().time()
-                    logger.info("  Step 2: Processing image and correcting perspective...")
+                    logger.info("  Step 2: Correcting perspective...")
                     corrected_img = self.image_processor.correct_perspective(poster_img)
-                    processing_stats["step_times"][f"poster_{i+1}_image_processing"] = asyncio.get_event_loop().time() - step_start
+                    processing_stats["step_times"][f"poster_{i+1}_perspective_correction"] = asyncio.get_event_loop().time() - step_start
                     
-                    # Step 3: OCR text extraction
+                    # Step 3: Multi-modal analysis (OCR + QR + Data Extraction)
                     step_start = asyncio.get_event_loop().time()
-                    logger.info("  Step 3: Extracting text...")
-                    text = await self.ocr_processor.extract_text(corrected_img, user_id)
-                    processing_stats["step_times"][f"poster_{i+1}_ocr"] = asyncio.get_event_loop().time() - step_start
-                    
-                    if not text or len(text.strip()) < 5:
-                        logger.warning(f"  No sufficient text extracted from poster {i+1}")
-                        processing_stats["failed_extractions"] += 1
-                        continue
-                    
-                    logger.info(f"  Extracted {len(text)} characters of text")
-                    
-                    # Step 4: Event data extraction
-                    step_start = asyncio.get_event_loop().time()
-                    logger.info("  Step 4: Extracting event data...")
-                    event_data = await self.event_extractor.extract_event_data(text, user_id)
-                    processing_stats["step_times"][f"poster_{i+1}_data_extraction"] = asyncio.get_event_loop().time() - step_start
+                    logger.info("  Step 3: Performing multi-modal analysis...")
+                    event_data = await self.multimodal_processor.analyze_poster(corrected_img, user_id)
+                    processing_stats["step_times"][f"poster_{i+1}_multimodal_analysis"] = asyncio.get_event_loop().time() - step_start
                     
                     if event_data:
                         # Add processing metadata
                         event_data["poster_index"] = i + 1
-                        event_data["text_length"] = len(text)
-                        event_data["processing_quality"] = self._calculate_processing_quality(poster_img, text, event_data)
+                        event_data["processing_quality"] = self._calculate_processing_quality(corrected_img, event_data)
                         
-                        events.append(event_data)
+                        extracted_events.append(event_data)
                         processing_stats["successful_extractions"] += 1
-                        logger.info(f"  Successfully extracted event data from poster {i+1}")
+                        logger.info(f"  Successfully analyzed poster {i+1}")
                     else:
-                        logger.warning(f"  Failed to extract event data from poster {i+1}")
+                        logger.warning(f"  Multi-modal analysis failed for poster {i+1}")
+                        extracted_events.append(None)
                         processing_stats["failed_extractions"] += 1
                 
                 except Exception as e:
                     logger.error(f"Error processing poster {i+1}: {e}")
+                    extracted_events.append(None)
                     processing_stats["failed_extractions"] += 1
                     continue
+            
+            # Step 4: Validation and Aggregation
+            logger.info("Step 4: Validating and aggregating results...")
+            step_start = asyncio.get_event_loop().time()
+            validation_result = self.validation_processor.validate_and_aggregate(extracted_events)
+            processing_stats["step_times"]["validation_aggregation"] = asyncio.get_event_loop().time() - step_start
+            
+            events = validation_result["events"]
+            validation_stats = validation_result["validation_stats"]
             
             total_processing_time = asyncio.get_event_loop().time() - pipeline_start_time
             
@@ -178,9 +175,12 @@ class EventPosterPipeline:
                 "total_posters": len(poster_images),
                 "successful_extractions": processing_stats["successful_extractions"],
                 "failed_extractions": processing_stats["failed_extractions"],
+                "total_valid_events": validation_result["total_valid_events"],
+                "validation_stats": validation_stats,
                 "processing_time": total_processing_time,
                 "step_times": processing_stats["step_times"],
-                "pipeline_version": "2.0.0"
+                "pipeline_version": "2.0.0",
+                "pipeline_type": "hybrid"
             }
             
             logger.info(f"Pipeline completed: {len(events)} events extracted from {len(poster_images)} posters in {total_processing_time:.2f}s")
@@ -267,13 +267,12 @@ class EventPosterPipeline:
                 "batch_processing_time": asyncio.get_event_loop().time() - batch_start_time
             }
     
-    def _calculate_processing_quality(self, image, text: str, event_data: Dict[str, Any]) -> float:
+    def _calculate_processing_quality(self, image, event_data: Dict[str, Any]) -> float:
         """
-        Calculate an overall processing quality score.
+        Calculate an overall processing quality score for the hybrid pipeline.
         
         Args:
             image: Processed image
-            text: Extracted text
             event_data: Extracted event data
             
         Returns:
@@ -282,23 +281,41 @@ class EventPosterPipeline:
         try:
             scores = []
             
-            # Image quality score
-            if hasattr(self.ocr_processor, 'calculate_text_quality_score'):
-                image_score = self.ocr_processor.calculate_text_quality_score(image)
+            # Image quality score (if available)
+            try:
+                # Basic image quality assessment
+                import cv2
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
+                laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+                image_score = min(laplacian_var / 1000.0, 1.0)
                 scores.append(image_score)
+            except Exception:
+                scores.append(0.5)  # Default score if image quality can't be calculated
             
-            # Text quality score (based on length and content)
-            text_score = min(len(text) / 500.0, 1.0)  # Normalize to 500 chars
-            scores.append(text_score)
+            # Text extraction quality (based on fullExtractedText length)
+            full_text = event_data.get('fullExtractedText', '')
+            if full_text:
+                text_score = min(len(full_text) / 500.0, 1.0)  # Normalize to 500 chars
+                scores.append(text_score)
             
             # Event data completeness score
-            essential_fields = ['title', 'artists', 'venue', 'date', 'time']
-            filled_fields = sum(1 for field in essential_fields if event_data.get(field))
-            completeness_score = filled_fields / len(essential_fields)
+            essential_fields = ['eventName', 'artists', 'venue', 'date']
+            completeness = 0
+            for field in essential_fields:
+                if field == 'eventName' and event_data.get('eventName'):
+                    completeness += 1
+                elif field == 'artists' and event_data.get('artists'):
+                    completeness += 1
+                elif field == 'venue' and event_data.get('venue', {}).get('name'):
+                    completeness += 1
+                elif field == 'date' and event_data.get('date', {}).get('iso_8601'):
+                    completeness += 1
+            
+            completeness_score = completeness / len(essential_fields)
             scores.append(completeness_score)
             
             # AI confidence score
-            if 'confidence' in event_data:
+            if 'confidence' in event_data and event_data['confidence'] is not None:
                 scores.append(event_data['confidence'])
             
             # Calculate average
@@ -318,20 +335,28 @@ class EventPosterPipeline:
         return {
             "pipeline_id": self.pipeline_id,
             "version": "2.0.0",
+            "type": "hybrid",
             "processors": {
                 "poster_detector": self.poster_detector.get_detection_stats(),
                 "image_processor": self.image_processor.get_processor_stats(),
-                "ocr_processor": self.ocr_processor.get_processor_stats(),
-                "event_extractor": self.event_extractor.get_extractor_stats()
+                "multimodal_processor": self.multimodal_processor.get_processor_stats(),
+                "validation_processor": self.validation_processor.get_processor_stats()
             },
-            "supported_languages": self.event_extractor.get_supported_languages(),
             "features": [
                 "poster_detection",
-                "perspective_correction", 
-                "ocr_text_extraction",
-                "multilingual_support",
+                "perspective_correction_with_corner_detection", 
+                "multimodal_analysis",
+                "qr_code_decoding",
+                "structured_data_extraction",
+                "validation_and_aggregation",
                 "cost_monitoring",
                 "batch_processing"
+            ],
+            "workflow": [
+                "1. YOLO-based poster detection and segmentation",
+                "2. Shi-Tomasi corner detection and perspective correction",
+                "3. Gemini 1.5 Pro multi-modal analysis (OCR + QR + extraction)",
+                "4. Validation and aggregation of results"
             ]
         }
     
@@ -366,8 +391,8 @@ class EventPosterPipeline:
             # Check processors
             health_status["components"]["poster_detector"] = "healthy"
             health_status["components"]["image_processor"] = "healthy"
-            health_status["components"]["ocr_processor"] = "healthy"
-            health_status["components"]["event_extractor"] = "healthy"
+            health_status["components"]["multimodal_processor"] = "healthy"
+            health_status["components"]["validation_processor"] = "healthy"
             
         except Exception as e:
             health_status["pipeline"] = f"error: {str(e)}"

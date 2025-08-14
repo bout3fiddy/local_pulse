@@ -1,9 +1,39 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime
 
+class VenueInfo(BaseModel):
+    """Venue information."""
+    name: Optional[str] = Field(None, description="Venue name")
+    address: Optional[str] = Field(None, description="Venue address")
+
+class DateInfo(BaseModel):
+    """Date information."""
+    rawText: Optional[str] = Field(None, description="Raw date text from poster")
+    iso_8601: Optional[str] = Field(None, description="ISO 8601 formatted date (YYYY-MM-DD)")
+
+class TimeInfo(BaseModel):
+    """Time information."""
+    rawText: Optional[str] = Field(None, description="Raw time text from poster")
+    iso_24h: Optional[str] = Field(None, description="24-hour format time (HH:MM)")
+
 class EventData(BaseModel):
-    """Model for extracted event information."""
+    """Event data extracted from poster following hybrid pipeline schema."""
+    eventName: Optional[str] = Field(None, description="Event title/name")
+    artists: List[str] = Field(default_factory=list, description="List of performing artists")
+    venue: VenueInfo = Field(default_factory=VenueInfo, description="Venue information")
+    date: DateInfo = Field(default_factory=DateInfo, description="Date information")
+    time: TimeInfo = Field(default_factory=TimeInfo, description="Time information")
+    sponsors: List[str] = Field(default_factory=list, description="List of sponsors")
+    qrCodeURL: Optional[str] = Field(None, description="Decoded QR code URL")
+    fullExtractedText: Optional[str] = Field(None, description="All extracted text from poster")
+    confidence: Optional[float] = Field(None, ge=0.0, le=1.0, description="Extraction confidence score")
+    validation_passed: Optional[bool] = Field(None, description="Whether validation passed")
+    validation_score: Optional[float] = Field(None, ge=0.0, le=1.0, description="Validation score")
+
+# Legacy EventData for backward compatibility
+class LegacyEventData(BaseModel):
+    """Legacy model for extracted event information (backward compatibility)."""
     title: Optional[str] = Field(None, description="Event title")
     artists: List[str] = Field(default_factory=list, description="List of performing artists")
     venue: Optional[str] = Field(None, description="Event venue name")
