@@ -1,0 +1,231 @@
+"""
+Poster Detection Module
+
+This module handles the detection and segmentation of individual posters within images
+using YOLO models via the Replicate API with integrated cost monitoring.
+"""
+
+import cv2
+import numpy as np
+import base64
+from typing import List, Optional, Dict, Any
+import logging
+
+from ..services.replicate_client import get_replicate_client
+
+logger = logging.getLogger(__name__)
+
+
+class PosterDetector:
+    """
+    Handles poster detection and segmentation using YOLO models.
+    
+    This class provides functionality to:
+    1. Detect individual posters within complex images
+    2. Extract bounding boxes for each detected poster
+    3. Crop and return individual poster images
+    4. Handle fallback scenarios when no posters are detected
+    """
+    
+    def __init__(self, confidence_threshold: float = 0.5, min_poster_size: int = 100):
+        """
+        Initialize the poster detector.
+        
+        Args:
+            confidence_threshold: Minimum confidence score for detections
+            min_poster_size: Minimum poster size in pixels (width or height)
+        """
+        self.confidence_threshold = confidence_threshold
+        self.min_poster_size = min_poster_size
+        
+    async def detect_posters(self, image_path: str, user_id: Optional[str] = None) -> List[np.ndarray]:
+        """
+        Detect and segment individual posters from an image.
+        
+        Args:
+            image_path: Path to the input image file
+            user_id: Optional user identifier for cost tracking
+            
+        Returns:
+            List of cropped poster images as numpy arrays
+            
+        Raises:
+            ValueError: If image cannot be read
+            Exception: If YOLO prediction fails
+        """
+        try:
+            # Read and validate image
+            image = self._load_image(image_path)
+            
+            # Convert image to base64 for API
+            image_base64 = self._image_to_base64(image)
+            
+            # Perform YOLO detection
+            detections = await self._perform_yolo_detection(image_base64, user_id)
+            
+            # Extract poster crops from detections
+            poster_images = self._extract_poster_crops(image, detections)
+            
+            if not poster_images:
+                logger.warning("No posters detected, using full image as fallback")
+                return [image]
+            
+            logger.info(f"Successfully detected {len(poster_images)} poster(s)")
+            return poster_images
+            
+        except Exception as e:
+            logger.error(f"Error in poster detection: {e}")
+            # Fallback: return the entire image as a single poster
+            try:
+                fallback_image = self._load_image(image_path)
+                return [fallback_image] if fallback_image is not None else []
+            except:
+                return []
+    
+    def _load_image(self, image_path: str) -> np.ndarray:
+        """
+        Load and validate an image file.
+        
+        Args:
+            image_path: Path to the image file
+            
+        Returns:
+            Loaded image as numpy array
+            
+        Raises:
+            ValueError: If image cannot be read
+        """
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Could not read image file: {image_path}")
+        return image
+    
+    def _image_to_base64(self, image: np.ndarray) -> str:
+        """
+        Convert numpy array image to base64 string.
+        
+        Args:
+            image: Input image as numpy array
+            
+        Returns:
+            Base64 encoded image string
+        """
+        _, buffer = cv2.imencode('.jpg', image)
+        return base64.b64encode(buffer).decode('utf-8')
+    
+    async def _perform_yolo_detection(self, image_base64: str, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """
+        Perform YOLO detection using Replicate API.
+        
+        Args:
+            image_base64: Base64 encoded image
+            user_id: Optional user identifier for cost tracking
+            
+        Returns:
+            List of detection results
+            
+        Raises:
+            Exception: If YOLO prediction fails
+        """
+        replicate_client = get_replicate_client()
+        result = await replicate_client.predict_yolo(image_base64, user_id)
+        
+        if result['status'] != 'succeeded':
+            raise Exception(f"YOLO prediction failed: {result['status']}")
+        
+        return result.get('output', [])
+    
+    def _extract_poster_crops(self, image: np.ndarray, detections: List[Dict[str, Any]]) -> List[np.ndarray]:
+        """
+        Extract cropped poster images from detection results.
+        
+        Args:
+            image: Original image as numpy array
+            detections: List of YOLO detection results
+            
+        Returns:
+            List of cropped poster images
+        """
+        poster_images = []
+        
+        for detection in detections:
+            if self._is_valid_detection(detection):
+                crop = self._extract_single_crop(image, detection)
+                if crop is not None:
+                    poster_images.append(crop)
+        
+        return poster_images
+    
+    def _is_valid_detection(self, detection: Dict[str, Any]) -> bool:
+        """
+        Check if a detection is valid based on confidence and class.
+        
+        Args:
+            detection: Single detection result
+            
+        Returns:
+            True if detection is valid, False otherwise
+        """
+        # Check confidence threshold
+        confidence = detection.get('confidence', 0.0)
+        if confidence < self.confidence_threshold:
+            return False
+        
+        # Check if it's a poster or high-confidence detection
+        detection_class = detection.get('class', '').lower()
+        if detection_class == 'poster' or confidence > 0.7:
+            return True
+        
+        return False
+    
+    def _extract_single_crop(self, image: np.ndarray, detection: Dict[str, Any]) -> Optional[np.ndarray]:
+        """
+        Extract a single poster crop from detection result.
+        
+        Args:
+            image: Original image
+            detection: Single detection result
+            
+        Returns:
+            Cropped poster image or None if invalid
+        """
+        try:
+            bbox = detection.get('bbox', [])
+            if len(bbox) != 4:
+                return None
+            
+            x1, y1, x2, y2 = map(int, bbox)
+            
+            # Ensure coordinates are within image bounds
+            h, w = image.shape[:2]
+            x1 = max(0, min(x1, w))
+            y1 = max(0, min(y1, h))
+            x2 = max(0, min(x2, w))
+            y2 = max(0, min(y2, h))
+            
+            # Check minimum size requirements
+            if (x2 - x1) < self.min_poster_size or (y2 - y1) < self.min_poster_size:
+                return None
+            
+            # Extract crop
+            if x2 > x1 and y2 > y1:
+                return image[y1:y2, x1:x2]
+            
+        except Exception as e:
+            logger.error(f"Error extracting crop: {e}")
+        
+        return None
+    
+    def get_detection_stats(self) -> Dict[str, Any]:
+        """
+        Get statistics about the detector configuration.
+        
+        Returns:
+            Dictionary with detector statistics
+        """
+        return {
+            "confidence_threshold": self.confidence_threshold,
+            "min_poster_size": self.min_poster_size,
+            "model_provider": "replicate",
+            "model_type": "yolo"
+        }

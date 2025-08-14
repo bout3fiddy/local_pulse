@@ -7,7 +7,7 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime, timedelta
 from pydantic import BaseModel, Field
 
-from core.monitoring import monitoring_service, BudgetConfig
+from src.core.monitoring import monitoring_service, BudgetConfig
 from models import EventData
 
 router = APIRouter(prefix="/monitoring", tags=["monitoring"])

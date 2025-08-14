@@ -11,7 +11,7 @@ from datetime import datetime
 
 from pipeline import EventPosterPipeline
 from models import EventData, ProcessingResponse, BatchProcessingResponse
-from core.monitoring import start_monitoring_loop, stop_monitoring_loop
+from src.core.monitoring import start_monitoring_loop, stop_monitoring_loop
 from api.v1.monitoring import router as monitoring_router
 
 app = FastAPI(
