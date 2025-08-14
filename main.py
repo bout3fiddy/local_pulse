@@ -11,6 +11,8 @@ from datetime import datetime
 
 from pipeline import EventPosterPipeline
 from models import EventData, ProcessingResponse, BatchProcessingResponse
+from core.monitoring import start_monitoring_loop, stop_monitoring_loop
+from api.v1.monitoring import router as monitoring_router
 
 app = FastAPI(
     title="Event Poster Processing API",
@@ -27,8 +29,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Include monitoring routes
+app.include_router(monitoring_router)
+
 # Initialize the pipeline
 pipeline = EventPosterPipeline()
+
+@app.on_event("startup")
+async def startup_event():
+    """Start the cost monitoring service on application startup."""
+    await start_monitoring_loop()
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Stop the cost monitoring service on application shutdown."""
+    await stop_monitoring_loop()
 
 @app.get("/")
 async def root():
@@ -79,7 +94,7 @@ async def process_single_image(file: UploadFile = File(...)):
         
         try:
             # Process the image
-            result = pipeline.process_image(temp_path)
+            result = await pipeline.process_image(temp_path)
             
             # Convert to response model
             events = []
@@ -147,7 +162,7 @@ async def process_multiple_images(files: List[UploadFile] = File(...)):
             
             try:
                 # Process the image
-                result = pipeline.process_image(temp_path)
+                result = await pipeline.process_image(temp_path)
                 
                 # Convert to response format
                 events = []
