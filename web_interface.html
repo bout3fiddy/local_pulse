@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Event Poster Processing API</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        
+        .section h2 {
+            color: #555;
+            margin-top: 0;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            background: #fafafa;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .loading {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        
+        .event-card {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        
+        .event-title {
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .event-detail {
+            margin: 5px 0;
+            color: #666;
+        }
+        
+        .api-status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .status-healthy {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .preview-image {
+            max-width: 300px;
+            max-height: 200px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎫 Event Poster Processing API</h1>
+        
+        <div class="section">
+            <h2>API Status</h2>
+            <button onclick="checkHealth()">Check Health</button>
+            <div id="health-status"></div>
+        </div>
+        
+        <div class="section">
+            <h2>Process Single Image</h2>
+            <div class="form-group">
+                <label for="single-image">Select Image File:</label>
+                <input type="file" id="single-image" accept="image/*" onchange="previewImage(this, 'single-preview')">
+                <img id="single-preview" class="preview-image" style="display: none;">
+            </div>
+            <button onclick="processSingleImage()">Process Image</button>
+            <div id="single-result"></div>
+        </div>
+        
+        <div class="section">
+            <h2>Process Multiple Images</h2>
+            <div class="form-group">
+                <label for="multiple-images">Select Multiple Image Files:</label>
+                <input type="file" id="multiple-images" accept="image/*" multiple>
+            </div>
+            <button onclick="processMultipleImages()">Process Images</button>
+            <div id="multiple-result"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:8000';
+        
+        async function checkHealth() {
+            const statusDiv = document.getElementById('health-status');
+            statusDiv.innerHTML = '<div class="loading">Checking API health...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/health`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    statusDiv.innerHTML = `
+                        <div class="success">
+                            <div class="api-status status-healthy">Healthy</div>
+                            <p><strong>Status:</strong> ${data.status}</p>
+                            <p><strong>Timestamp:</strong> ${data.timestamp}</p>
+                            <p><strong>Services:</strong></p>
+                            <ul>
+                                <li>Pipeline: ${data.services.pipeline}</li>
+                                <li>Google API: ${data.services.google_api}</li>
+                                <li>Replicate API: ${data.services.replicate_api}</li>
+                            </ul>
+                        </div>
+                    `;
+                } else {
+                    throw new Error(data.detail || 'Health check failed');
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `
+                    <div class="error">
+                        <div class="api-status status-error">Error</div>
+                        <p>Failed to check API health: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function previewImage(input, previewId) {
+            const preview = document.getElementById(previewId);
+            const file = input.files[0];
+            
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            } else {
+                preview.style.display = 'none';
+            }
+        }
+        
+        async function processSingleImage() {
+            const fileInput = document.getElementById('single-image');
+            const resultDiv = document.getElementById('single-result');
+            
+            if (!fileInput.files[0]) {
+                resultDiv.innerHTML = '<div class="error">Please select an image file first.</div>';
+                return;
+            }
+            
+            resultDiv.innerHTML = '<div class="loading">Processing image...</div>';
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/process-image`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.success) {
+                    displaySingleResult(data);
+                } else {
+                    throw new Error(data.error || 'Processing failed');
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <p>Error processing image: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displaySingleResult(data) {
+            const resultDiv = document.getElementById('single-result');
+            
+            let html = `
+                <div class="success">
+                    <h3>Processing Results</h3>
+                    <p><strong>Total Posters Detected:</strong> ${data.total_posters}</p>
+                    <p><strong>Events Extracted:</strong> ${data.events.length}</p>
+                    <p><strong>Processing Time:</strong> ${data.processing_time}</p>
+            `;
+            
+            if (data.events.length > 0) {
+                html += '<h4>Extracted Events:</h4>';
+                data.events.forEach((event, index) => {
+                    html += `
+                        <div class="event-card">
+                            <div class="event-title">Event ${index + 1}</div>
+                            <div class="event-detail"><strong>Title:</strong> ${event.title || 'N/A'}</div>
+                            <div class="event-detail"><strong>Artists:</strong> ${event.artists.join(', ') || 'N/A'}</div>
+                            <div class="event-detail"><strong>Venue:</strong> ${event.venue || 'N/A'}</div>
+                            <div class="event-detail"><strong>Date:</strong> ${event.date || 'N/A'}</div>
+                            <div class="event-detail"><strong>Time:</strong> ${event.time || 'N/A'}</div>
+                            <div class="event-detail"><strong>Language:</strong> ${event.language}</div>
+                            <div class="event-detail"><strong>Confidence:</strong> ${(event.confidence * 100).toFixed(1)}%</div>
+                        </div>
+                    `;
+                });
+            } else {
+                html += '<p>No events were extracted from the image.</p>';
+            }
+            
+            html += '</div>';
+            resultDiv.innerHTML = html;
+        }
+        
+        async function processMultipleImages() {
+            const fileInput = document.getElementById('multiple-images');
+            const resultDiv = document.getElementById('multiple-result');
+            
+            if (!fileInput.files.length) {
+                resultDiv.innerHTML = '<div class="error">Please select image files first.</div>';
+                return;
+            }
+            
+            resultDiv.innerHTML = '<div class="loading">Processing images...</div>';
+            
+            const formData = new FormData();
+            for (let file of fileInput.files) {
+                formData.append('files', file);
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/process-batch`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayMultipleResult(data);
+                } else {
+                    throw new Error(data.error || 'Batch processing failed');
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <p>Error processing images: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayMultipleResult(data) {
+            const resultDiv = document.getElementById('multiple-result');
+            
+            let html = `
+                <div class="success">
+                    <h3>Batch Processing Results</h3>
+                    <p><strong>Total Images Processed:</strong> ${data.total_images}</p>
+                    <p><strong>Processing Time:</strong> ${data.processing_time}</p>
+            `;
+            
+            if (data.results.length > 0) {
+                html += '<h4>Results by Image:</h4>';
+                data.results.forEach((result, index) => {
+                    html += `
+                        <div class="event-card">
+                            <div class="event-title">${result.filename}</div>
+                            <div class="event-detail"><strong>Status:</strong> ${result.success ? 'Success' : 'Failed'}</div>
+                            <div class="event-detail"><strong>Posters Detected:</strong> ${result.total_posters}</div>
+                            <div class="event-detail"><strong>Events Extracted:</strong> ${result.events.length}</div>
+                    `;
+                    
+                    if (!result.success && result.error) {
+                        html += `<div class="event-detail"><strong>Error:</strong> ${result.error}</div>`;
+                    }
+                    
+                    if (result.events.length > 0) {
+                        html += '<div class="event-detail"><strong>Events:</strong></div>';
+                        result.events.forEach((event, eventIndex) => {
+                            html += `
+                                <div style="margin-left: 20px; margin-top: 5px;">
+                                    <div><strong>Event ${eventIndex + 1}:</strong> ${event.title || 'N/A'}</div>
+                                    <div>Artists: ${event.artists.join(', ') || 'N/A'}</div>
+                                    <div>Venue: ${event.venue || 'N/A'}</div>
+                                </div>
+                            `;
+                        });
+                    }
+                    
+                    html += '</div>';
+                });
+            }
+            
+            html += '</div>';
+            resultDiv.innerHTML = html;
+        }
+        
+        // Check health on page load
+        window.onload = function() {
+            checkHealth();
+        };
+    </script>
+</body>
+</html>
