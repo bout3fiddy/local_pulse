@@ -107,24 +107,39 @@ class EventPosterPipeline:
         else:
             logger.warning("GOOGLE_API_KEY not found")
     
-    async def process_image(self, image_path: str, user_id: Optional[str] = None) -> Dict[str, Any]:
+    async def process_image(self, image_path: Optional[str] = None, image_bytes: Optional[bytes] = None, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Process a single image through the complete pipeline.
         
         Args:
-            image_path: Path to the input image file
+            image_path: Path to the input image file (optional if image_bytes provided)
+            image_bytes: Raw image bytes (optional if image_path provided)  
             user_id: Optional user identifier for cost tracking
             
         Returns:
             Dictionary containing extracted event information with metadata
+            
+        Raises:
+            ValueError: If neither image_path nor image_bytes is provided
         """
         pipeline_start_time = asyncio.get_event_loop().time()
         
+        # Validate input parameters
+        if not image_path and not image_bytes:
+            raise ValueError("Either image_path or image_bytes must be provided")
+        
+        if image_path and image_bytes:
+            logger.warning("Both image_path and image_bytes provided, using image_bytes")
+        
+        # Determine input type for logging
+        input_type = "bytes" if image_bytes else "file"
+        input_identifier = f"{len(image_bytes)} bytes" if image_bytes else image_path
+        
         try:
-            logger.info(f"Starting pipeline processing for image: {image_path}")
+            logger.info(f"Starting pipeline processing for image ({input_type}): {input_identifier}")
             
-            # Step 0: Pre-processing validation (if enabled)
-            if self.enable_preprocessing and self.image_validator:
+            # Step 0: Pre-processing validation (if enabled and using file path)
+            if self.enable_preprocessing and self.image_validator and image_path:
                 logger.info("Step 0: Pre-processing validation...")
                 validation_result = self.image_validator.validate_image(image_path)
                 
@@ -146,10 +161,15 @@ class EventPosterPipeline:
                 if validation_result.get("cv_image") is not None:
                     # We could save the normalized image and use it, but for now we'll proceed with original
                     pass
+            elif image_bytes:
+                logger.info("Step 0: Skipping pre-processing validation for image bytes input")
             
             # Step 1: Detect and segment posters
             logger.info("Step 1: Detecting posters...")
-            poster_images = await self.poster_detector.detect_posters(image_path, user_id)
+            if image_bytes:
+                poster_images = await self.poster_detector.detect_posters(image_bytes=image_bytes, user_id=user_id)
+            else:
+                poster_images = await self.poster_detector.detect_posters(image_path=image_path, user_id=user_id)
             
             if not poster_images:
                 return {

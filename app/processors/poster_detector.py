@@ -38,24 +38,32 @@ class PosterDetector:
         self.confidence_threshold = confidence_threshold
         self.min_poster_size = min_poster_size
         
-    async def detect_posters(self, image_path: str, user_id: Optional[str] = None) -> List[np.ndarray]:
+    async def detect_posters(self, image_path: Optional[str] = None, image_bytes: Optional[bytes] = None, user_id: Optional[str] = None) -> List[np.ndarray]:
         """
         Detect and segment individual posters from an image.
         
         Args:
-            image_path: Path to the input image file
+            image_path: Path to the input image file (optional if image_bytes provided)
+            image_bytes: Raw image bytes (optional if image_path provided)
             user_id: Optional user identifier for cost tracking
             
         Returns:
             List of cropped poster images as numpy arrays
             
         Raises:
-            ValueError: If image cannot be read
+            ValueError: If image cannot be read or neither input is provided
             Exception: If YOLO prediction fails
         """
         try:
+            # Validate input parameters
+            if not image_path and not image_bytes:
+                raise ValueError("Either image_path or image_bytes must be provided")
+            
             # Read and validate image
-            image = self._load_image(image_path)
+            if image_bytes:
+                image = self._load_image_from_bytes(image_bytes)
+            else:
+                image = self._load_image(image_path)
             
             # Convert image to base64 for API
             image_base64 = self._image_to_base64(image)
@@ -77,7 +85,10 @@ class PosterDetector:
             logger.error(f"Error in poster detection: {e}")
             # Fallback: return the entire image as a single poster
             try:
-                fallback_image = self._load_image(image_path)
+                if image_bytes:
+                    fallback_image = self._load_image_from_bytes(image_bytes)
+                else:
+                    fallback_image = self._load_image(image_path)
                 return [fallback_image] if fallback_image is not None else []
             except:
                 return []
@@ -99,6 +110,30 @@ class PosterDetector:
         if image is None:
             raise ValueError(f"Could not read image file: {image_path}")
         return image
+    
+    def _load_image_from_bytes(self, image_bytes: bytes) -> np.ndarray:
+        """
+        Load and validate an image from bytes.
+        
+        Args:
+            image_bytes: Raw image bytes
+            
+        Returns:
+            Loaded image as numpy array
+            
+        Raises:
+            ValueError: If image cannot be decoded
+        """
+        try:
+            # Convert bytes to numpy array
+            nparr = np.frombuffer(image_bytes, np.uint8)
+            # Decode image
+            image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            if image is None:
+                raise ValueError("Could not decode image from bytes")
+            return image
+        except Exception as e:
+            raise ValueError(f"Could not load image from bytes: {e}")
     
     def _image_to_base64(self, image: np.ndarray) -> str:
         """
