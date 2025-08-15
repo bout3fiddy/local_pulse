@@ -8,6 +8,8 @@ providing access to YOLO and other computer vision models for object detection.
 import json
 import logging
 import time
+import base64
+import asyncio
 from typing import Dict, Any, Union, Optional
 import requests
 
@@ -38,11 +40,12 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
         self.provider = model_config.get("provider", "huggingface")
         self.base_url = "https://api-inference.huggingface.co/models"
         
-        # Set up headers
+        # Set up headers for Hugging Face Inference API
         self.headers = {
-            "Authorization": f"Bearer {self.api_token}",
-            "Content-Type": "application/json"
+            "Authorization": f"Bearer {self.api_token}"
         }
+        
+        logger.info(f"HuggingFaceObjectDetector initialized for model: {self.model_name}")
         
     async def detect_objects(
         self,
@@ -55,29 +58,27 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
         start_time = time.time()
         
         try:
-            # Convert image to base64 if needed
-            if isinstance(image_data, bytes):
-                image_b64 = encode_image_to_base64(image_data)
+            # Convert image data to bytes for Hugging Face API
+            if isinstance(image_data, str):
+                # Assume it's base64 encoded
+                image_bytes = base64.b64decode(image_data)
             else:
-                image_b64 = image_data
+                image_bytes = image_data
             
             # Prepare the API request
             url = f"{self.base_url}/{self.model_name}"
             
-            # For Hugging Face, we send the image as base64 in the inputs
-            payload = {
-                "inputs": image_b64,
-                "parameters": {
-                    "threshold": confidence_threshold
-                }
-            }
-            
-            # Make the API call
-            response = requests.post(
-                url,
-                headers=self.headers,
-                json=payload,
-                timeout=30
+            # For Hugging Face, we send raw image bytes
+            # Run the synchronous request in an executor to make it async
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: requests.post(
+                    url,
+                    headers=self.headers,
+                    data=image_bytes,
+                    timeout=30
+                )
             )
             
             inference_time = time.time() - start_time
@@ -95,12 +96,12 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                         filtered_detections.append({
                             'class': detection.get('label', 'unknown'),
                             'confidence': detection.get('score', 0),
-                            'bbox': [
-                                box.get('xmin', 0),
-                                box.get('ymin', 0),
-                                box.get('xmax', 0) - box.get('xmin', 0),  # width
-                                box.get('ymax', 0) - box.get('ymin', 0)   # height
-                            ]
+                            'box': {
+                                'x_min': box.get('xmin', 0),
+                                'y_min': box.get('ymin', 0),
+                                'x_max': box.get('xmax', 0),
+                                'y_max': box.get('ymax', 0)
+                            }
                         })
                 
                 # Create standardized response
@@ -113,19 +114,18 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                 # Extract usage metrics
                 usage = AIUsageMetrics(
                     input_tokens=0,  # Image-based, no tokens
-                    output_tokens=len(json.dumps(result_data)) // 4,  # Rough estimate
-                    total_tokens=len(json.dumps(result_data)) // 4,
+                    output_tokens=0,  # Object detection doesn't use tokens
                     inference_time_seconds=inference_time,
+                    image_processing_bytes=len(image_bytes) if isinstance(image_bytes, bytes) else 0,
                     model_name=self.model_name,
                     provider=self.provider,
                     cost_estimate=0.0001  # Estimated cost per inference
                 )
                 
                 return AIResponse(
+                    success=True,
                     content=json.dumps(result_data),
-                    usage=usage,
-                    raw_response=response.json(),
-                    success=True
+                    usage=usage
                 )
             
             else:
@@ -133,15 +133,13 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                 logger.error(error_msg)
                 
                 return AIResponse(
-                    content="",
+                    success=False,
+                    error_message=error_msg,
                     usage=AIUsageMetrics(
                         inference_time_seconds=inference_time,
                         model_name=self.model_name,
                         provider=self.provider
-                    ),
-                    raw_response={"error": response.text, "status_code": response.status_code},
-                    success=False,
-                    error_message=error_msg
+                    )
                 )
                 
         except Exception as e:
@@ -150,33 +148,31 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
             logger.error(error_msg)
             
             return AIResponse(
-                content="",
+                success=False,
+                error_message=error_msg,
                 usage=AIUsageMetrics(
                     inference_time_seconds=inference_time,
                     model_name=self.model_name,
                     provider=self.provider
-                ),
-                raw_response={},
-                success=False,
-                error_message=error_msg
+                )
             )
 
 
 class HuggingFaceProviderFactory(AIProviderFactory):
     """Factory for creating Hugging Face-based AI providers."""
     
-    def __init__(self, api_token: str):
+    def __init__(self, api_key: str):
         """
         Initialize Hugging Face factory.
         
         Args:
-            api_token: Hugging Face API token
+            api_key: Hugging Face API token
         """
-        self.api_token = api_token
+        self.api_key = api_key
         
     def create_object_detector(self, config: Dict[str, Any]) -> ObjectDetectionProvider:
         """Create Hugging Face object detector."""
-        return HuggingFaceObjectDetector(self.api_token, config)
+        return HuggingFaceObjectDetector(self.api_key, config)
     
     def create_multimodal_analyzer(self, config: Dict[str, Any]):
         """Hugging Face doesn't provide multimodal analysis - use Portkey for this."""
