@@ -68,15 +68,15 @@ class CostMonitoringService:
         self.default_pricing = {
             "replicate": {
                 "yolo_inference": 0.0001,  # per second
-                "trocr_inference": 0.0002,  # per second
-            },
-            "huggingface": {
-                "yolo_inference": 0.00005,  # per second
-                "trocr_inference": 0.0001,  # per second
             },
             "gemini": {
                 "input_tokens": 0.000001,   # per token
                 "output_tokens": 0.000002,  # per token
+            },
+            "gemini_multimodal": {
+                "input_tokens": 0.000001,   # per token
+                "output_tokens": 0.000002,  # per token
+                "image_processing": 0.000000001,  # per byte
             }
         }
     
@@ -118,10 +118,6 @@ class CostMonitoringService:
             if api_name == "replicate":
                 inference_time = usage_metrics.get('inference_time_seconds', 0)
                 return inference_time * pricing.get('replicate', {}).get('yolo_inference', 0.0001)
-            
-            elif api_name == "huggingface":
-                inference_time = usage_metrics.get('inference_time_seconds', 0)
-                return inference_time * pricing.get('huggingface', {}).get('yolo_inference', 0.00005)
             
             elif api_name == "gemini":
                 input_tokens = usage_metrics.get('promptTokenCount', 0)
@@ -449,3 +445,4 @@ def log_api_call(api_name: str, usage_metrics: Dict[str, Any], user_id: Optional
         
     except Exception as e:
         logger.error(f"Error logging API call: {e}")
+
