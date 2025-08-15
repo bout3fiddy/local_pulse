@@ -85,8 +85,7 @@ class Settings:
             # Define required secrets
             required_secrets = [
                 'GOOGLE_API_KEY',
-                'REPLICATE_API_TOKEN',
-                'HUGGINGFACE_API_TOKEN'
+                'REPLICATE_API_TOKEN'
             ]
             
             # Define optional configuration secrets
@@ -155,7 +154,6 @@ class Settings:
             production_secrets = {
                 'prod-google-api-key': 'GOOGLE_API_KEY',
                 'prod-replicate-api-token': 'REPLICATE_API_TOKEN',
-                'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN',
                 'prod-langchain-api-key': 'LANGCHAIN_API_KEY',  # Optional for observability
                 'prod-telegram-bot-token': 'TELEGRAM_BOT_TOKEN',  # Optional for Telegram bot
                 'prod-telegram-secret-token': 'TELEGRAM_SECRET_TOKEN'  # Optional for Telegram bot
@@ -298,60 +296,34 @@ class Settings:
         """
         # Get API tokens (may be None if not loaded)
         replicate_token = self._secrets.get('REPLICATE_API_TOKEN')
-        huggingface_token = self._secrets.get('HUGGINGFACE_API_TOKEN')
         
-        # YOLO Model Configurations
+        # YOLO Model Configuration (Replicate only)
         self.YOLO_MODELS = {
-        'replicate': {
-            'endpoint': 'https://api.replicate.com/v1/predictions',
-            'model_id': 'ultralytics/yolov9:6b31e1b9b25d29ebc1cc0d51f5d41131c0d26148e3e03b423d73f664b0e665003',
-            'headers': {
+            'replicate': {
+                'endpoint': 'https://api.replicate.com/v1/predictions',
+                'model_id': 'ultralytics/yolov9:6b31e1b9b25d29ebc1cc0d51f5d41131c0d26148e3e03b423d73f664b0e665003',
+                'headers': {
                     'Authorization': f'Token {replicate_token}' if replicate_token else '',
-                'Content-Type': 'application/json'
-            }
-        },
-        'huggingface': {
-            'endpoint': 'https://api-inference.huggingface.co/models/ultralytics/yolov9',
-            'headers': {
-                    'Authorization': f'Bearer {huggingface_token}' if huggingface_token else '',
-                'Content-Type': 'application/json'
+                    'Content-Type': 'application/json'
+                }
             }
         }
-    }
-    
-        # TrOCR Model Configurations
-        self.TROCR_MODELS = {
-        'replicate': {
-            'endpoint': 'https://api.replicate.com/v1/predictions',
-            'model_id': 'microsoft/trocr-base-handwritten:1c93a3e3bdc1a15b433d8340c0f3b0d6f2d0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0',
-            'headers': {
-                    'Authorization': f'Token {replicate_token}' if replicate_token else '',
-                'Content-Type': 'application/json'
-            }
-        },
-        'huggingface': {
-            'endpoint': 'https://api-inference.huggingface.co/models/microsoft/trocr-base-handwritten',
-            'headers': {
-                    'Authorization': f'Bearer {huggingface_token}' if huggingface_token else '',
-                'Content-Type': 'application/json'
-            }
-        }
-    }
+
     
         # Pipeline Configuration
         self.PIPELINE_CONFIG = {
             'poster_detection': {
                 'confidence_threshold': 0.7,
                 'max_detections': 10,
-                'preferred_provider': 'replicate'
+                'provider': 'replicate'
             },
-            'ocr': {
-                'preferred_provider': 'replicate',
-                'enhance_before_ocr': True
+            'multimodal_analysis': {
+                'model': 'gemini-2.5-flash',
+                'confidence_threshold': 0.6
             },
             'validation': {
                 'min_confidence': 0.6,
-                'required_fields': ['title', 'date']
+                'required_fields': ['eventName', 'venue']
             }
         }
         
@@ -374,10 +346,7 @@ class Settings:
         """Get Replicate API token securely."""
         return self._secrets.get('REPLICATE_API_TOKEN')
     
-    @property
-    def huggingface_api_token(self) -> Optional[str]:
-        """Get Hugging Face API token securely."""
-        return self._secrets.get('HUGGINGFACE_API_TOKEN')
+
     
     @property
     def langchain_api_key(self) -> Optional[str]:
@@ -495,17 +464,13 @@ class Config:
     def REPLICATE_API_TOKEN(self) -> Optional[str]:
         return self._settings.replicate_api_token
     
-    @property
-    def HUGGINGFACE_API_TOKEN(self) -> Optional[str]:
-        return self._settings.huggingface_api_token
+
     
     @property
     def YOLO_MODELS(self) -> Dict[str, Any]:
         return self._settings.YOLO_MODELS
     
-    @property
-    def TROCR_MODELS(self) -> Dict[str, Any]:
-        return self._settings.TROCR_MODELS
+
     
     @property
     def PIPELINE_CONFIG(self) -> Dict[str, Any]:

@@ -1,11 +1,10 @@
 """
 Event Poster Processing Pipeline
 
-Refactored main pipeline that orchestrates the four-step processing using modular components:
-1. Poster Detection & Segmentation
-2. Image Processing & Perspective Correction  
-3. OCR Text Extraction
-4. Event Data Extraction
+Main pipeline that orchestrates the three-step processing using modular components:
+1. Poster Detection & Segmentation (YOLO via Replicate)
+2. Image Processing & Perspective Correction (OpenCV)
+3. Multi-modal Analysis (OCR + Data Extraction via Gemini)
 
 This pipeline integrates with the cost monitoring system for real-time usage tracking.
 """
@@ -27,11 +26,10 @@ class EventPosterPipeline:
     """
     Main pipeline class that orchestrates the complete event poster processing workflow.
     
-    This pipeline processes event poster images through four main steps:
-    1. Poster Detection & Segmentation using YOLO
+    This pipeline processes event poster images through three main steps:
+    1. Poster Detection & Segmentation using YOLO (via Replicate)
     2. Image Processing & Perspective Correction using OpenCV
-    3. OCR Text Extraction using TrOCR
-    4. Event Data Extraction using Gemini AI
+    3. Multi-modal Analysis using Gemini AI (OCR + Data Extraction)
     
     All steps include integrated cost monitoring and error handling.
     """

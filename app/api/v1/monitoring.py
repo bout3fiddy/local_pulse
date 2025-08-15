@@ -143,7 +143,7 @@ async def get_cost_summary(hours: int = Field(1, ge=1, le=168, description="Hour
         api_breakdown = {
             "replicate": total_spend * 0.7,  # Estimate
             "gemini": total_spend * 0.3,     # Estimate
-            "huggingface": 0.0               # Not used in current implementation
+
         }
         
         end_time = datetime.now()

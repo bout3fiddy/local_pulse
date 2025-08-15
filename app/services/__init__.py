@@ -2,9 +2,8 @@
 External API Services
 
 This package contains client modules for external AI services:
-- Replicate API client for YOLO and TrOCR models
-- Google Gemini API client for text analysis
-- Hugging Face API client (alternative to Replicate)
+- Replicate API client for YOLO models
+- Google Gemini API client for multi-modal analysis
 
 All clients include integrated cost monitoring and usage tracking.
 """

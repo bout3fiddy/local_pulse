@@ -8,9 +8,9 @@ This pipeline processes event poster images through multiple stages:
 
 **Pre-processing Stage (CPU-based)**: 0. **Image Validation & Quality Control** - Multi-stage CPU validation to filter low-quality images
 
-**Main Processing Stage (GPU-based)**:
+**Main Processing Stage**:
 
-1. **Poster Detection & Segmentation** - YOLO model identifies and crops individual posters
+1. **Poster Detection & Segmentation** - YOLO model (via Replicate) identifies and crops individual posters
 2. **Perspective Correction** - OpenCV corrects skewed poster images
 3. **Multi-modal Analysis** - Gemini 2.5 Flash performs OCR, QR decoding, and data extraction using modular prompt system
 4. **Validation & Aggregation** - Structured validation and final event compilation
@@ -93,7 +93,6 @@ Create a `.env` file with:
 ```env
 GOOGLE_API_KEY=your_gemini_api_key
 REPLICATE_API_TOKEN=your_replicate_token
-HUGGINGFACE_API_TOKEN=your_huggingface_token
 ALERT_EMAIL=admin@example.com
 GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 ```

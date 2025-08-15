@@ -83,8 +83,7 @@ class ReplicateClient:
                 model = response_data['model']
                 if 'yolo' in model.lower():
                     metrics['inference_time_seconds'] = 2.0  # Estimated for YOLO
-                elif 'trocr' in model.lower() or 'ocr' in model.lower():
-                    metrics['inference_time_seconds'] = 3.0  # Estimated for TrOCR
+
                 else:
                     metrics['inference_time_seconds'] = 1.0  # Default estimate
             
@@ -198,24 +197,7 @@ class ReplicateClient:
         
         return await self.predict(model_version, input_data, user_id)
     
-    async def predict_trocr(self, image_base64: str, user_id: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Make a TrOCR prediction for text recognition.
-        
-        Args:
-            image_base64: Base64 encoded image
-            user_id: Optional user identifier
-            
-        Returns:
-            TrOCR text recognition results
-        """
-        model_version = "microsoft/trocr-base-handwritten:1c93a3e3bdc1a15b433d8340c0f3b0d6f2d0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
-        
-        input_data = {
-            "image": image_base64
-        }
-        
-        return await self.predict(model_version, input_data, user_id)
+
     
     def get_model_info(self, model_version: str) -> Dict[str, Any]:
         """
