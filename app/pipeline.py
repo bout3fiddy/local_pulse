@@ -2,11 +2,11 @@
 Event Poster Processing Pipeline
 
 Main pipeline that orchestrates the three-step processing using modular components:
-1. Poster Detection & Segmentation (YOLO via Replicate)
+1. Poster Detection & Segmentation (AI-powered object detection)
 2. Image Processing & Perspective Correction (OpenCV)
-3. Multi-modal Analysis (OCR + Data Extraction via Gemini)
+3. Multi-modal Analysis (OCR + Data Extraction via AI)
 
-This pipeline integrates with the cost monitoring system for real-time usage tracking.
+This pipeline uses abstracted AI providers for complete vendor independence.
 """
 
 import logging
@@ -15,8 +15,8 @@ import asyncio
 
 from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
 from .validators import ImageValidator, HashDatabase
-from .services.replicate_client import initialize_replicate_client, get_replicate_client
-from .services.gemini_client import initialize_gemini_client, get_gemini_client
+from .providers import PortkeyProviderFactory
+from .core.ai_interfaces import AIProviderFactory
 from .core.monitoring import log_api_call
 
 logger = logging.getLogger(__name__)
@@ -26,39 +26,63 @@ class EventPosterPipeline:
     """
     Main pipeline class that orchestrates the complete event poster processing workflow.
     
-    This pipeline processes event poster images through three main steps:
-    1. Poster Detection & Segmentation using YOLO (via Replicate)
-    2. Image Processing & Perspective Correction using OpenCV
-    3. Multi-modal Analysis using Gemini AI (OCR + Data Extraction)
+    This pipeline processes event poster images through enhanced steps:
+    0. Pre-processing validation (optional - full image validation)
+    1. Poster Detection & Segmentation using AI-powered object detection
+    1.5. Segmented Poster Validation (NEW - individual poster validation & deduplication)
+    2. Image Processing & Perspective Correction using OpenCV  
+    3. Multi-modal Analysis using AI (OCR + Data Extraction)
+    4. Final Validation & Aggregation
     
-    All steps include integrated cost monitoring and error handling.
+    All AI operations are provider-agnostic through abstract interfaces.
+    The new segmented validation step includes:
+    - Quality validation for individual posters
+    - Perceptual hash-based duplicate detection
+    - Image enhancement for better OCR performance
+    - Text density validation
     """
     
     def __init__(self, 
+                 ai_provider_factory: Optional[AIProviderFactory] = None,
                  poster_detector_config: Optional[Dict[str, Any]] = None,
                  image_processor_config: Optional[Dict[str, Any]] = None,
                  multimodal_processor_config: Optional[Dict[str, Any]] = None,
                  validation_processor_config: Optional[Dict[str, Any]] = None,
                  image_validator_config: Optional[Dict[str, Any]] = None,
-                 enable_preprocessing: bool = True):
+                 segmented_poster_validator_config: Optional[Dict[str, Any]] = None,
+                 enable_preprocessing: bool = True,
+                 enable_segmented_validation: bool = True):
         """
-        Initialize the hybrid pipeline with configurable processors.
+        Initialize the pipeline with configurable processors and AI providers.
         
         Args:
+            ai_provider_factory: Factory for creating AI provider instances
             poster_detector_config: Configuration for poster detection
             image_processor_config: Configuration for image processing
             multimodal_processor_config: Configuration for multi-modal analysis
             validation_processor_config: Configuration for validation and aggregation
             image_validator_config: Configuration for image pre-processing validation
+            segmented_poster_validator_config: Configuration for segmented poster validation
             enable_preprocessing: Whether to enable pre-processing validation
+            enable_segmented_validation: Whether to enable segmented poster validation
         """
-        self.pipeline_id = "hybrid_poster_pipeline_v2"
+        self.pipeline_id = "ai_agnostic_pipeline_v3"
         self.enable_preprocessing = enable_preprocessing
+        self.enable_segmented_validation = enable_segmented_validation
         
-        # Initialize processors with configurations
-        self.poster_detector = PosterDetector(**(poster_detector_config or {}))
+        # Initialize AI provider factory
+        self.ai_factory = ai_provider_factory or self._create_default_factory()
+        
+        # Initialize processors with AI provider dependencies
+        self.poster_detector = PosterDetector(
+            ai_factory=self.ai_factory,
+            **(poster_detector_config or {})
+        )
         self.image_processor = ImageProcessor(**(image_processor_config or {}))
-        self.multimodal_processor = MultiModalProcessor(**(multimodal_processor_config or {}))
+        self.multimodal_processor = MultiModalProcessor(
+            ai_factory=self.ai_factory,
+            **(multimodal_processor_config or {})
+        )
         self.validation_processor = ValidationProcessor(**(validation_processor_config or {}))
         
         # Initialize image validator for pre-processing
@@ -77,33 +101,78 @@ class EventPosterPipeline:
         else:
             self.image_validator = None
         
-        # Initialize API clients
-        self._initialize_clients()
+        # Initialize segmented poster validator
+        if self.enable_segmented_validation:
+            try:
+                from .validators import SegmentedHashDatabase, InMemorySegmentedHashDatabase
+                from .validators import SegmentedPosterValidator, ValidationConfig
+                
+                # Initialize segmented poster hash database
+                try:
+                    segmented_hash_db = SegmentedHashDatabase()
+                    import asyncio
+                    asyncio.create_task(segmented_hash_db.initialize_database())
+                except Exception as e:
+                    logger.warning(f"Failed to initialize segmented hash database, using in-memory: {e}")
+                    segmented_hash_db = InMemorySegmentedHashDatabase()
+                    asyncio.create_task(segmented_hash_db.initialize_database())
+                
+                # Create validation config from settings or provided config
+                if segmented_poster_validator_config:
+                    # Use provided config
+                    validation_config = ValidationConfig(**segmented_poster_validator_config)
+                else:
+                    # Use settings from configuration system
+                    from .core.config import get_settings
+                    settings = get_settings()
+                    config_dict = settings.SEGMENTED_POSTER_VALIDATION_CONFIG
+                    validation_config = ValidationConfig(
+                        MIN_POSTER_SIZE=config_dict['MIN_POSTER_SIZE'],
+                        MAX_POSTER_SIZE=config_dict['MAX_POSTER_SIZE'],
+                        MIN_ASPECT_RATIO=config_dict['MIN_ASPECT_RATIO'],
+                        MAX_ASPECT_RATIO=config_dict['MAX_ASPECT_RATIO'],
+                        BLUR_THRESHOLD=config_dict['BLUR_THRESHOLD'],
+                        CONTRAST_THRESHOLD=config_dict['CONTRAST_THRESHOLD'],
+                        MIN_TEXT_DENSITY_SCORE=config_dict['MIN_TEXT_DENSITY_SCORE'],
+                        POSTER_PHASH_TOLERANCE=config_dict['POSTER_PHASH_TOLERANCE'],
+                        HASH_SIZE=config_dict['HASH_SIZE'],
+                        ENABLE_ENHANCEMENT=config_dict['ENABLE_ENHANCEMENT'],
+                        TARGET_POSTER_SIZE=config_dict['TARGET_POSTER_SIZE'],
+                        VALIDATION_TIMEOUT=config_dict['VALIDATION_TIMEOUT'],
+                        LOG_DETAILED_METRICS=config_dict['LOG_DETAILED_METRICS']
+                    )
+                
+                self.segmented_poster_validator = SegmentedPosterValidator(
+                    hash_database=segmented_hash_db,
+                    config=validation_config
+                )
+                
+                logger.info("Segmented poster validation enabled")
+            except Exception as e:
+                logger.error(f"Failed to initialize segmented poster validator: {e}")
+                logger.warning("Segmented poster validation disabled due to initialization error")
+                self.segmented_poster_validator = None
+                self.enable_segmented_validation = False
+        else:
+            self.segmented_poster_validator = None
         
-        logger.info("Event Poster Pipeline initialized with modular processors")
+        logger.info("AI-agnostic Event Poster Pipeline initialized")
     
-    def _initialize_clients(self):
-        """Initialize API clients for external services."""
-        import os
-        from dotenv import load_dotenv
+    def _create_default_factory(self) -> AIProviderFactory:
+        """Create default AI provider factory based on configuration."""
+        from .core.config import get_settings
         
-        load_dotenv()
+        settings = get_settings()
+        config = settings.AI_PROVIDER_CONFIG
         
-        # Initialize Replicate client
-        replicate_token = os.getenv('REPLICATE_API_TOKEN')
-        if replicate_token:
-            initialize_replicate_client(replicate_token)
-            logger.info("Replicate client initialized")
+        if config['factory_type'] == 'portkey':
+            return PortkeyProviderFactory(
+                api_key=config['api_key'],
+                config_id=config.get('config_id'),
+                base_url=config.get('base_url')
+            )
         else:
-            logger.warning("REPLICATE_API_TOKEN not found")
-        
-        # Initialize Gemini client
-        google_api_key = os.getenv('GOOGLE_API_KEY')
-        if google_api_key:
-            initialize_gemini_client(google_api_key)
-            logger.info("Gemini client initialized")
-        else:
-            logger.warning("GOOGLE_API_KEY not found")
+            raise ValueError(f"Unsupported AI provider factory type: {config['factory_type']}")
     
     async def process_image(self, image_path: Optional[str] = None, image_bytes: Optional[bytes] = None, user_id: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -179,12 +248,16 @@ class EventPosterPipeline:
             
             logger.info(f"Detected {len(poster_images)} poster(s)")
             
-            # Process each detected poster through the hybrid pipeline
+            # Process each detected poster through the enhanced pipeline
             extracted_events = []
             processing_stats = {
                 "total_posters": len(poster_images),
                 "successful_extractions": 0,
                 "failed_extractions": 0,
+                "segmented_validation_passed": 0,
+                "segmented_validation_failed": 0,
+                "duplicates_filtered": 0,
+                "enhanced_posters": 0,
                 "step_times": {}
             }
             
@@ -192,6 +265,49 @@ class EventPosterPipeline:
                 logger.info(f"Processing poster {i+1}/{len(poster_images)}...")
                 
                 try:
+                    # Step 1.5: Segmented poster validation (NEW)
+                    if self.enable_segmented_validation and self.segmented_poster_validator:
+                        step_start = asyncio.get_event_loop().time()
+                        logger.info("  Step 1.5: Validating segmented poster...")
+                        
+                        # Prepare source metadata for validation
+                        source_metadata = {
+                            "source_image_hash": getattr(self, '_current_image_hash', None),
+                            "detection_confidence": 1.0,  # Default if not available from detector
+                            "poster_index": i,
+                            "bbox_coordinates": {},  # Could be enhanced to get from detector
+                            "processing_timestamp": asyncio.get_event_loop().time()
+                        }
+                        
+                        validation_result = await self.segmented_poster_validator.validate_segmented_poster(
+                            poster_img, source_metadata
+                        )
+                        
+                        processing_stats["step_times"][f"poster_{i+1}_segmented_validation"] = asyncio.get_event_loop().time() - step_start
+                        
+                        if not validation_result.is_valid:
+                            logger.warning(f"  Poster {i+1} failed segmented validation: {validation_result.validation_step_failed}")
+                            extracted_events.append(None)
+                            processing_stats["failed_extractions"] += 1
+                            processing_stats["segmented_validation_failed"] += 1
+                            continue
+                        
+                        if validation_result.is_duplicate:
+                            logger.info(f"  Poster {i+1} is a duplicate, skipping processing")
+                            extracted_events.append(None)
+                            processing_stats["duplicates_filtered"] += 1
+                            processing_stats["segmented_validation_passed"] += 1  # Passed validation but filtered as duplicate
+                            continue
+                        
+                        # Use enhanced image if available
+                        if validation_result.enhanced_image is not None:
+                            poster_img = validation_result.enhanced_image
+                            processing_stats["enhanced_posters"] += 1
+                            logger.debug(f"  Using enhanced image for poster {i+1}")
+                        
+                        processing_stats["segmented_validation_passed"] += 1
+                        logger.info(f"  ✅ Poster {i+1} passed segmented validation")
+                    
                     # Step 2: Image processing and perspective correction
                     step_start = asyncio.get_event_loop().time()
                     logger.info("  Step 2: Correcting perspective...")
@@ -208,6 +324,16 @@ class EventPosterPipeline:
                         # Add processing metadata
                         event_data["poster_index"] = i + 1
                         event_data["processing_quality"] = self._calculate_processing_quality(corrected_img, event_data)
+                        
+                        # Add segmented validation metadata if available
+                        if self.enable_segmented_validation and 'validation_result' in locals():
+                            event_data["segmented_validation"] = {
+                                "passed": True,
+                                "enhanced": validation_result.enhanced_image is not None,
+                                "validation_time_ms": validation_result.validation_time_ms,
+                                "quality_metrics": validation_result.quality_metrics,
+                                "perceptual_hash": validation_result.perceptual_hash
+                            }
                         
                         extracted_events.append(event_data)
                         processing_stats["successful_extractions"] += 1
@@ -241,6 +367,13 @@ class EventPosterPipeline:
                 "failed_extractions": processing_stats["failed_extractions"],
                 "total_valid_events": validation_result["total_valid_events"],
                 "validation_stats": validation_stats,
+                "segmented_validation_stats": {
+                    "enabled": self.enable_segmented_validation,
+                    "passed": processing_stats.get("segmented_validation_passed", 0),
+                    "failed": processing_stats.get("segmented_validation_failed", 0),
+                    "duplicates_filtered": processing_stats.get("duplicates_filtered", 0),
+                    "enhanced_posters": processing_stats.get("enhanced_posters", 0)
+                },
                 "processing_time": total_processing_time,
                 "step_times": processing_stats["step_times"],
                 "pipeline_version": "2.0.0",

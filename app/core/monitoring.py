@@ -64,19 +64,19 @@ class CostMonitoringService:
         self.price_refresh_task: Optional[asyncio.Task] = None
         self.is_running = False
         
-        # Default pricing (will be refreshed from Firestore)
+        # Default pricing for AI providers (will be refreshed from Firestore)
         self.default_pricing = {
-            "replicate": {
-                "yolo_inference": 0.0001,  # per second
-            },
-            "gemini": {
-                "input_tokens": 0.000001,   # per token
-                "output_tokens": 0.000002,  # per token
-            },
-            "gemini_multimodal": {
+            "ai_object_detection": {
                 "input_tokens": 0.000001,   # per token
                 "output_tokens": 0.000002,  # per token
                 "image_processing": 0.000000001,  # per byte
+                "inference_time": 0.0001,   # per second
+            },
+            "ai_multimodal_analysis": {
+                "input_tokens": 0.000001,   # per token
+                "output_tokens": 0.000002,  # per token
+                "image_processing": 0.000000001,  # per byte
+                "inference_time": 0.0001,   # per second
             }
         }
     
@@ -106,8 +106,8 @@ class CostMonitoringService:
         Calculate cost based on usage metrics and current pricing.
         
         Args:
-            api_name: Name of the API service
-            usage_metrics: Usage data from API response
+            api_name: Name of the AI service (ai_object_detection, ai_multimodal_analysis)
+            usage_metrics: Usage data from AI provider response
             
         Returns:
             Calculated cost in USD
@@ -115,21 +115,22 @@ class CostMonitoringService:
         try:
             pricing = self.get_current_pricing()
             
-            if api_name == "replicate":
+            if api_name in ["ai_object_detection", "ai_multimodal_analysis"]:
+                # Get metrics from standardized AI response
+                input_tokens = usage_metrics.get('input_tokens', 0)
+                output_tokens = usage_metrics.get('output_tokens', 0)
                 inference_time = usage_metrics.get('inference_time_seconds', 0)
-                return inference_time * pricing.get('replicate', {}).get('yolo_inference', 0.0001)
-            
-            elif api_name == "gemini":
-                input_tokens = usage_metrics.get('promptTokenCount', 0)
-                output_tokens = usage_metrics.get('candidatesTokenCount', 0)
                 
-                input_cost = input_tokens * pricing.get('gemini', {}).get('input_tokens', 0.000001)
-                output_cost = output_tokens * pricing.get('gemini', {}).get('output_tokens', 0.000002)
+                # Calculate costs
+                service_pricing = pricing.get(api_name, {})
+                input_cost = input_tokens * service_pricing.get('input_tokens', 0.000001)
+                output_cost = output_tokens * service_pricing.get('output_tokens', 0.000002)
+                time_cost = inference_time * service_pricing.get('inference_time', 0.0001)
                 
-                return input_cost + output_cost
+                return input_cost + output_cost + time_cost
             
             else:
-                logger.warning(f"Unknown API: {api_name}")
+                logger.warning(f"Unknown AI service: {api_name}")
                 return 0.0
                 
         except Exception as e:

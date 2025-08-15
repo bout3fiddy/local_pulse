@@ -390,6 +390,242 @@ class ImageProcessor:
             logger.error(f"Error resizing image: {e}")
             return image
     
+    def enhance_for_poster_analysis(self, image: np.ndarray) -> np.ndarray:
+        """
+        Enhanced processing specifically for poster content before LLM analysis.
+        
+        Applies poster-optimized enhancements:
+        - Adaptive histogram equalization for better contrast
+        - Noise reduction preserving text clarity  
+        - Sharpening for OCR improvement
+        - Size normalization for consistent processing
+        
+        Args:
+            image: Input poster image as numpy array
+            
+        Returns:
+            Enhanced poster image optimized for text analysis
+        """
+        try:
+            enhanced = image.copy()
+            
+            # Convert to grayscale if needed for processing
+            if len(enhanced.shape) == 3:
+                gray = cv2.cvtColor(enhanced, cv2.COLOR_BGR2GRAY)
+            else:
+                gray = enhanced.copy()
+            
+            # Apply adaptive histogram equalization for better contrast
+            # Using smaller tile size for poster content with fine details
+            clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(6, 6))
+            enhanced_gray = clahe.apply(gray)
+            
+            # Bilateral filtering for noise reduction while preserving text edges
+            # Parameters optimized for text preservation
+            denoised = cv2.bilateralFilter(enhanced_gray, 7, 50, 50)
+            
+            # Unsharp masking for text clarity enhancement
+            gaussian_blur = cv2.GaussianBlur(denoised, (0, 0), 1.0)
+            unsharp_mask = cv2.addWeighted(denoised, 1.5, gaussian_blur, -0.5, 0)
+            
+            # Additional sharpening kernel for text
+            kernel_sharpening = np.array([[-1,-1,-1], 
+                                        [-1, 9,-1],
+                                        [-1,-1,-1]]) * 0.6  # Reduced intensity
+            sharpened = cv2.filter2D(unsharp_mask, -1, kernel_sharpening)
+            
+            # Convert back to original format if needed
+            if len(image.shape) == 3:
+                enhanced = cv2.cvtColor(sharpened, cv2.COLOR_GRAY2BGR)
+            else:
+                enhanced = sharpened
+            
+            logger.debug("Applied poster enhancement pipeline for LLM analysis")
+            return enhanced
+            
+        except Exception as e:
+            logger.error(f"Error in poster enhancement: {e}")
+            return image
+    
+    def calculate_text_density_score(self, image: np.ndarray) -> float:
+        """
+        Calculate a score indicating text density in the poster.
+        
+        This method estimates how much text-like content is present in the poster
+        using edge detection, contour analysis, and geometric features typical
+        of text regions.
+        
+        Args:
+            image: Input poster image as numpy array
+            
+        Returns:
+            Text density score between 0.0 (no text) and 1.0 (very text-heavy)
+        """
+        try:
+            # Convert to grayscale if needed
+            if len(image.shape) == 3:
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            else:
+                gray = image.copy()
+            
+            # Apply Gaussian blur to reduce noise
+            blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+            
+            # Edge detection to find text boundaries
+            edges = cv2.Canny(blurred, 50, 150, apertureSize=3)
+            
+            # Morphological operations to connect text components
+            kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+            dilated = cv2.dilate(edges, kernel, iterations=1)
+            eroded = cv2.erode(dilated, kernel, iterations=1)
+            
+            # Find contours representing potential text regions
+            contours, _ = cv2.findContours(eroded, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            
+            if not contours:
+                return 0.0
+            
+            image_area = gray.shape[0] * gray.shape[1]
+            text_like_contours = []
+            total_text_area = 0
+            
+            for contour in contours:
+                area = cv2.contourArea(contour)
+                
+                # Filter by area - focus on text-sized elements
+                if 25 < area < image_area * 0.05:  # Between 25 pixels and 5% of image
+                    # Get bounding rectangle for aspect ratio analysis
+                    x, y, w, h = cv2.boundingRect(contour)
+                    aspect_ratio = w / h if h > 0 else 0
+                    
+                    # Text typically has certain aspect ratio ranges
+                    # Words: usually wider than tall (AR > 1)
+                    # Lines of text: much wider than tall (AR > 2)
+                    # Individual characters: close to square or taller (AR 0.3-2)
+                    if 0.2 < aspect_ratio < 8.0:  # Reasonable text aspect ratios
+                        # Additional check: perimeter to area ratio (text has high P/A)
+                        perimeter = cv2.arcLength(contour, True)
+                        if perimeter > 0:
+                            pa_ratio = perimeter * perimeter / (4 * np.pi * area)
+                            # Text regions typically have higher perimeter-to-area ratios
+                            if pa_ratio > 1.2:  # Indicates complex, text-like shape
+                                text_like_contours.append(contour)
+                                total_text_area += area
+            
+            # Calculate multiple density metrics
+            contour_density = len(text_like_contours) / 200.0  # Normalize by expected max
+            area_coverage = total_text_area / image_area
+            
+            # Edge density as additional indicator
+            edge_pixels = np.sum(edges > 0)
+            edge_density = edge_pixels / image_area
+            
+            # Combine metrics with weights optimized for poster content
+            text_density_score = min(1.0, 
+                0.4 * contour_density +      # Number of text-like regions
+                0.4 * area_coverage * 10 +   # Coverage of text areas (amplified)
+                0.2 * edge_density * 5       # Edge density (moderate weight)
+            )
+            
+            logger.debug(f"Text density analysis: score={text_density_score:.3f}, "
+                        f"contours={len(text_like_contours)}, coverage={area_coverage:.3f}")
+            
+            return text_density_score
+            
+        except Exception as e:
+            logger.error(f"Error calculating text density: {e}")
+            return 0.0
+    
+    def normalize_poster_size(self, image: np.ndarray, target_size: int = 1024) -> np.ndarray:
+        """
+        Normalize poster size for consistent processing while maintaining aspect ratio.
+        
+        Args:
+            image: Input poster image
+            target_size: Target maximum dimension in pixels
+            
+        Returns:
+            Resized poster image
+        """
+        try:
+            height, width = image.shape[:2]
+            max_dim = max(height, width)
+            
+            if max_dim <= target_size:
+                return image
+            
+            # Calculate new dimensions maintaining aspect ratio
+            scale = target_size / max_dim
+            new_width = int(width * scale)
+            new_height = int(height * scale)
+            
+            # Use INTER_AREA for downsizing (better quality for text)
+            resized = cv2.resize(image, (new_width, new_height), interpolation=cv2.INTER_AREA)
+            
+            logger.debug(f"Normalized poster size from {width}x{height} to {new_width}x{new_height}")
+            return resized
+            
+        except Exception as e:
+            logger.error(f"Error normalizing poster size: {e}")
+            return image
+    
+    def assess_poster_quality_score(self, image: np.ndarray) -> float:
+        """
+        Calculate overall quality score for poster image.
+        
+        Combines multiple quality metrics into a single score for validation
+        and comparison purposes.
+        
+        Args:
+            image: Input poster image
+            
+        Returns:
+            Quality score between 0.0 (poor) and 1.0 (excellent)
+        """
+        try:
+            if len(image.shape) == 3:
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            else:
+                gray = image.copy()
+            
+            # Sharpness (blur detection)
+            laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+            sharpness_score = min(1.0, laplacian_var / 200.0)  # Normalize to 0-1
+            
+            # Contrast
+            contrast = gray.std()
+            contrast_score = min(1.0, contrast / 80.0)  # Normalize to 0-1
+            
+            # Brightness distribution (avoid over/under exposure)
+            mean_brightness = gray.mean()
+            brightness_score = 1.0 - abs(mean_brightness - 127.5) / 127.5
+            
+            # Dynamic range
+            dynamic_range = gray.max() - gray.min()
+            range_score = min(1.0, dynamic_range / 255.0)
+            
+            # Text density (higher density generally better for posters)
+            text_density = self.calculate_text_density_score(image)
+            
+            # Combined quality score with weights
+            quality_score = (
+                0.25 * sharpness_score +    # Sharpness (very important)
+                0.20 * contrast_score +     # Contrast (important)
+                0.15 * brightness_score +   # Brightness (moderate)
+                0.15 * range_score +        # Dynamic range (moderate)
+                0.25 * text_density         # Text content (very important for posters)
+            )
+            
+            logger.debug(f"Poster quality assessment: {quality_score:.3f} "
+                        f"(sharp:{sharpness_score:.2f}, contrast:{contrast_score:.2f}, "
+                        f"brightness:{brightness_score:.2f}, text:{text_density:.2f})")
+            
+            return quality_score
+            
+        except Exception as e:
+            logger.error(f"Error assessing poster quality: {e}")
+            return 0.0
+    
     def get_processor_stats(self) -> dict:
         """
         Get statistics about the processor configuration.
@@ -401,5 +637,11 @@ class ImageProcessor:
             "blur_kernel_size": self.blur_kernel_size,
             "canny_low_threshold": self.canny_low_threshold,
             "canny_high_threshold": self.canny_high_threshold,
-            "contour_epsilon_factor": self.contour_epsilon_factor
+            "contour_epsilon_factor": self.contour_epsilon_factor,
+            "enhanced_methods": [
+                "enhance_for_poster_analysis",
+                "calculate_text_density_score", 
+                "normalize_poster_size",
+                "assess_poster_quality_score"
+            ]
         }
