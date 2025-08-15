@@ -14,7 +14,6 @@ Key Features:
 - Comprehensive API key validation and secure storage
 - Cost estimation parameters for both providers
 - Fallback configuration for high availability
-- Telegram bot integration support
 - Production-ready security practices
 """
 
@@ -102,8 +101,6 @@ class Settings:
             
             # Define optional configuration secrets
             optional_secrets = [
-                'TELEGRAM_BOT_TOKEN',
-                'TELEGRAM_SECRET_TOKEN',
                 'PORTKEY_CONFIG_ID',
                 'PORTKEY_BASE_URL'
             ]
@@ -124,9 +121,6 @@ class Settings:
                 if value:
                     self._secrets[secret_name] = value
                     logger.debug(f"Loaded optional secret: {secret_name}")
-            
-            # Load Telegram bot configuration
-            self._load_telegram_config()
             
             if missing_secrets:
                 logger.warning(f"Missing local secrets: {missing_secrets}")
@@ -164,8 +158,6 @@ class Settings:
             production_secrets = {
                 'prod-portkey-api-key': 'PORTKEY_API_KEY',
                 'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN',
-                'prod-telegram-bot-token': 'TELEGRAM_BOT_TOKEN',  # Optional for Telegram bot
-                'prod-telegram-secret-token': 'TELEGRAM_SECRET_TOKEN',  # Optional for Telegram bot
                 'prod-portkey-config-id': 'PORTKEY_CONFIG_ID',  # Optional for routing
                 'prod-portkey-base-url': 'PORTKEY_BASE_URL'  # Optional for custom endpoint
             }
@@ -173,8 +165,6 @@ class Settings:
             # Fetch secrets from Secret Manager
             failed_secrets = []
             optional_production_secrets = [
-                'prod-telegram-bot-token', 
-                'prod-telegram-secret-token',
                 'prod-portkey-config-id',
                 'prod-portkey-base-url'
             ]
@@ -194,9 +184,6 @@ class Settings:
             # Load LangSmith configuration
             self._load_langsmith_config()
             
-            # Load Telegram bot configuration
-            self._load_telegram_config()
-            
             if failed_secrets:
                 error_msg = f"Failed to load critical production secrets: {failed_secrets}"
                 logger.critical(error_msg)
@@ -210,49 +197,7 @@ class Settings:
             raise RuntimeError(error_msg) from e
     
 
-    def _load_telegram_config(self) -> None:
-        """
-        Load Telegram bot configuration.
-        
-        Telegram bot configuration is loaded from environment variables and stored
-        for easy access. Includes validation for security requirements.
-        """
-        try:
-            # Load Telegram configuration from environment
-            telegram_config = {
-                'TELEGRAM_BOT_TOKEN': self._secrets.get('TELEGRAM_BOT_TOKEN', ''),
-                'TELEGRAM_SECRET_TOKEN': self._secrets.get('TELEGRAM_SECRET_TOKEN', ''),
-                'BASE_WEBHOOK_URL': os.getenv('BASE_WEBHOOK_URL', '')
-            }
-            
-            # Validate secret token length for security
-            secret_token = telegram_config['TELEGRAM_SECRET_TOKEN']
-            if secret_token and len(secret_token) < 32:
-                logger.warning("Telegram secret token should be at least 32 characters for security")
-            
-            # Store Telegram configuration
-            self.TELEGRAM_CONFIG = telegram_config
-            
-            # Determine if Telegram bot is enabled
-            bot_token_available = bool(telegram_config['TELEGRAM_BOT_TOKEN'])
-            secret_token_available = bool(telegram_config['TELEGRAM_SECRET_TOKEN'])
-            webhook_url_available = bool(telegram_config['BASE_WEBHOOK_URL'])
-            
-            if bot_token_available and secret_token_available and webhook_url_available:
-                logger.info("Telegram bot configuration complete and ready")
-            elif bot_token_available:
-                logger.info("Telegram bot token available but configuration incomplete")
-            else:
-                logger.info("Telegram bot disabled (no token provided)")
-                
-        except Exception as e:
-            logger.warning(f"Failed to load Telegram configuration: {e}")
-            # Set default configuration
-            self.TELEGRAM_CONFIG = {
-                'TELEGRAM_BOT_TOKEN': '',
-                'TELEGRAM_SECRET_TOKEN': '',
-                'BASE_WEBHOOK_URL': ''
-            }
+
     
     def _init_model_configs(self) -> None:
         """
@@ -379,30 +324,7 @@ class Settings:
         """Get Hugging Face API token securely for YOLO object detection."""
         return self._secrets.get('HUGGINGFACE_API_TOKEN')
     
-    @property
-    def telegram_bot_token(self) -> Optional[str]:
-        """Get Telegram bot token securely."""
-        return self._secrets.get('TELEGRAM_BOT_TOKEN')
-    
-    @property
-    def telegram_secret_token(self) -> Optional[str]:
-        """Get Telegram secret token securely."""
-        return self._secrets.get('TELEGRAM_SECRET_TOKEN')
-    
-    @property
-    def base_webhook_url(self) -> str:
-        """Get base webhook URL."""
-        return getattr(self, 'TELEGRAM_CONFIG', {}).get('BASE_WEBHOOK_URL', '')
-    
-    @property
-    def telegram_bot_enabled(self) -> bool:
-        """Check if Telegram bot is fully configured."""
-        config = getattr(self, 'TELEGRAM_CONFIG', {})
-        return all([
-            config.get('TELEGRAM_BOT_TOKEN'),
-            config.get('TELEGRAM_SECRET_TOKEN'),
-            config.get('BASE_WEBHOOK_URL')
-        ])
+
     
     def get_secret(self, secret_name: str) -> Optional[str]:
         """
