@@ -14,6 +14,7 @@ from .pipeline import EventPosterPipeline
 from .models.models import EventData, ProcessingResponse, BatchProcessingResponse
 from .core.monitoring import start_monitoring_loop, stop_monitoring_loop
 from .api.v1.monitoring import router as monitoring_router
+from .api.v1.telegram_webhook import router as telegram_webhook_router
 from .core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,9 @@ app.add_middleware(
 # Include monitoring routes
 app.include_router(monitoring_router)
 
+# Include Telegram webhook routes
+app.include_router(telegram_webhook_router, prefix="/api/v1/telegram", tags=["Telegram"])
+
 # Initialize the pipeline
 pipeline = EventPosterPipeline()
 
@@ -54,11 +58,30 @@ async def startup_event():
     
     # Start cost monitoring service
     await start_monitoring_loop()
+    
+    # Initialize Telegram webhook if configured
+    if settings.telegram_bot_enabled:
+        logger.info("🤖 Initializing Telegram bot webhook...")
+        from .bots.telegram_bot import initialize_webhook
+        webhook_success = await initialize_webhook()
+        if webhook_success:
+            logger.info("🤖 Telegram bot webhook initialized successfully")
+        else:
+            logger.warning("🤖 Failed to initialize Telegram bot webhook")
+    else:
+        logger.info("🤖 Telegram bot not configured, skipping webhook setup")
 
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Stop the cost monitoring service on application shutdown."""
+    """Stop services on application shutdown."""
     await stop_monitoring_loop()
+    
+    # Clean up Telegram webhook
+    settings = get_settings()
+    if settings.telegram_bot_enabled:
+        logger.info("🤖 Cleaning up Telegram bot webhook...")
+        from .bots.telegram_bot import cleanup_webhook
+        await cleanup_webhook()
 
 @app.get("/")
 async def root():
