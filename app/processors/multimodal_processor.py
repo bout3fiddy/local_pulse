@@ -1,10 +1,24 @@
 """
-Multi-modal Analysis Processor
+Multi-modal Analysis Processor - Portkey LLM Gateway Integration
 
-This module handles the combined OCR, QR code decoding, and structured data extraction
-using AI-powered multi-modal capabilities through abstracted providers.
-This replaces the separate OCR and event data extraction steps with a single, 
-more powerful analysis using dynamic prompt construction.
+This module handles comprehensive poster analysis using advanced LLM capabilities
+through Portkey's unified AI gateway for optimal flexibility and reliability:
+
+- Access to multiple LLM providers (Gemini, GPT-4, Claude) through single API
+- Built-in observability, cost monitoring, and performance analytics
+- Automatic failover and intelligent routing between providers
+- Optimized for structured data extraction from complex visual content
+
+Key Capabilities:
+- OCR text extraction with high accuracy across multiple languages
+- QR code detection and URL decoding
+- Structured event data extraction with confidence scoring
+- Advanced prompt engineering with modular prompt system v3.0
+- Real-time cost monitoring and usage analytics
+- Automatic retry logic and error handling
+
+This processor replaces separate OCR and event data extraction steps with a single,
+more powerful analysis pipeline using dynamic prompt construction and LLM reasoning.
 """
 
 import cv2
@@ -16,7 +30,7 @@ import os
 from typing import Optional, Dict, Any
 import logging
 
-from ..core.ai_interfaces import AIProviderFactory, MultiModalProvider, encode_image_to_base64
+from ..core.ai_interfaces import MultiModalProvider, encode_image_to_base64
 from ..core.prompt_manager import PromptManager
 
 logger = logging.getLogger(__name__)
@@ -37,36 +51,36 @@ class MultiModalProcessor:
     """
     
     def __init__(self, 
-                 ai_factory: AIProviderFactory,
+                 multimodal_analyzer_provider: MultiModalProvider,
                  confidence_threshold: float = 0.7,
                  current_year: int = 2025,
                  prompts_dir: str = "prompts"):
         """
-        Initialize the multi-modal processor.
+        Initialize the multi-modal processor with a specific provider.
+        
+        This processor uses Portkey for LLM-based multimodal analysis:
+        - Access to multiple LLM providers (Gemini, GPT-4, Claude)
+        - Built-in observability and cost monitoring
+        - Automatic failover and routing capabilities
+        - Optimized for structured data extraction from images
         
         Args:
-            ai_factory: Factory for creating AI provider instances
-            confidence_threshold: Minimum confidence for extracted data
+            multimodal_analyzer_provider: Pre-configured multimodal analysis provider (e.g., PortkeyMultiModalAnalyzer)
+            confidence_threshold: Minimum confidence for extracted data (default: 0.7)
             current_year: Current year for date validation
             prompts_dir: Directory containing prompt files
         """
-        self.ai_factory = ai_factory
+        self.analyzer = multimodal_analyzer_provider
         self.confidence_threshold = confidence_threshold
         self.current_year = current_year
-        
-        # Create multi-modal analyzer
-        from ..core.config import get_settings
-        settings = get_settings()
-        self.analyzer = self.ai_factory.create_multimodal_analyzer(
-            settings.AI_PROVIDER_CONFIG['multimodal_analysis']
-        )
         
         # Initialize the prompt manager
         self.prompt_manager = PromptManager(prompts_dir)
         
         # Log initialization
         prompt_stats = self.prompt_manager.get_prompt_stats()
-        logger.info(f"MultiModalProcessor initialized with AI provider")
+        logger.info(f"MultiModalProcessor initialized with {multimodal_analyzer_provider.__class__.__name__}")
+        logger.info(f"Analysis parameters: confidence_threshold={confidence_threshold}, current_year={current_year}")
         logger.info(f"Prompt system: {prompt_stats}")
         
     async def analyze_poster(self, image: np.ndarray, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -471,7 +485,8 @@ Return only valid JSON with this comprehensive v3.0 schema:
             Dictionary with processor statistics
         """
         return {
-            "model_name": self.model_name,
+            "model_name": getattr(self.analyzer, 'model_name', 'unknown'),
+            "model_provider": getattr(self.analyzer, 'provider', 'unknown'),
             "confidence_threshold": self.confidence_threshold,
             "current_year": self.current_year,
             "capabilities": [
@@ -481,6 +496,6 @@ Return only valid JSON with this comprehensive v3.0 schema:
                 "multi_language_support",
                 "confidence_scoring"
             ],
-            "model_provider": "google",
+            "analyzer_class": self.analyzer.__class__.__name__,
             "model_type": "multimodal"
         }
