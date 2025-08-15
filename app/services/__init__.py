@@ -1,21 +1,13 @@
 """
 External API Services
 
-This package contains client modules for external AI services:
-- Replicate API client for YOLO models
-- Google Gemini API client for multi-modal analysis
+This package previously contained direct API clients, but has been refactored
+to use abstracted AI providers through Portkey for vendor independence.
 
-All clients include integrated cost monitoring and usage tracking.
+All AI operations now go through the unified provider interfaces in app.providers.
 """
 
-from .replicate_client import ReplicateClient, initialize_replicate_client, get_replicate_client
-from .gemini_client import GeminiClient, initialize_gemini_client, get_gemini_client
+# This module is kept for backwards compatibility but is now empty
+# All AI services are accessed through app.providers abstraction layer
 
-__all__ = [
-    "ReplicateClient",
-    "initialize_replicate_client", 
-    "get_replicate_client",
-    "GeminiClient",
-    "initialize_gemini_client",
-    "get_gemini_client"
-]
+__all__ = []

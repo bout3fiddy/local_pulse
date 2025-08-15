@@ -2,7 +2,7 @@
 Multi-modal Analysis Processor
 
 This module handles the combined OCR, QR code decoding, and structured data extraction
-using Google Gemini 2.5 Flash multi-modal capabilities with modular prompt system.
+using AI-powered multi-modal capabilities through abstracted providers.
 This replaces the separate OCR and event data extraction steps with a single, 
 more powerful analysis using dynamic prompt construction.
 """
@@ -16,8 +16,7 @@ import os
 from typing import Optional, Dict, Any
 import logging
 
-from ..services.gemini_client import get_gemini_client
-
+from ..core.ai_interfaces import AIProviderFactory, MultiModalProvider, encode_image_to_base64
 from ..core.prompt_manager import PromptManager
 
 logger = logging.getLogger(__name__)
@@ -25,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 class MultiModalProcessor:
     """
-    Handles multi-modal analysis of poster images using Gemini 2.5 Flash.
+    Handles multi-modal analysis of poster images using AI providers.
     
     This processor combines:
     1. OCR text extraction
@@ -38,7 +37,7 @@ class MultiModalProcessor:
     """
     
     def __init__(self, 
-                 model_name: str = "gemini-2.5-flash",
+                 ai_factory: AIProviderFactory,
                  confidence_threshold: float = 0.7,
                  current_year: int = 2025,
                  prompts_dir: str = "prompts"):
@@ -46,21 +45,28 @@ class MultiModalProcessor:
         Initialize the multi-modal processor.
         
         Args:
-            model_name: Gemini model to use for analysis
+            ai_factory: Factory for creating AI provider instances
             confidence_threshold: Minimum confidence for extracted data
             current_year: Current year for date validation
             prompts_dir: Directory containing prompt files
         """
-        self.model_name = model_name
+        self.ai_factory = ai_factory
         self.confidence_threshold = confidence_threshold
         self.current_year = current_year
+        
+        # Create multi-modal analyzer
+        from ..core.config import get_settings
+        settings = get_settings()
+        self.analyzer = self.ai_factory.create_multimodal_analyzer(
+            settings.AI_PROVIDER_CONFIG['multimodal_analysis']
+        )
         
         # Initialize the prompt manager
         self.prompt_manager = PromptManager(prompts_dir)
         
         # Log initialization
         prompt_stats = self.prompt_manager.get_prompt_stats()
-        logger.info(f"MultiModalProcessor initialized with {model_name}")
+        logger.info(f"MultiModalProcessor initialized with AI provider")
         logger.info(f"Prompt system: {prompt_stats}")
         
     async def analyze_poster(self, image: np.ndarray, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -195,7 +201,7 @@ Return only valid JSON with this comprehensive v3.0 schema:
     
     async def _perform_multimodal_analysis(self, image_base64: str, prompt: str, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """
-        Perform the actual multi-modal analysis using Gemini API.
+        Perform the actual multi-modal analysis using AI provider.
         
         Args:
             image_base64: Base64 encoded image
@@ -206,19 +212,40 @@ Return only valid JSON with this comprehensive v3.0 schema:
             Analysis result or None if failed
         """
         try:
-            gemini_client = get_gemini_client()
+            from ..core.monitoring import log_api_call
             
-            # Perform multi-modal analysis
-            result = await gemini_client.analyze_image_with_text(image_base64, prompt, user_id)
+            # Call AI provider for multi-modal analysis
+            response = await self.analyzer.analyze_image_with_prompt(
+                image_data=image_base64,
+                prompt=prompt,
+                temperature=0.1,
+                max_tokens=4000
+            )
             
-            if not result or 'text' not in result:
-                logger.error("No text response from Gemini analysis")
+            # Log API usage for monitoring
+            if response.success:
+                await log_api_call(
+                    api_name="ai_multimodal_analysis",
+                    model_name=response.usage.model_name,
+                    input_data={"image_size": len(image_base64), "prompt_length": len(prompt)},
+                    response_data={"response_length": len(response.content)},
+                    usage_metrics=response.usage.__dict__,
+                    user_id=user_id
+                )
+            
+            if not response.success:
+                logger.error(f"AI multi-modal analysis failed: {response.error_message}")
                 return None
             
-            return result
+            if not response.content:
+                logger.error("No content in AI analysis response")
+                return None
+            
+            # Return result in expected format
+            return {"text": response.content}
             
         except Exception as e:
-            logger.error(f"Error in Gemini multi-modal analysis: {e}")
+            logger.error(f"Error in AI multi-modal analysis: {e}")
             return None
     
     def _parse_and_validate_response(self, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:

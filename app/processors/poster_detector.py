@@ -2,41 +2,50 @@
 Poster Detection Module
 
 This module handles the detection and segmentation of individual posters within images
-using YOLO models via the Replicate API with integrated cost monitoring.
+using AI-powered object detection through abstracted providers.
 """
 
 import cv2
 import numpy as np
-import base64
+import json
 from typing import List, Optional, Dict, Any
 import logging
 
-from ..services.replicate_client import get_replicate_client
+from ..core.ai_interfaces import AIProviderFactory, ObjectDetectionProvider, encode_image_to_base64
 
 logger = logging.getLogger(__name__)
 
 
 class PosterDetector:
     """
-    Handles poster detection and segmentation using YOLO models.
+    Handles poster detection and segmentation using AI-powered object detection.
     
     This class provides functionality to:
-    1. Detect individual posters within complex images
+    1. Detect individual posters within complex images using AI providers
     2. Extract bounding boxes for each detected poster
     3. Crop and return individual poster images
     4. Handle fallback scenarios when no posters are detected
     """
     
-    def __init__(self, confidence_threshold: float = 0.5, min_poster_size: int = 100):
+    def __init__(self, ai_factory: AIProviderFactory, confidence_threshold: float = 0.5, min_poster_size: int = 100):
         """
         Initialize the poster detector.
         
         Args:
+            ai_factory: Factory for creating AI provider instances
             confidence_threshold: Minimum confidence score for detections
             min_poster_size: Minimum poster size in pixels (width or height)
         """
+        self.ai_factory = ai_factory
         self.confidence_threshold = confidence_threshold
         self.min_poster_size = min_poster_size
+        
+        # Create object detection provider
+        from ..core.config import get_settings
+        settings = get_settings()
+        self.detector = self.ai_factory.create_object_detector(
+            settings.AI_PROVIDER_CONFIG['object_detection']
+        )
         
     async def detect_posters(self, image_path: Optional[str] = None, image_bytes: Optional[bytes] = None, user_id: Optional[str] = None) -> List[np.ndarray]:
         """
@@ -65,11 +74,11 @@ class PosterDetector:
             else:
                 image = self._load_image(image_path)
             
-            # Convert image to base64 for API
+            # Convert image to base64 for AI API
             image_base64 = self._image_to_base64(image)
             
-            # Perform YOLO detection
-            detections = await self._perform_yolo_detection(image_base64, user_id)
+            # Perform AI-powered object detection
+            detections = await self._perform_ai_detection(image_base64, user_id)
             
             # Extract poster crops from detections
             poster_images = self._extract_poster_crops(image, detections)
@@ -148,27 +157,50 @@ class PosterDetector:
         _, buffer = cv2.imencode('.jpg', image)
         return base64.b64encode(buffer).decode('utf-8')
     
-    async def _perform_yolo_detection(self, image_base64: str, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def _perform_ai_detection(self, image_base64: str, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """
-        Perform YOLO detection using Replicate API.
+        Perform AI-powered object detection using abstracted provider.
         
         Args:
             image_base64: Base64 encoded image
             user_id: Optional user identifier for cost tracking
             
         Returns:
-            List of detection results
+            List of detection results in standardized format
             
         Raises:
-            Exception: If YOLO prediction fails
+            Exception: If AI detection fails
         """
-        replicate_client = get_replicate_client()
-        result = await replicate_client.predict_yolo(image_base64, user_id)
+        from ..core.monitoring import log_api_call
         
-        if result['status'] != 'succeeded':
-            raise Exception(f"YOLO prediction failed: {result['status']}")
+        # Call AI provider for object detection
+        response = await self.detector.detect_objects(
+            image_data=image_base64,
+            confidence_threshold=self.confidence_threshold,
+            max_detections=10
+        )
         
-        return result.get('output', [])
+        # Log API usage for monitoring
+        if response.success:
+            await log_api_call(
+                api_name="ai_object_detection",
+                model_name=response.usage.model_name,
+                input_data={"image_size": len(image_base64)},
+                response_data={"detections_count": len(response.content)},
+                usage_metrics=response.usage.__dict__,
+                user_id=user_id
+            )
+        
+        if not response.success:
+            raise Exception(f"AI object detection failed: {response.error_message}")
+        
+        # Parse JSON response
+        try:
+            detection_data = json.loads(response.content)
+            return detection_data.get('detections', [])
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse detection response: {e}")
+            return []
     
     def _extract_poster_crops(self, image: np.ndarray, detections: List[Dict[str, Any]]) -> List[np.ndarray]:
         """

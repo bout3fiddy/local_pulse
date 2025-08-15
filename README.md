@@ -1,6 +1,6 @@
 # Event Poster Processing Pipeline
 
-An end-to-end AI system for automatically identifying, reading, and understanding event posters from user-submitted photographs with integrated cost monitoring.
+An end-to-end AI system for automatically identifying, reading, and understanding event posters from user-submitted photographs with provider-agnostic AI architecture and integrated cost monitoring.
 
 ## Overview
 
@@ -10,10 +10,12 @@ This pipeline processes event poster images through multiple stages:
 
 **Main Processing Stage**:
 
-1. **Poster Detection & Segmentation** - YOLO model (via Replicate) identifies and crops individual posters
+1. **Poster Detection & Segmentation** - AI-powered object detection identifies and crops individual posters
 2. **Perspective Correction** - OpenCV corrects skewed poster images
-3. **Multi-modal Analysis** - Gemini 2.5 Flash performs OCR, QR decoding, and data extraction using modular prompt system
+3. **Multi-modal Analysis** - AI-powered OCR, QR decoding, and data extraction using modular prompt system
 4. **Validation & Aggregation** - Structured validation and final event compilation
+
+**AI Provider Independence**: All AI operations go through abstracted interfaces, enabling seamless switching between providers (OpenAI, Google, Anthropic, etc.) via Portkey.
 
 ## 🏗️ Architecture
 
@@ -33,13 +35,13 @@ app/                         # Main application directory
 ├── models/                  # Data models
 │   └── models.py            # Pydantic models
 ├── processors/              # Specialized processing modules
-│   ├── poster_detector.py   # YOLO-based detection
+│   ├── poster_detector.py   # AI-powered object detection
 │   ├── image_processor.py   # Perspective correction
-│   ├── multimodal_processor.py # Gemini 2.5 Flash analysis
+│   ├── multimodal_processor.py # AI-powered multi-modal analysis
 │   └── validation_processor.py # Data validation
-├── services/                # External API clients
-│   ├── replicate_client.py  # Replicate API integration
-│   └── gemini_client.py     # Google Gemini integration
+├── providers/               # AI provider implementations
+│   └── portkey_provider.py  # Portkey unified AI gateway
+├── services/                # External service integrations (legacy)
 ├── utils/                   # Utility functions
 │   └── utils.py             # Helper functions
 └── validators/              # Image pre-processing validation
@@ -67,14 +69,16 @@ static/                      # Static assets (HTML files)
 
 ### Key Features
 
-- **Advanced Modular Prompt System v3.0**: Production-grade LLM prompt system with 25+ field comprehensive schema and 9 specialized heuristic modules
-- **Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
-- **Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
-- **Modular Design**: Each processing step is a separate, configurable module
-- **Cost Monitoring**: Real-time tracking of API usage and costs
-- **Async Processing**: Non-blocking pipeline execution
-- **Batch Support**: Process multiple images concurrently
-- **Error Resilience**: Comprehensive error handling and fallbacks
+- **🔄 AI Provider Independence**: Complete abstraction from specific AI providers via Portkey unified gateway
+- **🚀 Advanced Modular Prompt System v3.0**: Production-grade LLM prompt system with 25+ field comprehensive schema and 9 specialized heuristic modules
+- **⚡ Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
+- **🔍 Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
+- **🧩 Modular Design**: Each processing step is a separate, configurable module
+- **💰 Cost Monitoring**: Real-time tracking of AI usage and costs across all providers
+- **⚡ Async Processing**: Non-blocking pipeline execution
+- **📦 Batch Support**: Process multiple images concurrently
+- **🛡️ Error Resilience**: Comprehensive error handling and fallbacks
+- **🔐 Secure Configuration**: Environment-based secrets management with Google Cloud integration
 
 ## Installation
 

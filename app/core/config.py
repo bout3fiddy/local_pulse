@@ -84,15 +84,15 @@ class Settings:
             
             # Define required secrets
             required_secrets = [
-                'GOOGLE_API_KEY',
-                'REPLICATE_API_TOKEN'
+                'PORTKEY_API_KEY'
             ]
             
             # Define optional configuration secrets
             optional_secrets = [
-                'LANGCHAIN_API_KEY',
                 'TELEGRAM_BOT_TOKEN',
-                'TELEGRAM_SECRET_TOKEN'
+                'TELEGRAM_SECRET_TOKEN',
+                'PORTKEY_CONFIG_ID',
+                'PORTKEY_BASE_URL'
             ]
             
             # Load required secrets from environment
@@ -111,9 +111,6 @@ class Settings:
                 if value:
                     self._secrets[secret_name] = value
                     logger.debug(f"Loaded optional secret: {secret_name}")
-            
-            # Load LangSmith configuration
-            self._load_langsmith_config()
             
             # Load Telegram bot configuration
             self._load_telegram_config()
@@ -152,19 +149,20 @@ class Settings:
             
             # Define production secret mappings (secret_id -> env_var_name)
             production_secrets = {
-                'prod-google-api-key': 'GOOGLE_API_KEY',
-                'prod-replicate-api-token': 'REPLICATE_API_TOKEN',
-                'prod-langchain-api-key': 'LANGCHAIN_API_KEY',  # Optional for observability
+                'prod-portkey-api-key': 'PORTKEY_API_KEY',
                 'prod-telegram-bot-token': 'TELEGRAM_BOT_TOKEN',  # Optional for Telegram bot
-                'prod-telegram-secret-token': 'TELEGRAM_SECRET_TOKEN'  # Optional for Telegram bot
+                'prod-telegram-secret-token': 'TELEGRAM_SECRET_TOKEN',  # Optional for Telegram bot
+                'prod-portkey-config-id': 'PORTKEY_CONFIG_ID',  # Optional for routing
+                'prod-portkey-base-url': 'PORTKEY_BASE_URL'  # Optional for custom endpoint
             }
             
             # Fetch secrets from Secret Manager
             failed_secrets = []
             optional_production_secrets = [
-                'prod-langchain-api-key', 
                 'prod-telegram-bot-token', 
-                'prod-telegram-secret-token'
+                'prod-telegram-secret-token',
+                'prod-portkey-config-id',
+                'prod-portkey-base-url'
             ]
             
             for secret_id, env_var_name in production_secrets.items():
@@ -197,52 +195,7 @@ class Settings:
             logger.critical(error_msg)
             raise RuntimeError(error_msg) from e
     
-    def _load_langsmith_config(self) -> None:
-        """
-        Load LangSmith observability configuration.
-        
-        LangSmith configuration is loaded from environment variables and stored
-        for easy access. These variables are also automatically detected by the
-        LangSmith SDK when present in the environment.
-        """
-        try:
-            # Load LangSmith configuration from environment
-            langsmith_config = {
-                'LANGCHAIN_TRACING_V2': os.getenv('LANGCHAIN_TRACING_V2', 'false'),
-                'LANGCHAIN_ENDPOINT': os.getenv('LANGCHAIN_ENDPOINT', 'https://api.smith.langchain.com'),
-                'LANGCHAIN_PROJECT': os.getenv('LANGCHAIN_PROJECT', 'Event Poster Pipeline'),
-                'LANGCHAIN_API_KEY': self._secrets.get('LANGCHAIN_API_KEY', '')
-            }
-            
-            # Store LangSmith configuration
-            self.LANGSMITH_CONFIG = langsmith_config
-            
-            # Set environment variables for LangSmith SDK auto-detection
-            for key, value in langsmith_config.items():
-                if value:  # Only set non-empty values
-                    os.environ[key] = str(value)
-            
-            # Determine if tracing is enabled
-            tracing_enabled = langsmith_config['LANGCHAIN_TRACING_V2'].lower() == 'true'
-            api_key_available = bool(langsmith_config['LANGCHAIN_API_KEY'])
-            
-            if tracing_enabled and api_key_available:
-                logger.info(f"LangSmith tracing enabled for project: {langsmith_config['LANGCHAIN_PROJECT']}")
-            elif tracing_enabled and not api_key_available:
-                logger.warning("LangSmith tracing enabled but API key not available")
-            else:
-                logger.info("LangSmith tracing disabled")
-                
-        except Exception as e:
-            logger.warning(f"Failed to load LangSmith configuration: {e}")
-            # Set default configuration
-            self.LANGSMITH_CONFIG = {
-                'LANGCHAIN_TRACING_V2': 'false',
-                'LANGCHAIN_ENDPOINT': 'https://api.smith.langchain.com',
-                'LANGCHAIN_PROJECT': 'Event Poster Pipeline',
-                'LANGCHAIN_API_KEY': ''
-            }
-    
+
     def _load_telegram_config(self) -> None:
         """
         Load Telegram bot configuration.
@@ -289,42 +242,80 @@ class Settings:
     
     def _init_model_configs(self) -> None:
         """
-        Initialize model configurations using loaded secrets.
+        Initialize AI provider configurations using loaded secrets.
         
-        This method creates the model configuration dictionaries that were
-        previously hardcoded, now using securely loaded API tokens.
+        This method creates the AI provider configuration using Portkey
+        for unified access to multiple AI providers.
         """
-        # Get API tokens (may be None if not loaded)
-        replicate_token = self._secrets.get('REPLICATE_API_TOKEN')
+        # Get Portkey configuration
+        portkey_api_key = self._secrets.get('PORTKEY_API_KEY')
+        portkey_config_id = self._secrets.get('PORTKEY_CONFIG_ID')
+        portkey_base_url = self._secrets.get('PORTKEY_BASE_URL')
         
-        # YOLO Model Configuration (Replicate only)
-        self.YOLO_MODELS = {
-            'replicate': {
-                'endpoint': 'https://api.replicate.com/v1/predictions',
-                'model_id': 'ultralytics/yolov9:6b31e1b9b25d29ebc1cc0d51f5d41131c0d26148e3e03b423d73f664b0e665003',
-                'headers': {
-                    'Authorization': f'Token {replicate_token}' if replicate_token else '',
-                    'Content-Type': 'application/json'
-                }
-            }
-        }
-
-    
-        # Pipeline Configuration
-        self.PIPELINE_CONFIG = {
-            'poster_detection': {
+        # AI Provider Configuration (Portkey-based)
+        self.AI_PROVIDER_CONFIG = {
+            'factory_type': 'portkey',
+            'api_key': portkey_api_key,
+            'config_id': portkey_config_id,
+            'base_url': portkey_base_url,
+            'object_detection': {
+                'model': 'gpt-4-vision-preview',  # Can be configured via Portkey config
+                'provider': 'openai',
                 'confidence_threshold': 0.7,
-                'max_detections': 10,
-                'provider': 'replicate'
+                'max_detections': 10
             },
             'multimodal_analysis': {
-                'model': 'gemini-2.5-flash',
-                'confidence_threshold': 0.6
-            },
+                'model': 'gemini-2.5-flash',  # Can be configured via Portkey config
+                'provider': 'google',
+                'temperature': 0.1,
+                'max_tokens': 4000
+            }
+        }
+        
+        # Pipeline Configuration (simplified)
+        self.PIPELINE_CONFIG = {
             'validation': {
                 'min_confidence': 0.6,
                 'required_fields': ['eventName', 'venue']
             }
+        }
+        
+        # Segmented Poster Validation Configuration
+        self.SEGMENTED_POSTER_VALIDATION_CONFIG = {
+            # Quality validation thresholds
+            'MIN_POSTER_SIZE': int(os.getenv('SEGMENTED_POSTER_MIN_SIZE', 200)),
+            'MAX_POSTER_SIZE': int(os.getenv('SEGMENTED_POSTER_MAX_SIZE', 4000)),
+            'MIN_ASPECT_RATIO': float(os.getenv('SEGMENTED_POSTER_MIN_ASPECT_RATIO', 0.3)),
+            'MAX_ASPECT_RATIO': float(os.getenv('SEGMENTED_POSTER_MAX_ASPECT_RATIO', 3.0)),
+            'BLUR_THRESHOLD': float(os.getenv('SEGMENTED_POSTER_BLUR_THRESHOLD', 80.0)),
+            'CONTRAST_THRESHOLD': int(os.getenv('SEGMENTED_POSTER_CONTRAST_THRESHOLD', 40)),
+            'MIN_TEXT_DENSITY_SCORE': float(os.getenv('SEGMENTED_POSTER_MIN_TEXT_DENSITY', 0.2)),
+            
+            # Perceptual hash settings
+            'POSTER_PHASH_TOLERANCE': int(os.getenv('SEGMENTED_POSTER_PHASH_TOLERANCE', 3)),
+            'HASH_SIZE': int(os.getenv('SEGMENTED_POSTER_HASH_SIZE', 8)),
+            
+            # Enhancement settings
+            'ENABLE_ENHANCEMENT': os.getenv('POSTER_ENHANCEMENT_ENABLED', 'true').lower() == 'true',
+            'ENABLE_HISTOGRAM_EQUALIZATION': os.getenv('POSTER_HISTOGRAM_EQUALIZATION', 'true').lower() == 'true',
+            'ENABLE_NOISE_REDUCTION': os.getenv('POSTER_NOISE_REDUCTION', 'true').lower() == 'true',
+            'ENABLE_SHARPENING': os.getenv('POSTER_SHARPENING', 'true').lower() == 'true',
+            'TARGET_POSTER_SIZE': int(os.getenv('POSTER_TARGET_SIZE', 1024)),
+            
+            # Processing settings
+            'ENABLE_PARALLEL_VALIDATION': os.getenv('SEGMENTED_VALIDATION_PARALLEL', 'true').lower() == 'true',
+            'MAX_CONCURRENT_VALIDATIONS': int(os.getenv('SEGMENTED_MAX_CONCURRENT_VALIDATIONS', 4)),
+            'VALIDATION_TIMEOUT': float(os.getenv('SEGMENTED_VALIDATION_TIMEOUT', 30.0)),
+            
+            # Database settings
+            'DATABASE_PATH': os.getenv('SEGMENTED_POSTER_DB_PATH', 'segmented_poster_hashes.db'),
+            'ENABLE_DATABASE_CLEANUP': os.getenv('SEGMENTED_DB_CLEANUP_ENABLED', 'true').lower() == 'true',
+            'CLEANUP_DAYS_OLD': int(os.getenv('SEGMENTED_DB_CLEANUP_DAYS', 30)),
+            
+            # Logging and debugging
+            'LOG_DETAILED_METRICS': os.getenv('SEGMENTED_VALIDATION_DETAILED_LOGS', 'false').lower() == 'true',
+            'SAVE_ENHANCED_IMAGES_DEBUG': os.getenv('SEGMENTED_SAVE_DEBUG_IMAGES', 'false').lower() == 'true',
+            'DEBUG_OUTPUT_DIR': os.getenv('SEGMENTED_DEBUG_OUTPUT_DIR', '/tmp/poster_validation_debug')
         }
         
         # Cost Monitoring Configuration
@@ -337,31 +328,23 @@ class Settings:
     
     # Property accessors for secrets (secure access)
     @property
-    def google_api_key(self) -> Optional[str]:
-        """Get Google API key securely."""
-        return self._secrets.get('GOOGLE_API_KEY')
+    def portkey_api_key(self) -> Optional[str]:
+        """Get Portkey API key securely."""
+        return self._secrets.get('PORTKEY_API_KEY')
     
     @property
-    def replicate_api_token(self) -> Optional[str]:
-        """Get Replicate API token securely."""
-        return self._secrets.get('REPLICATE_API_TOKEN')
+    def portkey_config_id(self) -> Optional[str]:
+        """Get Portkey config ID securely."""
+        return self._secrets.get('PORTKEY_CONFIG_ID')
+    
+    @property
+    def portkey_base_url(self) -> Optional[str]:
+        """Get Portkey base URL securely."""
+        return self._secrets.get('PORTKEY_BASE_URL')
     
 
     
-    @property
-    def langchain_api_key(self) -> Optional[str]:
-        """Get LangChain API key securely."""
-        return self._secrets.get('LANGCHAIN_API_KEY')
-    
-    @property
-    def langsmith_tracing_enabled(self) -> bool:
-        """Check if LangSmith tracing is enabled."""
-        return getattr(self, 'LANGSMITH_CONFIG', {}).get('LANGCHAIN_TRACING_V2', 'false').lower() == 'true'
-    
-    @property
-    def langsmith_project(self) -> str:
-        """Get LangSmith project name."""
-        return getattr(self, 'LANGSMITH_CONFIG', {}).get('LANGCHAIN_PROJECT', 'Event Poster Pipeline')
+
     
     @property
     def telegram_bot_token(self) -> Optional[str]:
@@ -449,32 +432,28 @@ class Config:
     """
     Legacy configuration class for backward compatibility.
     
-    This class provides the same interface as the old Config class
-    but delegates to the new secure Settings system.
+    This class provides access to the new AI provider configuration
+    through the secure Settings system.
     """
     
     def __init__(self):
         self._settings = get_settings()
     
     @property
-    def GOOGLE_API_KEY(self) -> Optional[str]:
-        return self._settings.google_api_key
+    def PORTKEY_API_KEY(self) -> Optional[str]:
+        return self._settings.portkey_api_key
     
     @property
-    def REPLICATE_API_TOKEN(self) -> Optional[str]:
-        return self._settings.replicate_api_token
-    
-
-    
-    @property
-    def YOLO_MODELS(self) -> Dict[str, Any]:
-        return self._settings.YOLO_MODELS
-    
-
+    def AI_PROVIDER_CONFIG(self) -> Dict[str, Any]:
+        return self._settings.AI_PROVIDER_CONFIG
     
     @property
     def PIPELINE_CONFIG(self) -> Dict[str, Any]:
         return self._settings.PIPELINE_CONFIG
+    
+    @property
+    def SEGMENTED_POSTER_VALIDATION_CONFIG(self) -> Dict[str, Any]:
+        return self._settings.SEGMENTED_POSTER_VALIDATION_CONFIG
 
 
 # Create instances for easy import
