@@ -162,3 +162,7 @@ logs/
 # Test artifacts
 test-results/
 test-reports/
+
+# Todo lists
+.todo
+*.todo
