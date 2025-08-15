@@ -49,9 +49,7 @@ app/                         # Main application directory
 │   ├── image_processor.py   # OpenCV perspective correction
 │   ├── multimodal_processor.py # Portkey LLM integration
 │   └── validation_processor.py # Data validation
-├── bots/                    # Telegram bot integration
-│   ├── telegram_bot.py      # Bot application logic
-│   └── bot_utils.py         # Response formatting utilities
+
 ├── validators/              # Image pre-processing validation
 │   ├── image_validator.py   # Quality checks and filtering
 │   └── hash_database.py     # Duplicate detection
@@ -90,7 +88,6 @@ static/                      # Static assets
 - **📦 Batch Support**: Process multiple images concurrently
 - **🛡️ Error Resilience**: Comprehensive error handling and fallbacks
 - **🔐 Secure Configuration**: Environment-based secrets with Google Cloud integration
-- **🤖 Telegram Bot**: Webhook-based conversational interface
 
 ## 🔧 Installation
 
@@ -104,7 +101,14 @@ poetry shell
 
 ## 🔑 Environment Configuration
 
-Create a `.env` file with the required API keys:
+Create a `.env` file based on the provided example template:
+
+```bash
+# Copy the example file and fill in your API keys
+cp .env.example .env
+```
+
+Required API keys:
 
 ```env
 # =============================================================================
@@ -125,18 +129,7 @@ PORTKEY_CONFIG_ID="your_config_id"
 # Optional: Custom Portkey endpoint (leave empty for default)
 PORTKEY_BASE_URL=""
 
-# =============================================================================
-# TELEGRAM BOT (OPTIONAL)
-# =============================================================================
 
-# Get bot token from Telegram's @BotFather
-TELEGRAM_BOT_TOKEN=""
-
-# Generate a secure random string (32+ characters) for webhook security
-TELEGRAM_SECRET_TOKEN=""
-
-# Your application's public URL for webhook
-BASE_WEBHOOK_URL="https://your-domain.com"
 
 # =============================================================================
 # GOOGLE CLOUD (OPTIONAL - FOR PRODUCTION)
@@ -230,10 +223,6 @@ event_data = await multimodal.analyze_poster(posters[0])
 - `GET /monitoring/logs` - API usage logs
 - `POST /monitoring/budget` - Update budget settings
 
-### Telegram Bot Endpoints
-
-- `POST /api/v1/telegram/webhook/{secret_token}` - Telegram webhook endpoint
-
 ## 📊 Comprehensive Event Data Schema
 
 The v3.0 system extracts detailed event information with 25+ fields:
@@ -280,7 +269,7 @@ The system provides real-time cost tracking across both AI providers:
 - [Architecture](docs/ARCHITECTURE.md) - Detailed system architecture
 - [Dual Provider Implementation](docs/DUAL_PROVIDER_IMPLEMENTATION.md) - AI provider details
 - [Preprocessing Pipeline](docs/PREPROCESSING_PIPELINE.md) - Image validation
-- [Telegram Bot](docs/TELEGRAM_BOT.md) - Bot implementation guide
+
 - [Secrets Management](docs/SECRETS_MANAGEMENT.md) - Security configuration
 - [Deployment](docs/DEPLOYMENT.md) - Production deployment guide
 
