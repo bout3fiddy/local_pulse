@@ -73,7 +73,7 @@ class PortkeyObjectDetector(ObjectDetectionProvider):
             """
             
             # Call Portkey API
-            response = await self.client.chat.completions.acreate(
+            response = await self.client.chat.completions.create(
                 model=self.model_name,
                 messages=[
                     {
@@ -165,7 +165,7 @@ class PortkeyMultiModalAnalyzer(MultiModalProvider):
             image_b64 = encode_image_to_base64(image_data)
             
             # Call Portkey API
-            response = await self.client.chat.completions.acreate(
+            response = await self.client.chat.completions.create(
                 model=self.model_name,
                 messages=[
                     {

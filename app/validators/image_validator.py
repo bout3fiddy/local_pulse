@@ -281,8 +281,8 @@ class ImageValidator:
                     logger.warning(f"❌ Duplicate check FAILED: Similar pHash found (distance: {min_distance})")
                     return False
                 
-                # Store hashes for future checks
-                self.hash_database.store_hashes(sha256_hash, phash)
+                # Don't store hashes yet - only store if events are generated
+                # Hash data will be available in metrics for pipeline to decide
             
             logger.info(f"✅ Duplicate check PASSED: No duplicates found")
             return True

@@ -42,7 +42,8 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
         
         # Set up headers for Hugging Face Inference API
         self.headers = {
-            "Authorization": f"Bearer {self.api_token}"
+            "Authorization": f"Bearer {self.api_token}",
+            "Content-Type": "image/png"  # Required for binary image data
         }
         
         logger.info(f"HuggingFaceObjectDetector initialized for model: {self.model_name}")
@@ -91,17 +92,19 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                 filtered_detections = []
                 for detection in detections[:max_detections]:
                     if detection.get('score', 0) >= confidence_threshold:
-                        # Convert to standardized format
+                        # Convert to standardized format expected by PosterDetector
                         box = detection.get('box', {})
+                        # PosterDetector expects bbox as [x1, y1, x2, y2] list
+                        bbox = [
+                            box.get('xmin', 0),
+                            box.get('ymin', 0), 
+                            box.get('xmax', 0),
+                            box.get('ymax', 0)
+                        ]
                         filtered_detections.append({
                             'class': detection.get('label', 'unknown'),
                             'confidence': detection.get('score', 0),
-                            'box': {
-                                'x_min': box.get('xmin', 0),
-                                'y_min': box.get('ymin', 0),
-                                'x_max': box.get('xmax', 0),
-                                'y_max': box.get('ymax', 0)
-                            }
+                            'bbox': bbox  # Changed from 'box' to 'bbox' and format to list
                         })
                 
                 # Create standardized response
@@ -115,17 +118,18 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                 usage = AIUsageMetrics(
                     input_tokens=0,  # Image-based, no tokens
                     output_tokens=0,  # Object detection doesn't use tokens
+                    total_tokens=0,
                     inference_time_seconds=inference_time,
-                    image_processing_bytes=len(image_bytes) if isinstance(image_bytes, bytes) else 0,
                     model_name=self.model_name,
                     provider=self.provider,
                     cost_estimate=0.0001  # Estimated cost per inference
                 )
                 
                 return AIResponse(
-                    success=True,
                     content=json.dumps(result_data),
-                    usage=usage
+                    usage=usage,
+                    raw_response={"detections": detections, "status_code": response.status_code},
+                    success=True
                 )
             
             else:
@@ -133,13 +137,15 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
                 logger.error(error_msg)
                 
                 return AIResponse(
-                    success=False,
-                    error_message=error_msg,
+                    content="",
                     usage=AIUsageMetrics(
                         inference_time_seconds=inference_time,
                         model_name=self.model_name,
                         provider=self.provider
-                    )
+                    ),
+                    raw_response={"error": response.text, "status_code": response.status_code},
+                    success=False,
+                    error_message=error_msg
                 )
                 
         except Exception as e:
@@ -148,13 +154,15 @@ class HuggingFaceObjectDetector(ObjectDetectionProvider):
             logger.error(error_msg)
             
             return AIResponse(
-                success=False,
-                error_message=error_msg,
+                content="",
                 usage=AIUsageMetrics(
                     inference_time_seconds=inference_time,
                     model_name=self.model_name,
                     provider=self.provider
-                )
+                ),
+                raw_response={"error": str(e)},
+                success=False,
+                error_message=error_msg
             )
 
 

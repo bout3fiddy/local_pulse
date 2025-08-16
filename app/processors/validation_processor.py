@@ -25,7 +25,7 @@ class ValidationProcessor:
     def __init__(self, 
                  require_event_name: bool = True,
                  require_date_or_venue: bool = True,
-                 min_confidence_score: float = 0.3):
+                 min_confidence_score: float = 0.1):
         """
         Initialize the validation processor.
         

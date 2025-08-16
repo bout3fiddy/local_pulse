@@ -149,6 +149,34 @@
             border-radius: 5px;
             margin: 10px 0;
         }
+        
+        .poster-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .poster-item {
+            text-align: center;
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        
+        .poster-item img {
+            max-width: 100%;
+            max-height: 150px;
+            border-radius: 5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .poster-item .poster-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
     </style>
 </head>
 <body>
@@ -203,8 +231,8 @@
                             <p><strong>Services:</strong></p>
                             <ul>
                                 <li>Pipeline: ${data.services.pipeline}</li>
-                                <li>Google API: ${data.services.google_api}</li>
-                                <li>Replicate API: ${data.services.replicate_api}</li>
+                                <li>Portkey Gateway: ${data.services.portkey_gateway}</li>
+                                <li>HuggingFace API: ${data.services.huggingface_api}</li>
                             </ul>
                         </div>
                     `;
@@ -283,6 +311,23 @@
                     <p><strong>Events Extracted:</strong> ${data.events.length}</p>
                     <p><strong>Processing Time:</strong> ${data.processing_time}</p>
             `;
+            
+            // Add segmented posters gallery
+            if (data.debug_poster_paths && data.debug_poster_paths.length > 0) {
+                html += `
+                    <h4>Segmented Posters:</h4>
+                    <div class="poster-gallery">
+                `;
+                data.debug_poster_paths.forEach((path, index) => {
+                    html += `
+                        <div class="poster-item">
+                            <img src="${path}" alt="Poster ${index + 1}" onerror="this.style.display='none'">
+                            <div class="poster-label">Poster ${index + 1}</div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+            }
             
             if (data.events.length > 0) {
                 html += '<h4>Extracted Events:</h4>';

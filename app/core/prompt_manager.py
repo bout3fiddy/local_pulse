@@ -1,9 +1,8 @@
 """
-Advanced Modular LLM Prompt System - Version 3.0
+Simplified LLM Prompt System
 
-This module provides a production-grade, modular, and extensible system for 
-constructing highly explicit and context-aware prompts for the Gemini 2.5 Flash model.
-This system is designed to be the "brain" of the EventDataExtractor module.
+This module provides a clean, simple prompt system for event data extraction.
+No complex heuristics - just a direct, effective prompt.
 """
 
 import os
@@ -16,180 +15,142 @@ logger = logging.getLogger(__name__)
 
 class PromptManager:
     """
-    Manages loading, constructing, and formatting prompts for the LLM.
-    This class is designed to be instantiated once and reused.
+    Simple prompt manager that loads only the essential master prompt.
     
-    Built on four foundational principles:
-    1. Complete Decoupling: Prompt text stored separately from application logic
-    2. Hierarchical Modularity: Master prompt + specialized heuristics
-    3. Dynamic Context Injection: Runtime variables injected into prompts
-    4. Strict Schema Enforcement: Explicit JSON output structure definition
+    Simplified design principles:
+    1. Single prompt file - no complex combinations
+    2. Clear, direct instructions
+    3. Fast loading and minimal overhead
+    4. Easy to debug and modify
     """
     
     def __init__(self, prompts_dir: str = "app/prompts"):
         """
-        Initializes the PromptManager by loading all prompt components from disk.
+        Initialize the PromptManager with a simple master prompt.
 
         Args:
             prompts_dir: The root directory where prompt files are stored.
         
         Raises:
-            FileNotFoundError: If the master_prompt.txt is not found.
+            FileNotFoundError: If the master prompt is not found.
         """
         self.prompts_dir = prompts_dir
-        self.master_template = self._load_prompt("master_prompt.txt")
+        
+        # Try to load simple prompt first, fallback to original if needed
+        self.master_template = self._load_prompt("master_prompt_simple.txt")
+        if not self.master_template:
+            logger.warning("Simple prompt not found, trying original master_prompt.txt")
+            self.master_template = self._load_prompt("master_prompt.txt")
         
         if not self.master_template:
             raise FileNotFoundError(
-                f"Critical error: 'master_prompt.txt' not found in '{prompts_dir}'"
+                f"No master prompt found in '{prompts_dir}'. Need master_prompt_simple.txt or master_prompt.txt"
             )
         
-        self.heuristics = self._load_heuristics()
+        # Skip all heuristics - we're keeping it simple!
+        self.heuristics = ""
         
-        heuristic_count = len([h for h in self.heuristics.split('\n\n') if h.strip()]) if self.heuristics else 0
-        logger.info(f"PromptManager v3.0 initialized with {heuristic_count} heuristic modules")
+        logger.info(f"✅ Simple PromptManager initialized - {len(self.master_template)} chars, no heuristics")
     
     def _load_prompt(self, filename: str) -> str:
         """
-        Safely loads a single prompt file.
-
+        Load a single prompt file from disk.
+        
         Args:
-            filename: The name of the file to load relative to the prompts_dir.
-
+            filename: Name of the prompt file to load
+            
         Returns:
-            The content of the file as a string, or an empty string if not found.
+            Content of the prompt file, or empty string if not found
         """
         file_path = os.path.join(self.prompts_dir, filename)
+        
+        if not os.path.exists(file_path):
+            logger.warning(f"Prompt file not found: {file_path}")
+            return ""
+        
         try:
             with open(file_path, 'r', encoding='utf-8') as f:
                 content = f.read().strip()
-                logger.debug(f"Loaded prompt file: {filename} ({len(content)} characters)")
+                logger.debug(f"✅ Loaded prompt: {filename} ({len(content)} chars)")
                 return content
-        except FileNotFoundError:
-            # In a real application, this should be logged as a warning.
-            logger.warning(f"Prompt file not found at '{file_path}'")
-            return ""
+                
         except Exception as e:
-            logger.error(f"Error loading prompt file {filename}: {e}")
-            return ""
-    
-    def _load_heuristics(self) -> str:
-        """
-        Loads all heuristic prompts from the /heuristics subdirectory,
-        sorting them alphanumerically to ensure consistent order.
-
-        Returns:
-            A single string containing all concatenated heuristics.
-        """
-        heuristics_path = os.path.join(self.prompts_dir, "heuristics")
-        prompt_parts: List[str] = []
-        
-        if not os.path.isdir(heuristics_path):
-            logger.warning(f"Heuristics directory not found: {heuristics_path}")
-            return ""
-        
-        try:
-            # Sort filenames to guarantee a consistent prompt structure.
-            for filename in sorted(os.listdir(heuristics_path)):
-                if filename.endswith(".txt"):
-                    file_path = os.path.join(heuristics_path, filename)
-                    with open(file_path, 'r', encoding='utf-8') as f:
-                        content = f.read().strip()
-                        if content:
-                            prompt_parts.append(content)
-                            logger.debug(f"Loaded heuristic: {filename}")
-            
-            combined = "\n\n".join(prompt_parts)  # Use double newline for readability
-            logger.info(f"Loaded {len(prompt_parts)} heuristic modules")
-            return combined
-            
-        except Exception as e:
-            logger.error(f"Error loading heuristics: {e}")
+            logger.error(f"❌ Error loading prompt file {filename}: {e}")
             return ""
     
     def get_full_prompt(self) -> str:
         """
-        Constructs the final, complete prompt by combining the master template
-        with all loaded heuristics and injecting the current date.
-
+        Get the complete prompt with current date injected.
+        
+        Since we're keeping it simple, this just returns the master template
+        with the current date filled in.
+        
         Returns:
-            The fully formatted prompt string ready for the LLM API.
+            The complete prompt ready for the AI model
         """
         if not self.master_template:
-            logger.error("Cannot construct prompt: master template not loaded")
+            logger.error("❌ No master template available")
             return ""
         
-        # 1. Inject dynamic context into the master prompt template.
-        #    Using .format() is a robust way to handle templating.
-        try:
-            prompt_with_context = self.master_template.format(
-                current_date=date.today().isoformat()
-            )
-        except KeyError as e:
-            logger.error(f"Missing template variable in master prompt: {e}")
-            return ""
+        # Inject current date
+        current_date = date.today().strftime("%Y-%m-%d")
+        full_prompt = self.master_template.format(current_date=current_date)
         
-        # 2. Append the loaded heuristics.
-        if self.heuristics:
-            full_prompt = f"{prompt_with_context}\n{self.heuristics}"
-        else:
-            full_prompt = prompt_with_context
-            logger.warning("No heuristics loaded - using master prompt only")
-        
-        logger.info(f"Constructed full prompt v3.0 ({len(full_prompt)} characters)")
+        logger.debug(f"✅ Generated simple prompt ({len(full_prompt)} chars)")
         return full_prompt
     
     def get_prompt_stats(self) -> Dict[str, Any]:
         """
-        Get statistics about loaded prompts.
+        Get statistics about the loaded prompt.
         
         Returns:
-            Dictionary with prompt loading statistics
+            Dictionary with prompt statistics
         """
-        heuristic_count = len([h for h in self.heuristics.split('\n\n') if h.strip()]) if self.heuristics else 0
         return {
-            "version": "3.0",
+            "version": "simple",
             "master_prompt_loaded": bool(self.master_template),
             "master_prompt_length": len(self.master_template),
-            "heuristics_loaded": bool(self.heuristics),
-            "heuristics_length": len(self.heuristics),
-            "heuristic_modules": heuristic_count,
-            "total_prompt_length": len(self.master_template) + len(self.heuristics),
-            "prompts_directory": self.prompts_dir
+            "heuristics_loaded": False,
+            "heuristics_length": 0,
+            "heuristic_modules": 0,
+            "total_prompt_length": len(self.master_template),
+            "prompts_directory": self.prompts_dir,
+            "complexity": "simple"
         }
     
     def reload_prompts(self) -> None:
         """
-        Reload all prompt files from disk.
-        
-        Useful for development or when prompt files have been updated.
+        Reload the prompt file from disk.
         """
-        logger.info("Reloading all prompt files...")
-        self.master_template = self._load_prompt("master_prompt.txt")
+        logger.info("🔄 Reloading simple prompt...")
+        
+        # Try simple first, fallback to original
+        self.master_template = self._load_prompt("master_prompt_simple.txt")
+        if not self.master_template:
+            self.master_template = self._load_prompt("master_prompt.txt")
         
         if not self.master_template:
             raise FileNotFoundError(
-                f"Critical error: 'master_prompt.txt' not found in '{self.prompts_dir}'"
+                f"No master prompt found in '{self.prompts_dir}'"
             )
         
-        self.heuristics = self._load_heuristics()
-        logger.info("Prompt v3.0 reload complete")
+        logger.info("✅ Simple prompt reload complete")
 
 
 # Example usage for testing
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     
-    # Initialize prompt manager
+    # Initialize simple prompt manager
     pm = PromptManager()
     
     # Get full prompt
     full_prompt = pm.get_full_prompt()
-    print("\n" + "="*80)
-    print("CONSTRUCTED PROMPT:")
-    print("="*80)
+    print("\n" + "="*60)
+    print("SIMPLE PROMPT:")
+    print("="*60)
     print(full_prompt)
-    print("="*80)
+    print("="*60)
     
     # Show stats
     stats = pm.get_prompt_stats()

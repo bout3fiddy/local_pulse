@@ -2,13 +2,13 @@
 Event Poster Processing Pipeline - Dual Provider Architecture
 
 Main pipeline that orchestrates AI-powered event poster processing using a hybrid approach:
-1. Poster Detection & Segmentation (Hugging Face YOLO - 100x cheaper, 10x faster)
+1. Poster Detection & Segmentation (Hugging Face YOLO - specialized, fast, cost-effective)
 2. Image Processing & Perspective Correction (OpenCV)
-3. Multi-modal Analysis (Portkey LLM Gateway - flexible provider switching)
+3. Multi-modal Analysis (OpenRouter LLM Gateway - single API key, multiple models, observability)
 
 This dual-provider architecture optimizes for both performance and cost:
 - Hugging Face: Specialized YOLO models for object detection
-- Portkey: Unified LLM access with built-in observability and failover
+- OpenRouter: Unified LLM access with built-in observability and cost tracking
 """
 
 import logging
@@ -17,7 +17,7 @@ import asyncio
 
 from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
 from .validators import ImageValidator, HashDatabase
-from .providers import PortkeyProviderFactory, HuggingFaceProviderFactory
+from .providers import OpenRouterProviderFactory, HuggingFaceProviderFactory
 from .core.ai_interfaces import AIProviderFactory, ObjectDetectionProvider, MultiModalProvider
 
 
@@ -54,13 +54,13 @@ class EventPosterPipeline:
                  image_validator_config: Optional[Dict[str, Any]] = None,
                  segmented_poster_validator_config: Optional[Dict[str, Any]] = None,
                  enable_preprocessing: bool = True,
-                 enable_segmented_validation: bool = True):
+                 enable_segmented_validation: bool = False):
         """
         Initialize the pipeline with dual AI providers for optimal performance.
         
         This pipeline uses a hybrid approach:
-        - Hugging Face: Object detection (YOLO models - 100x cheaper, 10x faster)
-        - Portkey: Multimodal analysis (LLM flexibility with provider switching)
+        - Hugging Face: Object detection (YOLO models - specialized, fast, cost-effective)
+        - OpenRouter: Multimodal analysis (single API key, multiple models, built-in observability)
         
         Args:
             object_detection_provider: Provider for YOLO-based poster detection
@@ -74,7 +74,7 @@ class EventPosterPipeline:
             enable_preprocessing: Whether to enable pre-processing validation
             enable_segmented_validation: Whether to enable segmented poster validation
         """
-        self.pipeline_id = "dual_provider_pipeline_v3"
+        self.pipeline_id = "dual_provider_pipeline_v4"
         self.enable_preprocessing = enable_preprocessing
         self.enable_segmented_validation = enable_segmented_validation
         
@@ -195,29 +195,29 @@ class EventPosterPipeline:
     
     def _create_multimodal_analysis_provider(self) -> MultiModalProvider:
         """
-        Create multimodal analysis provider using Portkey for LLM access.
+        Create multimodal analysis provider using OpenRouter for LLM access.
         
-        This method loads the configuration and creates a PortkeyMultiModalAnalyzer
-        with the appropriate API key and routing configuration.
+        This method loads the configuration and creates an OpenRouterMultiModalAnalyzer
+        with the appropriate API key and site configuration.
         
         Returns:
-            MultiModalProvider instance for LLM-based content analysis
+            MultiModalProvider instance for LLM-based content analysis via OpenRouter
         """
         from .core.config import get_settings
         
         settings = get_settings()
         config = settings.AI_PROVIDER_CONFIG['multimodal_analysis']
         
-        if config['factory_type'] != 'portkey':
-            raise ValueError(f"Expected 'portkey' for multimodal analysis, got: {config['factory_type']}")
+        if config['factory_type'] != 'openrouter':
+            raise ValueError(f"Expected 'openrouter' for multimodal analysis, got: {config['factory_type']}")
         
         if not config.get('api_key'):
-            raise ValueError("PORTKEY_API_KEY is required for multimodal analysis")
+            raise ValueError("OPENROUTER_API_KEY is required for multimodal analysis")
         
-        factory = PortkeyProviderFactory(
+        factory = OpenRouterProviderFactory(
             api_key=config['api_key'],
-            config_id=config.get('config_id'),
-            base_url=config.get('base_url')
+            site_url=config.get('site_url'),
+            site_name=config.get('site_name')
         )
         return factory.create_multimodal_analyzer(config)
     
@@ -253,6 +253,7 @@ class EventPosterPipeline:
             logger.info(f"Starting pipeline processing for image ({input_type}): {input_identifier}")
             
             # Step 0: Pre-processing validation (if enabled and using file path)
+            validation_hash_data = None  # Store hash data for smart storage later
             if self.enable_preprocessing and self.image_validator and image_path:
                 logger.info("Step 0: Pre-processing validation...")
                 validation_result = self.image_validator.validate_image(image_path)
@@ -266,11 +267,13 @@ class EventPosterPipeline:
                         "validation_metrics": validation_result["metrics"],
                         "total_posters": 0,
                         "processing_time": asyncio.get_event_loop().time() - pipeline_start_time,
-                        "pipeline_version": "2.0.0",
+                        "pipeline_version": "2.1.0",
                         "pipeline_type": "hybrid"
                     }
                 
                 logger.info("✅ Pre-processing validation passed")
+                # Store hash data for conditional storage at pipeline end
+                validation_hash_data = validation_result.get("metrics", {})
                 # Use the normalized image from validation if available
                 if validation_result.get("cv_image") is not None:
                     # We could save the normalized image and use it, but for now we'll proceed with original
@@ -294,6 +297,9 @@ class EventPosterPipeline:
                 }
             
             logger.info(f"Detected {len(poster_images)} poster(s)")
+            
+            # Get debug poster paths from the detector
+            debug_poster_paths = self.poster_detector.get_debug_poster_paths()
             
             # Process each detected poster through the enhanced pipeline
             extracted_events = []
@@ -421,13 +427,30 @@ class EventPosterPipeline:
                     "duplicates_filtered": processing_stats.get("duplicates_filtered", 0),
                     "enhanced_posters": processing_stats.get("enhanced_posters", 0)
                 },
+                "debug_poster_paths": debug_poster_paths,  # Add debug poster paths
                 "processing_time": total_processing_time,
                 "step_times": processing_stats["step_times"],
-                "pipeline_version": "2.0.0",
+                "pipeline_version": "2.1.0",
                 "pipeline_type": "hybrid"
             }
             
             logger.info(f"Pipeline completed: {len(events)} events extracted from {len(poster_images)} posters in {total_processing_time:.2f}s")
+            
+            # Smart hash storage: Only store hashes if events were generated
+            if validation_hash_data and len(events) > 0:
+                sha256_hash = validation_hash_data.get("sha256_hash")
+                perceptual_hash = validation_hash_data.get("perceptual_hash")
+                
+                if sha256_hash and perceptual_hash and self.image_validator.hash_database:
+                    self.image_validator.hash_database.store_hashes(
+                        sha256_hash, 
+                        perceptual_hash, 
+                        image_path,  # Original file path
+                        validation_hash_data.get("file_size")
+                    )
+                    logger.info(f"✅ Stored hashes for successful processing (events generated: {len(events)})")
+            elif validation_hash_data and len(events) == 0:
+                logger.debug("❌ Not storing hashes - no events generated from this image")
             
             return result
             
@@ -495,7 +518,7 @@ class EventPosterPipeline:
                 "total_events": len(all_events),
                 "batch_processing_time": batch_time,
                 "average_time_per_image": batch_time / len(image_paths) if image_paths else 0,
-                "pipeline_version": "2.0.0"
+                "pipeline_version": "2.1.0"
             }
             
             logger.info(f"Batch processing completed: {len(all_events)} events from {len(image_paths)} images in {batch_time:.2f}s")
@@ -578,7 +601,7 @@ class EventPosterPipeline:
         """
         return {
             "pipeline_id": self.pipeline_id,
-            "version": "2.0.0",
+            "version": "2.1.0",
             "type": "hybrid",
             "processors": {
                 "image_validator": self.image_validator.get_config() if self.image_validator else {"disabled": True},
@@ -603,7 +626,7 @@ class EventPosterPipeline:
                 "0. CPU-based image pre-processing and validation",
                 "1. YOLO-based poster detection and segmentation",
                 "2. Shi-Tomasi corner detection and perspective correction",
-                "3. Gemini 1.5 Pro multi-modal analysis (OCR + QR + extraction)",
+                "3. Gemini 2.5 Flash Lite multi-modal analysis (OCR + QR + extraction)",
                 "4. Validation and aggregation of results"
             ]
         }

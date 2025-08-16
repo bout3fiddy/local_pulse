@@ -6,16 +6,15 @@ using various services through unified abstractions.
 
 Dual Provider Architecture:
 - Hugging Face: Object detection (YOLO models - fast, cheap, accurate)
-- Portkey: Multimodal analysis (LLM flexibility with fallbacks)
+- OpenRouter: Multimodal analysis (single API key, multiple models, built-in observability)
 """
 
-from .portkey_provider import PortkeyProviderFactory, PortkeyObjectDetector, PortkeyMultiModalAnalyzer
+from .openrouter_provider import OpenRouterProviderFactory, OpenRouterMultiModalAnalyzer
 from .huggingface_provider import HuggingFaceProviderFactory, HuggingFaceObjectDetector
 
 __all__ = [
-    "PortkeyProviderFactory",
-    "PortkeyObjectDetector", 
-    "PortkeyMultiModalAnalyzer",
+    "OpenRouterProviderFactory",
+    "OpenRouterMultiModalAnalyzer",
     "HuggingFaceProviderFactory",
     "HuggingFaceObjectDetector"
 ]

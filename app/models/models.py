@@ -77,6 +77,7 @@ class ProcessingResponse(BaseModel):
     """Response model for single image processing."""
     events: List[EventData] = Field(default_factory=list, description="Extracted event information")
     total_posters: int = Field(0, description="Number of posters detected in image")
+    debug_poster_paths: List[str] = Field(default_factory=list, description="Paths to saved segmented poster images for debugging")
     processing_time: str = Field(..., description="ISO timestamp of processing completion")
     success: bool = Field(True, description="Whether processing was successful")
     error: Optional[str] = Field(None, description="Error message if processing failed")
