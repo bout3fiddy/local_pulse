@@ -256,7 +256,7 @@ poetry run flake8 app/
 - [Architecture](docs/ARCHITECTURE.md) - Detailed system architecture
 - [Dual Provider Implementation](docs/DUAL_PROVIDER_IMPLEMENTATION.md) - AI provider details
 - [Preprocessing Pipeline](docs/PREPROCESSING_PIPELINE.md) - Image validation
-
+- [WhatsApp Distribution Strategy](docs/WHATSAPP_DISTRIBUTION_STRATEGY.md) - Conversational chatbot implementation plan
 - [Secrets Management](docs/SECRETS_MANAGEMENT.md) - Security configuration
 - [Deployment](docs/DEPLOYMENT.md) - Production deployment guide
 
