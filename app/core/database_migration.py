@@ -33,7 +33,7 @@ class DatabaseMigration:
     @ivar migrations_applied: List of applied migration versions
     """
     
-    def __init__(self, db_path: str = "segmented_poster_hashes.db"):
+    def __init__(self, db_path: str = "data/segmented_poster_hashes.db"):
         """
         Initialize database migration system.
         
@@ -315,7 +315,7 @@ class DatabaseMigration:
             return {"success": False, "error": str(e)}
 
 
-async def initialize_segmented_poster_database(db_path: str = "segmented_poster_hashes.db") -> bool:
+async def initialize_segmented_poster_database(db_path: str = "data/segmented_poster_hashes.db") -> bool:
     """
     Initialize the segmented poster validation database with migration support.
     
@@ -338,7 +338,7 @@ async def initialize_segmented_poster_database(db_path: str = "segmented_poster_
         return False
 
 
-async def get_database_status(db_path: str = "segmented_poster_hashes.db") -> Dict[str, Any]:
+async def get_database_status(db_path: str = "data/segmented_poster_hashes.db") -> Dict[str, Any]:
     """
     Get comprehensive database status information.
     
@@ -378,7 +378,7 @@ if __name__ == "__main__":
             sys.exit(1)
         
         command = sys.argv[1]
-        db_path = sys.argv[2] if len(sys.argv) > 2 else "segmented_poster_hashes.db"
+        db_path = sys.argv[2] if len(sys.argv) > 2 else "data/segmented_poster_hashes.db"
         
         if command == "init":
             success = await initialize_segmented_poster_database(db_path)

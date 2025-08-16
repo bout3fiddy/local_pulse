@@ -192,7 +192,7 @@ graph TD
 
 ```python
 # Stores SHA-256 and perceptual hashes with metadata
-hash_db = HashDatabase("image_hashes.db")
+hash_db = HashDatabase("data/image_hashes.db")
 hash_db.store_hashes(sha256_hash, perceptual_hash, file_path, file_size)
 ```
 

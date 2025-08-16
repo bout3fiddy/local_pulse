@@ -71,9 +71,8 @@ vim .env
 # Application environment
 APP_ENV=local
 
-# API Keys (development values)
-GOOGLE_API_KEY=your_development_google_api_key
-REPLICATE_API_TOKEN=your_development_replicate_token
+# API Keys (development values - dual provider architecture)
+PORTKEY_API_KEY=your_development_portkey_api_key
 HUGGINGFACE_API_TOKEN=your_development_huggingface_token
 ```
 
@@ -86,12 +85,12 @@ from app.core.config import get_settings
 settings = get_settings()
 
 # Access secrets securely
-google_key = settings.google_api_key
-replicate_token = settings.replicate_api_token
+portkey_key = settings.portkey_api_key
+hf_token = settings.huggingface_api_token
 
 # Check if secret is available
-if settings.has_secret('GOOGLE_API_KEY'):
-    # Use the secret
+if settings.has_secret('PORTKEY_API_KEY'):
+    # Use the secret for LLM gateway
     pass
 ```
 
@@ -147,10 +146,10 @@ from app.core.config import get_settings
 settings = get_settings()
 
 # Access secrets
-api_key = settings.google_api_key
-if api_key:
-    # Use the API key
-    client = SomeAPIClient(api_key)
+portkey_key = settings.portkey_api_key
+if portkey_key:
+    # Use the API key for LLM gateway
+    client = PortkeyClient(api_key=portkey_key)
 ```
 
 ### Backward Compatibility
@@ -160,8 +159,8 @@ from app.core.config import Config
 
 # Legacy interface still works
 config = Config()
-api_key = config.GOOGLE_API_KEY
-model_config = config.YOLO_MODELS
+portkey_key = config.PORTKEY_API_KEY
+ai_config = config.AI_PROVIDER_CONFIG
 ```
 
 ### Error Handling
@@ -171,11 +170,11 @@ from app.core.config import get_settings
 
 try:
     settings = get_settings()
-    if not settings.has_secret('GOOGLE_API_KEY'):
-        raise ValueError("Google API key not configured")
+    if not settings.has_secret('PORTKEY_API_KEY'):
+        raise ValueError("Portkey API key not configured")
 
-    api_key = settings.google_api_key
-    # Use the API key
+    portkey_key = settings.portkey_api_key
+    # Use the LLM gateway API key
 
 except RuntimeError as e:
     logger.error(f"Failed to load configuration: {e}")
@@ -239,7 +238,7 @@ poetry run python tests/integration/demo_secrets_system.py
 
 ```bash
 # Test local environment
-APP_ENV=local GOOGLE_API_KEY=test poetry run python -c "from app.core.config import get_settings; print(get_settings().get_config_summary())"
+APP_ENV=local PORTKEY_API_KEY=test poetry run python -c "from app.core.config import get_settings; print(get_settings().get_config_summary())"
 
 # Test configuration loading
 poetry run python -c "from app.core.config import Config; c = Config(); print('✅ Config loaded')"

@@ -45,8 +45,7 @@ class TestSecretsManagement(unittest.TestCase):
         # Set up local environment
         os.environ.update({
             'APP_ENV': 'local',
-            'GOOGLE_API_KEY': 'test_google_key',
-            'REPLICATE_API_TOKEN': 'test_replicate_token',
+            'PORTKEY_API_KEY': 'test_portkey_key',
             'HUGGINGFACE_API_TOKEN': 'test_hf_token'
         })
         
@@ -57,14 +56,14 @@ class TestSecretsManagement(unittest.TestCase):
             self.assertEqual(settings.app_env, 'local')
             
             # Verify secrets loaded
-            self.assertEqual(settings.google_api_key, 'test_google_key')
-            self.assertEqual(settings.replicate_api_token, 'test_replicate_token')
+            self.assertEqual(settings.portkey_api_key, 'test_portkey_key')
             self.assertEqual(settings.huggingface_api_token, 'test_hf_token')
             
-            # Verify model configs initialized
-            self.assertIn('replicate', settings.YOLO_MODELS)
-            self.assertIn('Token test_replicate_token', 
-                         settings.YOLO_MODELS['replicate']['headers']['Authorization'])
+            # Verify AI provider configs initialized
+            self.assertIn('object_detection', settings.AI_PROVIDER_CONFIG)
+            self.assertIn('multimodal_analysis', settings.AI_PROVIDER_CONFIG)
+            self.assertEqual(settings.AI_PROVIDER_CONFIG['object_detection']['api_key'], 'test_hf_token')
+            self.assertEqual(settings.AI_PROVIDER_CONFIG['multimodal_analysis']['api_key'], 'test_portkey_key')
     
     def test_production_environment_loading(self):
         """Test loading secrets from Google Secret Manager."""
@@ -77,8 +76,7 @@ class TestSecretsManagement(unittest.TestCase):
         # Mock the GCP Secret Manager client
         mock_client = MagicMock()
         mock_client.get_secret.side_effect = lambda secret_id: {
-            'prod-google-api-key': 'prod_google_key',
-            'prod-replicate-api-token': 'prod_replicate_token',
+            'prod-portkey-api-key': 'prod_portkey_key',
             'prod-huggingface-api-token': 'prod_hf_token'
         }[secret_id]
         
@@ -89,13 +87,11 @@ class TestSecretsManagement(unittest.TestCase):
             self.assertEqual(settings.app_env, 'production')
             
             # Verify secrets loaded from Secret Manager
-            self.assertEqual(settings.google_api_key, 'prod_google_key')
-            self.assertEqual(settings.replicate_api_token, 'prod_replicate_token')
+            self.assertEqual(settings.portkey_api_key, 'prod_portkey_key')
             self.assertEqual(settings.huggingface_api_token, 'prod_hf_token')
             
             # Verify Secret Manager client was called correctly
-            mock_client.get_secret.assert_any_call('prod-google-api-key')
-            mock_client.get_secret.assert_any_call('prod-replicate-api-token')
+            mock_client.get_secret.assert_any_call('prod-portkey-api-key')
             mock_client.get_secret.assert_any_call('prod-huggingface-api-token')
     
     def test_production_missing_project_id(self):
@@ -131,24 +127,23 @@ class TestSecretsManagement(unittest.TestCase):
         """Test secure property accessors for secrets."""
         os.environ.update({
             'APP_ENV': 'local',
-            'GOOGLE_API_KEY': 'test_key',
-            'REPLICATE_API_TOKEN': 'test_token'
+            'PORTKEY_API_KEY': 'test_key',
+            'HUGGINGFACE_API_TOKEN': 'test_token'
         })
         
         with patch('app.core.config.load_dotenv', return_value=True):
             settings = Settings()
             
             # Test property accessors
-            self.assertEqual(settings.google_api_key, 'test_key')
-            self.assertEqual(settings.replicate_api_token, 'test_token')
-            self.assertIsNone(settings.huggingface_api_token)  # Not set
+            self.assertEqual(settings.portkey_api_key, 'test_key')
+            self.assertEqual(settings.huggingface_api_token, 'test_token')
             
             # Test generic secret accessor
-            self.assertEqual(settings.get_secret('GOOGLE_API_KEY'), 'test_key')
+            self.assertEqual(settings.get_secret('PORTKEY_API_KEY'), 'test_key')
             self.assertIsNone(settings.get_secret('NONEXISTENT_SECRET'))
             
             # Test secret availability check
-            self.assertTrue(settings.has_secret('GOOGLE_API_KEY'))
+            self.assertTrue(settings.has_secret('PORTKEY_API_KEY'))
             self.assertFalse(settings.has_secret('NONEXISTENT_SECRET'))
     
     def test_config_summary(self):
@@ -156,7 +151,7 @@ class TestSecretsManagement(unittest.TestCase):
         os.environ.update({
             'APP_ENV': 'local',
             'GCP_PROJECT_ID': 'test-project',
-            'GOOGLE_API_KEY': 'test_key'
+            'PORTKEY_API_KEY': 'test_key'
         })
         
         with patch('app.core.config.load_dotenv', return_value=True):
@@ -167,14 +162,14 @@ class TestSecretsManagement(unittest.TestCase):
             self.assertEqual(summary['environment'], 'local')
             self.assertEqual(summary['project_id'], 'N/A')  # Not used in local
             self.assertEqual(summary['secrets_loaded'], 1)
-            self.assertIn('GOOGLE_API_KEY', summary['available_secrets'])
+            self.assertIn('PORTKEY_API_KEY', summary['available_secrets'])
             self.assertFalse(summary['secret_client_initialized'])
     
     def test_settings_singleton_caching(self):
         """Test that settings are cached as singleton."""
         os.environ.update({
             'APP_ENV': 'local',
-            'GOOGLE_API_KEY': 'test_key'
+            'PORTKEY_API_KEY': 'test_key'
         })
         
         with patch('app.core.config.load_dotenv', return_value=True):
@@ -188,8 +183,8 @@ class TestSecretsManagement(unittest.TestCase):
         """Test backward compatibility with legacy Config class."""
         os.environ.update({
             'APP_ENV': 'local',
-            'GOOGLE_API_KEY': 'test_google_key',
-            'REPLICATE_API_TOKEN': 'test_replicate_token'
+            'PORTKEY_API_KEY': 'test_portkey_key',
+            'HUGGINGFACE_API_TOKEN': 'test_hf_token'
         })
         
         with patch('app.core.config.load_dotenv', return_value=True):
@@ -198,10 +193,9 @@ class TestSecretsManagement(unittest.TestCase):
             config = Config()
             
             # Test legacy property access
-            self.assertEqual(config.GOOGLE_API_KEY, 'test_google_key')
-            self.assertEqual(config.REPLICATE_API_TOKEN, 'test_replicate_token')
-            self.assertIsNotNone(config.YOLO_MODELS)
-            self.assertIsNotNone(config.TROCR_MODELS)
+            self.assertEqual(config.PORTKEY_API_KEY, 'test_portkey_key')
+            self.assertEqual(config.HUGGINGFACE_API_TOKEN, 'test_hf_token')
+            self.assertIsNotNone(config.AI_PROVIDER_CONFIG)
             self.assertIsNotNone(config.PIPELINE_CONFIG)
 
 

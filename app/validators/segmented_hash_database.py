@@ -127,7 +127,7 @@ class SegmentedHashDatabase:
     @ivar _stats: Runtime database statistics
     """
     
-    def __init__(self, db_path: str = "segmented_poster_hashes.db"):
+    def __init__(self, db_path: str = "data/segmented_poster_hashes.db"):
         """
         Initialize segmented poster hash database.
         

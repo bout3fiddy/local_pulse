@@ -54,7 +54,7 @@ class MultiModalProcessor:
                  multimodal_analyzer_provider: MultiModalProvider,
                  confidence_threshold: float = 0.7,
                  current_year: int = 2025,
-                 prompts_dir: str = "prompts"):
+                 prompts_dir: str = "app/prompts"):
         """
         Initialize the multi-modal processor with a specific provider.
         

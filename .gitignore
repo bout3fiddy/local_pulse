@@ -166,3 +166,15 @@ test-reports/
 # Todo lists
 .todo
 *.todo
+
+# Database files in data directory
+data/*.db
+data/*.db-journal
+data/*.db-shm
+data/*.db-wal
+
+# Legacy database files (in case any are created in root)
+*.db
+*.db-journal
+*.db-shm
+*.db-wal

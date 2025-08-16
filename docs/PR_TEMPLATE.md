@@ -140,11 +140,9 @@ curl -X PUT http://localhost:8000/monitoring/budget \
 ### Environment Variables
 
 ```env
-GOOGLE_API_KEY=your_gemini_api_key
-REPLICATE_API_TOKEN=your_replicate_token
+PORTKEY_API_KEY=your_portkey_api_key
 HUGGINGFACE_API_TOKEN=your_huggingface_token
-ALERT_EMAIL=admin@example.com
-GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
+PORTKEY_CONFIG_ID=optional_routing_config
 ```
 
 ### Default Settings

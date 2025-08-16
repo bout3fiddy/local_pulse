@@ -21,7 +21,7 @@ class HashDatabase:
     Stores SHA-256 hashes and perceptual hashes with metadata.
     """
     
-    def __init__(self, db_path: str = "image_hashes.db"):
+    def __init__(self, db_path: str = "data/image_hashes.db"):
         """
         Initialize hash database.
         

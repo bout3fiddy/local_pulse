@@ -68,13 +68,21 @@ async def root():
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""
+    # Get pipeline health status
+    pipeline_health = await pipeline.health_check()
+    
     return {
         "status": "healthy",
         "timestamp": datetime.now().isoformat(),
         "services": {
-            "pipeline": "available",
-            "google_api": "available" if pipeline.google_api_key else "not_configured",
-            "replicate_api": "available" if pipeline.replicate_token else "not_configured"
+            "pipeline": pipeline_health["pipeline"],
+            "portkey_gateway": "available",  # Portkey for LLM multimodal analysis
+            "huggingface_api": "available",  # Hugging Face for object detection
+        },
+        "components": pipeline_health.get("components", {}),
+        "architecture": {
+            "object_detection": "Hugging Face YOLO",
+            "multimodal_analysis": "Portkey LLM Gateway"
         }
     }
 
