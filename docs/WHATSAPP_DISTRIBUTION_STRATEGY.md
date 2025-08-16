@@ -167,11 +167,14 @@ I can also add it directly to Google Calendar if you authorize me!"
 
 ### 3. Natural Language Processing
 
-**Libraries & Frameworks:**
+**Libraries & Framework Options:**
 - **spaCy**: Entity extraction, language detection
 - **Transformers**: Intent classification with BERT/RoBERTa
-- **LangChain**: Conversation memory and context
-- **OpenAI/Portkey**: Fallback for complex queries
+- **Conversation Context Options**: 
+  - Custom state management with Redis/database
+  - LangChain (if conversation chains are needed)
+  - Simple in-memory context tracking
+- **Complex Query Handling**: Portkey gateway (leveraging your existing setup)
 
 **Context Management:**
 ```python
