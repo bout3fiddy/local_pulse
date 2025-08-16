@@ -6,27 +6,24 @@ The Event Poster Processing Pipeline has been refactored into a clean, modular a
 
 ```
 local_pulse/
-├── src/                          # Main source package
+├── app/                          # Main application package
 │   ├── __init__.py              # Package exports
 │   ├── pipeline.py              # Main pipeline orchestrator
 │   ├── processors/              # Processing modules
 │   │   ├── __init__.py
 │   │   ├── poster_detector.py   # YOLO-based poster detection
 │   │   ├── image_processor.py   # Perspective correction & enhancement
-│   │   ├── ocr_processor.py     # TrOCR text extraction
-│   │   └── event_data_extractor.py # Gemini-based data extraction
-│   ├── services/                # External API clients
+│   │   ├── multimodal_processor.py # LLM-based multimodal analysis
+│   │   └── validation_processor.py # Quality validation
+│   ├── providers/               # AI provider implementations
 │   │   ├── __init__.py
-│   │   ├── replicate_client.py  # Replicate API client
-│   │   └── gemini_client.py     # Google Gemini client
+│   │   ├── huggingface_provider.py  # Hugging Face YOLO provider
+│   │   └── portkey_provider.py      # Portkey LLM provider
 │   └── core/                    # Core infrastructure
 │       ├── __init__.py
-│       └── monitoring.py        # Cost monitoring system
-├── api/                         # REST API endpoints
-│   ├── __init__.py
-│   └── v1/
-│       ├── __init__.py
-│       └── monitoring.py        # Monitoring API endpoints
+│       ├── config.py            # Configuration management
+│       ├── ai_interfaces.py     # Provider interfaces
+│       └── prompt_manager.py    # Prompt management
 ├── pipeline.py                  # Backward compatibility entry point
 ├── main.py                     # FastAPI application
 ├── models.py                   # Pydantic data models
@@ -73,46 +70,49 @@ The core pipeline has been decomposed into specialized, reusable modules:
 - Fallback OCR with different preprocessing
 - Text quality scoring and validation
 
-**EventDataExtractor** (`event_data_extractor.py`)
+**MultiModalProcessor** (`multimodal_processor.py`)
 
-- Multi-language text analysis
-- Structured data extraction using Gemini AI
+- Multi-language text analysis and OCR
+- Structured data extraction using LLM via Portkey
 - Data validation and normalization
 - Confidence scoring and completeness assessment
 
-### 2. **External Service Integration** (`src/services/`)
+**ValidationProcessor** (`validation_processor.py`)
 
-**ReplicateClient** (`replicate_client.py`)
+- Image quality assessment
+- Duplicate detection using perceptual hashing
+- Pre-processing validation
+- Quality enhancement
 
-- Unified client for YOLO and TrOCR models
-- Automatic usage metrics extraction
-- Cost calculation and monitoring
+### 2. **AI Provider Integration** (`providers/`)
+
+**HuggingFaceProvider** (`huggingface_provider.py`)
+
+- YOLO-based object detection for poster segmentation
+- Async API integration
+- Standardized response formatting
 - Error handling and retry logic
 
-**GeminiClient** (`gemini_client.py`)
+**PortkeyProvider** (`portkey_provider.py`)
 
-- Google Gemini API integration
-- Token counting for cost calculation
+- LLM multimodal analysis via Portkey gateway
+- Multiple provider support (Gemini, GPT-4, Claude)
+- Built-in observability and failover
 - Structured prompt engineering
-- Response parsing and validation
 
-### 3. **Core Infrastructure** (`src/core/`)
+### 3. **Core Infrastructure** (`core/`)
 
-**Monitoring Service** (`monitoring.py`)
+**Configuration Management** (`config.py`)
 
-- Real-time cost tracking
-- Budget breach detection
-- Background monitoring loops
-- Firestore integration for data persistence
+- Dual-provider API key management
+- Environment-aware secret loading
+- Production-ready security practices
 
-### 4. **API Layer** (`api/`)
+**AI Interfaces** (`ai_interfaces.py`)
 
-**Monitoring API** (`api/v1/monitoring.py`)
-
-- RESTful endpoints for cost management
-- Budget configuration
-- Usage statistics and reporting
-- Alert testing and management
+- Abstract provider interfaces
+- Standardized response formats
+- Provider-agnostic error handling
 
 ## 🔄 Data Flow
 
@@ -122,18 +122,15 @@ graph TD
     B --> C[Multiple Poster Crops]
     C --> D[ImageProcessor]
     D --> E[Corrected Images]
-    E --> F[OCRProcessor]
-    F --> G[Extracted Text]
-    G --> H[EventDataExtractor]
-    H --> I[Structured Event Data]
+    E --> F[MultiModalProcessor]
+    F --> G[Structured Event Data]
 
-    B -.-> J[ReplicateClient]
-    F -.-> J
-    H -.-> K[GeminiClient]
+    B -.-> H[HuggingFace YOLO]
+    F -.-> I[Portkey LLM Gateway]
 
-    J -.-> L[Monitoring Service]
-    K -.-> L
-    L --> M[Cost Tracking]
+    I -.-> J[Gemini]
+    I -.-> K[GPT-4]
+    I -.-> L[Claude]
 ```
 
 ## 🎯 Key Design Principles
@@ -142,9 +139,9 @@ graph TD
 
 Each module has a single, well-defined responsibility:
 
-- Detection, processing, OCR, and extraction are separate
-- External API clients are isolated
-- Monitoring is handled independently
+- Detection, processing, and analysis are separate
+- AI providers are abstracted and interchangeable
+- Configuration is centralized and secure
 
 ### 2. **Configurability**
 
@@ -164,11 +161,11 @@ pipeline = EventPosterPipeline(
 - Fallback mechanisms at every step
 - Comprehensive logging and monitoring
 
-### 4. **Cost Awareness**
+### 4. **Provider Flexibility**
 
-- Every API call is automatically tracked
-- Real-time cost calculation
-- Budget breach prevention
+- Abstract interfaces for easy provider switching
+- Built-in observability through Portkey
+- Optimized cost through specialized providers
 
 ### 5. **Async-First Design**
 
@@ -197,22 +194,19 @@ class ProcessorBase:
         pass
 ```
 
-### **Client Interface Pattern**
+### **Provider Interface Pattern**
 
-All API clients follow a consistent interface:
+All AI providers follow consistent interfaces:
 
 ```python
-class ClientBase:
-    def __init__(self, api_key):
-        # Initialize with credentials
+class ObjectDetectionProvider:
+    async def detect_objects(self, image_data, confidence_threshold, max_detections):
+        # Return standardized AIResponse
         pass
 
-    async def predict(self, input_data, user_id=None):
-        # Make API call with monitoring
-        pass
-
-    def _extract_usage_metrics(self, response):
-        # Extract cost-relevant metrics
+class MultiModalProvider:
+    async def analyze_image_with_prompt(self, image_data, prompt, temperature, max_tokens):
+        # Return standardized AIResponse
         pass
 ```
 
@@ -242,18 +236,18 @@ class ClientBase:
 - Configurable batch processing
 - Efficient resource utilization
 
-### **Monitoring**
+### **Observability**
 
-- Comprehensive cost tracking
-- Real-time performance metrics
-- Detailed error reporting and debugging
+- Built-in provider observability via Portkey
+- Comprehensive error handling and logging
+- Performance metrics and debugging
 
 ## 🚀 Usage Examples
 
 ### **Basic Pipeline Usage**
 
 ```python
-from pipeline import EventPosterPipeline
+from app.pipeline import EventPosterPipeline
 
 # Initialize with default configuration
 pipeline = EventPosterPipeline()
@@ -266,40 +260,27 @@ print(f"Found {len(result['events'])} events")
 ### **Advanced Configuration**
 
 ```python
-from src.pipeline import EventPosterPipeline
+from app.pipeline import EventPosterPipeline
 
-# Custom configuration for each processor
-pipeline = EventPosterPipeline(
-    poster_detector_config={
-        "confidence_threshold": 0.7,
-        "min_poster_size": 150
-    },
-    image_processor_config={
-        "blur_kernel_size": 3,
-        "canny_low_threshold": 30
-    },
-    ocr_processor_config={
-        "enhance_before_ocr": True,
-        "min_text_length": 10
-    },
-    event_extractor_config={
-        "confidence_threshold": 0.8,
-        "supported_languages": ["en", "es", "fr"]
-    }
-)
+# The pipeline automatically configures providers from settings
+pipeline = EventPosterPipeline()
+
+# Configuration is handled via environment variables and config.py
+# HUGGINGFACE_API_TOKEN for object detection
+# PORTKEY_API_KEY for multimodal analysis
 ```
 
 ### **Direct Processor Usage**
 
 ```python
-from src.processors import PosterDetector, OCRProcessor
+from app.processors import PosterDetector, MultiModalProcessor
 
 # Use processors independently
-detector = PosterDetector(confidence_threshold=0.8)
+detector = PosterDetector(object_detector_provider)
 posters = await detector.detect_posters("image.jpg")
 
-ocr = OCRProcessor(enhance_before_ocr=True)
-text = await ocr.extract_text(posters[0])
+multimodal = MultiModalProcessor(multimodal_analyzer_provider)
+analysis = await multimodal.analyze_poster(posters[0])
 ```
 
 ### **Batch Processing**
@@ -330,14 +311,13 @@ print(f"Supported languages: {info['supported_languages']}")
 print(f"Processor configs: {info['processors']}")
 ```
 
-### **Cost Monitoring**
+### **Pipeline Information**
 
 ```python
-from src.core.monitoring import monitoring_service
-
-# Get current spend
-hourly_spend = await monitoring_service.get_recent_spend(hours=1)
-print(f"Hourly spend: ${hourly_spend:.4f}")
+# Get pipeline configuration info
+info = pipeline.get_pipeline_info()
+print(f"Features: {info['features']}")
+print(f"Workflow: {info['workflow']}")
 ```
 
-This modular architecture provides a solid foundation for maintaining, extending, and scaling the Event Poster Processing Pipeline while maintaining backward compatibility and comprehensive monitoring capabilities.
+This modular architecture provides a solid foundation for maintaining, extending, and scaling the Event Poster Processing Pipeline with dual-provider optimization and comprehensive error handling.

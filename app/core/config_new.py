@@ -239,13 +239,7 @@ class Settings:
             }
         }
         
-        # Cost Monitoring Configuration
-        self.COST_CONFIG = {
-            'monitoring_enabled': True,
-            'budget_alerts': True,
-            'default_hourly_budget': 10.0,  # USD
-            'alert_thresholds': [0.8, 0.9, 1.0]  # 80%, 90%, 100% of budget
-        }
+
     
     # Property accessors for secrets (secure access)
     @property

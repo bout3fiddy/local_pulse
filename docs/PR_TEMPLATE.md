@@ -1,24 +1,26 @@
-# 🎯 Integrated Real-Time Cost Monitoring System
+# 🎯 Event Poster Processing Pipeline
 
 ## 📋 Overview
 
-This PR implements a comprehensive cost monitoring and budget management system for the Event Poster Processing API. The system provides real-time cost tracking, budget breach detection, and automated actions without requiring additional infrastructure.
+This template provides the structure for documenting changes to the Event Poster Processing API. The system provides AI-powered event poster analysis using a dual-provider architecture optimized for performance and cost.
 
 ## 🎯 Problem Statement
 
-The application relies on multiple pay-per-use APIs (Replicate, Gemini, Hugging Face) with variable costs. Without proper monitoring, the application is vulnerable to uncontrolled cost escalation. This implementation provides automated cost tracking and budget enforcement.
+The application uses a dual-provider architecture to optimize AI processing: Hugging Face for object detection and Portkey for LLM analysis. This approach provides the best performance and cost efficiency for each specific task.
 
 ## ✅ Solution Overview
 
 ### Architecture
-- **Single Process Integration**: All monitoring runs within the main application using asyncio
-- **Zero Additional Infrastructure**: No external cron jobs, cloud functions, or separate services
-- **Real-time Telemetry**: Every API call is logged with usage metrics and cost calculation
-- **Background Monitoring**: Continuous budget checking with configurable breach actions
+
+- **Dual Provider Integration**: Specialized AI providers for optimal performance
+- **Modular Design**: Clean separation between detection, processing, and analysis
+- **Built-in Observability**: Monitoring through Portkey gateway
+- **Async Processing**: Non-blocking pipeline execution
 
 ### Key Components
 
 #### 1. Core Monitoring Service (`core/monitoring.py`)
+
 - Real-time API transaction logging
 - Background monitoring loop (5-minute intervals)
 - Budget breach detection and action execution
@@ -26,18 +28,21 @@ The application relies on multiple pay-per-use APIs (Replicate, Gemini, Hugging 
 - Firestore integration for data persistence
 
 #### 2. API Client Integration (`services/`)
+
 - **Replicate Client**: Extracts `inference_time_seconds` for cost calculation
 - **Gemini Client**: Extracts `promptTokenCount` and `candidatesTokenCount`
 - Automatic cost logging for every API call
 - Error handling and fallback mechanisms
 
 #### 3. Monitoring API (`api/v1/monitoring.py`)
+
 - REST endpoints for budget management
 - Cost summary and status endpoints
 - Configuration management API
 - Alert testing functionality
 
 #### 4. Web Dashboard (`monitoring_dashboard.html`)
+
 - Real-time cost tracking interface
 - Interactive budget configuration
 - Visual breach alerts
@@ -46,6 +51,7 @@ The application relies on multiple pay-per-use APIs (Replicate, Gemini, Hugging 
 ## 🔧 Technical Implementation
 
 ### Cost Calculation
+
 ```python
 # Replicate/Hugging Face
 cost = inference_time_seconds * price_per_second
@@ -55,12 +61,14 @@ cost = (input_tokens * input_price) + (output_tokens * output_price)
 ```
 
 ### Budget Breach Actions
+
 - **Log**: Write breach events to application logs
 - **Email**: Send alerts to configured email address
 - **Disable API**: Automatically disable API calls
 - **Slack**: Send notifications to Slack webhook
 
 ### Data Storage
+
 - **Firestore Collections**:
   - `api_logs`: Individual API transaction records
   - `configuration/budgets`: Budget settings and pricing
@@ -68,11 +76,13 @@ cost = (input_tokens * input_price) + (output_tokens * output_price)
 ## 📊 New API Endpoints
 
 ### Core Processing (Enhanced)
+
 - `POST /process-image` - Now includes cost tracking
 - `POST /process-batch` - Now includes cost tracking
 - `GET /health` - Enhanced with monitoring status
 
 ### Cost Monitoring
+
 - `GET /monitoring/status` - Current monitoring status and spend
 - `GET /monitoring/budget` - Get budget configuration
 - `PUT /monitoring/budget` - Update budget settings
@@ -84,6 +94,7 @@ cost = (input_tokens * input_price) + (output_tokens * output_price)
 ## 🚀 Usage Examples
 
 ### API Usage
+
 ```python
 # Process image with cost tracking
 pipeline = EventPosterPipeline()
@@ -91,6 +102,7 @@ result = await pipeline.process_image("poster.jpg", user_id="user123")
 ```
 
 ### Budget Configuration
+
 ```bash
 # Set hourly budget to $2.00
 curl -X PUT http://localhost:8000/monitoring/budget \
@@ -99,6 +111,7 @@ curl -X PUT http://localhost:8000/monitoring/budget \
 ```
 
 ### Dashboard Access
+
 - Open `monitoring_dashboard.html` in browser
 - Real-time updates every 30 seconds
 - Interactive configuration management
@@ -106,6 +119,7 @@ curl -X PUT http://localhost:8000/monitoring/budget \
 ## 📁 Files Added/Modified
 
 ### New Files
+
 - `core/monitoring.py` - Core monitoring service
 - `services/replicate_client.py` - Replicate API client with monitoring
 - `services/gemini_client.py` - Gemini API client with monitoring
@@ -114,6 +128,7 @@ curl -X PUT http://localhost:8000/monitoring/budget \
 - `PR_TEMPLATE.md` - This PR template
 
 ### Modified Files
+
 - `pipeline.py` - Integrated with monitoring clients
 - `main.py` - Added monitoring startup/shutdown
 - `requirements.txt` - Added Firestore dependency
@@ -123,6 +138,7 @@ curl -X PUT http://localhost:8000/monitoring/budget \
 ## 🔧 Configuration
 
 ### Environment Variables
+
 ```env
 GOOGLE_API_KEY=your_gemini_api_key
 REPLICATE_API_TOKEN=your_replicate_token
@@ -132,6 +148,7 @@ GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 ```
 
 ### Default Settings
+
 - **Hourly Budget**: $1.00
 - **Daily Budget**: $10.00
 - **Monthly Budget**: $100.00
@@ -141,6 +158,7 @@ GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 ## 🧪 Testing
 
 ### Manual Testing
+
 1. Start the application: `uvicorn main:app --reload`
 2. Open `monitoring_dashboard.html` in browser
 3. Process test images via API
@@ -149,6 +167,7 @@ GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
 6. Verify alert functionality
 
 ### API Testing
+
 ```bash
 # Test monitoring endpoints
 curl http://localhost:8000/monitoring/status
@@ -188,6 +207,7 @@ curl -X POST http://localhost:8000/monitoring/test-alert
 ## 🔄 Migration Guide
 
 ### For Existing Users
+
 1. Update environment variables with Firestore credentials
 2. Modify code to use `await pipeline.process_image()`
 3. Initialize API clients in application startup
@@ -217,6 +237,7 @@ curl -X POST http://localhost:8000/monitoring/test-alert
 ---
 
 **Reviewers**: Please focus on:
+
 - Cost calculation accuracy
 - Error handling robustness
 - Security of configuration endpoints

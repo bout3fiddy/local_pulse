@@ -12,8 +12,7 @@ from datetime import datetime
 
 from .pipeline import EventPosterPipeline
 from .models.models import EventData, ProcessingResponse, BatchProcessingResponse
-from .core.monitoring import start_monitoring_loop, stop_monitoring_loop
-from .api.v1.monitoring import router as monitoring_router
+
 from .core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -33,8 +32,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include monitoring routes
-app.include_router(monitoring_router)
+
 
 # Initialize the pipeline
 pipeline = EventPosterPipeline()
@@ -42,23 +40,17 @@ pipeline = EventPosterPipeline()
 @app.on_event("startup")
 async def startup_event():
     """Initialize services on application startup."""
-    # Initialize configuration and LangSmith
+    # Initialize configuration 
     settings = get_settings()
     
-    # Log LangSmith configuration
-    if settings.langsmith_tracing_enabled:
-        logger.info(f"🔍 LangSmith tracing enabled for project: {settings.langsmith_project}")
-        logger.info("🔍 All AI model interactions will be traced and monitored")
-    else:
-        logger.info("🔍 LangSmith tracing disabled")
-    
-    # Start cost monitoring service
-    await start_monitoring_loop()
+    # Log configuration
+    logger.info("🚀 Event Poster Processing API started")
+    logger.info("🔍 AI model processing via Portkey gateway")
 
 @app.on_event("shutdown")
 async def shutdown_event():
     """Stop services on application shutdown."""
-    await stop_monitoring_loop()
+    logger.info("🛑 Event Poster Processing API shutting down")
 
 @app.get("/")
 async def root():

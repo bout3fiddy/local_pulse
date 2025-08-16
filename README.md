@@ -25,7 +25,7 @@ The system uses **best-in-class AI providers** for each specific task:
 ### Performance Benefits
 
 - **Object Detection**: 100x cheaper and 10x faster than GPT-4V
-- **Multimodal Analysis**: Built-in observability, cost monitoring, and automatic failover
+- **Multimodal Analysis**: Built-in observability and automatic failover
 - **Cost Optimization**: Each AI task uses the most efficient provider
 
 ## 🏗️ Architecture
@@ -38,7 +38,6 @@ app/                         # Main application directory
 │   └── v1/                  # API version 1
 ├── core/                    # Core infrastructure
 │   ├── config.py            # Dual-provider configuration management
-│   ├── monitoring.py        # Cost monitoring across all providers
 │   ├── ai_interfaces.py     # Abstract AI provider interfaces
 │   └── prompt_manager.py    # Advanced prompt system v3.0
 ├── providers/               # AI provider implementations
@@ -83,7 +82,7 @@ static/                      # Static assets
 - **⚡ Pre-processing Validation**: CPU-based quality filtering before expensive AI processing
 - **🔍 Duplicate Detection**: SHA-256 and perceptual hash-based duplicate prevention
 - **🧩 Modular Design**: Each processing step is a separate, configurable module
-- **💰 Cost Monitoring**: Real-time tracking across all AI providers
+
 - **⚡ Async Processing**: Non-blocking pipeline execution
 - **📦 Batch Support**: Process multiple images concurrently
 - **🛡️ Error Resilience**: Comprehensive error handling and fallbacks
@@ -135,7 +134,7 @@ PORTKEY_BASE_URL=""
 # GOOGLE CLOUD (OPTIONAL - FOR PRODUCTION)
 # =============================================================================
 
-# For production secret management and Firestore logging
+# For production secret management
 GCP_PROJECT_ID=""
 APP_ENV="local"  # or "production"
 ```
@@ -219,9 +218,6 @@ event_data = await multimodal.analyze_poster(posters[0])
 - `POST /process-batch` - Process multiple images
 - `GET /health` - Health check with provider status
 - `GET /pipeline-info` - Pipeline configuration info
-- `GET /monitoring/status` - Cost monitoring across all providers
-- `GET /monitoring/logs` - API usage logs
-- `POST /monitoring/budget` - Update budget settings
 
 ## 📊 Comprehensive Event Data Schema
 
@@ -254,15 +250,6 @@ poetry run mypy app/
 # Lint code
 poetry run flake8 app/
 ```
-
-## 💰 Cost Monitoring
-
-The system provides real-time cost tracking across both AI providers:
-
-- **Hugging Face**: Cost per inference (~$0.0001 per detection)
-- **Portkey**: Cost per 1K tokens (~$0.001 for Gemini 2.5 Flash)
-- **Budget Alerts**: Configurable thresholds and notifications
-- **Usage Analytics**: Detailed breakdowns by provider and model
 
 ## 📚 Documentation
 

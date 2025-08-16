@@ -181,8 +181,7 @@ class Settings:
                         logger.error(f"Failed to load secret '{secret_id}': {e}")
                         failed_secrets.append(secret_id)
             
-            # Load LangSmith configuration
-            self._load_langsmith_config()
+
             
             if failed_secrets:
                 error_msg = f"Failed to load critical production secrets: {failed_secrets}"
@@ -295,13 +294,7 @@ class Settings:
             'DEBUG_OUTPUT_DIR': os.getenv('SEGMENTED_DEBUG_OUTPUT_DIR', '/tmp/poster_validation_debug')
         }
         
-        # Cost Monitoring Configuration
-        self.COST_CONFIG = {
-            'monitoring_enabled': True,
-            'budget_alerts': True,
-            'default_hourly_budget': 10.0,  # USD
-            'alert_thresholds': [0.8, 0.9, 1.0]  # 80%, 90%, 100% of budget
-        }
+
     
     # Property accessors for secrets (secure access)
     @property

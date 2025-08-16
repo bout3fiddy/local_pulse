@@ -13,7 +13,7 @@ Key Features:
 - YOLO-based poster detection with configurable confidence thresholds
 - Automatic bounding box extraction and validation
 - Fallback mechanisms for robust processing
-- Comprehensive API usage monitoring and cost tracking
+
 """
 
 import cv2
@@ -184,32 +184,12 @@ class PosterDetector:
         Raises:
             Exception: If AI detection fails
         """
-        from ..core.monitoring import log_api_call
-        
         # Call AI provider for object detection
         response = await self.detector.detect_objects(
             image_data=image_base64,
             confidence_threshold=self.confidence_threshold,
             max_detections=10
         )
-        
-        # Log API usage for monitoring
-        if response.success:
-            # Parse detection count for logging
-            try:
-                detection_data = json.loads(response.content)
-                detection_count = len(detection_data.get('detections', []))
-            except:
-                detection_count = 0
-            
-            await log_api_call(
-                api_name="ai_object_detection",
-                model_name=response.usage.model_name,
-                input_data={"image_size": len(image_base64)},
-                response_data={"detections_count": detection_count},
-                usage_metrics=response.usage.__dict__,
-                user_id=user_id
-            )
         
         if not response.success:
             raise Exception(f"AI object detection failed: {response.error_message}")
