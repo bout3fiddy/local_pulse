@@ -26,7 +26,7 @@ def test_prompt_system_v3():
     
     try:
         # Initialize prompt manager
-        pm = PromptManager("prompts")
+        pm = PromptManager("app/prompts")
         
         print("✅ PromptManager v3.0 initialized successfully")
         
@@ -202,7 +202,7 @@ def test_error_handling():
             print("✅ FileNotFoundError correctly raised for missing master prompt")
         
         # Test with valid directory
-        pm = PromptManager("prompts")
+        pm = PromptManager("app/prompts")
         print("✅ Normal initialization works correctly")
         
         return True

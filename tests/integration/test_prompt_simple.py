@@ -25,7 +25,7 @@ def test_prompt_system():
     
     try:
         # Initialize prompt manager
-        pm = PromptManager("prompts")
+        pm = PromptManager("app/prompts")
         
         print("✅ PromptManager initialized successfully")
         
@@ -78,7 +78,7 @@ def test_gemini_25_flash_integration():
     print("=" * 50)
     
     # Check if the prompt contains the new schema fields
-    pm = PromptManager("prompts")
+    pm = PromptManager("app/prompts")
     prompt = pm.get_full_prompt()
     
     required_fields = [
@@ -133,7 +133,7 @@ def main():
         print("  🔹 Heuristics loading: ✅ Working")
         print("\n🎯 Next Steps:")
         print("  1. System is ready for production use")
-        print("  2. Modify prompts in prompts/ directory as needed")
+        print("  2. Modify prompts in app/prompts/ directory as needed")
         print("  3. Use context overrides for dynamic customization")
         print("  4. Monitor extraction confidence scores")
     else:

@@ -26,7 +26,7 @@ class PromptManager:
     4. Strict Schema Enforcement: Explicit JSON output structure definition
     """
     
-    def __init__(self, prompts_dir: str = "prompts"):
+    def __init__(self, prompts_dir: str = "app/prompts"):
         """
         Initializes the PromptManager by loading all prompt components from disk.
 

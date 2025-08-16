@@ -284,7 +284,7 @@ class Settings:
             'VALIDATION_TIMEOUT': float(os.getenv('SEGMENTED_VALIDATION_TIMEOUT', 30.0)),
             
             # Database settings
-            'DATABASE_PATH': os.getenv('SEGMENTED_POSTER_DB_PATH', 'segmented_poster_hashes.db'),
+            'DATABASE_PATH': os.getenv('SEGMENTED_POSTER_DB_PATH', 'data/segmented_poster_hashes.db'),
             'ENABLE_DATABASE_CLEANUP': os.getenv('SEGMENTED_DB_CLEANUP_ENABLED', 'true').lower() == 'true',
             'CLEANUP_DAYS_OLD': int(os.getenv('SEGMENTED_DB_CLEANUP_DAYS', 30)),
             

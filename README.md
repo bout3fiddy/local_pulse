@@ -54,7 +54,7 @@ app/                         # Main application directory
 │   └── hash_database.py     # Duplicate detection
 └── models/                  # Pydantic data models
     └── models.py            # API and pipeline models
-prompts/                     # Advanced Modular LLM Prompt System v3.0
+app/prompts/                 # Advanced Modular LLM Prompt System v3.0
 ├── master_prompt.txt        # Core prompt template
 └── heuristics/              # Specialized reasoning heuristics (9 modules)
     ├── 01_disambiguate_entities.txt
@@ -66,6 +66,9 @@ prompts/                     # Advanced Modular LLM Prompt System v3.0
     ├── 07_identify_sponsors.txt
     ├── 08_assess_confidence.txt
     └── 09_detect_language.txt
+data/                        # Database files
+├── image_hashes.db          # Image duplicate detection database
+└── segmented_poster_hashes.db # Segmented poster validation database
 tests/                       # Test suite
 ├── unit/                    # Unit tests
 ├── integration/             # Integration tests

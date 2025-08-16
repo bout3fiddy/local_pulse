@@ -82,8 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### New Environment Variables
 
-- `ALERT_EMAIL` - Email address for budget breach alerts
-- `GOOGLE_APPLICATION_CREDENTIALS` - Path to Firestore credentials
+- `PORTKEY_API_KEY` - API key for LLM gateway (Portkey)
+- `HUGGINGFACE_API_TOKEN` - API token for object detection (Hugging Face)
+- `PORTKEY_CONFIG_ID` - Optional routing configuration for Portkey
 
 #### Default Budget Settings
 
@@ -151,8 +152,9 @@ For existing users upgrading to v2.0.0:
 1. **Update environment variables**:
 
    ```env
-   ALERT_EMAIL=admin@example.com
-   GOOGLE_APPLICATION_CREDENTIALS=path/to/firestore-credentials.json
+   PORTKEY_API_KEY=your_portkey_api_key
+   HUGGINGFACE_API_TOKEN=your_huggingface_token
+   PORTKEY_CONFIG_ID=optional_routing_config
    ```
 
 2. **Modify code to use async pipeline**:

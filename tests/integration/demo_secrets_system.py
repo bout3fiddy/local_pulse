@@ -22,8 +22,7 @@ def demo_local_secrets():
     
     # Set local environment
     os.environ['APP_ENV'] = 'local'
-    os.environ['GOOGLE_API_KEY'] = 'demo_google_key_123'
-    os.environ['REPLICATE_API_TOKEN'] = 'demo_replicate_token_456'
+    os.environ['PORTKEY_API_KEY'] = 'demo_portkey_key_123'
     os.environ['HUGGINGFACE_API_TOKEN'] = 'demo_hf_token_789'
     
     # Clear cached settings to get fresh instance
@@ -33,14 +32,13 @@ def demo_local_secrets():
         settings = get_settings()
         
         print(f"✅ Environment: {settings.app_env}")
-        print(f"✅ Google API Key: {settings.google_api_key}")
-        print(f"✅ Replicate Token: {settings.replicate_api_token}")
+        print(f"✅ Portkey API Key: {settings.portkey_api_key}")
         print(f"✅ HuggingFace Token: {settings.huggingface_api_token}")
         print(f"✅ Secrets loaded: {len(settings._secrets)}")
         
-        # Test model configurations
-        yolo_config = settings.YOLO_MODELS['replicate']
-        print(f"✅ YOLO model configured with auth: {yolo_config['headers']['Authorization'][:20]}...")
+        # Test AI provider configurations
+        ai_config = settings.AI_PROVIDER_CONFIG['multimodal_analysis']
+        print(f"✅ AI provider configured: {ai_config['factory_type']}")
         
         # Test configuration summary
         summary = settings.get_config_summary()
@@ -67,7 +65,7 @@ def demo_production_secrets():
     os.environ['GCP_PROJECT_ID'] = 'demo-project-123'
     
     # Clear local secrets
-    for key in ['GOOGLE_API_KEY', 'REPLICATE_API_TOKEN', 'HUGGINGFACE_API_TOKEN']:
+    for key in ['PORTKEY_API_KEY', 'HUGGINGFACE_API_TOKEN']:
         if key in os.environ:
             del os.environ[key]
     
@@ -104,8 +102,8 @@ def demo_backward_compatibility():
     
     # Reset to local mode for compatibility test
     os.environ['APP_ENV'] = 'local'
-    os.environ['GOOGLE_API_KEY'] = 'compat_google_key'
-    os.environ['REPLICATE_API_TOKEN'] = 'compat_replicate_token'
+    os.environ['PORTKEY_API_KEY'] = 'compat_portkey_key'
+    os.environ['HUGGINGFACE_API_TOKEN'] = 'compat_hf_token'
     
     # Clear cached settings
     get_settings.cache_clear()
@@ -114,9 +112,9 @@ def demo_backward_compatibility():
         # Test legacy Config class
         config = Config()
         
-        print(f"✅ Legacy GOOGLE_API_KEY: {config.GOOGLE_API_KEY}")
-        print(f"✅ Legacy REPLICATE_API_TOKEN: {config.REPLICATE_API_TOKEN}")
-        print(f"✅ Legacy YOLO_MODELS available: {bool(config.YOLO_MODELS)}")
+        print(f"✅ Legacy PORTKEY_API_KEY: {config.PORTKEY_API_KEY}")
+        print(f"✅ Legacy HUGGINGFACE_API_TOKEN: {config.HUGGINGFACE_API_TOKEN}")
+        print(f"✅ Legacy AI_PROVIDER_CONFIG available: {bool(config.AI_PROVIDER_CONFIG)}")
         print(f"✅ Legacy PIPELINE_CONFIG available: {bool(config.PIPELINE_CONFIG)}")
         
         print("✅ Backward compatibility working correctly!")
@@ -135,7 +133,7 @@ def demo_security_features():
     
     # Reset environment
     os.environ['APP_ENV'] = 'local'
-    os.environ['GOOGLE_API_KEY'] = 'secure_api_key_example'
+    os.environ['PORTKEY_API_KEY'] = 'secure_api_key_example'
     
     # Clear cached settings
     get_settings.cache_clear()
@@ -150,11 +148,11 @@ def demo_security_features():
         print("✅ Caching for performance")
         
         # Test secret availability checks
-        print(f"✅ Google API key available: {settings.has_secret('GOOGLE_API_KEY')}")
+        print(f"✅ Portkey API key available: {settings.has_secret('PORTKEY_API_KEY')}")
         print(f"✅ Non-existent secret available: {settings.has_secret('FAKE_SECRET')}")
         
         # Test secure access
-        print(f"✅ Secure access to Google key: {settings.get_secret('GOOGLE_API_KEY')[:10]}...")
+        print(f"✅ Secure access to Portkey key: {settings.get_secret('PORTKEY_API_KEY')[:10]}...")
         print(f"✅ Safe access to missing secret: {settings.get_secret('MISSING_SECRET')}")
         
         print("✅ Security features working correctly!")
