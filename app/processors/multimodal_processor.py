@@ -5,7 +5,7 @@ This module handles comprehensive poster analysis using advanced LLM capabilitie
 through Portkey's unified AI gateway for optimal flexibility and reliability:
 
 - Access to multiple LLM providers (Gemini, GPT-4, Claude) through single API
-- Built-in observability, cost monitoring, and performance analytics
+- Built-in observability and performance analytics
 - Automatic failover and intelligent routing between providers
 - Optimized for structured data extraction from complex visual content
 
@@ -14,7 +14,7 @@ Key Capabilities:
 - QR code detection and URL decoding
 - Structured event data extraction with confidence scoring
 - Advanced prompt engineering with modular prompt system v3.0
-- Real-time cost monitoring and usage analytics
+- Real-time usage analytics
 - Automatic retry logic and error handling
 
 This processor replaces separate OCR and event data extraction steps with a single,
@@ -60,7 +60,7 @@ class MultiModalProcessor:
         
         This processor uses Portkey for LLM-based multimodal analysis:
         - Access to multiple LLM providers (Gemini, GPT-4, Claude)
-        - Built-in observability and cost monitoring
+        - Built-in observability
         - Automatic failover and routing capabilities
         - Optimized for structured data extraction from images
         
@@ -226,8 +226,6 @@ Return only valid JSON with this comprehensive v3.0 schema:
             Analysis result or None if failed
         """
         try:
-            from ..core.monitoring import log_api_call
-            
             # Call AI provider for multi-modal analysis
             response = await self.analyzer.analyze_image_with_prompt(
                 image_data=image_base64,
@@ -235,17 +233,6 @@ Return only valid JSON with this comprehensive v3.0 schema:
                 temperature=0.1,
                 max_tokens=4000
             )
-            
-            # Log API usage for monitoring
-            if response.success:
-                await log_api_call(
-                    api_name="ai_multimodal_analysis",
-                    model_name=response.usage.model_name,
-                    input_data={"image_size": len(image_base64), "prompt_length": len(prompt)},
-                    response_data={"response_length": len(response.content)},
-                    usage_metrics=response.usage.__dict__,
-                    user_id=user_id
-                )
             
             if not response.success:
                 logger.error(f"AI multi-modal analysis failed: {response.error_message}")

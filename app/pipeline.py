@@ -19,7 +19,7 @@ from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, Val
 from .validators import ImageValidator, HashDatabase
 from .providers import PortkeyProviderFactory, HuggingFaceProviderFactory
 from .core.ai_interfaces import AIProviderFactory, ObjectDetectionProvider, MultiModalProvider
-from .core.monitoring import log_api_call
+
 
 logger = logging.getLogger(__name__)
 
@@ -597,7 +597,6 @@ class EventPosterPipeline:
                 "qr_code_decoding",
                 "structured_data_extraction",
                 "validation_and_aggregation",
-                "cost_monitoring",
                 "batch_processing"
             ],
             "workflow": [

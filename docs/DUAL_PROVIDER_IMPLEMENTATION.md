@@ -30,13 +30,13 @@ Successfully implemented a **dual-provider architecture** that optimizes both pe
 - ✅ `HuggingFaceProviderFactory`: Factory for creating HF providers
 - ✅ Async support with `asyncio.run_in_executor`
 - ✅ Standardized response formatting
-- ✅ Cost tracking and usage metrics
+- ✅ Standardized response formatting and usage metrics
 
 #### **Portkey Provider (`portkey_provider.py`)**
 
 - ✅ `PortkeyMultiModalAnalyzer`: LLM-based content analysis
 - ✅ `PortkeyProviderFactory`: Factory for creating Portkey providers
-- ✅ Built-in observability and cost monitoring
+- ✅ Built-in observability and performance tracking
 - ✅ Multi-provider routing and failover
 
 ### **4. Pipeline Orchestration (`app/pipeline.py`)**
@@ -44,7 +44,7 @@ Successfully implemented a **dual-provider architecture** that optimizes both pe
 - ✅ Updated to `EventPosterPipeline` with dual providers
 - ✅ Direct provider injection (no factory dependency)
 - ✅ Specialized provider creation methods
-- ✅ Enhanced logging and monitoring
+- ✅ Enhanced logging and error handling
 
 ### **5. Processor Updates**
 
@@ -102,7 +102,7 @@ PORTKEY_BASE_URL="https://api.portkey.ai"
 
 - **Flexibility**: Access to multiple LLM providers
 - **Reliability**: Built-in failover and routing
-- **Observability**: Real-time cost and performance monitoring
+- **Observability**: Built-in performance tracking via Portkey
 - **Model**: `gemini-2.5-flash` (primary), `gpt-4o-mini` (fallback)
 
 ## 🧪 **Testing Results**
@@ -139,14 +139,14 @@ PORTKEY_BASE_URL="https://api.portkey.ai"
 
 1. **Add API Keys**: Configure your `.env` file with real API tokens
 2. **Test with Images**: Run the pipeline with actual poster images
-3. **Monitor Costs**: Use the built-in cost monitoring features
+3. **Monitor Performance**: Use Portkey's built-in observability features
 4. **Scale Up**: Deploy to production with Google Secret Manager
 
 ## 💡 **Key Features**
 
 - ✅ **Provider Independence**: Easy to switch or add new providers
 - ✅ **Cost Optimization**: Best tool for each job
-- ✅ **Performance Monitoring**: Built-in observability
+- ✅ **Performance Tracking**: Built-in observability via Portkey
 - ✅ **Error Handling**: Robust fallback mechanisms
 - ✅ **Security**: Secure API key management
 - ✅ **Scalability**: Production-ready architecture
