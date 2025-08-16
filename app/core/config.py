@@ -6,7 +6,7 @@ for both local development (.env files) and production (Google Secret Manager).
 Implements zero hardcoded secrets and environment parity principles.
 
 Dual Provider Configuration:
-- Hugging Face: YOLO object detection (HUGGINGFACE_API_TOKEN)
+- Replicate: YOLOX object detection (REPLICATE_API_KEY)
 - OpenRouter: LLM multimodal analysis (OPENROUTER_API_KEY)
 
 Key Features:
@@ -96,7 +96,7 @@ class Settings:
             # Define required secrets for dual-provider architecture
             required_secrets = [
                 'OPENROUTER_API_KEY',
-                'HUGGINGFACE_API_TOKEN'
+                'REPLICATE_API_KEY'
             ]
             
             # Define optional configuration secrets
@@ -124,7 +124,7 @@ class Settings:
             
             if missing_secrets:
                 logger.warning(f"Missing local secrets: {missing_secrets}")
-                logger.info("Add OPENROUTER_API_KEY and HUGGINGFACE_API_TOKEN to your .env file")
+                logger.info("Add OPENROUTER_API_KEY and REPLICATE_API_KEY to your .env file")
             
             logger.info(f"Loaded {len(self._secrets)} secrets from local environment")
             
@@ -157,7 +157,7 @@ class Settings:
             # Define production secret mappings (secret_id -> env_var_name)
             production_secrets = {
                 'prod-openrouter-api-key': 'OPENROUTER_API_KEY',
-                'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN',
+                'prod-replicate-api-key': 'REPLICATE_API_KEY',
                 'prod-openrouter-site-url': 'OPENROUTER_SITE_URL',  # Optional for rankings
                 'prod-openrouter-site-name': 'OPENROUTER_SITE_NAME'  # Optional for rankings
             }
@@ -198,7 +198,7 @@ class Settings:
         Initialize AI provider configurations for optimal performance and cost.
         
         Uses a dual-provider architecture for best-in-class performance:
-        - Hugging Face: Object detection (YOLO models - specialized, fast, cost-effective)
+        - Replicate: Object detection (YOLOX models - high performance, lightweight, accurate)
         - OpenRouter: Multimodal analysis (single API key, multiple models, built-in observability)
         
         This configuration ensures API keys are properly loaded and used by
@@ -208,21 +208,21 @@ class Settings:
         openrouter_api_key = self._secrets.get('OPENROUTER_API_KEY')
         openrouter_site_url = self._secrets.get('OPENROUTER_SITE_URL')
         openrouter_site_name = self._secrets.get('OPENROUTER_SITE_NAME')
-        huggingface_api_key = self._secrets.get('HUGGINGFACE_API_TOKEN')
+        replicate_api_key = self._secrets.get('REPLICATE_API_KEY')
         
         # Dual AI Provider Configuration (Best tool for each job)
         self.AI_PROVIDER_CONFIG = {
             'object_detection': {
-                'factory_type': 'huggingface',
-                'api_key': huggingface_api_key,  # Used by HuggingFaceObjectDetector
-                'model': 'facebook/detr-resnet-50',  # DETR object detection - proven working
-                'provider': 'huggingface',
-                'confidence_threshold': 0.4,
+                'factory_type': 'replicate',
+                'api_key': replicate_api_key,  # Used by ReplicateObjectDetector
+                'model': 'adirik/grounding-dino',  # Grounding DINO language-based object detection
+                'provider': 'replicate',
+                'confidence_threshold': 0.5,
                 'max_detections': 10,
-                'cost_estimate_per_inference': 0.0001,  # ~100x cheaper than GPT-4V
+                'cost_estimate_per_inference': 0.0006,  # Replicate Grounding DINO pricing
                 'fallback': {
-                    'model': 'facebook/detr-resnet-50',  # Alternative object detection
-                    'cost_estimate_per_inference': 0.0002
+                    'model': 'adirik/grounding-dino',  # Same model as fallback
+                    'cost_estimate_per_inference': 0.0006
                 }
             },
             'multimodal_analysis': {
@@ -314,9 +314,9 @@ class Settings:
         return self._secrets.get('OPENROUTER_SITE_NAME')
     
     @property
-    def huggingface_api_token(self) -> Optional[str]:
-        """Get Hugging Face API token securely for YOLO object detection."""
-        return self._secrets.get('HUGGINGFACE_API_TOKEN')
+    def replicate_api_key(self) -> Optional[str]:
+        """Get Replicate API key securely for YOLOX object detection."""
+        return self._secrets.get('REPLICATE_API_KEY')
     
 
     def get_secret(self, secret_name: str) -> Optional[str]:
@@ -392,8 +392,8 @@ class Config:
         return self._settings.openrouter_api_key
     
     @property
-    def HUGGINGFACE_API_TOKEN(self) -> Optional[str]:
-        return self._settings.huggingface_api_token
+    def REPLICATE_API_KEY(self) -> Optional[str]:
+        return self._settings.replicate_api_key
     
     @property
     def AI_PROVIDER_CONFIG(self) -> Dict[str, Any]:

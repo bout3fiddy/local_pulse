@@ -1,14 +1,14 @@
 """
-Event Poster Processing Pipeline - Dual Provider Architecture
+Event Poster Processing Pipeline - Streamlined Direct Architecture
 
-Main pipeline that orchestrates AI-powered event poster processing using a hybrid approach:
-1. Poster Detection & Segmentation (Hugging Face YOLO - specialized, fast, cost-effective)
-2. Image Processing & Perspective Correction (OpenCV)
-3. Multi-modal Analysis (OpenRouter LLM Gateway - single API key, multiple models, observability)
+Main pipeline that orchestrates AI-powered event poster processing using a streamlined approach:
+1. Poster Detection & Segmentation (Replicate Grounding DINO - language-based, high accuracy)
+2. Direct Multi-modal Analysis (OpenRouter LLM Gateway - single API key, multiple models, observability)
 
-This dual-provider architecture optimizes for both performance and cost:
-- Hugging Face: Specialized YOLO models for object detection
-- OpenRouter: Unified LLM access with built-in observability and cost tracking
+This streamlined architecture maximizes speed and simplicity:
+- Replicate: Language-based Grounding DINO models for object detection
+- OpenRouter: Direct LLM analysis of segmented posters without intermediate processing
+- Optimized for fastest time-to-analysis with minimal processing overhead
 """
 
 import logging
@@ -17,7 +17,7 @@ import asyncio
 
 from .processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
 from .validators import ImageValidator, HashDatabase
-from .providers import OpenRouterProviderFactory, HuggingFaceProviderFactory
+from .providers import OpenRouterProviderFactory, ReplicateProviderFactory
 from .core.ai_interfaces import AIProviderFactory, ObjectDetectionProvider, MultiModalProvider
 
 
@@ -28,20 +28,15 @@ class EventPosterPipeline:
     """
     Main pipeline class that orchestrates the complete event poster processing workflow.
     
-    This pipeline processes event poster images through enhanced steps:
+    This pipeline processes event poster images through streamlined steps:
     0. Pre-processing validation (optional - full image validation)
     1. Poster Detection & Segmentation using AI-powered object detection
-    1.5. Segmented Poster Validation (NEW - individual poster validation & deduplication)
-    2. Image Processing & Perspective Correction using OpenCV
-    3. Multi-modal Analysis using AI (OCR + Data Extraction)
-    4. Final Validation & Aggregation
+    2. Direct Multi-modal Analysis using AI (OCR + Data Extraction)
+    3. Final Validation & Aggregation
     
     All AI operations are provider-agnostic through abstract interfaces.
-    The new segmented validation step includes:
-    - Quality validation for individual posters
-    - Perceptual hash-based duplicate detection
-    - Image enhancement for better OCR performance
-    - Text density validation
+    This streamlined approach feeds segmented poster images directly to the LLM
+    without intermediate processing steps for maximum speed and simplicity.
     """
     
     def __init__(self, 
@@ -59,7 +54,7 @@ class EventPosterPipeline:
         Initialize the pipeline with dual AI providers for optimal performance.
         
         This pipeline uses a hybrid approach:
-        - Hugging Face: Object detection (YOLO models - specialized, fast, cost-effective)
+        - Replicate: Object detection (Grounding DINO models - language-based, high accuracy)
         - OpenRouter: Multimodal analysis (single API key, multiple models, built-in observability)
         
         Args:
@@ -74,7 +69,7 @@ class EventPosterPipeline:
             enable_preprocessing: Whether to enable pre-processing validation
             enable_segmented_validation: Whether to enable segmented poster validation
         """
-        self.pipeline_id = "dual_provider_pipeline_v4"
+        self.pipeline_id = "streamlined_direct_pipeline_v5"
         self.enable_preprocessing = enable_preprocessing
         self.enable_segmented_validation = enable_segmented_validation
         
@@ -171,26 +166,26 @@ class EventPosterPipeline:
     
     def _create_object_detection_provider(self) -> ObjectDetectionProvider:
         """
-        Create object detection provider using Hugging Face YOLO models.
+        Create object detection provider using Replicate Grounding DINO models.
         
-        This method loads the configuration and creates a HuggingFaceObjectDetector
+        This method loads the configuration and creates a ReplicateObjectDetector
         with the appropriate API key and model configuration.
         
         Returns:
-            ObjectDetectionProvider instance for YOLO-based poster detection
+            ObjectDetectionProvider instance for Grounding DINO-based poster detection
         """
         from .core.config import get_settings
         
         settings = get_settings()
         config = settings.AI_PROVIDER_CONFIG['object_detection']
         
-        if config['factory_type'] != 'huggingface':
-            raise ValueError(f"Expected 'huggingface' for object detection, got: {config['factory_type']}")
+        if config['factory_type'] != 'replicate':
+            raise ValueError(f"Expected 'replicate' for object detection, got: {config['factory_type']}")
         
         if not config.get('api_key'):
-            raise ValueError("HUGGINGFACE_API_TOKEN is required for object detection")
+            raise ValueError("REPLICATE_API_KEY is required for object detection")
         
-        factory = HuggingFaceProviderFactory(api_key=config['api_key'])
+        factory = ReplicateProviderFactory(config['api_key'])
         return factory.create_object_detector(config)
     
     def _create_multimodal_analysis_provider(self) -> MultiModalProvider:
@@ -301,16 +296,12 @@ class EventPosterPipeline:
             # Get debug poster paths from the detector
             debug_poster_paths = self.poster_detector.get_debug_poster_paths()
             
-            # Process each detected poster through the enhanced pipeline
+            # Process each detected poster through direct multimodal analysis
             extracted_events = []
             processing_stats = {
                 "total_posters": len(poster_images),
                 "successful_extractions": 0,
                 "failed_extractions": 0,
-                "segmented_validation_passed": 0,
-                "segmented_validation_failed": 0,
-                "duplicates_filtered": 0,
-                "enhanced_posters": 0,
                 "step_times": {}
             }
             
@@ -318,75 +309,16 @@ class EventPosterPipeline:
                 logger.info(f"Processing poster {i+1}/{len(poster_images)}...")
                 
                 try:
-                    # Step 1.5: Segmented poster validation (NEW)
-                    if self.enable_segmented_validation and self.segmented_poster_validator:
-                        step_start = asyncio.get_event_loop().time()
-                        logger.info("  Step 1.5: Validating segmented poster...")
-                        
-                        # Prepare source metadata for validation
-                        source_metadata = {
-                            "source_image_hash": getattr(self, '_current_image_hash', None),
-                            "detection_confidence": 1.0,  # Default if not available from detector
-                            "poster_index": i,
-                            "bbox_coordinates": {},  # Could be enhanced to get from detector
-                            "processing_timestamp": asyncio.get_event_loop().time()
-                        }
-                        
-                        validation_result = await self.segmented_poster_validator.validate_segmented_poster(
-                            poster_img, source_metadata
-                        )
-                        
-                        processing_stats["step_times"][f"poster_{i+1}_segmented_validation"] = asyncio.get_event_loop().time() - step_start
-                        
-                        if not validation_result.is_valid:
-                            logger.warning(f"  Poster {i+1} failed segmented validation: {validation_result.validation_step_failed}")
-                            extracted_events.append(None)
-                            processing_stats["failed_extractions"] += 1
-                            processing_stats["segmented_validation_failed"] += 1
-                            continue
-                        
-                        if validation_result.is_duplicate:
-                            logger.info(f"  Poster {i+1} is a duplicate, skipping processing")
-                            extracted_events.append(None)
-                            processing_stats["duplicates_filtered"] += 1
-                            processing_stats["segmented_validation_passed"] += 1  # Passed validation but filtered as duplicate
-                            continue
-                        
-                        # Use enhanced image if available
-                        if validation_result.enhanced_image is not None:
-                            poster_img = validation_result.enhanced_image
-                            processing_stats["enhanced_posters"] += 1
-                            logger.debug(f"  Using enhanced image for poster {i+1}")
-                        
-                        processing_stats["segmented_validation_passed"] += 1
-                        logger.info(f"  ✅ Poster {i+1} passed segmented validation")
-                    
-                    # Step 2: Image processing and perspective correction
+                    # Direct multi-modal analysis (OCR + QR + Data Extraction)
                     step_start = asyncio.get_event_loop().time()
-                    logger.info("  Step 2: Correcting perspective...")
-                    corrected_img = self.image_processor.correct_perspective(poster_img)
-                    processing_stats["step_times"][f"poster_{i+1}_perspective_correction"] = asyncio.get_event_loop().time() - step_start
-                    
-                    # Step 3: Multi-modal analysis (OCR + QR + Data Extraction)
-                    step_start = asyncio.get_event_loop().time()
-                    logger.info("  Step 3: Performing multi-modal analysis...")
-                    event_data = await self.multimodal_processor.analyze_poster(corrected_img, user_id)
+                    logger.info("  Performing direct multi-modal analysis on segmented poster...")
+                    event_data = await self.multimodal_processor.analyze_poster(poster_img, user_id)
                     processing_stats["step_times"][f"poster_{i+1}_multimodal_analysis"] = asyncio.get_event_loop().time() - step_start
                     
                     if event_data:
                         # Add processing metadata
                         event_data["poster_index"] = i + 1
-                        event_data["processing_quality"] = self._calculate_processing_quality(corrected_img, event_data)
-                        
-                        # Add segmented validation metadata if available
-                        if self.enable_segmented_validation and 'validation_result' in locals():
-                            event_data["segmented_validation"] = {
-                                "passed": True,
-                                "enhanced": validation_result.enhanced_image is not None,
-                                "validation_time_ms": validation_result.validation_time_ms,
-                                "quality_metrics": validation_result.quality_metrics,
-                                "perceptual_hash": validation_result.perceptual_hash
-                            }
+                        event_data["processing_quality"] = self._calculate_processing_quality(poster_img, event_data)
                         
                         extracted_events.append(event_data)
                         processing_stats["successful_extractions"] += 1

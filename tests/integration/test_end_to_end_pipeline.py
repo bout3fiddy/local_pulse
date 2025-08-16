@@ -30,7 +30,7 @@ import os
 
 from app.pipeline import EventPosterPipeline
 from app.processors import PosterDetector, ImageProcessor, MultiModalProcessor, ValidationProcessor
-from app.providers import HuggingFaceProviderFactory, PortkeyProviderFactory
+from app.providers import ReplicateProviderFactory, OpenRouterProviderFactory
 from app.validators import ImageValidator, HashDatabase
 from app.core.config import get_settings
 
@@ -83,50 +83,44 @@ class TestEndToEndPipeline:
         settings = get_settings()
         
         credentials = {
-            'huggingface_token': settings.huggingface_api_token,
-            'portkey_key': settings.portkey_api_key,
-            'portkey_config_id': settings.portkey_config_id,
-            'portkey_base_url': settings.portkey_base_url
+            'replicate_token': settings.replicate_api_key,
+            'openrouter_key': settings.openrouter_api_key,
         }
         
         # Check if we have required credentials
-        if not credentials['huggingface_token']:
-            pytest.skip("HUGGINGFACE_API_TOKEN not configured - required for integration tests")
+        if not credentials['replicate_token']:
+            pytest.skip("REPLICATE_API_KEY not configured - required for integration tests")
         
-        if not credentials['portkey_key']:
-            pytest.skip("PORTKEY_API_KEY not configured - required for integration tests")
+        if not credentials['openrouter_key']:
+            pytest.skip("OPENROUTER_API_KEY not configured - required for integration tests")
         
         logger.info("API credentials loaded successfully")
         return credentials
     
     @pytest.fixture
-    def huggingface_provider_factory(self, api_credentials):
-        """Create Hugging Face provider factory."""
-        return HuggingFaceProviderFactory(api_key=api_credentials['huggingface_token'])
+    def replicate_provider_factory(self, api_credentials):
+        """Create Replicate provider factory."""
+        return ReplicateProviderFactory(api_key=api_credentials['replicate_token'])
     
     @pytest.fixture
-    def portkey_provider_factory(self, api_credentials):
-        """Create Portkey provider factory."""
-        return PortkeyProviderFactory(
-            api_key=api_credentials['portkey_key'],
-            config_id=api_credentials['portkey_config_id'],
-            base_url=api_credentials['portkey_base_url']
-        )
+    def openrouter_provider_factory(self, api_credentials):
+        """Create OpenRouter provider factory."""
+        return OpenRouterProviderFactory(api_key=api_credentials['openrouter_key'])
     
     @pytest.fixture
-    def object_detection_provider(self, huggingface_provider_factory):
+    def object_detection_provider(self, replicate_provider_factory):
         """Create object detection provider."""
         config = {
-            "model": "hustvl/yolos-tiny",
-            "provider": "huggingface",
-            "confidence_threshold": 0.5,
-            "max_detections": 10
+            "model": "daanelson/yolox",
+            "provider": "replicate",
+            "confidence": 0.3,
+            "iou": 0.45
         }
         
-        return huggingface_provider_factory.create_object_detector(config)
+        return replicate_provider_factory.create_object_detector(config)
     
     @pytest.fixture
-    def multimodal_provider(self, portkey_provider_factory):
+    def multimodal_provider(self, openrouter_provider_factory):
         """Create multimodal analysis provider."""
         config = {
             "model": "gemini-2.5-flash",
@@ -135,7 +129,7 @@ class TestEndToEndPipeline:
             "max_tokens": 4000
         }
         
-        return portkey_provider_factory.create_multimodal_analyzer(config)
+        return openrouter_provider_factory.create_multimodal_analyzer(config)
     
     @pytest.fixture
     def full_pipeline(self, object_detection_provider, multimodal_provider):

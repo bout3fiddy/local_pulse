@@ -39,7 +39,7 @@ def test_pipeline_with_sample_image(image_path: str):
         print("Please set the following environment variables:")
         print("- GOOGLE_API_KEY")
         print("- REPLICATE_API_TOKEN")
-        print("- HUGGINGFACE_API_TOKEN")
+        print("- REPLICATE_API_KEY")
         print()
     
     try:
