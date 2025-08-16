@@ -7,9 +7,8 @@ This directory contains comprehensive integration tests to verify that your Even
 1. **Set up your API credentials** in `.env` file:
 
    ```bash
-   HUGGINGFACE_API_TOKEN=your_huggingface_token_here
-   PORTKEY_API_KEY=your_portkey_key_here
-   PORTKEY_CONFIG_ID=your_config_id  # Optional
+   REPLICATE_API_KEY=your_replicate_token_here
+   OPENROUTER_API_KEY=your_openrouter_key_here
    ```
 
 2. **Create a test image** (if needed):
@@ -25,34 +24,35 @@ This directory contains comprehensive integration tests to verify that your Even
 
 ## Individual Test Components
 
-### 1. Hugging Face API Tests (`test_huggingface_integration.py`)
+### 1. Replicate API Tests (`test_replicate_integration.py`)
 
-Tests the Hugging Face object detection API integration:
+Tests the Replicate YOLOX object detection API integration:
 
-- Direct API calls with real images
-- Response format validation
-- Error handling
+- Direct API calls with real images using daanelson/yolox model
+- Response format validation for YOLOX outputs
+- Error handling and edge cases
 - Different confidence thresholds
+- Performance benchmarking
 
 **Run standalone:**
 
 ```bash
-python tests/run_integration_tests.py --huggingface-only
+python tests/run_integration_tests.py --replicate-only
 ```
 
-### 2. Portkey API Tests (`test_portkey_integration.py`)
+### 2. OpenRouter API Tests (`test_openrouter_integration.py`)
 
-Tests the Portkey LLM gateway integration:
+Tests the OpenRouter LLM gateway integration:
 
-- Multimodal image analysis
-- Structured data extraction
+- Multimodal image analysis using Gemini models
+- Structured data extraction from posters
 - Different model configurations
 - Error scenarios
 
 **Run standalone:**
 
 ```bash
-python tests/run_integration_tests.py --portkey-only
+python tests/run_integration_tests.py --openrouter-only
 ```
 
 ### 3. End-to-End Pipeline Tests (`test_end_to_end_pipeline.py`)

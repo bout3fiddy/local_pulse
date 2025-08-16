@@ -173,6 +173,9 @@ data/*.db-journal
 data/*.db-shm
 data/*.db-wal
 
+debug/
+debug/**/*
+
 # Legacy database files (in case any are created in root)
 *.db
 *.db-journal

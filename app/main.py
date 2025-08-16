@@ -47,8 +47,8 @@ async def startup_event():
     """Initialize services on application startup."""
     # Log configuration
     logger.info("🚀 Event Poster Processing API started")
-    logger.info("🔍 AI model processing via OpenRouter gateway")
-    logger.info("📊 Using Gemini 2.5 Flash Lite for multimodal analysis")
+    logger.info("🔍 Object detection: Replicate Grounding DINO (language-based poster detection)")
+    logger.info("📊 Multimodal analysis: OpenRouter Gemini 2.5 Flash Lite")
 
 @app.on_event("shutdown")
 async def shutdown_event():
@@ -61,9 +61,9 @@ async def root():
     return {
         "message": "Event Poster Processing API",
         "version": "2.0.0",
-        "description": "AI-powered event poster processing using OpenRouter and Hugging Face",
+        "description": "AI-powered event poster processing using OpenRouter and Replicate",
         "architecture": {
-            "object_detection": "Hugging Face DETR ResNet-50",
+            "object_detection": "Replicate Grounding DINO",
             "multimodal_analysis": "OpenRouter Gemini 2.5 Flash Lite"
         },
         "endpoints": {
@@ -87,11 +87,11 @@ async def health_check():
         "services": {
             "pipeline": pipeline_health["pipeline"],
             "openrouter_gateway": "available",  # OpenRouter for LLM multimodal analysis
-            "huggingface_api": "available",  # Hugging Face for object detection
+            "replicate_api": "available",  # Replicate for object detection
         },
         "components": pipeline_health.get("components", {}),
         "architecture": {
-            "object_detection": "Hugging Face DETR ResNet-50",
+            "object_detection": "Replicate Grounding DINO",
             "multimodal_analysis": "OpenRouter Gemini 2.5 Flash Lite"
         },
         "features": [
@@ -111,7 +111,7 @@ async def process_single_image(file: UploadFile = File(...)):
     Process a single image to extract event information from posters.
     
     Uses dual AI provider architecture:
-    - Hugging Face DETR for poster detection and segmentation  
+    - Replicate Grounding DINO for poster detection and segmentation  
     - OpenRouter Gemini 2.5 Flash Lite for multimodal content analysis
     
     Args:

@@ -7,8 +7,8 @@ and debugging information to help identify API integration issues.
 
 Usage:
     python tests/run_integration_tests.py
-    python tests/run_integration_tests.py --huggingface-only
-    python tests/run_integration_tests.py --portkey-only
+    python tests/run_integration_tests.py --replicate-only
+    python tests/run_integration_tests.py --openrouter-only
     python tests/run_integration_tests.py --pipeline-only
     python tests/run_integration_tests.py --verbose
 
@@ -90,17 +90,17 @@ class TestRunner:
         # Check configuration
         settings = get_settings()
         
-        if not settings.huggingface_api_token:
-            issues.append("HUGGINGFACE_API_TOKEN not configured")
+        if not settings.replicate_api_key:
+            issues.append("REPLICATE_API_KEY not configured")
         else:
-            token = settings.huggingface_api_token
-            print(f"✅ Hugging Face API token: {token[:8]}...{token[-4:]}")
+            token = settings.replicate_api_key
+            print(f"✅ Replicate API key: {token[:8]}...{token[-4:]}")
         
-        if not settings.portkey_api_key:
-            issues.append("PORTKEY_API_KEY not configured")
+        if not settings.openrouter_api_key:
+            issues.append("OPENROUTER_API_KEY not configured")
         else:
-            key = settings.portkey_api_key
-            print(f"✅ Portkey API key: {key[:8]}...{key[-4:]}")
+            key = settings.openrouter_api_key
+            print(f"✅ OpenRouter API key: {key[:8]}...{key[-4:]}")
         
         # Optional configurations
         if settings.portkey_config_id:
@@ -122,31 +122,31 @@ class TestRunner:
         print(f"\n✅ All prerequisites met!")
         return True
     
-    async def run_huggingface_tests(self) -> bool:
-        """Run Hugging Face integration tests."""
-        self.print_section("Hugging Face API Integration Tests")
+    async def run_replicate_tests(self) -> bool:
+        """Run Replicate integration tests."""
+        self.print_section("Replicate API Integration Tests")
         
         try:
             # Import and run the standalone test
-            from tests.integration.test_huggingface_integration import test_real_world_scenario
+            from tests.integration.test_replicate_simple import test_replicate_real_world_scenario
             
-            print("🔍 Running Hugging Face API test...")
+            print("🔍 Running Replicate API test...")
             start_time = time.time()
             
-            success = await test_real_world_scenario()
+            success = await test_replicate_real_world_scenario()
             
             duration = time.time() - start_time
             
-            self.results['huggingface'] = {
+            self.results['replicate'] = {
                 'success': success,
                 'duration': duration,
                 'error': None if success else "API test failed"
             }
             
             if success:
-                print(f"✅ Hugging Face tests passed ({duration:.2f}s)")
+                print(f"✅ Replicate tests passed ({duration:.2f}s)")
             else:
-                print(f"❌ Hugging Face tests failed ({duration:.2f}s)")
+                print(f"❌ Replicate tests failed ({duration:.2f}s)")
             
             return success
             
@@ -164,31 +164,31 @@ class TestRunner:
             self.logger.exception("Hugging Face test exception")
             return False
     
-    async def run_portkey_tests(self) -> bool:
-        """Run Portkey integration tests."""
-        self.print_section("Portkey API Integration Tests")
+    async def run_openrouter_tests(self) -> bool:
+        """Run OpenRouter integration tests."""
+        self.print_section("OpenRouter API Integration Tests")
         
         try:
             # Import and run the standalone test
-            from tests.integration.test_portkey_integration import test_portkey_real_world_scenario
+            from tests.integration.test_openrouter_simple import test_openrouter_real_world_scenario
             
-            print("🔍 Running Portkey API test...")
+            print("🔍 Running OpenRouter API test...")
             start_time = time.time()
             
-            success = await test_portkey_real_world_scenario()
+            success = await test_openrouter_real_world_scenario()
             
             duration = time.time() - start_time
             
-            self.results['portkey'] = {
+            self.results['openrouter'] = {
                 'success': success,
                 'duration': duration,
                 'error': None if success else "API test failed"
             }
             
             if success:
-                print(f"✅ Portkey tests passed ({duration:.2f}s)")
+                print(f"✅ OpenRouter tests passed ({duration:.2f}s)")
             else:
-                print(f"❌ Portkey tests failed ({duration:.2f}s)")
+                print(f"❌ OpenRouter tests failed ({duration:.2f}s)")
             
             return success
             
@@ -292,7 +292,7 @@ class TestRunner:
                     print(f"\n{test_name.upper()} ISSUES:")
                     
                     if test_name == 'huggingface':
-                        print("  - Check HUGGINGFACE_API_TOKEN is valid")
+                        print("  - Check REPLICATE_API_TOKEN is valid")
                         print("  - Verify Hugging Face API quota")
                         print("  - Check model 'hustvl/yolos-tiny' availability")
                         print("  - Review logs for 429 (rate limit) or 503 (service unavailable) errors")
@@ -320,21 +320,21 @@ class TestRunner:
         # Run selected tests
         all_passed = True
         
-        if not test_selection or test_selection == 'huggingface':
-            hf_result = await self.run_huggingface_tests()
-            all_passed = all_passed and hf_result
+        if not test_selection or test_selection == 'replicate':
+            rep_result = await self.run_replicate_tests()
+            all_passed = all_passed and rep_result
             
-            if test_selection == 'huggingface':
+            if test_selection == 'replicate':
                 self.print_summary()
-                return hf_result
+                return rep_result
         
-        if not test_selection or test_selection == 'portkey':
-            pk_result = await self.run_portkey_tests()
-            all_passed = all_passed and pk_result
+        if not test_selection or test_selection == 'openrouter':
+            or_result = await self.run_openrouter_tests()
+            all_passed = all_passed and or_result
             
-            if test_selection == 'portkey':
+            if test_selection == 'openrouter':
                 self.print_summary()
-                return pk_result
+                return or_result
         
         if not test_selection or test_selection == 'pipeline':
             pipeline_result = await self.run_pipeline_tests()
@@ -356,14 +356,14 @@ def main():
         description="Run comprehensive integration tests for the Event Poster Pipeline"
     )
     parser.add_argument(
-        '--huggingface-only',
+        '--replicate-only',
         action='store_true',
-        help='Run only Hugging Face API tests'
+        help='Run only Replicate API tests'
     )
     parser.add_argument(
-        '--portkey-only',
+        '--openrouter-only',
         action='store_true',
-        help='Run only Portkey API tests'
+        help='Run only OpenRouter API tests'
     )
     parser.add_argument(
         '--pipeline-only',
@@ -380,10 +380,10 @@ def main():
     
     # Determine test selection
     test_selection = None
-    if args.huggingface_only:
-        test_selection = 'huggingface'
-    elif args.portkey_only:
-        test_selection = 'portkey'
+    if args.replicate_only:
+        test_selection = 'replicate'
+    elif args.openrouter_only:
+        test_selection = 'openrouter'
     elif args.pipeline_only:
         test_selection = 'pipeline'
     

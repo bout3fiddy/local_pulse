@@ -43,7 +43,7 @@ class PosterDetector:
     4. Handle fallback scenarios when no posters are detected
     """
     
-    def __init__(self, object_detector_provider: ObjectDetectionProvider, confidence_threshold: float = 0.3, min_poster_size: int = 50):
+    def __init__(self, object_detector_provider: ObjectDetectionProvider, confidence_threshold: float = 0.5, min_poster_size: int = 50):
         """
         Initialize the poster detector with a specific object detection provider.
         
@@ -253,12 +253,12 @@ class PosterDetector:
         Returns:
             True if detection is valid, False otherwise
         """
-        # Get class name and confidence
-        class_name = detection.get('class', detection.get('class_name', '')).lower()
+        # Get class name and confidence (Grounding DINO uses 'label' field)
+        class_name = detection.get('label', detection.get('class', detection.get('class_name', ''))).lower()
         confidence = detection.get('confidence', 0.0)
         
-        # Accept COCO classes that could represent posters
-        VALID_POSTER_CLASSES = ['poster', 'book', 'sign', 'tv']
+        # Accept classes that could represent posters/pages (Grounding DINO uses 'page')
+        VALID_POSTER_CLASSES = ['page', 'poster', 'book', 'sign', 'tv']
         if class_name not in VALID_POSTER_CLASSES:
             logger.debug(f"Filtering out non-poster detection: {class_name}")
             return False
