@@ -7,13 +7,13 @@ Implements zero hardcoded secrets and environment parity principles.
 
 Dual Provider Configuration:
 - Hugging Face: YOLO object detection (HUGGINGFACE_API_TOKEN)
-- Portkey: LLM multimodal analysis (PORTKEY_API_KEY, PORTKEY_CONFIG_ID)
+- OpenRouter: LLM multimodal analysis (OPENROUTER_API_KEY)
 
 Key Features:
 - Environment-aware secret loading (local .env vs production Secret Manager)
 - Comprehensive API key validation and secure storage
 - Cost estimation parameters for both providers
-- Fallback configuration for high availability
+- Single API key access to multiple LLM models via OpenRouter
 - Production-ready security practices
 """
 
@@ -95,14 +95,14 @@ class Settings:
             
             # Define required secrets for dual-provider architecture
             required_secrets = [
-                'PORTKEY_API_KEY',
+                'OPENROUTER_API_KEY',
                 'HUGGINGFACE_API_TOKEN'
             ]
             
             # Define optional configuration secrets
             optional_secrets = [
-                'PORTKEY_CONFIG_ID',
-                'PORTKEY_BASE_URL'
+                'OPENROUTER_SITE_URL',
+                'OPENROUTER_SITE_NAME'
             ]
             
             # Load required secrets from environment
@@ -124,7 +124,7 @@ class Settings:
             
             if missing_secrets:
                 logger.warning(f"Missing local secrets: {missing_secrets}")
-                logger.info("Copy .env.example to .env and fill in your development keys")
+                logger.info("Add OPENROUTER_API_KEY and HUGGINGFACE_API_TOKEN to your .env file")
             
             logger.info(f"Loaded {len(self._secrets)} secrets from local environment")
             
@@ -156,17 +156,17 @@ class Settings:
             
             # Define production secret mappings (secret_id -> env_var_name)
             production_secrets = {
-                'prod-portkey-api-key': 'PORTKEY_API_KEY',
+                'prod-openrouter-api-key': 'OPENROUTER_API_KEY',
                 'prod-huggingface-api-token': 'HUGGINGFACE_API_TOKEN',
-                'prod-portkey-config-id': 'PORTKEY_CONFIG_ID',  # Optional for routing
-                'prod-portkey-base-url': 'PORTKEY_BASE_URL'  # Optional for custom endpoint
+                'prod-openrouter-site-url': 'OPENROUTER_SITE_URL',  # Optional for rankings
+                'prod-openrouter-site-name': 'OPENROUTER_SITE_NAME'  # Optional for rankings
             }
             
             # Fetch secrets from Secret Manager
             failed_secrets = []
             optional_production_secrets = [
-                'prod-portkey-config-id',
-                'prod-portkey-base-url'
+                'prod-openrouter-site-url',
+                'prod-openrouter-site-name'
             ]
             
             for secret_id, env_var_name in production_secrets.items():
@@ -181,8 +181,6 @@ class Settings:
                         logger.error(f"Failed to load secret '{secret_id}': {e}")
                         failed_secrets.append(secret_id)
             
-
-            
             if failed_secrets:
                 error_msg = f"Failed to load critical production secrets: {failed_secrets}"
                 logger.critical(error_msg)
@@ -195,24 +193,21 @@ class Settings:
             logger.critical(error_msg)
             raise RuntimeError(error_msg) from e
     
-
-
-    
     def _init_model_configs(self) -> None:
         """
         Initialize AI provider configurations for optimal performance and cost.
         
         Uses a dual-provider architecture for best-in-class performance:
-        - Hugging Face: Object detection (YOLO models - 100x cheaper, 10x faster)
-        - Portkey: Multimodal analysis (LLM flexibility with provider switching)
+        - Hugging Face: Object detection (YOLO models - specialized, fast, cost-effective)
+        - OpenRouter: Multimodal analysis (single API key, multiple models, built-in observability)
         
         This configuration ensures API keys are properly loaded and used by
         the respective provider factories.
         """
         # Get API keys from securely loaded secrets
-        portkey_api_key = self._secrets.get('PORTKEY_API_KEY')
-        portkey_config_id = self._secrets.get('PORTKEY_CONFIG_ID')
-        portkey_base_url = self._secrets.get('PORTKEY_BASE_URL')
+        openrouter_api_key = self._secrets.get('OPENROUTER_API_KEY')
+        openrouter_site_url = self._secrets.get('OPENROUTER_SITE_URL')
+        openrouter_site_name = self._secrets.get('OPENROUTER_SITE_NAME')
         huggingface_api_key = self._secrets.get('HUGGINGFACE_API_TOKEN')
         
         # Dual AI Provider Configuration (Best tool for each job)
@@ -220,9 +215,9 @@ class Settings:
             'object_detection': {
                 'factory_type': 'huggingface',
                 'api_key': huggingface_api_key,  # Used by HuggingFaceObjectDetector
-                'model': 'hustvl/yolos-tiny',  # Fast, accurate YOLO model
+                'model': 'facebook/detr-resnet-50',  # DETR object detection - proven working
                 'provider': 'huggingface',
-                'confidence_threshold': 0.7,
+                'confidence_threshold': 0.4,
                 'max_detections': 10,
                 'cost_estimate_per_inference': 0.0001,  # ~100x cheaper than GPT-4V
                 'fallback': {
@@ -231,19 +226,19 @@ class Settings:
                 }
             },
             'multimodal_analysis': {
-                'factory_type': 'portkey',
-                'api_key': portkey_api_key,  # Used by PortkeyMultiModalAnalyzer
-                'config_id': portkey_config_id,  # Optional routing configuration
-                'base_url': portkey_base_url,  # Optional custom endpoint
-                'model': 'gemini-2.5-flash',  # Primary model for analysis
-                'provider': 'google',
+                'factory_type': 'openrouter',
+                'api_key': openrouter_api_key,  # Used by OpenRouterMultiModalAnalyzer
+                'site_url': openrouter_site_url,  # Optional for OpenRouter rankings
+                'site_name': openrouter_site_name or 'Local Pulse Event Processor',  # Optional for OpenRouter rankings
+                'model': 'google/gemini-2.5-flash-lite',  # Primary model for analysis
+                'provider': 'openrouter',
                 'temperature': 0.1,
                 'max_tokens': 4000,
-                'cost_estimate_per_1k_tokens': 0.001,  # Much cheaper than GPT-4V
+                'cost_estimate_per_1k_tokens': 0.000075,  # Gemini 2.5 Flash Lite pricing
                 'fallback': {
-                    'model': 'gpt-4o-mini',  # 60% cheaper than GPT-3.5
-                    'provider': 'openai',
-                    'cost_estimate_per_1k_tokens': 0.0015
+                    'model': 'google/gemini-2.5-flash',  # Standard Gemini if Lite unavailable
+                    'provider': 'openrouter',
+                    'cost_estimate_per_1k_tokens': 0.0003
                 }
             }
         }
@@ -291,26 +286,32 @@ class Settings:
             # Logging and debugging
             'LOG_DETAILED_METRICS': os.getenv('SEGMENTED_VALIDATION_DETAILED_LOGS', 'false').lower() == 'true',
             'SAVE_ENHANCED_IMAGES_DEBUG': os.getenv('SEGMENTED_SAVE_DEBUG_IMAGES', 'false').lower() == 'true',
-            'DEBUG_OUTPUT_DIR': os.getenv('SEGMENTED_DEBUG_OUTPUT_DIR', '/tmp/poster_validation_debug')
+            'DEBUG_OUTPUT_DIR': os.getenv('SEGMENTED_DEBUG_OUTPUT_DIR', '/tmp/poster_validation_debug'),
+            
+            # Poster debug output settings
+            'DEBUG_POSTER_OUTPUT_DIR': os.getenv('DEBUG_POSTER_OUTPUT_DIR', 'debug/segmented_posters'),
+            'ENABLE_POSTER_DEBUG_OUTPUT': os.getenv('ENABLE_POSTER_DEBUG_OUTPUT', 'true').lower() == 'true',
+            
+            # Validation control (can disable for testing)
+            'ENABLE_SEGMENTED_VALIDATION': os.getenv('ENABLE_SEGMENTED_VALIDATION', 'false').lower() == 'true'
         }
         
 
-    
     # Property accessors for secrets (secure access)
     @property
-    def portkey_api_key(self) -> Optional[str]:
-        """Get Portkey API key securely."""
-        return self._secrets.get('PORTKEY_API_KEY')
+    def openrouter_api_key(self) -> Optional[str]:
+        """Get OpenRouter API key securely."""
+        return self._secrets.get('OPENROUTER_API_KEY')
     
     @property
-    def portkey_config_id(self) -> Optional[str]:
-        """Get Portkey config ID securely."""
-        return self._secrets.get('PORTKEY_CONFIG_ID')
+    def openrouter_site_url(self) -> Optional[str]:
+        """Get OpenRouter site URL securely."""
+        return self._secrets.get('OPENROUTER_SITE_URL')
     
     @property
-    def portkey_base_url(self) -> Optional[str]:
-        """Get Portkey base URL securely."""
-        return self._secrets.get('PORTKEY_BASE_URL')
+    def openrouter_site_name(self) -> Optional[str]:
+        """Get OpenRouter site name securely."""
+        return self._secrets.get('OPENROUTER_SITE_NAME')
     
     @property
     def huggingface_api_token(self) -> Optional[str]:
@@ -318,7 +319,6 @@ class Settings:
         return self._secrets.get('HUGGINGFACE_API_TOKEN')
     
 
-    
     def get_secret(self, secret_name: str) -> Optional[str]:
         """
         Get a secret value by name.
@@ -388,8 +388,8 @@ class Config:
         self._settings = get_settings()
     
     @property
-    def PORTKEY_API_KEY(self) -> Optional[str]:
-        return self._settings.portkey_api_key
+    def OPENROUTER_API_KEY(self) -> Optional[str]:
+        return self._settings.openrouter_api_key
     
     @property
     def HUGGINGFACE_API_TOKEN(self) -> Optional[str]:

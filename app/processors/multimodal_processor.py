@@ -184,27 +184,21 @@ Current year: {self.current_year}
 Return only valid JSON with this comprehensive v3.0 schema:
 {{
   "eventName": "string | null",
-  "categories": ["string"],
   "artists": ["string"],
   "venue": {{ "name": "string | null", "address": "string | null" }},
   "date": {{ 
     "rawText": "string | null", 
-    "iso_startDate": "YYYY-MM-DD | null",
-    "iso_endDate": "YYYY-MM-DD | null",
-    "recurrenceRule": "string | null"
+    "iso_8601": "YYYY-MM-DD | null"
   }},
   "time": {{ "rawText": "string | null", "iso_24h": "HH:MM | null" }},
   "price": {{
     "rawText": "string | null",
     "amount": "float | null",
-    "currency": "string (ISO 4217) | null",
     "isFree": "boolean"
   }},
-  "ticketing": {{ "platform": "string | null", "url": "string | null" }},
   "contactInfo": {{
     "website": "string | null",
-    "email": "string | null",
-    "socialMedia": [{{"platform": "string", "handle": "string"}}]
+    "email": "string | null"
   }},
   "sponsors": ["string"],
   "qrCodeURL": "string | null",
@@ -301,29 +295,29 @@ Return only valid JSON with this comprehensive v3.0 schema:
             True if structure is valid, False otherwise
         """
         try:
-            # Check required top-level fields
-            required_fields = ['eventName', 'artists', 'venue', 'date', 'time', 'sponsors', 'qrCodeURL', 'fullExtractedText']
+            # Check required top-level fields - sponsors and qrCodeURL are optional since AI doesn't always provide them
+            required_fields = ['eventName', 'artists', 'venue', 'date', 'time', 'fullExtractedText']
             
             for field in required_fields:
                 if field not in data:
                     logger.error(f"Missing required field: {field}")
                     return False
             
-            # Check venue structure
+            # Check venue structure - address is optional
             venue = data.get('venue', {})
-            if not isinstance(venue, dict) or 'name' not in venue or 'address' not in venue:
+            if not isinstance(venue, dict) or 'name' not in venue:
                 logger.error("Invalid venue structure")
                 return False
             
-            # Check date structure
+            # Check date structure - iso_8601 is optional since AI doesn't always provide it
             date_info = data.get('date', {})
-            if not isinstance(date_info, dict) or 'rawText' not in date_info or 'iso_8601' not in date_info:
+            if not isinstance(date_info, dict) or 'rawText' not in date_info:
                 logger.error("Invalid date structure")
                 return False
             
-            # Check time structure
+            # Check time structure - iso_24h is optional
             time_info = data.get('time', {})
-            if not isinstance(time_info, dict) or 'rawText' not in time_info or 'iso_24h' not in time_info:
+            if not isinstance(time_info, dict) or 'rawText' not in time_info:
                 logger.error("Invalid time structure")
                 return False
             
@@ -332,7 +326,8 @@ Return only valid JSON with this comprehensive v3.0 schema:
                 logger.error("Artists field must be an array")
                 return False
             
-            if not isinstance(data.get('sponsors', []), list):
+            # Sponsors is optional, but if present should be an array
+            if 'sponsors' in data and not isinstance(data.get('sponsors', []), list):
                 logger.error("Sponsors field must be an array")
                 return False
             

@@ -1,6 +1,7 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 import uvicorn
 import os
 import tempfile
@@ -19,8 +20,8 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Event Poster Processing API",
-    description="AI pipeline for extracting event information from poster images",
-    version="1.0.0"
+    description="AI pipeline for extracting event information from poster images using OpenRouter",
+    version="2.0.0"
 )
 
 # Add CORS middleware
@@ -32,20 +33,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
+# Mount static files
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Initialize the pipeline
-pipeline = EventPosterPipeline()
+settings = get_settings()
+pipeline = EventPosterPipeline(
+    enable_segmented_validation=settings.SEGMENTED_POSTER_VALIDATION_CONFIG.get('ENABLE_SEGMENTED_VALIDATION', False)
+)
 
 @app.on_event("startup")
 async def startup_event():
     """Initialize services on application startup."""
-    # Initialize configuration 
-    settings = get_settings()
-    
     # Log configuration
     logger.info("🚀 Event Poster Processing API started")
-    logger.info("🔍 AI model processing via Portkey gateway")
+    logger.info("🔍 AI model processing via OpenRouter gateway")
+    logger.info("📊 Using Gemini 2.5 Flash Lite for multimodal analysis")
 
 @app.on_event("shutdown")
 async def shutdown_event():
@@ -57,11 +60,18 @@ async def root():
     """Root endpoint with API information."""
     return {
         "message": "Event Poster Processing API",
-        "version": "1.0.0",
+        "version": "2.0.0",
+        "description": "AI-powered event poster processing using OpenRouter and Hugging Face",
+        "architecture": {
+            "object_detection": "Hugging Face DETR ResNet-50",
+            "multimodal_analysis": "OpenRouter Gemini 2.5 Flash Lite"
+        },
         "endpoints": {
             "process_image": "/process-image",
-            "process_batch": "/process-batch",
-            "health": "/health"
+            "process_batch": "/process-batch", 
+            "health": "/health",
+            "web_interface": "/static/web_interface.html",
+            "api_docs": "/docs"
         }
     }
 
@@ -76,14 +86,23 @@ async def health_check():
         "timestamp": datetime.now().isoformat(),
         "services": {
             "pipeline": pipeline_health["pipeline"],
-            "portkey_gateway": "available",  # Portkey for LLM multimodal analysis
+            "openrouter_gateway": "available",  # OpenRouter for LLM multimodal analysis
             "huggingface_api": "available",  # Hugging Face for object detection
         },
         "components": pipeline_health.get("components", {}),
         "architecture": {
-            "object_detection": "Hugging Face YOLO",
-            "multimodal_analysis": "Portkey LLM Gateway"
-        }
+            "object_detection": "Hugging Face DETR ResNet-50",
+            "multimodal_analysis": "OpenRouter Gemini 2.5 Flash Lite"
+        },
+        "features": [
+            "single_api_key_llm_access",
+            "built_in_observability", 
+            "cost_optimization",
+            "specialized_object_detection",
+            "poster_segmentation",
+            "perspective_correction",
+            "multimodal_content_analysis"
+        ]
     }
 
 @app.post("/process-image", response_model=ProcessingResponse)
@@ -91,11 +110,15 @@ async def process_single_image(file: UploadFile = File(...)):
     """
     Process a single image to extract event information from posters.
     
+    Uses dual AI provider architecture:
+    - Hugging Face DETR for poster detection and segmentation  
+    - OpenRouter Gemini 2.5 Flash Lite for multimodal content analysis
+    
     Args:
         file: Image file (JPEG, PNG, etc.)
         
     Returns:
-        ProcessingResponse with extracted event data
+        ProcessingResponse with extracted event data and debug information
     """
     try:
         # Validate file type
@@ -128,6 +151,7 @@ async def process_single_image(file: UploadFile = File(...)):
             return ProcessingResponse(
                 events=events,
                 total_posters=result.get('total_posters', 0),
+                debug_poster_paths=result.get('debug_poster_paths', []),
                 processing_time=datetime.now().isoformat(),
                 success=True
             )
@@ -140,6 +164,7 @@ async def process_single_image(file: UploadFile = File(...)):
         return ProcessingResponse(
             events=[],
             total_posters=0,
+            debug_poster_paths=[],
             processing_time=datetime.now().isoformat(),
             success=False,
             error=str(e)

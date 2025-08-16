@@ -21,8 +21,12 @@ import numpy as np
 import json
 from typing import List, Optional, Dict, Any
 import logging
+import os
+from datetime import datetime
+from pathlib import Path
 
 from ..core.ai_interfaces import ObjectDetectionProvider, encode_image_to_base64
+from ..core.config import get_settings
 import base64
 
 logger = logging.getLogger(__name__)
@@ -39,7 +43,7 @@ class PosterDetector:
     4. Handle fallback scenarios when no posters are detected
     """
     
-    def __init__(self, object_detector_provider: ObjectDetectionProvider, confidence_threshold: float = 0.5, min_poster_size: int = 100):
+    def __init__(self, object_detector_provider: ObjectDetectionProvider, confidence_threshold: float = 0.3, min_poster_size: int = 50):
         """
         Initialize the poster detector with a specific object detection provider.
         
@@ -56,6 +60,7 @@ class PosterDetector:
         self.detector = object_detector_provider
         self.confidence_threshold = confidence_threshold
         self.min_poster_size = min_poster_size
+        self.debug_poster_paths = []  # Store debug poster paths
         
         logger.info(f"PosterDetector initialized with {object_detector_provider.__class__.__name__}")
         logger.info(f"Detection parameters: confidence_threshold={confidence_threshold}, min_size={min_poster_size}")
@@ -93,8 +98,11 @@ class PosterDetector:
             # Perform AI-powered object detection
             detections = await self._perform_ai_detection(image_base64, user_id)
             
+            # Determine source filename for debug output
+            source_filename = Path(image_path).stem if image_path else "upload"
+            
             # Extract poster crops from detections
-            poster_images = self._extract_poster_crops(image, detections)
+            poster_images = self._extract_poster_crops(image, detections, source_filename)
             
             if not poster_images:
                 logger.warning("No posters detected, using full image as fallback")
@@ -202,32 +210,42 @@ class PosterDetector:
             logger.error(f"Failed to parse detection response: {e}")
             return []
     
-    def _extract_poster_crops(self, image: np.ndarray, detections: List[Dict[str, Any]]) -> List[np.ndarray]:
+    def _extract_poster_crops(self, image: np.ndarray, detections: List[Dict[str, Any]], source_filename: str) -> List[np.ndarray]:
         """
         Extract cropped poster images from detection results.
         
         Args:
             image: Original image as numpy array
             detections: List of YOLO detection results
+            source_filename: Source filename for debug output
             
         Returns:
             List of cropped poster images
         """
         poster_images = []
+        self.debug_poster_paths = []  # Reset debug paths
         
+        poster_index = 1
         for detection in detections:
             if self._is_valid_detection(detection):
                 crop = self._extract_single_crop(image, detection)
                 if crop is not None:
                     poster_images.append(crop)
+                    
+                    # Save debug poster if enabled
+                    debug_path = self._save_debug_poster(crop, poster_index, source_filename)
+                    if debug_path:
+                        self.debug_poster_paths.append(debug_path)
+                    
+                    poster_index += 1
         
         return poster_images
     
     def _is_valid_detection(self, detection: Dict[str, Any]) -> bool:
         """
         Check if a detection is valid based on confidence and class.
-        Following the hybrid pipeline specification: only keep detections where
-        class_name is "poster" and confidence is above threshold (default 0.7).
+        Accept COCO classes that commonly represent posters: book, sign, tv.
+        DETR models detect posters as "book" objects, so we accept relevant COCO classes.
         
         Args:
             detection: Single detection result
@@ -239,8 +257,9 @@ class PosterDetector:
         class_name = detection.get('class', detection.get('class_name', '')).lower()
         confidence = detection.get('confidence', 0.0)
         
-        # Must be specifically a "poster" class
-        if class_name != 'poster':
+        # Accept COCO classes that could represent posters
+        VALID_POSTER_CLASSES = ['poster', 'book', 'sign', 'tv']
+        if class_name not in VALID_POSTER_CLASSES:
             logger.debug(f"Filtering out non-poster detection: {class_name}")
             return False
         
@@ -292,6 +311,54 @@ class PosterDetector:
             logger.error(f"Error extracting crop: {e}")
         
         return None
+    
+    def _save_debug_poster(self, poster_image: np.ndarray, index: int, source_filename: str) -> str:
+        """
+        Save poster for debugging purposes.
+        
+        Args:
+            poster_image: Segmented poster image as numpy array
+            index: Index of the poster (1-based)
+            source_filename: Original source filename (without extension)
+            
+        Returns:
+            Path to saved debug image or empty string if disabled
+        """
+        try:
+            settings = get_settings()
+            
+            if not settings.SEGMENTED_POSTER_VALIDATION_CONFIG.get('ENABLE_POSTER_DEBUG_OUTPUT', True):
+                return ""
+            
+            debug_dir = settings.SEGMENTED_POSTER_VALIDATION_CONFIG.get('DEBUG_POSTER_OUTPUT_DIR', 'debug/segmented_posters')
+            os.makedirs(debug_dir, exist_ok=True)
+            
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"{source_filename}_poster_{index:02d}_{timestamp}.jpg"
+            filepath = os.path.join(debug_dir, filename)
+            
+            # Save the image
+            success = cv2.imwrite(filepath, poster_image)
+            
+            if success:
+                logger.debug(f"Saved debug poster: {filepath}")
+                return filepath
+            else:
+                logger.warning(f"Failed to save debug poster: {filepath}")
+                return ""
+                
+        except Exception as e:
+            logger.error(f"Error saving debug poster: {e}")
+            return ""
+    
+    def get_debug_poster_paths(self) -> List[str]:
+        """
+        Get list of debug poster paths from the last detection.
+        
+        Returns:
+            List of file paths to saved debug poster images
+        """
+        return self.debug_poster_paths.copy()
     
     def get_detection_stats(self) -> Dict[str, Any]:
         """

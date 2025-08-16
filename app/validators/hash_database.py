@@ -45,10 +45,19 @@ class HashDatabase:
                         perceptual_hash TEXT NOT NULL,
                         file_path TEXT,
                         file_size INTEGER,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        INDEX(sha256_hash),
-                        INDEX(perceptual_hash)
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
+                ''')
+                
+                # Create indexes for optimized queries
+                cursor.execute('''
+                    CREATE INDEX IF NOT EXISTS idx_sha256_hash 
+                    ON image_hashes(sha256_hash)
+                ''')
+                
+                cursor.execute('''
+                    CREATE INDEX IF NOT EXISTS idx_perceptual_hash 
+                    ON image_hashes(perceptual_hash)
                 ''')
                 
                 conn.commit()

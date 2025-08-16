@@ -1,2 +1,0 @@
-- **Venue vs. Event/Artist:** A venue is often a known place type (e.g., "Club," "Bar," "Theater") or is preceded by "@" or "at." The event name is often the largest, most prominent text. An artist name may be listed below the event name or under labels like "with" or "featuring." If only one prominent name exists, it is likely both the event name and the main artist.
-- **Example Logic:** In "Negative Space Club at Crown Hotel," "Negative Space Club" is the event/artist, and "Crown Hotel" is the venue.

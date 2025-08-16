@@ -1,2 +1,0 @@
-- **Price Extraction:** Look for pricing information in various formats (€10, $15, "Free entry", "Gratis"). Extract the numeric `amount` and `currency` code (EUR, USD, GBP). Set `isFree` to `true` for free events, `false` otherwise.
-- **Ticketing Platforms:** Identify ticketing platforms (Eventbrite, Ticketmaster, etc.) or websites for ticket purchases. Extract the `platform` name and ticket purchase `url` if available. Look for QR codes that might lead to ticket sales.

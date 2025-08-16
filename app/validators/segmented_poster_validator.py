@@ -172,8 +172,14 @@ class SegmentedPosterValidator:
         
         try:
             # Input validation
-            if poster_image is None or poster_image.size == 0:
-                raise ValueError("poster_image cannot be None or empty")
+            if poster_image is None:
+                raise ValueError("poster_image cannot be None")
+            
+            if not hasattr(poster_image, 'shape') or len(poster_image.shape) == 0:
+                raise ValueError("poster_image must be a valid numpy array")
+            
+            if poster_image.shape[0] == 0 or poster_image.shape[1] == 0:
+                raise ValueError("poster_image cannot have zero dimensions")
             
             if len(poster_image.shape) not in [2, 3]:
                 raise ValueError(f"Invalid image dimensions: {poster_image.shape}")
@@ -359,7 +365,7 @@ class SegmentedPosterValidator:
             }
         
         # Contrast validation
-        contrast = gray.max() - gray.min()
+        contrast = np.max(gray) - np.min(gray)  # Use np.max/min to get scalar values
         metrics["contrast"] = int(contrast)
         
         if contrast < self.config.CONTRAST_THRESHOLD:
@@ -517,16 +523,21 @@ class SegmentedPosterValidator:
             
             for contour in contours:
                 area = cv2.contourArea(contour)
+                # Ensure area is scalar, not array - fix numpy array comparison error
+                area = float(np.asarray(area).item()) if hasattr(area, 'item') else float(area)
                 # Filter out very small noise and very large background elements
                 if 10 < area < image_area * 0.1:
                     text_contours.append(contour)
             
             # Calculate text density based on contour count and coverage
-            text_coverage = sum(cv2.contourArea(c) for c in text_contours) / image_area
-            contour_density = len(text_contours) / 1000.0  # Normalize to reasonable scale
+            # Fix numpy array error: ensure contour areas are scalars
+            total_contour_area = sum(float(np.asarray(cv2.contourArea(c)).item()) for c in text_contours)
+            text_coverage = float(total_contour_area / image_area)  # Ensure scalar
+            contour_density = float(len(text_contours) / 1000.0)  # Normalize to reasonable scale
             
-            # Combine coverage and density for final score
-            text_density_score = min(1.0, text_coverage * 2 + contour_density)
+            # Combine coverage and density for final score - ensure all operations are scalar
+            combined_score = float(text_coverage * 2 + contour_density)
+            text_density_score = min(1.0, combined_score)
             
             if self.config.LOG_DETAILED_METRICS:
                 logger.debug(f"Text density: {text_density_score:.3f} "
