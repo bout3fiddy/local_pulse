@@ -37,7 +37,8 @@ project_root = Path(__file__).parent
 sys.path.insert(0, str(project_root))
 
 import local_pulse
-from local_pulse.utils import find_images_in_directory, get_image_info, format_file_size
+from local_pulse.utils.file_operations import find_images_in_directory, format_file_size
+from local_pulse.utils.image_processing import get_image_info
 from local_pulse.logger import setup_logger, get_logger
 
 

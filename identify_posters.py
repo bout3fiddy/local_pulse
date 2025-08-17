@@ -36,8 +36,9 @@ project_root = Path(__file__).parent
 sys.path.insert(0, str(project_root))
 
 import local_pulse
-from local_pulse.utils import load_image_from_bytes, ensure_directory_exists, format_file_size, get_image_info, is_image_file, find_images_in_directory
-from local_pulse.poster_detection import detect_and_extract_posters
+from local_pulse.utils.image_processing import load_image_from_bytes, get_image_info
+from local_pulse.utils.file_operations import ensure_directory_exists, format_file_size, is_image_file, find_images_in_directory
+from local_pulse.services.poster_detection import detect_and_extract_posters
 from local_pulse.logger import setup_logger, get_logger
 from local_pulse.config import get_config
 
@@ -151,7 +152,7 @@ async def download_image_from_url(url: str, session: Optional[aiohttp.ClientSess
                 raise URLError(f"Local file not found: {file_path}")
             
             # Load image directly from file
-            from local_pulse.utils import load_image
+            from local_pulse.utils.image_processing import load_image
             image = load_image(file_path)
             
             height, width = image.shape[:2]

@@ -34,7 +34,7 @@ from identify_posters import (
     save_poster_crop,
     validate_environment
 )
-from local_pulse.utils import load_image
+from local_pulse.utils.image_processing import load_image
 
 
 def test_validate_environment_success():
@@ -436,7 +436,7 @@ def test_graceful_fallback():
             temp_path = Path(temp_dir)
             
             with patch('identify_posters.download_image_from_url', return_value=test_image), \
-                 patch('local_pulse.poster_detection.detect_and_extract_posters', return_value=mock_poster_crops):
+                                      patch('local_pulse.services.poster_detection.detect_and_extract_posters', return_value=mock_poster_crops):
                 
                 # Test processing with fallback
                 test_url = "https://example.com/no-posters.jpg"
