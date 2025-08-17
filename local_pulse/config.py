@@ -41,14 +41,11 @@ API_CONFIG = {
     'openrouter_site_url': 'https://local-pulse.ai',
     'openrouter_site_name': 'Local Pulse',
     
-    # Replicate Configuration
+    # Replicate API Configuration
     'replicate_base_url': 'https://api.replicate.com/v1',
     'replicate_model': 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa',
-    'replicate_prompt': 'page',
-    'replicate_text_threshold': 0.25,
     'replicate_timeout_seconds': 30,
     'replicate_poll_interval_seconds': 1,  # Not used with SDK but kept for compatibility
-    'show_visualisation': False,
 }
 
 # Analysis Parameters
@@ -85,6 +82,14 @@ ERROR_CONFIG = {
     'detailed_error_messages': True,
 }
 
+# DINO Model Configuration
+DINO_CONFIG = {
+    'prompt': 'page',                    # Query text for DINO model
+    'box_threshold': 0.4,               # Confidence threshold for bounding box detection
+    'text_threshold': 0.2,              # Text detection threshold  
+    'show_visualisation': False,        # Whether to return visualization image
+}
+
 # Note: Master prompt template moved to prompt.py
 
 # Combined Default Configuration
@@ -94,6 +99,7 @@ DEFAULT_CONFIG = {
     **LOGGING_CONFIG,
     **IMAGE_CONFIG,
     **ERROR_CONFIG,
+    **DINO_CONFIG,
 }
 
 

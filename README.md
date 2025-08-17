@@ -63,9 +63,11 @@ python infer.py "./images/" --model "anthropic/claude-3.5-sonnet"
 
 - **Zero Setup** - Just import and use
 - **Smart Input Detection** - Auto-detects URLs, files, directories
+- **Advanced CPU-based Refinement** - Tightens bounding boxes for better poster detection
 - **Multiple Workflows** - Segmentation, inference, or complete pipeline
 - **Error Resilience** - Graceful failure handling
 - **Memory Safe** - Efficient image processing
+- **Modular Architecture** - Clean separation of services and utilities
 - **Verbose Logging** - Detailed progress tracking
 
 ## 📋 Requirements
@@ -79,8 +81,10 @@ python infer.py "./images/" --model "anthropic/claude-3.5-sonnet"
 
 - `opencv-python` - Image processing
 - `numpy` - Array operations
+- `scikit-learn` - CPU-based refinement algorithms
 - `aiohttp` - API calls
 - `python-dotenv` - Environment variables
+- `replicate` - Grounding DINO API client
 
 ## 📖 Scripts Overview
 
@@ -149,12 +153,29 @@ Default settings can be customized via function parameters:
 ```python
 result = local_pulse.analyze_poster(
     image_path="poster.jpg",
-    confidence_threshold=0.6,    # Detection confidence
-    max_tokens=4000,             # LLM max tokens
-    temperature=0.1,             # LLM creativity
-    openrouter_model="google/gemini-2.0-flash-exp"
+    confidence_threshold=0.6,         # Detection confidence
+    max_tokens=4000,                  # LLM max tokens
+    temperature=0.1,                  # LLM creativity
+    openrouter_model="google/gemini-2.5-flash-lite",
+    enable_bbox_refinement=True,      # Enable CPU refinement
+    refinement_method="auto",         # auto/edges/morphology/color/combined
+    aspect_ratio_filter=True,         # Filter by poster aspect ratios
+    target_aspect_ratio=1.4,          # Expected height/width ratio
+    refinement_padding=20             # Padding for refinement analysis
 )
 ```
+
+### 🎯 CPU-Based Refinement
+
+The system now includes advanced CPU-based post-processing to refine bounding boxes detected by Grounding DINO:
+
+- **Edge Detection**: Uses Canny edge detection to find precise poster boundaries
+- **Morphological Operations**: Applies opening/closing to clean up detection noise
+- **Color Clustering**: Uses K-means to separate poster from background
+- **Aspect Ratio Filtering**: Filters detections by expected poster proportions
+- **Automatic Method Selection**: Tries multiple methods and picks the best result
+
+This dramatically improves detection accuracy, especially for posters with loose initial bounding boxes.
 
 ## 📁 Project Structure
 
@@ -165,12 +186,23 @@ local_pulse/
 ├── infer.py                     # Multimodal inference script
 ├── local_pulse/                 # Core package
 │   ├── __init__.py             # Public API
-│   ├── poster_detection.py     # Replicate integration
-│   ├── multimodal_inference.py # OpenRouter integration
 │   ├── config.py               # Configuration
-│   └── utils.py                # Utilities
+│   ├── logger.py               # Logging utilities
+│   ├── prompt.py               # LLM prompts
+│   ├── services/               # Business logic services
+│   │   ├── __init__.py
+│   │   ├── poster_detection.py              # Replicate integration + CPU refinement
+│   │   └── llm_interpret_poster_and_create_json.py  # OpenRouter integration
+│   └── utils/                  # Specialized utilities
+│       ├── __init__.py
+│       ├── image_processing.py      # Image loading and processing
+│       ├── file_operations.py       # File system utilities
+│       ├── config_validation.py     # Configuration validation
+│       └── refine_segmentation.py   # CPU-based bounding box refinement
 ├── example/                     # Sample data
-└── tests/                       # Test suite
+└── tests/                       # Comprehensive test suite
+    ├── test_refine_segmentation.py  # Refinement algorithm tests
+    └── ...                      # Other test modules
 ```
 
 ## 🔒 Error Handling
@@ -192,4 +224,12 @@ MIT License - Use freely in personal and commercial projects.
 
 ---
 
-**Local Pulse v3.0** - Simple event poster analysis that just works. 🎯
+**Local Pulse v3.0** - Advanced event poster analysis with CPU-based refinement. 🎯
+
+### 🆕 What's New in v3.0
+
+- **🖼️ Advanced Bounding Box Refinement**: CPU-based post-processing dramatically improves detection accuracy
+- **🏗️ Modular Architecture**: Clean separation of services and utilities for better maintainability
+- **🔧 Comprehensive Configuration**: Fine-tune every aspect of the detection and refinement pipeline
+- **✅ Extensive Testing**: Full test coverage including refinement algorithms and edge cases
+- **📈 Better Performance**: Optimized image processing and more accurate poster extraction
