@@ -66,21 +66,17 @@ def parse_arguments() -> argparse.Namespace:
         epilog="""
 Examples:
     # Process a single image
-    python main.py --input /path/to/poster.jpg
+    python e2e_pipeline.py ./images/poster.jpg
     
     # Process all images in a directory
-    python main.py --input /path/to/images/
-    
-    # Process images in current ./images directory (legacy mode)
-    python main.py --input ./images/
+    python e2e_pipeline.py ./images/
         """
     )
     
     parser.add_argument(
-        '--input',
+        'input',
         type=str,
-        required=True,
-        help='Path to image file or directory containing images to process'
+        help='Path to image file or directory to process'
     )
     
     return parser.parse_args()
@@ -107,7 +103,7 @@ def validate_environment(input_path: str) -> bool:
         logger.error("❌ REPLICATE_API_KEY environment variable not set")
         return False
     
-    # Check input path
+    # Check local input path
     input_path_obj = Path(input_path)
     if not input_path_obj.exists():
         logger.error(f"❌ Input path not found: {input_path}")
@@ -156,7 +152,7 @@ def discover_images(input_path: str) -> List[str]:
         
         logger.info(f"📸 Discovered {len(image_paths)} images:")
     
-    # Display information about discovered images
+    # Display information about discovered images (skip for URLs)
     for i, path in enumerate(image_paths, 1):
         try:
             info = get_image_info(path)
