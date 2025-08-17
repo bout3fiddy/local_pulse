@@ -1,8 +1,8 @@
 """
-Multimodal Inference Module - OpenRouter Integration
+LLM Poster Interpretation and JSON Creation Service - OpenRouter Integration
 
-Handles multimodal analysis of poster images using OpenRouter's unified API
-for accessing multiple LLM providers with vision capabilities.
+Service module responsible for interpreting poster images using Large Language Models
+and creating structured JSON data from the extracted information.
 
 Features:
 - OpenRouter integration for multiple LLM providers
@@ -25,9 +25,9 @@ import aiohttp
 import cv2
 import numpy as np
 
-from .logger import get_logger, log_api_call, log_step, timing_context
-from .config import get_config
-from .prompt import get_master_prompt
+from ..logger import get_logger, log_api_call, log_step, timing_context
+from ..config import get_config
+from ..prompt import get_master_prompt
 
 
 class MultimodalInferenceError(Exception):
@@ -71,98 +71,128 @@ def image_to_base64(image: np.ndarray) -> str:
         raise MultimodalInferenceError(f"Failed to encode image to base64: {e}")
 
 
-async def analyze_poster_openrouter(image_base64: str, config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+class OpenRouterMultiModalAnalyzer:
     """
-    Analyze poster using OpenRouter multimodal API.
+    OpenRouter-based multimodal analyzer for poster interpretation.
     
-    @param image_base64: Base64 encoded image
-    @param config: Configuration dictionary
-    @return: Extracted event data or None
-    @raise MultimodalInferenceError: If API call fails
+    Provides a clean interface for analyzing poster images and extracting
+    structured event data using various LLM providers through OpenRouter.
     """
-    logger = get_logger()
     
-    with timing_context("Multimodal Analysis API Call"):
-        logger.info("🧠 Starting poster analysis with OpenRouter")
+    def __init__(self, config: Dict[str, Any]):
+        """
+        Initialize the analyzer with configuration.
         
-        api_key = config.get('openrouter_api_key')
-        if not api_key:
+        @param config: Configuration dictionary
+        @raise MultimodalInferenceError: If required config is missing
+        """
+        self.config = config
+        self.logger = get_logger()
+        
+        # Validate required configuration
+        if not config.get('openrouter_api_key'):
             raise MultimodalInferenceError(
                 "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable "
                 "or pass openrouter_api_key parameter."
             )
+    
+    async def analyze(self, image_base64: str) -> Optional[str]:
+        """
+        Analyze poster using OpenRouter multimodal API.
         
-        # Create analysis prompt
-        prompt = load_master_prompt(config.get('current_year', 2025))
-        
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": config.get('openrouter_site_url', 'https://local-pulse.ai'),
-            "X-Title": config.get('openrouter_site_name', 'Local Pulse')
-        }
-        
-        payload = {
-            "model": config.get('openrouter_model', 'google/gemini-2.5-flash-lite'),
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": prompt
-                        },
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/png;base64,{image_base64}"
+        @param image_base64: Base64 encoded image
+        @return: Raw response content or None
+        @raise MultimodalInferenceError: If API call fails
+        """
+        with timing_context("LLM Poster Analysis"):
+            self.logger.info("🧠 Starting poster analysis with OpenRouter")
+            
+            # Create analysis prompt
+            prompt = load_master_prompt(self.config.get('current_year', 2025))
+            
+            headers = {
+                "Authorization": f"Bearer {self.config['openrouter_api_key']}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": self.config.get('openrouter_site_url', 'https://local-pulse.ai'),
+                "X-Title": self.config.get('openrouter_site_name', 'Local Pulse')
+            }
+            
+            payload = {
+                "model": self.config.get('openrouter_model', 'google/gemini-2.5-flash-lite'),
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": prompt
+                            },
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/png;base64,{image_base64}"
+                                }
                             }
-                        }
-                    ]
-                }
-            ],
-            "max_tokens": config.get('max_tokens', 3000),
-            "temperature": config.get('temperature', 0.1)
-        }
-        
-        request_size = len(json.dumps(payload))
-        logger.debug(f"📤 OpenRouter request payload size: {request_size} bytes")
-        
-        try:
-            async with aiohttp.ClientSession() as session:
-                url = config.get('openrouter_base_url', 'https://openrouter.ai/api/v1/chat/completions')
-                
-                async with session.post(url, headers=headers, json=payload) as response:
-                    if response.status != 200:
-                        error_text = await response.text()
-                        log_api_call("OpenRouter", "chat/completions", request_size, 0, 0, "error")
-                        raise MultimodalInferenceError(f"OpenRouter API error ({response.status}): {error_text}")
+                        ]
+                    }
+                ],
+                "max_tokens": self.config.get('max_tokens', 3000),
+                "temperature": self.config.get('temperature', 0.1)
+            }
+            
+            request_size = len(json.dumps(payload))
+            self.logger.debug(f"📤 OpenRouter request payload size: {request_size} bytes")
+            
+            try:
+                async with aiohttp.ClientSession() as session:
+                    url = self.config.get('openrouter_base_url', 'https://openrouter.ai/api/v1/chat/completions')
                     
-                    result = await response.json()
-                    response_size = len(json.dumps(result))
-                    
-                    log_api_call("OpenRouter", "chat/completions", request_size, response_size, 0)
-                    
-                    # Extract content from OpenRouter response
-                    choices = result.get('choices', [])
-                    if not choices:
-                        logger.warning("❌ No choices in OpenRouter response")
-                        return None
-                    
-                    content = choices[0].get('message', {}).get('content', '')
-                    if not content:
-                        logger.warning("❌ No content in OpenRouter response")
-                        return None
-                    
-                    logger.info(f"✅ OpenRouter analysis completed: {len(content)} characters")
-                    return content
-                    
-        except aiohttp.ClientError as e:
-            raise MultimodalInferenceError(f"OpenRouter API connection error: {e}")
-        except Exception as e:
-            if not isinstance(e, MultimodalInferenceError):
-                raise MultimodalInferenceError(f"OpenRouter API error: {e}")
-            raise
+                    async with session.post(url, headers=headers, json=payload) as response:
+                        if response.status != 200:
+                            error_text = await response.text()
+                            log_api_call("OpenRouter", "chat/completions", request_size, 0, 0, "error")
+                            raise MultimodalInferenceError(f"OpenRouter API error ({response.status}): {error_text}")
+                        
+                        result = await response.json()
+                        response_size = len(json.dumps(result))
+                        
+                        log_api_call("OpenRouter", "chat/completions", request_size, response_size, 0)
+                        
+                        # Extract content from OpenRouter response
+                        choices = result.get('choices', [])
+                        if not choices:
+                            self.logger.warning("❌ No choices in OpenRouter response")
+                            return None
+                        
+                        content = choices[0].get('message', {}).get('content', '')
+                        if not content:
+                            self.logger.warning("❌ No content in OpenRouter response")
+                            return None
+                        
+                        self.logger.info(f"✅ OpenRouter analysis completed: {len(content)} characters")
+                        return content
+                        
+            except aiohttp.ClientError as e:
+                raise MultimodalInferenceError(f"OpenRouter API connection error: {e}")
+            except Exception as e:
+                if not isinstance(e, MultimodalInferenceError):
+                    raise MultimodalInferenceError(f"OpenRouter API error: {e}")
+                raise
+
+
+async def analyze_poster_openrouter(image_base64: str, config: Dict[str, Any]) -> Optional[str]:
+    """
+    Analyze poster using OpenRouter multimodal API.
+    
+    Legacy function wrapper for backward compatibility.
+    
+    @param image_base64: Base64 encoded image
+    @param config: Configuration dictionary
+    @return: Raw response content or None
+    @raise MultimodalInferenceError: If API call fails
+    """
+    analyzer = OpenRouterMultiModalAnalyzer(config)
+    return await analyzer.analyze(image_base64)
 
 
 def parse_and_validate_response(content: str) -> Optional[Dict[str, Any]]:

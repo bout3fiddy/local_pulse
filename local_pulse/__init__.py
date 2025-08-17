@@ -40,21 +40,21 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import get_config
-from .utils import validate_api_keys
+from .utils.config_validation import validate_api_keys
 from .logger import setup_logger, get_logger, log_analysis_start, log_analysis_complete, log_image_processing
-from .poster_detection import detect_and_extract_posters
-from .multimodal_inference import analyze_poster_complete
-from . import utils
+from .services.poster_detection import detect_and_extract_posters
+from .services.llm_interpret_poster_and_create_json import analyze_poster_complete
+# Remove unused import
 
 __version__ = "3.0.0"
 __author__ = "Local Pulse Team"
 
 # Re-export commonly used exceptions
-from .poster_detection import PosterDetectionError
-from .multimodal_inference import MultimodalInferenceError
+from .services.poster_detection import PosterDetectionError
+from .services.llm_interpret_poster_and_create_json import MultimodalInferenceError
 
 # Re-export utility functions
-from .utils import load_image, ImageError
+from .utils.image_processing import load_image, ImageError
 
 # Re-export configuration
 from .config import DEFAULT_CONFIG

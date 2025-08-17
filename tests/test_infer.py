@@ -32,7 +32,7 @@ from infer import (
     process_single_url, 
     validate_environment
 )
-from local_pulse.utils import load_image
+from local_pulse.utils.image_processing import load_image
 
 
 def test_validate_environment_success():
