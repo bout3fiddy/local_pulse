@@ -1,14 +1,14 @@
 """
-Poster Detection Module - Replicate Grounding DINO Integration
+Poster Detection Service - Replicate Grounding DINO Integration
 
-Handles poster detection using Replicate's Grounding DINO model for identifying
-and segmenting individual posters within complex images.
+Service module responsible for detecting and segmenting poster regions within complex images.
+Uses DINO model parameters for optimal detection accuracy.
 
 Features:
-- Language-based poster detection using natural language prompts
-- Configurable confidence thresholds and detection limits
+- Language-based poster detection using Grounding DINO via Replicate
+- Configurable DINO model parameters (box_threshold, text_threshold, prompt)
 - Robust error handling and fallback mechanisms
-- Detailed logging of detection process
+- Comprehensive logging and performance monitoring
 
 @author: Local Pulse Team
 @version: 3.0.0
@@ -23,8 +23,9 @@ import cv2
 import numpy as np
 import replicate
 
-from .logger import get_logger, log_api_call, log_step, timing_context
-from .config import get_config
+from ..logger import get_logger, log_api_call, log_step, timing_context
+from ..config import get_config
+
 
 
 class PosterDetectionError(Exception):
@@ -56,13 +57,13 @@ async def detect_posters_replicate(image_base64: str, config: Dict[str, Any]) ->
         # Create Replicate client with API key
         client = replicate.Client(api_token=api_key)
         
-        # Prepare input data
+        # Prepare input data using DINO-specific configuration
         input_data = {
             "image": f"data:image/png;base64,{image_base64}",
-            "query": config.get('replicate_prompt', 'page'),
-            "box_threshold": config.get('confidence_threshold', 0.5),
-            "text_threshold": config.get('replicate_text_threshold', 0.25),
-            "show_visualisation": config.get('show_visualisation', True)
+            "query": config.get('prompt', 'page'),
+            "box_threshold": config.get('box_threshold', 0.4),
+            "text_threshold": config.get('text_threshold', 0.2),
+            "show_visualisation": config.get('show_visualisation', False)
         }
         
         request_size = len(json.dumps(input_data))
@@ -103,7 +104,7 @@ async def detect_posters_replicate(image_base64: str, config: Dict[str, Any]) ->
 def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]], 
                         config: Dict[str, Any]) -> List[np.ndarray]:
     """
-    Extract cropped poster images from detection results.
+    Extract cropped poster images from detection results using DINO bounding boxes directly.
     
     @param image: Original image as numpy array
     @param detections: List of detection results from Grounding DINO
@@ -117,7 +118,9 @@ def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]],
         
         poster_images = []
         min_size = config.get('min_poster_size', 50)
-        confidence_threshold = config.get('confidence_threshold', 0.5)
+        box_threshold = config.get('box_threshold', 0.4)
+        
+        logger.info(f"⚙️ Configuration: box_threshold={box_threshold}, min_size={min_size}")
         
         for i, detection in enumerate(detections):
             logger.info(f"🔍 Processing detection {i+1}: {detection}")
@@ -126,14 +129,14 @@ def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]],
             bbox = detection.get('bbox', [])
             confidence = detection.get('confidence', 0.0)
             
-            logger.info(f"🔢 Detection {i+1} details: bbox={bbox}, confidence={confidence:.3f}, threshold={confidence_threshold}")
+            logger.info(f"🔢 Detection {i+1} details: bbox={bbox}, confidence={confidence:.3f}, threshold={box_threshold}")
             
             if len(bbox) != 4:
                 logger.warning(f"❌ Invalid bbox format in detection {i+1}: {bbox}")
                 continue
                 
-            if confidence < confidence_threshold:
-                logger.warning(f"❌ Detection {i+1} REJECTED - confidence {confidence:.3f} below threshold {confidence_threshold}")
+            if confidence < box_threshold:
+                logger.warning(f"❌ Detection {i+1} REJECTED - confidence {confidence:.3f} below threshold {box_threshold}")
                 continue
             
             # Grounding DINO API returns pixel coordinates directly (not normalized)
@@ -170,9 +173,10 @@ def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]],
                 logger.warning(f"❌ Detection {i+1} REJECTED - too small: {crop_width}x{crop_height}, min required: {min_size}x{min_size}")
                 continue
             
-            # Extract crop
+            # Extract crop using DINO's bounding box directly
             crop = image[y1:y2, x1:x2]
             poster_images.append(crop)
+            
             logger.info(f"✅ ACCEPTED Detection {i+1} -> Poster {len(poster_images)}: {crop_width}x{crop_height} "
                        f"at ({x1},{y1}) confidence={confidence:.3f}")
         
@@ -212,7 +216,7 @@ def validate_detection_result(detection: Dict[str, Any]) -> bool:
 
 async def detect_and_extract_posters(image: np.ndarray, config: Dict[str, Any]) -> List[np.ndarray]:
     """
-    Complete poster detection and extraction pipeline.
+    Complete poster detection and extraction pipeline using DINO parameters.
     
     @param image: Input image as numpy array
     @param config: Configuration dictionary
@@ -241,7 +245,7 @@ async def detect_and_extract_posters(image: np.ndarray, config: Dict[str, Any]) 
         if len(valid_detections) != len(detections):
             logger.warning(f"⚠️ {len(detections) - len(valid_detections)} invalid detections filtered out")
         
-        # Extract crops
+        # Extract crops using DINO bounding boxes
         poster_crops = extract_poster_crops(image, valid_detections, config)
         
         elapsed = time.perf_counter() - start_time
