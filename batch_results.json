@@ -1,0 +1,101 @@
+{
+  "batch_results": {
+    "total_images": 6,
+    "successful_images": 0,
+    "failed_images": 6,
+    "total_events_extracted": 0,
+    "total_processing_time_seconds": 5.007,
+    "average_time_per_image": 0.835,
+    "success_rate": 0.0
+  },
+  "individual_results": [
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/2E05B00C-7F25-4E85-9CB4-C9A45B1168AD.JPG",
+        "analysis_timestamp": "2025-08-17T16:28:15.179135",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    },
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/346DF1D1-F0EF-404A-8893-2556F1CDD44B.JPG",
+        "analysis_timestamp": "2025-08-17T16:28:16.180562",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    },
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/6ED769E0-13AC-4886-A597-6F79995BD05E.JPG",
+        "analysis_timestamp": "2025-08-17T16:28:17.181859",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    },
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/9AC165E6-2AA4-43FB-B5C9-6C98E7DED350.JPG",
+        "analysis_timestamp": "2025-08-17T16:28:18.183197",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    },
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/9D67BDEF-281C-43C8-9709-8A59B542481D.JPG",
+        "analysis_timestamp": "2025-08-17T16:28:19.184727",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    },
+    {
+      "success": false,
+      "events": [],
+      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
+      "error_type": "ValueError",
+      "processing_time_seconds": 0.0,
+      "metadata": {
+        "image_path": "images/village_coffee_poster_wall_16_aug_2025.jpg",
+        "analysis_timestamp": "2025-08-17T16:28:20.186232",
+        "package_version": "3.0.0",
+        "failure_point": "analysis_pipeline"
+      }
+    }
+  ],
+  "metadata": {
+    "batch_timestamp": "2025-08-17T16:28:20.186280",
+    "package_version": "3.0.0",
+    "configuration": {
+      "confidence_threshold": 0.4,
+      "max_tokens": 3000,
+      "temperature": 0.1,
+      "verbose": false
+    }
+  }
+}

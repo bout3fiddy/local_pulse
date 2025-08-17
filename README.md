@@ -1,413 +1,354 @@
-# Smart Event Poster Processing Pipeline - Unified Database Architecture
+# Local Pulse - Simple Event Poster Analysis
 
-An intelligent end-to-end AI system with **unified database-driven cost optimization** for automatically identifying, reading, and understanding event posters from user-submitted photographs using smart caching and similarity detection.
+A **clean**, **modular**, **PyPI-ready Python package** for extracting event information from poster images using AI.
 
-## 🎯 Overview
+## 🎯 Philosophy
 
-This pipeline processes event poster images through intelligent stages using a **smart cost optimization approach**:
+**Simple. Functional. No Nonsense.**
 
-**Stage 0: Classical Computer Vision**: Rectangle detection using corner detection algorithms
-**Stage 1: SHA256 Duplicate Detection**: Exact duplicate identification for instant caching
-**Stage 2: Perceptual Hash Similarity**: Find similar images for smart result reuse  
-**Stage 3: AI Object Detection**: Replicate Grounding DINO models (language-based, high accuracy)
-**Stage 4: Segment Similarity**: Reuse LLM results from similar poster segments
-**Stage 5: Multi-modal Analysis**: OpenRouter LLM Gateway (single API, multiple models)
-**Stage 6: Intelligent Storage**: Comprehensive database with confidence tracking
+- **No databases** that break and cause complexity
+- **No web interfaces** that are inconsistent
+- **No complex configurations** files or YAML
+- **Direct parameter passing** for maximum control
+- **Very verbose logging** for debugging
+- **Single function call** for results
 
-## 🏗️ Smart Pipeline Architecture
+## ⚡ Quick Start
 
-The system uses **intelligent cost optimization** at every stage:
+```python
+from local_pulse import analyze_poster
 
-- **🔍 Replicate**: Grounding DINO models for precise object detection with natural language prompts
-- **🚪 OpenRouter**: Unified LLM gateway with single API key for multiple model access
-- **🗄️ Unified Database**: Comprehensive processing state tracking with smart caching
-- **⚡ Classical CV**: Rectangle detection to filter images before expensive AI processing
+# Basic usage
+result = analyze_poster("path/to/poster.jpg")
 
-### Smart Cost Optimization Features
+# With custom parameters
+result = analyze_poster(
+    image_path="path/to/poster.jpg",
+    openrouter_api_key="your-openrouter-key",
+    replicate_api_key="your-replicate-key",
+    confidence_threshold=0.6,
+    verbose=True
+)
 
-- **Exact Duplicate Detection**: SHA256 hashing prevents reprocessing identical images
-- **Similarity Matching**: Perceptual hashing finds and reuses results from similar images
-- **Confidence-Based LLM Calls**: Only attempts extraction when confident data exists
-- **Progressive Processing**: Database checkpoints at each stage prevent redundant work
-- **Rectangle Pre-filtering**: Classical CV eliminates images without poster-like shapes
-
-## 🏗️ Architecture
-
-```
-app/                         # Main application directory
-├── main.py                  # FastAPI application entry point
-├── pipeline.py              # Legacy pipeline (for compatibility)
-├── smart_pipeline.py        # Smart cost-optimized pipeline with unified database
-├── api/                     # API endpoints
-│   └── v1/                  # API version 1
-├── core/                    # Core infrastructure
-│   ├── config.py            # Smart pipeline configuration management
-│   ├── ai_interfaces.py     # Abstract AI provider interfaces
-│   └── prompt_manager.py    # Advanced prompt system v3.0
-├── providers/               # AI provider implementations
-│   ├── openrouter_provider.py  # OpenRouter multimodal analysis
-│   ├── replicate_provider.py   # Replicate object detection (Grounding DINO)
-│   ├── huggingface_provider.py # Legacy HuggingFace support
-│   └── portkey_provider.py     # Legacy Portkey support (deprecated)
-├── processors/              # Specialized processing modules
-│   ├── poster_detector.py   # Multi-provider object detection
-│   ├── image_processor.py   # OpenCV image processing
-│   ├── multimodal_processor.py # Multi-provider LLM analysis
-│   └── validation_processor.py # Data validation and aggregation
-├── validators/              # Comprehensive validation and database
-│   ├── unified_database.py  # 🆕 Unified event processing database
-│   ├── image_validator.py   # Legacy image quality validation
-│   ├── hash_database.py     # Legacy hash storage (compatibility)
-│   └── segmented_hash_database.py # Legacy segmented validation
-└── models/                  # Pydantic data models
-    └── models.py            # API and pipeline models
-app/prompts/                 # Advanced Modular LLM Prompt System v3.0
-├── master_prompt.txt        # Core prompt template
-└── master_prompt_simple.txt # Simplified prompt for faster processing
-data/                        # Database files
-└── unified_event_database.db # 🆕 Unified processing pipeline database
-tests/                       # Comprehensive test suite
-├── unit/                    # Unit tests with extensive coverage
-│   ├── test_unified_database.py     # 🆕 Database operation tests
-│   └── test_smart_pipeline.py       # 🆕 Smart pipeline tests
-├── integration/             # Integration tests
-│   └── test_smart_pipeline_integration.py # 🆕 End-to-end tests
-├── demo/                    # Demo scripts
-└── fixtures/                # Test fixtures
-static/                      # Static assets and web interface
-└── web_interface.html       # 🆕 Enhanced web interface with database browser
+# Check results
+if result["success"]:
+    print(f"Found {len(result['events'])} events")
+    for event in result["events"]:
+        print(f"Event: {event['eventName']}")
+        print(f"Date: {event['date']}")
+        print(f"Venue: {event['venue']}")
+else:
+    print(f"Error: {result['error']}")
 ```
 
-### Key Features
+## 🏗 Package Structure
 
-- **🧠 Smart Cost Optimization**: Unified database with intelligent caching and similarity detection
-- **🗄️ Unified Database Architecture**: Comprehensive processing state tracking with PostgreSQL-like features
-- **⚡ Classical CV Pre-filtering**: Rectangle detection eliminates non-poster images before AI processing
-- **🔍 Multi-Level Duplicate Detection**: SHA-256 exact matching + perceptual hash similarity matching
-- **🎯 Confidence-Based Processing**: LLM calls only when confident data exists (0.5+ confidence threshold)
-- **🔄 Progressive Pipeline Stages**: Database checkpoints prevent redundant expensive operations
-- **🚀 Advanced Modular Prompt System v3.0**: Production-grade LLM prompts with 25+ field schema
-- **📊 Comprehensive Analytics**: Real-time cost optimization metrics and database insights
-- **🌐 Enhanced Web Interface**: Database browser with segmented poster image display
-- **🧩 Provider-Agnostic Design**: Replicate + OpenRouter with legacy provider support
-- **⚡ Async Processing**: Non-blocking pipeline execution with comprehensive logging
-- **📦 Batch Support**: Process multiple images concurrently with intelligent optimization
-- **🛡️ Error Resilience**: Comprehensive error handling, recovery, and system resilience
-- **🔐 Secure Configuration**: Environment-based secrets with production-grade security
+```
+local_pulse/
+├── main.py                      # Batch processing script
+├── images/                      # Images directory for batch processing
+├── local_pulse/                 # Main package
+│   ├── __init__.py             # Public API and imports
+│   ├── config.py               # Configuration + master prompt template
+│   ├── logger.py               # Verbose logging utilities
+│   ├── poster_detection.py     # Replicate Grounding DINO integration
+│   ├── multimodal_inference.py # OpenRouter multimodal analysis
+│   └── utils.py                # Image processing utilities
+└── tests/
+    └── test_local_pulse.py     # Test suite
+```
 
-### 🌐 Enhanced Web Interface
-
-The smart pipeline includes a comprehensive web interface with database browser capabilities:
-
-- **Real-time Analytics Dashboard**: View processing statistics and cost optimization metrics
-- **Database Browser**: Browse processed images, segments, and extracted events
-- **Smart Processing Interface**: Compare smart vs legacy pipeline performance
-- **Cost Optimization Visualization**: Track duplicate avoidance and LLM call savings
-- **Segmented Poster Gallery**: View and analyze individual poster segments
-
-Access at: `http://localhost:8000/static/web_interface.html`
-
-## 🔧 Installation
+## 🛠 Installation
 
 ```bash
-# Install dependencies using Poetry
+# Clone repository
+git clone <repository-url>
+cd local_pulse
+
+# Install dependencies
 poetry install
 
-# Activate the virtual environment
-poetry shell
+# Or with pip (minimal dependencies)
+pip install opencv-python numpy aiohttp
 ```
 
-## 🔑 Environment Configuration
+## 📋 Requirements
 
-Create a `.env` file based on the provided example template:
+**API Keys:**
 
-```bash
-# Copy the example file and fill in your API keys
-cp .env.example .env
-```
+- `OPENROUTER_API_KEY` - For multimodal analysis ([Get one here](https://openrouter.ai))
+- `REPLICATE_API_KEY` - For poster detection ([Get one here](https://replicate.com))
 
-Required API keys:
+**Python Dependencies:**
 
-```env
-# =============================================================================
-# SMART PIPELINE AI PROVIDER SETUP
-# =============================================================================
+- `opencv-python` - Image processing
+- `numpy` - Array operations
+- `aiohttp` - API calls
 
-# OpenRouter API Key (Required for LLM-based content analysis)
-# Get your API key from: https://openrouter.ai/keys
-# Single API key provides access to multiple LLM providers
-OPENROUTER_API_KEY="sk-or-your_key_here"
+## 🚀 Features
 
-# Optional: OpenRouter site configuration for billing/analytics
-OPENROUTER_SITE_URL="your-site.com"
-OPENROUTER_SITE_NAME="Your Project Name"
+- **Zero Setup** - Just import and use
+- **Direct Parameters** - No config files to manage
+- **Verbose Logging** - Detailed progress tracking
+- **Error Resilience** - Graceful failure handling
+- **Functional Design** - No classes, just functions
+- **Memory Safe** - Efficient image processing
+- **Fast Processing** - Optimized API usage
+- **Dynamic Year** - Current year automatically fetched programmatically
 
-# Replicate API Token (Required for Grounding DINO object detection)
-# Get your token from: https://replicate.com/account/api-tokens
-REPLICATE_API_TOKEN="r8_your_token_here"
+## 📖 API Reference
 
-# =============================================================================
-# LEGACY PROVIDER SUPPORT (OPTIONAL - FOR BACKWARD COMPATIBILITY)
-# =============================================================================
+### `analyze_poster(image_path, **kwargs)`
 
-# HuggingFace API Token (Legacy support for YOLO models)
-HUGGINGFACE_API_TOKEN="hf_your_token_here"
+Main analysis function that processes a poster image and extracts event information.
 
-# Portkey API Key (Deprecated - use OpenRouter instead)
-PORTKEY_API_KEY="sk-your_portkey_key_here"
+**Parameters:**
 
-# =============================================================================
-# DATABASE & OPTIMIZATION CONFIGURATION
-# =============================================================================
+- `image_path` (str): Path to the poster image file
+- `openrouter_api_key` (str, optional): OpenRouter API key
+- `replicate_api_key` (str, optional): Replicate API key
+- `confidence_threshold` (float, default=0.5): Detection confidence threshold
+- `max_tokens` (int, default=3000): Maximum tokens for LLM analysis
+- `temperature` (float, default=0.1): LLM temperature
+- `current_year` (int, optional): Current year for date validation (defaults to current year)
+- `verbose` (bool, default=True): Enable verbose logging
 
-# Smart pipeline optimization thresholds
-SIMILARITY_PHASH_DISTANCE="5"
-SIMILARITY_SEGMENT_DISTANCE="3"
-MIN_LLM_CONFIDENCE_REUSE="0.7"
-MIN_LLM_CONFIDENCE_EXISTS="0.5"
-
-# Database path (defaults to data/unified_event_database.db)
-UNIFIED_DATABASE_PATH="data/unified_event_database.db"
-
-# =============================================================================
-# GOOGLE CLOUD (OPTIONAL - FOR PRODUCTION)
-# =============================================================================
-
-# For production secret management
-GCP_PROJECT_ID=""
-APP_ENV="local"  # or "production"
-```
-
-## 🚀 Usage
-
-### Quick Start (Recommended)
-
-```bash
-# Start server and open web interface (one command!)
-./start
-```
-
-The `./start` command automatically:
-
-- Starts the Poetry environment
-- Launches the FastAPI server
-- Opens the web interface in your browser
-- Provides helpful URLs and commands
-
-### Manual API Server
-
-```bash
-poetry run uvicorn app.main:app --reload
-```
-
-### Smart Pipeline Usage (Recommended)
+**Returns:**
 
 ```python
-from app.smart_pipeline import SmartEventPosterPipeline
-
-# Basic usage with intelligent cost optimization
-pipeline = SmartEventPosterPipeline()
-await pipeline.initialize()
-
-# Process image with automatic cost optimization
-result = await pipeline.process_image_smart("path/to/image.jpg")
-print(f"Events found: {len(result['events'])}")
-print(f"Cost optimization: {result['cost_optimization']}")
-
-# Process image bytes directly
-with open("image.jpg", "rb") as f:
-    image_bytes = f.read()
-result = await pipeline.process_image_smart(image_bytes=image_bytes)
-```
-
-### Advanced Smart Pipeline Configuration
-
-```python
-from app.smart_pipeline import SmartEventPosterPipeline
-from app.validators.unified_database import UnifiedEventDatabase
-
-# Custom database and similarity thresholds
-database = UnifiedEventDatabase("custom_path.db")
-await database.initialize_database()
-
-pipeline = SmartEventPosterPipeline(
-    database=database,
-    rectangle_detector_config={
-        "min_rectangle_area": 5000,
-        "max_rectangle_area": 100000,
-        "corner_quality_level": 0.01
-    },
-    similarity_thresholds={
-        "phash_similarity_distance": 4,
-        "segment_similarity_distance": 2,
-        "min_llm_confidence_reuse": 0.8,
-        "min_llm_confidence_exists": 0.6
+{
+    "success": True,
+    "events": [
+        {
+            "eventName": "Music Festival 2025",
+            "artists": ["Band A", "Band B"],
+            "venue": {
+                "name": "City Park",
+                "address": "123 Main St"
+            },
+            "date": {
+                "rawText": "July 15, 2025",
+                "iso_8601": "2025-07-15"
+            },
+            "time": {
+                "rawText": "7:00 PM",
+                "iso_24h": "19:00"
+            },
+            "price": {
+                "rawText": "$25",
+                "amount": 25.0,
+                "isFree": false
+            },
+            "contactInfo": {
+                "website": "https://event.com",
+                "email": "info@event.com"
+            },
+            "sponsors": ["Sponsor A"],
+            "fullExtractedText": "Complete OCR text...",
+            "extractionConfidence": 0.85
+        }
+    ],
+    "total_posters_analyzed": 1,
+    "successful_extractions": 1,
+    "processing_time_seconds": 3.245,
+    "metadata": {
+        "image_path": "poster.jpg",
+        "image_dimensions": [1920, 1080],
+        "analysis_timestamp": "2025-01-17T16:30:00"
     }
-)
-
-await pipeline.initialize()
-
-# Get comprehensive pipeline statistics
-stats = await pipeline.get_pipeline_stats()
-print(f"Cost optimization rate: {stats['cost_optimization_rate']:.1%}")
-print(f"LLM calls saved: {stats['processing_stats']['llm_calls_saved']}")
+}
 ```
 
-### Database Operations and Analytics
+### `analyze_poster_sync(image_path, **kwargs)`
+
+Synchronous wrapper for `analyze_poster()`. Same parameters and return format.
+
+### `analyze(image_path, **kwargs)`
+
+Alias for `analyze_poster_sync()` for convenience.
+
+## 🔧 Configuration
+
+All configuration is done via function parameters. Default values:
 
 ```python
-from app.validators.unified_database import UnifiedEventDatabase
+DEFAULT_CONFIG = {
+    # API Keys (use environment variables or pass directly)
+    'openrouter_api_key': os.getenv('OPENROUTER_API_KEY'),
+    'replicate_api_key': os.getenv('REPLICATE_API_KEY'),
 
-# Direct database interaction
-database = UnifiedEventDatabase()
-await database.initialize_database()
+    # Analysis parameters
+    'confidence_threshold': 0.5,
+    'max_tokens': 3000,
+    'temperature': 0.1,
+    'current_year': 2025,
 
-# Get comprehensive analytics
-analytics = await database.get_database_analytics()
-print(f"Total images processed: {analytics['counts']['total_images']}")
-print(f"Events extracted: {analytics['counts']['total_events']}")
-print(f"Average confidence: {analytics['confidence_distribution']['average']:.2f}")
+    # Model configuration
+    'openrouter_model': 'google/gemini-2.5-flash-lite',
+    'replicate_model': 'gfodor/grounding-dino',
 
-# Find similar images
-similar_images = await database.find_similar_images_by_phash(
-    phash="abc123def456",
-    max_distance=5,
-    limit=10
-)
-
-# Browse segmented poster data
-segments = await database.get_poster_segments(image_id=1)
-for segment in segments:
-    if segment.has_event_data:
-        events = await database.get_extracted_events_for_segment(segment.id)
-        print(f"Segment {segment.id}: {len(events)} events")
+    # Processing
+    'min_poster_size': 50,
+    'max_detections': 10,
+    'verbose_logging': True
+}
 ```
-
-### Legacy Pipeline Usage (For Compatibility)
-
-```python
-from app.pipeline import EventPosterPipeline
-
-# Legacy dual provider pipeline (still supported)
-legacy_pipeline = EventPosterPipeline()
-result = await legacy_pipeline.process_image("path/to/image.jpg")
-```
-
-## 🌐 API Endpoints
-
-### Core Processing
-
-- `POST /process-image` - Process image with legacy pipeline
-- `POST /process-image-smart` - Process image with smart cost-optimized pipeline
-- `POST /process-batch` - Process multiple images concurrently
-
-### Database & Analytics
-
-- `GET /database/analytics` - Comprehensive database analytics
-- `GET /database/images` - Browse processed images
-- `GET /database/segments` - Browse poster segments
-- `GET /database/segments/{image_id}` - Get segments for specific image
-- `GET /database/events` - Browse extracted events
-- `GET /database/events/{segment_id}` - Get events for specific segment
-
-### System Status
-
-- `GET /health` - Health check with provider status
-- `GET /pipeline-info` - Pipeline configuration info
-- `GET /pipeline/stats` - Smart pipeline cost optimization statistics
-
-## 📊 Comprehensive Event Data Schema
-
-The v3.0 system extracts detailed event information with 25+ fields:
-
-- **Basic Info**: Event name, categories, artists
-- **Venue**: Name and address with geolocation
-- **Date/Time**: ISO start/end dates, recurrence patterns, time information
-- **Pricing**: Amount, currency, free events, ticketing platforms
-- **Contact**: Website, email, social media handles
-- **Content**: Full text extraction, language detection, QR codes
-- **Quality**: Extraction confidence scoring and validation metrics
-
-## 🛠️ Development
-
-```bash
-# Run comprehensive test suite
-poetry run pytest
-
-# Test specific components
-poetry run pytest tests/unit/test_unified_database.py      # Database tests
-poetry run pytest tests/unit/test_smart_pipeline.py        # Smart pipeline tests
-poetry run pytest tests/integration/test_smart_pipeline_integration.py  # End-to-end tests
-
-# Run tests with detailed logging
-poetry run pytest -v -s --tb=short
-
-# Format code
-poetry run black app/
-
-# Type checking
-poetry run mypy app/
-
-# Lint code
-poetry run flake8 app/
-```
-
-## 📚 Documentation
-
-The unified database architecture represents a major advancement in cost optimization:
-
-- **Smart Cost Optimization**: Intelligent caching and similarity detection reduce AI API costs by 60-90%
-- **Unified Database Schema**: Complete processing state tracking with PostgreSQL-like relational features
-- **Progressive Processing**: Database checkpoints at each stage prevent redundant expensive operations
-- **Comprehensive Analytics**: Real-time insights into cost savings and processing efficiency
-- **Enhanced Web Interface**: Database browser with visual poster segment analysis
-
-## 🔐 Security
-
-- **Zero Hardcoded Secrets**: All API keys loaded from environment
-- **Production Secret Management**: Google Secret Manager integration
-- **Secure Webhooks**: Token-based webhook validation
-- **Environment Parity**: Consistent config across dev/prod
-
-## 🚀 Performance & Cost Optimization
-
-### Smart Cost Optimization Results
-
-- **60-90% AI Cost Reduction**: Intelligent caching and similarity detection
-- **Exact Duplicate Avoidance**: SHA256 hashing prevents reprocessing identical images
-- **Similarity-Based Reuse**: Perceptual hashing reuses results from similar content
-- **Classical CV Pre-filtering**: Rectangle detection eliminates ~40% of non-poster images
-- **Confidence-Based LLM Calls**: Only processes when confident data exists (0.5+ threshold)
-
-### Performance Metrics
-
-- **Object Detection**: Replicate Grounding DINO - language-based queries, high accuracy
-- **Multimodal Analysis**: OpenRouter - single API key, multiple model access
-- **Processing Speed**: 2-5x faster due to smart caching and pre-filtering
-- **Database Performance**: SQLite with WAL mode, optimized indexes, async operations
-- **Async Processing**: Non-blocking pipeline execution with comprehensive logging
-- **Batch Processing**: Concurrent image processing with intelligent deduplication
-
-### Real-World Optimization
-
-- **First-time Processing**: ~3-8 seconds per image (full AI pipeline)
-- **Duplicate Detection**: ~50-200ms (instant cache retrieval)
-- **Similar Image Processing**: ~500ms-2s (database + similarity matching)
-- **Rectangle Pre-filtering**: ~100-300ms (eliminates expensive AI calls)
 
 ## 🧪 Testing
 
-Comprehensive test suite with extensive coverage:
+```bash
+# Run tests
+poetry run python test_local_pulse.py
 
-- **Unit Tests**: Database operations, pipeline components, hash calculations
-- **Integration Tests**: End-to-end processing, cost optimization validation
-- **Performance Tests**: Benchmarking, concurrent operations, error recovery
-- **Database Tests**: Data integrity, analytics, cleanup operations
+# Test with real APIs (set environment variables first)
+export OPENROUTER_API_KEY="your-key"
+export REPLICATE_API_KEY="your-key"
+poetry run python test_local_pulse.py
+```
+
+## 🔍 Logging
+
+Very verbose logging is enabled by default. Logs include:
+
+- **🚀** Analysis start/completion
+- **📸** Image loading and processing
+- **🤖** AI API calls and responses
+- **📡** Network requests and timing
+- **✅** Success confirmations
+- **❌** Error details and stack traces
+
+## 🌟 Why Simple?
+
+The previous architecture was **complex and brittle**:
+
+- Database systems that constantly broke
+- Web interfaces with inconsistent behavior
+- Complex configuration files
+- Over-engineered abstractions
+- Hard to debug and maintain
+
+**Local Pulse v3.0** is **simple and reliable**:
+
+- Single importable module
+- Direct function calls
+- No external dependencies except AI APIs
+- Easy to understand and modify
+- Functional programming principles
+
+## 📝 Examples
+
+### Command Line Usage
+
+```bash
+python local_pulse.py path/to/poster.jpg --verbose
+```
+
+### Integration Example
+
+```python
+import local_pulse
+import os
+
+# Set API keys
+os.environ['OPENROUTER_API_KEY'] = 'your-key'
+os.environ['REPLICATE_API_KEY'] = 'your-key'
+
+# Process multiple images
+image_paths = ['poster1.jpg', 'poster2.jpg', 'poster3.jpg']
+
+for path in image_paths:
+    result = local_pulse.analyze(path)
+
+    if result['success']:
+        print(f"✅ {path}: {len(result['events'])} events found")
+    else:
+        print(f"❌ {path}: {result['error']}")
+```
+
+### Custom Configuration
+
+```python
+import local_pulse
+
+# High confidence, detailed analysis
+result = local_pulse.analyze_poster(
+    image_path="complex_poster.jpg",
+    confidence_threshold=0.8,
+    max_tokens=4000,
+    temperature=0.05,  # More deterministic
+    verbose=True
+)
+
+# Access configuration and prompts programmatically
+config = local_pulse.DEFAULT_CONFIG
+master_prompt = local_pulse.get_master_prompt()  # Automatically uses current year
+print(f"Using model: {config['openrouter_model']}")
+print(f"Current year: {config['current_year']}")  # Dynamically fetched
+print(f"Master prompt length: {len(master_prompt)} characters")
+
+# Or specify a custom year
+custom_prompt = local_pulse.get_master_prompt(current_year=2030)
+```
+
+### Batch Processing
+
+```bash
+# Set environment variables
+export OPENROUTER_API_KEY="your-openrouter-key"
+export REPLICATE_API_KEY="your-replicate-key"
+
+# Place images in ./images/ directory
+cp your_posters/*.jpg images/
+
+# Run batch processing
+poetry run python main.py
+
+# Results saved to batch_results.json
+```
+
+## 🔒 Error Handling
+
+The module handles errors gracefully:
+
+- **Image loading errors** - Invalid files, missing paths
+- **API errors** - Network issues, authentication, rate limits
+- **Processing errors** - Invalid responses, parsing failures
+- **Configuration errors** - Missing API keys, invalid parameters
+
+All errors return structured responses with:
+
+```python
+{
+    "success": False,
+    "error": "Detailed error message",
+    "error_type": "ErrorClass",
+    "processing_time_seconds": 0.123,
+    "metadata": {...}
+}
+```
+
+## 🚀 Performance
+
+- **Fast startup** - No database initialization
+- **Memory efficient** - Processes images directly
+- **Concurrent API calls** - Async implementation
+- **Minimal dependencies** - Only 3 core packages
 
 ## 📄 License
 
-MIT License - see LICENSE file for details.
+MIT License - Use freely in personal and commercial projects.
+
+## 🤝 Contributing
+
+Keep it **simple**:
+
+1. Fork the repository
+2. Make your changes
+3. Test thoroughly
+4. Submit a pull request
+
+**Philosophy**: Every addition must justify its complexity. Prefer simple solutions over clever ones.
 
 ---
 
-**Built with ❤️ using intelligent cost optimization and unified database architecture**
+**Local Pulse v3.0** - Simple event poster analysis that just works. 🎯
