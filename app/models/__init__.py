@@ -13,8 +13,6 @@ from .models import (
     EventData,
     LegacyEventData,
     ProcessingResponse,
-    BatchResult,
-    BatchProcessingResponse,
     HealthResponse,
     APIInfo
 )
@@ -30,8 +28,6 @@ __all__ = [
     "EventData",
     "LegacyEventData",
     "ProcessingResponse",
-    "BatchResult",
-    "BatchProcessingResponse", 
     "HealthResponse",
     "APIInfo"
 ]

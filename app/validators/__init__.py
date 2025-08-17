@@ -8,7 +8,8 @@ This package contains image pre-processing and validation components:
 - Duplicate detection using SHA-256 and perceptual hashing
 - EXIF metadata analysis
 - Content heuristics for poster-like features
-- Segmented poster hash database with analytics
+- Legacy hash databases (for backwards compatibility)
+- UnifiedEventDatabase: Comprehensive smart processing pipeline database
 """
 
 from .image_validator import ImageValidator
@@ -24,8 +25,17 @@ from .segmented_hash_database import (
     PosterHashRecord,
     SimilarPosterMatch
 )
+from .unified_database import (
+    UnifiedEventDatabase,
+    ImageHashCalculator,
+    ProcessedImageRecord,
+    PosterSegmentRecord,
+    ExtractedEventRecord,
+    ImageSimilarityRecord
+)
 
 __all__ = [
+    # Legacy validators and databases
     "ImageValidator",
     "HashDatabase", 
     "InMemoryHashDatabase",
@@ -35,5 +45,13 @@ __all__ = [
     "SegmentedHashDatabase",
     "InMemorySegmentedHashDatabase",
     "PosterHashRecord",
-    "SimilarPosterMatch"
+    "SimilarPosterMatch",
+    
+    # New unified database system
+    "UnifiedEventDatabase",
+    "ImageHashCalculator",
+    "ProcessedImageRecord",
+    "PosterSegmentRecord", 
+    "ExtractedEventRecord",
+    "ImageSimilarityRecord"
 ]

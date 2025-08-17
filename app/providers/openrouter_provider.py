@@ -123,11 +123,17 @@ class OpenRouterMultiModalAnalyzer(MultiModalProvider):
                     data=json.dumps(payload),
                     timeout=aiohttp.ClientTimeout(total=120)  # 2 minute timeout
                 ) as response:
-                    response_data = await response.json()
+                    # Log response details for debugging
+                    logger.debug(f"OpenRouter response: status={response.status}, content_type={response.content_type}")
                     
                     if not response.ok:
-                        error_msg = response_data.get("error", {}).get("message", f"HTTP {response.status}")
-                        raise Exception(f"OpenRouter API error: {response.status} - {error_msg}")
+                        # Handle non-JSON error responses (like 503 HTML errors)
+                        response_text = await response.text()
+                        logger.error(f"OpenRouter API error: {response.status}, content_type={response.content_type}")
+                        logger.error(f"Response body: {response_text[:500]}...")
+                        raise Exception(f"OpenRouter API error: {response.status} - {response_text[:200]}")
+                    
+                    response_data = await response.json()
             
             inference_time = time.time() - start_time
             
