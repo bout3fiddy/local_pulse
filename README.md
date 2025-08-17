@@ -15,6 +15,8 @@ A **clean**, **modular**, **PyPI-ready Python package** for extracting event inf
 
 ## ⚡ Quick Start
 
+### Python API
+
 ```python
 from local_pulse import analyze_poster
 
@@ -41,19 +43,41 @@ else:
     print(f"Error: {result['error']}")
 ```
 
+### Command Line Interface
+
+```bash
+# Set your API keys
+export OPENROUTER_API_KEY="your-openrouter-key"
+export REPLICATE_API_KEY="your-replicate-key"
+
+# Process a single image
+poetry run python main.py --input /path/to/poster.jpg
+
+# Process all images in a directory
+poetry run python main.py --input /path/to/images/
+
+# Process example image (try it right away!)
+poetry run python main.py --input example/example_image.JPG
+```
+
 ## 🏗 Package Structure
 
 ```
 local_pulse/
-├── main.py                      # Batch processing script
-├── images/                      # Images directory for batch processing
-├── local_pulse/                 # Main package
+├── main.py                      # CLI script for single/batch processing
+├── example/                     # Example files and output format
+│   ├── example_image.JPG       # Sample poster for testing
+│   └── example_output_parsed_event.json  # Expected output format
+├── images/                      # Directory for batch processing input images
+├── parsed_events/              # Individual JSON results (auto-generated)
+├── local_pulse/                # Main package
 │   ├── __init__.py             # Public API and imports
 │   ├── config.py               # Configuration + master prompt template
 │   ├── logger.py               # Verbose logging utilities
 │   ├── poster_detection.py     # Replicate Grounding DINO integration
 │   ├── multimodal_inference.py # OpenRouter multimodal analysis
 │   └── utils.py                # Image processing utilities
+├── batch_results.json          # Batch processing summary (auto-generated)
 └── tests/
     └── test_local_pulse.py     # Test suite
 ```
@@ -204,6 +228,20 @@ DEFAULT_CONFIG = {
 
 ## 🧪 Testing
 
+### Quick Test with Example
+
+```bash
+# Test your setup with the provided example
+export OPENROUTER_API_KEY="your-key"
+export REPLICATE_API_KEY="your-key"
+poetry run python main.py --input example/example_image.JPG
+
+# Compare output with expected result
+diff parsed_events/example_image.json example/example_output_parsed_event.json
+```
+
+### Run Unit Tests
+
 ```bash
 # Run tests
 poetry run python test_local_pulse.py
@@ -245,10 +283,60 @@ The previous architecture was **complex and brittle**:
 
 ## 📝 Examples
 
+### Try the Example
+
+The `example/` folder contains a real poster image and its expected output:
+
+```bash
+# Process the example image
+poetry run python main.py --input example/example_image.JPG
+
+# Compare with expected output
+cat example/example_output_parsed_event.json
+```
+
+The example shows a Dutch music event poster with:
+
+- Multiple artists and performers
+- Date range (Oct 31 - Nov 1)
+- Venue information (VOGELFREI UTRECHT)
+- Pricing (€18 early bird)
+- Contact details and social media
+- Full OCR text extraction
+
 ### Command Line Usage
 
 ```bash
-python local_pulse.py path/to/poster.jpg --verbose
+# Set environment variables first
+export OPENROUTER_API_KEY="your-openrouter-key"
+export REPLICATE_API_KEY="your-replicate-key"
+
+# Process a single image
+poetry run python main.py --input path/to/poster.jpg
+
+# Process all images in a directory
+poetry run python main.py --input path/to/images/
+
+# Process example image to test your setup
+poetry run python main.py --input example/example_image.JPG
+```
+
+**Output Structure:**
+
+The CLI creates two types of output:
+
+1. **Batch summary** → `batch_results.json` (overview of all processing)
+2. **Individual files** → `parsed_events/{image_name}.json` (per-image results)
+
+**Single Image Output:**
+
+```bash
+📂 Input path: example/example_image.JPG
+📸 Processing single image: example_image.JPG
+✅ example_image.JPG: 1 events extracted in 10.63s
+   📄 First event: ELEKTRON LONGING RESILIENCE (confidence: 0.850)
+📄 Individual events saved: example_image.json (1 events, 3.2 KB)
+💾 Batch results saved to: batch_results.json (4.1 KB)
 ```
 
 ### Integration Example
@@ -273,31 +361,6 @@ for path in image_paths:
         print(f"❌ {path}: {result['error']}")
 ```
 
-### Custom Configuration
-
-```python
-import local_pulse
-
-# High confidence, detailed analysis
-result = local_pulse.analyze_poster(
-    image_path="complex_poster.jpg",
-    confidence_threshold=0.8,
-    max_tokens=4000,
-    temperature=0.05,  # More deterministic
-    verbose=True
-)
-
-# Access configuration and prompts programmatically
-config = local_pulse.DEFAULT_CONFIG
-master_prompt = local_pulse.get_master_prompt()  # Automatically uses current year
-print(f"Using model: {config['openrouter_model']}")
-print(f"Current year: {config['current_year']}")  # Dynamically fetched
-print(f"Master prompt length: {len(master_prompt)} characters")
-
-# Or specify a custom year
-custom_prompt = local_pulse.get_master_prompt(current_year=2030)
-```
-
 ### Batch Processing
 
 ```bash
@@ -305,13 +368,64 @@ custom_prompt = local_pulse.get_master_prompt(current_year=2030)
 export OPENROUTER_API_KEY="your-openrouter-key"
 export REPLICATE_API_KEY="your-replicate-key"
 
-# Place images in ./images/ directory
+# Place images in a directory
 cp your_posters/*.jpg images/
 
-# Run batch processing
-poetry run python main.py
+# Process all images in the directory
+poetry run python main.py --input images/
 
-# Results saved to batch_results.json
+# Or process any directory
+poetry run python main.py --input /path/to/poster/directory/
+```
+
+**Batch Output Example:**
+
+```bash
+📂 Input path: images/
+📸 Discovered 5 images:
+    1. poster1.jpg (1920x1080, 2.3 MB)
+    2. poster2.jpg (1500x2000, 3.1 MB)
+    3. poster3.jpg (1200x1600, 1.8 MB)
+    ...
+
+--- Image 1/5 ---
+🔄 Processing: poster1.jpg
+✅ poster1.jpg: 2 events extracted in 8.45s
+
+--- Image 2/5 ---
+🔄 Processing: poster2.jpg
+✅ poster2.jpg: 1 events extracted in 6.23s
+
+📊 BATCH PROCESSING SUMMARY
+📸 Total images processed: 5
+✅ Successful: 4
+❌ Failed: 1
+🎯 Success rate: 80.0%
+📄 Total events extracted: 7
+⏱️  Total processing time: 45.67s
+⚡ Average time per image: 9.13s
+```
+
+**Generated Files:**
+
+- `batch_results.json` - Complete batch summary with all results
+- `parsed_events/poster1.json` - Individual results for each image
+- `parsed_events/poster2.json`
+- `parsed_events/poster3.json` (etc.)
+
+**File Structure After Processing:**
+
+```
+local_pulse/
+├── batch_results.json          # ← Batch processing summary
+├── parsed_events/             # ← Individual results
+│   ├── poster1.json
+│   ├── poster2.json
+│   └── poster3.json
+└── images/                    # ← Your input images
+    ├── poster1.jpg
+    ├── poster2.jpg
+    └── poster3.jpg
 ```
 
 ## 🔒 Error Handling
@@ -334,6 +448,63 @@ All errors return structured responses with:
     "metadata": {...}
 }
 ```
+
+## 📄 Output Format
+
+### Individual Event Files
+
+Each processed image generates a JSON file in `parsed_events/` with this structure:
+
+```json
+{
+  "image_info": {
+    "filename": "example_image.JPG",
+    "filepath": "example/example_image.JPG",
+    "processed_timestamp": "2025-01-17T19:44:31.380151"
+  },
+  "processing_status": {
+    "success": true,
+    "processing_time_seconds": 10.629,
+    "error": null,
+    "error_type": null
+  },
+  "events": [
+    {
+      "eventName": "ELEKTRON LONGING RESILIENCE",
+      "artists": ["PLASTIC PERSOON", "BOTERBOTER", "WILDGROEI"],
+      "venue": {"name": "VOGELFREI UTRECHT"},
+      "date": {"startDate_iso_8601": "2025-10-31"},
+      "price": {"rawText": "EARLY - €18", "isFree": false},
+      "extractionConfidence": 0.85
+    }
+  ],
+  "metadata": {
+    "package_version": "3.0.0",
+    "configuration": {...}
+  }
+}
+```
+
+### Batch Results File
+
+The `batch_results.json` contains:
+
+```json
+{
+  "batch_results": {
+    "total_images": 5,
+    "successful_images": 4,
+    "failed_images": 1,
+    "total_events_extracted": 7,
+    "success_rate": 0.8,
+    "total_processing_time_seconds": 45.67
+  },
+  "individual_results": [...],  // All individual results
+  "metadata": {...}
+}
+```
+
+See `example/example_output_parsed_event.json` for a complete real-world example.
 
 ## 🚀 Performance
 
