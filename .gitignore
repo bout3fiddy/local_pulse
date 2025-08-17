@@ -185,4 +185,5 @@ debug/**/*
 # parsed events
 parsed_events/
 images/
-batch_results.json
+*batch_results.json
+segmented_posters/
