@@ -79,11 +79,18 @@ pip install opencv-python numpy aiohttp
 - `OPENROUTER_API_KEY` - For multimodal analysis ([Get one here](https://openrouter.ai))
 - `REPLICATE_API_KEY` - For poster detection ([Get one here](https://replicate.com))
 
+Set API keys via:
+
+1. **Environment variables** (recommended)
+2. **`.env` file** in project root (automatically loaded)
+3. **Direct parameters** to functions
+
 **Python Dependencies:**
 
 - `opencv-python` - Image processing
 - `numpy` - Array operations
 - `aiohttp` - API calls
+- `python-dotenv` - .env file loading
 
 ## 🚀 Features
 
@@ -95,6 +102,7 @@ pip install opencv-python numpy aiohttp
 - **Memory Safe** - Efficient image processing
 - **Fast Processing** - Optimized API usage
 - **Dynamic Year** - Current year automatically fetched programmatically
+- **.env File Support** - Automatically loads API keys from .env file
 
 ## 📖 API Reference
 

@@ -1,95 +1,838 @@
 {
   "batch_results": {
     "total_images": 6,
-    "successful_images": 0,
-    "failed_images": 6,
-    "total_events_extracted": 0,
-    "total_processing_time_seconds": 5.007,
-    "average_time_per_image": 0.835,
-    "success_rate": 0.0
+    "successful_images": 6,
+    "failed_images": 0,
+    "total_events_extracted": 15,
+    "total_processing_time_seconds": 138.619,
+    "average_time_per_image": 23.103,
+    "success_rate": 1.0
   },
   "individual_results": [
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "ELEKTRON LONGING RESILIENCE",
+          "artists": [
+            "PLASTIC PERSOON",
+            "BOTERBOTER",
+            "WILDGROEI",
+            "GIJS VAN POECKE",
+            "MINTHE AMERY",
+            "VIKTOR MARC PAUL",
+            "TIJN GERARDS",
+            "MEGAN KEMP",
+            "KNABBEL & BABBEL",
+            "ROGER ANIS",
+            "BRITT V.D. BOOGAARD",
+            "BAS GREGOIRE & MORE"
+          ],
+          "venue": {
+            "name": "VOGELFREI UTRECHT",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "31 okt + 01 nου",
+            "startDate_iso_8601": "2025-10-31",
+            "endDate_iso_8601": "2025-11-01"
+          },
+          "time": {
+            "rawText": "20:00 - 01:00",
+            "startTime_24h": "20:00",
+            "endTime_24h": "01:00"
+          },
+          "price": {
+            "rawText": "EARLY - €18",
+            "priceDescription": null,
+            "priceRange": [
+              18.0,
+              18.0
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": "ELEKTRON.EVENTS",
+            "email": null,
+            "phone": null,
+            "socialMedia": [
+              {
+                "platform": "instagram",
+                "handle": "ELEKTRON.EVENTS"
+              }
+            ]
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "ARTS & MUSIC PLAYGROUND\nELEKTRON\nLONGING RESILIENCE\nPLASTIC PERSOON\nBOTERBOTER\nWILDGROEI\nGIJS VAN POECKE / MINTHE AMERY\nVIKTOR MARC PAUL / TIJN GERARDS\nMEGAN KEMP / KNABBEL & BABBEL\nROGER ANIS / BRITT V.D. BOOGAARD\nBAS GREGOIRE & MORE\n31 okt + 01 nου\nOPEN MIC, LIVE MUSIC & PERFORMANCES\nEARLY - €18\n◉ ELEKTRON.EVENTS\n20:00 - 01:00\nVOGELFREI UTRECHT",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.85
+        }
+      ],
+      "total_posters_analyzed": 1,
+      "successful_extractions": 1,
+      "processing_time_seconds": 10.629,
       "metadata": {
         "image_path": "images/2E05B00C-7F25-4E85-9CB4-C9A45B1168AD.JPG",
-        "analysis_timestamp": "2025-08-17T16:28:15.179135",
+        "image_dimensions": [
+          2268,
+          4032
+        ],
+        "analysis_timestamp": "2025-08-17T19:44:31.380151",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     },
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "KUNST VAN DE RICHEL",
+          "artists": [
+            "THE F6F PROJECT",
+            "THOMAS DE GROOT",
+            "BIZKITZUN",
+            "OWEN BARNENVELD",
+            "BAROEM"
+          ],
+          "venue": {
+            "name": "DE NAR UTRECHT",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "OPENING 25 JULI 2025, LAST DAY OF THE EXPO 31 AUGUST",
+            "startDate_iso_8601": "2025-07-25",
+            "endDate_iso_8601": "2025-08-31"
+          },
+          "time": {
+            "rawText": "18:00 - 22:00",
+            "startTime_24h": "18:00",
+            "endTime_24h": "22:00"
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "KUNST VAN DE RICHEL\nTHE F6F PROJECT THOMAS DE GROOT BIZKITZUN\nOWEN BARNENVELD BAROEM\nVISUAL ART -- POP UP STORE - ART\n(\nPO\n410\n12025 1800 - 22:00\nOPENING 2\nLAST DAY OF THE EXPO 31 ALIGIST\nLOCATE: DENAR UTASICHT",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.85
+        },
+        {
+          "eventName": "KUNST VAN DE RICHEL",
+          "artists": [
+            "THE F6F PROJECT",
+            "THOMAS DE GROOT",
+            "BIZKITZUN",
+            "OWEN BARNENVELD",
+            "BAROEM"
+          ],
+          "venue": {
+            "name": "DE NAR",
+            "address": null,
+            "locationDetails": "UTRECHT"
+          },
+          "date": {
+            "rawText": "OPENING 25 JULI 2025 LAST DAY OF THE EXPO 31 ALIGLIST",
+            "startDate_iso_8601": "2025-07-25",
+            "endDate_iso_8601": "2025-08-31"
+          },
+          "time": {
+            "rawText": "18:00-22:00",
+            "startTime_24h": "18:00",
+            "endTime_24h": "22:00"
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "KUNST VAN DE RICHEL\nTHE F6F PROJECT THOMAS DE GROOT BIZKITZUN\nOWEN BARNENVELD BAROEM\nVISUAL ART POP UP STORE ART\nOPENING 25 JULI 2025 1800-22:00\nLAST DAY OF THE EXPO 31 ALIGLIST\nLOCATIE: DE NAR UTRECHT\nDouaz ung y! 077",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.85
+        }
+      ],
+      "total_posters_analyzed": 2,
+      "successful_extractions": 2,
+      "processing_time_seconds": 30.06,
       "metadata": {
         "image_path": "images/346DF1D1-F0EF-404A-8893-2556F1CDD44B.JPG",
-        "analysis_timestamp": "2025-08-17T16:28:16.180562",
+        "image_dimensions": [
+          3213,
+          5712
+        ],
+        "analysis_timestamp": "2025-08-17T19:45:02.446205",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     },
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "LOOSE ENDS",
+          "artists": [
+            "THE BUG CLUB",
+            "BOWL",
+            "CROWS",
+            "DAUFØDT",
+            "FEMME FUGAZI",
+            "HUMOUR",
+            "TVOD",
+            "UPCHUCK"
+          ],
+          "venue": {
+            "name": "BETON-T UTRECHT",
+            "address": "GIETIJZERSTRAAT 3, 3334 AV, UTRECHT",
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "SATURDAY 23 AUGUST",
+            "startDate_iso_8601": "2025-08-23",
+            "endDate_iso_8601": "2025-08-23"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [
+              null,
+              null
+            ],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": "LOOSEENDSFESTIVAL.NL",
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [
+            "FRIENDLY FIRE"
+          ],
+          "qrCodeURL": null,
+          "fullExtractedText": "GIETIJZERSTRAAT 3,3334 AV, UTRECHT\nLOOSE\n1\n+THE BUG CLUB\n@\n+++BOWL\n++++CROWS\n++DAUFØDT\n+FEMME FUGAZI\n+++HUMOUR\n+TVOD\n++UPCHUCK\nSATURDAY 23 AUGUST\nBETON-T UTRECHT\nLOOSEENDSFESTIVAL.NL\nFRIENDLY\nFIRE",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.7999999999999999
+        }
+      ],
+      "total_posters_analyzed": 1,
+      "successful_extractions": 1,
+      "processing_time_seconds": 12.758,
       "metadata": {
         "image_path": "images/6ED769E0-13AC-4886-A597-6F79995BD05E.JPG",
-        "analysis_timestamp": "2025-08-17T16:28:17.181859",
+        "image_dimensions": [
+          2268,
+          4032
+        ],
+        "analysis_timestamp": "2025-08-17T19:45:16.217116",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     },
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "FRIENDS OF MEM",
+          "artists": [],
+          "venue": {
+            "name": "PAARDENVELD",
+            "address": "5 UTRECHT",
+            "locationDetails": "BEHIND THE PALMTREE"
+          },
+          "date": {
+            "rawText": "29 AUG 2025",
+            "startDate_iso_8601": "2025-08-29",
+            "endDate_iso_8601": "2025-08-29"
+          },
+          "time": {
+            "rawText": "19:30-8:8",
+            "startTime_24h": "19:30",
+            "endTime_24h": "08:08"
+          },
+          "price": {
+            "rawText": "FREE ENTRY IF YOU WEAR A TIE! OR €2",
+            "priceDescription": "Free entry if you wear a tie! Otherwise €2",
+            "priceRange": [
+              2.0,
+              null
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [
+            "KAPITAAL",
+            "MLEM RECORDS"
+          ],
+          "qrCodeURL": null,
+          "fullExtractedText": "KAPITAAL XL RESETNG:\nRECORDS\noffice dreamers mixing\nexperimental\ncorporate indie with\nelectronics\nFRIENDS OF MEM\nFREE ENTRY 29 ANG\nIF YOU WEAR\nTE\n2025\n(€2) 19:30-8:8\nPAARDENVELD 5 UTRECHT CEHIND THE PALMITREE",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.65
+        }
+      ],
+      "total_posters_analyzed": 1,
+      "successful_extractions": 1,
+      "processing_time_seconds": 14.572,
       "metadata": {
         "image_path": "images/9AC165E6-2AA4-43FB-B5C9-6C98E7DED350.JPG",
-        "analysis_timestamp": "2025-08-17T16:28:18.183197",
+        "image_dimensions": [
+          3213,
+          5712
+        ],
+        "analysis_timestamp": "2025-08-17T19:45:31.790933",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     },
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "Catania Tattoo Convention",
+          "artists": [],
+          "venue": {
+            "name": "CTC",
+            "address": null,
+            "locationDetails": "Catania"
+          },
+          "date": {
+            "rawText": "1/2 NOV 2025",
+            "startDate_iso_8601": "2025-11-01",
+            "endDate_iso_8601": "2025-11-02"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [
+              null,
+              null
+            ],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": null,
+          "sponsors": [
+            "LUCKY SUPPLY",
+            "SES SANTA SANCRE SUPPLY",
+            "Cleanitattoo"
+          ],
+          "qrCodeURL": null,
+          "fullExtractedText": "CATANIA\nTATTOO CONVENTION\n9\nCATANIA\nCTC\nSTOO CONVENTION\n1/2 NOV 2025\nLUCKY SES Clea\nSUPPLY\nSANTA SANCRE SUPPLY\ntatto",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.6
+        }
+      ],
+      "total_posters_analyzed": 1,
+      "successful_extractions": 1,
+      "processing_time_seconds": 17.009,
       "metadata": {
         "image_path": "images/9D67BDEF-281C-43C8-9709-8A59B542481D.JPG",
-        "analysis_timestamp": "2025-08-17T16:28:19.184727",
+        "image_dimensions": [
+          3213,
+          5712
+        ],
+        "analysis_timestamp": "2025-08-17T19:45:49.812105",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     },
     {
-      "success": false,
-      "events": [],
-      "error": "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable or pass openrouter_api_key parameter.",
-      "error_type": "ValueError",
-      "processing_time_seconds": 0.0,
+      "success": true,
+      "events": [
+        {
+          "eventName": "LOOSE ENDS",
+          "artists": [
+            "THE BUG CLUB",
+            "BOWL",
+            "CROWS",
+            "DAUFØDT",
+            "FEMME FUGAZI",
+            "HUMOUR",
+            "TVOD",
+            "UPCHUCK"
+          ],
+          "venue": {
+            "name": "BETON-T",
+            "address": "GIFTLIZERSTRAAT 3.3334 AV UTRECHT",
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "SATURDAY 23 AUGUST",
+            "startDate_iso_8601": "2025-08-23",
+            "endDate_iso_8601": "2025-08-23"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [
+              null,
+              null
+            ],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": "LOOSEENDSFESTIVAL.NL",
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [
+            "FIRE"
+          ],
+          "qrCodeURL": null,
+          "fullExtractedText": "GIFTLIZERSTRAAT 3.3334 AV UTRECHT\nGOSE\nENDS\n+THE BUG CLUB\n+++BOWL\n++++CROWS\n++DAUFØDT\nす\n+FEMME FUGAZI\n+++HUMOUR\n+TVOD\n++UPCHUCK\nSATURDAY 23 AUGUST\nBETON-T UTRECHT\nLOOSEENDSFESTIVAL.NL\nFIRE",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.7999999999999999
+        },
+        {
+          "eventName": "YOUNG GUN SILVER FOX",
+          "artists": [
+            "Young Gun Silver Fox"
+          ],
+          "venue": {
+            "name": "TIVOLI VREDENBURG",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "WOENSDAG 17 SEPTEMBER",
+            "startDate_iso_8601": "2025-09-17",
+            "endDate_iso_8601": "2025-09-17"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "YOUNG GUN\nSILVER FOX\nWOENSDAG 17 SEPTEMBER\nTIVOLI\nVREDEN\nBURG",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.7999999999999999
+        },
+        {
+          "eventName": "BEWARE OF BANSHEES",
+          "artists": [
+            "C'est Qui",
+            "BOMBSTRAP",
+            "Rats and Daggers",
+            "KEROL",
+            "Crybabies",
+            "Cashmyra",
+            "Prom Vagabonds",
+            "Yssie",
+            "Bean & Rattekop",
+            "kboy en de goedzo jongens",
+            "Fuego Beauty: feminist tooth gems",
+            "WIMSWIM",
+            "Nosferobtu"
+          ],
+          "venue": {
+            "name": "DE NIJVERHEID",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "AUGUST 30",
+            "startDate_iso_8601": "2025-08-30",
+            "endDate_iso_8601": "2025-08-30"
+          },
+          "time": {
+            "rawText": "15:00",
+            "startTime_24h": "15:00",
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": "17-22 euro",
+            "priceDescription": null,
+            "priceRange": [
+              17.0,
+              22.0
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": "WWW.TICKETRANTOR.NL/O/BOHAE2105",
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [
+            "RIOT HOUSE",
+            "SPU",
+            "EKKO"
+          ],
+          "qrCodeURL": null,
+          "fullExtractedText": "PATS PABLING PRESENTS BEWARE OF BANSHEES A LOUD MUSIC FESTIVAL SHATTERING GENDER NORMS C'est Qui - BOMBSTRAP Rats and Daggers • KEROL Crybabies Cashmyra Prom Vagabonds Yssie, Bean & Rattekop kboy en de goedzo jongens • Fuego Beauty: feminist tooth gems Free workshops Skateboarding 17+ Feminist songwriting How to scream Tattoo artists • WIMSWIM • Nosferobtu AUGUST 30 15:00 DE NIJVERHEID 17-22 euro RIOT HOUSE SPU www.TEXTRACTOR.NL/O/ DEKKO",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.85
+        },
+        {
+          "eventName": "THE VILLAGE FEST",
+          "artists": [],
+          "venue": {
+            "name": "THE VILLAGE COFFEE ROASTERY",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "SATURDAY 30 SEPTEMBER",
+            "startDate_iso_8601": "2025-09-30",
+            "endDate_iso_8601": "2025-09-30"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": "WWW.THEVILLAGEFEST.COM",
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "THE VILLAGE FEST\nSATURDAY 30 SEPTEMBER\nTHE VILLAGE COFFEE ROASTERY\nWWW.THEVILLAGEFEST.COM",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.6
+        },
+        {
+          "eventName": "DUISTER COLLECTIEF",
+          "artists": [
+            "TERZIJ DE HORDE",
+            "BRIQUEVILLE",
+            "RADAR MEN FROM THE MOON",
+            "ONTAARD",
+            "RADELOOS",
+            "ZIEDEND",
+            "KARNABAHAR",
+            "SILVER KNIFE",
+            "THROWING BRICKS",
+            "THE FIFTH ALLIANCE",
+            "TEARDRINKER"
+          ],
+          "venue": {
+            "name": "db's Studio's",
+            "address": "Utrecht",
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "30 & 31 AUGUSTUS",
+            "startDate_iso_8601": "2025-08-30",
+            "endDate_iso_8601": "2025-08-31"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": "Weekendticket €50\nDagticket €30",
+            "priceDescription": null,
+            "priceRange": [
+              30.0,
+              50.0
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": null,
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "DUISTER\nCOLLECTIEF\nTERZIJ DE HORDE-BRIQUEVILLE-RADAR MEN FROM THE MOON\nONTAARD-RADELOOS/ZIEDEND KARNABAHAR-SILVER KNIFE\nTHROWING BRICKS THE FIFTH ALLIANCE-TEARDRINKER\nen nog ved mosn\nWackendtishat 450\nDegticket (30\n30 & 31 AUGUSTUS\ndb's Stadia's\nVirache",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.7999999999999999
+        },
+        {
+          "eventName": "MY BABY",
+          "artists": [
+            "MY BABY"
+          ],
+          "venue": {
+            "name": "TIVOLI VREDENBURG",
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "VRIJDAG 19 SEPTEMBER",
+            "startDate_iso_8601": "2025-09-19",
+            "endDate_iso_8601": "2025-09-19"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": null,
+            "priceDescription": null,
+            "priceRange": [],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "MY BABY\nVRIJDAG 19 SEPTEMBER\nTIVOLI\nVREDEN\nBURG",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.7999999999999999
+        },
+        {
+          "eventName": "FURKAFEST",
+          "artists": [
+            "Kay Melief",
+            "Rijstepappa",
+            "Catalina",
+            "Iniek"
+          ],
+          "venue": {
+            "name": "TEATRO KABULA GOGO",
+            "address": "GIFTLYZERSTRAAT 3, 3334 AV UTRECHT",
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "19-09-2023",
+            "startDate_iso_8601": "2023-09-19",
+            "endDate_iso_8601": "2023-09-19"
+          },
+          "time": {
+            "rawText": "22 PM - 03 AM",
+            "startTime_24h": "22:00",
+            "endTime_24h": "03:00"
+          },
+          "price": {
+            "rawText": "NO TICKETS",
+            "priceDescription": "No tickets, but a fundraiser for plantenolieboom",
+            "priceRange": [
+              null,
+              null
+            ],
+            "currency": null,
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "19-09-2023\n22 PM-03 AM\nFURKAFEST\n코\nMELIEF\nSTEPAPPA\nRIJS\nINIEK\nCATAL\nNO TICKETS,\nBUTA FUNDRAISER FOR PLANTEENOLIJFBOOM\nTEATRO KABULA GOGO\nGIFTLIZERSTRAAT 3.3334 AV UTRECHT",
+          "detectedLanguage": "nl",
+          "extractionConfidence": 0.85
+        },
+        {
+          "eventName": "egaze",
+          "artists": [
+            "n alone",
+            "meyosua",
+            "moliac",
+            "audio"
+          ],
+          "venue": {
+            "name": "CU",
+            "address": null,
+            "locationDetails": "at 71."
+          },
+          "date": {
+            "rawText": "sep 12",
+            "startDate_iso_8601": "2025-09-12",
+            "endDate_iso_8601": "2025-09-12"
+          },
+          "time": {
+            "rawText": "20:00",
+            "startTime_24h": "20:00",
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": "€",
+            "priceDescription": null,
+            "priceRange": [
+              null,
+              null
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": null,
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "at 71.\nsep 12:20:00\nCU\nn alone presents\negaze\nmeyosua\nmoliac\nby audio\n03\n1\n€",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.85
+        },
+        {
+          "eventName": "G B B",
+          "artists": [
+            "1-8-MIKEY",
+            "KUT BRUNO",
+            "SIDONIA"
+          ],
+          "venue": {
+            "name": null,
+            "address": null,
+            "locationDetails": null
+          },
+          "date": {
+            "rawText": "11 SEPT",
+            "startDate_iso_8601": "2025-09-11",
+            "endDate_iso_8601": "2025-09-11"
+          },
+          "time": {
+            "rawText": null,
+            "startTime_24h": null,
+            "endTime_24h": null
+          },
+          "price": {
+            "rawText": "TICKETS 18",
+            "priceDescription": null,
+            "priceRange": [
+              18.0,
+              18.0
+            ],
+            "currency": "EUR",
+            "isFree": false
+          },
+          "contactInfo": {
+            "website": null,
+            "email": null,
+            "phone": null,
+            "socialMedia": []
+          },
+          "sponsors": [],
+          "qrCodeURL": null,
+          "fullExtractedText": "00\nEKKO\nPRESENTS:\nWITH\n11\nSEPT\n= \n1-8-MIKE\n00\nLOCAL\nSUPPORT\nOF\nWITH\nSRRN\nTICKETS\n18\nMUSIC BY\nVINTL MANIACS\n€€ KUT BRUNO\nAND\nSIDONIA\n22\n05",
+          "detectedLanguage": "en",
+          "extractionConfidence": 0.65
+        }
+      ],
+      "total_posters_analyzed": 10,
+      "successful_extractions": 9,
+      "processing_time_seconds": 48.544,
       "metadata": {
         "image_path": "images/village_coffee_poster_wall_16_aug_2025.jpg",
-        "analysis_timestamp": "2025-08-17T16:28:20.186232",
+        "image_dimensions": [
+          3213,
+          5712
+        ],
+        "analysis_timestamp": "2025-08-17T19:46:39.365955",
         "package_version": "3.0.0",
-        "failure_point": "analysis_pipeline"
+        "configuration": {
+          "confidence_threshold": 0.4,
+          "max_tokens": 3000,
+          "temperature": 0.1,
+          "openrouter_model": "google/gemini-2.5-flash-lite",
+          "replicate_model": "adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa"
+        }
       }
     }
   ],
   "metadata": {
-    "batch_timestamp": "2025-08-17T16:28:20.186280",
+    "batch_timestamp": "2025-08-17T19:46:39.366515",
     "package_version": "3.0.0",
     "configuration": {
       "confidence_threshold": 0.4,
