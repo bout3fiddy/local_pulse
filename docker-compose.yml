@@ -6,9 +6,10 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
-      - REPLICATE_API_TOKEN=${REPLICATE_API_TOKEN}
-      - HUGGINGFACE_API_TOKEN=${HUGGINGFACE_API_TOKEN}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - OPENROUTER_SITE_URL=${OPENROUTER_SITE_URL}
+      - OPENROUTER_SITE_NAME=${OPENROUTER_SITE_NAME}
+      - REPLICATE_API_KEY=${REPLICATE_API_KEY}
     volumes:
       - ./uploads:/app/uploads
     restart: unless-stopped

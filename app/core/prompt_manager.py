@@ -36,15 +36,12 @@ class PromptManager:
         """
         self.prompts_dir = prompts_dir
         
-        # Try to load simple prompt first, fallback to original if needed
-        self.master_template = self._load_prompt("master_prompt_simple.txt")
-        if not self.master_template:
-            logger.warning("Simple prompt not found, trying original master_prompt.txt")
-            self.master_template = self._load_prompt("master_prompt.txt")
+        # Load the master prompt template
+        self.master_template = self._load_prompt("master_prompt.txt")
         
         if not self.master_template:
             raise FileNotFoundError(
-                f"No master prompt found in '{prompts_dir}'. Need master_prompt_simple.txt or master_prompt.txt"
+                f"No master prompt found in '{prompts_dir}'. Need master_prompt.txt"
             )
         
         # Skip all heuristics - we're keeping it simple!
@@ -124,10 +121,8 @@ class PromptManager:
         """
         logger.info("🔄 Reloading simple prompt...")
         
-        # Try simple first, fallback to original
-        self.master_template = self._load_prompt("master_prompt_simple.txt")
-        if not self.master_template:
-            self.master_template = self._load_prompt("master_prompt.txt")
+        # Reload the master prompt template
+        self.master_template = self._load_prompt("master_prompt.txt")
         
         if not self.master_template:
             raise FileNotFoundError(

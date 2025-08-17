@@ -7,27 +7,22 @@ This directory contains a well-organized comprehensive test suite to verify that
 ```
 tests/
 ├── unit/                    # Unit tests for individual components
-│   ├── test_unified_database.py        # 🆕 Unified database operations
-│   ├── test_smart_pipeline.py          # 🆕 Smart pipeline components
-│   ├── test_preprocessing.py           # Image preprocessing validation
-│   ├── test_secrets_management.py      # Configuration and secrets
-│   └── test_segmented_*.py             # Legacy segmented validation
+│   ├── test_unified_database.py        # Unified database operations
+│   ├── test_smart_pipeline.py          # Smart pipeline components
+│   └── test_secrets_management.py      # Configuration and secrets
 ├── integration/             # End-to-end integration tests
-│   ├── test_smart_pipeline_integration.py  # 🆕 Smart pipeline E2E tests
+│   ├── test_smart_pipeline_integration.py  # Smart pipeline E2E tests
 │   ├── test_all_images.py               # Comprehensive image testing
 │   ├── test_all_images_relaxed.py       # Relaxed settings testing
 │   ├── test_openrouter_integration.py   # OpenRouter API tests
 │   ├── test_replicate_integration.py    # Replicate API tests
-│   └── test_end_to_end_pipeline.py      # Legacy pipeline tests
+│   ├── test_openrouter_simple.py        # Simple OpenRouter tests
+│   ├── test_replicate_simple.py         # Simple Replicate tests
+│   └── test_prompt_v3.py                # Prompt system tests
 ├── utils/                   # Test utilities and tools
 │   ├── create_test_image.py             # Generate synthetic test images
 │   ├── multimodal_test_manager.py       # Multimodal AI testing workflow
 │   └── run_integration_tests.py         # Comprehensive test runner
-├── debug/                   # Debugging and analysis scripts
-│   ├── debug_system.py                  # Step-by-step pipeline debugging
-│   ├── debug_huggingface_api.py         # API response format analysis
-│   └── integration_test_results.log     # Test execution logs
-├── demo/                    # Demo scripts and examples
 ├── fixtures/                # Test data and fixtures
 └── images/                  # Test images for processing
 ```
@@ -37,7 +32,7 @@ tests/
 1. **Set up your API credentials** in `.env` file:
 
    ```bash
-   REPLICATE_API_TOKEN=your_replicate_token_here
+   REPLICATE_API_KEY=your_replicate_key_here
    OPENROUTER_API_KEY=your_openrouter_key_here
    ```
 
@@ -202,16 +197,16 @@ Your pipeline is working correctly! You can now:
 
 **Replicate Issues:**
 
-- Check your `REPLICATE_API_TOKEN` is valid
+- Check your `REPLICATE_API_KEY` is valid
 - Verify you have API quota remaining
 - Check if models are loading (normal for first request)
 - Review rate limiting and usage policies
 
-**Legacy Provider Issues (HuggingFace/Portkey):**
+**Configuration Issues:**
 
-- These providers are deprecated but still supported
-- Check respective API tokens if using legacy pipeline
-- Consider migrating to smart pipeline for better optimization
+- Ensure OpenRouter and Replicate API keys are properly configured
+- Verify all required environment variables are set in .env file
+- Check API key permissions and quotas
 
 **Pipeline Issues:**
 
@@ -239,7 +234,7 @@ Your pipeline is working correctly! You can now:
 - [x] Replicate Grounding DINO object detection API
 - [x] Error handling and retries
 - [x] Rate limiting handling
-- [x] Legacy provider support (HuggingFace/Portkey)
+- [x] Comprehensive error handling and retries
 
 ### Pipeline Components
 
@@ -265,13 +260,9 @@ Your pipeline is working correctly! You can now:
 ### Required Environment Variables
 
 ```bash
-# Smart Pipeline (Recommended)
+# Smart Pipeline Configuration
 OPENROUTER_API_KEY=your_openrouter_key
-REPLICATE_API_TOKEN=your_replicate_token
-
-# Legacy Pipeline Support
-HUGGINGFACE_API_TOKEN=your_hf_token
-PORTKEY_API_KEY=your_portkey_key
+REPLICATE_API_KEY=your_replicate_key
 
 # Database & Optimization
 UNIFIED_DATABASE_PATH=data/unified_event_database.db

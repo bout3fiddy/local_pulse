@@ -46,34 +46,36 @@ app/                         # Main application directory
 │   └── prompt_manager.py    # Advanced prompt system v3.0
 ├── providers/               # AI provider implementations
 │   ├── openrouter_provider.py  # OpenRouter multimodal analysis
-│   ├── replicate_provider.py   # Replicate object detection (Grounding DINO)
-│   ├── huggingface_provider.py # Legacy HuggingFace support
-│   └── portkey_provider.py     # Legacy Portkey support (deprecated)
+│   └── replicate_provider.py   # Replicate object detection (Grounding DINO)
 ├── processors/              # Specialized processing modules
 │   ├── poster_detector.py   # Multi-provider object detection
-│   ├── image_processor.py   # OpenCV image processing
-│   ├── multimodal_processor.py # Multi-provider LLM analysis
-│   └── validation_processor.py # Data validation and aggregation
-├── validators/              # Comprehensive validation and database
-│   ├── unified_database.py  # 🆕 Unified event processing database
-│   ├── image_validator.py   # Legacy image quality validation
-│   ├── hash_database.py     # Legacy hash storage (compatibility)
-│   └── segmented_hash_database.py # Legacy segmented validation
+│   └── multimodal_processor.py # Multi-provider LLM analysis
+├── validators/              # Database and validation system
+│   └── unified_database.py  # Unified event processing database
 └── models/                  # Pydantic data models
     └── models.py            # API and pipeline models
 app/prompts/                 # Advanced Modular LLM Prompt System v3.0
-├── master_prompt.txt        # Core prompt template
-└── master_prompt_simple.txt # Simplified prompt for faster processing
+└── master_prompt.txt        # Core prompt template
 data/                        # Database files
 └── unified_event_database.db # 🆕 Unified processing pipeline database
 tests/                       # Comprehensive test suite
 ├── unit/                    # Unit tests with extensive coverage
-│   ├── test_unified_database.py     # 🆕 Database operation tests
-│   └── test_smart_pipeline.py       # 🆕 Smart pipeline tests
+│   ├── test_unified_database.py     # Database operation tests
+│   ├── test_smart_pipeline.py       # Smart pipeline tests
+│   └── test_secrets_management.py   # Configuration and secrets tests
 ├── integration/             # Integration tests
-│   └── test_smart_pipeline_integration.py # 🆕 End-to-end tests
-├── demo/                    # Demo scripts
-└── fixtures/                # Test fixtures
+│   ├── test_smart_pipeline_integration.py # End-to-end tests
+│   ├── test_openrouter_integration.py     # OpenRouter API tests
+│   ├── test_replicate_integration.py      # Replicate API tests
+│   ├── test_all_images.py                 # Comprehensive image testing
+│   ├── test_all_images_relaxed.py         # Relaxed settings testing
+│   ├── test_openrouter_simple.py          # Simple OpenRouter tests
+│   ├── test_replicate_simple.py           # Simple Replicate tests
+│   └── test_prompt_v3.py                  # Prompt system tests
+└── utils/                   # Test utilities
+    ├── create_test_image.py             # Generate synthetic test images
+    ├── multimodal_test_manager.py       # Multimodal AI testing workflow
+    └── run_integration_tests.py         # Comprehensive test runner
 static/                      # Static assets and web interface
 └── web_interface.html       # 🆕 Enhanced web interface with database browser
 ```
@@ -101,7 +103,7 @@ The smart pipeline includes a comprehensive web interface with database browser 
 
 - **Real-time Analytics Dashboard**: View processing statistics and cost optimization metrics
 - **Database Browser**: Browse processed images, segments, and extracted events
-- **Smart Processing Interface**: Compare smart vs legacy pipeline performance
+- **Smart Processing Interface**: Advanced cost-optimized processing with database analytics
 - **Cost Optimization Visualization**: Track duplicate avoidance and LLM call savings
 - **Segmented Poster Gallery**: View and analyze individual poster segments
 
@@ -142,19 +144,9 @@ OPENROUTER_API_KEY="sk-or-your_key_here"
 OPENROUTER_SITE_URL="your-site.com"
 OPENROUTER_SITE_NAME="Your Project Name"
 
-# Replicate API Token (Required for Grounding DINO object detection)
-# Get your token from: https://replicate.com/account/api-tokens
-REPLICATE_API_TOKEN="r8_your_token_here"
-
-# =============================================================================
-# LEGACY PROVIDER SUPPORT (OPTIONAL - FOR BACKWARD COMPATIBILITY)
-# =============================================================================
-
-# HuggingFace API Token (Legacy support for YOLO models)
-HUGGINGFACE_API_TOKEN="hf_your_token_here"
-
-# Portkey API Key (Deprecated - use OpenRouter instead)
-PORTKEY_API_KEY="sk-your_portkey_key_here"
+# Replicate API Key (Required for Grounding DINO object detection)
+# Get your key from: https://replicate.com/account/api-tokens
+REPLICATE_API_KEY="r8_your_key_here"
 
 # =============================================================================
 # DATABASE & OPTIMIZATION CONFIGURATION
@@ -283,23 +275,11 @@ for segment in segments:
         print(f"Segment {segment.id}: {len(events)} events")
 ```
 
-### Legacy Pipeline Usage (For Compatibility)
-
-```python
-from app.pipeline import EventPosterPipeline
-
-# Legacy dual provider pipeline (still supported)
-legacy_pipeline = EventPosterPipeline()
-result = await legacy_pipeline.process_image("path/to/image.jpg")
-```
-
 ## 🌐 API Endpoints
 
 ### Core Processing
 
-- `POST /process-image` - Process image with legacy pipeline
-- `POST /process-image-smart` - Process image with smart cost-optimized pipeline
-- `POST /process-batch` - Process multiple images concurrently
+- `POST /process-image` - Process image with smart cost-optimized pipeline
 
 ### Database & Analytics
 

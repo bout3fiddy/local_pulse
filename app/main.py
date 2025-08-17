@@ -11,7 +11,6 @@ import json
 import logging
 from datetime import datetime
 
-from .pipeline import EventPosterPipeline
 from .smart_pipeline import SmartEventPosterPipeline
 from .models.models import EventData, ProcessingResponse
 from .validators.unified_database import UnifiedEventDatabase
@@ -38,15 +37,8 @@ app.add_middleware(
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# Initialize both pipelines and database
+# Initialize smart pipeline and database
 settings = get_settings()
-
-# Legacy pipeline for compatibility
-legacy_pipeline = EventPosterPipeline(
-    enable_segmented_validation=settings.SEGMENTED_POSTER_VALIDATION_CONFIG.get('ENABLE_SEGMENTED_VALIDATION', False)
-)
-
-# Smart pipeline with unified database (primary)
 unified_database = UnifiedEventDatabase()
 smart_pipeline = SmartEventPosterPipeline(database=unified_database)
 
