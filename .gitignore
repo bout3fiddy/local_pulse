@@ -181,3 +181,7 @@ debug/**/*
 *.db-journal
 *.db-shm
 *.db-wal
+
+# parsed events
+parsed_events/
+images/

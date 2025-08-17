@@ -39,7 +39,8 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 from pathlib import Path
 
-from .config import get_config, validate_api_keys
+from .config import get_config
+from .utils import validate_api_keys
 from .logger import setup_logger, get_logger, log_analysis_start, log_analysis_complete, log_image_processing
 from .poster_detection import detect_and_extract_posters
 from .multimodal_inference import analyze_poster_complete
@@ -56,7 +57,8 @@ from .multimodal_inference import MultimodalInferenceError
 from .utils import load_image, ImageError
 
 # Re-export configuration
-from .config import DEFAULT_CONFIG, get_master_prompt
+from .config import DEFAULT_CONFIG
+from .prompt import get_master_prompt
 
 
 class LocalPulseError(Exception):

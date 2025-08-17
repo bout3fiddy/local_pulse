@@ -26,7 +26,8 @@ import cv2
 import numpy as np
 
 from .logger import get_logger, log_api_call, log_step, timing_context
-from .config import get_config, get_master_prompt
+from .config import get_config
+from .prompt import get_master_prompt
 
 
 class MultimodalInferenceError(Exception):
@@ -224,43 +225,73 @@ def validate_event_data_structure(data: Dict[str, Any]) -> bool:
         # Check required top-level fields
         required_fields = ['eventName', 'artists', 'venue', 'date', 'time', 'fullExtractedText']
         
+        logger.info(f"🔍 Validating event data structure with {len(data)} fields: {list(data.keys())}")
+        
         for field in required_fields:
             if field not in data:
-                logger.debug(f"Missing required field: {field}")
+                logger.error(f"❌ Missing required field: {field}")
                 return False
+            else:
+                logger.debug(f"✅ Found required field: {field}")
         
         # Check venue structure
         venue = data.get('venue', {})
-        if not isinstance(venue, dict) or 'name' not in venue:
-            logger.debug("Invalid venue structure")
+        logger.debug(f"🏟️ Venue check: type={type(venue)}, is_dict={isinstance(venue, dict)}")
+        if not isinstance(venue, dict):
+            logger.error(f"❌ Invalid venue structure - not a dict: {type(venue)}")
             return False
+        if 'name' not in venue:
+            logger.error(f"❌ Invalid venue structure - missing 'name' field. Venue keys: {list(venue.keys())}")
+            return False
+        logger.debug(f"✅ Venue structure valid: {venue.get('name')}")
         
         # Check date structure
         date_info = data.get('date', {})
-        if not isinstance(date_info, dict) or 'rawText' not in date_info:
-            logger.debug("Invalid date structure")
+        logger.debug(f"📅 Date check: type={type(date_info)}, is_dict={isinstance(date_info, dict)}")
+        if not isinstance(date_info, dict):
+            logger.error(f"❌ Invalid date structure - not a dict: {type(date_info)}")
             return False
+        if 'rawText' not in date_info:
+            logger.error(f"❌ Invalid date structure - missing 'rawText' field. Date keys: {list(date_info.keys())}")
+            return False
+        logger.debug(f"✅ Date structure valid: {date_info.get('rawText')}")
         
-        # Check time structure
+        # Check time structure - can be null or a dict
         time_info = data.get('time', {})
-        if not isinstance(time_info, dict) or 'rawText' not in time_info:
-            logger.debug("Invalid time structure")
+        logger.debug(f"🕐 Time check: type={type(time_info)}, is_dict={isinstance(time_info, dict)}")
+        if time_info is None:
+            logger.debug("✅ Time structure valid: null (no time information)")
+        elif isinstance(time_info, dict):
+            if 'rawText' not in time_info:
+                logger.error(f"❌ Invalid time structure - missing 'rawText' field. Time keys: {list(time_info.keys())}")
+                return False
+            logger.debug(f"✅ Time structure valid: {time_info.get('rawText')}")
+        else:
+            logger.error(f"❌ Invalid time structure - must be null or dict: {type(time_info)}")
             return False
         
         # Check arrays
-        if not isinstance(data.get('artists', []), list):
-            logger.debug("Artists field must be an array")
+        artists = data.get('artists', [])
+        logger.debug(f"🎵 Artists check: type={type(artists)}, is_list={isinstance(artists, list)}, length={len(artists) if isinstance(artists, list) else 'N/A'}")
+        if not isinstance(artists, list):
+            logger.error(f"❌ Artists field must be an array, got: {type(artists)}")
             return False
+        logger.debug(f"✅ Artists structure valid: {len(artists)} artists")
         
         # Sponsors is optional, but if present should be an array
-        if 'sponsors' in data and not isinstance(data.get('sponsors', []), list):
-            logger.debug("Sponsors field must be an array")
-            return False
+        if 'sponsors' in data:
+            sponsors = data.get('sponsors', [])
+            logger.debug(f"🤝 Sponsors check: type={type(sponsors)}, is_list={isinstance(sponsors, list)}")
+            if not isinstance(sponsors, list):
+                logger.error(f"❌ Sponsors field must be an array, got: {type(sponsors)}")
+                return False
+            logger.debug(f"✅ Sponsors structure valid: {len(sponsors)} sponsors")
         
+        logger.info("✅ All validation checks passed - event data structure is valid")
         return True
         
     except Exception as e:
-        logger.error(f"Error validating event data structure: {e}")
+        logger.error(f"❌ Exception during event data structure validation: {e}")
         return False
 
 
@@ -276,8 +307,9 @@ def enhance_event_data(data: Dict[str, Any]) -> Dict[str, Any]:
         
         # Clean and normalize text fields
         enhanced['eventName'] = normalize_text(enhanced.get('eventName'))
-        enhanced['venue']['name'] = normalize_text(enhanced['venue'].get('name'))
-        enhanced['venue']['address'] = normalize_text(enhanced['venue'].get('address'))
+        if enhanced.get('venue') and isinstance(enhanced['venue'], dict):
+            enhanced['venue']['name'] = normalize_text(enhanced['venue'].get('name'))
+            enhanced['venue']['address'] = normalize_text(enhanced['venue'].get('address'))
         enhanced['qrCodeURL'] = normalize_url(enhanced.get('qrCodeURL'))
         enhanced['fullExtractedText'] = normalize_text(enhanced.get('fullExtractedText'))
         
@@ -286,11 +318,11 @@ def enhance_event_data(data: Dict[str, Any]) -> Dict[str, Any]:
         enhanced['sponsors'] = [normalize_text(sponsor) for sponsor in enhanced.get('sponsors', []) if normalize_text(sponsor)]
         
         # Validate date format
-        if enhanced['date'].get('iso_8601'):
+        if enhanced.get('date') and isinstance(enhanced['date'], dict) and enhanced['date'].get('iso_8601'):
             enhanced['date']['iso_8601'] = validate_date_format(enhanced['date']['iso_8601'])
         
         # Validate time format
-        if enhanced['time'].get('iso_24h'):
+        if enhanced.get('time') and isinstance(enhanced['time'], dict) and enhanced['time'].get('iso_24h'):
             enhanced['time']['iso_24h'] = validate_time_format(enhanced['time']['iso_24h'])
         
         # Add confidence score based on data completeness
@@ -363,16 +395,20 @@ def calculate_confidence_score(data: Dict[str, Any]) -> float:
             score += 0.15
         
         # Date (20%)
-        if data.get('date', {}).get('iso_8601'):
-            score += 0.20
-        elif data.get('date', {}).get('rawText'):
-            score += 0.10
+        date_info = data.get('date')
+        if date_info and isinstance(date_info, dict):
+            if date_info.get('iso_8601'):
+                score += 0.20
+            elif date_info.get('rawText'):
+                score += 0.10
         
-        # Time (10%)
-        if data.get('time', {}).get('iso_24h'):
-            score += 0.10
-        elif data.get('time', {}).get('rawText'):
-            score += 0.05
+        # Time (10%) - can be null
+        time_info = data.get('time')
+        if time_info and isinstance(time_info, dict):
+            if time_info.get('iso_24h'):
+                score += 0.10
+            elif time_info.get('rawText'):
+                score += 0.05
         
         # Full text extraction (10%)
         if data.get('fullExtractedText') and len(data['fullExtractedText']) > 20:

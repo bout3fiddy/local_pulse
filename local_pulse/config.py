@@ -9,8 +9,24 @@ All values can be overridden via function parameters or environment variables.
 """
 
 import os
-from typing import Dict, Any, Optional
-from datetime import datetime
+from typing import Dict, Any
+from pathlib import Path
+
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    # Look for .env file in project root (parent of local_pulse package)
+    env_file = Path(__file__).parent.parent / '.env'
+    if env_file.exists():
+        load_dotenv(env_file)
+        print(f"✅ Loaded environment variables from {env_file}")
+    else:
+        # Try current directory as fallback
+        load_dotenv()
+except ImportError:
+    print("⚠️ python-dotenv not installed. Install with: pip install python-dotenv")
+except Exception as e:
+    print(f"⚠️ Could not load .env file: {e}")
 
 
 # API Configuration
@@ -27,11 +43,12 @@ API_CONFIG = {
     
     # Replicate Configuration
     'replicate_base_url': 'https://api.replicate.com/v1',
-    'replicate_model': 'gfodor/grounding-dino',
+    'replicate_model': 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa',
     'replicate_prompt': 'page',
     'replicate_text_threshold': 0.25,
     'replicate_timeout_seconds': 30,
-    'replicate_poll_interval_seconds': 1,
+    'replicate_poll_interval_seconds': 1,  # Not used with SDK but kept for compatibility
+    'show_visualisation': False,
 }
 
 # Analysis Parameters
@@ -39,7 +56,7 @@ ANALYSIS_CONFIG = {
     'confidence_threshold': 0.5,
     'max_tokens': 3000,
     'temperature': 0.1,
-    'current_year': datetime.now().year,  # Dynamically fetch current year
+    'current_year': None,  # Will be set dynamically when needed
     'min_poster_size': 50,
     'max_detections': 10,
 }
@@ -68,48 +85,7 @@ ERROR_CONFIG = {
     'detailed_error_messages': True,
 }
 
-# Master Prompt Template
-MASTER_PROMPT_TEMPLATE = """Current year: {current_year}.
-
-Analyze this event poster image and extract structured event information. 
-Extract all visible text, dates, locations, prices, and event details.
-An image may contain multiple posters.
-
-Return ONLY valid JSON with this exact schema:
-
-{{
-  "eventName": "string or null",
-  "artists": ["string"],
-  "venue": {{
-    "name": "string or null", 
-    "address": "string or null"
-  }},
-  "date": {{
-    "rawText": "string or null",
-    "iso_8601": "YYYY-MM-DD or null"
-  }},
-  "time": {{
-    "rawText": "string or null", 
-    "iso_24h": "HH:MM or null"
-  }},
-  "price": {{
-    "rawText": "string or null",
-    "amount": "float or null",
-    "isFree": "boolean"
-  }},
-  "contactInfo": {{
-    "website": "string or null",
-    "email": "string or null",
-    "phone": "string or null"
-  }},
-  "sponsors": ["string"],
-  "qrCodeURL": "string or null",
-  "fullExtractedText": "string",
-  "detectedLanguage": "string (ISO 639-1) or null",
-  "extractionConfidence": "float (0.0 to 1.0)"
-}}
-
-Focus on accuracy. Extract exactly what you see. Use null for missing information."""
+# Note: Master prompt template moved to prompt.py
 
 # Combined Default Configuration
 DEFAULT_CONFIG = {
@@ -125,54 +101,26 @@ def get_config(**overrides) -> Dict[str, Any]:
     """
     Get configuration with optional overrides.
     
+    Only non-None values in overrides will replace defaults.
+    Sets current_year dynamically if not provided.
+    
     @param overrides: Configuration values to override defaults
     @return: Complete configuration dictionary
     """
     config = DEFAULT_CONFIG.copy()
-    config.update(overrides)
+    
+    # Set current_year dynamically if not provided
+    if config['current_year'] is None and 'current_year' not in overrides:
+        from datetime import datetime
+        config['current_year'] = datetime.now().year
+    
+    # Only update with non-None values to preserve .env loaded API keys
+    for key, value in overrides.items():
+        if value is not None:
+            config[key] = value
+            
     return config
 
 
-def validate_api_keys(config: Dict[str, Any]) -> None:
-    """
-    Validate that required API keys are present.
-    
-    @param config: Configuration dictionary
-    @raise ValueError: If required API keys are missing
-    """
-    if not config.get('openrouter_api_key'):
-        raise ValueError(
-            "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable "
-            "or pass openrouter_api_key parameter."
-        )
-    
-    if not config.get('replicate_api_key'):
-        raise ValueError(
-            "Replicate API key is required. Set REPLICATE_API_KEY environment variable "
-            "or pass replicate_api_key parameter."
-        )
-
-
-def get_validated_config(**overrides) -> Dict[str, Any]:
-    """
-    Get configuration with validation.
-    
-    @param overrides: Configuration values to override defaults
-    @return: Validated configuration dictionary
-    @raise ValueError: If configuration is invalid
-    """
-    config = get_config(**overrides)
-    validate_api_keys(config)
-    return config
-
-
-def get_master_prompt(current_year: Optional[int] = None) -> str:
-    """
-    Get the formatted master prompt template.
-    
-    @param current_year: Current year for date validation (defaults to current year)
-    @return: Formatted prompt string
-    """
-    if current_year is None:
-        current_year = datetime.now().year
-    return MASTER_PROMPT_TEMPLATE.format(current_year=current_year)
+# Note: Utility functions (validate_api_keys, get_validated_config) moved to utils.py
+# Note: Prompt functions (get_master_prompt) moved to prompt.py

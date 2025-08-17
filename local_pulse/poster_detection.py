@@ -21,6 +21,7 @@ from typing import Dict, Any, List, Optional
 import aiohttp
 import cv2
 import numpy as np
+import replicate
 
 from .logger import get_logger, log_api_call, log_step, timing_context
 from .config import get_config
@@ -33,7 +34,7 @@ class PosterDetectionError(Exception):
 
 async def detect_posters_replicate(image_base64: str, config: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
-    Detect posters using Replicate Grounding DINO API.
+    Detect posters using Replicate Grounding DINO API with official SDK.
     
     @param image_base64: Base64 encoded image
     @param config: Configuration dictionary
@@ -43,7 +44,7 @@ async def detect_posters_replicate(image_base64: str, config: Dict[str, Any]) ->
     logger = get_logger()
     
     with timing_context("Poster Detection API Call"):
-        logger.info("🤖 Starting poster detection with Replicate Grounding DINO")
+        logger.info("🤖 Starting poster detection with Replicate Grounding DINO SDK")
         
         api_key = config.get('replicate_api_key')
         if not api_key:
@@ -52,87 +53,51 @@ async def detect_posters_replicate(image_base64: str, config: Dict[str, Any]) ->
                 "or pass replicate_api_key parameter."
             )
         
-        headers = {
-            "Authorization": f"Token {api_key}",
-            "Content-Type": "application/json"
+        # Create Replicate client with API key
+        client = replicate.Client(api_token=api_key)
+        
+        # Prepare input data
+        input_data = {
+            "image": f"data:image/png;base64,{image_base64}",
+            "query": config.get('replicate_prompt', 'page'),
+            "box_threshold": config.get('confidence_threshold', 0.5),
+            "text_threshold": config.get('replicate_text_threshold', 0.25),
+            "show_visualisation": config.get('show_visualisation', True)
         }
         
-        # Grounding DINO payload
-        payload = {
-            "input": {
-                "image": f"data:image/png;base64,{image_base64}",
-                "prompt": config.get('replicate_prompt', 'page'),
-                "box_threshold": config.get('confidence_threshold', 0.5),
-                "text_threshold": config.get('replicate_text_threshold', 0.25)
-            }
-        }
-        
-        request_size = len(json.dumps(payload))
+        request_size = len(json.dumps(input_data))
         logger.debug(f"📤 Replicate request payload size: {request_size} bytes")
         
         try:
-            async with aiohttp.ClientSession() as session:
-                # Create prediction
-                prediction_url = f"{config.get('replicate_base_url', 'https://api.replicate.com/v1')}/models/{config.get('replicate_model', 'gfodor/grounding-dino')}/predictions"
-                
-                async with session.post(prediction_url, headers=headers, json=payload) as response:
-                    if response.status != 201:
-                        error_text = await response.text()
-                        log_api_call("Replicate", "create-prediction", request_size, 0, 0, "error")
-                        raise PosterDetectionError(f"Replicate API error ({response.status}): {error_text}")
-                    
-                    prediction_data = await response.json()
-                    prediction_id = prediction_data['id']
-                    logger.debug(f"🔄 Created prediction: {prediction_id}")
-                
-                # Poll for completion
-                max_attempts = config.get('replicate_timeout_seconds', 30)
-                poll_interval = config.get('replicate_poll_interval_seconds', 1)
-                attempt = 0
-                
-                while attempt < max_attempts:
-                    await asyncio.sleep(poll_interval)
-                    attempt += 1
-                    
-                    async with session.get(
-                        f"{config.get('replicate_base_url', 'https://api.replicate.com/v1')}/predictions/{prediction_id}",
-                        headers={"Authorization": f"Token {api_key}"}
-                    ) as response:
-                        if response.status != 200:
-                            continue
-                        
-                        result = await response.json()
-                        status = result.get('status')
-                        
-                        logger.debug(f"🔄 Prediction status: {status} (attempt {attempt})")
-                        
-                        if status == 'succeeded':
-                            output = result.get('output', {})
-                            detections = output.get('detections', [])
-                            
-                            response_size = len(json.dumps(result))
-                            elapsed_time = attempt * poll_interval
-                            
-                            log_api_call("Replicate", "grounding-dino", request_size, response_size, elapsed_time)
-                            logger.info(f"✅ Poster detection completed: {len(detections)} detections found")
-                            
-                            return detections
-                        
-                        elif status == 'failed':
-                            error = result.get('error', 'Unknown error')
-                            log_api_call("Replicate", "grounding-dino", request_size, 0, attempt * poll_interval, "error")
-                            raise PosterDetectionError(f"Replicate prediction failed: {error}")
-                
-                # Timeout
-                log_api_call("Replicate", "grounding-dino", request_size, 0, max_attempts * poll_interval, "timeout")
-                raise PosterDetectionError("Replicate prediction timed out")
-                
-        except aiohttp.ClientError as e:
-            raise PosterDetectionError(f"Replicate API connection error: {e}")
+            start_time = time.perf_counter()
+            
+            # Run the model using the SDK
+            model_version = config.get('replicate_model', 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa')
+            logger.debug(f"🔄 Running model: {model_version}")
+            
+            output = client.run(model_version, input=input_data)
+            
+            elapsed_time = time.perf_counter() - start_time
+            
+            # Extract detections from output
+            if isinstance(output, dict):
+                detections = output.get('detections', [])
+            elif isinstance(output, list):
+                detections = output
+            else:
+                logger.warning(f"⚠️ Unexpected output format: {type(output)}")
+                detections = []
+            
+            response_size = len(json.dumps(output)) if output else 0
+            
+            log_api_call("Replicate", "grounding-dino", request_size, response_size, elapsed_time)
+            logger.info(f"✅ Poster detection completed: {len(detections)} detections found")
+            
+            return detections
+            
         except Exception as e:
-            if not isinstance(e, PosterDetectionError):
-                raise PosterDetectionError(f"Replicate API error: {e}")
-            raise
+            logger.error(f"❌ Replicate API error: {e}")
+            raise PosterDetectionError(f"Replicate API error: {e}")
 
 
 def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]], 
@@ -155,47 +120,61 @@ def extract_poster_crops(image: np.ndarray, detections: List[Dict[str, Any]],
         confidence_threshold = config.get('confidence_threshold', 0.5)
         
         for i, detection in enumerate(detections):
-            logger.debug(f"🔍 Processing detection {i+1}: {detection}")
+            logger.info(f"🔍 Processing detection {i+1}: {detection}")
             
-            # Grounding DINO returns bbox as [x_min, y_min, x_max, y_max] normalized to [0, 1]
+            # Grounding DINO returns bbox as [x_min, y_min, x_max, y_max] in pixel coordinates
             bbox = detection.get('bbox', [])
             confidence = detection.get('confidence', 0.0)
+            
+            logger.info(f"🔢 Detection {i+1} details: bbox={bbox}, confidence={confidence:.3f}, threshold={confidence_threshold}")
             
             if len(bbox) != 4:
                 logger.warning(f"❌ Invalid bbox format in detection {i+1}: {bbox}")
                 continue
                 
             if confidence < confidence_threshold:
-                logger.debug(f"❌ Detection {i+1} below confidence threshold: {confidence:.3f}")
+                logger.warning(f"❌ Detection {i+1} REJECTED - confidence {confidence:.3f} below threshold {confidence_threshold}")
                 continue
             
-            # Convert normalized coordinates to pixel coordinates
+            # Grounding DINO API returns pixel coordinates directly (not normalized)
             h, w = image.shape[:2]
-            x1 = int(bbox[0] * w)
-            y1 = int(bbox[1] * h)
-            x2 = int(bbox[2] * w)
-            y2 = int(bbox[3] * h)
+            x1 = int(bbox[0])
+            y1 = int(bbox[1])
+            x2 = int(bbox[2])
+            y2 = int(bbox[3])
+            
+            logger.info(f"📐 Detection {i+1} coords: pixels=({x1},{y1},{x2},{y2}), image_size=({w},{h})")
             
             # Ensure coordinates are within image bounds
+            orig_coords = (x1, y1, x2, y2)
             x1 = max(0, min(x1, w))
             y1 = max(0, min(y1, h))
             x2 = max(0, min(x2, w))
             y2 = max(0, min(y2, h))
             
+            if (x1, y1, x2, y2) != orig_coords:
+                logger.info(f"🔧 Detection {i+1} coords adjusted to image bounds: ({x1},{y1},{x2},{y2})")
+            
+            # Additional coordinate validation
+            if x2 <= x1 or y2 <= y1:
+                logger.warning(f"❌ Detection {i+1} REJECTED - invalid coordinates: x2({x2}) <= x1({x1}) or y2({y2}) <= y1({y1})")
+                continue
+            
             # Check minimum size requirements
             crop_width = x2 - x1
             crop_height = y2 - y1
             
+            logger.info(f"📏 Detection {i+1} size: {crop_width}x{crop_height} (min required: {min_size}x{min_size})")
+            
             if crop_width < min_size or crop_height < min_size:
-                logger.debug(f"❌ Detection {i+1} too small: {crop_width}x{crop_height}")
+                logger.warning(f"❌ Detection {i+1} REJECTED - too small: {crop_width}x{crop_height}, min required: {min_size}x{min_size}")
                 continue
             
             # Extract crop
-            if x2 > x1 and y2 > y1:
-                crop = image[y1:y2, x1:x2]
-                poster_images.append(crop)
-                logger.info(f"✅ Extracted poster {len(poster_images)}: {crop_width}x{crop_height} "
-                           f"at ({x1},{y1}) confidence={confidence:.3f}")
+            crop = image[y1:y2, x1:x2]
+            poster_images.append(crop)
+            logger.info(f"✅ ACCEPTED Detection {i+1} -> Poster {len(poster_images)}: {crop_width}x{crop_height} "
+                       f"at ({x1},{y1}) confidence={confidence:.3f}")
         
         log_step("Poster Extraction", f"{len(poster_images)} valid posters extracted")
         
