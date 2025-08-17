@@ -78,24 +78,15 @@ class ProcessingResponse(BaseModel):
     events: List[EventData] = Field(default_factory=list, description="Extracted event information")
     total_posters: int = Field(0, description="Number of posters detected in image")
     debug_poster_paths: List[str] = Field(default_factory=list, description="Paths to saved segmented poster images for debugging")
-    processing_time: str = Field(..., description="ISO timestamp of processing completion")
+    processing_time: float = Field(..., description="Processing time in seconds")
     success: bool = Field(True, description="Whether processing was successful")
     error: Optional[str] = Field(None, description="Error message if processing failed")
+    # Smart pipeline specific fields
+    database_record_id: Optional[int] = Field(None, description="Database record ID for processed image")
+    cost_optimization: Optional[Dict[str, Any]] = Field(None, description="Cost optimization metrics")
+    rectangle_detection: Optional[Dict[str, Any]] = Field(None, description="Rectangle detection results")
 
-class BatchResult(BaseModel):
-    """Result for a single image in batch processing."""
-    filename: str = Field(..., description="Original filename")
-    success: bool = Field(True, description="Whether processing was successful")
-    events: List[EventData] = Field(default_factory=list, description="Extracted event information")
-    total_posters: int = Field(0, description="Number of posters detected")
-    error: Optional[str] = Field(None, description="Error message if processing failed")
-
-class BatchProcessingResponse(BaseModel):
-    """Response model for batch image processing."""
-    results: List[BatchResult] = Field(default_factory=list, description="Results for each image")
-    total_images: int = Field(0, description="Total number of images processed")
-    processing_time: str = Field(..., description="ISO timestamp of processing completion")
-    error: Optional[str] = Field(None, description="Overall error message if batch processing failed")
+# Batch processing models removed - no longer needed with unified smart pipeline
 
 class HealthResponse(BaseModel):
     """Response model for health check endpoint."""

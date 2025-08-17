@@ -103,17 +103,17 @@ class ReplicateObjectDetector(ObjectDetectionProvider):
             # Format as data URL for Replicate API
             image_url = f"data:image/jpeg;base64,{image_b64}"
             
-            # Prepare the prediction input for adirik/grounding-dino model
+            # Prepare the prediction input for adirik/grounding-dino model - simple and effective
             prediction_input = {
                 "image": image_url,  # Base64 data URL for local images
-                "query": "page",  # Detect pages/posters/documents
-                "box_threshold": confidence_threshold,  # Use the requested threshold directly
-                "text_threshold": 0.2,  # Text detection threshold
+                "query": "page",  # Simple single term works best for Grounding DINO
+                "box_threshold": 0.40,  # Reasonable confidence threshold 
+                "text_threshold": 0.2,  # Standard text detection threshold
                 "show_visualisation": True  # Helpful for debugging
             }
             
             logger.info(f"🔍 DEBUG: Sending prediction request to {self.model_name}")
-            logger.info(f"🔍 DEBUG: box_threshold={confidence_threshold}, query='page'")
+            logger.info(f"🔍 DEBUG: Enhanced detection - box_threshold={prediction_input['box_threshold']}, query='{prediction_input['query'][:50]}...'")
             
             # Create prediction via Replicate API
             async with aiohttp.ClientSession() as session:
@@ -343,11 +343,13 @@ class ReplicateObjectDetector(ObjectDetectionProvider):
                     
                     # Normalize bbox to [x1, y1, x2, y2] format
                     if len(bbox) >= 4:
-                        detections.append({
+                        detection_obj = {
                             'class': class_name,
                             'confidence': float(confidence),
                             'bbox': [float(coord) for coord in bbox[:4]]
-                        })
+                        }
+                        detections.append(detection_obj)
+                        logger.debug(f"📍 Detection {len(detections)}: class='{class_name}', confidence={confidence:.3f}, bbox={bbox[:4]}")
             
             logger.info(f"Parsed {len(detections)} detections from Grounding DINO response")
             return detections

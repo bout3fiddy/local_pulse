@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 # Add project root to path
-sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.core.config import get_settings
 

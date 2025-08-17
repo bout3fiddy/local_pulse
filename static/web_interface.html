@@ -181,33 +181,54 @@
 </head>
 <body>
     <div class="container">
-        <h1>🎫 Event Poster Processing API</h1>
+        <h1>🎫 Smart Event Poster Processing API</h1>
+        <p style="text-align: center; color: #666; margin-bottom: 30px;">
+            Powered by unified database with intelligent cost optimization
+        </p>
         
         <div class="section">
-            <h2>API Status</h2>
-            <button onclick="checkHealth()">Check Health</button>
+            <h2>🏥 System Status & Analytics</h2>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <button onclick="checkHealth()">Check Health</button>
+                <button onclick="loadDatabaseAnalytics()">Database Analytics</button>
+                <button onclick="loadPipelineStats()">Pipeline Stats</button>
+            </div>
             <div id="health-status"></div>
+            <div id="database-analytics"></div>
+            <div id="pipeline-stats"></div>
+        </div>
+
+        <div class="section">
+            <h2>📊 Database Browser</h2>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <button onclick="browseProcessedImages()">Browse Images</button>
+                <button onclick="browsePosterSegments()">Browse Segments</button>
+                <button onclick="browseExtractedEvents()">Browse Events</button>
+            </div>
+            <div id="database-browser"></div>
         </div>
         
         <div class="section">
-            <h2>Process Single Image</h2>
+            <h2>🤖 Image Processing</h2>
             <div class="form-group">
-                <label for="single-image">Select Image File:</label>
-                <input type="file" id="single-image" accept="image/*" onchange="previewImage(this, 'single-preview')">
-                <img id="single-preview" class="preview-image" style="display: none;">
+                <label for="process-image">Select Image File:</label>
+                <input type="file" id="process-image" accept="image/*" onchange="previewImage(this, 'process-preview')">
+                <img id="process-preview" class="preview-image" style="display: none;">
             </div>
-            <button onclick="processSingleImage()">Process Image</button>
-            <div id="single-result"></div>
+            <button onclick="processImage()">Process Image</button>
+            <div id="process-result"></div>
         </div>
         
         <div class="section">
-            <h2>Process Multiple Images</h2>
-            <div class="form-group">
-                <label for="multiple-images">Select Multiple Image Files:</label>
-                <input type="file" id="multiple-images" accept="image/*" multiple>
+            <h2>🔍 Debug Logs</h2>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <button onclick="loadDebugLogs('DEBUG')">All Logs</button>
+                <button onclick="loadDebugLogs('INFO')">Info+</button>
+                <button onclick="loadDebugLogs('WARNING')">Warnings+</button>
+                <button onclick="loadDebugLogs('ERROR')">Errors Only</button>
+                <button onclick="clearLogs()">Clear</button>
             </div>
-            <button onclick="processMultipleImages()">Process Images</button>
-            <div id="multiple-result"></div>
+            <div id="debug-logs" style="max-height: 400px; overflow-y: auto; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 5px; padding: 10px;"></div>
         </div>
     </div>
 
@@ -231,8 +252,8 @@
                             <p><strong>Services:</strong></p>
                             <ul>
                                 <li>Pipeline: ${data.services.pipeline}</li>
-                                <li>Portkey Gateway: ${data.services.portkey_gateway}</li>
-                                <li>HuggingFace API: ${data.services.huggingface_api}</li>
+                                <li>OpenRouter Gateway: ${data.services.openrouter_gateway}</li>
+                                <li>Replicate API: ${data.services.replicate_api}</li>
                             </ul>
                         </div>
                     `;
@@ -265,16 +286,16 @@
             }
         }
         
-        async function processSingleImage() {
-            const fileInput = document.getElementById('single-image');
-            const resultDiv = document.getElementById('single-result');
+        async function processImage() {
+            const fileInput = document.getElementById('process-image');
+            const resultDiv = document.getElementById('process-result');
             
             if (!fileInput.files[0]) {
                 resultDiv.innerHTML = '<div class="error">Please select an image file first.</div>';
                 return;
             }
             
-            resultDiv.innerHTML = '<div class="loading">Processing image...</div>';
+            resultDiv.innerHTML = '<div class="loading">Processing image with smart pipeline...</div>';
             
             const formData = new FormData();
             formData.append('file', fileInput.files[0]);
@@ -285,12 +306,19 @@
                     body: formData
                 });
                 
-                const data = await response.json();
+                let data;
+                try {
+                    data = await response.json();
+                } catch (jsonError) {
+                    // Server returned non-JSON response (likely HTML error page)
+                    const textResponse = await response.text();
+                    throw new Error(`Server error (${response.status}): ${textResponse.substring(0, 100)}...`);
+                }
                 
                 if (response.ok && data.success) {
-                    displaySingleResult(data);
+                    displayProcessingResult(data);
                 } else {
-                    throw new Error(data.error || 'Processing failed');
+                    throw new Error(data.error || `Processing failed (${response.status})`);
                 }
             } catch (error) {
                 resultDiv.innerHTML = `
@@ -301,16 +329,46 @@
             }
         }
         
-        function displaySingleResult(data) {
-            const resultDiv = document.getElementById('single-result');
+        function displayProcessingResult(data) {
+            const resultDiv = document.getElementById('process-result');
             
             let html = `
                 <div class="success">
-                    <h3>Processing Results</h3>
-                    <p><strong>Total Posters Detected:</strong> ${data.total_posters}</p>
+                    <h3>🎯 Smart Processing Results</h3>
+                    <p><strong>Total Posters:</strong> ${data.total_posters}</p>
                     <p><strong>Events Extracted:</strong> ${data.events.length}</p>
-                    <p><strong>Processing Time:</strong> ${data.processing_time}</p>
+                    <p><strong>Processing Time:</strong> ${data.processing_time.toFixed(2)}s</p>
+                    <p><strong>Database Record ID:</strong> ${data.database_record_id || 'N/A'}</p>
             `;
+            
+            // Add cost optimization info if available
+            if (data.cost_optimization) {
+                html += `
+                    <h4>💰 Cost Optimization</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+                        <div class="event-card">
+                            <div class="event-detail">Duplicate Avoided: ${data.cost_optimization.duplicate_avoided ? '✅' : '❌'}</div>
+                            <div class="event-detail">Similar Segments Reused: ${data.cost_optimization.similar_segments_reused || 0}</div>
+                        </div>
+                        <div class="event-card">
+                            <div class="event-detail">LLM Calls Made: ${data.cost_optimization.llm_calls_made || 0}</div>
+                            <div class="event-detail">LLM Calls Saved: ${data.cost_optimization.llm_calls_saved || 0}</div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Add rectangle detection info if available
+            if (data.rectangle_detection) {
+                html += `
+                    <h4>🔍 Rectangle Detection</h4>
+                    <div class="event-card">
+                        <div class="event-detail">Rectangles Found: ${data.rectangle_detection.rectangle_count}</div>
+                        <div class="event-detail">Confidence: ${(data.rectangle_detection.confidence * 100).toFixed(1)}%</div>
+                        <div class="event-detail">Coverage: ${(data.rectangle_detection.coverage_ratio * 100).toFixed(2)}%</div>
+                    </div>
+                `;
+            }
             
             // Add segmented posters gallery
             if (data.debug_poster_paths && data.debug_poster_paths.length > 0) {
@@ -329,18 +387,18 @@
                 html += '</div>';
             }
             
-            if (data.events.length > 0) {
-                html += '<h4>Extracted Events:</h4>';
+            if (data.events && data.events.length > 0) {
+                html += '<h4>🎫 Extracted Events:</h4>';
                 data.events.forEach((event, index) => {
                     html += `
                         <div class="event-card">
                             <div class="event-title">Event ${index + 1}</div>
                             <div class="event-detail"><strong>Title:</strong> ${event.title || 'N/A'}</div>
-                            <div class="event-detail"><strong>Artists:</strong> ${event.artists.join(', ') || 'N/A'}</div>
+                            <div class="event-detail"><strong>Artists:</strong> ${event.artists ? event.artists.join(', ') : 'N/A'}</div>
                             <div class="event-detail"><strong>Venue:</strong> ${event.venue || 'N/A'}</div>
                             <div class="event-detail"><strong>Date:</strong> ${event.date || 'N/A'}</div>
                             <div class="event-detail"><strong>Time:</strong> ${event.time || 'N/A'}</div>
-                            <div class="event-detail"><strong>Language:</strong> ${event.language}</div>
+                            <div class="event-detail"><strong>Language:</strong> ${event.language || 'en'}</div>
                             <div class="event-detail"><strong>Confidence:</strong> ${(event.confidence * 100).toFixed(1)}%</div>
                         </div>
                     `;
@@ -353,93 +411,556 @@
             resultDiv.innerHTML = html;
         }
         
-        async function processMultipleImages() {
-            const fileInput = document.getElementById('multiple-images');
-            const resultDiv = document.getElementById('multiple-result');
-            
-            if (!fileInput.files.length) {
-                resultDiv.innerHTML = '<div class="error">Please select image files first.</div>';
-                return;
-            }
-            
-            resultDiv.innerHTML = '<div class="loading">Processing images...</div>';
-            
-            const formData = new FormData();
-            for (let file of fileInput.files) {
-                formData.append('files', file);
-            }
+        async function loadDebugLogs(level = 'DEBUG', limit = 100) {
+            const logsDiv = document.getElementById('debug-logs');
+            logsDiv.innerHTML = '<div class="loading">Loading debug logs...</div>';
             
             try {
-                const response = await fetch(`${API_BASE_URL}/process-batch`, {
-                    method: 'POST',
-                    body: formData
-                });
-                
+                const response = await fetch(`${API_BASE_URL}/logs?limit=${limit}&level=${level}`);
                 const data = await response.json();
                 
                 if (response.ok) {
-                    displayMultipleResult(data);
+                    displayDebugLogs(data);
                 } else {
-                    throw new Error(data.error || 'Batch processing failed');
+                    throw new Error(data.detail || 'Failed to load logs');
                 }
             } catch (error) {
-                resultDiv.innerHTML = `
+                logsDiv.innerHTML = `
                     <div class="error">
-                        <p>Error processing images: ${error.message}</p>
+                        <p>Failed to load logs: ${error.message}</p>
                     </div>
                 `;
             }
         }
         
-        function displayMultipleResult(data) {
-            const resultDiv = document.getElementById('multiple-result');
+        function displayDebugLogs(data) {
+            const logsDiv = document.getElementById('debug-logs');
+            
+            if (!data.logs || data.logs.length === 0) {
+                logsDiv.innerHTML = '<p style="text-align: center; color: #666; padding: 20px;">No logs found.</p>';
+                return;
+            }
+            
+            let html = `
+                <div style="font-size: 12px; margin-bottom: 10px; color: #666;">
+                    Showing ${data.returned_logs} of ${data.total_logs} logs (Level: ${data.level_filter})
+                </div>
+                <div style="font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.4;">
+            `;
+            
+            data.logs.forEach(log => {
+                const levelColor = {
+                    'DEBUG': '#6c757d',
+                    'INFO': '#0dcaf0', 
+                    'WARNING': '#ffc107',
+                    'ERROR': '#dc3545'
+                }[log.level] || '#6c757d';
+                
+                const timestamp = new Date(log.timestamp).toLocaleTimeString();
+                
+                html += `
+                    <div style="margin-bottom: 5px; padding: 3px; border-left: 3px solid ${levelColor}; padding-left: 8px;">
+                        <span style="color: #666;">[${timestamp}]</span>
+                        <span style="color: ${levelColor}; font-weight: bold;">${log.level}</span>
+                        <span style="color: #333;"> ${log.logger}:</span>
+                        <span style="color: #000;">${log.message}</span>
+                        ${log.filename && log.lineno ? `<span style="color: #666; font-size: 10px;"> (${log.filename}:${log.lineno})</span>` : ''}
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            logsDiv.innerHTML = html;
+            
+            // Auto-scroll to bottom
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+        
+        function clearLogs() {
+            const logsDiv = document.getElementById('debug-logs');
+            logsDiv.innerHTML = '<p style="text-align: center; color: #666; padding: 20px;">Logs cleared. Click any log level button to reload.</p>';
+        }
+        
+        // New database and smart processing functions
+        async function loadDatabaseAnalytics() {
+            const analyticsDiv = document.getElementById('database-analytics');
+            analyticsDiv.innerHTML = '<div class="loading">Loading database analytics...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/analytics`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayDatabaseAnalytics(data);
+                } else {
+                    throw new Error(data.detail || 'Failed to load database analytics');
+                }
+            } catch (error) {
+                analyticsDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load database analytics: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayDatabaseAnalytics(data) {
+            const analyticsDiv = document.getElementById('database-analytics');
+            
+            const dbSize = (data.runtime_stats.database_size_bytes / (1024 * 1024)).toFixed(2);
             
             let html = `
                 <div class="success">
-                    <h3>Batch Processing Results</h3>
-                    <p><strong>Total Images Processed:</strong> ${data.total_images}</p>
-                    <p><strong>Processing Time:</strong> ${data.processing_time}</p>
+                    <h4>📊 Database Analytics</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                        <div class="event-card">
+                            <div class="event-title">Storage</div>
+                            <div class="event-detail">Size: ${dbSize} MB</div>
+                            <div class="event-detail">Images: ${data.counts.total_images}</div>
+                            <div class="event-detail">Segments: ${data.counts.total_segments}</div>
+                            <div class="event-detail">Events: ${data.counts.total_events}</div>
+                        </div>
+                        
+                        <div class="event-card">
+                            <div class="event-title">Processing Pipeline</div>
+                            <div class="event-detail">Rectangles: ${data.processing_stages.has_rectangles}</div>
+                            <div class="event-detail">Posters: ${data.processing_stages.posters_detected}</div>
+                            <div class="event-detail">LLM Attempted: ${data.processing_stages.llm_attempted}</div>
+                            <div class="event-detail">Events Found: ${data.processing_stages.events_found}</div>
+                            <div class="event-detail">Complete: ${data.processing_stages.processing_complete}</div>
+                        </div>
             `;
             
-            if (data.results.length > 0) {
-                html += '<h4>Results by Image:</h4>';
-                data.results.forEach((result, index) => {
-                    html += `
+            if (data.confidence_distribution) {
+                html += `
                         <div class="event-card">
-                            <div class="event-title">${result.filename}</div>
-                            <div class="event-detail"><strong>Status:</strong> ${result.success ? 'Success' : 'Failed'}</div>
-                            <div class="event-detail"><strong>Posters Detected:</strong> ${result.total_posters}</div>
-                            <div class="event-detail"><strong>Events Extracted:</strong> ${result.events.length}</div>
-                    `;
-                    
-                    if (!result.success && result.error) {
-                        html += `<div class="event-detail"><strong>Error:</strong> ${result.error}</div>`;
-                    }
-                    
-                    if (result.events.length > 0) {
-                        html += '<div class="event-detail"><strong>Events:</strong></div>';
-                        result.events.forEach((event, eventIndex) => {
-                            html += `
-                                <div style="margin-left: 20px; margin-top: 5px;">
-                                    <div><strong>Event ${eventIndex + 1}:</strong> ${event.title || 'N/A'}</div>
-                                    <div>Artists: ${event.artists.join(', ') || 'N/A'}</div>
-                                    <div>Venue: ${event.venue || 'N/A'}</div>
-                                </div>
-                            `;
-                        });
-                    }
-                    
-                    html += '</div>';
-                });
+                            <div class="event-title">Confidence Distribution</div>
+                            <div class="event-detail">Average: ${(data.confidence_distribution.average * 100).toFixed(1)}%</div>
+                            <div class="event-detail">High (≥80%): ${data.confidence_distribution.high_confidence}</div>
+                            <div class="event-detail">Medium (50-80%): ${data.confidence_distribution.medium_confidence}</div>
+                            <div class="event-detail">Low (<50%): ${data.confidence_distribution.low_confidence}</div>
+                        </div>
+                `;
             }
             
-            html += '</div>';
-            resultDiv.innerHTML = html;
+            html += `
+                        <div class="event-card">
+                            <div class="event-title">Runtime Stats</div>
+                            <div class="event-detail">Images Processed: ${data.runtime_stats.total_images_processed}</div>
+                            <div class="event-detail">Segments Stored: ${data.runtime_stats.total_segments_stored}</div>
+                            <div class="event-detail">Events Extracted: ${data.runtime_stats.total_events_extracted}</div>
+                            <div class="event-detail">Duplicates Avoided: ${data.runtime_stats.duplicate_images_avoided}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            analyticsDiv.innerHTML = html;
         }
         
-        // Check health on page load
+        async function loadPipelineStats() {
+            const statsDiv = document.getElementById('pipeline-stats');
+            statsDiv.innerHTML = '<div class="loading">Loading pipeline statistics...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/pipeline/stats`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayPipelineStats(data);
+                } else {
+                    throw new Error(data.detail || 'Failed to load pipeline stats');
+                }
+            } catch (error) {
+                statsDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load pipeline statistics: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayPipelineStats(data) {
+            const statsDiv = document.getElementById('pipeline-stats');
+            
+            const optimizationRate = data.cost_optimization_rate ? (data.cost_optimization_rate * 100).toFixed(1) : 0;
+            
+            let html = `
+                <div class="success">
+                    <h4>💰 Cost Optimization Statistics</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                        <div class="event-card">
+                            <div class="event-title">Processing Efficiency</div>
+                            <div class="event-detail">Total Processed: ${data.processing_stats.total_processed}</div>
+                            <div class="event-detail">Optimization Rate: ${optimizationRate}%</div>
+                            <div class="event-detail">No Rectangles Filtered: ${data.processing_stats.no_rectangles_filtered}</div>
+                        </div>
+                        
+                        <div class="event-card">
+                            <div class="event-title">Duplicate Detection</div>
+                            <div class="event-detail">SHA256 Duplicates: ${data.processing_stats.duplicate_sha256_avoided}</div>
+                            <div class="event-detail">Similar Images Reused: ${data.processing_stats.similar_images_reused}</div>
+                            <div class="event-detail">Similar Segments Reused: ${data.processing_stats.similar_segments_reused}</div>
+                        </div>
+                        
+                        <div class="event-card">
+                            <div class="event-title">LLM Call Optimization</div>
+                            <div class="event-detail">Calls Made: ${data.processing_stats.llm_calls_made}</div>
+                            <div class="event-detail">Calls Saved: ${data.processing_stats.llm_calls_saved}</div>
+                            <div class="event-detail">Estimated Savings: $${data.processing_stats.total_cost_savings_estimated}</div>
+                        </div>
+                        
+                        <div class="event-card">
+                            <div class="event-title">Similarity Thresholds</div>
+                            <div class="event-detail">pHash Distance: ${data.similarity_thresholds.phash_similarity_distance}</div>
+                            <div class="event-detail">Segment Distance: ${data.similarity_thresholds.segment_similarity_distance}</div>
+                            <div class="event-detail">Min LLM Reuse: ${(data.similarity_thresholds.min_llm_confidence_reuse * 100).toFixed(0)}%</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            statsDiv.innerHTML = html;
+        }
+        
+        async function browseProcessedImages() {
+            const browserDiv = document.getElementById('database-browser');
+            browserDiv.innerHTML = '<div class="loading">Loading processed images...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/images`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayProcessedImages(data);
+                } else {
+                    throw new Error(data.detail || 'Failed to load processed images');
+                }
+            } catch (error) {
+                browserDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load processed images: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayProcessedImages(data) {
+            const browserDiv = document.getElementById('database-browser');
+            
+            if (!data.images || data.images.length === 0) {
+                browserDiv.innerHTML = `
+                    <div class="success">
+                        <h4>📸 Processed Images</h4>
+                        <p>No processed images found in database.</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="success">
+                    <h4>📸 Processed Images (${data.images.length})</h4>
+                    <div style="max-height: 400px; overflow-y: auto;">
+            `;
+            
+            data.images.forEach((image) => {
+                const status = image.processing_complete ? '✅ Complete' : image.llm_attempted ? '🔄 Processing' : '⏳ Pending';
+                const hasEvents = image.llm_events_found ? '🎫 Has Events' : '❌ No Events';
+                
+                html += `
+                    <div class="event-card" style="margin: 10px 0;">
+                        <div class="event-title">ID: ${image.id} - ${status}</div>
+                        <div class="event-detail"><strong>SHA256:</strong> ${image.sha256_hash.substring(0, 16)}...</div>
+                        <div class="event-detail"><strong>File:</strong> ${image.file_path ? image.file_path.split('/').pop() : 'Unknown'}</div>
+                        <div class="event-detail"><strong>Rectangles:</strong> ${image.has_rectangles ? '✅' + image.rectangle_count : '❌'} (${(image.rectangle_confidence * 100).toFixed(1)}%)</div>
+                        <div class="event-detail"><strong>Posters:</strong> ${image.posters_detected ? '✅' + image.poster_count : '❌'}</div>
+                        <div class="event-detail"><strong>Events:</strong> ${hasEvents}</div>
+                        <div class="event-detail"><strong>Created:</strong> ${new Date(image.created_at).toLocaleString()}</div>
+                        <button onclick="viewImageSegments(${image.id})" style="margin-top: 5px; padding: 5px 10px; font-size: 12px;">View Segments</button>
+                    </div>
+                `;
+            });
+            
+            html += '</div></div>';
+            browserDiv.innerHTML = html;
+        }
+        
+        async function viewImageSegments(imageId) {
+            const browserDiv = document.getElementById('database-browser');
+            browserDiv.innerHTML = '<div class="loading">Loading poster segments...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/segments/${imageId}`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayPosterSegments(data, imageId);
+                } else {
+                    throw new Error(data.detail || 'Failed to load poster segments');
+                }
+            } catch (error) {
+                browserDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load poster segments: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayPosterSegments(data, imageId) {
+            const browserDiv = document.getElementById('database-browser');
+            
+            if (!data.segments || data.segments.length === 0) {
+                browserDiv.innerHTML = `
+                    <div class="success">
+                        <h4>🖼️ Poster Segments for Image ID: ${imageId}</h4>
+                        <p>No poster segments found for this image.</p>
+                        <button onclick="browseProcessedImages()">← Back to Images</button>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="success">
+                    <h4>🖼️ Poster Segments for Image ID: ${imageId} (${data.segments.length})</h4>
+                    <button onclick="browseProcessedImages()" style="margin-bottom: 15px;">← Back to Images</button>
+                    
+                    <div class="poster-gallery">
+            `;
+            
+            data.segments.forEach((segment) => {
+                const hasEvents = segment.has_event_data ? '🎫' : '❌';
+                const llmStatus = segment.llm_attempted ? `Attempted (${(segment.llm_confidence * 100).toFixed(1)}%)` : 'Not Attempted';
+                
+                html += `
+                    <div class="poster-item">
+                        <div style="text-align: left; padding: 10px;">
+                            <div class="event-title">Segment ${segment.segment_index + 1} ${hasEvents}</div>
+                            <div class="event-detail"><strong>Confidence:</strong> ${(segment.confidence * 100).toFixed(1)}%</div>
+                            <div class="event-detail"><strong>Quality:</strong> ${(segment.quality_score * 100).toFixed(1)}%</div>
+                            <div class="event-detail"><strong>LLM:</strong> ${llmStatus}</div>
+                            <div class="event-detail"><strong>pHash:</strong> ${segment.phash}</div>
+                            <button onclick="viewSegmentEvents(${segment.id})" style="margin-top: 5px; padding: 3px 8px; font-size: 11px;" ${!segment.has_event_data ? 'disabled' : ''}>
+                                View Events
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div></div>';
+            browserDiv.innerHTML = html;
+        }
+        
+        async function viewSegmentEvents(segmentId) {
+            const browserDiv = document.getElementById('database-browser');
+            browserDiv.innerHTML = '<div class="loading">Loading extracted events...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/events/${segmentId}`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayExtractedEvents(data, segmentId);
+                } else {
+                    throw new Error(data.detail || 'Failed to load extracted events');
+                }
+            } catch (error) {
+                browserDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load extracted events: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayExtractedEvents(data, segmentId) {
+            const browserDiv = document.getElementById('database-browser');
+            
+            if (!data.events || data.events.length === 0) {
+                browserDiv.innerHTML = `
+                    <div class="success">
+                        <h4>🎫 Events for Segment ID: ${segmentId}</h4>
+                        <p>No events found for this segment.</p>
+                        <button onclick="browseProcessedImages()">← Back to Images</button>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="success">
+                    <h4>🎫 Events for Segment ID: ${segmentId}</h4>
+                    <button onclick="browseProcessedImages()" style="margin-bottom: 15px;">← Back to Images</button>
+            `;
+            
+            data.events.forEach((event, index) => {
+                const sponsors = event.sponsors ? JSON.parse(event.sponsors) : [];
+                const contactInfo = event.contact_info ? JSON.parse(event.contact_info) : {};
+                
+                html += `
+                    <div class="event-card">
+                        <div class="event-title">Event ${index + 1} (${(event.llm_confidence * 100).toFixed(1)}% confidence)</div>
+                        <div class="event-detail"><strong>Title:</strong> ${event.event_title || 'N/A'}</div>
+                        <div class="event-detail"><strong>Date:</strong> ${event.event_date || 'N/A'}</div>
+                        <div class="event-detail"><strong>Location:</strong> ${event.event_location || 'N/A'}</div>
+                        <div class="event-detail"><strong>Description:</strong> ${event.event_description || 'N/A'}</div>
+                        <div class="event-detail"><strong>Sponsors:</strong> ${sponsors.join(', ') || 'N/A'}</div>
+                        <div class="event-detail"><strong>Model:</strong> ${event.extraction_model}</div>
+                        <div class="event-detail"><strong>Extracted:</strong> ${new Date(event.extraction_timestamp).toLocaleString()}</div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            browserDiv.innerHTML = html;
+        }
+        
+        async function browsePosterSegments() {
+            const browserDiv = document.getElementById('database-browser');
+            browserDiv.innerHTML = '<div class="loading">Loading all poster segments...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/segments`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayAllPosterSegments(data);
+                } else {
+                    throw new Error(data.detail || 'Failed to load poster segments');
+                }
+            } catch (error) {
+                browserDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load poster segments: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayAllPosterSegments(data) {
+            const browserDiv = document.getElementById('database-browser');
+            
+            if (!data.segments || data.segments.length === 0) {
+                browserDiv.innerHTML = `
+                    <div class="success">
+                        <h4>🖼️ All Poster Segments</h4>
+                        <p>No poster segments found in database.</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="success">
+                    <h4>🖼️ All Poster Segments (${data.segments.length})</h4>
+                    <div style="max-height: 500px; overflow-y: auto;">
+                        <div class="poster-gallery">
+            `;
+            
+            data.segments.forEach((segment) => {
+                const hasEvents = segment.has_event_data ? '🎫' : '❌';
+                const llmStatus = segment.llm_attempted ? `${(segment.llm_confidence * 100).toFixed(1)}%` : 'No';
+                
+                html += `
+                    <div class="poster-item">
+                        <div style="text-align: left; padding: 8px;">
+                            <div class="event-title">Segment ${segment.id} ${hasEvents}</div>
+                            <div class="event-detail">Image ID: ${segment.parent_image_id}</div>
+                            <div class="event-detail">Index: ${segment.segment_index}</div>
+                            <div class="event-detail">Quality: ${(segment.quality_score * 100).toFixed(1)}%</div>
+                            <div class="event-detail">LLM: ${llmStatus}</div>
+                            <button onclick="viewSegmentEvents(${segment.id})" style="margin-top: 3px; padding: 2px 6px; font-size: 10px;" ${!segment.has_event_data ? 'disabled' : ''}>
+                                Events
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div></div></div>';
+            browserDiv.innerHTML = html;
+        }
+        
+        async function browseExtractedEvents() {
+            const browserDiv = document.getElementById('database-browser');
+            browserDiv.innerHTML = '<div class="loading">Loading all extracted events...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/database/events`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayAllExtractedEvents(data);
+                } else {
+                    throw new Error(data.detail || 'Failed to load extracted events');
+                }
+            } catch (error) {
+                browserDiv.innerHTML = `
+                    <div class="error">
+                        <p>Failed to load extracted events: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayAllExtractedEvents(data) {
+            const browserDiv = document.getElementById('database-browser');
+            
+            if (!data.events || data.events.length === 0) {
+                browserDiv.innerHTML = `
+                    <div class="success">
+                        <h4>🎫 All Extracted Events</h4>
+                        <p>No extracted events found in database.</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="success">
+                    <h4>🎫 All Extracted Events (${data.events.length})</h4>
+                    <div style="max-height: 500px; overflow-y: auto;">
+            `;
+            
+            data.events.forEach((event) => {
+                const confidenceColor = event.llm_confidence >= 0.8 ? '#28a745' : 
+                                      event.llm_confidence >= 0.5 ? '#ffc107' : '#dc3545';
+                
+                html += `
+                    <div class="event-card" style="margin: 8px 0;">
+                        <div class="event-title">
+                            Event ID: ${event.id} 
+                            <span style="color: ${confidenceColor}; font-size: 14px;">
+                                (${(event.llm_confidence * 100).toFixed(1)}%)
+                            </span>
+                        </div>
+                        <div class="event-detail"><strong>Title:</strong> ${event.event_title || 'N/A'}</div>
+                        <div class="event-detail"><strong>Date:</strong> ${event.event_date || 'N/A'}</div>
+                        <div class="event-detail"><strong>Location:</strong> ${event.event_location || 'N/A'}</div>
+                        <div class="event-detail"><strong>Segment ID:</strong> ${event.poster_segment_id}</div>
+                        <div class="event-detail"><strong>Model:</strong> ${event.extraction_model}</div>
+                        <div class="event-detail"><strong>Extracted:</strong> ${new Date(event.extraction_timestamp).toLocaleString()}</div>
+                    </div>
+                `;
+            });
+            
+            html += '</div></div>';
+            browserDiv.innerHTML = html;
+        }
+        
+
+        
+
+        
+
+        
+        // Check health and load initial logs on page load
         window.onload = function() {
             checkHealth();
+            loadDebugLogs('INFO', 50);  // Load recent INFO+ logs on startup
         };
     </script>
 </body>

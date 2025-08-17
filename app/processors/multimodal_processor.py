@@ -114,10 +114,12 @@ class MultiModalProcessor:
             event_data = self._parse_and_validate_response(result)
             
             if event_data:
-                logger.info("Successfully completed multi-modal analysis")
+                logger.info(f"✅ Successfully completed multi-modal analysis - confidence: {event_data.get('confidence', 'N/A')}")
+                logger.debug(f"📄 Extracted event: {event_data.get('event_data', {}).get('eventName', 'N/A')}")
                 return event_data
             else:
-                logger.warning("Failed to extract valid event data from analysis")
+                logger.warning("❌ Failed to extract valid event data from analysis")
+                logger.debug(f"🔍 Raw API result for debugging: {str(result)[:200]}...")
                 return None
             
         except Exception as e:
