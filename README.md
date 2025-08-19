@@ -1,6 +1,6 @@
 # Local Pulse - AI Event Poster Analysis
 
-A **simple**, **modular** Python package for extracting event information from poster images using AI.
+A **simple**, **modular** Python package for extracting event information from poster images using AI. Now with **WhatsApp Bot integration** for easy mobile access!
 
 ## 🎯 Philosophy
 
@@ -21,7 +21,14 @@ cd local_pulse
 poetry install
 ```
 
-### Set API Keys
+### Complete Setup Guide
+
+For detailed setup instructions for all required services:  
+**📖 [Manual Setup Guide](docs/manual_setup.md)**
+
+This covers Google Cloud Platform, OpenRouter, Replicate, Twilio WhatsApp, and ngrok configuration.
+
+### Quick API Keys Setup
 
 ```bash
 export OPENROUTER_API_KEY="your-openrouter-key"  # For multimodal analysis
@@ -43,20 +50,57 @@ if result["success"]:
         print(f"Date: {event['date']['rawText']}")
 ```
 
+### Local Development
+
+```bash
+# 🏠 Complete local development environment
+./dev_local.sh
+```
+
+The local development script automatically:
+
+- ✅ Validates prerequisites and environment variables
+- ✅ Installs dependencies with Poetry
+- ✅ Starts FastAPI server with hot reload
+- ✅ Launches ngrok tunnel for webhook testing
+- ✅ Provides webhook URLs for Twilio configuration
+- ✅ Uses production-matching domain for consistency
+
+### Production WhatsApp Deployment
+
+```bash
+# One-command deployment (30 seconds - 2 minutes)
+./deploy.sh --setup-env
+
+# Quick redeployment for development
+./quick_deploy.sh
+```
+
+**Benefits:**
+
+- ✅ **Fast deployment** (30 seconds - 2 minutes)
+- ✅ **Git-based workflow** with instant rollbacks
+- ✅ **Predictable pricing**
+- ✅ **Zero Docker complexity** - Platform handles everything
+
+**Deployment Guide:**
+
+- 📖 [Production Deployment Guide](docs/deployment.md) - Complete setup instructions
+
 ### Command Line Scripts
 
 ```bash
 # 🎯 Complete Pipeline (detect + analyze + save)
-python e2e_pipeline.py "./images/poster.jpg"
-python e2e_pipeline.py "./images/"
+poetry run python e2e_pipeline.py "./images/poster.jpg"
+poetry run python e2e_pipeline.py "./images/"
 
 # 🔍 Poster Segmentation Only (saves cropped posters)
-python identify_posters.py "https://example.com/poster.jpg"
-python identify_posters.py "./images/poster.jpg" --output ./segments
+poetry run python scripts/identify_posters.py "https://example.com/poster.jpg"
+poetry run python scripts/identify_posters.py "./images/poster.jpg" --output ./segments
 
 # 🧠 Multimodal Inference Only (prints JSON to console)
-python infer.py "https://example.com/poster.jpg" --pretty
-python infer.py "./images/" --model "anthropic/claude-3.5-sonnet"
+poetry run python scripts/infer.py "https://example.com/poster.jpg" --pretty
+poetry run python scripts/infer.py "./images/" --model "anthropic/claude-3.5-sonnet"
 ```
 
 ## 🚀 Features
@@ -181,28 +225,40 @@ This dramatically improves detection accuracy, especially for posters with loose
 
 ```
 local_pulse/
-├── e2e_pipeline.py              # Complete pipeline script
-├── identify_posters.py          # Poster segmentation script
-├── infer.py                     # Multimodal inference script
-├── local_pulse/                 # Core package
-│   ├── __init__.py             # Public API
-│   ├── config.py               # Configuration
-│   ├── logger.py               # Logging utilities
-│   ├── prompt.py               # LLM prompts
-│   ├── services/               # Business logic services
-│   │   ├── __init__.py
-│   │   ├── poster_detection.py              # Replicate integration + CPU refinement
-│   │   └── llm_interpret_poster_and_create_json.py  # OpenRouter integration
-│   └── utils/                  # Specialized utilities
-│       ├── __init__.py
-│       ├── image_processing.py      # Image loading and processing
-│       ├── file_operations.py       # File system utilities
-│       ├── config_validation.py     # Configuration validation
-│       └── refine_segmentation.py   # CPU-based bounding box refinement
-├── example/                     # Sample data
-└── tests/                       # Comprehensive test suite
-    ├── test_refine_segmentation.py  # Refinement algorithm tests
-    └── ...                      # Other test modules
+├── 🚀 Core Scripts
+│   ├── dev_local.sh             # Local development environment
+│   ├── deploy.sh                # Production deployment
+│   ├── quick_deploy.sh          # Quick redeployment
+│   └── e2e_pipeline.py          # Complete pipeline script
+│
+├── 🛠️ Helper Scripts
+│   └── scripts/
+│       ├── identify_posters.py  # Poster segmentation script
+│       └── infer.py             # Multimodal inference script
+│
+├── 🐍 Python Package
+│   ├── local_pulse/             # Core package
+│   │   ├── __init__.py         # Public API
+│   │   ├── config.py           # Configuration
+│   │   ├── logger.py           # Logging utilities
+│   │   ├── prompt.py           # LLM prompts
+│   │   ├── app/                # WhatsApp bot application
+│   │   ├── services/           # Business logic services
+│   │   └── utils/              # Specialized utilities
+│   └── tests/                  # Comprehensive test suite
+│
+├── 📚 Documentation & Config
+│   ├── README.md               # Main documentation
+│   ├── docs/                   # Detailed guides
+│   ├── pyproject.toml          # Poetry dependencies
+│   ├── Dockerfile              # Container configuration
+│   └── railway.toml            # Platform configuration
+│
+└── 📦 Data Directories (git-ignored)
+    ├── example/                # Sample data
+    ├── images/                 # Test images
+    ├── parsed_events/          # Output data
+    └── segmented_posters/      # Detected posters
 ```
 
 ## 🔒 Error Handling
