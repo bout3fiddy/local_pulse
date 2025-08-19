@@ -1,6 +1,6 @@
 # Local Development Setup
 
-This guide explains how to set up the Local Pulse WhatsApp integration for local development and testing.
+This guide explains how to set up the Local Pulse WhatsApp bot for local development and testing. Local development uses your own machine with ngrok tunneling, while production runs on Railway.
 
 ## Prerequisites
 
@@ -17,19 +17,19 @@ This guide explains how to set up the Local Pulse WhatsApp integration for local
 
 ## Running the Application
 
-1. **Start the FastAPI server**:
+1. **Start the complete development environment**:
 
    ```bash
-   poetry run uvicorn local_pulse.app.main:app --host 0.0.0.0 --port 8080
+   ./dev_local.sh
    ```
 
-2. **Configure Twilio Tunneling**:
-   - Install [ngrok](https://ngrok.com/download)
-   - Expose the local server with ngrok: `ngrok http 8080`
-   - Copy the public HTTPS URL from ngrok output
-   - In your Twilio console, go to the WhatsApp Sandbox settings
-   - Paste the ngrok URL into the "WHEN A MESSAGE COMES IN" webhook field, appending `/webhook/whatsapp`
-   - Example webhook URL: `https://abc123.ngrok.io/webhook/whatsapp`
+   This script automatically handles all setup including FastAPI server, ngrok tunnel, and environment validation.
+
+2. **Configure Twilio Webhook**:
+   - The development script automatically sets up ngrok tunneling
+   - Use the provided webhook URL in your Twilio WhatsApp Sandbox settings
+   - Set webhook URL to: `https://localpulse-production.up.railway.app/webhook/whatsapp`
+   - The script provides the exact URL to use
 
 ## Testing
 

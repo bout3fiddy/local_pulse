@@ -1,6 +1,6 @@
 # Production Deployment Guide
 
-This guide explains how to deploy the Local Pulse WhatsApp bot to production using Railway for fast development iteration (30 seconds - 2 minutes deployment time).
+This guide explains how to deploy the Local Pulse WhatsApp bot to production using Railway. Railway provides fast deployment times (30 seconds - 2 minutes) and a streamlined developer experience.
 
 ## 🚀 Quick Start
 
@@ -8,7 +8,7 @@ This guide explains how to deploy the Local Pulse WhatsApp bot to production usi
 
 1. **Railway Account**: Sign up at [railway.app](https://railway.app)
 2. **Railway CLI**: Install with `curl -fsSL https://railway.app/install.sh | sh`
-3. **Local Development Setup**: Complete local setup first (see `docs/local_development.md`)
+3. **Local Development Setup**: Complete local setup first with `./dev_local.sh`
 
 ### One-Command Deployment
 
