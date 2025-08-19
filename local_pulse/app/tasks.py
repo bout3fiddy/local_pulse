@@ -1,0 +1,456 @@
+"""
+Background task processing for Local Pulse WhatsApp integration.
+
+This module handles the heavy lifting of processing poster images asynchronously,
+including downloading images, running analysis, and storing results.
+"""
+
+import os
+import uuid
+import tempfile
+import logging
+from typing import Dict, Any, Optional
+from datetime import datetime
+
+import requests
+import imagehash
+from PIL import Image
+from twilio.rest import Client as TwilioClient
+
+import local_pulse
+from .config import settings
+from .gcp_services import upload_to_gcs, save_event_to_firestore, get_firestore_client
+
+logger = logging.getLogger(__name__)
+
+
+def get_twilio_client() -> TwilioClient:
+    """Get or create the Twilio client."""
+    return TwilioClient(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+
+
+async def _calculate_image_hash(image_path: str) -> str:
+    """
+    Calculate perceptual hash for duplicate detection.
+    
+    Args:
+        image_path: Path to the image file
+        
+    Returns:
+        str: Hexadecimal perceptual hash string
+    """
+    try:
+        image = Image.open(image_path)
+        # Use perceptual hash for duplicate detection
+        phash = imagehash.phash(image, hash_size=16)  # 16x16 = 256-bit hash
+        hash_str = str(phash)
+        logger.debug(f"🔍 Calculated image hash: {hash_str}")
+        return hash_str
+    except Exception as e:
+        logger.error(f"❌ Failed to calculate image hash: {e}")
+        # Fallback to UUID if hashing fails
+        return str(uuid.uuid4())
+
+
+async def _check_duplicate_image(image_hash: str) -> Optional[Dict[str, Any]]:
+    """
+    Check if an image with this hash has been processed before.
+    
+    Args:
+        image_hash: Perceptual hash of the image
+        
+    Returns:
+        dict: Existing Firestore document if duplicate found, None otherwise
+    """
+    try:
+        firestore_client = get_firestore_client()
+        collection = firestore_client.collection(settings.FIRESTORE_COLLECTION)
+        
+        # Query for existing documents with this image hash
+        query = collection.where("image_hash", "==", image_hash).limit(1)
+        docs = list(query.stream())
+        
+        if docs:
+            existing_doc = docs[0].to_dict()
+            logger.info(f"🔄 Duplicate image detected! Hash: {image_hash}")
+            logger.info(f"   Previous processing: {existing_doc.get('processing_id')}")
+            return existing_doc
+        
+        return None
+        
+    except Exception as e:
+        logger.warning(f"⚠️ Failed to check for duplicates: {e}")
+        return None
+
+
+async def process_poster_image(image_url: str, sender_id: str) -> Dict[str, Any]:
+    """
+    Download, process, and store results for a single poster image.
+    
+    This function handles the complete pipeline:
+    1. Download image from WhatsApp/Twilio
+    2. Run Local Pulse analysis
+    3. Upload original and segmented images to GCS
+    4. Save event data to Firestore
+    5. Send results back to user via WhatsApp
+    
+    Args:
+        image_url: URL of the image to process
+        sender_id: WhatsApp sender ID (e.g., "whatsapp:+1234567890")
+        
+    Returns:
+        dict: Processing results with status and metadata
+    """
+    start_time = datetime.now()
+    processing_id = str(uuid.uuid4())
+    
+    logger.info(f"🚀 Starting poster processing for {sender_id} (ID: {processing_id})")
+    
+    temp_image_path = None
+    try:
+        # Step 1: Download image
+        logger.info(f"📥 Downloading image from {image_url}")
+        temp_image_path = await _download_image(image_url, processing_id)
+        
+        # Step 1.5: Calculate image hash and check for duplicates
+        logger.info(f"🔍 Calculating image hash for duplicate detection")
+        image_hash = await _calculate_image_hash(temp_image_path)
+        
+        # Check if we've seen this image before
+        existing_result = await _check_duplicate_image(image_hash)
+        if existing_result:
+            logger.info(f"✅ Returning cached results for duplicate image")
+            
+            # Send existing results to user with duplicate notice
+            events = existing_result.get("events", [])
+            await _send_duplicate_results_to_user(sender_id, events, existing_result)
+            
+            # Return cached results with new processing ID for tracking
+            processing_time = (datetime.now() - start_time).total_seconds()
+            return {
+                "status": "success_cached",
+                "processing_id": processing_id,
+                "original_processing_id": existing_result.get("processing_id"),
+                "image_hash": image_hash,
+                "events_found": len(events),
+                "gcs_url": existing_result.get("image_url"),
+                "processing_time_seconds": processing_time,
+                "cache_hit": True
+            }
+        
+        # Step 2: Run Local Pulse analysis (only for new images)
+        logger.info(f"🔍 Running Local Pulse analysis on {temp_image_path}")
+        analysis_result = await local_pulse.analyze_poster(
+            image_path=temp_image_path,
+            verbose=True
+        )
+        
+        # Step 3: Process results
+        if analysis_result.get("success", False):
+            events = analysis_result.get("events", [])
+            logger.info(f"✅ Analysis successful: {len(events)} events found")
+            
+            # Step 4: Upload to GCS and save to Firestore (with hash-based storage)
+            gcs_url = await _upload_to_storage(temp_image_path, processing_id, image_hash)
+            firestore_doc_id = await _save_results_to_database(
+                analysis_result, processing_id, sender_id, gcs_url, image_hash
+            )
+            
+            # Step 5: Send results to user
+            await _send_results_to_user(sender_id, events, analysis_result)
+            
+            processing_time = (datetime.now() - start_time).total_seconds()
+            logger.info(f"🎉 Processing completed successfully in {processing_time:.2f}s")
+            
+            return {
+                "status": "success",
+                "processing_id": processing_id,
+                "image_hash": image_hash,
+                "events_found": len(events),
+                "firestore_doc_id": firestore_doc_id,
+                "gcs_url": gcs_url,
+                "processing_time_seconds": processing_time,
+                "cache_hit": False
+            }
+        else:
+            error_msg = analysis_result.get("error", "Unknown analysis error")
+            logger.error(f"❌ Analysis failed: {error_msg}")
+            
+            # Send specific error for debugging
+            debug_message = f"❌ Analysis Error: {error_msg}\n\nThis is a debug message to help with development."
+            await _send_error_to_user(sender_id, debug_message)
+            
+            return {
+                "status": "error",
+                "processing_id": processing_id,
+                "error": error_msg,
+                "processing_time_seconds": (datetime.now() - start_time).total_seconds()
+            }
+            
+    except Exception as e:
+        error_msg = f"Processing failed: {str(e)}"
+        logger.error(f"❌ {error_msg}")
+        
+        try:
+            # Send specific error for debugging
+            debug_message = f"❌ Processing Error: {str(e)}\n\nThis is a debug message to help with development."
+            await _send_error_to_user(sender_id, debug_message)
+        except Exception as send_error:
+            logger.error(f"❌ Failed to send error message: {send_error}")
+        
+        return {
+            "status": "error",
+            "processing_id": processing_id,
+            "error": error_msg,
+            "processing_time_seconds": (datetime.now() - start_time).total_seconds()
+        }
+        
+    finally:
+        # Cleanup temporary file
+        if temp_image_path and os.path.exists(temp_image_path):
+            try:
+                os.remove(temp_image_path)
+                logger.debug(f"🧹 Cleaned up temporary file: {temp_image_path}")
+            except Exception as e:
+                logger.warning(f"⚠️ Failed to cleanup temp file {temp_image_path}: {e}")
+
+
+async def _download_image(image_url: str, processing_id: str) -> str:
+    """Download image from URL to a temporary file."""
+    try:
+        # For Twilio media URLs, we need to authenticate with Account SID and Auth Token
+        auth = (settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+        response = requests.get(image_url, stream=True, timeout=30, auth=auth)
+        response.raise_for_status()
+        
+        # Create temporary file with proper extension
+        file_extension = _get_file_extension_from_url(image_url)
+        with tempfile.NamedTemporaryFile(
+            delete=False, 
+            suffix=file_extension,
+            prefix=f"poster_{processing_id}_"
+        ) as temp_file:
+            for chunk in response.iter_content(chunk_size=8192):
+                temp_file.write(chunk)
+            temp_path = temp_file.name
+            
+        file_size = os.path.getsize(temp_path)
+        logger.info(f"📁 Downloaded image: {file_size} bytes -> {temp_path}")
+        return temp_path
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to download image from {image_url}: {e}")
+        raise
+
+
+async def _upload_to_storage(temp_image_path: str, processing_id: str, image_hash: str) -> str:
+    """Upload processed image to Google Cloud Storage using hash-based naming."""
+    try:
+        # Generate content-based blob name for deduplication
+        file_extension = os.path.splitext(temp_image_path)[1]
+        blob_name = f"posters/{image_hash}/original{file_extension}"
+        
+        # Check if this image already exists in GCS
+        try:
+            from google.cloud import storage
+            storage_client = storage.Client()
+            bucket = storage_client.bucket(settings.GCS_BUCKET_NAME)
+            blob = bucket.blob(blob_name)
+            
+            if blob.exists():
+                logger.info(f"📦 Image already exists in GCS, reusing: {blob_name}")
+                return blob.public_url
+        except Exception as e:
+            logger.debug(f"⚠️ Could not check GCS existence (proceeding with upload): {e}")
+        
+        # Upload to GCS
+        gcs_url = upload_to_gcs(
+            bucket_name=settings.GCS_BUCKET_NAME,
+            source_file_name=temp_image_path,
+            destination_blob_name=blob_name
+        )
+        
+        logger.info(f"☁️ Uploaded to GCS: {gcs_url}")
+        return gcs_url
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to upload to GCS: {e}")
+        raise
+
+
+async def _save_results_to_database(
+    analysis_result: Dict[str, Any], 
+    processing_id: str, 
+    sender_id: str, 
+    gcs_url: str,
+    image_hash: str
+) -> str:
+    """Save analysis results to Firestore."""
+    try:
+        # Prepare document data
+        firestore_data = {
+            "processing_id": processing_id,
+            "sender_id": sender_id,
+            "timestamp": datetime.now().isoformat(),
+            "image_url": gcs_url,
+            "image_hash": image_hash,
+            "analysis_success": analysis_result.get("success", False),
+            "events": analysis_result.get("events", []),
+            "total_events": len(analysis_result.get("events", [])),
+            "processing_time": analysis_result.get("processing_time_seconds", 0),
+            "metadata": analysis_result.get("metadata", {}),
+            "error": analysis_result.get("error"),
+            "error_type": analysis_result.get("error_type")
+        }
+        
+        # Save to Firestore
+        doc_id = save_event_to_firestore(
+            collection_name=settings.FIRESTORE_COLLECTION,
+            data=firestore_data,
+            document_id=processing_id
+        )
+        
+        logger.info(f"💾 Saved results to Firestore: {doc_id}")
+        return doc_id
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to save to Firestore: {e}")
+        raise
+
+
+async def _send_results_to_user(sender_id: str, events: list, analysis_result: Dict[str, Any]):
+    """Send analysis results back to the user via WhatsApp."""
+    try:
+        twilio_client = get_twilio_client()
+        
+        if not events:
+            message = "I analyzed your poster but didn't find any clear event information. Please try with a clearer image."
+        elif len(events) == 1:
+            event = events[0]
+            message = _format_single_event_message(event)
+        else:
+            message = _format_multiple_events_message(events)
+        
+        # Send message
+        twilio_client.messages.create(
+            from_='whatsapp:+14155238886',  # Twilio WhatsApp sandbox number
+            body=message,
+            to=sender_id
+        )
+        
+        logger.info(f"📤 Sent results to {sender_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to send results to {sender_id}: {e}")
+        raise
+
+
+async def _send_duplicate_results_to_user(sender_id: str, events: list, existing_result: Dict[str, Any]):
+    """Send cached results for duplicate image with notice."""
+    try:
+        twilio_client = get_twilio_client()
+        
+        # Format the results message
+        if not events:
+            base_message = "I analyzed your poster but didn't find any clear event information."
+        elif len(events) == 1:
+            event = events[0]
+            base_message = _format_single_event_message(event)
+        else:
+            base_message = _format_multiple_events_message(events)
+        
+        # Add duplicate notice
+        original_date = existing_result.get("timestamp", "unknown time")
+        duplicate_message = f"🔄 I've seen this poster before! Here are the cached results from {original_date[:10]}:\n\n{base_message}"
+        
+        # Send message
+        twilio_client.messages.create(
+            from_='whatsapp:+14155238886',  # Twilio WhatsApp sandbox number
+            body=duplicate_message,
+            to=sender_id
+        )
+        
+        logger.info(f"📤 Sent duplicate results to {sender_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to send duplicate results to {sender_id}: {e}")
+        raise
+
+
+async def _send_error_to_user(sender_id: str, error_message: str):
+    """Send error message to user via WhatsApp."""
+    try:
+        twilio_client = get_twilio_client()
+        
+        twilio_client.messages.create(
+            from_='whatsapp:+14155238886',  # Twilio WhatsApp sandbox number
+            body=error_message,
+            to=sender_id
+        )
+        
+        logger.info(f"📤 Sent error message to {sender_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to send error message to {sender_id}: {e}")
+        raise
+
+
+def _format_single_event_message(event: Dict[str, Any]) -> str:
+    """Format a single event for WhatsApp message."""
+    event_name = event.get('eventName', 'Unknown Event')
+    venue = event.get('venue', 'Unknown Venue')
+    date = event.get('date', 'Date TBD')
+    time = event.get('time', 'Time TBD')
+    price = event.get('price', 'Price TBD')
+    
+    message = f"🎉 *{event_name}*\n\n"
+    message += f"📍 *Venue:* {venue}\n"
+    message += f"📅 *Date:* {date}\n"
+    message += f"🕐 *Time:* {time}\n"
+    message += f"💰 *Price:* {price}\n"
+    
+    artists = event.get('artists', [])
+    if artists and artists != ['Unknown']:
+        message += f"🎵 *Artists:* {', '.join(artists)}\n"
+    
+    contact = event.get('contactInfo', {})
+    if contact and any(contact.values()):
+        message += f"\n📞 *Contact:*\n"
+        if contact.get('phone'):
+            message += f"Phone: {contact['phone']}\n"
+        if contact.get('email'):
+            message += f"Email: {contact['email']}\n"
+        if contact.get('website'):
+            message += f"Website: {contact['website']}\n"
+    
+    confidence = event.get('extractionConfidence', 0)
+    message += f"\n✨ Confidence: {confidence:.1%}"
+    
+    return message
+
+
+def _format_multiple_events_message(events: list) -> str:
+    """Format multiple events for WhatsApp message."""
+    message = f"🎉 Found {len(events)} events in your poster!\n\n"
+    
+    for i, event in enumerate(events, 1):
+        event_name = event.get('eventName', 'Unknown Event')
+        venue = event.get('venue', 'Unknown Venue')
+        date = event.get('date', 'Date TBD')
+        
+        message += f"*{i}. {event_name}*\n"
+        message += f"📍 {venue} • 📅 {date}\n\n"
+    
+    message += "Reply with a number (1-{}) for full details of that event.".format(len(events))
+    return message
+
+
+def _get_file_extension_from_url(url: str) -> str:
+    """Extract file extension from URL, defaulting to .jpg."""
+    try:
+        # Extract filename from URL
+        filename = url.split('/')[-1].split('?')[0]  # Remove query parameters
+        _, ext = os.path.splitext(filename)
+        return ext.lower() if ext else '.jpg'
+    except Exception:
+        return '.jpg'

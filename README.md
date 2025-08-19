@@ -1,6 +1,6 @@
 # Local Pulse - AI Event Poster Analysis
 
-A **simple**, **modular** Python package for extracting event information from poster images using AI.
+A **simple**, **modular** Python package for extracting event information from poster images using AI. Now with **WhatsApp Bot integration** for easy mobile access!
 
 ## 🎯 Philosophy
 
@@ -21,7 +21,14 @@ cd local_pulse
 poetry install
 ```
 
-### Set API Keys
+### Complete Setup Guide
+
+For detailed setup instructions for all required services:  
+**📖 [Manual Setup Guide](docs/manual_setup.md)**
+
+This covers Google Cloud Platform, OpenRouter, Replicate, Twilio WhatsApp, and ngrok configuration.
+
+### Quick API Keys Setup
 
 ```bash
 export OPENROUTER_API_KEY="your-openrouter-key"  # For multimodal analysis
@@ -42,6 +49,42 @@ if result["success"]:
         print(f"Venue: {event['venue']['name']}")
         print(f"Date: {event['date']['rawText']}")
 ```
+
+### Local WhatsApp Development
+
+```bash
+# 🏠 Complete local development environment (recommended)
+./run_service_local.sh
+```
+
+The local service script automatically:
+
+- ✅ Validates prerequisites and environment variables
+- ✅ Installs dependencies
+- ✅ Starts FastAPI server with hot reload
+- ✅ Launches ngrok tunnel for webhook testing
+- ✅ Provides webhook URLs for Twilio configuration
+
+### Production WhatsApp Deployment
+
+```bash
+# One-command deployment (30 seconds - 2 minutes)
+./deploy.sh --setup-env
+
+# Quick redeployment for development
+./quick_deploy.sh
+```
+
+**Benefits:**
+
+- ✅ **Fast deployment** (30 seconds - 2 minutes)
+- ✅ **Git-based workflow** with instant rollbacks
+- ✅ **Predictable pricing**
+- ✅ **Zero Docker complexity** - Platform handles everything
+
+**Deployment Guide:**
+
+- 📖 [Production Deployment Guide](docs/deployment.md) - Complete setup instructions
 
 ### Command Line Scripts
 
