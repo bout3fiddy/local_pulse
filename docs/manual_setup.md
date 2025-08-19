@@ -1,6 +1,6 @@
 # Manual Setup Guide
 
-This guide provides step-by-step instructions for setting up all required services for the Local Pulse WhatsApp integration. Complete these steps before running the application locally or deploying to production.
+This guide provides step-by-step instructions for setting up all required services for the Local Pulse WhatsApp bot. Complete these steps before running the application locally (`./dev_local.sh`) or deploying to production (`./deploy.sh`).
 
 ## 📋 Overview
 

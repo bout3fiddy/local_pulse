@@ -1,14 +1,14 @@
 #!/bin/bash
 
-# Local Pulse WhatsApp Service - Local Development Script
+# Local Pulse WhatsApp Bot - Local Development Environment
 # This script sets up and runs the complete local development environment
-# Usage: ./run_service_local.sh
+# Usage: ./dev_local.sh
 
 set -e  # Exit on any error
 
 # Configuration
 LOCAL_PORT=8080
-NGROK_DOMAIN="deciding-daily-eft.ngrok-free.app"  # Your static ngrok domain
+NGROK_DOMAIN="localpulse-production.up.railway.app"  # Your static ngrok domain
 
 # Colors for output
 RED='\033[0;31m'
@@ -305,6 +305,7 @@ echo "1. Send WhatsApp messages to your Twilio sandbox number"
 echo "2. Watch logs below for real-time processing"
 echo "3. Press Ctrl+C to stop all services"
 echo "4. Deploy to production with: ./deploy.sh --setup-env"
+echo "5. Production URL: https://localpulse-production.up.railway.app"
 echo ""
 echo "🔍 Logs:"
 echo "========"
