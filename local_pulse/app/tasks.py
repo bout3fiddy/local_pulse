@@ -565,18 +565,14 @@ async def _save_results_to_database(
 
 
 async def _send_results_to_user(sender_id: str, events: list, analysis_result: Dict[str, Any]):
-    """Send analysis results back to the user via WhatsApp with processing statistics."""
+    """Send analysis results back to the user via WhatsApp with conversational response."""
     try:
+        from ..services.conversational_responses import generate_conversational_event_summary
+        
         twilio_client = get_twilio_client()
         
-        # Format main event message
-        if not events:
-            main_message = "I analyzed your poster but didn't find any clear event information. Please try with a clearer image."
-        elif len(events) == 1:
-            event = events[0]
-            main_message = _format_single_event_message(event)
-        else:
-            main_message = _format_multiple_events_message(events)
+        # Generate conversational response
+        main_message = await generate_conversational_event_summary(events, "poster_analysis")
         
         # Add processing statistics if available
         cache_hits = analysis_result.get('cache_hits', 0)
@@ -595,7 +591,7 @@ async def _send_results_to_user(sender_id: str, events: list, analysis_result: D
             to=sender_id
         )
         
-        logger.info(f"📤 Sent results to {sender_id} (cache efficiency: {cache_hits}/{total_segments})")
+        logger.info(f"📤 Sent conversational results to {sender_id} (cache efficiency: {cache_hits}/{total_segments})")
         
     except Exception as e:
         logger.error(f"❌ Failed to send results to {sender_id}: {e}")
@@ -711,3 +707,78 @@ def _get_file_extension_from_url(url: str) -> str:
         return ext.lower() if ext else '.jpg'
     except Exception:
         return '.jpg'
+
+
+async def handle_conversational_query(user_query: str, sender_id: str) -> str:
+    """
+    Handle conversational queries about events.
+    
+    @param user_query: User's natural language query
+    @param sender_id: WhatsApp sender ID
+    @return: Conversational response message
+    """
+    logger.info(f"🗣️ Processing conversational query from {sender_id}: {user_query[:50]}...")
+    
+    try:
+        from ..services.query_parser import parse_conversational_query
+        from ..services.event_search import search_events_by_filters, get_recent_events
+        from ..services.conversational_responses import generate_conversational_query_response
+        
+        # Parse the user query
+        filters = parse_conversational_query(user_query)
+        
+        # Search for events based on filters
+        if (filters.date_range or filters.venues or filters.price_range or 
+            filters.artists or filters.event_types or filters.keywords or 
+            filters.is_free is not None):
+            # Specific query with filters
+            events = await search_events_by_filters(filters, limit=5)
+        else:
+            # General query - get recent events
+            events = await get_recent_events(limit=5)
+        
+        # Generate conversational response
+        response = await generate_conversational_query_response(events, user_query)
+        
+        logger.info(f"✅ Generated conversational response for {sender_id}: {len(events)} events found")
+        return response
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to handle conversational query from {sender_id}: {e}")
+        return "I'm sorry, I encountered an error while searching for events. Please try again or rephrase your question."
+
+
+async def handle_conversational_query_and_respond(user_query: str, sender_id: str):
+    """
+    Handle conversational query and send response via WhatsApp.
+    
+    @param user_query: User's natural language query
+    @param sender_id: WhatsApp sender ID
+    """
+    try:
+        # Generate conversational response
+        response_message = await handle_conversational_query(user_query, sender_id)
+        
+        # Send response via WhatsApp
+        twilio_client = get_twilio_client()
+        twilio_client.messages.create(
+            from_='whatsapp:+14155238886',  # Twilio WhatsApp sandbox number
+            body=response_message,
+            to=sender_id
+        )
+        
+        logger.info(f"📤 Sent conversational query response to {sender_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to send conversational query response to {sender_id}: {e}")
+        
+        # Send error message
+        try:
+            twilio_client = get_twilio_client()
+            twilio_client.messages.create(
+                from_='whatsapp:+14155238886',
+                body="I'm sorry, I encountered an error while searching for events. Please try again or rephrase your question.",
+                to=sender_id
+            )
+        except Exception as send_error:
+            logger.error(f"❌ Failed to send error message to {sender_id}: {send_error}")

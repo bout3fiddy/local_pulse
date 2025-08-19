@@ -22,8 +22,9 @@ import aiohttp
 import numpy as np
 import cv2
 
-# Add parent directory to path for importing modules
-sys.path.insert(0, str(Path(__file__).parent.parent))
+# Add scripts directory to path for importing modules
+scripts_dir = Path(__file__).parent.parent.parent.parent / "scripts"
+sys.path.insert(0, str(scripts_dir))
 
 # Import infer module functions
 from infer import (
