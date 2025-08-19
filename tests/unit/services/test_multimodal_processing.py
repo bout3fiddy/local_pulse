@@ -33,7 +33,7 @@ def test_multimodal_processing():
     @raises AssertionError: If any test validation fails
     """
     # Test image path
-    test_image_path = Path(__file__).parent / "images" / "6ED769E0-13AC-4886-A597-6F79995BD05E.JPG"
+    test_image_path = Path(__file__).parent.parent.parent / "fixtures" / "images" / "6ED769E0-13AC-4886-A597-6F79995BD05E.JPG"
     
     # Assert test image exists
     assert test_image_path.exists(), f"Test image not found: {test_image_path}"
