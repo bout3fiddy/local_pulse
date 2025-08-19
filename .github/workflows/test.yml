@@ -1,0 +1,49 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, develop, feat/*]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      GCP_PROJECT_ID: test-project-id
+      GCS_BUCKET_NAME: test-bucket
+      TWILIO_ACCOUNT_SID: test-twilio-sid
+      TWILIO_AUTH_TOKEN: test-twilio-token
+      OPENROUTER_API_KEY: test-openrouter-key
+      REPLICATE_API_KEY: test-replicate-key
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+
+      - name: Install dependencies
+        run: poetry install
+
+      - name: Test imports
+        run: |
+          poetry run python -c "
+          import local_pulse
+          print('✅ Module imports successfully')
+          from local_pulse.services.query_parser import parse_conversational_query
+          print('✅ Services import successfully')
+          "
+
+      - name: Run tests
+        run: |
+          poetry run python -m pytest tests/unit/test_core_simple.py \
+            tests/unit/services/test_query_parser_functional.py \
+            tests/unit/services/test_conversational_responses_functional.py \
+            --tb=short --disable-warnings -q

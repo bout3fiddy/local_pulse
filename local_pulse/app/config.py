@@ -20,11 +20,11 @@ class Settings(BaseSettings):
         TWILIO_AUTH_TOKEN: Twilio Auth Token for WhatsApp integration
     """
     
-    GCP_PROJECT_ID: str
-    GCS_BUCKET_NAME: str
+    GCP_PROJECT_ID: str = "test-project-id"  # Default for testing
+    GCS_BUCKET_NAME: str = "test-bucket"  # Default for testing
     FIRESTORE_COLLECTION: str = "events"
-    TWILIO_ACCOUNT_SID: str
-    TWILIO_AUTH_TOKEN: str
+    TWILIO_ACCOUNT_SID: str = "test-twilio-sid"  # Default for testing
+    TWILIO_AUTH_TOKEN: str = "test-twilio-token"  # Default for testing
 
     class Config:
         """Pydantic configuration."""
