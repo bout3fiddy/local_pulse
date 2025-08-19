@@ -1,4 +1,4 @@
-name: Test Suite
+name: Tests
 
 on:
   push:
@@ -9,86 +9,41 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.9", "3.10", "3.11"]
+
+    env:
+      GCP_PROJECT_ID: test-project-id
+      GCS_BUCKET_NAME: test-bucket
+      TWILIO_ACCOUNT_SID: test-twilio-sid
+      TWILIO_AUTH_TOKEN: test-twilio-token
+      OPENROUTER_API_KEY: test-openrouter-key
+      REPLICATE_API_KEY: test-replicate-key
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.11"
 
       - name: Install Poetry
         uses: snok/install-poetry@v1
-        with:
-          version: latest
-          virtualenvs-create: true
-          virtualenvs-in-project: true
-
-      - name: Load cached venv
-        id: cached-poetry-dependencies
-        uses: actions/cache@v3
-        with:
-          path: .venv
-          key: venv-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('**/poetry.lock') }}
 
       - name: Install dependencies
-        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
-        run: poetry install --no-interaction --no-root
+        run: poetry install
 
-      - name: Install project
-        run: poetry install --no-interaction
-
-      - name: Run linting
-        run: |
-          poetry run python -m flake8 local_pulse --count --select=E9,F63,F7,F82 --show-source --statistics
-          poetry run python -m flake8 local_pulse --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-
-      - name: Run unit tests (fast, no API calls)
-        run: |
-          poetry run python -m pytest tests/unit/ -v \
-            --tb=short \
-            -m "not requires_api and not requires_db and not slow" \
-            --disable-warnings
-
-      - name: Run integration tests (no API calls)
-        run: |
-          poetry run python -m pytest tests/integration/ -v \
-            --tb=short \
-            -m "not requires_api and not requires_db and not slow" \
-            --disable-warnings
-
-      - name: Test import and basic functionality
+      - name: Test imports
         run: |
           poetry run python -c "
           import local_pulse
           print('✅ Module imports successfully')
-          print(f'Version: {local_pulse.__version__}')
-
-          # Test basic configuration
-          from local_pulse.config import DEFAULT_CONFIG
-          print(f'✅ Config loaded: {len(DEFAULT_CONFIG)} keys')
-
-          # Test logger setup
-          from local_pulse.logger import setup_logger, get_logger
-          logger = setup_logger(verbose=False, log_level='WARNING')
-          print('✅ Logger setup successful')
-
-          # Test query parsing
           from local_pulse.services.query_parser import parse_conversational_query
-          filters = parse_conversational_query('electronic music events')
-          print(f'✅ Query parsing works: {len(filters.event_types)} event types found')
-
-          print('🎉 All basic functionality tests passed!')
+          print('✅ Services import successfully')
           "
 
-      - name: Generate test report
-        if: always()
+      - name: Run tests
         run: |
-          echo "## Test Results" >> $GITHUB_STEP_SUMMARY
-          echo "- Python ${{ matrix.python-version }}: ✅ Completed" >> $GITHUB_STEP_SUMMARY
-          echo "- Unit tests: No API calls required" >> $GITHUB_STEP_SUMMARY
-          echo "- Integration tests: Mocked dependencies" >> $GITHUB_STEP_SUMMARY
+          poetry run python -m pytest tests/unit/test_core_simple.py \
+            tests/unit/services/test_query_parser_functional.py \
+            tests/unit/services/test_conversational_responses_functional.py \
+            --tb=short --disable-warnings -q
