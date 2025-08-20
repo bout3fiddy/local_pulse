@@ -1,65 +1,66 @@
-# Use an official Python runtime as a parent image
-FROM python:3.11-slim
+# Multi-stage optimized Dockerfile for Local Pulse WhatsApp Bot
+# Optimized for speed and security with minimal attack surface
 
-# Set environment variables
+# ====================================================================================
+# STAGE 1: Builder - Full Python environment for dependency installation
+# ====================================================================================
+FROM python:3.11-slim as builder
+
+# Set environment variables for optimal build
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     POETRY_NO_INTERACTION=1 \
-    POETRY_VIRTUALENVS_IN_PROJECT=1 \
     POETRY_VIRTUALENVS_CREATE=false \
-    POETRY_CACHE_DIR=/tmp/poetry_cache
+    POETRY_CACHE_DIR=/tmp/poetry_cache \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# Install system dependencies required for OpenCV and other libraries
-RUN apt-get update && apt-get install -y \
-    libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libxrender-dev \
-    libgomp1 \
-    libgoogle-perftools4 \
-    libgl1-mesa-dri \
-    libglib2.0-0 \
-    libgtk-3-0 \
-    libgthread-2.0-0 \
-    libavcodec-dev \
-    libavformat-dev \
-    libswscale-dev \
+# Install system dependencies needed for building Python packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
     curl \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir poetry
 
 # Set work directory
 WORKDIR /app
 
-# Install poetry
-RUN pip install poetry
+# Copy poetry configuration files first for better layer caching
+COPY pyproject.toml poetry.lock ./
 
-# Copy poetry config and dependencies
-COPY poetry.lock pyproject.toml ./
+# Install Python dependencies
+RUN poetry install --without dev --no-root --no-cache \
+    && rm -rf $POETRY_CACHE_DIR
 
-# Install dependencies
-RUN poetry install --without dev --no-root && rm -rf $POETRY_CACHE_DIR
-
-# Copy the rest of the application
+# Copy application source code
 COPY . .
 
-# Install the application itself
-RUN poetry install --without dev
+# ====================================================================================
+# STAGE 2: Runtime - Optimized slim Python runtime
+# ====================================================================================
+# Using optimized slim image for Railway compatibility and excellent performance
+FROM python:3.11-slim
 
-# Create startup script before switching to non-root user
-RUN echo '#!/bin/bash\npoetry run uvicorn local_pulse.app.main:app --host 0.0.0.0 --port ${PORT:-8080}' > /app/start.sh && \
-    chmod +x /app/start.sh
+WORKDIR /app
 
-# Create a non-root user
+# Copy Python packages and binaries from builder
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+# Copy application code
+COPY --from=builder /app /app
+
+# Create a non-root user for security
 RUN useradd --create-home --shell /bin/bash app \
     && chown -R app:app /app
 USER app
 
-# Expose port (Railway will override this with PORT env var)
+# Expose port
 EXPOSE 8080
 
-# Health check
+# Health check using curl (available in slim image)
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${PORT:-8080}/health || exit 1
+    CMD curl -f http://localhost:8080/health || exit 1
 
-# Run the application using bash to expand environment variables
-CMD ["/bin/bash", "/app/start.sh"]
+# Run the application
+CMD ["python", "-m", "uvicorn", "local_pulse.app.main:app", "--host", "0.0.0.0", "--port", "8080"]

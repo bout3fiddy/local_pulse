@@ -1,50 +1,111 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
+# Git and version control
+.git
+.gitignore
+.gitattributes
 
-# Testing
-.pytest_cache/
+# Python cache and temporary files
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.pytest_cache
+.mypy_cache
 .coverage
+.coverage.*
 htmlcov/
 .tox/
-.nox/
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
 
-# Environment
-.env
-.env.*
-.venv
+# Virtual environments
+.venv/
 venv/
 ENV/
-env.bak/
-venv.bak/
+env/
+.env/
 
-# IDE
+# Development and testing
+tests/
+test/
+.pytest_cache/
+pytest.ini
+.pre-commit-config.yaml
+
+# Documentation
+docs/
+*.md
+README*
+CHANGELOG*
+LICENSE*
+CONTRIBUTING*
+
+# IDE and editor files
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.DS_Store
+Thumbs.db
 
-# OS
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Local development files
+.env*
+!.env.example
+secrets/
+local_*.py
+dev_*.py
+dev_*.sh
+
+# Application-specific directories that don't need to be in the image
+example/
+images/
+parsed_events/
+segmented_posters/
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+
+# Docker files (not needed in the image)
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+
+# Deployment scripts (not needed in runtime)
+deploy*.sh
+quick_deploy.sh
+railway.toml
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+
+# Poetry lock file is copied explicitly, so we can ignore it here in the general copy
+# (This is handled by the COPY poetry.lock pyproject.toml ./ line in Dockerfile)
+
+# Node.js (if any)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS generated files
 .DS_Store
 .DS_Store?
 ._*
@@ -53,32 +114,7 @@ venv.bak/
 ehthumbs.db
 Thumbs.db
 
-# Git
-.git/
-.gitignore
-
-# Documentation
-docs/
-# *.md  # Commented out - README.md needed for Poetry package installation
-
-# Test files and data
-tests/
-test_*.py
-*_test.py
-example/
-images/
-parsed_events/
-segmented_posters/
-*batch_results.json
-
-# Development files
-.todo
-*.todo
-debug/
-logs/
-*.log
-
-# Project specific
-prd/
-gcp/
-secrets/
+# Backup files
+*.bak
+*.backup
+*.old
