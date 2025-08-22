@@ -26,7 +26,7 @@ def test_health_check():
         assert response.json() == {"status": "ok"}
 
 
-@mock.patch("local_pulse.app.main.tasks.process_poster_image")
+@mock.patch("local_pulse.app.worker.background_tasks.process_poster_image")
 def test_whatsapp_webhook_with_image(mock_process_task):
     """
     Test WhatsApp webhook correctly handles image messages.
@@ -49,7 +49,7 @@ def test_whatsapp_webhook_with_image(mock_process_task):
         assert response.status_code == 200
         assert "Thanks for the poster!" in response.text
         assert "analyzing it now" in response.text
-        assert response.headers["content-type"] == "application/xml"
+        assert response.headers["content-type"].startswith("application/xml")
 
         # Note: Background tasks in FastAPI are not easily testable with mocks
         # The task scheduling happens after the response is returned
@@ -79,7 +79,7 @@ def test_whatsapp_webhook_with_greeting():
         assert "Hello!" in response.text
         assert "Local Pulse assistant" in response.text
         assert "event poster" in response.text
-        assert response.headers["content-type"] == "application/xml"
+        assert response.headers["content-type"].startswith("application/xml")
 
 
 def test_whatsapp_webhook_with_text_message():
@@ -101,9 +101,9 @@ def test_whatsapp_webhook_with_text_message():
         response = client.post("/webhook/whatsapp", data=payload)
 
         assert response.status_code == 200
-        assert "Please send me a photo" in response.text
+        assert "Send me a photo of an event poster" in response.text
         assert "event poster" in response.text
-        assert response.headers["content-type"] == "application/xml"
+        assert response.headers["content-type"].startswith("application/xml")
 
 
 def test_whatsapp_webhook_empty_message():
@@ -124,9 +124,9 @@ def test_whatsapp_webhook_empty_message():
         response = client.post("/webhook/whatsapp", data=payload)
 
         assert response.status_code == 200
-        assert "Please send me a photo" in response.text
+        assert "Please send me a photo of an event poster" in response.text
         assert "say 'hello'" in response.text
-        assert response.headers["content-type"] == "application/xml"
+        assert response.headers["content-type"].startswith("application/xml")
 
 
 def test_whatsapp_webhook_missing_from():

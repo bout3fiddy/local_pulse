@@ -6,6 +6,7 @@ supporting both environment variables and .env file configuration for Railway de
 """
 
 from pydantic_settings import BaseSettings
+from pydantic import ConfigDict
 
 
 class Settings(BaseSettings):
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
         FIRESTORE_COLLECTION: Firestore collection name for event data (default: "events")
         TWILIO_ACCOUNT_SID: Twilio Account SID for WhatsApp integration
         TWILIO_AUTH_TOKEN: Twilio Auth Token for WhatsApp integration
+        TAVILY_API_KEY: Tavily API key for research enrichment
+        OPENROUTER_API_KEY: OpenRouter API key for LLM synthesis
+        REDIS_URL: Redis URL for Celery broker and backend
     """
     
     GCP_PROJECT_ID: str = "test-project-id"  # Default for testing
@@ -25,12 +29,17 @@ class Settings(BaseSettings):
     FIRESTORE_COLLECTION: str = "events"
     TWILIO_ACCOUNT_SID: str = "test-twilio-sid"  # Default for testing
     TWILIO_AUTH_TOKEN: str = "test-twilio-token"  # Default for testing
+    
+    # Enrichment pipeline settings
+    TAVILY_API_KEY: str = "test-tavily-key"  # Default for testing
+    OPENROUTER_API_KEY: str = "test-openrouter-key"  # Default for testing
+    REDIS_URL: str = "redis://localhost:6379"  # Default for local development
 
-    class Config:
-        """Pydantic configuration."""
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        extra = "ignore"  # Ignore extra environment variables
+    model_config = ConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore"  # Ignore extra environment variables
+    )
 
 
 # Global settings instance

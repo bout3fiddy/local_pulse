@@ -8,7 +8,7 @@ Tests for smart query parsing functionality.
 import pytest
 from datetime import datetime, timedelta
 
-from local_pulse.services.query_parser import (
+from local_pulse.services.conversation.query_parser import (
     parse_conversational_query,
     is_conversational_query,
     get_query_intent,

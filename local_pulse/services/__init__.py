@@ -1,36 +1,41 @@
 """
 Services Module for Local Pulse
 
-Contains service-layer components for poster detection and analysis.
+Contains service-layer components organized by functionality:
+- enrichment: Data enrichment pipeline services  
+- analysis: Poster detection and multimodal analysis
+- conversation: Conversational query handling and responses
 
 @author: Local Pulse Team
 @version: 3.0.0
 """
 
-# Service exports
-from .poster_detection import (
-    PosterDetectionError,
-    detect_posters_replicate,
-    extract_poster_crops,
-    validate_detection_result,
-    detect_and_extract_posters
+# Import main services for backward compatibility
+from .enrichment import (
+    EnhancedEnrichmentService,
+    run_enhanced_enrichment_pipeline,
+    get_cache_service
 )
-
-from .llm_interpret_poster_and_create_json import (
-    MultimodalInferenceError,
-    OpenRouterMultiModalAnalyzer,
-    analyze_poster_complete,
-    calculate_confidence_score
+from .analysis import (
+    detect_and_extract_posters,
+    analyze_poster_complete
+)
+from .conversation import (
+    generate_conversational_event_summary,
+    parse_conversational_query,
+    search_events_by_filters
 )
 
 __all__ = [
-    'PosterDetectionError',
-    'detect_posters_replicate', 
-    'extract_poster_crops',
-    'validate_detection_result',
+    # Enrichment services
+    'EnhancedEnrichmentService',
+    'run_enhanced_enrichment_pipeline',
+    'get_cache_service',
+    # Analysis services  
     'detect_and_extract_posters',
-    'MultimodalInferenceError',
-    'OpenRouterMultiModalAnalyzer',
     'analyze_poster_complete',
-    'calculate_confidence_score'
+    # Conversation services
+    'generate_conversational_event_summary',
+    'parse_conversational_query', 
+    'search_events_by_filters'
 ]

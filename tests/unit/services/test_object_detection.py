@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import cv2
 import numpy as np
-from local_pulse.services.poster_detection import detect_and_extract_posters
+from local_pulse.services.analysis.poster_detection import detect_and_extract_posters
 from local_pulse.config import get_config
 
 

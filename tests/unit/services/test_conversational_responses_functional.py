@@ -11,7 +11,7 @@ import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 import aiohttp
 
-from local_pulse.services.conversational_responses import (
+from local_pulse.services.conversation.responses import (
     generate_conversational_event_summary,
     generate_conversational_query_response,
     _extract_venue_name,
@@ -385,7 +385,7 @@ async def test_generate_conversational_query_response_with_context():
 
 def test_prompt_generation_poster_analysis():
     """Test prompt generation for poster analysis context."""
-    from local_pulse.services.conversational_responses import _create_poster_analysis_prompt
+    from local_pulse.services.conversation.responses import _create_poster_analysis_prompt
     
     events_summary = [{
         "name": "Test Event",
@@ -404,7 +404,7 @@ def test_prompt_generation_poster_analysis():
 
 def test_prompt_generation_query_response():
     """Test prompt generation for query response context."""
-    from local_pulse.services.conversational_responses import _create_query_response_prompt
+    from local_pulse.services.conversation.responses import _create_query_response_prompt
     
     events_summary = [{
         "name": "Electronic Event",
