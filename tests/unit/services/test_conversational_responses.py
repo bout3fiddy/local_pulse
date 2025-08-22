@@ -9,7 +9,7 @@ import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from typing import Dict, Any, List
 
-from local_pulse.services.conversational_responses import (
+from local_pulse.services.conversation.responses import (
     generate_conversational_event_summary,
     generate_conversational_query_response,
     _extract_venue_name,
@@ -244,7 +244,7 @@ class TestOpenRouterIntegration:
     @patch('aiohttp.ClientSession.post')
     async def test_call_openrouter_success(self, mock_post):
         """Test successful OpenRouter API call."""
-        from local_pulse.services.conversational_responses import _call_openrouter_for_conversation
+        from local_pulse.services.conversation.responses import _call_openrouter_for_conversation
         
         # Mock successful response
         mock_response = AsyncMock()
@@ -263,7 +263,7 @@ class TestOpenRouterIntegration:
     @patch('aiohttp.ClientSession.post')
     async def test_call_openrouter_api_error(self, mock_post):
         """Test OpenRouter API error handling."""
-        from local_pulse.services.conversational_responses import _call_openrouter_for_conversation
+        from local_pulse.services.conversation.responses import _call_openrouter_for_conversation
         
         # Mock error response
         mock_response = AsyncMock()
@@ -277,7 +277,7 @@ class TestOpenRouterIntegration:
 
     async def test_call_openrouter_missing_api_key(self):
         """Test OpenRouter call with missing API key."""
-        from local_pulse.services.conversational_responses import _call_openrouter_for_conversation
+        from local_pulse.services.conversation.responses import _call_openrouter_for_conversation
         
         with patch.dict('os.environ', {}, clear=True):
             with pytest.raises(ValueError, match="OPENROUTER_API_KEY environment variable not set"):

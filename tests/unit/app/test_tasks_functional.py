@@ -12,21 +12,21 @@ from unittest.mock import patch, MagicMock, AsyncMock
 import tempfile
 import os
 
-from local_pulse.app.tasks import (
-    get_twilio_client,
+from local_pulse.app.worker.background_tasks import (
     handle_conversational_query,
     handle_conversational_query_and_respond,
     _get_file_extension_from_url
 )
+from local_pulse.app.infrastructure.twilio import get_twilio_client
 
 
-@patch('local_pulse.app.tasks.settings')
+@patch('local_pulse.app.infrastructure.twilio.settings')
 def test_get_twilio_client(mock_settings):
     """Test Twilio client creation."""
     mock_settings.TWILIO_ACCOUNT_SID = "test_sid"
     mock_settings.TWILIO_AUTH_TOKEN = "test_token"
     
-    with patch('local_pulse.app.tasks.TwilioClient') as mock_twilio:
+    with patch('local_pulse.app.infrastructure.twilio.TwilioClient') as mock_twilio:
         mock_client_instance = MagicMock()
         mock_twilio.return_value = mock_client_instance
         
@@ -82,8 +82,8 @@ def test_get_file_extension_case_normalization():
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.services.event_search.search_events_by_filters')
-@patch('local_pulse.services.conversational_responses.generate_conversational_query_response')
+@patch('local_pulse.app.worker.background_tasks.search_events_by_filters')
+@patch('local_pulse.app.worker.background_tasks.generate_conversational_query_response')
 async def test_handle_conversational_query_with_filters(mock_generate_response, mock_search_events):
     """Test conversational query handling with specific filters."""
     # Mock search results
@@ -109,8 +109,8 @@ async def test_handle_conversational_query_with_filters(mock_generate_response, 
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.services.event_search.get_recent_events')
-@patch('local_pulse.services.conversational_responses.generate_conversational_query_response')
+@patch('local_pulse.app.worker.background_tasks.get_recent_events')
+@patch('local_pulse.app.worker.background_tasks.generate_conversational_query_response')
 async def test_handle_conversational_query_general(mock_generate_response, mock_recent_events):
     """Test conversational query handling for general queries."""
     # Mock recent events
@@ -136,11 +136,13 @@ async def test_handle_conversational_query_general(mock_generate_response, mock_
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.services.event_search.search_events_by_filters')
-async def test_handle_conversational_query_search_error(mock_search_events):
+@patch('local_pulse.app.worker.background_tasks.search_events_by_filters')
+@patch('local_pulse.app.worker.background_tasks.get_recent_events')
+async def test_handle_conversational_query_search_error(mock_recent_events, mock_search_events):
     """Test conversational query handling with search error."""
     # Mock search to raise exception
     mock_search_events.side_effect = Exception("Database error")
+    mock_recent_events.side_effect = Exception("Database error")
     
     # Test error handling
     result = await handle_conversational_query(
@@ -153,13 +155,13 @@ async def test_handle_conversational_query_search_error(mock_search_events):
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.services.conversational_responses.generate_conversational_query_response')
+@patch('local_pulse.app.worker.background_tasks.generate_conversational_query_response')
 async def test_handle_conversational_query_response_error(mock_generate_response):
     """Test conversational query handling with response generation error."""
     # Mock response generation to raise exception
     mock_generate_response.side_effect = Exception("Response generation error")
     
-    with patch('local_pulse.services.event_search.get_recent_events') as mock_recent:
+    with patch('local_pulse.app.worker.background_tasks.get_recent_events') as mock_recent:
         mock_recent.return_value = []
         
         result = await handle_conversational_query(
@@ -171,8 +173,8 @@ async def test_handle_conversational_query_response_error(mock_generate_response
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.app.tasks.handle_conversational_query')
-@patch('local_pulse.app.tasks.get_twilio_client')
+@patch('local_pulse.app.worker.background_tasks.handle_conversational_query')
+@patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
 async def test_handle_conversational_query_and_respond_success(mock_twilio, mock_query_handler):
     """Test conversational query and response function."""
     # Mock query handler
@@ -200,8 +202,8 @@ async def test_handle_conversational_query_and_respond_success(mock_twilio, mock
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.app.tasks.handle_conversational_query')
-@patch('local_pulse.app.tasks.get_twilio_client')
+@patch('local_pulse.app.worker.background_tasks.handle_conversational_query')
+@patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
 async def test_handle_conversational_query_and_respond_query_error(mock_twilio, mock_query_handler):
     """Test conversational query and response with query error."""
     # Mock query handler to raise exception
@@ -224,8 +226,8 @@ async def test_handle_conversational_query_and_respond_query_error(mock_twilio, 
 
 
 @pytest.mark.asyncio
-@patch('local_pulse.app.tasks.handle_conversational_query')
-@patch('local_pulse.app.tasks.get_twilio_client')
+@patch('local_pulse.app.worker.background_tasks.handle_conversational_query')
+@patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
 async def test_handle_conversational_query_and_respond_twilio_error(mock_twilio, mock_query_handler):
     """Test conversational query with Twilio sending error."""
     # Mock query handler success
@@ -248,7 +250,7 @@ async def test_handle_conversational_query_and_respond_twilio_error(mock_twilio,
 
 def test_query_parsing_integration():
     """Test that query parsing integrates properly with task handling."""
-    from local_pulse.services.query_parser import parse_conversational_query
+    from local_pulse.services.conversation.query_parser import parse_conversational_query
     
     # Test that the query parser can be imported and used
     query = "electronic music events this weekend"
@@ -261,7 +263,7 @@ def test_query_parsing_integration():
 
 def test_response_generation_integration():
     """Test that response generation integrates properly."""
-    from local_pulse.services.conversational_responses import _fallback_event_summary
+    from local_pulse.services.conversation.responses import _fallback_event_summary
     
     # Test that response generation can be imported and used
     sample_event = {
@@ -277,8 +279,8 @@ def test_response_generation_integration():
 
 def test_search_integration():
     """Test that event search integrates properly."""
-    from local_pulse.services.event_search import _event_matches_filters
-    from local_pulse.services.query_parser import QueryFilter
+    from local_pulse.services.conversation.event_search import _event_matches_filters
+    from local_pulse.services.conversation.query_parser import QueryFilter
     
     # Test that search functions can be imported and used
     event = {
@@ -294,8 +296,8 @@ def test_search_integration():
 @pytest.mark.asyncio
 async def test_conversational_workflow_end_to_end():
     """Test complete conversational workflow without external dependencies."""
-    with patch('local_pulse.services.event_search.search_events_by_filters') as mock_search, \
-         patch('local_pulse.services.conversational_responses.generate_conversational_query_response') as mock_response:
+    with patch('local_pulse.app.worker.background_tasks.search_events_by_filters') as mock_search, \
+         patch('local_pulse.app.worker.background_tasks.generate_conversational_query_response') as mock_response:
         
         # Mock search results
         mock_search.return_value = [{
@@ -330,7 +332,7 @@ def test_error_message_consistency():
 
 def test_logging_integration():
     """Test that logging works properly in tasks."""
-    from local_pulse.logger import get_logger
+    from local_pulse.utils.logger import get_logger
     
     # Test that logger can be imported and used
     logger = get_logger()

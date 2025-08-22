@@ -23,8 +23,8 @@ import cv2
 import numpy as np
 import replicate
 
-from ..logger import get_logger, log_api_call, log_step, timing_context
-from ..config import get_config
+from ...utils.logger import get_logger, log_api_call, log_step, timing_context
+from ...config import get_config
 
 
 

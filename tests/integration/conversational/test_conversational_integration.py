@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 from fastapi import BackgroundTasks
 
 from local_pulse.app.main import app
-from local_pulse.app.tasks import handle_conversational_query, handle_conversational_query_and_respond
-from local_pulse.services.query_parser import QueryFilter
+from local_pulse.app.worker.background_tasks import handle_conversational_query, handle_conversational_query_and_respond
+from local_pulse.services.conversation.query_parser import QueryFilter
 
 
 class TestConversationalIntegration:
@@ -46,9 +46,9 @@ class TestConversationalIntegration:
             }
         ]
 
-    @patch('local_pulse.app.tasks.get_twilio_client')
-    @patch('local_pulse.services.event_search.search_events_by_filters')
-    @patch('local_pulse.services.conversational_responses.generate_conversational_query_response')
+    @patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
+    @patch('local_pulse.services.conversation.event_search.search_events_by_filters')
+    @patch('local_pulse.services.conversation.responses.generate_conversational_query_response')
     async def test_handle_conversational_query_success(self, mock_generate_response, 
                                                       mock_search_events, mock_twilio, 
                                                       sample_events):
@@ -69,9 +69,9 @@ class TestConversationalIntegration:
         mock_search_events.assert_called_once()
         mock_generate_response.assert_called_once()
 
-    @patch('local_pulse.app.tasks.get_twilio_client')
-    @patch('local_pulse.services.event_search.get_recent_events')
-    @patch('local_pulse.services.conversational_responses.generate_conversational_query_response')
+    @patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
+    @patch('local_pulse.services.conversation.event_search.get_recent_events')
+    @patch('local_pulse.services.conversation.responses.generate_conversational_query_response')
     async def test_handle_conversational_query_general(self, mock_generate_response,
                                                       mock_recent_events, mock_twilio,
                                                       sample_events):
@@ -92,8 +92,8 @@ class TestConversationalIntegration:
         mock_recent_events.assert_called_once()
         mock_generate_response.assert_called_once()
 
-    @patch('local_pulse.app.tasks.get_twilio_client')
-    @patch('local_pulse.services.event_search.search_events_by_filters')
+    @patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
+    @patch('local_pulse.services.conversation.event_search.search_events_by_filters')
     async def test_handle_conversational_query_error(self, mock_search_events, mock_twilio):
         """Test conversational query handling with error."""
         # Mock search to raise exception
@@ -107,8 +107,8 @@ class TestConversationalIntegration:
         
         assert "encountered an error" in result
 
-    @patch('local_pulse.app.tasks.handle_conversational_query')
-    @patch('local_pulse.app.tasks.get_twilio_client')
+    @patch('local_pulse.app.worker.background_tasks.handle_conversational_query')
+    @patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
     async def test_handle_conversational_query_and_respond_success(self, mock_twilio, mock_query_handler):
         """Test conversational query and response function."""
         # Mock query handler
@@ -128,8 +128,8 @@ class TestConversationalIntegration:
         mock_query_handler.assert_called_once_with("Test query", "whatsapp:+1234567890")
         mock_client.messages.create.assert_called_once()
 
-    @patch('local_pulse.app.tasks.handle_conversational_query')
-    @patch('local_pulse.app.tasks.get_twilio_client')
+    @patch('local_pulse.app.worker.background_tasks.handle_conversational_query')
+    @patch('local_pulse.app.infrastructure.twilio.get_twilio_client')
     async def test_handle_conversational_query_and_respond_error(self, mock_twilio, mock_query_handler):
         """Test conversational query and response with error."""
         # Mock query handler to raise exception
@@ -196,7 +196,7 @@ class TestConversationalIntegration:
         assert "Local Pulse assistant" in response.text
         assert "two ways" in response.text
 
-    @patch('local_pulse.app.tasks.process_poster_image')
+    @patch('local_pulse.app.worker.background_tasks.process_poster_image')
     def test_whatsapp_webhook_image_processing(self, mock_process_image, client):
         """Test WhatsApp webhook with image processing."""
         response = client.post(

@@ -41,24 +41,24 @@ from pathlib import Path
 
 from .config import get_config
 from .utils.config_validation import validate_api_keys
-from .logger import setup_logger, get_logger, log_analysis_start, log_analysis_complete, log_image_processing
-from .services.poster_detection import detect_and_extract_posters
-from .services.llm_interpret_poster_and_create_json import analyze_poster_complete
+from .utils.logger import setup_logger, get_logger, log_analysis_start, log_analysis_complete, log_image_processing
+from .services.analysis.poster_detection import detect_and_extract_posters
+from .services.analysis.multimodal_analysis import analyze_poster_complete
 # Remove unused import
 
 __version__ = "3.0.0"
 __author__ = "Local Pulse Team"
 
 # Re-export commonly used exceptions
-from .services.poster_detection import PosterDetectionError
-from .services.llm_interpret_poster_and_create_json import MultimodalInferenceError
+from .services.analysis.poster_detection import PosterDetectionError
+from .services.analysis.multimodal_analysis import MultimodalInferenceError
 
 # Re-export utility functions
 from .utils.image_processing import load_image, ImageError
 
 # Re-export configuration
 from .config import DEFAULT_CONFIG
-from .prompt import get_master_prompt
+from .services.analysis.prompts import get_master_prompt
 
 
 class LocalPulseError(Exception):

@@ -13,7 +13,7 @@ import numpy as np
 from pathlib import Path
 from typing import Union
 
-from ..logger import get_logger, timing_context
+from .logger import get_logger, timing_context
 
 
 class ImageError(Exception):
