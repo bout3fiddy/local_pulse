@@ -52,7 +52,7 @@ class AIQueryGenerator:
 - Artists: {', '.join([f'"{artist}"' for artist in artists])}
 - Venue: "{venue_name}" in {venue_city}
 
-**TASK:** Generate 5-6 optimized search queries for EACH entity (venue + all artists) to find:
+**TASK:** Generate 3-4 optimized search queries for EACH entity (venue + all artists) to find:
 - For VENUE: exact address and Google Maps URL
 - For ARTISTS: music genres and official social media (Instagram, Bandcamp, Spotify, website)
 
@@ -139,9 +139,8 @@ Return ONLY a JSON object with this exact structure (no explanations):
         if venue_name:
             result['venue'] = [
                 f"'{venue_name}' {venue_city} address location",
-                f"'{venue_name}' {venue_city} venue Netherlands",
                 f"site:google.com/maps '{venue_name}' {venue_city}",
-                f"'{venue_name}' concert hall {venue_city} address"
+                f"'{venue_name}' {venue_city} venue Netherlands"
             ]
         
         # Artist queries
@@ -149,10 +148,9 @@ Return ONLY a JSON object with this exact structure (no explanations):
         for artist in artists:
             if artist:
                 result[artist] = [
-                    f"'{artist}' music artist genre",
-                    f"'{artist}' musician social media",
                     f"site:instagram.com '{artist}' music",
-                    f"'{artist}' muziek Nederland"
+                    f"site:youtube.com '{artist}' music",
+                    f"site:tiktok.com '@{artist}' OR '{artist}'"
                 ]
         
         return result
@@ -184,7 +182,7 @@ Return ONLY a JSON object with this exact structure (no explanations):
 
 **Context:** {context_info if context_info else "No additional context provided."}
 
-**Goal:** Find the artist's music genre(s) and official social media links (Instagram, Facebook, Bandcamp, Spotify, official website).
+**Goal:** Find the artist's music genre(s) and official social media links (TikTok, YouTube, Spotify, Instagram, Bandcamp, official website).
 
 **Instructions:**
 1. Create diverse search strategies that would work well on search engines
@@ -197,10 +195,10 @@ Return ONLY a JSON object with this exact structure (no explanations):
 5. Be creative but focused on finding official/reliable sources
 
 **Return only a JSON array of strings (no explanations):**
-["query1", "query2", "query3", "query4", "query5", "query6"]
+["query1", "query2", "query3", "query4"]
 
 **Example output format:**
-["Artist Name music genre official", "site:instagram.com Artist Name", "Artist Name muziek Nederland", "Artist Name electronic music social", "Artist Name bandcamp spotify", "Artist Name official website music"]"""
+["Artist Name music genre official", "site:instagram.com Artist Name", "site:youtube.com Artist Name", "site:tiktok.com Artist Name"]"""
 
         try:
             response = await self._call_openrouter_api(prompt)
@@ -305,20 +303,17 @@ Return ONLY a JSON object with this exact structure (no explanations):
     def _fallback_artist_queries(self, artist_name: str) -> List[str]:
         """Fallback queries if AI generation fails."""
         return [
-            f"'{artist_name}' music artist genre",
-            f"'{artist_name}' musician social media",
             f"site:instagram.com '{artist_name}' music",
-            f"'{artist_name}' bandcamp spotify",
-            f"'{artist_name}' muziek Nederland"
+            f"site:youtube.com '{artist_name}' music",
+            f"site:tiktok.com '@{artist_name}' OR '{artist_name}'"
         ]
     
     def _fallback_venue_queries(self, venue_name: str, city: str) -> List[str]:
         """Fallback queries if AI generation fails."""
         return [
             f"'{venue_name}' {city} address",
-            f"'{venue_name}' {city} venue location",
             f"site:google.com/maps '{venue_name}' {city}",
-            f"'{venue_name}' {city} Netherlands venue"
+            f"'{venue_name}' {city} venue location"
         ]
     
     async def _call_openrouter_api(self, prompt: str) -> Optional[str]:
