@@ -95,42 +95,66 @@ class EnhancedEnrichmentService:
         return None
     
     async def _search_with_multiple_queries(self, queries: List[str], max_results_per_query: int = 3) -> Dict[str, Any]:
-        """Search with multiple queries and combine results."""
+        """Search with multiple queries and combine results, with early termination for efficiency."""
         all_results = []
+        seen_urls = set()
+        official_results_found = 0
         
-        for query in queries:
+        # Limit to first 3 queries to reduce API calls
+        limited_queries = queries[:3]
+        logger.info(f"Using {len(limited_queries)}/{len(queries)} queries to reduce API calls")
+        
+        for i, query in enumerate(limited_queries):
             try:
-                logger.info(f"Trying query: {query}")
+                logger.info(f"Trying query {i+1}/{len(limited_queries)}: {query}")
                 results = self.tavily_client.search(query=query, max_results=max_results_per_query)
                 
                 if results.get('results'):
-                    all_results.extend(results['results'])
-                    logger.info(f"Query returned {len(results['results'])} results")
-                    
-                    # If we found results that look official, prioritize them
+                    query_results = []
                     for result in results['results']:
-                        url = result.get('url', '').lower()
-                        # Check for official-looking domains
-                        if any(domain in url for domain in ['.nl', 'instagram.com', 'facebook.com', 'bandcamp.com', 'spotify.com']):
-                            # Move official-looking results to the front
-                            if result in all_results:
-                                all_results.remove(result)
-                            all_results.insert(0, result)
+                        url = result.get('url', '')
+                        if url not in seen_urls:
+                            seen_urls.add(url)
+                            query_results.append(result)
                             
+                            # Check for official-looking domains (prioritize social media)
+                            url_lower = url.lower()
+                            if any(domain in url_lower for domain in ['tiktok.com', 'youtube.com', 'spotify.com', 'instagram.com', 'bandcamp.com', 'soundcloud.com', '.nl']):
+                                official_results_found += 1
+                    
+                    all_results.extend(query_results)
+                    logger.info(f"Query returned {len(query_results)} new results (total: {len(all_results)})")
+                    
+                    # Early termination: if we have good results, stop making more API calls
+                    if len(all_results) >= 6 and official_results_found >= 2:
+                        logger.info(f"Early termination: found {len(all_results)} results with {official_results_found} official sources")
+                        break
+                        
             except Exception as e:
                 logger.warning(f"Query failed: {query} - {e}")
                 continue
         
-        # Remove duplicates while preserving order
-        seen_urls = set()
-        unique_results = []
-        for result in all_results:
-            url = result.get('url', '')
-            if url not in seen_urls:
-                seen_urls.add(url)
-                unique_results.append(result)
+        # Sort results to prioritize official sources (TikTok, YouTube, Spotify, Instagram first)
+        def sort_key(result):
+            url = result.get('url', '').lower()
+            if 'tiktok.com' in url:
+                return 0  # TikTok - highest priority
+            elif 'youtube.com' in url:
+                return 1  # YouTube - second priority
+            elif 'spotify.com' in url:
+                return 2  # Spotify - third priority
+            elif 'instagram.com' in url:
+                return 3  # Instagram - fourth priority
+            elif any(domain in url for domain in ['bandcamp.com', 'soundcloud.com']):
+                return 4  # Other music platforms - medium priority
+            elif '.nl' in url or 'official' in url.lower():
+                return 5  # Official/local - lower priority  
+            else:
+                return 6  # Other results - lowest priority
         
-        return {"results": unique_results[:10]}  # Limit to top 10 results
+        all_results.sort(key=sort_key)
+        
+        return {"results": all_results[:10]}  # Limit to top 10 results
     
     async def enrich_artist(self, artist_name: str) -> CachedArtist:
         """Enhanced artist enrichment with multiple query strategies."""
@@ -259,19 +283,24 @@ class EnhancedEnrichmentService:
     
     async def _synthesize_artist_data_enhanced(self, artist_name: str, search_results: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Enhanced artist data synthesis with robust JSON parsing."""
-        synthesis_prompt = f"""You are a data extraction AI. Analyze the provided search results to create a structured JSON object.
+        synthesis_prompt = f"""You are a data extraction AI. Analyze the provided search results to find social media links and genres.
 
-**CRITICAL RULES:**
+**CRITICAL INSTRUCTIONS:**
 
-1. Only extract information that you can verify with high confidence from the text.
-2. If the results are ambiguous or could refer to multiple different entities, DO NOT GUESS. Return null for the fields.
-3. If the content does not contain the requested information, return null.
-4. Respond with ONLY the JSON object, no additional text or explanations.
-5. For genres, extract specific music genres mentioned in the content.
-6. For social links, prioritize Instagram, Facebook, Bandcamp, Spotify, or official websites.
+1. AGGRESSIVELY SEARCH for social media links in the content - look in URLs, text content, and any mentions
+2. PRIORITIZE these platforms (in order): TikTok, YouTube, Spotify, Instagram, Bandcamp
+3. Extract ANY social link you find, even if confidence is medium
+4. For genres: extract any music genres mentioned
+5. Respond with ONLY the JSON object, no additional text or explanations
+6. If you find multiple social links, choose the BEST one from this priority list: TikTok > YouTube > Spotify > Instagram > Bandcamp > Other
 
-**Original Query:**
-"For the artist '{artist_name}', find their music genre and social media links."
+**What to look for:**
+- URLs containing: tiktok.com, youtube.com, spotify.com, instagram.com, bandcamp.com
+- Social media handles like @username
+- Profile links or mentions of these platforms
+- Any reference to the artist's social presence
+
+**Artist:** '{artist_name}'
 
 **Search Results:**
 {json.dumps(search_results, indent=2)}
