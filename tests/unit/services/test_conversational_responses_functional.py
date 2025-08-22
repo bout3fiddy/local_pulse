@@ -285,7 +285,7 @@ async def test_call_openrouter_network_error():
 @pytest.mark.asyncio
 async def test_generate_conversational_event_summary_success(sample_event_data):
     """Test successful conversational event summary generation."""
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.return_value = "✅ Great! I've registered your event: Test Event at Test Venue. This looks amazing! 🎵"
         
         result = await generate_conversational_event_summary([sample_event_data], "poster_analysis")
@@ -305,7 +305,7 @@ async def test_generate_conversational_event_summary_empty_events():
 @pytest.mark.asyncio
 async def test_generate_conversational_event_summary_api_failure(sample_event_data):
     """Test conversational summary when API fails."""
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.side_effect = Exception("API Error")
         
         result = await generate_conversational_event_summary([sample_event_data], "poster_analysis")
@@ -320,7 +320,7 @@ async def test_generate_conversational_event_summary_multiple_events(sample_even
     """Test conversational summary with multiple events."""
     events = [sample_event_data, sample_event_data.copy()]
     
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.return_value = "Great! I found 2 events for you!"
         
         result = await generate_conversational_event_summary(events, "poster_analysis")
@@ -332,7 +332,7 @@ async def test_generate_conversational_event_summary_multiple_events(sample_even
 @pytest.mark.asyncio
 async def test_generate_conversational_query_response_success(sample_event_data):
     """Test successful conversational query response generation."""
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.return_value = "I found 1 electronic music event for you! 🎵"
         
         result = await generate_conversational_query_response([sample_event_data], "electronic music events")
@@ -353,7 +353,7 @@ async def test_generate_conversational_query_response_empty_events():
 @pytest.mark.asyncio
 async def test_generate_conversational_query_response_api_failure(sample_event_data):
     """Test conversational query response when API fails."""
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.side_effect = Exception("API Error")
         
         result = await generate_conversational_query_response([sample_event_data], "test query")
@@ -374,7 +374,7 @@ async def test_generate_conversational_query_response_with_context():
         "extractionConfidence": 0.9
     }
     
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.return_value = "Perfect! Electronic Festival at Club Amsterdam this weekend for €25!"
         
         result = await generate_conversational_query_response([event_data], "weekend electronic events")
@@ -465,7 +465,7 @@ async def test_different_context_types():
         "extractionConfidence": 0.85
     }
     
-    with patch('local_pulse.services.conversational_responses._call_openrouter_for_conversation') as mock_openrouter:
+    with patch('local_pulse.services.conversation.responses._call_openrouter_for_conversation') as mock_openrouter:
         mock_openrouter.return_value = "Context-specific response"
         
         # Test poster analysis context

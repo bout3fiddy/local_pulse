@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, AsyncMock, patch
 from datetime import datetime
 
 from local_pulse.services.enrichment.enrichment_service import EnhancedEnrichmentService, run_enhanced_enrichment_pipeline
-from local_pulse.schemas import (
+from local_pulse.data.schemas import (
     CachedVenue, CachedArtist, EnrichmentStatus, EventData, VenueInfo
 )
 

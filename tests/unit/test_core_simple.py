@@ -17,7 +17,7 @@ from PIL import Image
 import local_pulse
 from local_pulse import __version__, LocalPulseError
 from local_pulse.config import DEFAULT_CONFIG, get_config
-from local_pulse.logger import setup_logger, get_logger
+from local_pulse.utils.logger import setup_logger, get_logger
 
 
 def test_module_version():
@@ -271,9 +271,11 @@ def test_package_imports():
     assert hasattr(config_validation, 'validate_api_keys')
     
     # Test app imports
-    from local_pulse.app import main, tasks, config
+    from local_pulse.app import main
+    from local_pulse.app.worker import background_tasks
+    from local_pulse.app.core import config
     assert hasattr(main, 'app')
-    assert hasattr(tasks, 'handle_conversational_query')
+    assert hasattr(background_tasks, 'handle_conversational_query')
     assert hasattr(config, 'settings')
 
 
