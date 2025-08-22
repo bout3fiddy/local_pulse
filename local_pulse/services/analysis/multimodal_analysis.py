@@ -25,9 +25,9 @@ import aiohttp
 import cv2
 import numpy as np
 
-from ..logger import get_logger, log_api_call, log_step, timing_context
-from ..config import get_config
-from ..prompt import get_master_prompt
+from ...utils.logger import get_logger, log_api_call, log_step, timing_context
+from ...config import get_config
+from .prompts import get_master_prompt
 
 
 class MultimodalInferenceError(Exception):

@@ -12,9 +12,9 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional, Tuple
 import re
 
-from ..app.gcp_services import get_firestore_client
-from ..app.config import settings
-from ..logger import get_logger
+from ...app.infrastructure.gcp import get_firestore_client
+from ...app.core.config import settings
+from ...utils.logger import get_logger
 from .query_parser import QueryFilter
 
 

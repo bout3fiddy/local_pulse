@@ -1,6 +1,6 @@
 # Production Deployment Guide
 
-This guide explains how to deploy the Local Pulse WhatsApp bot to production using Railway for fast development iteration (30 seconds - 2 minutes deployment time).
+This guide explains how to deploy the Local Pulse WhatsApp bot to production using Railway. Railway provides fast deployment times (30 seconds - 2 minutes) and a streamlined developer experience.
 
 ## 🚀 Quick Start
 
@@ -8,7 +8,7 @@ This guide explains how to deploy the Local Pulse WhatsApp bot to production usi
 
 1. **Railway Account**: Sign up at [railway.app](https://railway.app)
 2. **Railway CLI**: Install with `curl -fsSL https://railway.app/install.sh | sh`
-3. **Local Development Setup**: Complete local setup first (see `docs/local_development.md`)
+3. **Local Development Setup**: Complete local setup first with `./dev_local.sh`
 
 ### One-Command Deployment
 
@@ -233,32 +233,6 @@ railway down
 railway up [PREVIOUS_DEPLOYMENT_ID]
 ```
 
-### Switch Back to Google Cloud Run
-
-If Railway doesn't meet your needs:
-
-1. Keep your existing `deploy_service_gcp.sh` script
-2. All GCP resources (Storage, Firestore) remain unchanged
-3. Simply redeploy to Cloud Run: `./deploy_service_gcp.sh`
-
-## 📊 Success Metrics
-
-### ✅ Deployment Success Criteria
-
-- [ ] Health endpoint responds with `{"status":"ok"}`
-- [ ] WhatsApp webhook responds to test messages
-- [ ] GCP services (Storage, Firestore) are accessible
-- [ ] Deployment time under 2 minutes
-- [ ] Environment variables properly configured
-- [ ] Error handling and logging work correctly
-
-### 📈 Performance Benefits
-
-- **85% faster deployment** (2 min vs 15 min)
-- **Instant rollbacks** vs complex Cloud Run rollbacks
-- **Git-based workflow** vs manual container builds
-- **Predictable costs** vs variable usage-based pricing
-
 ## 🔗 Useful Links
 
 - [Railway Dashboard](https://railway.com/project/3dffd132-ced9-424b-9063-5b5dfc5d1cc3)
@@ -278,7 +252,3 @@ If you encounter issues:
 5. Check the Railway dashboard for detailed error messages
 
 ---
-
-**Migration Complete! 🎉**
-
-You now have a Railway deployment that's **85% faster** than Google Cloud Run while maintaining full compatibility with your existing GCP services and local development workflow.

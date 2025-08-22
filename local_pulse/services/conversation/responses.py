@@ -16,7 +16,7 @@ from typing import Dict, List, Any, Optional
 
 import aiohttp
 
-from ..logger import get_logger
+from ...utils.logger import get_logger
 
 
 async def generate_conversational_event_summary(events: List[Dict[str, Any]], 
