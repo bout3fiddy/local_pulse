@@ -26,6 +26,15 @@ from .conversation import (
     search_events_by_filters
 )
 
+# Import submodules for direct access (backward compatibility)
+from . import conversation as conversational_responses
+from . import conversation as event_search  
+
+# Create module alias for query_parser
+import sys
+from .conversation import query_parser as _query_parser_module
+sys.modules['local_pulse.services.query_parser'] = _query_parser_module
+
 __all__ = [
     # Enrichment services
     'EnhancedEnrichmentService',
@@ -37,5 +46,9 @@ __all__ = [
     # Conversation services
     'generate_conversational_event_summary',
     'parse_conversational_query', 
-    'search_events_by_filters'
+    'search_events_by_filters',
+    # Module aliases for backward compatibility
+    'query_parser',
+    'conversational_responses',
+    'event_search'
 ]
