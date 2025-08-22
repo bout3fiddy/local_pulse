@@ -40,7 +40,7 @@ import local_pulse
 from local_pulse.utils.image_processing import load_image_from_bytes
 from local_pulse.utils.file_operations import format_file_size, is_image_file, find_images_in_directory
 from local_pulse.services.analysis.multimodal_analysis import analyze_poster_complete
-from local_pulse.logger import setup_logger, get_logger
+from local_pulse.utils.logger import setup_logger, get_logger
 from local_pulse.config import get_config
 
 

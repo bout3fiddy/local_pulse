@@ -18,7 +18,7 @@ import asyncio
 import local_pulse
 from local_pulse import analyze_poster, LocalPulseError, __version__
 from local_pulse.config import DEFAULT_CONFIG, get_config
-from local_pulse.logger import setup_logger, get_logger
+from local_pulse.utils.logger import setup_logger, get_logger
 
 
 def test_module_version():
@@ -125,8 +125,8 @@ async def test_analyze_poster_with_mock_success(sample_event_data):
         temp_image_path = temp_file.name
     
     try:
-        with patch('local_pulse.services.poster_detection.detect_and_extract_posters') as mock_detect, \
-             patch('local_pulse.services.llm_interpret_poster_and_create_json.analyze_poster_complete') as mock_analyze:
+        with patch('local_pulse.services.analysis.poster_detection.detect_and_extract_posters') as mock_detect, \
+             patch('local_pulse.services.analysis.multimodal_analysis.analyze_poster_complete') as mock_analyze:
             
             # Mock poster detection to return test image crops
             import numpy as np
@@ -171,8 +171,8 @@ async def test_analyze_poster_with_custom_parameters():
         temp_image_path = temp_file.name
     
     try:
-        with patch('local_pulse.services.poster_detection.detect_and_extract_posters') as mock_detect, \
-             patch('local_pulse.services.llm_interpret_poster_and_create_json.analyze_poster_complete') as mock_analyze:
+        with patch('local_pulse.services.analysis.poster_detection.detect_and_extract_posters') as mock_detect, \
+             patch('local_pulse.services.analysis.multimodal_analysis.analyze_poster_complete') as mock_analyze:
             
             import numpy as np
             fake_crop = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -213,7 +213,7 @@ async def test_analyze_poster_detection_failure():
         temp_image_path = temp_file.name
     
     try:
-        with patch('local_pulse.services.poster_detection.detect_and_extract_posters') as mock_detect:
+        with patch('local_pulse.services.analysis.poster_detection.detect_and_extract_posters') as mock_detect:
             # Mock poster detection to raise exception
             mock_detect.side_effect = local_pulse.PosterDetectionError("Detection failed")
             
@@ -243,8 +243,8 @@ async def test_analyze_poster_llm_failure():
         temp_image_path = temp_file.name
     
     try:
-        with patch('local_pulse.services.poster_detection.detect_and_extract_posters') as mock_detect, \
-             patch('local_pulse.services.llm_interpret_poster_and_create_json.analyze_poster_complete') as mock_analyze:
+        with patch('local_pulse.services.analysis.poster_detection.detect_and_extract_posters') as mock_detect, \
+             patch('local_pulse.services.analysis.multimodal_analysis.analyze_poster_complete') as mock_analyze:
             
             import numpy as np
             fake_crop = np.zeros((100, 100, 3), dtype=np.uint8)
@@ -322,8 +322,8 @@ async def test_analyze_poster_empty_result():
         temp_image_path = temp_file.name
     
     try:
-        with patch('local_pulse.services.poster_detection.detect_and_extract_posters') as mock_detect, \
-             patch('local_pulse.services.llm_interpret_poster_and_create_json.analyze_poster_complete') as mock_analyze:
+        with patch('local_pulse.services.analysis.poster_detection.detect_and_extract_posters') as mock_detect, \
+             patch('local_pulse.services.analysis.multimodal_analysis.analyze_poster_complete') as mock_analyze:
             
             import numpy as np
             fake_crop = np.zeros((100, 100, 3), dtype=np.uint8)
