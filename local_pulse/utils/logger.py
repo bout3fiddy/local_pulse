@@ -13,7 +13,7 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime
 
-from .config import LOGGING_CONFIG
+from ..config import LOGGING_CONFIG
 
 
 # Global logger instance

@@ -8,9 +8,9 @@ End-to-end tests for conversational features.
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 
-from local_pulse.services.query_parser import parse_conversational_query, is_conversational_query
-from local_pulse.services.conversational_responses import generate_conversational_event_summary
-from local_pulse.app.tasks import handle_conversational_query
+from local_pulse.services.conversation.query_parser import parse_conversational_query, is_conversational_query
+from local_pulse.services.conversation.responses import generate_conversational_event_summary
+from local_pulse.app.worker.background_tasks import handle_conversational_query
 
 
 class TestEndToEndConversational:

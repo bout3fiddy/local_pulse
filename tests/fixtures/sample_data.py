@@ -244,7 +244,7 @@ def create_firestore_doc_with_events(events: List[Dict[str, Any]]) -> Dict[str, 
 
 def create_query_filters(**filters) -> Dict[str, Any]:
     """Create query filters for testing."""
-    from local_pulse.services.query_parser import QueryFilter
+    from local_pulse.services.conversation.query_parser import QueryFilter
     return QueryFilter(**filters)
 
 

@@ -47,7 +47,7 @@ def test_cleanup_on_exit_function():
         pass  # May fail due to missing temp files, which is OK
 
 
-@patch('local_pulse.app.tasks.process_poster_image')
+@patch('local_pulse.app.api.endpoints.process_poster_image')
 def test_whatsapp_webhook_with_image(mock_process_image):
     """Test WhatsApp webhook with image upload."""
     with TestClient(app) as client:
@@ -96,8 +96,8 @@ def test_whatsapp_webhook_with_greeting_variations():
             assert "Local Pulse assistant" in response.text
 
 
-@patch('local_pulse.services.query_parser.is_conversational_query')
-@patch('local_pulse.app.tasks.handle_conversational_query_and_respond')
+@patch('local_pulse.services.conversation.query_parser.is_conversational_query')
+@patch('local_pulse.app.api.endpoints.handle_conversational_query_and_respond')
 def test_whatsapp_webhook_with_conversational_query(mock_handle_query, mock_is_query):
     """Test WhatsApp webhook with conversational query."""
     mock_is_query.return_value = True
@@ -116,7 +116,7 @@ def test_whatsapp_webhook_with_conversational_query(mock_handle_query, mock_is_q
         mock_handle_query.assert_called_once()
 
 
-@patch('local_pulse.services.query_parser.is_conversational_query')
+@patch('local_pulse.services.conversation.query_parser.is_conversational_query')
 def test_whatsapp_webhook_with_non_conversational_text(mock_is_query):
     """Test WhatsApp webhook with non-conversational text."""
     mock_is_query.return_value = False
@@ -173,7 +173,7 @@ def test_whatsapp_webhook_response_format():
         assert "<Message>" in response.text
 
 
-@patch('local_pulse.app.tasks.process_poster_image')
+@patch('local_pulse.app.api.endpoints.process_poster_image')
 def test_whatsapp_webhook_with_image_and_text(mock_process_image):
     """Test webhook with both image and text."""
     with TestClient(app) as client:
@@ -193,14 +193,14 @@ def test_whatsapp_webhook_with_image_and_text(mock_process_image):
 def test_whatsapp_webhook_error_handling():
     """Test webhook error handling."""
     with TestClient(app) as client:
-        # Test with malformed data
-        response = client.post("/webhook/whatsapp", data="malformed")
+        # Test with malformed data (invalid form data)
+        response = client.post("/webhook/whatsapp", content="malformed")
         
         # Should handle gracefully
         assert response.status_code in [400, 422]  # Client error
 
 
-@patch('local_pulse.services.query_parser.is_conversational_query')
+@patch('local_pulse.services.conversation.query_parser.is_conversational_query')
 def test_whatsapp_webhook_import_error_handling(mock_is_query):
     """Test webhook handling when imports fail."""
     # Simulate import error
@@ -265,7 +265,7 @@ def test_whatsapp_webhook_multiple_media():
             "Body": "Multiple images"
         }
         
-        with patch('local_pulse.app.tasks.process_poster_image') as mock_process:
+        with patch('local_pulse.app.api.endpoints.process_poster_image') as mock_process:
             response = client.post("/webhook/whatsapp", data=payload)
             
             assert response.status_code == 200

@@ -11,7 +11,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timedelta
 
-from local_pulse.services.event_search import (
+from local_pulse.services.conversation.event_search import (
     search_events_by_filters,
     get_recent_events,
     get_event_statistics,
@@ -24,7 +24,7 @@ from local_pulse.services.event_search import (
     _matches_keyword_filter,
     _matches_date_filter
 )
-from local_pulse.services.query_parser import QueryFilter
+from local_pulse.services.conversation.query_parser import QueryFilter
 
 
 def test_matches_venue_filter_positive():

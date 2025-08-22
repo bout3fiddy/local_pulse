@@ -1,8 +1,8 @@
 """
-Railway-specific configuration for Local Pulse WhatsApp integration.
+Deployment configuration for Local Pulse WhatsApp integration.
 
-This module handles Railway platform-specific configurations, including
-GCP service account authentication from environment variables.
+This module handles platform-specific configurations, including Railway deployment
+and GCP service account authentication from environment variables.
 """
 
 import os
@@ -94,13 +94,13 @@ def is_railway_environment() -> bool:
     return bool(os.getenv('RAILWAY_ENVIRONMENT') or os.getenv('RAILWAY_PROJECT_ID'))
 
 
-def setup_railway_environment():
+def setup_deployment_environment():
     """
-    Set up Railway-specific environment configuration.
+    Set up deployment-specific environment configuration.
     
     This function should be called at application startup to:
     1. Configure GCP authentication
-    2. Set up any Railway-specific logging or monitoring
+    2. Set up any deployment-specific logging or monitoring
     3. Validate required environment variables
     """
     if is_railway_environment():
@@ -123,9 +123,9 @@ def setup_railway_environment():
         return None
 
 
-def cleanup_railway_temp_files(gcp_auth_file: Optional[str]):
+def cleanup_deployment_temp_files(gcp_auth_file: Optional[str]):
     """
-    Clean up temporary files created for Railway deployment.
+    Clean up temporary files created for deployment.
     
     Args:
         gcp_auth_file: Path to temporary GCP service account file to clean up
