@@ -11,8 +11,8 @@ from unittest.mock import patch, MagicMock, AsyncMock
 from google.cloud import firestore
 
 from local_pulse.data.schemas import EventData, VenueInfo, EnrichmentStatus
-from local_pulse.services.enrichment.enrichment_service import run_enhanced_enrichment_pipeline
-from local_pulse.services.enrichment.query_generator import AIQueryGenerator
+from local_pulse.agent.tools.enrichment import enrich_event_data_tool
+from local_pulse.agent.tools.enrichment import AIQueryGenerator
 from local_pulse.app.core.config import settings
 
 

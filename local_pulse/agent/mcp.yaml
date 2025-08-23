@@ -1,0 +1,119 @@
+# MCP Server Configuration for Local Pulse Agent
+# This file configures the Model Context Protocol server to host our LangGraph agents
+
+# API Configuration
+api:
+  title: "Local Pulse AI Agent API"
+  description: "Dynamic event discovery and research agents powered by LangGraph"
+  version: "1.0.0"
+
+# Security Configuration (optional, can be configured via environment)
+security:
+  # OAuth2/OIDC can be configured here
+  enabled: false # Set to true in production
+
+# Agent Chain Configurations
+chains:
+  # Event Discovery Agent - for quick event searches
+  discover:
+    chain: "local_pulse.agent.graphs:event_discovery_graph"
+    input_schema: "local_pulse.agent.schemas:EventDiscoveryInput"
+    output_schema: "local_pulse.agent.schemas:EventDiscoveryOutput"
+    description: "Discover events using natural language queries"
+    tags:
+      - "events"
+      - "discovery"
+
+  # Research Agent - for comprehensive research tasks
+  research:
+    chain: "local_pulse.agent.graphs:research_agent_graph"
+    input_schema: "local_pulse.agent.schemas:ResearchInput"
+    output_schema: "local_pulse.agent.schemas:ResearchOutput"
+    description: "Perform comprehensive research about events, venues, and artists"
+    tags:
+      - "research"
+      - "analysis"
+
+# Server Configuration
+server:
+  # Host and port (can be overridden by environment variables)
+  host: "0.0.0.0"
+  port: 8080
+
+  # CORS settings for browser-based clients
+  cors:
+    enabled: true
+    origins:
+      - "http://localhost:3000"
+      - "https://*.railway.app"
+
+  # Request limits
+  max_request_size: "10MB"
+  request_timeout: 60 # seconds
+
+  # Concurrency settings
+  workers: 4
+  max_concurrent_requests: 100
+
+# Database Configuration (for connection pooling)
+database:
+  # Firestore configuration
+  firestore:
+    project_id: "${GCP_PROJECT_ID}"
+    pool_size: 10
+    max_overflow: 20
+
+# Observability Configuration
+observability:
+  # LangSmith integration (optional)
+  langsmith:
+    enabled: "${LANGSMITH_ENABLED:-false}"
+    api_key: "${LANGCHAIN_API_KEY}"
+    project: "local-pulse-agent"
+
+  # Logging
+  logging:
+    level: "INFO"
+    format: "json"
+
+  # Metrics
+  metrics:
+    enabled: true
+    endpoint: "/metrics"
+
+# Rate Limiting
+rate_limiting:
+  enabled: true
+  # Default limits (can be customized per endpoint)
+  default:
+    requests_per_minute: 60
+    requests_per_hour: 1000
+
+# Caching Configuration
+caching:
+  # Redis cache for tool results (optional)
+  redis:
+    enabled: false
+    url: "${REDIS_URL}"
+    ttl: 3600 # seconds
+
+# Environment-specific overrides
+environments:
+  development:
+    server:
+      debug: true
+      reload: true
+    observability:
+      logging:
+        level: "DEBUG"
+
+  production:
+    security:
+      enabled: true
+    server:
+      debug: false
+      workers: 8
+    rate_limiting:
+      default:
+        requests_per_minute: 30
+        requests_per_hour: 500

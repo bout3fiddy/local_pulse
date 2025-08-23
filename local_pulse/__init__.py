@@ -42,23 +42,29 @@ from pathlib import Path
 from .config import get_config
 from .utils.config_validation import validate_api_keys
 from .utils.logger import setup_logger, get_logger, log_analysis_start, log_analysis_complete, log_image_processing
-from .services.analysis.poster_detection import detect_and_extract_posters
-from .services.analysis.multimodal_analysis import analyze_poster_complete
+# Legacy functions now in agent tools
+# from .agent.tools.analysis import analyze_poster_tool
 # Remove unused import
 
 __version__ = "3.0.0"
 __author__ = "Local Pulse Team"
 
-# Re-export commonly used exceptions
-from .services.analysis.poster_detection import PosterDetectionError
-from .services.analysis.multimodal_analysis import MultimodalInferenceError
+# Define exceptions locally since services are gone
+class PosterDetectionError(Exception):
+    """Error in poster detection."""
+    pass
+
+class MultimodalInferenceError(Exception):
+    """Error in multimodal inference."""
+    pass
 
 # Re-export utility functions
 from .utils.image_processing import load_image, ImageError
 
 # Re-export configuration
 from .config import DEFAULT_CONFIG
-from .services.analysis.prompts import get_master_prompt
+# Prompts now in agent tools
+# from .agent.tools.analysis import get_master_prompt
 
 
 class LocalPulseError(Exception):
@@ -133,30 +139,22 @@ async def analyze_poster(
         dimensions = (image.shape[1], image.shape[0])  # (width, height)
         log_image_processing(image_path, dimensions, file_size, 0.0)
         
-        # Detect and extract posters
-        poster_crops = await detect_and_extract_posters(image, config)
+        # Use the agent API for analysis
+        from .agent.api import analyze_poster as agent_analyze_poster
         
-        # Analyze each poster crop
-        all_events = []
-        for i, poster_crop in enumerate(poster_crops):
-            logger.info(f"🔍 Analyzing poster {i+1}/{len(poster_crops)}")
-            
-            event_data = await analyze_poster_complete(poster_crop, config)
-            
-            if event_data:
-                all_events.append(event_data)
-                confidence = event_data.get('extractionConfidence', 0.0)
-                logger.info(f"✅ Successfully extracted event from poster {i+1} (confidence: {confidence:.3f})")
-            else:
-                logger.warning(f"⚠️ No event data extracted from poster {i+1}")
+        # Call the agent's analyze_poster function
+        result = await agent_analyze_poster(image_path, config)
+        
+        # Extract events from the result
+        all_events = result.get('events', [])
         
         # Prepare final result
         total_time = time.perf_counter() - overall_start_time
         
-        result = {
-            "success": True,
+        final_result = {
+            "success": result.get('success', False),
             "events": all_events,
-            "total_posters_analyzed": len(poster_crops),
+            "total_posters_analyzed": result.get('poster_count', 0),
             "successful_extractions": len(all_events),
             "processing_time_seconds": round(total_time, 3),
             "metadata": {
@@ -175,7 +173,7 @@ async def analyze_poster(
         }
         
         log_analysis_complete(True, len(all_events), total_time)
-        return result
+        return final_result
         
     except Exception as e:
         total_time = time.perf_counter() - overall_start_time

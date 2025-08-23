@@ -13,7 +13,16 @@ import time
 from typing import Dict, Any, Optional
 from datetime import datetime
 
-from ..config import LOGGING_CONFIG
+
+# Logging Configuration (defined here to avoid circular imports)
+LOGGING_CONFIG = {
+    'verbose_logging': True,
+    'log_api_requests': True,
+    'log_processing_steps': True,
+    'log_level': 'DEBUG',
+    'log_format': '%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s',
+    'detailed_error_messages': True,
+}
 
 
 # Global logger instance
@@ -44,8 +53,14 @@ def setup_logger(verbose: bool = True, log_level: str = 'DEBUG') -> logging.Logg
         handler = logging.StreamHandler()
         handler.setLevel(level if verbose else logging.INFO)
         
-        # Create formatter
-        formatter = logging.Formatter(LOGGING_CONFIG['log_format'])
+        # Create formatter with default format to avoid circular import issues
+        default_format = '%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s'
+        try:
+            format_str = LOGGING_CONFIG.get('log_format', default_format)
+        except (NameError, AttributeError):
+            format_str = default_format
+            
+        formatter = logging.Formatter(format_str)
         handler.setFormatter(formatter)
         
         # Add handler to logger
@@ -79,7 +94,12 @@ def log_step(step_name: str, details: Optional[str] = None, timing: Optional[flo
     """
     logger = get_logger()
     
-    if LOGGING_CONFIG['log_processing_steps']:
+    try:
+        should_log = LOGGING_CONFIG.get('log_processing_steps', True)
+    except (NameError, AttributeError):
+        should_log = True
+        
+    if should_log:
         timing_str = f" ({timing:.3f}s)" if timing else ""
         details_str = f" - {details}" if details else ""
         logger.info(f"🔄 {step_name}{timing_str}{details_str}")
@@ -99,7 +119,12 @@ def log_api_call(provider: str, endpoint: str, request_size: int,
     """
     logger = get_logger()
     
-    if LOGGING_CONFIG['log_api_requests']:
+    try:
+        should_log = LOGGING_CONFIG.get('log_api_requests', True)
+    except (NameError, AttributeError):
+        should_log = True
+        
+    if should_log:
         status_emoji = "✅" if status == "success" else "❌" if status == "error" else "⏱️"
         logger.info(f"📡 API Call: {provider} -> {endpoint} {status_emoji}")
         logger.info(f"   Request: {_format_bytes(request_size)}")
@@ -200,7 +225,12 @@ def log_error(error_type: str, message: str, context: Dict[str, Any] = None):
     logger = get_logger()
     logger.error(f"❌ {error_type}: {message}")
     
-    if context and LOGGING_CONFIG.get('detailed_error_messages', True):
+    try:
+        detailed_errors = LOGGING_CONFIG.get('detailed_error_messages', True)
+    except (NameError, AttributeError):
+        detailed_errors = True
+        
+    if context and detailed_errors:
         for key, value in context.items():
             logger.debug(f"   {key}: {value}")
 

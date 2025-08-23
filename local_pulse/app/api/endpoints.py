@@ -62,29 +62,26 @@ def whatsapp_webhook(
             background_tasks.add_task(process_poster_image, MediaUrl0, From)
             
         elif Body:
-            # Text message received - check if it's a conversational query
-            logger.info(f"💬 Text message from {From}: {Body[:50]}...")
-            
-            # Check if it's a greeting (exact match or starts with greeting)
+            # Text message received
             body_lower = Body.lower().strip()
-            if any(body_lower == greeting or body_lower.startswith(greeting + ' ') for greeting in ['hello', 'hi', 'hey', 'start']):
+            
+            # Check for greeting or help request
+            if body_lower in ['hello', 'hi', 'hey', 'help', 'start', 'info']:
                 response.message(
-                    "Hello! 👋 I'm your Local Pulse assistant.\n\n"
-                    "I can help you in two ways:\n"
-                    "📸 Send me a photo of an event poster and I'll extract all the event details!\n"
-                    "💬 Ask me about events (e.g., 'What electronic music events are happening this weekend?')\n\n"
-                    "I can find:\n"
-                    "🎵 Event names & artists\n"
-                    "📍 Venues & locations\n" 
-                    "📅 Dates & times\n"
-                    "💰 Ticket prices\n"
-                    "📞 Contact information\n\n"
-                    "Try sending a photo or asking me a question!"
+                    "👋 Hi! I'm the Local Pulse Event Bot!\n\n"
+                    "I can help you discover events in Amsterdam:\n\n"
+                    "📸 *Send me a poster* - I'll analyze any event poster\n"
+                    "💬 *Ask about events* - Try questions like:\n"
+                    "   • 'What's happening tonight?'\n"
+                    "   • 'Jazz concerts this weekend'\n"
+                    "   • 'Free events near me'\n"
+                    "   • 'Shows at Paradiso'\n\n"
+                    "Just send me a poster or ask a question to get started! 🎉"
                 )
             else:
                 # Check if it's a conversational query about events
                 try:
-                    from ...services.conversation.query_parser import is_conversational_query
+                    from ...agent.tools.conversation import is_conversational_query
                     is_query = is_conversational_query(Body)
                 except ImportError:
                     # Fallback if import fails
