@@ -12,7 +12,7 @@ from fastapi import BackgroundTasks
 
 from local_pulse.app.main import app
 from local_pulse.app.worker.background_tasks import handle_conversational_query, handle_conversational_query_and_respond
-from local_pulse.services.conversation.query_parser import QueryFilter
+from local_pulse.agent.tools.conversation import QueryFilter
 
 
 class TestConversationalIntegration:

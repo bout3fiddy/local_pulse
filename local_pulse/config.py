@@ -58,14 +58,7 @@ ANALYSIS_CONFIG = {
     'max_detections': 10,
 }
 
-# Logging Configuration
-LOGGING_CONFIG = {
-    'verbose_logging': True,
-    'log_api_requests': True,
-    'log_processing_steps': True,
-    'log_level': 'DEBUG',
-    'log_format': '%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s',
-}
+# Note: Logging configuration moved to utils/logger.py to avoid circular imports
 
 # Image Processing Configuration
 IMAGE_CONFIG = {
@@ -96,7 +89,6 @@ DINO_CONFIG = {
 DEFAULT_CONFIG = {
     **API_CONFIG,
     **ANALYSIS_CONFIG, 
-    **LOGGING_CONFIG,
     **IMAGE_CONFIG,
     **ERROR_CONFIG,
     **DINO_CONFIG,

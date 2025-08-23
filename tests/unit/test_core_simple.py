@@ -41,7 +41,7 @@ def test_module_exports():
     
     # Utilities
     assert hasattr(local_pulse, 'load_image')
-    assert hasattr(local_pulse, 'get_master_prompt')
+
     assert hasattr(local_pulse, 'DEFAULT_CONFIG')
 
 
@@ -147,26 +147,6 @@ def test_synchronous_wrapper_exists():
         assert callable(local_pulse.analyze)
 
 
-def test_master_prompt_generation():
-    """Test master prompt generation."""
-    # Test default prompt
-    prompt = local_pulse.get_master_prompt()
-    assert isinstance(prompt, str)
-    assert len(prompt) > 100  # Should be substantial
-    assert "Current year:" in prompt
-    assert "JSON" in prompt
-    assert "eventName" in prompt
-    
-    # Test with specific year
-    prompt_2025 = local_pulse.get_master_prompt(2025)
-    assert "Current year: 2025" in prompt_2025
-    
-    # Test with None year (should use current year)
-    prompt_none = local_pulse.get_master_prompt(None)
-    assert isinstance(prompt_none, str)
-    assert "Current year:" in prompt_none
-
-
 def test_image_utilities():
     """Test image utility functions."""
     # Create a test image
@@ -259,10 +239,10 @@ def test_synchronous_wrapper_functionality():
 def test_package_imports():
     """Test that all package imports work correctly."""
     # Test service imports
-    from local_pulse.services import query_parser, conversational_responses, event_search
-    assert hasattr(query_parser, 'parse_conversational_query')
-    assert hasattr(conversational_responses, 'generate_conversational_event_summary')
-    assert hasattr(event_search, 'search_events_by_filters')
+    from local_pulse.agent.tools import conversation
+    assert hasattr(conversation, 'QueryParser')
+    assert hasattr(conversation, 'ResponseGenerator')
+    assert hasattr(conversation, 'EventSearcher')
     
     # Test utils imports
     from local_pulse.utils import image_processing, file_operations, config_validation

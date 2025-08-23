@@ -45,7 +45,7 @@ from local_pulse.utils.file_operations import find_images_in_directory, format_f
 from local_pulse.utils.image_processing import get_image_info
 from local_pulse.utils.logger import setup_logger, get_logger
 from local_pulse.data.schemas import EventData, EnrichmentResult
-from local_pulse.services.enrichment.enrichment_service import run_enhanced_enrichment_pipeline
+from local_pulse.agent.api import analyze_poster, enrich_event
 
 # ANSI Color codes for beautiful terminal output
 class Colors:
@@ -275,13 +275,10 @@ async def analyze_image_verbose(image_path: str, config: Dict[str, Any]) -> Dict
     start_time = time.perf_counter()
     
     try:
-        # Call the main analysis function
-        result = await local_pulse.analyze_poster(
+        # Call the agent's analysis function
+        result = await analyze_poster(
             image_path=image_path,
-            confidence_threshold=config.get('confidence_threshold', 0.4),
-            max_tokens=config.get('max_tokens', 3000),
-            temperature=config.get('temperature', 0.1),
-            verbose=True  # Always verbose in this pipeline
+            config=config
         )
         
         analysis_time = time.perf_counter() - start_time
@@ -397,7 +394,32 @@ async def enrich_event_verbose(event_data: Dict[str, Any], event_index: int = 0,
         
         # Run enrichment with a fake event doc ID
         fake_event_id = f"e2e_pipeline_{int(time.time())}"
-        enrichment_result = await run_enhanced_enrichment_pipeline(event_schema, fake_event_id)
+        
+        # Convert EventData schema to dict for the agent API
+        event_dict = {
+            "eventName": event_schema.eventName,
+            "artists": event_schema.artists,
+            "venue": {
+                "name": event_schema.venue.name,
+                "locationDetails": event_schema.venue.locationDetails,
+                "address": event_schema.venue.address
+            },
+            "date": event_schema.date,
+            "extractionConfidence": event_schema.extractionConfidence
+        }
+        
+        # Call agent's enrichment function
+        enrichment_response = await enrich_event(event_dict, fake_event_id)
+        
+        # Convert response to EnrichmentResult for compatibility
+        from local_pulse.data.schemas import CachedVenue, CachedArtist
+        enrichment_result = EnrichmentResult(
+            event_id=fake_event_id,
+            success=enrichment_response.get('success', False),
+            error_message=enrichment_response.get('error'),
+            enriched_venue=CachedVenue(**enrichment_response['enriched_venue']) if enrichment_response.get('enriched_venue') else None,
+            enriched_artists=[CachedArtist(**artist) for artist in enrichment_response.get('enriched_artists', [])]
+        )
         
         enrichment_time = time.perf_counter() - start_time
         

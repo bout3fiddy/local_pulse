@@ -22,41 +22,45 @@ Local Pulse is an AI-powered event poster analysis system that extracts structur
 
 ## System Architecture
 
-### Core Processing Pipeline
+### Full Agentic Architecture
+
+Local Pulse uses a **Full Agentic Commitment** architecture where all operations are orchestrated through an intelligent LangGraph agent:
 
 ```
-Input Image → Poster Detection → Event Analysis → Structured JSON → Storage/Response
-     ↓              ↓                 ↓               ↓              ↓
-  OpenCV      Grounding DINO    OpenRouter LLM   JSON Schema   GCS + Firestore
+User Request → Agent Brain → Tool Selection → Execution → Response
+      ↓            ↓              ↓              ↓           ↓
+   WhatsApp    LangGraph    Dynamic Tools   Business Logic  Natural Language
 ```
 
 ### Key Components
 
-1. **Poster Detection Service** (`poster_detection.py`)
+1. **Agent Layer** (`agent/`)
 
-   - Uses Replicate's Grounding DINO model
-   - Language-based detection with configurable prompts
-   - Confidence thresholding and bounding box validation
-   - Graceful fallback to full image analysis
+   - **Tools** (`agent/tools/`): Self-contained business logic modules
 
-2. **Multimodal Analysis Service** (`llm_interpret_poster_and_create_json.py`)
+     - `analysis.py`: Poster detection (Grounding DINO) + multimodal analysis (OpenRouter LLM)
+     - `enrichment.py`: Web research (Tavily) + AI synthesis + query generation
+     - `conversation.py`: Query parsing + event search + response generation
+     - `cache.py`: Firestore caching utilities
 
-   - OpenRouter integration for multiple LLM providers
-   - Structured prompt system with JSON schema validation
-   - Confidence scoring based on data completeness
-   - Support for multiple models (Gemini, Claude, GPT-4V)
+   - **Graphs** (`agent/graphs/`): LangGraph state machines for reasoning
 
-3. **WhatsApp Bot Application** (`app/main.py`)
+     - Event discovery graph with dynamic tool selection
+     - Research agent for advanced information gathering
+
+   - **API** (`agent/api.py`): Simple functions hiding graph complexity
+
+2. **WhatsApp Bot Application** (`app/main.py`)
 
    - FastAPI-based webhook handler
-   - Background task processing for image analysis
-   - Conversational query support
+   - Routes requests to agent for processing
+   - Background task processing via agent
    - Twilio integration for messaging
 
-4. **Event Search & Storage** (`event_search.py`, `gcp_services.py`)
-   - Firestore database integration
-   - Advanced filtering (date, venue, artist, price)
-   - Conversational query parsing
+3. **Data Storage** (Firestore + GCS)
+   - Event database with advanced filtering
+   - Cached venue and artist information
+   - Image storage in Google Cloud Storage
    - Event statistics and analytics
 
 ## Current Feature Set

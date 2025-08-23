@@ -56,32 +56,6 @@ def test_whatsapp_webhook_with_image(mock_process_task):
         # In a real deployment, the task would be executed
 
 
-def test_whatsapp_webhook_with_greeting():
-    """
-    Test WhatsApp webhook correctly handles greeting text messages.
-    
-    Verifies that:
-    - Webhook responds with helpful instructions
-    - No background task is triggered
-    - Response contains expected greeting content
-    """
-    from local_pulse.app.main import app
-    
-    with TestClient(app) as client:
-        payload = {
-            "From": "whatsapp:+15551234567",
-            "Body": "Hello",
-            "NumMedia": "0"
-        }
-        response = client.post("/webhook/whatsapp", data=payload)
-
-        assert response.status_code == 200
-        assert "Hello!" in response.text
-        assert "Local Pulse assistant" in response.text
-        assert "event poster" in response.text
-        assert response.headers["content-type"].startswith("application/xml")
-
-
 def test_whatsapp_webhook_with_text_message():
     """
     Test WhatsApp webhook correctly handles non-greeting text messages.

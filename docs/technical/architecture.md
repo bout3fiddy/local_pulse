@@ -4,7 +4,7 @@ This document provides a comprehensive overview of the Local Pulse system archit
 
 ## System Overview
 
-Local Pulse is a modular, AI-powered event poster analysis system built with a microservices-inspired architecture. The system processes images through a multi-stage pipeline to extract structured event data.
+Local Pulse is an AI-powered event poster analysis system built with a **Full Agentic Architecture** using LangGraph and LangChain. All operations are orchestrated through an intelligent agent that dynamically selects and executes tools based on reasoning about user needs.
 
 ```mermaid
 graph TB
