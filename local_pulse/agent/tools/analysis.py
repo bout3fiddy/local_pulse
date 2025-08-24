@@ -22,6 +22,7 @@ from langchain_core.pydantic_v1 import BaseModel, Field
 
 from ...utils.logger import get_logger
 from ...config import get_config
+from ..utils import extract_json_from_string
 
 logger = get_logger()
 
@@ -303,17 +304,14 @@ class MultimodalAnalyzer:
             return None
     
     def _parse_and_validate_response(self, content: str) -> Optional[Dict[str, Any]]:
-        """Parse and validate OpenRouter response."""
+        """Parse and validate OpenRouter response using robust JSON extraction."""
         try:
-            # Find JSON in response
-            json_start = content.find('{')
-            json_end = content.rfind('}') + 1
+            # Use robust JSON extraction utility
+            event_data = extract_json_from_string(content)
             
-            if json_start == -1 or json_end == 0:
+            if not event_data:
+                logger.error("No valid JSON found in response")
                 return None
-            
-            json_str = content[json_start:json_end]
-            event_data = json.loads(json_str)
             
             # Validate structure
             if self._validate_structure(event_data):
@@ -470,31 +468,50 @@ async def _analyze_poster_impl(image_path: str, config: Optional[Dict[str, Any]]
                 "events": []
             }
         
-        # Get configuration
+        # Get configuration with defaults
         try:
-            final_config = get_config()
+            app_config = get_config()
+            
+            # Build final config with defaults from app config
+            final_config = {
+                # API Keys
+                'openrouter_api_key': app_config.get('OPENROUTER_API_KEY'),
+                'replicate_api_key': app_config.get('REPLICATE_API_KEY'),
+                
+                # Analysis settings (from app config or defaults)
+                'confidence_threshold': app_config.get('ANALYSIS_CONFIDENCE_THRESHOLD', 0.5),
+                'max_tokens': app_config.get('ANALYSIS_MAX_TOKENS', 3000),
+                'temperature': app_config.get('ANALYSIS_TEMPERATURE', 0.1),
+                'current_year': datetime.now().year,
+                
+                # Poster detection settings
+                'min_poster_size': app_config.get('POSTER_MIN_SIZE', 50),
+                'box_threshold': app_config.get('POSTER_BOX_THRESHOLD', 0.4),
+                'text_threshold': app_config.get('POSTER_TEXT_THRESHOLD', 0.2),
+                'prompt': app_config.get('POSTER_DETECTION_PROMPT', 'page'),
+                'show_visualisation': False,
+                'graceful_fallback': app_config.get('POSTER_GRACEFUL_FALLBACK', True),
+                
+                # Model settings
+                'openrouter_model': app_config.get('ANALYSIS_PRIMARY_MODEL', 'google/gemini-2.5-flash-lite'),
+                'openrouter_site_url': app_config.get('OPENROUTER_SITE_URL', 'https://local-pulse.ai'),
+                'openrouter_site_name': app_config.get('OPENROUTER_SITE_NAME', 'Local Pulse'),
+                'replicate_model': app_config.get('POSTER_DETECTION_MODEL', 
+                    'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa')
+            }
+            
+            # Override with any provided config
             if config:
                 final_config.update(config)
+                
         except Exception as config_error:
-            logger.error(f"Error getting config: {config_error}")
-            # Fallback to basic config
+            logger.error(f"Error getting config: {config_error}, using defaults")
+            # Minimal fallback config
             final_config = {
                 'openrouter_api_key': config.get('openrouter_api_key') if config else None,
                 'replicate_api_key': config.get('replicate_api_key') if config else None,
-                'confidence_threshold': 0.5,
-                'max_tokens': 3000,
-                'temperature': 0.1,
-                'current_year': datetime.now().year,
-                'min_poster_size': 50,
-                'box_threshold': 0.4,
-                'text_threshold': 0.2,
-                'prompt': 'page',
-                'show_visualisation': False,
-                'graceful_fallback': True,
                 'openrouter_model': 'google/gemini-2.5-flash-lite',
-                'openrouter_site_url': 'https://local-pulse.ai',
-                'openrouter_site_name': 'Local Pulse',
-                'replicate_model': 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa'
+                'graceful_fallback': True
             }
         
         events = []

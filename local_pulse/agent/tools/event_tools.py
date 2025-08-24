@@ -10,6 +10,7 @@ from .conversation import (
     search_events_tool,
     generate_event_response_tool,
     is_conversational_query,
+    is_conversational_query_sync,
     QueryParser
 )
 

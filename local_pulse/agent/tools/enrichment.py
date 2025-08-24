@@ -12,7 +12,6 @@ import re
 import asyncio
 from typing import Optional, List, Dict, Any
 from tavily import TavilyClient
-import httpx
 from langchain_core.tools import tool
 from langchain_core.pydantic_v1 import BaseModel, Field
 
@@ -21,6 +20,8 @@ from ...data.schemas import (
 )
 from ...app.core.config import settings
 from .cache import get_cache_manager
+from ..services.llm_client import LLMClient
+from ..utils import extract_json_from_string
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +35,9 @@ class EnrichmentInput(BaseModel):
 class AIQueryGenerator:
     """AI-powered query generator for optimal search strategies."""
     
-    def __init__(self, http_client: Optional[httpx.AsyncClient] = None):
+    def __init__(self, llm_client: Optional[LLMClient] = None):
         """Initialize the query generator."""
-        self.http_client = http_client or httpx.AsyncClient(timeout=30.0)
-        self.openrouter_base_url = "https://openrouter.ai/api/v1"
+        self.llm_client = llm_client or LLMClient(model="anthropic/claude-3.5-sonnet")
     
     async def generate_all_queries(self, event_data: Dict[str, Any]) -> Dict[str, List[str]]:
         """Generate all search queries for an entire event in one API call."""
@@ -109,40 +109,17 @@ class AIQueryGenerator:
         return result
     
     async def _call_openrouter_api(self, prompt: str) -> Optional[str]:
-        """Call OpenRouter API for query generation."""
-        try:
-            headers = {
-                "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
-                "Content-Type": "application/json"
-            }
-            
-            payload = {
-                "model": "anthropic/claude-3.5-sonnet",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.3,
-                "max_tokens": 500
-            }
-            
-            response = await self.http_client.post(
-                f"{self.openrouter_base_url}/chat/completions",
-                headers=headers,
-                json=payload
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                return result["choices"][0]["message"]["content"].strip()
-            else:
-                logger.error(f"OpenRouter API error: {response.status_code}")
-                return None
-                
-        except Exception as e:
-            logger.error(f"Error calling OpenRouter API: {str(e)}")
-            return None
+        """Call OpenRouter API for query generation using centralized client."""
+        return await self.llm_client.complete(
+            prompt=prompt,
+            temperature=0.3,
+            max_tokens=500,
+            json_mode=True
+        )
     
     async def close(self):
-        """Close HTTP client connections."""
-        await self.http_client.aclose()
+        """Close LLM client connections."""
+        await self.llm_client.close()
 
 
 class EnrichmentEngine:
@@ -151,57 +128,13 @@ class EnrichmentEngine:
     def __init__(self):
         """Initialize the enrichment engine."""
         self.tavily_client = TavilyClient(api_key=settings.TAVILY_API_KEY)
-        self.http_client = httpx.AsyncClient(timeout=30.0)
         self.cache_manager = get_cache_manager()
-        self.query_generator = AIQueryGenerator(self.http_client)
-        self.openrouter_base_url = "https://openrouter.ai/api/v1"
+        self.llm_client = LLMClient(model="anthropic/claude-3.5-sonnet")
+        self.query_generator = AIQueryGenerator(self.llm_client)
     
     def _extract_json_from_response(self, response: str) -> Optional[Dict[str, Any]]:
-        """Extract JSON from LLM response, handling extra text gracefully."""
-        try:
-            # First, try direct parsing
-            return json.loads(response.strip())
-        except json.JSONDecodeError:
-            pass
-        
-        # Try to extract JSON from response with extra text
-        try:
-            json_pattern = r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}'
-            matches = re.findall(json_pattern, response, re.DOTALL)
-            
-            for match in matches:
-                try:
-                    parsed = json.loads(match)
-                    if isinstance(parsed, dict):
-                        return parsed
-                except json.JSONDecodeError:
-                    continue
-                    
-        except Exception:
-            pass
-        
-        # Try to extract just the first JSON object
-        try:
-            start = response.find('{')
-            if start != -1:
-                brace_count = 0
-                end = start
-                for i, char in enumerate(response[start:], start):
-                    if char == '{':
-                        brace_count += 1
-                    elif char == '}':
-                        brace_count -= 1
-                        if brace_count == 0:
-                            end = i + 1
-                            break
-                
-                json_str = response[start:end]
-                return json.loads(json_str)
-        except Exception:
-            pass
-        
-        logger.error(f"Failed to extract JSON from response: {response[:200]}...")
-        return None
+        """Extract JSON from LLM response using centralized utility."""
+        return extract_json_from_string(response)
     
     async def _search_with_multiple_queries(self, queries: List[str], max_results_per_query: int = 3) -> Dict[str, Any]:
         """Search with multiple queries and combine results."""
@@ -327,36 +260,13 @@ class EnrichmentEngine:
             return None
     
     async def _call_openrouter_api(self, prompt: str) -> Optional[str]:
-        """Call OpenRouter API for synthesis."""
-        try:
-            headers = {
-                "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
-                "Content-Type": "application/json"
-            }
-            
-            payload = {
-                "model": "anthropic/claude-3.5-sonnet",
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.1,
-                "max_tokens": 1000
-            }
-            
-            response = await self.http_client.post(
-                f"{self.openrouter_base_url}/chat/completions",
-                headers=headers,
-                json=payload
-            )
-            
-            if response.status_code == 200:
-                result = response.json()
-                return result["choices"][0]["message"]["content"].strip()
-            else:
-                logger.error(f"OpenRouter API error: {response.status_code}")
-                return None
-                
-        except Exception as e:
-            logger.error(f"Error calling OpenRouter API: {str(e)}")
-            return None
+        """Call OpenRouter API for synthesis using centralized client."""
+        return await self.llm_client.complete(
+            prompt=prompt,
+            temperature=0.1,
+            max_tokens=1000,
+            json_mode=False
+        )
     
     async def enrich_artist(self, artist_name: str, queries: List[str]) -> CachedArtist:
         """Enrich artist using pre-generated queries."""
@@ -466,7 +376,7 @@ class EnrichmentEngine:
     async def close(self):
         """Close connections."""
         await self.query_generator.close()
-        await self.http_client.aclose()
+        await self.llm_client.close()
 
 
 # Global enrichment engine instance

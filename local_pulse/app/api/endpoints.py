@@ -81,8 +81,8 @@ def whatsapp_webhook(
             else:
                 # Check if it's a conversational query about events
                 try:
-                    from ...agent.tools.conversation import is_conversational_query
-                    is_query = is_conversational_query(Body)
+                    from ...agent.tools.conversation import is_conversational_query_sync
+                    is_query = is_conversational_query_sync(Body)
                 except ImportError:
                     # Fallback if import fails
                     is_query = False
