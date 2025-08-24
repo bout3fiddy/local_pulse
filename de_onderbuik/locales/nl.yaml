@@ -1,0 +1,47 @@
+# Dutch localization templates for ResponseFormatterAgent
+# Dit bestand bevat alle gebruikersteksten in het Nederlands
+
+# Algemene berichten
+no_results: "🔍 Geen evenementen gevonden die voldoen aan je criteria. Probeer je zoekopdracht aan te passen!"
+found_events: "{count} evenement{plural} gevonden:"
+and_more: "...en nog {count} evenementen"
+reply_for_details: "_Reageer met een evenementnummer voor meer details_"
+
+# Datum en tijd
+today: "Vandaag"
+tomorrow: "Morgen"
+at_time: "om"
+free: "Gratis"
+
+# Dagen van de week
+this_week:
+  - "Maandag"
+  - "Dinsdag"
+  - "Woensdag"
+  - "Donderdag"
+  - "Vrijdag"
+  - "Zaterdag"
+  - "Zondag"
+
+# Maanden (afgekort)
+months:
+  - "Jan"
+  - "Feb"
+  - "Mrt"
+  - "Apr"
+  - "Mei"
+  - "Jun"
+  - "Jul"
+  - "Aug"
+  - "Sep"
+  - "Okt"
+  - "Nov"
+  - "Dec"
+
+# Foutmeldingen
+error_no_results: "Ik kon geen evenementen vinden voor '{query}'. Probeer:\n• Andere datums\n• Bredere zoektermen\n• Controleer de locatienaam"
+error_invalid_query: "Ik begreep '{query}' niet. Probeer het zo:\n• 'Jazz evenementen dit weekend'\n• 'Concerten in Paradiso'\n• 'Gratis evenementen vanavond'"
+error_system: "Er ging iets mis aan mijn kant. Probeer het over een moment opnieuw."
+
+# UI elementen
+venue_prefix: "📍"
