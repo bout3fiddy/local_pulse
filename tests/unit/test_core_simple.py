@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
+import asyncio
+import warnings
 
 import local_pulse
 from local_pulse import __version__, LocalPulseError
@@ -236,8 +238,14 @@ def test_synchronous_wrapper_functionality():
     assert "error" in result
 
 
+@pytest.mark.filterwarnings("ignore:unclosed event loop:ResourceWarning")
 def test_package_imports():
-    """Test that all package imports work correctly."""
+    """Test that all package imports work correctly.
+    
+    Note: This test imports modules that may create event loops internally.
+    The ResourceWarning about unclosed event loops is suppressed as it's
+    related to module-level initialization beyond our control.
+    """
     # Test service imports
     from local_pulse.agent.tools import conversation
     assert hasattr(conversation, 'QueryParser')

@@ -30,9 +30,9 @@ class TestSearchEventsTool:
             date_range=("2024-01-20", "2024-01-21")
         )
         
-        # Mock the parser instance and its parse method
+        # Mock the parser instance and its parse method (now async)
         mock_parser_instance = Mock()
-        mock_parser_instance.parse.return_value = test_filter
+        mock_parser_instance.parse = AsyncMock(return_value=test_filter)
         mock_parser_class.return_value = mock_parser_instance
         
         # Mock the searcher instance and its methods
@@ -67,9 +67,9 @@ class TestSearchEventsTool:
         # Create an empty QueryFilter for general queries
         empty_filter = QueryFilter()
         
-        # Mock the parser instance and its parse method
+        # Mock the parser instance and its parse method (now async)
         mock_parser_instance = Mock()
-        mock_parser_instance.parse.return_value = empty_filter
+        mock_parser_instance.parse = AsyncMock(return_value=empty_filter)
         mock_parser_class.return_value = mock_parser_instance
         
         # Mock the searcher instance and its methods
@@ -290,10 +290,11 @@ class TestEnrichEventTool:
 class TestParseQueryTool:
     """Test suite for the parse_query_tool (QueryParser.parse)."""
     
-    def test_parse_query_success(self):
+    @pytest.mark.asyncio
+    async def test_parse_query_success(self):
         """Test successful query parsing."""
         # Execute tool (parse_query_tool is now QueryParser.parse)
-        result = QueryParser.parse("jazz concerts this weekend at Paradiso")
+        result = await QueryParser.parse("jazz concerts this weekend at Paradiso")
         
         # Assertions - parse returns a QueryFilter object
         assert isinstance(result, QueryFilter)
@@ -301,10 +302,11 @@ class TestParseQueryTool:
         assert "Paradiso" in result.venues
         assert result.date_range is not None
     
-    def test_parse_query_error(self):
+    @pytest.mark.asyncio
+    async def test_parse_query_error(self):
         """Test error handling in query parsing."""
         # Test with empty string
-        result = QueryParser.parse("")
+        result = await QueryParser.parse("")
         
         # Should still return a QueryFilter, just empty
         assert isinstance(result, QueryFilter)

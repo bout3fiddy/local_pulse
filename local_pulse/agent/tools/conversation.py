@@ -10,76 +10,70 @@ import json
 import asyncio
 from datetime import datetime, timedelta, date
 from typing import Dict, List, Any, Optional, Tuple
-from dataclasses import dataclass
-
 import aiohttp
 from langchain_core.tools import tool
-from langchain_core.pydantic_v1 import BaseModel, Field
+from langchain_core.pydantic_v1 import BaseModel as ToolBaseModel, Field as ToolField
+from pydantic import BaseModel, Field
 
 from ...app.infrastructure.gcp import get_firestore_client
 from ...app.core.config import settings
 from ...utils.logger import get_logger
+from ..services import LLMQueryParser, QueryFilter, IntentClassifier, UserIntent
 
 logger = get_logger()
 
 
-@dataclass
-class QueryFilter:
-    """Structured query filter for event searches."""
-    date_range: Optional[Tuple[str, str]] = None  # (start_date, end_date) in ISO format
-    venues: List[str] = None  # Venue names to search for
-    price_range: Optional[Tuple[float, float]] = None  # (min_price, max_price)
-    artists: List[str] = None  # Artist names to search for
-    event_types: List[str] = None  # Event type keywords
-    is_free: Optional[bool] = None  # Whether to filter for free events
-    keywords: List[str] = None  # General keywords to search in event text
-    
-    def __post_init__(self):
-        """Initialize empty lists if None."""
-        if self.venues is None:
-            self.venues = []
-        if self.artists is None:
-            self.artists = []
-        if self.event_types is None:
-            self.event_types = []
-        if self.keywords is None:
-            self.keywords = []
-
-
-class EventSearchInput(BaseModel):
+class EventSearchInput(ToolBaseModel):
     """Input schema for event search tool."""
-    query: str = Field(description="Natural language query about events")
-    limit: int = Field(default=10, description="Maximum number of events to return")
+    query: str = ToolField(description="Natural language query about events")
+    limit: int = ToolField(default=10, description="Maximum number of events to return")
 
 
-class ResponseGenerationInput(BaseModel):
+class ResponseGenerationInput(ToolBaseModel):
     """Input schema for response generation tool."""
-    events: List[Dict[str, Any]] = Field(description="List of event data to summarize")
-    query: str = Field(description="Original user query for context")
-    context: str = Field(default="query_response", description="Context type: poster_analysis or query_response")
+    events: List[Dict[str, Any]] = ToolField(description="List of event data to summarize")
+    query: str = ToolField(description="Original user query for context")
+    context: str = ToolField(default="query_response", description="Context type: poster_analysis or query_response")
 
 
 class QueryParser:
-    """Parses natural language queries into structured filters."""
+    """Legacy parser wrapper - delegates to LLMQueryParser for backward compatibility."""
     
     @staticmethod
-    def parse(query: str) -> QueryFilter:
-        """Parse a conversational query into structured filters."""
-        logger.info(f"🔍 Parsing query: '{query}'")
+    async def parse(query: str) -> QueryFilter:
+        """Parse a conversational query into structured filters using LLM."""
+        logger.info(f"🔍 Parsing query with LLM: '{query}'")
+        
+        parser = LLMQueryParser()
+        filter_obj = await parser.parse(query)
+        
+        logger.info(f"✅ LLM parsed filters: {filter_obj}")
+        return filter_obj
+    
+    @staticmethod
+    def parse_sync(query: str) -> QueryFilter:
+        """
+        Synchronous parse method for backward compatibility.
+        Falls back to basic keyword extraction when LLM is not available.
+        """
+        logger.warning("Using fallback synchronous parser - LLM parser is recommended")
         
         query_lower = query.lower().strip()
         filter_obj = QueryFilter()
         
-        # Parse different aspects
+        # Basic keyword extraction for fallback
         filter_obj.date_range = QueryParser._parse_date_filters(query_lower)
-        filter_obj.venues = QueryParser._parse_venue_filters(query_lower)
-        filter_obj.price_range, filter_obj.is_free = QueryParser._parse_price_filters(query_lower)
-        filter_obj.artists = QueryParser._parse_artist_filters(query_lower)
-        filter_obj.event_types = QueryParser._parse_event_type_filters(query_lower)
-        filter_obj.keywords = QueryParser._extract_general_keywords(query_lower, filter_obj)
+        filter_obj.keywords = QueryParser._extract_basic_keywords(query_lower)
         
-        logger.info(f"✅ Parsed filters: {filter_obj}")
         return filter_obj
+    
+    @staticmethod
+    def _extract_basic_keywords(query: str) -> List[str]:
+        """Extract basic keywords as fallback."""
+        stop_words = {'the', 'and', 'or', 'in', 'at', 'on', 'for', 'with', 'by', 'is', 'are', 'what', 'when', 'where'}
+        words = re.findall(r'\b[a-zA-Z]{3,}\b', query.lower())
+        keywords = [w for w in words if w not in stop_words and len(w) > 2]
+        return keywords[:5]
     
     @staticmethod
     def _parse_date_filters(query: str) -> Optional[Tuple[str, str]]:
@@ -145,169 +139,6 @@ class QueryParser:
                 return (start_date.isoformat(), end_date.isoformat())
         
         return None
-    
-    @staticmethod
-    def _parse_venue_filters(query: str) -> List[str]:
-        """Parse venue-related filters from query."""
-        venues = []
-        
-        # Venue patterns
-        venue_patterns = [
-            r'\bat\s+([A-Za-z\s]+?)(?:\s|$)',
-            r'\bin\s+([A-Za-z\s]+?)(?:\s|$)',
-            r'venue[s]?\s+([A-Za-z\s]+?)(?:\s|$)',
-        ]
-        
-        for pattern in venue_patterns:
-            matches = re.finditer(pattern, query)
-            for match in matches:
-                venue = match.group(1).strip()
-                if len(venue) > 2 and venue not in ['the', 'and', 'or', 'with']:
-                    venues.append(venue.title())
-        
-        # Known venues
-        known_venues = [
-            'Paradiso', 'Melkweg', 'Concertgebouw', 'Ziggo Dome', 'AFAS Live',
-            'TivoliVredenburg', 'Heineken Music Hall', 'Poppodium 013',
-            'Vogelfrei', 'De School', 'Waterfront'
-        ]
-        
-        for venue in known_venues:
-            if venue.lower() in query:
-                venues.append(venue)
-        
-        return list(set(venues))
-    
-    @staticmethod
-    def _parse_price_filters(query: str) -> Tuple[Optional[Tuple[float, float]], Optional[bool]]:
-        """Parse price-related filters from query."""
-        price_range = None
-        is_free = None
-        
-        # Free events
-        if re.search(r'\b(free|gratis|no cost|zonder kosten)\b', query):
-            is_free = True
-            return price_range, is_free
-        
-        # Price range patterns
-        price_patterns = [
-            r'under\s+[€$]?(\d+)',
-            r'below\s+[€$]?(\d+)',
-            r'less than\s+[€$]?(\d+)',
-            r'max\s+[€$]?(\d+)',
-            r'maximum\s+[€$]?(\d+)',
-        ]
-        
-        for pattern in price_patterns:
-            match = re.search(pattern, query)
-            if match:
-                max_price = float(match.group(1))
-                price_range = (0.0, max_price)
-                break
-        
-        # Price range "between X and Y"
-        between_pattern = r'between\s+[€$]?(\d+)\s+and\s+[€$]?(\d+)'
-        match = re.search(between_pattern, query)
-        if match:
-            min_price = float(match.group(1))
-            max_price = float(match.group(2))
-            price_range = (min_price, max_price)
-        
-        # Cheap/expensive qualifiers
-        if re.search(r'\b(cheap|affordable|budget)\b', query):
-            price_range = (0.0, 25.0)
-        elif re.search(r'\b(expensive|premium|high.end)\b', query):
-            price_range = (50.0, float('inf'))
-        
-        return price_range, is_free
-    
-    @staticmethod
-    def _parse_artist_filters(query: str) -> List[str]:
-        """Parse artist-related filters from query."""
-        artists = []
-        
-        artist_patterns = [
-            r'with\s+([A-Za-z\s&]+?)(?:\s+(?:at|in|on|performing|playing|concert|show|event)|$)',
-            r'featuring\s+([A-Za-z\s&]+?)(?:\s+(?:at|in|on|performing|playing|concert|show|event)|$)',
-            r'by\s+([A-Za-z\s&]+?)(?:\s+(?:at|in|on|performing|playing|concert|show|event)|$)',
-            r'artist[s]?\s+([A-Za-z\s&]+?)(?:\s+(?:at|in|on|performing|playing|concert|show|event)|$)',
-            r'(?:when\s+is\s+|where\s+is\s+)([A-Za-z][a-zA-Z\s]+?)\s+(?:performing|playing)',
-        ]
-        
-        for pattern in artist_patterns:
-            matches = re.finditer(pattern, query, re.IGNORECASE)
-            for match in matches:
-                artist = match.group(1).strip()
-                if (len(artist) > 2 and 
-                    artist.lower() not in ['the', 'and', 'or', 'like', 'similar', 'artist', 'artists', 'band', 'bands'] and
-                    len(artist.split()) <= 4):
-                    artists.append(artist.title())
-        
-        return list(set(artists))
-    
-    @staticmethod
-    def _parse_event_type_filters(query: str) -> List[str]:
-        """Parse event type filters from query."""
-        event_types = []
-        
-        # Music genres and event types
-        music_types = {
-            'electronic': ['electronic', 'techno', 'house', 'edm', 'dance'],
-            'rock': ['rock', 'metal', 'punk', 'alternative'],
-            'pop': ['pop', 'mainstream'],
-            'jazz': ['jazz', 'blues', 'swing'],
-            'classical': ['classical', 'orchestra', 'symphony'],
-            'hip-hop': ['hip-hop', 'rap', 'hiphop'],
-            'indie': ['indie', 'independent'],
-            'folk': ['folk', 'acoustic', 'singer-songwriter']
-        }
-        
-        for category, keywords in music_types.items():
-            for keyword in keywords:
-                if keyword in query:
-                    event_types.append(category)
-                    break
-        
-        # General event types
-        general_types = [
-            'concert', 'festival', 'party', 'club', 'exhibition', 'theater', 'theatre',
-            'comedy', 'stand-up', 'show', 'performance', 'art', 'music', 'dance'
-        ]
-        
-        for event_type in general_types:
-            if event_type in query:
-                event_types.append(event_type)
-        
-        return list(set(event_types))
-    
-    @staticmethod
-    def _extract_general_keywords(query: str, existing_filters: QueryFilter) -> List[str]:
-        """Extract general keywords that weren't captured by specific filters."""
-        stop_words = {
-            'the', 'and', 'or', 'in', 'at', 'on', 'for', 'with', 'by', 'is', 'are', 'was', 'were',
-            'this', 'that', 'these', 'those', 'what', 'when', 'where', 'how', 'why', 'who',
-            'events', 'event', 'show', 'shows', 'happening', 'going', 'find', 'search',
-            'today', 'tomorrow', 'weekend', 'week', 'month', 'free', 'under', 'over', 'between'
-        }
-        
-        # Remove already captured words
-        captured_words = set()
-        for venue in existing_filters.venues:
-            captured_words.update(venue.lower().split())
-        for artist in existing_filters.artists:
-            captured_words.update(artist.lower().split())
-        for event_type in existing_filters.event_types:
-            captured_words.update(event_type.lower().split())
-        
-        # Extract remaining meaningful words
-        words = re.findall(r'\b[a-zA-Z]{3,}\b', query.lower())
-        keywords = []
-        
-        for word in words:
-            if word not in stop_words and word not in captured_words and len(word) > 2:
-                keywords.append(word)
-        
-        return list(set(keywords))[:5]
 
 
 class EventSearcher:
@@ -826,9 +657,9 @@ async def search_events_tool(query: str, limit: int = 10) -> Dict[str, Any]:
     try:
         logger.info(f"TOOL: Searching for events with query: '{query}'")
         
-        # Parse the query
+        # Parse the query using LLM
         parser = QueryParser()
-        filters = parser.parse(query)
+        filters = await parser.parse(query)
         
         # Search for events
         searcher = EventSearcher()
@@ -904,54 +735,74 @@ async def generate_event_response_tool(events: List[Dict[str, Any]], query: str,
         }
 
 
-def is_conversational_query(message: str) -> bool:
+async def is_conversational_query(message: str) -> bool:
     """
-    Determine if a message is a conversational query about events.
+    Determine if a message is a conversational query about events using LLM.
     
-    This is a utility function used to route messages appropriately.
+    This function uses an LLM-based intent classifier to accurately identify
+    event queries, replacing the brittle heuristic-based approach.
     
     Args:
         message: User message text
         
     Returns:
-        True if it's a conversational query, False otherwise
+        True if it's an event query, False otherwise
+    """
+    try:
+        classifier = IntentClassifier()
+        intent = await classifier.classify(message)
+        
+        # Return True only for event queries
+        return intent == UserIntent.EVENT_QUERY
+        
+    except Exception as e:
+        logger.error(f"Error in intent classification: {e}")
+        # Fallback to simple heuristic check
+        return is_conversational_query_fallback(message)
+
+
+def is_conversational_query_fallback(message: str) -> bool:
+    """
+    Fallback heuristic-based check for when LLM is unavailable.
+    
+    This is a simplified version for backward compatibility and fallback scenarios.
+    
+    Args:
+        message: User message text
+        
+    Returns:
+        True if it appears to be an event query
     """
     message_lower = message.lower().strip()
     
-    # Greeting patterns - not conversational queries
-    greetings = ['hello', 'hi', 'hey', 'start', 'help']
-    if any(greeting == message_lower or message_lower.startswith(greeting + ' ') for greeting in greetings):
+    # Quick check for obvious non-event queries
+    non_event_starts = ['hello', 'hi', 'hey', 'start', 'help', 'thanks', 'thank you']
+    if any(message_lower.startswith(word) for word in non_event_starts):
         return False
     
-    # Question patterns that indicate event queries
-    query_patterns = [
-        r'\bwhat\b.*\b(events?|shows?|concerts?|parties|happening)\b',
-        r'\bwhen\b.*\b(is|are|event|show|concert)\b',
-        r'\bwhere\b.*\b(is|are|event|show|concert|find)\b',
-        r'\bfind\b.*\b(events?|shows?|concerts?)\b',
-        r'\bsearch\b.*\b(for|events?)\b',
-        r'\b(events?|shows?|concerts?|parties)\b.*\b(this|next|today|tomorrow|weekend)\b',
-        r'\b(free|cheap|expensive)\b.*\b(events?|shows?)\b',
-        r'\bat\b.*\b(venue|location|paradiso|melkweg)\b',
-        r'\bmusic\b.*\b(events?|shows?|concerts?)\b',
-        r'\b(electronic|techno|house|rock|jazz)\b.*\b(events?|shows?|concerts?|music)\b',
-    ]
-    
-    for pattern in query_patterns:
-        if re.search(pattern, message_lower):
-            return True
-    
-    # Keywords that typically indicate event queries
+    # Check for event-related keywords
     event_keywords = [
-        'concert', 'festival', 'party', 'club', 'show', 'performance',
-        'electronic', 'techno', 'house', 'rock', 'jazz', 'classical',
-        'tonight', 'weekend', 'venue', 'artist', 'music', 'dance', 'happening'
+        'event', 'concert', 'festival', 'party', 'show', 'performance',
+        'techno', 'house', 'jazz', 'rock', 'music', 'band', 'artist',
+        'tonight', 'weekend', 'tomorrow', 'venue', 'happening', 'playing'
     ]
     
-    # If message contains event keywords and is reasonable length
-    if len(message_lower.split()) >= 2:
-        for keyword in event_keywords:
-            if keyword in message_lower:
-                return True
+    return any(keyword in message_lower for keyword in event_keywords)
+
+
+# Synchronous wrapper for backward compatibility
+def is_conversational_query_sync(message: str) -> bool:
+    """
+    Synchronous wrapper for is_conversational_query.
     
-    return False
+    This is for backward compatibility with synchronous code.
+    Falls back to heuristic check when async cannot be used.
+    
+    Args:
+        message: User message text
+        
+    Returns:
+        True if it's an event query
+    """
+    # Use the fallback heuristic check for sync contexts
+    return is_conversational_query_fallback(message)

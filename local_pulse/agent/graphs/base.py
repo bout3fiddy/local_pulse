@@ -7,7 +7,7 @@ their execution context and reasoning process.
 
 from typing import TypedDict, List, Dict, Any, Optional, Annotated, Sequence
 from langchain_core.messages import BaseMessage
-from langchain_core.pydantic_v1 import BaseModel, Field
+from pydantic import BaseModel, Field
 import operator
 
 
