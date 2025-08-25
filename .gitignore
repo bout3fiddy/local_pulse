@@ -83,3 +83,6 @@ coverage.xml
 
 # Railway
 .railway/
+
+# claude code
+.claude/
