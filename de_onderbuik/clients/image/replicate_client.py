@@ -8,6 +8,7 @@ object detection models, specifically for poster detection in images.
 import asyncio
 import logging
 import os
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Generator
@@ -22,6 +23,7 @@ except ImportError:
 
 from PIL import Image
 from .parsers import ParserFactory
+from de_onderbuik.utils.cost_tracker import cost_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,7 @@ class ReplicateClient:
         self.model_configs = {
             'grounding-dino': {
                 'model_id': 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa',
-                'prompt': 'page',
+                'query': 'page',  # Use 'query' as per API spec
                 'box_threshold': 0.4,
                 'text_threshold': 0.25
             }
@@ -138,29 +140,60 @@ class ReplicateClient:
                 # Use context manager to safely handle API token and file resources
                 loop = asyncio.get_event_loop()
 
+                # Read and convert image to base64 data URI
                 async with aiofiles.open(validated_image_path, 'rb') as image_file:
                     image_data = await image_file.read()
-
-                    with replicate_api_context(self.api_key):
-                        output = await loop.run_in_executor(
-                            self.executor,
-                            lambda: replicate.run(
-                                config['model_id'],
-                                input={
-                                    "image": image_data,
-                                    "prompt": config['prompt'],
-                                    "box_threshold": config['box_threshold'],
-                                    "text_threshold": config['text_threshold']
-                                }
-                            )
+                
+                import base64
+                
+                # Get the image format for the data URI  
+                image_path = Path(validated_image_path)
+                image_extension = image_path.suffix.lower()
+                mime_type = {
+                    '.jpg': 'image/jpeg',
+                    '.jpeg': 'image/jpeg', 
+                    '.png': 'image/png',
+                    '.gif': 'image/gif',
+                    '.webp': 'image/webp'
+                }.get(image_extension, 'image/jpeg')
+                
+                # Create base64 data URI
+                base64_data = base64.b64encode(image_data).decode('utf-8')
+                data_uri = f"data:{mime_type};base64,{base64_data}"
+                
+                with replicate_api_context(self.api_key):
+                    logger.debug(f"🔧 Making Replicate API call with config: {config}")
+                    logger.debug(f"🔧 Image data URI length: {len(data_uri)} characters")
+                    
+                    # Pass base64 data URI to Replicate
+                    output = await loop.run_in_executor(
+                        self.executor,
+                        lambda: replicate.run(
+                            config['model_id'],
+                            input={
+                                "image": data_uri,  # Pass base64 data URI
+                                "query": config['query'],  # Use 'query' as per API spec
+                                "box_threshold": config['box_threshold'],
+                                "text_threshold": config['text_threshold']
+                            }
                         )
+                    )
+                    logger.debug(f"🔧 Replicate raw output type: {type(output)}")
+                    logger.debug(f"🔧 Replicate raw output preview: {str(output)[:200]}...")
 
                 # Parse detection results using appropriate parser
                 try:
+                    logger.debug(f"🔧 Getting parser for model: {self.model}")
                     parser = ParserFactory.get_parser(self.model)
+                    logger.debug(f"🔧 Parsing output with parser: {parser}")
                     regions = parser.parse(output, self.model)
+                    logger.debug(f"🔧 Parsed regions: {regions}")
                 except ValueError as e:
                     logger.error(f"No parser available for model {self.model}: {e}")
+                    return self._fallback_detection(validated_image_path)
+                except Exception as e:
+                    logger.error(f"Error parsing Replicate output: {e}")
+                    logger.debug(f"🔧 Full traceback: {traceback.format_exc()}")
                     return self._fallback_detection(validated_image_path)
 
                 # If no posters detected, use full image
@@ -168,6 +201,18 @@ class ReplicateClient:
                     logger.info("No posters detected, using full image")
                     regions = self._fallback_detection(validated_image_path)
 
+                # Track cost for this API call
+                cost_tracker.track_replicate_usage(
+                    operation='grounding_dino',
+                    run_count=1,
+                    metadata={
+                        'model': self.model,
+                        'image_path': str(Path(validated_image_path).name),
+                        'regions_detected': len(regions),
+                        'attempt': attempt + 1
+                    }
+                )
+                
                 logger.info(f"✅ Detected {len(regions)} poster regions")
                 return regions
 
@@ -182,6 +227,11 @@ class ReplicateClient:
                 await asyncio.sleep(2 ** attempt)
             except Exception as e:
                 logger.warning(f"Unexpected error on attempt {attempt + 1}: {e}")
+                # Log more details about the error
+                if "JSON serializable" in str(e):
+                    logger.debug(f"JSON serialization error - this suggests the API call was made but response handling failed")
+                logger.error(f"Full traceback: {traceback.format_exc()}")
+                
                 if attempt == max_retries - 1:
                     logger.error("All detection attempts failed, using fallback")
                     return self._fallback_detection(validated_image_path)

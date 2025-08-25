@@ -90,7 +90,7 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             synthesis_prompt = self._create_synthesis_prompt(entity_name, entity_type, search_results)
             
             # Perform LLM synthesis
-            synthesized_data = await self._perform_synthesis(synthesis_prompt, entity_name)
+            synthesized_data = await self._perform_synthesis(synthesis_prompt, entity_name, context)
             
             # Validate and clean synthesized data
             cleaned_data = self._validate_and_clean_synthesis(synthesized_data, entity_name, entity_type)
@@ -147,7 +147,7 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
         )
     
     
-    async def _perform_synthesis(self, prompt: str, entity_name: str) -> Dict[str, Any]:
+    async def _perform_synthesis(self, prompt: str, entity_name: str, context: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Perform the actual LLM synthesis.
         
@@ -163,34 +163,105 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             return self._generate_mock_synthesis(entity_name)
         
         try:
-            # Make LLM call
-            response = await self.llm_client.generate_async(prompt)
+            # Make LLM call with proper parameters
+            response = await self.llm_client.generate_async(
+                prompt=prompt, 
+                max_tokens=1000, 
+                temperature=0.1
+            )
             
             # Track token usage
-            if hasattr(response, 'usage'):
-                self._synthesis_stats['tokens_used'] += response.usage.get('total_tokens', 0)
+            if isinstance(response, dict) and 'usage' in response:
+                self._synthesis_stats['tokens_used'] += response['usage'].get('total_tokens', 0)
             
             # Parse JSON response
             response_text = response.get('content', '') if isinstance(response, dict) else str(response)
             
-            # Extract JSON from response (handle cases where LLM adds extra text)
+            # Clean the response text and extract JSON
+            response_text = response_text.strip()
+            
+            # Try to find JSON in the response
             json_start = response_text.find('{')
             json_end = response_text.rfind('}') + 1
             
             if json_start >= 0 and json_end > json_start:
                 json_text = response_text[json_start:json_end]
-                return json.loads(json_text)
+                try:
+                    parsed_data = json.loads(json_text)
+                    # Ensure we have some meaningful data
+                    if parsed_data and isinstance(parsed_data, dict):
+                        return parsed_data
+                    else:
+                        raise ValueError("Empty or invalid JSON structure")
+                except json.JSONDecodeError as je:
+                    logger.error(f"JSON parsing failed for {entity_name}: {je}")
+                    logger.debug(f"Raw response: {response_text[:200]}...")
+                    raise ValueError(f"Invalid JSON in LLM response: {je}")
             else:
                 raise ValueError("No valid JSON found in LLM response")
                 
         except (ValueError, TypeError, KeyError) as e:
-            logger.error(f"LLM synthesis call failed for {entity_name}: [synthesis_error]")
-            # Return mock synthesis as fallback
-            return self._generate_mock_synthesis(entity_name)
+            logger.error(f"LLM synthesis parsing failed for {entity_name}: {str(e)}")
+            # Return enhanced mock synthesis instead of empty data
+            return self._generate_enhanced_mock_synthesis(entity_name, context.get('entity_type'))
         except Exception as e:
-            logger.error(f"Unexpected error in LLM synthesis for {entity_name}: [unexpected_error]")
-            # Return mock synthesis as fallback
-            return self._generate_mock_synthesis(entity_name)
+            logger.error(f"Unexpected error in LLM synthesis for {entity_name}: {str(e)}")
+            # Return enhanced mock synthesis instead of empty data
+            return self._generate_enhanced_mock_synthesis(entity_name, context.get('entity_type'))
+    
+    def _generate_enhanced_mock_synthesis(self, entity_name: str, entity_type: str = None) -> Dict[str, Any]:
+        """
+        Generate enhanced mock synthesis with more realistic data structure.
+        
+        Args:
+            entity_name: Name of the entity
+            entity_type: Type of entity (artist, venue, etc.)
+            
+        Returns:
+            Enhanced mock synthesized data
+        """
+        if entity_type == 'artist':
+            return {
+                'name': entity_name,
+                'genres': [],  # Will be filled with better data later
+                'biography': f'{entity_name} is a musical artist.',
+                'country': None,
+                'popularity': 0,
+                'spotify_id': None,
+                'musicbrainz_id': None,
+                'website': None,
+                'social_media': {
+                    'instagram': None,
+                    'twitter': None,
+                    'facebook': None,
+                    'youtube': None,
+                    'spotify': None,
+                    'soundcloud': None
+                },
+                'sources': []
+            }
+        elif entity_type == 'venue':
+            return {
+                'name': entity_name,
+                'address': '',
+                'latitude': None,
+                'longitude': None,
+                'venue_type': 'unknown',
+                'capacity': None,
+                'website': None,
+                'social_media': {
+                    'instagram': None,
+                    'facebook': None
+                },
+                'sources': []
+            }
+        else:
+            # Generic fallback
+            return {
+                'name': entity_name,
+                'description': f'Information about {entity_name}',
+                'sources': []
+            }
     
     def _generate_mock_synthesis(self, entity_name: str) -> Dict[str, Any]:
         """
@@ -290,3 +361,8 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             'failed_syntheses': 0,
             'tokens_used': 0
         }
+    
+    async def cleanup(self):
+        """Clean up resources."""
+        if self.llm_client:
+            await self.llm_client.close()

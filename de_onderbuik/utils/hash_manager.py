@@ -57,9 +57,11 @@ class UnifiedHashManager:
             Dictionary with duplicate information or None if not found
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             query = (self.collection
-                    .where('phash', '==', phash)
-                    .where('hash_type', '==', HashType.FULL_IMAGE.value)
+                    .where(filter=FieldFilter('phash', '==', phash))
+                    .where(filter=FieldFilter('hash_type', '==', HashType.FULL_IMAGE.value))
                     .limit(1))
             
             docs = query.get()
@@ -94,9 +96,11 @@ class UnifiedHashManager:
             Dictionary with duplicate information or None if not found
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             query = (self.collection
-                    .where('phash', '==', phash)
-                    .where('hash_type', '==', HashType.POSTER_SEGMENT.value)
+                    .where(filter=FieldFilter('phash', '==', phash))
+                    .where(filter=FieldFilter('hash_type', '==', HashType.POSTER_SEGMENT.value))
                     .limit(1))
             
             docs = query.get()
@@ -199,9 +203,11 @@ class UnifiedHashManager:
             List of segment hash documents
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             query = (self.collection
-                    .where('hash_type', '==', HashType.POSTER_SEGMENT.value)
-                    .where('parent_image_hash', '==', parent_image_hash))
+                    .where(filter=FieldFilter('hash_type', '==', HashType.POSTER_SEGMENT.value))
+                    .where(filter=FieldFilter('parent_image_hash', '==', parent_image_hash)))
             
             docs = query.stream()
             
@@ -225,12 +231,14 @@ class UnifiedHashManager:
             Number of orphaned segments cleaned up
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             # Get all segment hashes
-            segments_query = self.collection.where('hash_type', '==', HashType.POSTER_SEGMENT.value)
+            segments_query = self.collection.where(filter=FieldFilter('hash_type', '==', HashType.POSTER_SEGMENT.value))
             segments = segments_query.stream()
             
             # Get all image hashes
-            images_query = self.collection.where('hash_type', '==', HashType.FULL_IMAGE.value)
+            images_query = self.collection.where(filter=FieldFilter('hash_type', '==', HashType.FULL_IMAGE.value))
             image_hashes = {doc.to_dict()['phash'] for doc in images_query.stream()}
             
             # Find orphaned segments
@@ -273,12 +281,14 @@ class UnifiedHashManager:
             Dictionary with hash statistics
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             # Count full image hashes
-            images_query = self.collection.where('hash_type', '==', HashType.FULL_IMAGE.value)
+            images_query = self.collection.where(filter=FieldFilter('hash_type', '==', HashType.FULL_IMAGE.value))
             image_count = len(list(images_query.stream()))
             
             # Count segment hashes
-            segments_query = self.collection.where('hash_type', '==', HashType.POSTER_SEGMENT.value)
+            segments_query = self.collection.where(filter=FieldFilter('hash_type', '==', HashType.POSTER_SEGMENT.value))
             segment_count = len(list(segments_query.stream()))
             
             return {

@@ -68,6 +68,40 @@ class TavilySearchStrategy(BaseEnrichmentStrategy):
         try:
             self._search_stats['total_searches'] += 1
             
+            # First, do primary search
+            primary_results = await self._do_primary_search(entity_name, context)
+            
+            # For artists, also try a targeted social media search
+            entity_type = context.get('entity_type', '')
+            if entity_type == 'artist':
+                social_results = await self._do_social_media_search(entity_name, context)
+                # Combine results, prioritizing primary results
+                combined_results = primary_results.get('results', [])[:3]  # Take top 3 primary
+                combined_results.extend(social_results.get('results', [])[:2])  # Add top 2 social
+                
+                return {
+                    'success': True,
+                    'results': combined_results,
+                    'result_count': len(combined_results),
+                    'search_metadata': {
+                        'primary_count': len(primary_results.get('results', [])),
+                        'social_count': len(social_results.get('results', [])),
+                        'combined_count': len(combined_results)
+                    }
+                }
+            else:
+                return primary_results
+                
+        except Exception as e:
+            self._search_stats['failed_searches'] += 1
+            logger.error(f"Search failed for '{entity_name}': {e}")
+            raise StrategyExecutionError(f"Web search failed: {e}")
+    
+    async def _do_primary_search(self, entity_name: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute the primary search for the entity."""
+        try:
+            self._search_stats['total_searches'] += 1
+            
             # Construct intelligent search query
             search_query = self._construct_search_query(entity_name, context)
             
@@ -108,42 +142,41 @@ class TavilySearchStrategy(BaseEnrichmentStrategy):
         Returns:
             Optimized search query string
         """
-        query_parts = [entity_name]
-        
-        # Add location hint if available
-        location_hint = context.get('location_hint', '')
-        if location_hint:
-            query_parts.append(location_hint)
-        
-        # Add entity type specific keywords
         entity_type = context.get('entity_type', '').lower()
+        location_hint = context.get('location_hint', '')
+        
+        # Create entity-specific queries that are more likely to find relevant information
         if entity_type == 'venue':
-            query_parts.extend(['venue', 'address', 'location', 'capacity'])
+            # For venues, prioritize location-based searches
+            if location_hint:
+                query = f'"{entity_name}" venue {location_hint} address location'
+            else:
+                query = f'"{entity_name}" venue location address events concerts'
+                
         elif entity_type == 'artist':
-            query_parts.extend(['artist', 'musician', 'biography'])
+            # Simple, focused query for artists - Tavily works better with concise queries
+            query = f'"{entity_name}" music'
+                
         elif entity_type == 'instructor':
-            query_parts.extend(['instructor', 'teacher', 'biography', 'credentials'])
+            query = f'"{entity_name}" instructor teacher professor biography credentials'
+            
         elif entity_type == 'organization':
-            query_parts.extend(['organization', 'company', 'about'])
+            query = f'"{entity_name}" organization company about contact'
+            
         elif entity_type == 'speaker':
-            query_parts.extend(['speaker', 'biography', 'expertise'])
+            query = f'"{entity_name}" speaker biography expertise credentials'
+            
+        else:
+            # Generic fallback
+            query = f'"{entity_name}" biography information about'
         
-        # Add event type context
-        event_type = context.get('event_type', '').lower()
-        if event_type:
-            query_parts.append(event_type)
+        # Add event context if available
+        event_type = context.get('event_type', '')
+        if event_type and event_type.lower() in ['music', 'concert', 'festival']:
+            if entity_type == 'artist':
+                query += f' {event_type} live concert'
         
-        # Add any additional keywords
-        additional_keywords = context.get('additional_keywords', [])
-        if isinstance(additional_keywords, list):
-            query_parts.extend(additional_keywords)
-        elif isinstance(additional_keywords, str):
-            query_parts.append(additional_keywords)
-        
-        # Construct final query
-        query = ' '.join(filter(None, query_parts))
-        
-        # Limit query length
+        # Ensure we don't exceed reasonable length
         if len(query) > 200:
             query = query[:197] + '...'
         
@@ -363,3 +396,25 @@ class TavilySearchStrategy(BaseEnrichmentStrategy):
             'failed_searches': 0,
             'cache_hits': 0
         }
+    
+    async def _do_social_media_search(self, entity_name: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute a targeted social media search for artists."""
+        try:
+            # Simple, focused social media query
+            social_query = f'"{entity_name}" instagram twitter facebook'
+            
+            # Perform the search
+            search_results = await self._perform_search(social_query)
+            
+            # Process results
+            processed_results = self._process_search_results(search_results, entity_name, context)
+            
+            return {
+                'results': processed_results,
+                'result_count': len(processed_results),
+                'search_query': social_query
+            }
+            
+        except Exception as e:
+            logger.error(f"Social media search failed for '{entity_name}': {e}")
+            return {'results': [], 'result_count': 0, 'search_query': ''}

@@ -362,7 +362,7 @@ class CacheManager:
             # Query for potentially expired entries
             cutoff_time = datetime.now() - self.ttl
             query = (self.collection
-                    .where('cached_at', '<', cutoff_time)
+                    .where(filter=('cached_at', '<', cutoff_time))
                     .limit(batch_size))
             
             docs = query.stream()
@@ -465,8 +465,10 @@ class VenueCacheManager(CacheManager):
             List of venue data dictionaries
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             query = (self.collection
-                    .where('metadata.city', '==', city)
+                    .where(filter=FieldFilter('metadata.city', '==', city))
                     .limit(limit))
             
             venues = []
@@ -550,7 +552,7 @@ class ArtistCacheManager(CacheManager):
         """
         try:
             query = (self.collection
-                    .where('metadata.genres', 'array_contains', genre)
+                    .where(filter=('metadata.genres', 'array_contains', genre))
                     .limit(limit))
             
             artists = []

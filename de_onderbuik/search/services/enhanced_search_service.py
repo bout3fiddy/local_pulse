@@ -457,3 +457,8 @@ class EnhancedSearchService:
         confidence = (search_success_rate * 0.7) + (quality_score * 0.3)
         
         return min(1.0, confidence)
+    
+    async def cleanup(self):
+        """Clean up resources."""
+        if self.tavily_client:
+            await self.tavily_client.close()

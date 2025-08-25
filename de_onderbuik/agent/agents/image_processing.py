@@ -143,6 +143,7 @@ class ImageProcessingAgent(BaseAgent):
     def capabilities(self) -> List[str]:
         """Return the list of capabilities this agent supports."""
         return [
+            "process_image",  # Primary capability expected by orchestrator
             "validate_image",
             "detect_poster", 
             "analyze_multimodal_content",
@@ -152,7 +153,8 @@ class ImageProcessingAgent(BaseAgent):
     @property
     def max_context_tokens(self) -> int:
         """Return the maximum context tokens this agent can handle."""
-        return 200
+        # Set high limit for image processing - Gemini 2.5 Flash Lite supports 1M+ tokens
+        return 2_000_000
     
     def _build_graph(self) -> None:
         """Build LangGraph workflow for image processing."""
@@ -185,6 +187,75 @@ class ImageProcessingAgent(BaseAgent):
         # Compile the graph
         self._compiled_graph = self._graph.compile()
     
+    async def execute(self, task: AgentTask) -> AgentResult:
+        """
+        Execute task with custom token counting that excludes base64 image data.
+        
+        This overrides BaseAgent.execute() to use proper token counting for images.
+        """
+        start_time = time.time()
+        self._metrics['total_executions'] += 1
+        
+        # Validate task capability
+        if not self.validate_task(task):
+            self._metrics['failed_executions'] += 1
+            return self._create_result(
+                task, TaskStatus.FAILURE,
+                error=f"Capability '{task.capability}' not supported by {self.agent_type}"
+            )
+        
+        # Check token limits using custom counting (excludes base64 image data)
+        input_tokens = self.count_payload_tokens(task.payload)
+        if input_tokens > self.max_context_tokens:
+            from de_onderbuik.agent.core.exceptions import TokenLimitExceededError
+            raise TokenLimitExceededError(
+                self.agent_type, task.task_id,
+                input_tokens, self.max_context_tokens
+            )
+        
+        try:
+            # Execute with timeout
+            logger.debug(f"Starting internal execution for task {task.task_id}")
+            result = await asyncio.wait_for(
+                self._execute_internal(task),
+                timeout=task.timeout_seconds
+            )
+            
+            # Track metrics
+            execution_time = (time.time() - start_time) * 1000
+            result.execution_time_ms = execution_time
+            self._update_metrics(result, execution_time)
+            
+            return result
+            
+        except asyncio.TimeoutError:
+            self._metrics['failed_executions'] += 1
+            from de_onderbuik.agent.core.exceptions import TimeoutError
+            raise TimeoutError(
+                self.agent_type, task.task_id,
+                task.timeout_seconds
+            )
+        except Exception as e:
+            self._metrics['failed_executions'] += 1
+            return self._create_result(
+                task, TaskStatus.FAILURE,
+                error=str(e), error_type=type(e).__name__
+            )
+    
+    def count_payload_tokens(self, payload: Dict[str, Any]) -> int:
+        """
+        Custom token counting for image processing that excludes base64 image data.
+        
+        Args:
+            payload: Task payload containing image data and other parameters
+            
+        Returns:
+            Token count excluding base64 image data
+        """
+        # Create a copy excluding base64 image data for token counting
+        filtered_payload = {k: v for k, v in payload.items() if k != 'image_data'}
+        return self.token_counter.count_tokens(filtered_payload)
+    
     async def _execute_internal(self, task: AgentTask) -> AgentResult:
         """
         Internal execution logic using LangGraph workflow.
@@ -214,13 +285,16 @@ class ImageProcessingAgent(BaseAgent):
             )
             
             # Execute the workflow
+            logger.debug(f"Invoking compiled graph for task {task.task_id}")
             final_state = await self._compiled_graph.ainvoke(initial_state)
+            logger.debug(f"Graph execution completed for task {task.task_id}, final_state keys: {list(final_state.keys()) if final_state else 'None'}")
             
             # Calculate execution time
             execution_time = (time.time() - start_time) * 1000
             
             # Handle workflow errors
             if final_state.get('error'):
+                logger.error(f"Workflow error for task {task.task_id}: {final_state['error']}")
                 return self._create_result(
                     task, TaskStatus.FAILURE,
                     error=final_state['error'],
@@ -242,6 +316,8 @@ class ImageProcessingAgent(BaseAgent):
                     'image_metadata': final_state.get('image_metadata', {})
                 }
             }
+            
+            logger.debug(f"Creating result for task {task.task_id} with raw_event_id: {result_data.get('raw_event_id')}")
             
             return self._create_result(
                 task, TaskStatus.SUCCESS,
@@ -601,3 +677,8 @@ class ImageProcessingAgent(BaseAgent):
         
         confidences = [event.get('confidence', 0.5) for event in extracted_events]
         return sum(confidences) / len(confidences)
+    
+    async def cleanup(self):
+        """Clean up resources."""
+        if hasattr(self, 'openrouter_client') and self.openrouter_client:
+            await self.openrouter_client.close()
