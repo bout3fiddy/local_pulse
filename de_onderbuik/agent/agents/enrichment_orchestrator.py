@@ -1,40 +1,73 @@
 """
-Simplified EnrichmentOrchestratorAgent for the plan-and-execute architecture.
+EnrichmentOrchestratorAgent using strategy-based enrichment architecture.
 
-This orchestrator coordinates enrichment using the new plan-and-execute approach
-with entity recognition and strategy-based enrichment.
+This orchestrator coordinates enrichment using entity recognition and
+multiple enrichment strategies (web search, LLM synthesis) for comprehensive
+event enrichment.
 """
 
 import asyncio
+import json
 import logging
+import os
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, Any, List, Optional
+
+try:
+    from google.cloud import firestore
+except ImportError:
+    firestore = None
 
 from de_onderbuik.agent.core.base_agent import BaseOrchestratorAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
+from de_onderbuik.agent.agents.entity_recognition import EntityRecognitionAgent
+from de_onderbuik.agent.enrichment.web_search_strategy import TavilySearchStrategy
+from de_onderbuik.agent.enrichment.llm_synthesis_strategy import LLMSynthesisStrategy
 
 logger = logging.getLogger(__name__)
 
 
 class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
     """
-    Simplified orchestrator for the plan-and-execute enrichment architecture.
+    Strategy-based orchestrator for comprehensive entity enrichment.
     
-    This orchestrator uses entity recognition and strategy-based enrichment
-    to process events dynamically without hardcoded workflows.
+    This orchestrator uses entity recognition and multiple enrichment strategies
+    to enrich events with venue information, artist data, and contextual details.
     """
     
-    def __init__(self):
+    def __init__(self, project_id: Optional[str] = None):
         """Initialize the enrichment orchestrator."""
         super().__init__()
+        
+        # Initialize Firestore client
+        self.db = firestore.Client(project=project_id) if firestore and project_id else None
+        
+        # Initialize entity recognition agent
+        self.entity_agent = EntityRecognitionAgent()
+        
+        # Initialize enrichment strategies
+        self.search_strategy = TavilySearchStrategy(
+            api_key=os.getenv('TAVILY_API_KEY'),
+            max_results=5
+        )
+        
+        self.synthesis_strategy = LLMSynthesisStrategy(
+            api_key=os.getenv('OPENROUTER_API_KEY'),
+            model=os.getenv('OPENROUTER_MULTIMODAL_MODEL', 'google/gemini-2.0-flash-exp')
+        )
         
         # Orchestrator statistics
         self._orchestrator_stats = {
             'total_enrichments': 0,
             'successful_enrichments': 0,
             'failed_enrichments': 0,
-            'entities_processed': 0
+            'entities_processed': 0,
+            'venues_enriched': 0,
+            'artists_enriched': 0,
+            'search_operations': 0,
+            'synthesis_operations': 0
         }
     
     @property
@@ -59,7 +92,7 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
     
     async def _execute_internal(self, task: AgentTask) -> AgentResult:
         """
-        Execute simplified enrichment orchestration.
+        Execute comprehensive enrichment orchestration using strategies.
         
         Args:
             task: The enrichment task containing raw event data
@@ -68,62 +101,332 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             AgentResult with enrichment completion status
         """
         try:
-            start_time = datetime.now()
-            
-            # Step 1: Load raw event data
-            raw_event_data = await self._load_raw_event(task)
-            if not raw_event_data:
-                return self._create_result(
-                    task, TaskStatus.FAILURE,
-                    error="Failed to load raw event data"
-                )
-            
-            # Step 2: Create a basic enriched event (simplified for now)
-            enriched_event = await self._create_basic_enriched_event(raw_event_data)
-            
-            # Step 3: Store enriched event
+            execution_context = self._initialize_execution(task)
+            enriched_event = await self._perform_enrichment(task, execution_context)
             storage_result = await self._store_enriched_event(
                 task.payload.get('raw_event_id'), enriched_event
             )
             
             if not storage_result['success']:
-                return self._create_result(
-                    task, TaskStatus.FAILURE,
-                    error=f"Failed to store enriched event: {storage_result['error']}"
-                )
+                return self._handle_storage_failure(task, storage_result)
             
-            # Step 4: Update raw event status
-            await self._update_raw_status(
-                task.payload.get('raw_event_id'), 'completed', storage_result['enriched_id']
-            )
-            
-            # Update statistics
-            end_time = datetime.now()
-            execution_time = (end_time - start_time).total_seconds() * 1000
-            
-            self._orchestrator_stats['total_enrichments'] += 1
-            self._orchestrator_stats['successful_enrichments'] += 1
-            
-            return self._create_result(
-                task, TaskStatus.SUCCESS,
-                result={
-                    'enriched_event_id': storage_result['enriched_id'],
-                    'enrichment_time_ms': execution_time,
-                    'orchestrator_stats': self._orchestrator_stats.copy()
-                }
-            )
+            await self._finalize_enrichment(task, storage_result, execution_context)
+            return self._create_success_result(task, storage_result, execution_context)
             
         except Exception as e:
-            logger.error(f"Enrichment orchestration failed: {e}")
-            self._orchestrator_stats['failed_enrichments'] += 1
-            return self._create_result(
-                task, TaskStatus.FAILURE,
-                error=str(e), error_type=type(e).__name__
+            return self._handle_enrichment_failure(task, e)
+    
+    def _initialize_execution(self, task: AgentTask) -> Dict[str, Any]:
+        """Initialize execution context and update stats."""
+        start_time = datetime.now()
+        self._start_time = start_time
+        self._orchestrator_stats['total_enrichments'] += 1
+        return {
+            'start_time': start_time,
+            'entities_processed': 0
+        }
+    
+    async def _perform_enrichment(self, task: AgentTask, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Perform the core enrichment workflow."""
+        raw_event_data = await self._load_raw_event(task)
+        if not raw_event_data:
+            raise ValueError("Failed to load raw event data")
+        
+        self._current_raw_data = raw_event_data
+        entity_result = await self._identify_entities(raw_event_data)
+        context['entities_processed'] = len(entity_result.get('entities', []))
+        
+        if not entity_result['entities']:
+            logger.warning("No entities identified for enrichment")
+            return await self._create_basic_enriched_event(raw_event_data)
+        
+        enriched_entities = await self._enrich_entities(entity_result['entities'])
+        return await self._create_enriched_event(raw_event_data, enriched_entities)
+    
+    def _handle_storage_failure(self, task: AgentTask, storage_result: Dict[str, Any]) -> AgentResult:
+        """Handle storage failure scenario."""
+        return self._create_result(
+            task, TaskStatus.FAILURE,
+            error=f"Failed to store enriched event: {storage_result['error']}"
+        )
+    
+    async def _finalize_enrichment(self, task: AgentTask, storage_result: Dict[str, Any], 
+                                  context: Dict[str, Any]) -> None:
+        """Finalize enrichment by updating status and stats."""
+        await self._update_raw_status(
+            task.payload.get('raw_event_id'), 'completed', storage_result['enriched_id']
+        )
+        self._orchestrator_stats['successful_enrichments'] += 1
+    
+    def _create_success_result(self, task: AgentTask, storage_result: Dict[str, Any], 
+                              context: Dict[str, Any]) -> AgentResult:
+        """Create successful enrichment result."""
+        execution_time = (datetime.now() - context['start_time']).total_seconds() * 1000
+        
+        return self._create_result(
+            task, TaskStatus.SUCCESS,
+            result={
+                'enriched_event_id': storage_result['enriched_id'],
+                'enrichment_time_ms': execution_time,
+                'entities_processed': context['entities_processed'],
+                'orchestrator_stats': self._orchestrator_stats.copy()
+            }
+        )
+    
+    def _handle_enrichment_failure(self, task: AgentTask, error: Exception) -> AgentResult:
+        """Handle enrichment failure scenario."""
+        logger.error(f"Enrichment orchestration failed: {error}")
+        self._orchestrator_stats['failed_enrichments'] += 1
+        return self._create_result(
+            task, TaskStatus.FAILURE,
+            error=str(error), error_type=type(error).__name__
+        )
+    
+    async def _identify_entities(self, raw_event_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Identify enrichable entities using the EntityRecognitionAgent.
+        
+        Args:
+            raw_event_data: Raw event data
+            
+        Returns:
+            Dictionary containing identified entities
+        """
+        try:
+            # Create task for entity recognition
+            entity_task = AgentTask(
+                task_id=f"entity_recognition_{uuid.uuid4().hex[:8]}",
+                capability="identify_enrichable_entities",
+                payload={'raw_event_data': raw_event_data}
             )
+            
+            # Execute entity recognition
+            entity_result = await self.entity_agent.execute(entity_task)
+            
+            if entity_result.status.value == "success":
+                self._orchestrator_stats['entities_processed'] += len(
+                    entity_result.result.get('entities', [])
+                )
+                return entity_result.result
+            else:
+                logger.warning(f"Entity recognition failed: {entity_result.error}")
+                return {'entities': []}
+                
+        except Exception as e:
+            logger.error(f"Error in entity identification: {e}")
+            return {'entities': []}
+    
+    async def _enrich_entities(self, entities: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """
+        Enrich entities using web search and LLM synthesis strategies.
+        
+        Args:
+            entities: List of identified entities
+            
+        Returns:
+            Dictionary of enriched entity data
+        """
+        enriched_data = {
+            'venues': [],
+            'artists': [],
+            'speakers': [],
+            'organizations': []
+        }
+        
+        # Process entities in parallel by type for efficiency
+        venue_entities = [e for e in entities if e.get('entity_type') == 'venue']
+        artist_entities = [e for e in entities if e.get('entity_type') == 'artist']
+        
+        # Enrich venues
+        if venue_entities:
+            venue_tasks = [self._enrich_venue_entity(entity) for entity in venue_entities]
+            venue_results = await asyncio.gather(*venue_tasks, return_exceptions=True)
+            
+            for result in venue_results:
+                if isinstance(result, dict) and not isinstance(result, Exception):
+                    enriched_data['venues'].append(result)
+                    self._orchestrator_stats['venues_enriched'] += 1
+        
+        # Enrich artists
+        if artist_entities:
+            artist_tasks = [self._enrich_artist_entity(entity) for entity in artist_entities]
+            artist_results = await asyncio.gather(*artist_tasks, return_exceptions=True)
+            
+            for result in artist_results:
+                if isinstance(result, dict) and not isinstance(result, Exception):
+                    enriched_data['artists'].append(result)
+                    self._orchestrator_stats['artists_enriched'] += 1
+        
+        return enriched_data
+    
+    async def _enrich_venue_entity(self, entity: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Enrich a venue entity using web search and synthesis.
+        
+        Args:
+            entity: Venue entity data
+            
+        Returns:
+            Enriched venue data
+        """
+        try:
+            entity_name = entity.get('entity_name', '')
+            location = entity.get('location_hint', '')
+            
+            # Step 1: Web search for venue information
+            search_context = {
+                'entity_type': 'venue',
+                'location_hint': location
+            }
+            
+            search_result = await self.search_strategy.execute(entity_name, search_context)
+            self._orchestrator_stats['search_operations'] += 1
+            
+            # Step 2: LLM synthesis of search results
+            synthesis_context = {
+                'search_results': search_result.get('results', []),
+                'entity_type': 'venue'
+            }
+            
+            synthesis_result = await self.synthesis_strategy.execute(
+                entity_name, synthesis_context
+            )
+            self._orchestrator_stats['synthesis_operations'] += 1
+            
+            # Step 3: Structure venue data
+            return {
+                'name': entity_name,
+                'original_data': entity,
+                'search_data': search_result,
+                'enriched_data': synthesis_result.get('synthesized_data', {}),
+                'confidence': synthesis_result.get('confidence', 0.5),
+                'enrichment_timestamp': datetime.now().isoformat()
+            }
+            
+        except Exception as e:
+            logger.error(f"Error enriching venue {entity.get('entity_name', 'unknown')}: {e}")
+            return {
+                'name': entity.get('entity_name', ''),
+                'original_data': entity,
+                'error': str(e)
+            }
+    
+    async def _enrich_artist_entity(self, entity: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Enrich an artist entity using web search and synthesis.
+        
+        Args:
+            entity: Artist entity data
+            
+        Returns:
+            Enriched artist data
+        """
+        try:
+            entity_name = entity.get('entity_name', '')
+            
+            # Step 1: Web search for artist information
+            search_context = {
+                'entity_type': 'artist'
+            }
+            
+            search_result = await self.search_strategy.execute(entity_name, search_context)
+            self._orchestrator_stats['search_operations'] += 1
+            
+            # Step 2: LLM synthesis of search results
+            synthesis_context = {
+                'search_results': search_result.get('results', []),
+                'entity_type': 'artist'
+            }
+            
+            synthesis_result = await self.synthesis_strategy.execute(
+                entity_name, synthesis_context
+            )
+            self._orchestrator_stats['synthesis_operations'] += 1
+            
+            # Step 3: Structure artist data
+            return {
+                'name': entity_name,
+                'original_data': entity,
+                'search_data': search_result,
+                'enriched_data': synthesis_result.get('synthesized_data', {}),
+                'confidence': synthesis_result.get('confidence', 0.5),
+                'enrichment_timestamp': datetime.now().isoformat()
+            }
+            
+        except Exception as e:
+            logger.error(f"Error enriching artist {entity.get('entity_name', 'unknown')}: {e}")
+            return {
+                'name': entity.get('entity_name', ''),
+                'original_data': entity,
+                'error': str(e)
+            }
+    
+    async def _create_enriched_event(self, raw_event_data: Dict[str, Any], 
+                                   enriched_entities: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Create a Phase 0 compliant enriched event with flattened structure.
+        
+        Args:
+            raw_event_data: Original raw event data
+            enriched_entities: Enriched entity data
+            
+        Returns:
+            Phase 0 compliant flattened enriched event structure
+        """
+        extracted_data = raw_event_data.get('extractedData', [])
+        original_event = extracted_data[0] if extracted_data else {}
+        
+        # Get structured data
+        venue_data = self._structure_venue_data(enriched_entities.get('venues', []))
+        artists_data = self._structure_artist_data(enriched_entities.get('artists', []))
+        
+        # Create base enriched event per Phase 0 specification
+        enriched_event = {
+            'id': str(uuid.uuid4()),
+            'rawEventId': raw_event_data.get('id'),
+            'eventName': original_event.get('event_name', 'Unknown Event'),
+            'startDate': original_event.get('date_time', ''),
+            'endDate': original_event.get('end_date'),
+            'category': self._determine_category(original_event, enriched_entities),
+            'description': (original_event.get('description', '') or '')[:100],  # Truncated per spec
+            
+            # Flattened venue fields per Phase 0 spec
+            'venue_name': venue_data.get('name', '') if venue_data else '',
+            'venue_address': venue_data.get('address', '') if venue_data else '',
+            'venue_latitude': venue_data.get('coordinates', {}).get('lat') if venue_data else None,
+            'venue_longitude': venue_data.get('coordinates', {}).get('lng') if venue_data else None,
+            'venue_type': venue_data.get('venueType', '') if venue_data else '',
+            'venue_capacity': venue_data.get('capacity') if venue_data else None,
+            
+            # Flattened price fields per Phase 0 spec
+            'price_amount': self._extract_price_amount(original_event.get('price', '')),
+            'price_currency': 'EUR',  # Default for Dutch events
+            'price_type': self._determine_price_type(original_event.get('price', '')),
+            
+            # Tags as comma-separated string per Phase 0 spec
+            'tags': ','.join(self._extract_tags(original_event, enriched_entities)),
+            
+            # Flattened enrichment metadata per Phase 0 spec
+            'enrichment_timestamp': datetime.now(),
+            'enrichment_sources': ','.join(self._extract_sources(enriched_entities)),
+            'enrichment_agent': self.agent_id,
+            'enrichment_cache_hits': 0,
+            'enrichment_time_ms': int((datetime.now() - getattr(self, '_start_time', datetime.now())).total_seconds() * 1000)
+        }
+        
+        # Add category-specific fields per Phase 0 spec
+        if enriched_event['category'] == 'music':
+            enriched_event.update(self._create_music_fields(artists_data))
+        elif enriched_event['category'] == 'sports':
+            enriched_event.update(self._create_sports_fields(enriched_entities))
+        elif enriched_event['category'] == 'conference':
+            enriched_event.update(self._create_conference_fields(enriched_entities))
+            
+        return enriched_event
     
     async def _load_raw_event(self, task: AgentTask) -> Optional[Dict[str, Any]]:
         """
-        Load raw event data from Firestore.
+        Load raw event data from Firestore or task payload.
         
         Args:
             task: The enrichment task
@@ -137,12 +440,22 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
                 logger.error("No raw_event_id provided in task payload")
                 return None
             
-            # Simulate loading from Firestore (would use actual Firestore client)
+            # Try to load from Firestore if available
+            if self.db:
+                try:
+                    doc_ref = self.db.collection('raw_events').document(raw_event_id)
+                    doc = doc_ref.get()
+                    if doc.exists:
+                        return doc.to_dict()
+                except Exception as e:
+                    logger.warning(f"Failed to load from Firestore: {e}")
+            
+            # Fallback to task payload data
             return {
                 'id': raw_event_id,
                 'extractedData': task.payload.get('extracted_data', []),
                 'processingStatus': 'pending',
-                'createdAt': datetime.now(),
+                'createdAt': datetime.now().isoformat(),
                 'imageMetadata': task.payload.get('image_metadata', {})
             }
             
@@ -202,7 +515,7 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
     async def _store_enriched_event(self, raw_event_id: str, 
                                   enriched_data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Store enriched event data in Firestore.
+        Store enriched event data in Firestore or local storage for testing.
         
         Args:
             raw_event_id: ID of the original raw event
@@ -217,8 +530,15 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             
             enriched_id = enriched_data.get('id', str(uuid.uuid4()))
             
-            # Simulate storing to Firestore (would use actual Firestore client)
-            logger.info(f"Storing enriched event {enriched_id} for raw event {raw_event_id}")
+            # Store in Firestore if available, otherwise use local storage for testing
+            if self.db:
+                # Production: Store in Firestore
+                doc_ref = self.db.collection('enriched_events').document(enriched_id)
+                await doc_ref.set(enriched_data)
+                logger.info(f"Stored enriched event {enriched_id} in Firestore")
+            else:
+                # Testing: Store in local JSON files
+                await self._store_enriched_event_locally(enriched_id, enriched_data, raw_event_id)
             
             return {
                 'success': True,
@@ -233,6 +553,153 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
                 'enriched_id': None,
                 'error': str(e)
             }
+    
+    async def _store_enriched_event_locally(self, enriched_id: str, enriched_data: Dict[str, Any], 
+                                          raw_event_id: str) -> None:
+        """
+        Store enriched event data with raw data comparison in structured test outputs.
+        
+        Args:
+            enriched_id: Unique ID for the enriched event
+            enriched_data: Complete enriched event data
+            raw_event_id: Original raw event ID for reference
+        """
+        # Create structured test output directory with run ID using standardized output
+        import time
+        import sys
+        sys.path.append(str(Path(__file__).parent.parent.parent))
+        from tests.utils import create_test_run_dir
+        
+        storage_dir = create_test_run_dir("enrichment", enriched_id)
+        run_id = storage_dir.name
+        
+        # Prepare data for JSON serialization
+        serializable_enriched_data = self._make_json_serializable(enriched_data)
+        
+        # Get raw event data for comparison
+        raw_event_data = await self._load_raw_event_for_comparison(raw_event_id)
+        serializable_raw_data = self._make_json_serializable(raw_event_data) if raw_event_data else None
+        
+        # Add storage metadata with raw data comparison
+        storage_metadata = {
+            'enriched_event_id': enriched_id,
+            'raw_event_id': raw_event_id,
+            'stored_at': datetime.now().isoformat(),
+            'storage_type': 'local_testing',
+            'raw_event_data': serializable_raw_data,  # Include raw data for comparison
+            'enriched_event': serializable_enriched_data,
+            'comparison_summary': self._create_comparison_summary(raw_event_data, enriched_data)
+        }
+        
+        # Write multiple files for comprehensive debugging
+        files_written = []
+        
+        # 1. Raw event data
+        raw_file = storage_dir / "raw_event.json"
+        with open(raw_file, 'w', encoding='utf-8') as f:
+            json.dump(serializable_raw_data, f, indent=2, ensure_ascii=False)
+        files_written.append(raw_file)
+        
+        # 2. Enriched event data
+        enriched_file = storage_dir / "enriched_event.json" 
+        with open(enriched_file, 'w', encoding='utf-8') as f:
+            json.dump(serializable_enriched_data, f, indent=2, ensure_ascii=False)
+        files_written.append(enriched_file)
+        
+        # 3. Complete storage metadata (for backward compatibility)
+        metadata_file = storage_dir / "complete_metadata.json"
+        with open(metadata_file, 'w', encoding='utf-8') as f:
+            json.dump(storage_metadata, f, indent=2, ensure_ascii=False)
+        files_written.append(metadata_file)
+        
+        # 4. Processing logs and run information
+        run_info = {
+            'run_id': run_id,
+            'enriched_event_id': enriched_id,
+            'raw_event_id': raw_event_id,
+            'timestamp': datetime.now().isoformat(),
+            'storage_location': str(storage_dir),
+            'files_created': [str(f.name) for f in files_written],
+            'orchestrator_stats': getattr(self, '_orchestrator_stats', {}),
+            'comparison_summary': storage_metadata['comparison_summary']
+        }
+        
+        run_info_file = storage_dir / "run_info.json"
+        with open(run_info_file, 'w', encoding='utf-8') as f:
+            json.dump(run_info, f, indent=2, ensure_ascii=False)
+        files_written.append(run_info_file)
+        
+        logger.info(f"Stored enriched event data in structured outputs at {storage_dir}")
+        logger.info(f"Files created: {[f.name for f in files_written]}")
+    
+    async def _load_raw_event_for_comparison(self, raw_event_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Load raw event data for comparison purposes.
+        
+        Args:
+            raw_event_id: ID of the raw event to load
+            
+        Returns:
+            Raw event data or None if not found
+        """
+        try:
+            # For local testing, we'll use the current enrichment context
+            # In production this would query Firestore
+            return getattr(self, '_current_raw_data', None)
+        except Exception as e:
+            logger.warning(f"Could not load raw data for comparison: {e}")
+            return None
+    
+    def _create_comparison_summary(self, raw_data: Optional[Dict], enriched_data: Dict) -> Dict[str, Any]:
+        """
+        Create a summary comparing raw and enriched data.
+        
+        Args:
+            raw_data: Original raw event data
+            enriched_data: Enriched event data
+            
+        Returns:
+            Comparison summary
+        """
+        if not raw_data:
+            return {'comparison_available': False, 'error': 'Raw data not available'}
+        
+        extracted_data = raw_data.get('extractedData', [])
+        original_event = extracted_data[0] if extracted_data else {}
+        
+        return {
+            'comparison_available': True,
+            'original_artists_count': len(original_event.get('artists', [])),
+            'enriched_artists_count': len(enriched_data.get('artists', [])),
+            'original_venue_name': original_event.get('venue_name', ''),
+            'enriched_venue_name': enriched_data.get('venue', {}).get('name', ''),
+            'enrichment_sources_count': len(enriched_data.get('enrichmentMetadata', {}).get('sources', [])),
+            'entities_processed': enriched_data.get('enrichmentMetadata', {}).get('entitiesProcessed', 0),
+            'data_preserved': {
+                'event_name': original_event.get('event_name') == enriched_data.get('eventName'),
+                'date_time': original_event.get('date_time') == enriched_data.get('startDate'),
+                'description': original_event.get('description') == enriched_data.get('description')
+            }
+        }
+    
+    def _make_json_serializable(self, data: Any) -> Any:
+        """
+        Convert data to JSON-serializable format.
+        
+        Args:
+            data: Data to convert
+            
+        Returns:
+            JSON-serializable version of the data
+        """
+        if isinstance(data, datetime):
+            return data.isoformat()
+        elif isinstance(data, dict):
+            return {k: self._make_json_serializable(v) for k, v in data.items()}
+        elif isinstance(data, (list, tuple)):
+            return [self._make_json_serializable(item) for item in data]
+        else:
+            return data
     
     async def _update_raw_status(self, raw_event_id: str, status: str, 
                                enriched_id: Optional[str] = None) -> bool:
@@ -278,11 +745,200 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             )
         }
     
+    def _structure_venue_data(self, venue_enrichments: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Structure venue data from enrichments."""
+        if not venue_enrichments:
+            return {
+                'name': '',
+                'address': '',
+                'coordinates': {},
+                'venueType': 'unknown',
+                'capacity': None
+            }
+        
+        # Use the first (highest confidence) venue
+        venue = venue_enrichments[0]
+        enriched_data = venue.get('enriched_data', {}).get('synthesized_data', {})
+        
+        return {
+            'name': venue.get('name', ''),
+            'address': enriched_data.get('address', ''),
+            'coordinates': enriched_data.get('coordinates', {}),
+            'venueType': enriched_data.get('venue_type', 'unknown'),
+            'capacity': enriched_data.get('capacity'),
+            'website': enriched_data.get('website', ''),
+            'phone': enriched_data.get('phone', ''),
+            'enrichment_confidence': venue.get('confidence', 0.0)
+        }
+    
+    def _structure_artist_data(self, artist_enrichments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Structure artist data from enrichments with Phase 0 compliant format."""
+        structured_artists = []
+        
+        for artist in artist_enrichments:
+            enriched_data = artist.get('enriched_data', {}).get('synthesized_data', {})
+            
+            # Create meaningful enriched artist data per Phase 0 spec
+            structured_artist = {
+                'name': artist.get('name', ''),
+                'genres': enriched_data.get('genres', []) if enriched_data.get('genres') else [],
+                'spotifyId': enriched_data.get('spotify_id') or enriched_data.get('spotify'),
+                'musicbrainzId': enriched_data.get('musicbrainz_id') or enriched_data.get('musicbrainz'),
+                'socialMedia': enriched_data.get('social_media', {}),
+                'popularity': enriched_data.get('popularity', 0),
+                'biography': enriched_data.get('biography', ''),
+                'country': enriched_data.get('country'),
+                'active_years': enriched_data.get('active_years'),
+                'record_labels': enriched_data.get('record_labels', []) if enriched_data.get('record_labels') else [],
+                'notable_works': enriched_data.get('notable_works', []) if enriched_data.get('notable_works') else [],
+                'website': enriched_data.get('website'),
+                'enrichment_confidence': artist.get('confidence', 0.0),
+                'enrichment_timestamp': artist.get('enrichment_timestamp'),
+                'enrichment_sources': artist.get('search_data', {}).get('sources', [])
+            }
+            
+            structured_artists.append(structured_artist)
+        
+        return structured_artists
+    
+    def _create_music_fields(self, artists_data: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Create flattened music-specific fields per Phase 0 spec."""
+        music_fields = {
+            'artist_count': len(artists_data),
+            'all_artist_names': ','.join([artist.get('name', '') for artist in artists_data]),
+        }
+        
+        # Collect all unique genres
+        all_genres = set()
+        for artist in artists_data:
+            genres = artist.get('genres', []) or []
+            all_genres.update(genres)
+        music_fields['all_genres'] = ','.join(sorted(all_genres))
+        
+        # Flatten individual artists (up to 10 per Phase 0 spec)
+        for i, artist in enumerate(artists_data[:10], 1):
+            music_fields[f'artist_{i}_name'] = artist.get('name', '')
+            genres = artist.get('genres', []) or []
+            music_fields[f'artist_{i}_genres'] = ','.join(genres) if genres else None
+            music_fields[f'artist_{i}_spotify_id'] = artist.get('spotifyId')
+            music_fields[f'artist_{i}_musicbrainz_id'] = artist.get('musicbrainzId')
+            music_fields[f'artist_{i}_popularity'] = artist.get('popularity', 0)
+            music_fields[f'artist_{i}_country'] = artist.get('country')
+            music_fields[f'artist_{i}_biography'] = (artist.get('biography', '') or '')[:200]  # Truncate
+            
+        return music_fields
+    
+    def _create_sports_fields(self, enriched_entities: Dict[str, Any]) -> Dict[str, Any]:
+        """Create flattened sports-specific fields per Phase 0 spec."""
+        return {
+            'sport': 'Unknown Sport',
+            'league': None,
+            'home_team_name': 'Team A',
+            'away_team_name': 'Team B',
+            'participant_count': 2,
+            'all_participant_names': 'Team A, Team B'
+        }
+    
+    def _create_conference_fields(self, enriched_entities: Dict[str, Any]) -> Dict[str, Any]:
+        """Create flattened conference-specific fields per Phase 0 spec."""
+        speakers = enriched_entities.get('speakers', [])
+        return {
+            'conference_topic': 'Unknown Topic',
+            'speaker_count': len(speakers),
+            'all_speaker_names': ','.join([s.get('name', '') for s in speakers]),
+            'speaker_1_name': speakers[0].get('name', '') if speakers else None,
+            'speaker_1_affiliation': speakers[0].get('affiliation', '') if speakers else None,
+            'speaker_1_talk_title': speakers[0].get('talk_title', '') if speakers else None
+        }
+    
+    def _extract_price_amount(self, price_string: str) -> Optional[float]:
+        """Extract numeric price amount from price string."""
+        if not price_string or price_string.lower() in ['free', 'gratis', 'entry fee applies']:
+            return None
+        
+        import re
+        # Look for euro amounts like €15, €12.50, 15€, etc.
+        euro_match = re.search(r'€?(\d+(?:[.,]\d{2})?)', price_string)
+        if euro_match:
+            return float(euro_match.group(1).replace(',', '.'))
+        return None
+    
+    def _determine_price_type(self, price_string: str) -> str:
+        """Determine price type from price string."""
+        if not price_string:
+            return 'unknown'
+        
+        price_lower = price_string.lower()
+        if any(word in price_lower for word in ['free', 'gratis']):
+            return 'free'
+        elif 'from' in price_lower or 'vanaf' in price_lower:
+            return 'from'
+        elif any(char.isdigit() for char in price_string):
+            return 'fixed'
+        else:
+            return 'unknown'
+    
+    def _extract_tags(self, original_event: Dict[str, Any], 
+                     enriched_entities: Dict[str, Any]) -> List[str]:
+        """Extract tags from original event and enriched entities."""
+        tags = ['event']
+        
+        # Add genre tags from artists
+        for artist in enriched_entities.get('artists', []):
+            genres = artist.get('enriched_data', {}).get('synthesized_data', {}).get('genres', [])
+            tags.extend(genres)
+        
+        # Add venue type tag
+        venues = enriched_entities.get('venues', [])
+        if venues:
+            venue_type = venues[0].get('enriched_data', {}).get('synthesized_data', {}).get('venue_type')
+            if venue_type:
+                tags.append(venue_type)
+        
+        # Remove duplicates and return
+        return list(set(tags))
+    
+    def _determine_category(self, original_event: Dict[str, Any], 
+                          enriched_entities: Dict[str, Any]) -> str:
+        """Determine event category from enriched data."""
+        # If event has artists, it's music per Phase 0 spec
+        if original_event.get('artists') or enriched_entities.get('artists'):
+            return 'music'
+            
+        # Check description for other categories  
+        description = (original_event.get('description', '') or '').lower()
+        event_name = (original_event.get('event_name', '') or '').lower()
+        
+        if any(word in description + ' ' + event_name for word in ['conference', 'talk', 'workshop', 'seminar']):
+            return 'conference'
+        elif any(word in description + ' ' + event_name for word in ['sport', 'game', 'match', 'tournament']):
+            return 'sports'
+        else:
+            return 'music'  # Default to music for events with artists
+    
+    def _extract_sources(self, enriched_entities: Dict[str, Any]) -> List[str]:
+        """Extract information sources from enriched entities."""
+        sources = []
+        
+        for entity_type in ['venues', 'artists']:
+            for entity in enriched_entities.get(entity_type, []):
+                search_results = entity.get('search_data', {}).get('results', [])
+                for result in search_results:
+                    url = result.get('url', '')
+                    if url and url not in sources:
+                        sources.append(url)
+        
+        return sources
+    
     def reset_orchestrator_stats(self) -> None:
         """Reset orchestrator statistics."""
         self._orchestrator_stats = {
             'total_enrichments': 0,
             'successful_enrichments': 0,
             'failed_enrichments': 0,
-            'entities_processed': 0
+            'entities_processed': 0,
+            'venues_enriched': 0,
+            'artists_enriched': 0,
+            'search_operations': 0,
+            'synthesis_operations': 0
         }

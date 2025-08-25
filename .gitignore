@@ -86,3 +86,6 @@ coverage.xml
 
 # claude code
 .claude/
+
+# logs from tests
+*/tests/outputs

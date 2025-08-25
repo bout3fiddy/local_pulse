@@ -116,26 +116,27 @@ class EntityRecognitionAgent(BaseAgent):
         Identify all enrichable entities within a single event.
         
         Args:
-            event_data: Single event data dictionary
+            event_data: Single event data dictionary (from extractedData)
             
         Returns:
             List of identified entity dictionaries
         """
         entities = []
         
-        # Create base context for this event
+        # Create base context for this event using correct field names
         event_context = {
-            'event_name': event_data.get('eventName', ''),
-            'event_date': event_data.get('startDate', ''),
+            'event_name': event_data.get('event_name', ''),
+            'event_date': event_data.get('date_time', ''),
             'event_description': event_data.get('description', ''),
             'location': event_data.get('location', 'Amsterdam')
         }
         
-        # Identify venues
-        venue_name = event_data.get('venue')
+        # Identify venues using correct field name
+        venue_name = event_data.get('venue_name')
         if venue_name and isinstance(venue_name, str) and venue_name.strip():
             entities.append({
                 'entity_type': 'venue',
+                'entity_name': venue_name.strip(),  # Add entity_name field
                 'name': venue_name.strip(),
                 'context': {
                     **event_context,
@@ -144,13 +145,14 @@ class EntityRecognitionAgent(BaseAgent):
                 'confidence': 0.95
             })
         
-        # Identify artists/performers
+        # Identify artists/performers using correct field name
         artists = event_data.get('artists', [])
         if isinstance(artists, list):
             for artist_name in artists:
                 if isinstance(artist_name, str) and artist_name.strip():
                     entities.append({
                         'entity_type': 'artist',
+                        'entity_name': artist_name.strip(),  # Add entity_name field
                         'name': artist_name.strip(),
                         'context': {
                             **event_context,

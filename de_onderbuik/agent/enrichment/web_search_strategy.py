@@ -10,6 +10,7 @@ import logging
 from typing import Dict, Any, List, Optional
 
 from de_onderbuik.agent.enrichment.strategies import BaseEnrichmentStrategy, StrategyExecutionError
+from de_onderbuik.clients.search import TavilyClient
 
 logger = logging.getLogger(__name__)
 
@@ -163,16 +164,16 @@ class TavilySearchStrategy(BaseEnrichmentStrategy):
             return self._generate_mock_search_results(search_query)
         
         try:
-            # Simulate Tavily API call (would use actual Tavily client)
-            await asyncio.sleep(0.1)  # Simulate API delay
-            
-            # For now, return mock results
-            # In production, this would be:
-            # tavily_client = TavilyClient(api_key=self.api_key)
-            # results = await tavily_client.search(search_query, max_results=self.max_results)
-            # return results
-            
-            return self._generate_mock_search_results(search_query)
+            # Use actual Tavily client
+            async with TavilyClient(api_key=self.api_key) as tavily_client:
+                results = await tavily_client._search(
+                    query=search_query, 
+                    max_results=self.max_results,
+                    search_depth='basic'
+                )
+                
+                # Convert TavilySearchResult objects to dictionaries
+                return [result.raw_data for result in results]
             
         except Exception as e:
             logger.error(f"Tavily API call failed for query '{search_query}': {e}")
