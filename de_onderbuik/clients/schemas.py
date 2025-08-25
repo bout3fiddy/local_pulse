@@ -28,7 +28,7 @@ class PosterAnalysisResult(BaseModel):
     venue_name: str = Field(..., min_length=1, max_length=150, description="Venue name")
     location: str = Field(..., min_length=1, max_length=200, description="Event location")
     artists: List[str] = Field(..., min_length=0, max_length=20, description="List of performing artists")
-    price: str = Field(..., max_length=50, description="Ticket price information")
+    price: Optional[str] = Field(None, max_length=50, description="Ticket price information")
     description: str = Field(..., max_length=1000, description="Event description")
     confidence: float = Field(..., ge=0.0, le=1.0, description="Analysis confidence score")
     

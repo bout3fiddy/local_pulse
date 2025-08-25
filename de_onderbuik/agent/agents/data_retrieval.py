@@ -16,13 +16,16 @@ from datetime import datetime
 try:
     from google.cloud import firestore
     from google.cloud.firestore_v1.async_client import AsyncClient
-    from google.cloud.exceptions import GoogleCloudError, RetryError
+    from google.cloud.exceptions import GoogleCloudError
+    from google.api_core.exceptions import RetryError
+    FIRESTORE_AVAILABLE = True
 except ImportError:
     # Allow imports to work without Google Cloud SDK for testing
     firestore = None
     AsyncClient = None
     GoogleCloudError = Exception
     RetryError = Exception
+    FIRESTORE_AVAILABLE = False
 
 from de_onderbuik.agent.core.base_agent import BaseAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
@@ -43,7 +46,7 @@ class DataRetrievalAgent(BaseAgent):
         """Initialize the DataRetrievalAgent with connection management and caching."""
         super().__init__()
         
-        if firestore is None or AsyncClient is None:
+        if not FIRESTORE_AVAILABLE:
             raise ImportError("google-cloud-firestore is required for DataRetrievalAgent")
         
         # Connection management - reuse async client across requests
@@ -92,6 +95,7 @@ class DataRetrievalAgent(BaseAgent):
     def capabilities(self) -> List[str]:
         """Return the list of capabilities this agent supports."""
         return [
+            "retrieve_data",  # Primary capability expected by orchestrator
             "execute_database_query",
             "paginate_results", 
             "minimize_data_for_context"
@@ -257,7 +261,7 @@ class DataRetrievalAgent(BaseAgent):
                 # Apply filters
                 for filter_clause in query_params.get('filters', []):
                     field, operator, value = filter_clause
-                    query = query.where(field, operator, value)
+                    query = query.where(filter=(field, operator, value))
                 
                 # Apply ordering (required for cursor-based pagination)
                 if 'orderBy' in query_params:

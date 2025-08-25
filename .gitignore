@@ -50,17 +50,23 @@ venv.bak/
 ehthumbs.db
 Thumbs.db
 
-# Project specific - exclude data directories
+# Project specific - exclude data directories and temp files
 gcp/
 secrets/
 images/
 parsed_events/
 segmented_posters/
+e2e_pipeline_results/
+htmlcov/
 *.json
 !example/*.json
 batch_results.json
 temp_*
 tmp_*
+debug_*.py
+test_*.py
+export_*.py
+clean_*.py
 
 # Logs
 *.log

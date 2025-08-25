@@ -60,8 +60,10 @@ class DataPipelineManager:
             Dictionary with existing image data if found, None otherwise
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             results = (self.processed_images
-                      .where('phash', '==', image_phash)
+                      .where(filter=FieldFilter('phash', '==', image_phash))
                       .limit(1)
                       .get())
             
@@ -89,8 +91,10 @@ class DataPipelineManager:
             Dictionary with existing segment data if found, None otherwise
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             results = (self.poster_segments
-                      .where('phash', '==', segment_phash)
+                      .where(filter=FieldFilter('phash', '==', segment_phash))
                       .limit(1)
                       .get())
             
@@ -231,8 +235,10 @@ class DataPipelineManager:
                     metadata.get('image_metadata', {})
                 )
                 # Update with the raw_event_id
+                from google.cloud.firestore_v1.base_query import FieldFilter
+                
                 processed_img_docs = (self.processed_images
-                                    .where('phash', '==', image_phash)
+                                    .where(filter=FieldFilter('phash', '==', image_phash))
                                     .limit(1)
                                     .get())
                 if processed_img_docs:
@@ -474,9 +480,11 @@ class DataPipelineManager:
             List of pending tasks
         """
         try:
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            
             query = (self.processing_queue
-                    .where('type', '==', task_type)
-                    .where('status', '==', 'pending')
+                    .where(filter=FieldFilter('type', '==', task_type))
+                    .where(filter=FieldFilter('status', '==', 'pending'))
                     .order_by('priority')
                     .order_by('createdAt')
                     .limit(limit))

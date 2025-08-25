@@ -40,8 +40,17 @@ Important:
 - Use only information found in the search results
 - If information is not available, use null for that field
 - Ensure coordinates are valid lat/lng numbers if found
+- Look specifically for venue websites, booking pages, or official pages
+- Find social media accounts (Instagram, Facebook) for the venue
 - Keep description under 100 words
-- Return only valid JSON, no additional text'''
+- Return only valid JSON, no additional text
+
+CRITICAL EXTRACTION INSTRUCTIONS FOR VENUES:
+- Look for official venue websites like "https://venuename.com" or booking/event pages
+- Find Instagram links like "https://instagram.com/venuename" 
+- Find Facebook pages like "https://facebook.com/venuename"
+- Look for contact information, booking pages, or "about us" sections
+- Extract any official social media handles or links mentioned'''
 
     @staticmethod
     def get_artist_synthesis_template() -> str:
@@ -50,33 +59,45 @@ Important:
 
 {search_text}
 
-Extract and synthesize the information into this JSON structure:
+Extract and synthesize the information into this JSON structure. Pay special attention to extracting Spotify and MusicBrainz identifiers:
 {{
     "name": "Full artist name",
     "genres": ["electronic", "house", "techno"],
     "biography": "Brief biography (150 words max)",
-    "country": "Country of origin",
-    "active_years": "2010-present",
+    "country": "Country of origin", 
+    "popularity": 50,
+    "spotify_id": "4Z8W4fKeB5YxbusRsdQVPb",
+    "musicbrainz_id": "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d",
     "website": "https://example.com",
     "social_media": {{
         "instagram": "https://instagram.com/artist",
-        "twitter": "https://twitter.com/artist",
+        "twitter": "https://twitter.com/artist", 
         "facebook": "https://facebook.com/artist",
         "youtube": "https://youtube.com/artist",
-        "spotify": "https://open.spotify.com/artist/123",
+        "spotify": "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb",
         "soundcloud": "https://soundcloud.com/artist"
     }},
     "record_labels": ["Label 1", "Label 2"],
     "notable_works": ["Album 1", "Hit Song", "Collaboration"],
     "achievements": ["Award 1", "Chart position", "Festival headliner"],
-    "description": "Brief description focusing on musical style and career highlights"
+    "description": "Brief description focusing on musical style and career highlights",
+    "sources": ["https://source1.com", "https://source2.com"]
 }}
 
-Important:
+CRITICAL EXTRACTION INSTRUCTIONS:
+- Look specifically for Spotify URLs like "https://open.spotify.com/artist/[SPOTIFY_ID]" and extract the ID part
+- Look for MusicBrainz URLs like "https://musicbrainz.org/artist/[MUSICBRAINZ_ID]" and extract the UUID
+- Extract the artist ID from any Spotify embed codes or API references
+- Find Instagram links like "https://instagram.com/artistname" or "https://www.instagram.com/artistname"
+- Find Twitter links like "https://twitter.com/artistname" or "https://x.com/artistname" 
+- Find Facebook pages like "https://facebook.com/artistname" or "https://www.facebook.com/artistname"
+- Look for official websites, bandcamp pages, or artist homepages
+- Extract YouTube channel URLs like "https://youtube.com/@artistname" or "https://youtube.com/c/artistname"
+- If you find partial IDs or references, include them - don't leave as null unless truly not found
+- Pay attention to social media sections, music platform links, embedded players, and "follow us" sections
 - Use only information found in the search results
-- If information is not available, use null for that field
+- If information is not available, use null for that field (but try hard to find all social media links)
 - Keep biography under 150 words
-- Focus on musical career and achievements
 - Return only valid JSON, no additional text'''
 
     @staticmethod

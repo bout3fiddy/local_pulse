@@ -25,6 +25,7 @@ from ..schemas import (
     RetryConfig,
     APIErrorResponse
 )
+from de_onderbuik.utils.cost_tracker import cost_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +188,21 @@ Return as structured JSON with the following format:
                         result = await response.json()
                         content = result['choices'][0]['message']['content']
                         
+                        # Track cost for this request
+                        usage = result.get('usage', {})
+                        input_tokens = usage.get('prompt_tokens', 0)
+                        output_tokens = usage.get('completion_tokens', 0)
+                        
+                        cost_tracker.track_openrouter_usage(
+                            model=self.model,
+                            input_tokens=input_tokens,
+                            output_tokens=output_tokens,
+                            metadata={
+                                'operation': 'poster_analysis',
+                                'segment_phash': segment_phash
+                            }
+                        )
+                        
                         # Parse and validate the response
                         return self._parse_analysis_response(content, segment_phash)
                     
@@ -332,7 +348,8 @@ Return as structured JSON with the following format:
                 return validated_result.model_dump()
                 
             except ValidationError as e:
-                logger.warning(f"LLM response failed validation: [validation_error]")
+                logger.warning(f"LLM response failed validation: {e}")
+                logger.debug(f"Raw LLM response that failed: {raw_data}")
                 
                 # Try to extract what we can and fill in defaults
                 fallback_data = {
@@ -359,8 +376,9 @@ Return as structured JSON with the following format:
                     # If even fallback fails, return minimal valid structure
                     pass
             
-        except json.JSONDecodeError:
-            logger.warning(f"Failed to parse LLM response as JSON: [json_parse_error]")
+        except json.JSONDecodeError as e:
+            logger.warning(f"Failed to parse LLM response as JSON: {e}")
+            logger.debug(f"Raw content that failed JSON parsing: {content[:500]}...")
         
         # Return minimal valid structure for completely invalid responses
         return {
@@ -497,6 +515,20 @@ Return as structured JSON with the following format:
                 result = await response.json()
                 content = result['choices'][0]['message']['content']
                 
+                # Track cost for this request
+                usage = result.get('usage', {})
+                input_tokens = usage.get('prompt_tokens', 0)
+                output_tokens = usage.get('completion_tokens', 0)
+                
+                cost_tracker.track_openrouter_usage(
+                    model=self.model,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    metadata={
+                        'operation': 'text_generation'
+                    }
+                )
+                
                 return {
                     'content': content,
                     'usage': result.get('usage', {}),
@@ -507,3 +539,9 @@ Return as structured JSON with the following format:
             else:
                 error_text = await response.text()
                 raise Exception(f"OpenRouter API error {response.status}: {error_text}")
+    
+    async def close(self):
+        """Close the aiohttp session if we own it."""
+        if self._owns_session and self._session:
+            await self._session.close()
+            self._session = None

@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import aiohttp
 from de_onderbuik.utils.cache_manager import CacheManager
+from de_onderbuik.utils.cost_tracker import cost_tracker
 
 logger = logging.getLogger(__name__)
 
@@ -277,6 +278,15 @@ class TavilyClient:
         search_results.sort(key=lambda x: x.score, reverse=True)
         
         self._request_timestamps.append(datetime.now())
+        
+        # Track cost for this search
+        cost_tracker.track_tavily_search(
+            search_count=1,
+            metadata={
+                'results_count': len(search_results)
+            }
+        )
+        
         return search_results
     
     async def _handle_rate_limit_response(self) -> List[TavilySearchResult]:
@@ -412,3 +422,9 @@ class TavilyClient:
         """Clear the search result cache."""
         # Note: CacheManager doesn't have a clear method, would need to implement
         logger.info("Cache clearing requested (not implemented in CacheManager)")
+    
+    async def close(self):
+        """Close the aiohttp session if we own it."""
+        if self._owns_session and self._session:
+            await self._session.close()
+            self._session = None

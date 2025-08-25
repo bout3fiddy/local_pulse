@@ -133,6 +133,7 @@ class QueryBuilderAgent(BaseAgent):
     def capabilities(self) -> List[str]:
         """Return the list of capabilities this agent supports."""
         return [
+            "build_query",  # Primary capability expected by orchestrator
             "parse_natural_language_query",
             "generate_firestore_query", 
             "validate_query"

@@ -98,6 +98,7 @@ class ResponseFormatterAgent(BaseAgent):
     def capabilities(self) -> List[str]:
         """Return the list of capabilities this agent supports."""
         return [
+            "format_response",  # Primary capability expected by orchestrator
             "format_data_for_whatsapp",
             "format_data_for_api", 
             "format_error_message"
@@ -179,7 +180,9 @@ class ResponseFormatterAgent(BaseAgent):
                 )
             
             # Route to appropriate formatting method
-            if capability == "format_data_for_whatsapp":
+            if capability == "format_response":
+                result = self._format_enriched_event_response(payload)
+            elif capability == "format_data_for_whatsapp":
                 result = self._format_whatsapp_message(payload)
             elif capability == "format_data_for_api":
                 result = self._format_api_response(payload)
@@ -329,6 +332,143 @@ class ResponseFormatterAgent(BaseAgent):
     def _count_unicode_chars(self, text: str) -> int:
         """Count Unicode characters correctly."""
         return len(text)
+
+    def _format_enriched_event_response(self, payload: Dict[str, Any]) -> str:
+        """
+        Format enriched event data for CLI display with colors and emojis.
+        
+        Args:
+            payload: Dictionary containing enriched event data
+            
+        Returns:
+            Colorfully formatted response message
+        """
+        try:
+            # Extract enriched event data from workflow step results
+            enriched_data_content = payload.get('enriched_data', {}) or payload.get('data', {})
+            
+            # The actual enriched event data is nested in the 'enriched_event' key
+            if isinstance(enriched_data_content, dict) and 'enriched_event' in enriched_data_content:
+                enriched_event = enriched_data_content['enriched_event']
+            else:
+                # Fallback to looking in other locations
+                enriched_event = payload.get('enriched_event', {})
+            
+            # Log enriched event structure for debugging
+            logger.debug(f"Enriched event structure keys: {list(enriched_event.keys()) if isinstance(enriched_event, dict) else 'Not a dict'}")
+            
+            if not enriched_event:
+                return "✅ Image processed successfully, but no enriched event data available."
+            
+            # Build the formatted response
+            response_lines = []
+            response_lines.append("🎉 **Image Processing Complete!**")
+            response_lines.append("")
+            
+            # Event information
+            event = enriched_event.get('event', {})
+            if event:
+                response_lines.append(f"🎪 **Event:** {event.get('name', 'Unknown Event')}")
+                if event.get('description'):
+                    response_lines.append(f"📝 **Description:** {event.get('description')}")
+                response_lines.append(f"📂 **Category:** {event.get('category', 'Unknown')}")
+                response_lines.append("")
+            
+            # Venue information
+            venue = enriched_event.get('venue', {})
+            if venue and venue.get('name'):
+                response_lines.append(f"📍 **Venue:** {venue.get('name')}")
+                location = venue.get('location', {})
+                if location:
+                    city = location.get('city', '')
+                    country = location.get('country', '')
+                    if city or country:
+                        response_lines.append(f"🌍 **Location:** {city}, {country}")
+                if venue.get('address'):
+                    response_lines.append(f"🏠 **Address:** {venue.get('address')}")
+                response_lines.append("")
+            
+            # Artists information
+            artists = enriched_event.get('artists', [])
+            if artists:
+                response_lines.append(f"🎵 **Artists ({len(artists)}):**")
+                for i, artist in enumerate(artists[:5], 1):  # Show first 5 artists
+                    name = artist.get('name', 'Unknown Artist')
+                    response_lines.append(f"  {i}. **{name}**")
+                    
+                    # Show genres if available
+                    genres = artist.get('genres', [])
+                    if genres:
+                        response_lines.append(f"     🎭 Genres: {', '.join(genres)}")
+                    
+                    # Show country if available
+                    country = artist.get('country')
+                    if country:
+                        response_lines.append(f"     🏴 Country: {country}")
+                    
+                    # Show social media if available
+                    social_media = artist.get('socialMedia', {})
+                    social_links = []
+                    for platform, url in social_media.items():
+                        if url and url != 'null' and url.startswith('http'):
+                            social_links.append(f"{platform.title()}")
+                    
+                    if social_links:
+                        response_lines.append(f"     📱 Social Media: {', '.join(social_links)}")
+                    
+                    # Show Spotify if available
+                    external_ids = artist.get('externalIds', {})
+                    if external_ids.get('spotifyUrl'):
+                        response_lines.append(f"     🎧 Spotify: Available")
+                    
+                    response_lines.append("")
+                
+                if len(artists) > 5:
+                    response_lines.append(f"     ... and {len(artists) - 5} more artists")
+                    response_lines.append("")
+            
+            # Schedule information
+            schedule = enriched_event.get('schedule', {})
+            if schedule:
+                if schedule.get('startDate'):
+                    response_lines.append(f"📅 **Date:** {schedule.get('startDate')}")
+                if schedule.get('timezone'):
+                    response_lines.append(f"🕒 **Timezone:** {schedule.get('timezone')}")
+                response_lines.append("")
+            
+            # Pricing information
+            pricing = enriched_event.get('pricing', {})
+            if pricing:
+                price_type = pricing.get('type', 'unknown')
+                if price_type == 'free':
+                    response_lines.append("💰 **Price:** Free Event")
+                elif price_type == 'donation':
+                    response_lines.append("💰 **Price:** Donation-based")
+                    if pricing.get('description'):
+                        response_lines.append(f"     ℹ️ {pricing.get('description')}")
+                elif pricing.get('amount'):
+                    currency = pricing.get('currency', '')
+                    response_lines.append(f"💰 **Price:** {currency}{pricing.get('amount')}")
+                response_lines.append("")
+            
+            # Processing metadata
+            metadata = enriched_event.get('enrichmentMetadata', {})
+            if metadata:
+                entities_processed = metadata.get('entitiesProcessed', 0)
+                processing_time = metadata.get('processingTime', 0)
+                response_lines.append(f"⚡ **Processing Summary:**")
+                response_lines.append(f"   • Entities processed: {entities_processed}")
+                response_lines.append(f"   • Processing time: {processing_time:.2f}s")
+                
+                sources_count = len(metadata.get('sources', []))
+                if sources_count > 0:
+                    response_lines.append(f"   • Web sources consulted: {sources_count}")
+                
+            return "\n".join(response_lines)
+            
+        except Exception as e:
+            logger.error(f"Error formatting enriched event response: {e}")
+            return f"✅ Image processed successfully! (Error formatting details: {e})"
 
     def get_formatting_metrics(self) -> Dict[str, Any]:
         """Get formatting-specific metrics."""
