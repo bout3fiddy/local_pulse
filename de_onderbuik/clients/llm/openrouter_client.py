@@ -301,8 +301,23 @@ Return as structured JSON with the following format:
             Parsed and validated analysis result
         """
         try:
+            # Clean the content by removing markdown code block wrappers
+            cleaned_content = content.strip()
+            if cleaned_content.startswith('```json'):
+                # Remove opening ```json and closing ```
+                cleaned_content = cleaned_content[7:]  # Remove ```json
+                if cleaned_content.endswith('```'):
+                    cleaned_content = cleaned_content[:-3]  # Remove closing ```
+                cleaned_content = cleaned_content.strip()
+            elif cleaned_content.startswith('```'):
+                # Remove any generic code block wrappers
+                cleaned_content = cleaned_content[3:]
+                if cleaned_content.endswith('```'):
+                    cleaned_content = cleaned_content[:-3]
+                cleaned_content = cleaned_content.strip()
+            
             # Try to parse as JSON
-            raw_data = json.loads(content)
+            raw_data = json.loads(cleaned_content)
             
             # Add metadata before validation
             raw_data.update({
@@ -435,3 +450,61 @@ Return as structured JSON with the following format:
             'has_api_key': bool(self.api_key),
             'prompt_length': len(self.default_prompt)
         }
+    
+    async def generate_async(self, prompt: str, max_tokens: int = 1000, 
+                           temperature: float = 0.1) -> Dict[str, Any]:
+        """
+        Generate text using OpenRouter LLM for synthesis tasks.
+        
+        Args:
+            prompt: Text prompt to generate from
+            max_tokens: Maximum tokens to generate
+            temperature: Generation temperature (0.0 to 1.0)
+            
+        Returns:
+            Dictionary containing generated content and metadata
+        """
+        if not self.api_key:
+            raise ValueError("OpenRouter API key not configured")
+        
+        headers = {
+            'Authorization': f'Bearer {self.api_key}',
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://localpulse.ai',
+            'X-Title': 'Local Pulse LLM Synthesis'
+        }
+        
+        payload = {
+            'model': self.model,
+            'messages': [
+                {
+                    'role': 'user',
+                    'content': prompt
+                }
+            ],
+            'max_tokens': max_tokens,
+            'temperature': temperature
+        }
+        
+        session = await self._get_session()
+        async with session.post(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=aiohttp.ClientTimeout(total=30)
+        ) as response:
+            
+            if response.status == 200:
+                result = await response.json()
+                content = result['choices'][0]['message']['content']
+                
+                return {
+                    'content': content,
+                    'usage': result.get('usage', {}),
+                    'model': self.model,
+                    'timestamp': datetime.now().isoformat()
+                }
+            
+            else:
+                error_text = await response.text()
+                raise Exception(f"OpenRouter API error {response.status}: {error_text}")

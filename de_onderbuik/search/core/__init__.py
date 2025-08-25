@@ -1,0 +1,1 @@
+"""Search domain core types and configuration."""

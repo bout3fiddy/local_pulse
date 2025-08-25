@@ -53,7 +53,7 @@ class ReplicateClient:
         # Model configurations
         self.model_configs = {
             'grounding-dino': {
-                'model_id': 'idea-research/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589d7c9d1e7e4b0c8f3e4b7',
+                'model_id': 'adirik/grounding-dino:efd10a8ddc57ea28773327e881ce95e20cc1d734c589f7dd01d2036921ed78aa',
                 'prompt': 'poster, event poster, concert poster, flyer',
                 'box_threshold': 0.3,
                 'text_threshold': 0.25
@@ -84,24 +84,23 @@ class ReplicateClient:
             try:
                 logger.info(f"🔍 Calling Replicate {self.model} (attempt {attempt + 1}/{max_retries})")
                 
-                # Use async file I/O and run blocking replicate call in executor
-                async with aiofiles.open(image_path, 'rb') as image_file:
-                    image_data = await image_file.read()
-                    
-                    # Run the blocking replicate.run call in a thread pool
-                    loop = asyncio.get_event_loop()
-                    output = await loop.run_in_executor(
-                        self.executor,
-                        lambda: replicate.run(
-                            config['model_id'],
-                            input={
-                                "image": image_data,
-                                "prompt": config['prompt'],
-                                "box_threshold": config['box_threshold'],
-                                "text_threshold": config['text_threshold']
-                            }
-                        )
+                # Set API token for replicate
+                os.environ['REPLICATE_API_TOKEN'] = self.api_key
+                
+                # Use image file path directly (Replicate SDK handles file reading)
+                loop = asyncio.get_event_loop()
+                output = await loop.run_in_executor(
+                    self.executor,
+                    lambda: replicate.run(
+                        config['model_id'],
+                        input={
+                            "image": open(image_path, 'rb'),
+                            "prompt": config['prompt'],
+                            "box_threshold": config['box_threshold'],
+                            "text_threshold": config['text_threshold']
+                        }
                     )
+                )
                 
                 # Parse detection results using appropriate parser
                 try:

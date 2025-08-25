@@ -62,6 +62,7 @@ langgraph = "^0.0.20"
 # - Google Cloud libraries for storage and database
 # - Pydantic settings for configuration management
 # - requests for HTTP client
+aiofiles = "^24.1.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"

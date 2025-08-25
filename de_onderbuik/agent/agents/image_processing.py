@@ -289,8 +289,8 @@ class ImageProcessingAgent(BaseAgent):
                 width, height = image.size
                 image_format = image.format
                 
-                # Validate format
-                if image_format not in ['JPEG', 'PNG', 'WEBP']:
+                # Validate format (MPO is Multi Picture Object format from cameras/phones)
+                if image_format not in ['JPEG', 'PNG', 'WEBP', 'MPO']:
                     state['error'] = f"Unsupported image format: {image_format}"
                     return state
                 
