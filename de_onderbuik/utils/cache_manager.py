@@ -979,3 +979,292 @@ def create_cost_aware_cache(collection_name: str, ttl_days: int = 30,
                            project_id: Optional[str] = None) -> CostAwareCacheManager:
     """Create a cost-aware cache manager instance."""
     return CostAwareCacheManager(collection_name=collection_name, ttl_days=ttl_days, project_id=project_id)
+
+
+class ProgressiveEntityCache(CostAwareCacheManager):
+    """Multi-level progressive caching for entities with cost optimization."""
+    
+    def __init__(self, project_id: Optional[str] = None):
+        super().__init__('progressive_entity_cache', ttl_days=30, project_id=project_id)
+        
+        # Cache levels with different TTL and data complexity
+        self.cache_levels = {
+            'basic': {'ttl_days': 7, 'max_data_points': 3, 'api_cost_saved': 0.002},
+            'standard': {'ttl_days': 14, 'max_data_points': 8, 'api_cost_saved': 0.005}, 
+            'complete': {'ttl_days': 30, 'max_data_points': 15, 'api_cost_saved': 0.010}
+        }
+        
+        # Level-specific field mappings
+        self.level_fields = {
+            'basic': [
+                'name', 'entity_type', 'location', 'confidence', 
+                'source', 'enrichment_needed'
+            ],
+            'standard': [
+                'name', 'entity_type', 'location', 'genres', 'social_media', 
+                'popularity', 'confidence', 'spotify_id', 'biography', 'website'
+            ],
+            'complete': None  # All fields
+        }
+        
+        # Progressive enrichment statistics
+        self.progressive_stats = {
+            'cache_hits_by_level': {level: 0 for level in self.cache_levels.keys()},
+            'upgrades_performed': 0,
+            'downgrades_performed': 0,
+            'cost_savings_by_level': {level: 0.0 for level in self.cache_levels.keys()}
+        }
+    
+    def get_progressive_data(self, entity_name: str, entity_type: str, 
+                           requested_level: str = 'basic') -> Optional[Dict[str, Any]]:
+        """
+        Get cached data progressively by enrichment level.
+        
+        Args:
+            entity_name: Name of the entity
+            entity_type: Type of entity (artist, venue, etc.)
+            requested_level: Requested enrichment level
+            
+        Returns:
+            Cached data at requested level or None if not found
+        """
+        if requested_level not in self.cache_levels:
+            requested_level = 'basic'
+        
+        cache_key = f"{entity_type}_{entity_name}"
+        
+        # Try to get data at requested level or higher
+        for level in ['complete', 'standard', 'basic']:
+            if self._level_satisfies_request(level, requested_level):
+                level_key = f"{cache_key}_{level}"
+                cached_data = self.get_with_cost_tracking(level_key, 'tavily_search')
+                
+                if cached_data:
+                    # Track cache hit statistics
+                    self.progressive_stats['cache_hits_by_level'][level] += 1
+                    cost_saved = self.cache_levels[level]['api_cost_saved']
+                    self.progressive_stats['cost_savings_by_level'][level] += cost_saved
+                    
+                    # Filter to requested level if data is more detailed
+                    filtered_data = self._filter_to_level(cached_data, requested_level)
+                    
+                    logger.debug(f"Progressive cache hit: {entity_name} at {level} level")
+                    return filtered_data
+        
+        return None  # Cache miss at all levels
+    
+    def set_progressive_data(self, entity_name: str, entity_type: str,
+                           enrichment_data: Dict[str, Any], level: str) -> bool:
+        """
+        Store data at appropriate cache level with level-specific TTL.
+        
+        Args:
+            entity_name: Name of the entity
+            entity_type: Type of entity
+            enrichment_data: Enrichment data to cache
+            level: Cache level to store at
+            
+        Returns:
+            True if successful, False otherwise
+        """
+        if level not in self.cache_levels:
+            level = 'basic'
+        
+        cache_key = f"{entity_type}_{entity_name}"
+        level_config = self.cache_levels[level]
+        
+        # Filter data to level requirements
+        filtered_data = self._filter_to_level(enrichment_data, level)
+        
+        # Add level-specific metadata
+        filtered_data['cache_level'] = level
+        filtered_data['cached_at'] = datetime.now().isoformat()
+        filtered_data['entity_type'] = entity_type
+        filtered_data['enrichment_quality_score'] = self._calculate_quality_score(filtered_data)
+        
+        # Store with level-specific TTL
+        original_ttl = self.ttl
+        self.ttl = timedelta(days=level_config['ttl_days'])
+        
+        level_key = f"{cache_key}_{level}"
+        success = self.set(
+            level_key,
+            filtered_data,
+            {
+                'enrichment_level': level, 
+                'entity_type': entity_type,
+                'data_points': len([k for k in filtered_data.keys() if filtered_data[k]]),
+                'quality_score': filtered_data.get('enrichment_quality_score', 0.0)
+            }
+        )
+        
+        # Restore original TTL
+        self.ttl = original_ttl
+        
+        if success:
+            logger.info(f"Cached {entity_name} at {level} level with {len(filtered_data)} data points")
+        
+        return success
+    
+    def upgrade_cache_level(self, entity_name: str, entity_type: str,
+                          from_level: str, to_level: str,
+                          additional_data: Dict[str, Any]) -> bool:
+        """
+        Upgrade cached entity from lower to higher enrichment level.
+        
+        Args:
+            entity_name: Name of the entity
+            entity_type: Type of entity
+            from_level: Current cache level
+            to_level: Target cache level
+            additional_data: Additional enrichment data
+            
+        Returns:
+            True if upgrade successful, False otherwise
+        """
+        if not self._is_valid_upgrade(from_level, to_level):
+            logger.warning(f"Invalid cache upgrade: {from_level} -> {to_level}")
+            return False
+        
+        # Get existing data
+        existing_data = self.get_progressive_data(entity_name, entity_type, from_level)
+        if not existing_data:
+            logger.warning(f"Cannot upgrade: no existing data at {from_level} level")
+            return False
+        
+        # Merge with additional data
+        merged_data = {**existing_data, **additional_data}
+        merged_data['upgraded_from'] = from_level
+        merged_data['upgrade_timestamp'] = datetime.now().isoformat()
+        
+        # Store at new level
+        success = self.set_progressive_data(entity_name, entity_type, merged_data, to_level)
+        
+        if success:
+            self.progressive_stats['upgrades_performed'] += 1
+            logger.info(f"Upgraded {entity_name} cache: {from_level} -> {to_level}")
+            
+            # Optionally clean up old level to save space
+            self._cleanup_old_level(entity_name, entity_type, from_level)
+        
+        return success
+    
+    def get_cache_efficiency_report(self) -> Dict[str, Any]:
+        """Generate comprehensive cache efficiency report."""
+        total_hits = sum(self.progressive_stats['cache_hits_by_level'].values())
+        total_cost_saved = sum(self.progressive_stats['cost_savings_by_level'].values())
+        
+        cache_stats = self.get_cost_stats()
+        
+        return {
+            'progressive_stats': self.progressive_stats,
+            'total_cache_hits': total_hits,
+            'total_cost_savings': total_cost_saved,
+            'hit_distribution': {
+                level: hits / total_hits if total_hits > 0 else 0
+                for level, hits in self.progressive_stats['cache_hits_by_level'].items()
+            },
+            'average_cost_per_hit': total_cost_saved / total_hits if total_hits > 0 else 0,
+            'cache_levels': self.cache_levels,
+            'underlying_cache_stats': cache_stats
+        }
+    
+    def _level_satisfies_request(self, available_level: str, requested_level: str) -> bool:
+        """Check if available cache level satisfies the requested level."""
+        level_hierarchy = ['basic', 'standard', 'complete']
+        
+        try:
+            available_idx = level_hierarchy.index(available_level)
+            requested_idx = level_hierarchy.index(requested_level)
+            return available_idx >= requested_idx
+        except ValueError:
+            return False
+    
+    def _filter_to_level(self, data: Dict[str, Any], level: str) -> Dict[str, Any]:
+        """Filter enrichment data to specified level."""
+        if level == 'complete' or level not in self.level_fields:
+            return data.copy()
+        
+        allowed_fields = self.level_fields[level]
+        filtered = {}
+        
+        for field in allowed_fields:
+            if field in data and data[field] is not None:
+                filtered[field] = data[field]
+        
+        # Always preserve metadata fields
+        metadata_fields = ['cache_level', 'cached_at', 'entity_type', 'enrichment_quality_score']
+        for field in metadata_fields:
+            if field in data:
+                filtered[field] = data[field]
+        
+        return filtered
+    
+    def _calculate_quality_score(self, data: Dict[str, Any]) -> float:
+        """Calculate quality score for enrichment data."""
+        score = 0.0
+        total_possible = 0.0
+        
+        # Score based on completeness of key fields
+        key_fields = {
+            'name': 0.2,
+            'biography': 0.15,
+            'genres': 0.15,
+            'location': 0.1,
+            'social_media': 0.1,
+            'spotify_id': 0.1,
+            'popularity': 0.1,
+            'website': 0.05,
+            'confidence': 0.05
+        }
+        
+        for field, weight in key_fields.items():
+            total_possible += weight
+            if field in data and data[field]:
+                if isinstance(data[field], (list, dict)):
+                    if len(data[field]) > 0:
+                        score += weight
+                elif isinstance(data[field], str):
+                    if len(data[field].strip()) > 0:
+                        score += weight
+                elif isinstance(data[field], (int, float)):
+                    if data[field] > 0:
+                        score += weight
+                else:
+                    score += weight
+        
+        return score / total_possible if total_possible > 0 else 0.0
+    
+    def _is_valid_upgrade(self, from_level: str, to_level: str) -> bool:
+        """Check if upgrade path is valid."""
+        level_hierarchy = ['basic', 'standard', 'complete']
+        
+        try:
+            from_idx = level_hierarchy.index(from_level)
+            to_idx = level_hierarchy.index(to_level)
+            return to_idx > from_idx
+        except ValueError:
+            return False
+    
+    def _cleanup_old_level(self, entity_name: str, entity_type: str, old_level: str) -> None:
+        """Clean up old cache level after upgrade."""
+        try:
+            cache_key = f"{entity_type}_{entity_name}_{old_level}"
+            self.delete(cache_key)
+            logger.debug(f"Cleaned up old cache level: {cache_key}")
+        except Exception as e:
+            logger.warning(f"Failed to clean up old cache level: {e}")
+    
+    def reset_progressive_stats(self) -> None:
+        """Reset progressive caching statistics."""
+        self.progressive_stats = {
+            'cache_hits_by_level': {level: 0 for level in self.cache_levels.keys()},
+            'upgrades_performed': 0,
+            'downgrades_performed': 0,
+            'cost_savings_by_level': {level: 0.0 for level in self.cache_levels.keys()}
+        }
+
+
+def create_progressive_cache(project_id: Optional[str] = None) -> ProgressiveEntityCache:
+    """Create a progressive entity cache manager instance."""
+    return ProgressiveEntityCache(project_id=project_id)

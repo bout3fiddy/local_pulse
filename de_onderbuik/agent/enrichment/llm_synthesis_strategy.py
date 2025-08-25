@@ -12,6 +12,7 @@ from typing import Dict, Any, List, Optional
 
 from de_onderbuik.agent.enrichment.strategies import BaseEnrichmentStrategy, StrategyExecutionError
 from de_onderbuik.clients.llm import OpenRouterClient
+from de_onderbuik.agent.enrichment.prompt_templates import PromptTemplates
 
 logger = logging.getLogger(__name__)
 
@@ -109,10 +110,17 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
                 }
             }
             
+        except StrategyExecutionError:
+            # Re-raise strategy errors without modification
+            raise
+        except (ValueError, TypeError, KeyError) as e:
+            self._synthesis_stats['failed_syntheses'] += 1
+            logger.error(f"LLM synthesis failed for entity '{entity_name}': [synthesis_error]")
+            raise StrategyExecutionError(self.strategy_name, entity_name, str(e))
         except Exception as e:
             self._synthesis_stats['failed_syntheses'] += 1
-            logger.error(f"LLM synthesis failed for entity '{entity_name}': {e}")
-            raise StrategyExecutionError(self.strategy_name, entity_name, e)
+            logger.error(f"Unexpected error during synthesis for '{entity_name}': [unexpected_error]")
+            raise StrategyExecutionError(self.strategy_name, entity_name, str(e))
     
     def _create_synthesis_prompt(self, entity_name: str, entity_type: str, 
                                search_results: List[Dict[str, Any]]) -> str:
@@ -128,207 +136,16 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             Formatted prompt for the LLM
         """
         # Format search results for the prompt
-        formatted_results = []
-        for i, result in enumerate(search_results[:5], 1):  # Limit to top 5 results
-            formatted_results.append(f"""
-Source {i}:
-Title: {result.get('title', 'N/A')}
-URL: {result.get('url', 'N/A')}
-Content: {result.get('content', 'N/A')[:300]}...
-""")
+        search_text = PromptTemplates.format_search_results(search_results)
         
-        search_text = "\n".join(formatted_results)
-        
-        # Create entity-type specific prompt
-        if entity_type.lower() == 'venue':
-            return self._create_venue_synthesis_prompt(entity_name, search_text)
-        elif entity_type.lower() in ['artist', 'musician', 'performer']:
-            return self._create_artist_synthesis_prompt(entity_name, search_text)
-        elif entity_type.lower() in ['instructor', 'teacher', 'speaker']:
-            return self._create_instructor_synthesis_prompt(entity_name, search_text)
-        elif entity_type.lower() in ['organization', 'company']:
-            return self._create_organization_synthesis_prompt(entity_name, search_text)
-        else:
-            return self._create_generic_synthesis_prompt(entity_name, entity_type, search_text)
+        # Get appropriate template and format it
+        template = PromptTemplates.get_template_for_entity_type(entity_type)
+        return template.format(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            search_text=search_text
+        )
     
-    def _create_venue_synthesis_prompt(self, entity_name: str, search_text: str) -> str:
-        """Create synthesis prompt for venue entities."""
-        return f"""
-Based on these search results about the venue "{entity_name}":
-
-{search_text}
-
-Extract and synthesize the information into this JSON structure:
-{{
-    "name": "Full venue name",
-    "address": "Complete street address",
-    "coordinates": {{"lat": 0.0, "lng": 0.0}},
-    "venue_type": "concert_hall|club|theater|arena|stadium|bar|restaurant|conference_center|other",
-    "capacity": 500,
-    "website": "https://example.com",
-    "phone": "+31 20 123 4567",
-    "description": "Brief description (100 words max)",
-    "amenities": ["parking", "bar", "restaurant", "accessibility"],
-    "accessibility": "wheelchair_accessible|limited|not_accessible|unknown",
-    "opening_hours": "Mon-Sun: 10:00-22:00",
-    "social_media": {{
-        "instagram": "https://instagram.com/venue",
-        "facebook": "https://facebook.com/venue"
-    }}
-}}
-
-Important:
-- Use only information found in the search results
-- If information is not available, use null for that field
-- Ensure coordinates are valid lat/lng numbers if found
-- Keep description under 100 words
-- Return only valid JSON, no additional text
-"""
-    
-    def _create_artist_synthesis_prompt(self, entity_name: str, search_text: str) -> str:
-        """Create synthesis prompt for artist entities."""
-        return f"""
-Based on these search results about the artist "{entity_name}":
-
-{search_text}
-
-Extract and synthesize the information into this JSON structure:
-{{
-    "name": "Full artist name",
-    "genres": ["electronic", "house", "techno"],
-    "biography": "Brief biography (150 words max)",
-    "country": "Country of origin",
-    "active_years": "2010-present",
-    "website": "https://example.com",
-    "social_media": {{
-        "instagram": "https://instagram.com/artist",
-        "twitter": "https://twitter.com/artist",
-        "facebook": "https://facebook.com/artist",
-        "youtube": "https://youtube.com/artist",
-        "spotify": "https://open.spotify.com/artist/123",
-        "soundcloud": "https://soundcloud.com/artist"
-    }},
-    "record_labels": ["Label 1", "Label 2"],
-    "notable_works": ["Album 1", "Hit Song", "Collaboration"],
-    "achievements": ["Award 1", "Chart position", "Festival headliner"],
-    "description": "Brief description focusing on musical style and career highlights"
-}}
-
-Important:
-- Use only information found in the search results
-- If information is not available, use null for that field
-- Keep biography under 150 words
-- Focus on musical career and achievements
-- Return only valid JSON, no additional text
-"""
-    
-    def _create_instructor_synthesis_prompt(self, entity_name: str, search_text: str) -> str:
-        """Create synthesis prompt for instructor entities."""
-        return f"""
-Based on these search results about the instructor "{entity_name}":
-
-{search_text}
-
-Extract and synthesize the information into this JSON structure:
-{{
-    "name": "Full instructor name",
-    "title": "Professional title (Dr., Prof., etc.)",
-    "organization": "Current organization/institution",
-    "expertise": ["Python", "Machine Learning", "Data Science"],
-    "biography": "Professional biography (150 words max)",
-    "credentials": ["PhD Computer Science", "Certified Trainer"],
-    "experience_years": 10,
-    "website": "https://example.com",
-    "social_media": {{
-        "linkedin": "https://linkedin.com/in/instructor",
-        "twitter": "https://twitter.com/instructor"
-    }},
-    "courses_taught": ["Course 1", "Workshop 2"],
-    "publications": ["Paper 1", "Book Title"],
-    "languages": ["English", "Dutch"],
-    "description": "Brief description of teaching style and expertise"
-}}
-
-Important:
-- Use only information found in the search results
-- If information is not available, use null for that field
-- Keep biography under 150 words
-- Focus on professional qualifications and teaching experience
-- Return only valid JSON, no additional text
-"""
-    
-    def _create_organization_synthesis_prompt(self, entity_name: str, search_text: str) -> str:
-        """Create synthesis prompt for organization entities."""
-        return f"""
-Based on these search results about the organization "{entity_name}":
-
-{search_text}
-
-Extract and synthesize the information into this JSON structure:
-{{
-    "name": "Full organization name",
-    "type": "company|nonprofit|educational|government|other",
-    "industry": "Technology|Education|Healthcare|etc",
-    "founded": "2010",
-    "headquarters": "City, Country",
-    "website": "https://example.com",
-    "description": "Brief description (150 words max)",
-    "size": "1-50|51-200|201-1000|1000+",
-    "social_media": {{
-        "linkedin": "https://linkedin.com/company/org",
-        "twitter": "https://twitter.com/org"
-    }},
-    "contact": {{
-        "email": "info@example.com",
-        "phone": "+31 20 123 4567"
-    }},
-    "services": ["Service 1", "Service 2"],
-    "mission": "Organization mission statement"
-}}
-
-Important:
-- Use only information found in the search results
-- If information is not available, use null for that field
-- Keep description under 150 words
-- Focus on organization's purpose and activities
-- Return only valid JSON, no additional text
-"""
-    
-    def _create_generic_synthesis_prompt(self, entity_name: str, entity_type: str, search_text: str) -> str:
-        """Create generic synthesis prompt for unknown entity types."""
-        return f"""
-Based on these search results about "{entity_name}" (type: {entity_type}):
-
-{search_text}
-
-Extract and synthesize the information into this JSON structure:
-{{
-    "name": "Full name",
-    "type": "{entity_type}",
-    "description": "Comprehensive description (200 words max)",
-    "website": "https://example.com",
-    "contact": {{
-        "email": "contact@example.com",
-        "phone": "+31 20 123 4567"
-    }},
-    "social_media": {{
-        "website": "https://example.com",
-        "social_platform": "https://platform.com/entity"
-    }},
-    "location": "City, Country",
-    "additional_info": {{
-        "key1": "value1",
-        "key2": "value2"
-    }}
-}}
-
-Important:
-- Use only information found in the search results
-- If information is not available, use null for that field
-- Keep description under 200 words
-- Extract any relevant additional information
-- Return only valid JSON, no additional text
-"""
     
     async def _perform_synthesis(self, prompt: str, entity_name: str) -> Dict[str, Any]:
         """
@@ -366,8 +183,12 @@ Important:
             else:
                 raise ValueError("No valid JSON found in LLM response")
                 
+        except (ValueError, TypeError, KeyError) as e:
+            logger.error(f"LLM synthesis call failed for {entity_name}: [synthesis_error]")
+            # Return mock synthesis as fallback
+            return self._generate_mock_synthesis(entity_name)
         except Exception as e:
-            logger.error(f"LLM synthesis call failed for {entity_name}: {e}")
+            logger.error(f"Unexpected error in LLM synthesis for {entity_name}: [unexpected_error]")
             # Return mock synthesis as fallback
             return self._generate_mock_synthesis(entity_name)
     
