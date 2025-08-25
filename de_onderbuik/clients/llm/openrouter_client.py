@@ -135,10 +135,10 @@ Return as structured JSON with the following format:
             )
             
         except ValidationError as e:
-            logger.error(f"Input validation failed: {e}")
+            logger.error(f"Input validation failed: [validation_error]")
             return None
         except Exception as e:
-            logger.error(f"Error preparing input: {e}")
+            logger.error(f"Error preparing input: [preparation_error]")
             return None
         
         # Retry logic with exponential backoff
@@ -204,8 +204,7 @@ Return as structured JSON with the following format:
                             continue
                     
                     else:  # Client error - don't retry
-                        error_text = await response.text()
-                        logger.error(f"Client error {response.status}: {error_text}")
+                        logger.error(f"Client error {response.status}: [response_error]")
                         return None
             
             except asyncio.TimeoutError:
@@ -215,7 +214,7 @@ Return as structured JSON with the following format:
                     continue
             
             except Exception as e:
-                logger.warning(f"Request failed on attempt {attempt + 1}: {e}")
+                logger.warning(f"Request failed on attempt {attempt + 1}: [request_error]")
                 if attempt < self.retry_config.max_retries - 1:
                     await self._wait_with_backoff(attempt)
                     continue
@@ -333,7 +332,7 @@ Return as structured JSON with the following format:
                 return validated_result.model_dump()
                 
             except ValidationError as e:
-                logger.warning(f"LLM response failed validation: {e}")
+                logger.warning(f"LLM response failed validation: [validation_error]")
                 
                 # Try to extract what we can and fill in defaults
                 fallback_data = {
@@ -361,7 +360,7 @@ Return as structured JSON with the following format:
                     pass
             
         except json.JSONDecodeError:
-            logger.warning(f"Failed to parse LLM response as JSON: {content[:200]}...")
+            logger.warning(f"Failed to parse LLM response as JSON: [json_parse_error]")
         
         # Return minimal valid structure for completely invalid responses
         return {
