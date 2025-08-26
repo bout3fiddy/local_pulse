@@ -24,8 +24,9 @@ except ImportError:
 from de_onderbuik.agent.core.base_agent import BaseOrchestratorAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 from de_onderbuik.agent.agents.entity_recognition import EntityRecognitionAgent
-from de_onderbuik.agent.enrichment.web_search_strategy import TavilySearchStrategy
+from de_onderbuik.agent.enrichment import WebEnrichmentStrategy, TavilySearchProvider, SerpApiSearchProvider
 from de_onderbuik.agent.enrichment.llm_synthesis_strategy import LLMSynthesisStrategy
+from de_onderbuik.config_manager import get_config, get_search_provider_config
 
 logger = logging.getLogger(__name__)
 
@@ -42,21 +43,24 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
         """Initialize the enrichment orchestrator."""
         super().__init__()
         
+        # Get configuration
+        self.config = get_config()
+        
         # Initialize Firestore client
         self.db = firestore.Client(project=project_id) if firestore and project_id else None
         
         # Initialize entity recognition agent
         self.entity_agent = EntityRecognitionAgent()
         
-        # Initialize enrichment strategies
-        self.search_strategy = TavilySearchStrategy(
-            api_key=os.getenv('TAVILY_API_KEY'),
-            max_results=5
+        # Initialize enrichment strategies with configuration
+        search_provider = self._create_search_provider()
+        self.search_strategy = WebEnrichmentStrategy(
+            search_provider=search_provider
         )
         
         self.synthesis_strategy = LLMSynthesisStrategy(
-            api_key=os.getenv('OPENROUTER_API_KEY'),
-            model=os.getenv('OPENROUTER_MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')
+            api_key=self.config.openrouter_api_key,
+            model=self.config.llm.synthesis_model
         )
         
         # Orchestrator statistics
@@ -70,6 +74,85 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             'search_operations': 0,
             'synthesis_operations': 0
         }
+    
+    def _create_search_provider(self):
+        """Create search provider based on configuration with fallback logic."""
+        provider_name = self.config.search.provider
+        provider_config = get_search_provider_config()
+        
+        # Try to create the primary provider
+        if provider_name == "tavily":
+            if provider_config['api_key']:
+                return TavilySearchProvider(
+                    api_key=provider_config['api_key'],
+                    max_results=provider_config['max_results']
+                )
+            else:
+                logger.warning("Tavily API key not available, falling back to SerpApi")
+                return self._create_fallback_provider()
+                
+        elif provider_name == "serpapi":
+            if provider_config['api_key']:
+                return SerpApiSearchProvider(
+                    api_key=provider_config['api_key'],
+                    gl=provider_config['gl'],
+                    hl=provider_config['hl'],
+                    country=provider_config['country']
+                )
+            else:
+                logger.warning("SerpApi API key not available, falling back to Tavily")
+                return self._create_fallback_provider()
+        else:
+            raise ValueError(f"Unknown search provider: {provider_name}. Supported: tavily, serpapi")
+    
+    def _create_fallback_provider(self):
+        """Create a fallback search provider when the primary one is unavailable."""
+        # Try Tavily as fallback
+        if self.config.tavily_api_key:
+            logger.info("Using Tavily as fallback provider")
+            return TavilySearchProvider(
+                api_key=self.config.tavily_api_key,
+                max_results=self.config.search.tavily_max_results
+            )
+        
+        # Try SerpApi as fallback
+        if self.config.serpapi_api_key:
+            logger.info("Using SerpApi as fallback provider")
+            return SerpApiSearchProvider(
+                api_key=self.config.serpapi_api_key,
+                gl=self.config.search.serpapi_gl,
+                hl=self.config.search.serpapi_hl,
+                country=self.config.search.serpapi_country
+            )
+        
+        # If no providers are available, create a mock provider that returns empty results
+        logger.error("No search providers with valid API keys available, using mock provider")
+        return self._create_mock_provider()
+    
+    def _create_mock_provider(self):
+        """Create a mock provider that returns empty results when no real providers are available."""
+        from de_onderbuik.agent.enrichment.providers.base_provider import BaseSearchProvider
+        from datetime import datetime
+        
+        class MockSearchProvider(BaseSearchProvider):
+            def get_provider_name(self) -> str:
+                return "mock"
+            
+            async def search(self, query: str, context: Dict[str, Any]) -> Dict[str, Any]:
+                logger.warning(f"Mock search provider used for query: {query}")
+                return {
+                    'knowledge_graph': None,
+                    'profiles': None,
+                    'organic_results': [],
+                    'albums': None,
+                    'listen': None,
+                    'inline_images': None,
+                    'search_metadata': {'mock_search': True},
+                    'retrieved_at': datetime.now().isoformat(),
+                    'provider': 'mock'
+                }
+        
+        return MockSearchProvider()
     
     @property
     def agent_type(self) -> str:
@@ -302,10 +385,10 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             
             search_result = await self.search_strategy.execute(entity_name, search_context)
             self._orchestrator_stats['search_operations'] += 1
-            
+
             # Step 2: LLM synthesis of search results
             synthesis_context = {
-                'search_results': search_result.get('results', []),
+                'search_results': search_result.get('search_results', []),
                 'entity_type': 'venue'
             }
             
@@ -355,7 +438,7 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
             
             # Step 2: LLM synthesis of search results
             synthesis_context = {
-                'search_results': search_result.get('results', []),
+                'search_results': search_result.get('search_results', []),
                 'entity_type': 'artist'
             }
             

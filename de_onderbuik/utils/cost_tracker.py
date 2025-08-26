@@ -26,6 +26,7 @@ class CostTracker:
     
     Pricing (as of current):
     - Tavily: $0.008 per search
+    - SerpAPI: $0.015 per search ($75/month for 5000 searches)
     - Gemini 2.5 Flash Lite: $0.10/M input tokens, $0.40/M output tokens  
     - Replicate Grounding DINO: ~$0.00098 per run
     """
@@ -34,6 +35,9 @@ class CostTracker:
     PRICING = {
         'tavily': {
             'search': 0.008  # $0.008 per search
+        },
+        'serpapi': {
+            'search': 0.015  # $75/month for 5000 searches = $0.015 per search
         },
         'openrouter': {
             'google/gemini-2.5-flash-lite': {
@@ -79,6 +83,32 @@ class CostTracker:
         ))
         
         logger.debug(f"💰 Tavily cost: ${cost:.6f} for {search_count} searches")
+        return cost
+    
+    def track_serpapi_search(self, search_count: int = 1, metadata: Optional[Dict[str, Any]] = None) -> float:
+        """
+        Track SerpAPI search costs.
+        
+        Args:
+            search_count: Number of searches performed
+            metadata: Additional metadata about the search (entity_name, query, etc.)
+            
+        Returns:
+            Cost in USD
+        """
+        cost = self.PRICING['serpapi']['search'] * search_count
+        
+        self.costs.append(APICost(
+            service='serpapi',
+            operation='search',
+            cost_usd=cost,
+            metadata={
+                'search_count': search_count,
+                **(metadata or {})
+            }
+        ))
+        
+        logger.debug(f"💰 SerpAPI cost: ${cost:.6f} for {search_count} searches")
         return cost
     
     def track_openrouter_usage(self, model: str, input_tokens: int, output_tokens: int, 

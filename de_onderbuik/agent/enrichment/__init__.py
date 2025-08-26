@@ -14,11 +14,21 @@ from .strategies import (
     strategy_registry
 )
 
+from .web_enrichment_strategy import WebEnrichmentStrategy
+from .providers import TavilySearchProvider, SerpApiSearchProvider
+
+# Backwards compatibility
+TavilySearchStrategy = WebEnrichmentStrategy
+
 __all__ = [
     'EnrichmentPlan',
     'EnrichmentStep', 
     'BaseEnrichmentStrategy',
     'StrategyExecutionError',
     'StrategyRegistry',
-    'strategy_registry'
+    'strategy_registry',
+    'WebEnrichmentStrategy',
+    'TavilySearchProvider',
+    'SerpApiSearchProvider',
+    'TavilySearchStrategy'  # Deprecated
 ]
