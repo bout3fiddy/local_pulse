@@ -45,7 +45,7 @@ from de_onderbuik.agent.agents.query_builder import QueryBuilderAgent
 from de_onderbuik.agent.agents.data_retrieval import DataRetrievalAgent
 from de_onderbuik.agent.agents.response_formatter import ResponseFormatterAgent
 from de_onderbuik.agent.agents.image_processing import ImageProcessingAgent
-from de_onderbuik.agent.agents.enrichment_orchestrator import EnrichmentOrchestratorAgent
+from de_onderbuik.agent.agents.smart_enrichment_orchestrator import SmartEnrichmentOrchestratorAgent
 
 logger = logging.getLogger(__name__)
 
@@ -684,7 +684,7 @@ class MasterOrchestrator(BaseOrchestratorAgent):
             ("data_retrieval", DataRetrievalAgent), 
             ("response_formatter", ResponseFormatterAgent),
             ("image_processing", ImageProcessingAgent),
-            ("enrichment_orchestrator", EnrichmentOrchestratorAgent)
+            ("enrichment_orchestrator", SmartEnrichmentOrchestratorAgent)
         ]
         
         initialization_errors = []

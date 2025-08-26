@@ -10,6 +10,8 @@ from .query_builder import QueryBuilderAgent
 from .response_formatter import ResponseFormatterAgent
 from .entity_recognition import EntityRecognitionAgent
 from .enrichment_orchestrator import EnrichmentOrchestratorAgent
+from .enrichment_quality_assessment import EnrichmentQualityAssessmentAgent
+from .smart_enrichment_orchestrator import SmartEnrichmentOrchestratorAgent
 
 __all__ = [
     'DataRetrievalAgent',
@@ -17,5 +19,7 @@ __all__ = [
     'QueryBuilderAgent',
     'ResponseFormatterAgent',
     'EntityRecognitionAgent',
-    'EnrichmentOrchestratorAgent'
+    'EnrichmentOrchestratorAgent',
+    'EnrichmentQualityAssessmentAgent',
+    'SmartEnrichmentOrchestratorAgent'
 ]
