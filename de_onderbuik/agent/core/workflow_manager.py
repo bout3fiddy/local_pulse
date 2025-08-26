@@ -16,6 +16,7 @@ Key Features:
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -34,7 +35,7 @@ from de_onderbuik.agent.core.exceptions import (
 from de_onderbuik.agent.core.registry import AgentRegistry
 from de_onderbuik.utils.cache_manager import CacheManager
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class WorkflowStatus(Enum):
@@ -573,11 +574,28 @@ class WorkflowManager:
                 if self._consecutive_workflow_failures >= self._circuit_breaker_threshold:
                     self._open_workflow_circuit()
                 
-                logger.error(f"Workflow {workflow_id} failed: [workflow_execution_error]")
+                logger.error(f"Workflow {workflow_id} failed with error: {str(e)} [workflow_execution_error]")
                 
-                # Attempt recovery if configured
-                if workflow.recovery_attempts < workflow.max_recovery_attempts:
+                # Attempt recovery if configured and error is recoverable
+                should_attempt_recovery = (
+                    workflow.recovery_attempts < workflow.max_recovery_attempts and
+                    self._is_recoverable_error(e) and
+                    not self._workflow_circuit_open
+                )
+                
+                if should_attempt_recovery:
+                    logger.info(f"Attempting recovery for workflow {workflow_id} (attempt {workflow.recovery_attempts + 1}/{workflow.max_recovery_attempts})")
                     await self._attempt_workflow_recovery(workflow, e)
+                else:
+                    if workflow.recovery_attempts >= workflow.max_recovery_attempts:
+                        logger.error(f"Workflow {workflow_id} exhausted recovery attempts ({workflow.recovery_attempts}/{workflow.max_recovery_attempts})")
+                    elif self._workflow_circuit_open:
+                        logger.error(f"Workflow {workflow_id} recovery skipped due to circuit breaker")
+                    elif not self._is_recoverable_error(e):
+                        logger.error(f"Workflow {workflow_id} error is not recoverable: {type(e).__name__}")
+                    
+                    # Ensure workflow stays failed
+                    workflow.status = WorkflowStatus.FAILED
                 
             finally:
                 # Always persist final state
@@ -589,6 +607,11 @@ class WorkflowManager:
         """Execute workflow steps sequentially with error handling."""
         for i, step in enumerate(workflow.steps):
             workflow.current_step_index = i
+            
+            # Skip if already completed (e.g., from duplicate handling)
+            if step.status == StepStatus.COMPLETED:
+                logger.debug(f"Step {step.step_id} already completed, skipping")
+                continue
             
             # Check dependencies
             if not await self._check_step_dependencies(step, workflow):
@@ -620,6 +643,11 @@ class WorkflowManager:
             # Execute all steps in group concurrently
             tasks = []
             for step in group:
+                # Skip if already completed
+                if step.status == StepStatus.COMPLETED:
+                    logger.debug(f"Step {step.step_id} already completed, skipping")
+                    continue
+                    
                 if await self._check_step_dependencies(step, workflow):
                     if not step.condition or await self._evaluate_step_condition(step, workflow):
                         task = self._execute_step_with_retry(step, workflow)
@@ -644,6 +672,11 @@ class WorkflowManager:
     
     async def _execute_step_with_retry(self, step: WorkflowStep, workflow: WorkflowState) -> None:
         """Execute a single step with retry logic and error handling."""
+        # Check if step is already completed (e.g., from duplicate handling)
+        if step.status == StepStatus.COMPLETED:
+            logger.debug(f"Step {step.step_id} already completed, skipping execution")
+            return
+        
         step.status = StepStatus.RUNNING
         step.start_time = datetime.now()
         
@@ -666,6 +699,8 @@ class WorkflowManager:
                     payload=step.payload,
                     timeout_seconds=step.timeout_seconds
                 )
+                
+
                 
                 # Execute with timeout
                 result = await asyncio.wait_for(
@@ -822,37 +857,68 @@ class WorkflowManager:
         return groups
     
     async def _attempt_workflow_recovery(self, workflow: WorkflowState, error: Exception) -> None:
-        """Attempt to recover a failed workflow."""
+        """
+        Attempt to recover a failed workflow.
+        
+        Args:
+            workflow: The failed workflow to recover
+            error: The original error that caused the failure
+        """
+        original_status = workflow.status
         workflow.status = WorkflowStatus.RECOVERING
         workflow.recovery_attempts += 1
         
-        logger.info(f"Attempting recovery for workflow {workflow.workflow_id} (attempt {workflow.recovery_attempts})")
+        logger.info(f"Starting recovery for workflow {workflow.workflow_id} (attempt {workflow.recovery_attempts}/{workflow.max_recovery_attempts})")
+        logger.debug(f"Original error: {type(error).__name__}: {str(error)}")
         
         try:
-            # Simple recovery strategy: reset failed steps and retry
+            # Get failed steps that can be retried
             failed_steps = workflow.get_failed_steps()
+            recoverable_steps = [
+                step for step in failed_steps 
+                if step.retry_count < step.max_retries
+            ]
             
-            for step in failed_steps:
-                if step.retry_count < step.max_retries:
-                    step.status = StepStatus.PENDING
-                    step.error = None
-                    step.error_type = None
-                    step.retry_count = 0
+            if not recoverable_steps:
+                logger.warning(f"No recoverable steps found for workflow {workflow.workflow_id}")
+                workflow.status = WorkflowStatus.FAILED
+                return
             
-            # Reset workflow status to running
+            logger.info(f"Resetting {len(recoverable_steps)} failed steps for recovery")
+            
+            # Reset recoverable steps
+            for step in recoverable_steps:
+                logger.debug(f"Resetting step {step.step_id} (retry {step.retry_count}/{step.max_retries})")
+                step.status = StepStatus.PENDING
+                step.error = None
+                step.error_type = None
+                # Don't reset retry_count - let individual step retry logic handle it
+            
+            # Reset workflow status to running for retry
             workflow.status = WorkflowStatus.RUNNING
             
             # Try executing again
-            await self._execute_sequential_workflow(workflow)
+            if workflow.enable_parallel_execution:
+                await self._execute_parallel_workflow(workflow)
+            else:
+                await self._execute_sequential_workflow(workflow)
             
+            # Check final status after recovery attempt
             if workflow.status == WorkflowStatus.RUNNING:
                 workflow.status = WorkflowStatus.COMPLETED
                 logger.info(f"Successfully recovered workflow {workflow.workflow_id}")
+            elif workflow.status == WorkflowStatus.FAILED:
+                logger.warning(f"Recovery attempt failed for workflow {workflow.workflow_id}")
             
         except Exception as recovery_error:
+            # Recovery itself failed
             workflow.status = WorkflowStatus.FAILED
-            workflow.last_error = f"Recovery failed: {recovery_error}"
-            logger.error(f"Recovery failed for workflow {workflow.workflow_id}: [recovery_error]")
+            workflow.last_error = f"Recovery attempt {workflow.recovery_attempts} failed: {str(recovery_error)}"
+            logger.error(f"Recovery attempt failed for workflow {workflow.workflow_id}: {type(recovery_error).__name__}: {str(recovery_error)}")
+            
+            # If this was the last recovery attempt, log final failure
+            if workflow.recovery_attempts >= workflow.max_recovery_attempts:
+                logger.error(f"Workflow {workflow.workflow_id} permanently failed after {workflow.recovery_attempts} recovery attempts")
     
     async def _get_workflow(self, workflow_id: str) -> Optional[WorkflowState]:
         """Get workflow state from memory or persistent storage."""
@@ -1016,6 +1082,53 @@ class WorkflowManager:
         self._circuit_reset_time = time.time() + 300  # Reset after 5 minutes
         logger.warning(f"Workflow circuit breaker opened after {self._consecutive_workflow_failures} failures")
     
+    def _is_recoverable_error(self, error: Exception) -> bool:
+        """
+        Determine if an error is recoverable and workflow should attempt recovery.
+        
+        Args:
+            error: The exception that caused the workflow to fail
+            
+        Returns:
+            True if error is recoverable, False otherwise
+        """
+        # Define recoverable error types
+        recoverable_types = (
+            TimeoutError,
+            ResourceUnavailableError,
+            RetryableError,
+            # Add asyncio timeout as recoverable
+            asyncio.TimeoutError
+        )
+        
+        # Check if error is of a recoverable type
+        if isinstance(error, recoverable_types):
+            return True
+        
+        # Check for specific error messages that indicate temporary issues
+        error_str = str(error).lower()
+        temporary_error_indicators = [
+            'timeout',
+            'connection',
+            'network',
+            'rate limit',
+            'quota exceeded',
+            'service unavailable',
+            'temporary failure'
+        ]
+        
+        for indicator in temporary_error_indicators:
+            if indicator in error_str:
+                return True
+        
+        # ValidationError and other permanent errors should not be recovered
+        if isinstance(error, ValidationError):
+            return False
+        
+        # Default to non-recoverable for unknown errors to prevent infinite loops
+        logger.debug(f"Error type {type(error).__name__} not recognized as recoverable")
+        return False
+    
     # Public API methods
     
     async def get_workflow_status(self, workflow_id: str) -> Optional[Dict[str, Any]]:
@@ -1115,8 +1228,85 @@ class WorkflowManager:
         for dep_step in dependent_steps:
             # Update payload based on step capability
             if dep_step.agent_capability == 'enrich_entities' and completed_step.agent_capability == 'process_image':
-                # Pass image processing results to enrichment step
+                # Check if this is a duplicate image that should skip enrichment
                 if isinstance(completed_step.result, dict):
+                    is_duplicate = completed_step.result.get('is_duplicate', False)
+                    detection_source = completed_step.result.get('detection_source', '')
+                    
+                    if is_duplicate and detection_source == 'duplicate':
+                        # For duplicate images, skip enrichment and fetch existing enriched event directly
+                        logger.info("🔄 Duplicate image detected, attempting to fetch existing enriched event directly")
+                        
+                        # Try to find existing enriched event for this raw_event_id
+                        original_event_id = completed_step.result.get('original_event_id')
+                        if original_event_id:
+                            try:
+                                # Import here to avoid circular imports
+                                from google.cloud import firestore
+                                db = firestore.Client()
+                                
+                                # Query for existing enriched events linked to the original raw event
+                                # Try both raw_event_id and original_event_id fields
+                                enriched_query = db.collection('enriched_events').where('raw_event_id', '==', original_event_id).limit(1)
+                                enriched_docs = list(enriched_query.stream())
+                                
+                                # If not found by raw_event_id, try by segment_phashes from the current result
+                                if not enriched_docs:
+                                    segment_phashes = completed_step.result.get('segment_phashes', [])
+                                    if segment_phashes:
+                                        # Query by segment phashes (same logic as smart enrichment orchestrator)
+                                        for phash in segment_phashes:
+                                            phash_query = db.collection('enriched_events').where('segment_phashes', 'array_contains', phash).limit(1)
+                                            phash_docs = list(phash_query.stream())
+                                            if phash_docs:
+                                                enriched_docs = phash_docs
+                                                logger.info(f"✅ Found existing enriched event {phash_docs[0].id} via segment_phash, bypassing enrichment")
+                                                break
+                                
+                                if enriched_docs:
+                                    enriched_doc = enriched_docs[0]
+                                    enriched_data = enriched_doc.to_dict()
+                                    
+                                    logger.info(f"✅ Found existing enriched event {enriched_doc.id} for duplicate image, skipping enrichment step")
+                                    
+                                    # Mark enrichment step as completed with existing data
+                                    dep_step.status = StepStatus.COMPLETED
+                                    dep_step.result = {
+                                        'enriched_event_id': enriched_doc.id,
+                                        'enriched_event': enriched_data,
+                                        'skipped_duplicate': True,
+                                        'original_event_id': original_event_id,
+                                        'enrichment_time_ms': 0,  # No time spent on enrichment
+                                        'entities_processed': len(enriched_data.get('entities', [])),
+                                        'metadata': {
+                                            'source': 'duplicate_reuse',
+                                            'cost_saved': True
+                                        }
+                                    }
+                                    
+                                    # Update workflow step completion
+                                    dep_step.end_time = datetime.now()
+                                    dep_step.execution_time_ms = 0
+                                    
+                                    logger.info(f"⚡ Enrichment step bypassed for duplicate image, saved processing time")
+                                    
+                                    # Also update response formatter step with enriched data
+                                    response_step = next((s for s in workflow.steps if s.agent_capability == 'format_response'), None)
+                                    if response_step and response_step.status == StepStatus.PENDING:
+                                        response_step.payload.update({
+                                            'enriched_data': dep_step.result,
+                                            'data': dep_step.result,
+                                            'original_image_data': completed_step.result
+                                        })
+                                        logger.debug("Updated response formatter with enriched data from bypassed enrichment")
+                                    
+                                    continue  # Skip normal payload update
+                                    
+                            except Exception as e:
+                                logger.warning(f"Failed to fetch existing enriched event for duplicate: {e}")
+                                # Fall through to normal enrichment process
+                    
+                    # Normal enrichment process for non-duplicates or when direct fetch fails
                     dep_step.payload.update({
                         'raw_event_data': completed_step.result,
                         'raw_event_id': completed_step.result.get('raw_event_id'),

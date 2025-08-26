@@ -1,19 +1,8 @@
-# Local Pulse - AI Event Poster Analysis
+# De Onderbuik (Formerly Local Pulse)
 
-A **simple**, **modular** Python package for extracting event information from poster images using AI. Now with **WhatsApp Bot integration** for easy mobile access!
+AI-powered event poster analysis system that extracts structured event information from images.
 
-## 🎯 Philosophy
-
-**Simple. Functional. No Nonsense.**
-
-- No databases or complex configurations
-- Direct parameter passing for maximum control
-- Verbose logging for debugging
-- Single function call for results
-
-## ⚡ Quick Start
-
-### Install
+## Installation
 
 ```bash
 git clone <repository-url>
@@ -21,271 +10,169 @@ cd local_pulse
 poetry install
 ```
 
-### Complete Setup Guide
+## Setup
 
-For detailed setup instructions for all required services:  
-**📖 [Manual Setup Guide](docs/manual_setup.md)**
-
-This covers Google Cloud Platform, OpenRouter, Replicate, Twilio WhatsApp, and ngrok configuration.
-
-### Quick API Keys Setup
+Create a `.env` file with required API keys:
 
 ```bash
-export OPENROUTER_API_KEY="your-openrouter-key"  # For multimodal analysis
-export REPLICATE_API_KEY="your-replicate-key"    # For poster detection
+OPENROUTER_API_KEY=your-openrouter-key
+REPLICATE_API_KEY=your-replicate-key
+TAVILY_API_KEY=your-tavily-key
+GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
 ```
 
-### Python API
+## Usage
 
-```python
-import local_pulse
+### Command Line Interface
 
-# Basic usage
-result = local_pulse.analyze_poster("path/to/poster.jpg")
-
-if result["success"]:
-    for event in result["events"]:
-        print(f"Event: {event['eventName']}")
-        print(f"Venue: {event['venue']['name']}")
-        print(f"Date: {event['date']['rawText']}")
-```
-
-### Local Development
+Process images through the complete pipeline:
 
 ```bash
-# 🏠 Complete local development environment
-./dev_local.sh
+# Process a single image
+poetry run python de_onderbuik_cli.py image "./images/poster.jpg"
+
+# Process with verbose output
+poetry run python de_onderbuik_cli.py --verbose image "./images/poster.jpg"
+
+# System health check
+poetry run python de_onderbuik_cli.py health
 ```
 
-The local development script automatically:
-
-- ✅ Validates prerequisites and environment variables
-- ✅ Installs dependencies with Poetry
-- ✅ Starts FastAPI server with hot reload
-- ✅ Launches ngrok tunnel for webhook testing
-- ✅ Provides webhook URLs for Twilio configuration
-- ✅ Uses production-matching domain for consistency
-
-### Production WhatsApp Deployment
+### Legacy Pipeline Scripts
 
 ```bash
-# One-command deployment (30 seconds - 2 minutes)
-./deploy.sh --setup-env
-
-# Quick redeployment for development
-./quick_deploy.sh
-```
-
-**Benefits:**
-
-- ✅ **Fast deployment** (30 seconds - 2 minutes)
-- ✅ **Git-based workflow** with instant rollbacks
-- ✅ **Predictable pricing**
-- ✅ **Zero Docker complexity** - Platform handles everything
-
-**Deployment Guide:**
-
-- 📖 [Production Deployment Guide](docs/deployment.md) - Complete setup instructions
-
-### Command Line Scripts
-
-```bash
-# 🎯 Complete Pipeline (detect + analyze + save)
+# End-to-end pipeline (legacy)
 poetry run python e2e_pipeline.py "./images/poster.jpg"
-poetry run python e2e_pipeline.py "./images/"
 
-# 🔍 Poster Segmentation Only (saves cropped posters)
-poetry run python scripts/identify_posters.py "https://example.com/poster.jpg"
-poetry run python scripts/identify_posters.py "./images/poster.jpg" --output ./segments
+# Poster detection only
+poetry run python scripts/identify_posters.py "./images/poster.jpg"
 
-# 🧠 Multimodal Inference Only (prints JSON to console)
-poetry run python scripts/infer.py "https://example.com/poster.jpg" --pretty
-poetry run python scripts/infer.py "./images/" --model "anthropic/claude-3.5-sonnet"
+# Multimodal analysis only
+poetry run python scripts/infer.py "./images/poster.jpg"
 ```
 
-## 🚀 Features
+## Architecture
 
-- **Zero Setup** - Just import and use
-- **Smart Input Detection** - Auto-detects URLs, files, directories
-- **Advanced CPU-based Refinement** - Tightens bounding boxes for better poster detection
-- **Multiple Workflows** - Segmentation, inference, or complete pipeline
-- **Error Resilience** - Graceful failure handling
-- **Memory Safe** - Efficient image processing
-- **Modular Architecture** - Clean separation of services and utilities
-- **Verbose Logging** - Detailed progress tracking
+The system uses a modular agent-based architecture:
 
-## 📋 Requirements
+### Static Agents (Rule-based)
 
-**API Keys:**
+- **DataRetrievalAgent**: Firestore queries and data fetching
+- **QueryBuilderAgent**: Natural language to structured query parsing
+- **EntityRecognitionAgent**: Pattern-based entity extraction
+- **EnrichmentQualityAssessmentAgent**: Rule-based quality scoring
 
-- `OPENROUTER_API_KEY` - [Get one here](https://openrouter.ai)
-- `REPLICATE_API_KEY` - [Get one here](https://replicate.com)
+### Dynamic Agents (LLM-powered)
 
-**Dependencies:**
+- **ImageProcessingAgent**: Computer vision and multimodal analysis
+- **EnrichmentOrchestratorAgent**: LLM-powered entity enrichment
+- **SmartEnrichmentOrchestratorAgent**: Intelligent enrichment with caching
+- **LLMResponseFormatterAgent**: Context-aware response generation
 
-- `opencv-python` - Image processing
-- `numpy` - Array operations
-- `scikit-learn` - CPU-based refinement algorithms
-- `aiohttp` - API calls
-- `python-dotenv` - Environment variables
-- `replicate` - Grounding DINO API client
+## Features
 
-## 📖 Scripts Overview
+- **Image Processing**: Poster detection and segmentation using Replicate
+- **Multimodal Analysis**: Event extraction using OpenRouter LLMs
+- **Entity Enrichment**: Web search and LLM synthesis for venue/artist data
+- **Smart Caching**: Duplicate detection and result reuse
+- **Cost Optimization**: Intelligent API usage and caching strategies
+- **Structured Output**: Consistent JSON format for all results
 
-### `e2e_pipeline.py` - Complete Pipeline
-
-**Purpose:** Full poster analysis workflow  
-**Input:** Local files/directories  
-**Output:** JSON files + batch summaries
-
-```bash
-python e2e_pipeline.py "./images/poster.jpg"
-```
-
-### `identify_posters.py` - Poster Segmentation
-
-**Purpose:** Extract individual posters from images  
-**Input:** URLs, files, directories, URL lists  
-**Output:** Segmented poster images in `./segmented_posters/`
-
-```bash
-python identify_posters.py "https://example.com/poster.jpg"
-python identify_posters.py "./images/" --confidence 0.6
-```
-
-### `infer.py` - Multimodal Analysis
-
-**Purpose:** Extract event data from images  
-**Input:** URLs, files, directories, URL lists  
-**Output:** JSON data printed to console
-
-```bash
-python infer.py "./images/poster.jpg" --pretty
-python infer.py "urls.txt" --model "gpt-4-vision-preview"
-```
-
-## 📄 Output Format
-
-**Event Data Structure:**
+## Output Format
 
 ```json
 {
-  "eventName": "Music Festival 2025",
-  "artists": ["Band A", "Band B"],
-  "venue": { "name": "City Park", "address": "123 Main St" },
-  "date": { "rawText": "July 15, 2025", "iso_8601": "2025-07-15" },
-  "time": { "rawText": "7:00 PM", "iso_24h": "19:00" },
-  "price": { "rawText": "$25", "amount": 25.0, "isFree": false },
-  "extractionConfidence": 0.85
+  "event": {
+    "name": "Music Festival 2025",
+    "description": "Annual music festival",
+    "category": "music"
+  },
+  "venue": {
+    "name": "City Park",
+    "address": "123 Main St",
+    "location": {
+      "city": "Amsterdam",
+      "country": "Netherlands"
+    }
+  },
+  "artists": [
+    {
+      "name": "Band Name",
+      "genres": ["rock", "indie"],
+      "country": "Netherlands",
+      "socialMedia": {
+        "instagram": "https://instagram.com/band",
+        "spotify": "https://open.spotify.com/artist/..."
+      }
+    }
+  ],
+  "schedule": {
+    "startDate": "2025-07-15",
+    "timezone": "Europe/Amsterdam"
+  },
+  "pricing": {
+    "type": "paid",
+    "amount": 25.0,
+    "currency": "EUR"
+  }
 }
 ```
 
-## 🧪 Testing
+## Project Structure
+
+```
+de_onderbuik/
+├── agent/
+│   ├── agents/
+│   │   ├── static/          # Rule-based agents
+│   │   └── dynamic/         # LLM-powered agents
+│   ├── core/                # Agent framework
+│   └── enrichment/          # Enrichment strategies
+├── clients/                 # API clients
+│   ├── image/              # Replicate integration
+│   └── llm/                # OpenRouter integration
+└── utils/                  # Utilities and helpers
+
+local_pulse/                # Legacy package
+├── app/                    # WhatsApp bot
+├── services/               # Business logic
+└── utils/                  # Utilities
+
+tests/                      # Test suite
+docs/                       # Documentation
+```
+
+## Testing
 
 ```bash
-# Test with example image
-python e2e_pipeline.py example/example_image.JPG
+# Run all tests
+poetry run pytest
 
-# Run test suite
-poetry run pytest tests/ -v
+# Run with coverage
+poetry run pytest --cov=de_onderbuik
+
+# Test specific module
+poetry run pytest tests/unit/test_agents.py
 ```
 
-## 🔧 Configuration
+## Configuration
 
-Default settings can be customized via function parameters:
+The system uses centralized configuration via `de_onderbuik/config.yaml`:
 
-```python
-result = local_pulse.analyze_poster(
-    image_path="poster.jpg",
-    confidence_threshold=0.6,         # Detection confidence
-    max_tokens=4000,                  # LLM max tokens
-    temperature=0.1,                  # LLM creativity
-    openrouter_model="google/gemini-2.5-flash-lite",
-    enable_bbox_refinement=True,      # Enable CPU refinement
-    refinement_method="auto",         # auto/edges/morphology/color/combined
-    aspect_ratio_filter=True,         # Filter by poster aspect ratios
-    target_aspect_ratio=1.4,          # Expected height/width ratio
-    refinement_padding=20             # Padding for refinement analysis
-)
-```
+- LLM models and parameters
+- API endpoints and timeouts
+- Processing thresholds
+- Caching strategies
 
-### 🎯 CPU-Based Refinement
+## Cost Tracking
 
-The system now includes advanced CPU-based post-processing to refine bounding boxes detected by Grounding DINO:
+The system includes comprehensive cost tracking for all API calls:
 
-- **Edge Detection**: Uses Canny edge detection to find precise poster boundaries
-- **Morphological Operations**: Applies opening/closing to clean up detection noise
-- **Color Clustering**: Uses K-means to separate poster from background
-- **Aspect Ratio Filtering**: Filters detections by expected poster proportions
-- **Automatic Method Selection**: Tries multiple methods and picks the best result
+- OpenRouter (LLM) usage
+- Replicate (computer vision) usage
+- Tavily (web search) usage
+- Real-time cost monitoring and reporting
 
-This dramatically improves detection accuracy, especially for posters with loose initial bounding boxes.
+## License
 
-## 📁 Project Structure
-
-```
-local_pulse/
-├── 🚀 Core Scripts
-│   ├── dev_local.sh             # Local development environment
-│   ├── deploy.sh                # Production deployment
-│   ├── quick_deploy.sh          # Quick redeployment
-│   └── e2e_pipeline.py          # Complete pipeline script
-│
-├── 🛠️ Helper Scripts
-│   └── scripts/
-│       ├── identify_posters.py  # Poster segmentation script
-│       └── infer.py             # Multimodal inference script
-│
-├── 🐍 Python Package
-│   ├── local_pulse/             # Core package
-│   │   ├── __init__.py         # Public API
-│   │   ├── config.py           # Configuration
-│   │   ├── logger.py           # Logging utilities
-│   │   ├── prompt.py           # LLM prompts
-│   │   ├── app/                # WhatsApp bot application
-│   │   ├── services/           # Business logic services
-│   │   └── utils/              # Specialized utilities
-│   └── tests/                  # Comprehensive test suite
-│
-├── 📚 Documentation & Config
-│   ├── README.md               # Main documentation
-│   ├── docs/                   # Detailed guides
-│   ├── pyproject.toml          # Poetry dependencies
-│   ├── Dockerfile              # Container configuration
-│   └── railway.toml            # Platform configuration
-│
-└── 📦 Data Directories (git-ignored)
-    ├── example/                # Sample data
-    ├── images/                 # Test images
-    ├── parsed_events/          # Output data
-    └── segmented_posters/      # Detected posters
-```
-
-## 🔒 Error Handling
-
-All functions return structured responses:
-
-```python
-{
-    "success": True/False,
-    "events": [...],           # Extracted events (if success)
-    "error": "Error message",  # Error details (if failed)
-    "processing_time_seconds": 3.245
-}
-```
-
-## 📄 License
-
-MIT License - Use freely in personal and commercial projects.
-
----
-
-**Local Pulse v3.0** - Advanced event poster analysis with CPU-based refinement. 🎯
-
-### 🆕 What's New in v3.0
-
-- **🖼️ Advanced Bounding Box Refinement**: CPU-based post-processing dramatically improves detection accuracy
-- **🏗️ Modular Architecture**: Clean separation of services and utilities for better maintainability
-- **🔧 Comprehensive Configuration**: Fine-tune every aspect of the detection and refinement pipeline
-- **✅ Extensive Testing**: Full test coverage including refinement algorithms and edge cases
-- **📈 Better Performance**: Optimized image processing and more accurate poster extraction
+MIT License

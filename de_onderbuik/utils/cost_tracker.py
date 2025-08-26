@@ -3,11 +3,12 @@ Cost tracking utility for API calls and processing costs.
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -82,7 +83,7 @@ class CostTracker:
             }
         ))
         
-        logger.debug(f"💰 Tavily cost: ${cost:.6f} for {search_count} searches")
+        logger.info(f"💰 COST TRACKED: Tavily ${cost:.6f} for {search_count} searches - Total session cost now: ${self.get_total_cost():.6f}")
         return cost
     
     def track_serpapi_search(self, search_count: int = 1, metadata: Optional[Dict[str, Any]] = None) -> float:
@@ -153,7 +154,7 @@ class CostTracker:
             }
         ))
         
-        logger.debug(f"💰 OpenRouter cost: ${total_cost:.6f} ({input_tokens} in + {output_tokens} out tokens)")
+        logger.info(f"💰 COST TRACKED: OpenRouter ${total_cost:.6f} ({input_tokens} in + {output_tokens} out tokens) - Total session cost now: ${self.get_total_cost():.6f}")
         return total_cost
     
     def track_replicate_usage(self, operation: str = 'grounding_dino', run_count: int = 1,
@@ -183,7 +184,7 @@ class CostTracker:
             }
         ))
         
-        logger.debug(f"💰 Replicate cost: ${cost:.6f} for {run_count} {operation} runs")
+        logger.info(f"💰 COST TRACKED: Replicate ${cost:.6f} for {run_count} {operation} runs - Total session cost now: ${self.get_total_cost():.6f}")
         return cost
     
     def get_total_cost(self) -> float:

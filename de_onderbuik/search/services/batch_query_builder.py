@@ -5,10 +5,11 @@ This module handles building optimized search queries for batched entities.
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional
 from de_onderbuik.search.core.budget_manager import BudgetLevel
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class BatchQueryBuilder:

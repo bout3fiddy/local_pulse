@@ -6,10 +6,11 @@ This module handles execution of search queries with rate limiting and error han
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List
 from de_onderbuik.search.core.budget_manager import EntityBudgetTracker
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class BatchQueryExecutor:

@@ -5,13 +5,14 @@ Uses LLM to create optimized search queries that target specific enrichment goal
 """
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional, Tuple
 import json
 
 from de_onderbuik.clients.llm.openrouter_client import OpenRouterClient
 from de_onderbuik.search.core.query_strategies import QueryStrategies
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class IntelligentQueryBuilder:

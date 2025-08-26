@@ -6,6 +6,7 @@ for both full images and poster segments, eliminating data duplication and simpl
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from datetime import datetime
 from enum import Enum
 from typing import Dict, Any, List, Optional, Tuple
@@ -15,7 +16,7 @@ try:
 except ImportError:
     firestore = None
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class HashType(Enum):

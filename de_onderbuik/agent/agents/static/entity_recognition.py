@@ -6,12 +6,13 @@ using simple pattern matching and returning basic dictionaries.
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List
 
 from de_onderbuik.agent.core.base_agent import BaseAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class EntityRecognitionAgent(BaseAgent):

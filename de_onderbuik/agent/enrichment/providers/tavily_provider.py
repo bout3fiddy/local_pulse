@@ -3,13 +3,14 @@ Tavily search provider implementation.
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List
 
 from .base_provider import BaseSearchProvider
 from de_onderbuik.clients.api.tavily_api import TavilyClient
 # Note: Cost tracking is handled automatically by TavilyClient
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class TavilySearchProvider(BaseSearchProvider):

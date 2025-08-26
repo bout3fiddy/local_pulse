@@ -9,6 +9,7 @@ or perform full re-enrichment.
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import uuid
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional, Tuple
@@ -22,7 +23,7 @@ from de_onderbuik.agent.core.base_agent import BaseAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 from de_onderbuik.config_manager import get_config
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class EnrichmentQualityLevel:

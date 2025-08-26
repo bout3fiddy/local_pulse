@@ -8,6 +8,7 @@ query combination and entity grouping.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import hashlib
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
@@ -18,7 +19,7 @@ from de_onderbuik.search.core.budget_manager import EnrichmentBudgetManager, Bud
 from de_onderbuik.utils.cache_manager import ProgressiveEntityCache
 from de_onderbuik.clients.llm.openrouter_client import OpenRouterClient
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @dataclass

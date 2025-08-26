@@ -7,6 +7,7 @@ Shows raw output vs enriched output side by side.
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ from de_onderbuik.agent.core.protocols import AgentTask
 
 # Set up logging
 logging.basicConfig(level=logging.WARNING)  # Reduce log noise
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 def print_section(title, content):
     """Print a formatted section."""

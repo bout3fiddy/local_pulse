@@ -6,6 +6,7 @@ Test fresh processing with a different image to demonstrate full enrichment.
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import sys
 from pathlib import Path
@@ -19,7 +20,7 @@ from de_onderbuik.agent.core.protocols import AgentTask
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 async def test_with_mock_data():
     """Test enrichment with properly structured mock data."""

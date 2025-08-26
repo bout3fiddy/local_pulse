@@ -5,6 +5,7 @@ Quick test script for ImageProcessingAgent functionality.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 async def test_image_processing():
     """Test the ImageProcessingAgent with example image."""

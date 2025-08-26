@@ -5,11 +5,12 @@ This module handles all caching logic for batched enrichment operations.
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional
 from de_onderbuik.search.core.budget_manager import BudgetLevel
 from de_onderbuik.utils.cache_manager import ProgressiveEntityCache
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class BatchCacheManager:

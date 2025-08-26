@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import re
 import time
 from datetime import datetime
@@ -21,7 +22,7 @@ from .protocols import AgentTask, AgentResult, TaskStatus
 from ...clients.llm.openrouter_client import OpenRouterClient
 from ...utils.cache_manager import CacheManager
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # Constants
 DEFAULT_MAX_TOKENS = 2000
