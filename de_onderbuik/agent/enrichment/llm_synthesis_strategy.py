@@ -13,6 +13,7 @@ from typing import Dict, Any, List, Optional
 from de_onderbuik.agent.enrichment.strategies import BaseEnrichmentStrategy, StrategyExecutionError
 from de_onderbuik.clients.llm import OpenRouterClient
 from de_onderbuik.agent.enrichment.prompt_templates import PromptTemplates
+from de_onderbuik.config_manager import get_config
 
 logger = logging.getLogger(__name__)
 
@@ -25,21 +26,25 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
     clean, and structure the information into a consistent format.
     """
     
-    def __init__(self, api_key: Optional[str] = None, model: str = "google/gemini-2.5-flash-lite"):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         """
         Initialize the LLM synthesis strategy.
         
         Args:
-            api_key: OpenRouter API key (if None, will use mock synthesis)
-            model: LLM model to use for synthesis
+            api_key: OpenRouter API key (if None, will get from config)
+            model: LLM model to use for synthesis (if None, will get from config)
         """
-        self.api_key = api_key
-        self.model = model
+        # Get configuration
+        config = get_config()
+        
+        self.api_key = api_key or config.openrouter_api_key
+        self.model = model or config.llm.synthesis_model
+        self.config = config
         
         # Initialize OpenRouter client if API key is provided
         self.llm_client = None
-        if api_key:
-            self.llm_client = OpenRouterClient(api_key=api_key, model=model)
+        if self.api_key:
+            self.llm_client = OpenRouterClient(api_key=self.api_key, model=self.model)
         
         # Synthesis statistics
         self._synthesis_stats = {
@@ -78,17 +83,17 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
         """
         try:
             self._synthesis_stats['total_syntheses'] += 1
-            
+
             # Validate context
             if not self.validate_context(context):
                 raise ValueError("Context must contain 'search_results' list")
-            
+
             search_results = context['search_results']
             entity_type = context.get('entity_type', 'unknown')
             
             # Create synthesis prompt
             synthesis_prompt = self._create_synthesis_prompt(entity_name, entity_type, search_results)
-            
+
             # Perform LLM synthesis
             synthesized_data = await self._perform_synthesis(synthesis_prompt, entity_name, context)
             
@@ -115,12 +120,14 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             raise
         except (ValueError, TypeError, KeyError) as e:
             self._synthesis_stats['failed_syntheses'] += 1
-            logger.error(f"LLM synthesis failed for entity '{entity_name}': [synthesis_error]")
-            raise StrategyExecutionError(self.strategy_name, entity_name, str(e))
+            logger.error(f"LLM synthesis failed for entity '{entity_name}': {str(e)} [synthesis_error]")
+            logger.debug(f"Full traceback for {entity_name}:", exc_info=True)
+            raise StrategyExecutionError(self.strategy_name, entity_name, e)
         except Exception as e:
             self._synthesis_stats['failed_syntheses'] += 1
-            logger.error(f"Unexpected error during synthesis for '{entity_name}': [unexpected_error]")
-            raise StrategyExecutionError(self.strategy_name, entity_name, str(e))
+            logger.error(f"Unexpected error during synthesis for '{entity_name}': {str(e)} [unexpected_error]")
+            logger.debug(f"Full traceback for {entity_name}:", exc_info=True)
+            raise StrategyExecutionError(self.strategy_name, entity_name, e)
     
     def _create_synthesis_prompt(self, entity_name: str, entity_type: str, 
                                search_results: List[Dict[str, Any]]) -> str:
@@ -163,6 +170,8 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
             return self._generate_mock_synthesis(entity_name)
         
         try:
+            logger.debug(f"Making LLM call for {entity_name} with model {self.model}")
+            
             # Make LLM call with proper parameters
             response = await self.llm_client.generate_async(
                 prompt=prompt, 
@@ -170,44 +179,165 @@ class LLMSynthesisStrategy(BaseEnrichmentStrategy):
                 temperature=0.1
             )
             
+            logger.debug(f"LLM response type for {entity_name}: {type(response)}")
+            
             # Track token usage
             if isinstance(response, dict) and 'usage' in response:
                 self._synthesis_stats['tokens_used'] += response['usage'].get('total_tokens', 0)
+                logger.debug(f"Tokens used for {entity_name}: {response['usage'].get('total_tokens', 0)}")
             
             # Parse JSON response
             response_text = response.get('content', '') if isinstance(response, dict) else str(response)
+            logger.debug(f"Response text for {entity_name} (length={len(response_text)})")
+            logger.debug(f"Raw response text for {entity_name}: {response_text}")
             
             # Clean the response text and extract JSON
             response_text = response_text.strip()
             
-            # Try to find JSON in the response
-            json_start = response_text.find('{')
-            json_end = response_text.rfind('}') + 1
+            # Enhanced JSON extraction with multiple strategies
+            parsed_data = self._extract_json_from_response(response_text)
             
-            if json_start >= 0 and json_end > json_start:
-                json_text = response_text[json_start:json_end]
-                try:
-                    parsed_data = json.loads(json_text)
-                    # Ensure we have some meaningful data
-                    if parsed_data and isinstance(parsed_data, dict):
-                        return parsed_data
-                    else:
-                        raise ValueError("Empty or invalid JSON structure")
-                except json.JSONDecodeError as je:
-                    logger.error(f"JSON parsing failed for {entity_name}: {je}")
-                    logger.debug(f"Raw response: {response_text[:200]}...")
-                    raise ValueError(f"Invalid JSON in LLM response: {je}")
+            if parsed_data:
+                logger.debug(f"Successfully parsed JSON for {entity_name}")
+                return parsed_data
             else:
-                raise ValueError("No valid JSON found in LLM response")
+                logger.warning(f"Failed to parse JSON for {entity_name}, using fallback synthesis")
+                logger.error(f"Raw LLM response for {entity_name} (length={len(response_text)}): {response_text[:1000]}...")
+                logger.debug(f"Full raw LLM response for {entity_name}: {response_text}")
+                raise ValueError(f"No valid JSON found in LLM response. Response length: {len(response_text)}. Preview: {response_text[:100]}")
                 
         except (ValueError, TypeError, KeyError) as e:
             logger.error(f"LLM synthesis parsing failed for {entity_name}: {str(e)}")
+            logger.debug(f"Full parsing error for {entity_name}:", exc_info=True)
             # Return enhanced mock synthesis instead of empty data
             return self._generate_enhanced_mock_synthesis(entity_name, context.get('entity_type'))
         except Exception as e:
             logger.error(f"Unexpected error in LLM synthesis for {entity_name}: {str(e)}")
+            logger.debug(f"Full unexpected error for {entity_name}:", exc_info=True)
             # Return enhanced mock synthesis instead of empty data
             return self._generate_enhanced_mock_synthesis(entity_name, context.get('entity_type'))
+    
+    def _extract_json_from_response(self, response_text: str) -> Optional[Dict[str, Any]]:
+        """
+        Extract JSON from LLM response using multiple strategies for robustness.
+        
+        Args:
+            response_text: The raw response text from the LLM
+            
+        Returns:
+            Parsed JSON data or None if extraction fails
+        """
+        import re
+        
+        logger.debug(f"Attempting to extract JSON from response of length: {len(response_text)}")
+        logger.debug(f"Raw response text preview (first 500 chars): {response_text[:500]}")
+        
+        # Strategy 1: Direct JSON parsing (for clean responses)
+        try:
+            result = json.loads(response_text)
+            logger.debug("Strategy 1 (direct parsing) succeeded")
+            return result
+        except json.JSONDecodeError as e:
+            logger.debug(f"Strategy 1 (direct parsing) failed: {e}")
+        
+        # Strategy 2: Find JSON between first { and last }
+        json_start = response_text.find('{')
+        json_end = response_text.rfind('}') + 1
+        
+        if json_start >= 0 and json_end > json_start:
+            json_text = response_text[json_start:json_end]
+            try:
+                parsed_data = json.loads(json_text)
+                if parsed_data and isinstance(parsed_data, dict):
+                    return parsed_data
+            except json.JSONDecodeError:
+                pass
+        
+        # Strategy 3: Extract JSON using regex patterns
+        json_patterns = [
+            r'```json\s*(\{.*?\})\s*```',  # Markdown code blocks
+            r'```\s*(\{.*?\})\s*```',      # Generic code blocks
+            r'(\{[^{}]*\{[^}]*\}[^{}]*\})',  # Nested JSON objects
+            r'(\{[^{}]+\})',               # Simple JSON objects
+        ]
+        
+        for pattern in json_patterns:
+            matches = re.findall(pattern, response_text, re.DOTALL | re.MULTILINE)
+            for match in matches:
+                try:
+                    parsed_data = json.loads(match)
+                    if parsed_data and isinstance(parsed_data, dict):
+                        return parsed_data
+                except json.JSONDecodeError:
+                    continue
+        
+        # Strategy 4: Clean and try common JSON issues
+        # Remove common text before/after JSON
+        cleaned_text = response_text
+        for prefix in ["Here's the JSON:", "The JSON structure:", "Here is the extracted data:", "```json", "```"]:
+            if prefix in cleaned_text:
+                cleaned_text = cleaned_text.split(prefix, 1)[-1]
+        
+        for suffix in ["```", "Let me know if you need anything else", "I hope this helps"]:
+            if suffix in cleaned_text:
+                cleaned_text = cleaned_text.split(suffix, 1)[0]
+        
+        # Try parsing the cleaned text
+        json_start = cleaned_text.find('{')
+        json_end = cleaned_text.rfind('}') + 1
+        
+        if json_start >= 0 and json_end > json_start:
+            json_text = cleaned_text[json_start:json_end].strip()
+            try:
+                parsed_data = json.loads(json_text)
+                if parsed_data and isinstance(parsed_data, dict):
+                    logger.debug("Strategy 4 (cleaned text) succeeded")
+                    return parsed_data
+            except json.JSONDecodeError:
+                logger.debug("Strategy 4 (cleaned text) failed")
+        
+        # Strategy 5: Fix common JSON formatting issues
+        if json_start >= 0 and json_end > json_start:
+            json_text = cleaned_text[json_start:json_end].strip()
+            # Fix common LLM JSON errors
+            fixed_json = self._fix_common_json_issues(json_text)
+            try:
+                parsed_data = json.loads(fixed_json)
+                if parsed_data and isinstance(parsed_data, dict):
+                    logger.debug("Strategy 5 (fixed JSON) succeeded")
+                    return parsed_data
+            except json.JSONDecodeError:
+                logger.debug("Strategy 5 (fixed JSON) failed")
+        
+        logger.debug("All JSON extraction strategies failed")
+        return None
+    
+    def _fix_common_json_issues(self, json_text: str) -> str:
+        """
+        Fix common JSON formatting issues that LLMs make.
+        
+        Args:
+            json_text: JSON text that may have formatting issues
+            
+        Returns:
+            Fixed JSON text
+        """
+        import re
+        
+        # Fix trailing commas
+        json_text = re.sub(r',(\s*[}\]])', r'\1', json_text)
+        
+        # Fix single quotes to double quotes
+        json_text = re.sub(r"'([^']*)':", r'"\1":', json_text)
+        json_text = re.sub(r':\s*\'([^\']*)\'', r': "\1"', json_text)
+        
+        # Fix unquoted keys
+        json_text = re.sub(r'(\w+):', r'"\1":', json_text)
+        
+        # Fix escaped quotes
+        json_text = json_text.replace('\\"', '"')
+        
+        return json_text
     
     def _generate_enhanced_mock_synthesis(self, entity_name: str, entity_type: str = None) -> Dict[str, Any]:
         """

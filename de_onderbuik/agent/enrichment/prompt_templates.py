@@ -43,14 +43,20 @@ Important:
 - Look specifically for venue websites, booking pages, or official pages
 - Find social media accounts (Instagram, Facebook) for the venue
 - Keep description under 100 words
-- Return only valid JSON, no additional text
 
 CRITICAL EXTRACTION INSTRUCTIONS FOR VENUES:
 - Look for official venue websites like "https://venuename.com" or booking/event pages
 - Find Instagram links like "https://instagram.com/venuename" 
 - Find Facebook pages like "https://facebook.com/venuename"
 - Look for contact information, booking pages, or "about us" sections
-- Extract any official social media handles or links mentioned'''
+- Extract any official social media handles or links mentioned
+
+RESPONSE FORMAT REQUIREMENTS:
+- Return ONLY valid JSON - no explanations, no markdown formatting, no additional text
+- Start your response with {{ and end with }}
+- Use proper JSON syntax with double quotes for all strings
+- Do not include comments or extra formatting in the JSON
+- If you cannot find information, use null for that field'''
 
     @staticmethod
     def get_artist_synthesis_template() -> str:
@@ -98,7 +104,13 @@ CRITICAL EXTRACTION INSTRUCTIONS:
 - Use only information found in the search results
 - If information is not available, use null for that field (but try hard to find all social media links)
 - Keep biography under 150 words
-- Return only valid JSON, no additional text'''
+
+RESPONSE FORMAT REQUIREMENTS:
+- Return ONLY valid JSON - no explanations, no markdown formatting, no additional text
+- Start your response with {{ and end with }}
+- Use proper JSON syntax with double quotes for all strings
+- Do not include comments or extra formatting in the JSON
+- If you cannot find information, use null for that field'''
 
     @staticmethod
     def get_instructor_synthesis_template() -> str:

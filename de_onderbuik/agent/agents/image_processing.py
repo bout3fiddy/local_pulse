@@ -39,6 +39,7 @@ from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 from de_onderbuik.utils.cache_manager import CacheManager, PerceptualHashManager
 from de_onderbuik.utils.hash_manager import UnifiedHashManager
 from de_onderbuik.clients import ReplicateClient, OpenRouterClient
+from de_onderbuik.config_manager import get_config
 
 logger = logging.getLogger(__name__)
 
@@ -100,18 +101,21 @@ class ImageProcessingAgent(BaseAgent):
         # Unified hash manager for consolidated storage
         self.hash_manager = UnifiedHashManager(project_id=project_id)
         
-        # Model configuration from environment/config
+        # Get centralized configuration
+        central_config = get_config()
+        
+        # Model configuration from centralized config
         self.config = config or {}
         self.config.update({
-            'multimodal_model': os.getenv('OPENROUTER_MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
-            'detection_model': os.getenv('REPLICATE_DETECTION_MODEL', 'grounding-dino'),
-            'openrouter_api_key': os.getenv('OPENROUTER_API_KEY'),
-            'replicate_api_key': os.getenv('REPLICATE_API_KEY'),
-            'openrouter_base_url': os.getenv('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
-            'similarity_threshold': int(os.getenv('PHASH_SIMILARITY_THRESHOLD', '5')),
-            'max_image_size_mb': int(os.getenv('MAX_IMAGE_SIZE_MB', '10')),
-            'min_image_dimension': int(os.getenv('MIN_IMAGE_DIMENSION', '300')),
-            'max_image_dimension': int(os.getenv('MAX_IMAGE_DIMENSION', '4096'))
+            'multimodal_model': central_config.llm.multimodal_model,
+            'detection_model': central_config.image.detection_model,
+            'openrouter_api_key': central_config.openrouter_api_key,
+            'replicate_api_key': central_config.replicate_api_key,
+            'openrouter_base_url': central_config.llm.base_url,
+            'similarity_threshold': central_config.image.similarity_threshold,
+            'max_image_size_mb': central_config.image.max_size_mb,
+            'min_image_dimension': central_config.image.min_dimension,
+            'max_image_dimension': central_config.image.max_dimension
         })
         
         # Initialize API clients
