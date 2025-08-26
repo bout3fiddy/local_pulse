@@ -174,10 +174,13 @@ class ResponseFormatterAgent(BaseAgent):
             
             # Validate required parameters
             if capability not in self.capabilities:
+                logger.error(f"Unsupported capability: {capability}, supported: {self.capabilities}")
                 return self._create_result(
                     task, TaskStatus.FAILURE,
                     error=f"Unsupported capability: {capability}"
                 )
+            
+            logger.debug(f"Response formatter payload keys: {payload.keys() if isinstance(payload, dict) else type(payload)}")
             
             # Route to appropriate formatting method
             if capability == "format_response":
@@ -458,9 +461,18 @@ class ResponseFormatterAgent(BaseAgent):
                 processing_time = metadata.get('processingTime', 0)
                 response_lines.append(f"⚡ **Processing Summary:**")
                 response_lines.append(f"   • Entities processed: {entities_processed}")
-                response_lines.append(f"   • Processing time: {processing_time:.2f}s")
                 
-                sources_count = len(metadata.get('sources', []))
+                # Safely format processing time
+                try:
+                    if isinstance(processing_time, (int, float)):
+                        response_lines.append(f"   • Processing time: {processing_time:.2f}s")
+                    else:
+                        response_lines.append(f"   • Processing time: {processing_time}s")
+                except (ValueError, TypeError):
+                    response_lines.append(f"   • Processing time: {processing_time}s")
+                
+                sources = metadata.get('sources', [])
+                sources_count = len(sources) if isinstance(sources, (list, tuple)) else 0
                 if sources_count > 0:
                     response_lines.append(f"   • Web sources consulted: {sources_count}")
                 
@@ -468,6 +480,10 @@ class ResponseFormatterAgent(BaseAgent):
             
         except Exception as e:
             logger.error(f"Error formatting enriched event response: {e}")
+            logger.error(f"Payload structure: {payload.keys() if isinstance(payload, dict) else type(payload)}")
+            logger.error(f"Exception type: {type(e).__name__}")
+            import traceback
+            logger.error(f"Full traceback: {traceback.format_exc()}")
             return f"✅ Image processed successfully! (Error formatting details: {e})"
 
     def get_formatting_metrics(self) -> Dict[str, Any]:

@@ -65,6 +65,7 @@ class ImageProcessingState(TypedDict, total=False):
     # Analysis results
     extracted_events: List[Dict[str, Any]]
     unique_segments_processed: int
+    segment_phashes: List[str]
     
     # Storage results
     raw_event_id: Optional[str]
@@ -583,6 +584,7 @@ class ImageProcessingAgent(BaseAgent):
             
             state['extracted_events'] = extracted_events
             state['unique_segments_processed'] = len(processed_phashes)
+            state['segment_phashes'] = processed_phashes
             
             logger.info(f"✅ Extracted {len(extracted_events)} events from {len(processed_phashes)} unique segments")
             
@@ -632,6 +634,7 @@ class ImageProcessingAgent(BaseAgent):
             raw_event_data = {
                 'imageUrl': state['image_path'],
                 'extractedData': state['extracted_events'],
+                'segment_phashes': state.get('segment_phashes', []),
                 'extractionMetadata': {
                     'model': self.config.get('multimodal_model'),
                     'model_provider': 'openrouter',

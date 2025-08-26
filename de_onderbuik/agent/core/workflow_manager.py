@@ -922,7 +922,7 @@ class WorkflowManager:
                     'agent_capability': 'build_query',
                     'timeout': 10.0,
                     'max_retries': 2,
-                    'metadata': {'critical': True}
+                    'metadata': {'critical': False}
                 },
                 {
                     'name': 'Data Retrieval',
@@ -930,7 +930,7 @@ class WorkflowManager:
                     'timeout': 15.0,
                     'max_retries': 3,
                     'depends_on': ['wf_step_0'],
-                    'metadata': {'critical': True}
+                    'metadata': {'critical': False}
                 },
                 {
                     'name': 'Response Formatting',
@@ -938,7 +938,7 @@ class WorkflowManager:
                     'timeout': 10.0,
                     'max_retries': 2,
                     'depends_on': ['wf_step_1'],
-                    'metadata': {'critical': True}
+                    'metadata': {'critical': False}
                 }
             ]
         )
@@ -971,7 +971,7 @@ class WorkflowManager:
                     'timeout': 10.0,
                     'max_retries': 2,
                     'depends_on': ['wf_step_1'],
-                    'metadata': {'critical': True}
+                    'metadata': {'critical': False}  # Allow workflow to succeed even if formatting fails
                 }
             ]
         )

@@ -195,10 +195,10 @@ class WebEnrichmentStrategy(BaseEnrichmentStrategy):
                 search_results.get('listen') is not None or
                 (has_knowledge_graph and 'music' in str(search_results.get('knowledge_graph', {})).lower())
             )
-            return not has_music_data and organic_count < 3
+            return not has_music_data and organic_count == 0
 
-        # For other entities, need enriched search if no structured data and few results
-        return not (has_knowledge_graph or has_profiles) and organic_count < 2
+        # For other entities, need enriched search if no structured data and no results
+        return not (has_knowledge_graph or has_profiles) and organic_count == 0
 
     def _process_search_results(self, search_results: Dict[str, Any], 
                               entity_name: str, context: Dict[str, Any]) -> Dict[str, Any]:

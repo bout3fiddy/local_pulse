@@ -484,6 +484,7 @@ class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):
         enriched_event = {
             'id': str(uuid.uuid4()),
             'rawEventId': raw_event_data.get('id'),
+            'segment_phashes': raw_event_data.get('segment_phashes', []),
             
             # Core event information
             'event': {
