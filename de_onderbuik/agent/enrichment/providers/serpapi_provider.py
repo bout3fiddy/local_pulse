@@ -4,13 +4,14 @@ SerpApi search provider implementation.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, Optional
 import aiohttp
 
 from .base_provider import BaseSearchProvider
 from de_onderbuik.utils.cost_tracker import cost_tracker
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class SerpApiSearchProvider(BaseSearchProvider):

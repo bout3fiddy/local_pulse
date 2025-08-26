@@ -11,6 +11,7 @@ This orchestrator extends the base EnrichmentOrchestratorAgent with smart reuse 
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import uuid
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
@@ -20,13 +21,13 @@ try:
 except ImportError:
     firestore = None
 
-from de_onderbuik.agent.agents.enrichment_orchestrator import EnrichmentOrchestratorAgent
-from de_onderbuik.agent.agents.enrichment_quality_assessment import (
+from de_onderbuik.agent.agents.dynamic.enrichment_orchestrator import EnrichmentOrchestratorAgent
+from de_onderbuik.agent.agents.static.enrichment_quality_assessment import (
     EnrichmentQualityAssessmentAgent, EnrichmentQualityLevel
 )
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class SmartEnrichmentOrchestratorAgent(EnrichmentOrchestratorAgent):
@@ -800,8 +801,9 @@ class SmartEnrichmentOrchestratorAgent(EnrichmentOrchestratorAgent):
                                        context: Dict[str, Any]) -> None:
         """Finalize smart enrichment with enhanced tracking."""
         # Call base finalization
+
         await self._finalize_enrichment(task, storage_result, context)
-        
+
         # Update smart statistics
         cost_savings = context.get('cost_savings_estimate', 0.0)
         self._smart_stats['cost_savings_usd'] += cost_savings

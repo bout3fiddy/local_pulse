@@ -6,6 +6,7 @@ music-specific enrichment strategies.
 """
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime
 
@@ -18,7 +19,7 @@ from de_onderbuik.search.core.domain_types import (
     VenueTypeData, SearchSummary
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class EnhancedSearchService:

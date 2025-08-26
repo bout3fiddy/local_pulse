@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import time
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
@@ -31,7 +32,7 @@ from de_onderbuik.agent.core.base_agent import BaseAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
 from de_onderbuik.utils.cache_manager import CacheManager
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DataRetrievalAgent(BaseAgent):

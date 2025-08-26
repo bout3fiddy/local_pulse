@@ -9,6 +9,7 @@ event enrichment.
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import time
 import uuid
@@ -23,12 +24,12 @@ except ImportError:
 
 from de_onderbuik.agent.core.base_agent import BaseOrchestratorAgent
 from de_onderbuik.agent.core.protocols import AgentTask, AgentResult, TaskStatus
-from de_onderbuik.agent.agents.entity_recognition import EntityRecognitionAgent
+from de_onderbuik.agent.agents.static.entity_recognition import EntityRecognitionAgent
 from de_onderbuik.agent.enrichment import WebEnrichmentStrategy, TavilySearchProvider, SerpApiSearchProvider
 from de_onderbuik.agent.enrichment.llm_synthesis_strategy import LLMSynthesisStrategy
 from de_onderbuik.config_manager import get_config, get_search_provider_config
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class EnrichmentOrchestratorAgent(BaseOrchestratorAgent):

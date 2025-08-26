@@ -7,6 +7,7 @@ search API for entity enrichment and web research.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional, Tuple
@@ -16,7 +17,7 @@ import aiohttp
 from de_onderbuik.utils.cache_manager import CacheManager
 from de_onderbuik.utils.cost_tracker import cost_tracker
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class TavilySearchResult:

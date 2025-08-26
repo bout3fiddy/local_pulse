@@ -15,6 +15,7 @@ Key Features:
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import time
 import uuid
 from datetime import datetime
@@ -41,13 +42,13 @@ from de_onderbuik.agent.core.plan_executor import PlanExecutor
 from de_onderbuik.clients.llm.openrouter_client import OpenRouterClient
 
 # Import Phase 1 agents
-from de_onderbuik.agent.agents.query_builder import QueryBuilderAgent
-from de_onderbuik.agent.agents.data_retrieval import DataRetrievalAgent
-from de_onderbuik.agent.agents.response_formatter import ResponseFormatterAgent
-from de_onderbuik.agent.agents.image_processing import ImageProcessingAgent
-from de_onderbuik.agent.agents.smart_enrichment_orchestrator import SmartEnrichmentOrchestratorAgent
+from de_onderbuik.agent.agents.static.query_builder import QueryBuilderAgent
+from de_onderbuik.agent.agents.static.data_retrieval import DataRetrievalAgent
+from de_onderbuik.agent.agents.dynamic.llm_response_formatter import LLMResponseFormatterAgent
+from de_onderbuik.agent.agents.dynamic.image_processing import ImageProcessingAgent
+from de_onderbuik.agent.agents.dynamic.smart_enrichment_orchestrator import SmartEnrichmentOrchestratorAgent
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ExecutionMode:
@@ -682,7 +683,7 @@ class MasterOrchestrator(BaseOrchestratorAgent):
         agents_to_register = [
             ("query_builder", QueryBuilderAgent),
             ("data_retrieval", DataRetrievalAgent), 
-            ("response_formatter", ResponseFormatterAgent),
+            ("response_formatter", LLMResponseFormatterAgent),
             ("image_processing", ImageProcessingAgent),
             ("enrichment_orchestrator", SmartEnrichmentOrchestratorAgent)
         ]

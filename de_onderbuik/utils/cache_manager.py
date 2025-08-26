@@ -33,12 +33,13 @@ import hashlib
 import unicodedata
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 import base64
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class CacheManager:

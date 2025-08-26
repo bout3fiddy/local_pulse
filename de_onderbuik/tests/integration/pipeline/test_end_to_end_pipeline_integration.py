@@ -9,6 +9,7 @@ This test demonstrates the full functionality and shows actual enrichment result
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import sys
 from pathlib import Path
@@ -25,7 +26,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 async def test_complete_pipeline():
     """Test the complete V2 pipeline from image to enriched event."""

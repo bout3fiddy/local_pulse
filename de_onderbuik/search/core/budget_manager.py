@@ -6,12 +6,13 @@ operations, ensuring optimal use of API resources while maintaining data quality
 """
 
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class BudgetLevel(Enum):

@@ -8,6 +8,7 @@ structured, enriched entity data.
 import asyncio
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional
 
 from de_onderbuik.agent.enrichment.strategies import BaseEnrichmentStrategy, StrategyExecutionError
@@ -15,7 +16,7 @@ from de_onderbuik.clients.llm import OpenRouterClient
 from de_onderbuik.agent.enrichment.prompt_templates import PromptTemplates
 from de_onderbuik.config_manager import get_config
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class LLMSynthesisStrategy(BaseEnrichmentStrategy):

@@ -7,13 +7,14 @@ and then synthesizes it using LLM prompts.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from typing import Dict, Any, List, Optional
 
 from de_onderbuik.agent.enrichment.strategies import BaseEnrichmentStrategy, StrategyExecutionError
 from de_onderbuik.agent.enrichment.providers import BaseSearchProvider
 from de_onderbuik.agent.enrichment.prompt_templates import PromptTemplates
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class WebEnrichmentStrategy(BaseEnrichmentStrategy):

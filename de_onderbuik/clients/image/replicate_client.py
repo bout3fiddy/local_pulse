@@ -7,6 +7,7 @@ object detection models, specifically for poster detection in images.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import os
 import traceback
 from contextlib import contextmanager
@@ -25,7 +26,7 @@ from PIL import Image
 from .parsers import ParserFactory
 from de_onderbuik.utils.cost_tracker import cost_tracker
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 # Configuration constants

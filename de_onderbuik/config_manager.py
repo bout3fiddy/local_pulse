@@ -7,7 +7,6 @@ with support for environment variable overrides and default values.
 
 import os
 import yaml
-import logging
 from pathlib import Path
 from typing import Dict, Any, Optional, Union
 from dataclasses import dataclass, field
@@ -18,7 +17,9 @@ try:
 except ImportError:
     DOTENV_AVAILABLE = False
 
-logger = logging.getLogger(__name__)
+from de_onderbuik.utils.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -164,6 +165,9 @@ class ConfigManager:
         config.serpapi_api_key = self._get_serpapi_key()
         config.openrouter_api_key = os.getenv('OPENROUTER_API_KEY')
         config.replicate_api_key = os.getenv('REPLICATE_API_KEY')
+        
+        # Configure centralized logging
+        self._configure_logging(yaml_config)
         
         logger.info(f"Configuration loaded from {config_path}")
         return config
@@ -464,6 +468,11 @@ class ConfigManager:
                 yaml_config.get('optimization', {}).get('cost_aware_provider_selection', True)
             )
         )
+    
+    def _configure_logging(self, yaml_config: Dict[str, Any]) -> None:
+        """Configure centralized logging from YAML configuration."""
+        from de_onderbuik.utils.logging_config import configure_from_config
+        configure_from_config(yaml_config)
     
     def _get_config_value(self, env_key: str, default_value: Union[str, int, float]) -> Union[str, int, float]:
         """Get configuration value with environment variable override."""

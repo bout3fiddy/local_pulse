@@ -8,6 +8,7 @@ agent for a given capability.
 
 import asyncio
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Set, Any
 
@@ -15,7 +16,7 @@ from de_onderbuik.agent.core.base_agent import BaseAgent
 from de_onderbuik.agent.core.protocols import AgentTask, TaskStatus
 from de_onderbuik.agent.core.exceptions import ValidationError
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class AgentRegistry:

@@ -9,6 +9,7 @@ import asyncio
 import base64
 import json
 import logging
+from de_onderbuik.utils.logging_config import get_logger
 import random
 from datetime import datetime
 from io import BytesIO
@@ -27,7 +28,7 @@ from ..schemas import (
 )
 from de_onderbuik.utils.cost_tracker import cost_tracker
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class OpenRouterClient:
