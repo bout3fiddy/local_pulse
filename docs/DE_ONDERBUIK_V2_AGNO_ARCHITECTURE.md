@@ -1,567 +1,216 @@
-# de_onderbuik v2: Event-Driven Architecture with Agno Workflows
-
-This document defines the comprehensive transformation of de_onderbuik from a complex static agent system to a simplified, event-driven architecture using Agno Workflows v2. The new architecture eliminates over-engineering, enables hot-reloadable prompts, and leverages composable toolkits for external services.
-
-Repository: bout3fiddy/local_pulse  
-Branch: refactor/lcel_mcp_googletoolbox  
-Target: ./de_onderbuik_v2/  
-Inspiration: [Agno Level 5 Workflows](https://docs.agno.com/introduction/multi-agent-systems#level-5%3A-agentic-workflows-with-state-and-determinism)
-
----
+# DE_ONDERBUIK V2: Agno Workflows Event-Driven Architecture
 
 ## Executive Summary
 
-### Current Architecture Problems
+This document outlines the transformation of the `de_onderbuik` project from a complex, over-engineered static agent system to a simplified, event-driven architecture using Agno Workflows v2. The current system suffers from significant architectural issues including hardcoded agents, bloated code, and poor separation of concerns. This transformation leverages Agno's built-in toolkits to achieve dramatic code reduction while maintaining existing functionality.
 
-The existing ./de_onderbuik system suffers from critical architectural issues identified in the comprehensive review:
-
-- **Over-engineering**: 1,235-line EnrichmentOrchestratorAgent with complex inheritance hierarchies
-- **Hardcoded agents**: Static agent definitions with embedded logic and prompts
-- **Prompt iteration friction**: Embedded prompts requiring code changes for updates
-- **Complex orchestration**: Hardcoded workflow logic scattered across multiple files
-- **Bloated method signatures**: Verbose agent implementations with deep inheritance
-
-### Transformation Strategy
-
-Replace the entire static agent system with:
-
-1. **Simple Agno Agents**: Minimal agent definitions (10-20 lines each)
-2. **Custom Toolkits**: Composable tools for external services (OpenRouter, Replicate, Tavily, Firestore)
-3. **Event-Driven Workflows**: Decoupled components communicating via events
-4. **Hot-Reloadable Configuration**: Externalized prompts and agent configurations
-5. **Level 5 Workflows**: Stateful, deterministic workflows with built-in caching and error handling
-
-### Quantified Benefits
-
-| Metric | Current | Target | Improvement |
-|--------|---------|--------|-------------|
-| Lines of Code | 3,198 (4 agents) | ~400 (4 agents + toolkits) | 87% reduction |
-| Agent Definition | 200-1,235 lines | 10-20 lines | 95% reduction |
-| Prompt Updates | Code deployment | Hot-reload | Instant iteration |
-| Workflow Changes | Multi-file edits | Single YAML update | 90% faster |
-| Test Coverage | Complex mocking | Isolated toolkit tests | 3x easier |
-
----
+### Key Transformation Goals
+- **Eliminate Static Agents**: Replace hardcoded agent definitions with minimal Agno agent configurations
+- **Event-Driven Architecture**: Implement workflows with proper state management
+- **Hot-Reloadable Configuration**: Externalize prompts and configurations for rapid iteration
+- **Built-in Toolkit Integration**: Use Agno's native OpenRouter, Replicate, Tavily, and SerpAPI toolkits
+- **Atomic Tool Design**: Create pure, composable tools without service encapsulation
+- **Intelligent Caching Preservation**: Maintain existing perceptual hash-based deduplication
 
 ## Current Architecture Analysis
 
-### Agent Inventory and Transformation Map
+### Critical Issues Identified
 
-#### 1. QueryBuilderAgent (629 lines) → Query Processing Workflow
+#### 1. Over-Engineered Static Agents
+The current system defines complex agent hierarchies that violate basic software engineering principles:
 
-**Current Implementation:**
-- Complex regex patterns for date/location parsing
-- Hardcoded Firestore schema mappings
-- Embedded validation logic
-- Manual keyword extraction
-
-**Transformation:**
-```yaml
-# ./de_onderbuik_v2/agents/query_processor.yaml
-name: query_processor
-description: "Processes natural language queries into structured database queries"
-toolkits:
-  - nlp_toolkit
-  - firestore_toolkit
-workflows:
-  - query_processing_workflow
-prompts:
-  - query_understanding_v1
-max_tokens: 1000
-```
-
-**Agno Workflow:**
 ```python
-# ./de_onderbuik_v2/workflows/query_processing.py
-from agno.workflow import Workflow
-from agno.agent import Agent
-
-@Workflow
-def query_processing_workflow(state):
-    # Step 1: Parse natural language
-    parsed = nlp_toolkit.parse_query(state.user_query)
+# Current bloated approach - 850+ lines
+class ImageProcessingAgent(BaseAgent):
+    def __init__(self):
+        # Complex initialization with multiple dependencies
+        self.replicate_client = ReplicateClient()
+        self.openrouter_client = OpenRouterClient()
+        # ... dozens of other dependencies
     
-    # Step 2: Extract entities
-    entities = nlp_toolkit.extract_entities(parsed)
-    
-    # Step 3: Build database query
-    query = firestore_toolkit.build_query(entities)
-    
-    return {"structured_query": query, "entities": entities}
+    def execute(self, state):
+        # Monolithic execution logic
+        # ... hundreds of lines of tightly coupled code
 ```
 
-#### 2. DataRetrievalAgent (484 lines) → Database Query Workflow
+#### 2. Service Encapsulation Anti-Pattern
+Current implementation wraps external services in custom classes, creating unnecessary abstraction layers:
 
-**Current Implementation:**
-- Complex connection pooling logic
-- Manual retry mechanisms
-- Hardcoded caching strategies
-- Verbose error handling
+- `ReplicateClient` - Custom wrapper around Replicate API
+- `OpenRouterClient` - Custom wrapper around OpenRouter API  
+- `TavilyClient` - Custom wrapper around Tavily API
+- `SerpAPIClient` - Custom wrapper around SerpAPI
 
-**Transformation:**
+#### 3. Hardcoded Workflow Logic
+Workflow orchestration is embedded within agent classes, making it impossible to modify workflows without code changes.
+
+#### 4. Poor Separation of Concerns
+Business logic, API interactions, caching, and workflow management are all mixed together in monolithic agent classes.
+
+### Current Workflow Analysis
+
+The existing image processing workflow consists of:
+
+1. **Image Ingestion & Validation**
+   - File format validation (JPEG, PNG, WEBP, MPO)
+   - Dimension validation (300x300 to 4096x4096)
+   - Perceptual hash generation for duplicate detection
+
+2. **Poster Detection** 
+   - Replicate Grounding DINO model (`adirik/grounding-dino`)
+   - Query: `'page'` for poster detection
+   - Bounding box extraction with confidence scores
+
+3. **Region Cropping**
+   - Simple PIL-based cropping of detected poster regions
+   - No classical CV segmentation - just bounding box extraction
+   - Segment-level perceptual hashing for duplicate prevention
+
+4. **Multimodal Analysis**
+   - Google Gemini 2.5 Flash Lite processing of cropped regions
+   - JSON-structured output extraction
+   - Entity and content analysis
+
+5. **Web Search Enrichment**
+   - Multiple Tavily/SerpAPI queries based on extracted entities
+   - Entity-specific information gathering
+   - Result aggregation and storage
+
+### Intelligent Caching System
+
+The current system implements sophisticated caching mechanisms that must be preserved:
+
+- **Image-Level Deduplication**: Perceptual hash-based duplicate detection using `UnifiedHashManager`
+- **Segment-Level Deduplication**: Individual poster segment tracking in `poster_segments` collection
+- **TTL-Based Result Caching**: Configurable cache expiration via `CacheManager`
+- **Unified Hash Management**: Single Firestore collection `image_hashes` for all hash storage
+
+## Agno Transformation Strategy
+
+### Core Principles
+
+1. **Composition Over Inheritance**: Use Agno's built-in toolkits instead of custom wrappers
+2. **Atomic Tool Design**: Create pure functions without service encapsulation
+3. **Workflow-Driven Logic**: Move orchestration logic to Agno workflows
+4. **Configuration Externalization**: Hot-reloadable prompts and settings
+5. **Event-Driven State Management**: Leverage Agno's state persistence
+
+### Built-in Toolkit Integration
+
+#### OpenRouter Integration
 ```yaml
-# ./de_onderbuik_v2/agents/data_retriever.yaml
-name: data_retriever
-description: "Executes database queries with caching and error handling"
-toolkits:
-  - firestore_toolkit
-  - cache_toolkit
-workflows:
-  - database_query_workflow
-max_tokens: 500
+# Use Agno's built-in OpenRouter toolkit with prompt caching
+toolkit: openrouter
+model: "google/gemini-2.0-flash-exp"
+prompt_caching: true
+temperature: 0.1
+max_tokens: 4000
 ```
 
-**Agno Workflow:**
-```python
-# ./de_onderbuik_v2/workflows/database_query.py
-@Workflow
-def database_query_workflow(state):
-    # Agno handles caching, retries, and connection pooling automatically
-    query = state.structured_query
-    
-    # Step 1: Check cache (built-in Agno caching)
-    results = firestore_toolkit.execute_query(query)
-    
-    # Step 2: Minimize data for token efficiency
-    minimized = firestore_toolkit.minimize_results(results)
-    
-    return {"events": minimized, "count": len(results)}
-```
-
-#### 3. ImageProcessingAgent (850 lines) → Image Analysis Workflow
-
-**Current Implementation:**
-- Complex LangGraph state management
-- Manual perceptual hashing
-- Hardcoded API client initialization
-- Verbose error handling across multiple steps
-
-**Transformation:**
+#### Replicate Integration  
 ```yaml
-# ./de_onderbuik_v2/agents/image_analyzer.yaml
-name: image_analyzer
-description: "Processes event poster images using computer vision and multimodal analysis"
-toolkits:
-  - replicate_toolkit
-  - openrouter_toolkit
-  - image_toolkit
-workflows:
-  - image_analysis_workflow
-prompts:
-  - multimodal_analysis_v1
-max_tokens: 2000000  # High limit for image processing
+# Use Agno's built-in Replicate toolkit
+toolkit: replicate
+model: "adirik/grounding-dino"
+input:
+  image: "{{image_url}}"
+  query: "page"
+  box_threshold: 0.3
+  text_threshold: 0.25
 ```
 
-**Agno Workflow:**
-```python
-# ./de_onderbuik_v2/workflows/image_analysis.py
-@Workflow
-def image_analysis_workflow(state):
-    image_path = state.image_path
-    
-    # Step 1: Validate image (built-in error handling)
-    validated = image_toolkit.validate_image(image_path)
-    
-    # Step 2: Detect posters (with automatic caching)
-    posters = replicate_toolkit.detect_posters(validated.image)
-    
-    # Step 3: Analyze content (parallel processing)
-    analyses = []
-    for poster in posters:
-        analysis = openrouter_toolkit.analyze_multimodal(
-            poster, prompt="multimodal_analysis_v1"
-        )
-        analyses.append(analysis)
-    
-    return {"extracted_events": analyses, "poster_count": len(posters)}
-```
-
-#### 4. EnrichmentOrchestratorAgent (1,235 lines) → Enrichment Workflow
-
-**Current Implementation:**
-- Massive orchestration class with complex inheritance
-- Manual strategy pattern implementation
-- Hardcoded provider fallback logic
-- Verbose entity processing loops
-
-**Transformation:**
+#### Search Integration
 ```yaml
-# ./de_onderbuik_v2/agents/enrichment_processor.yaml
-name: enrichment_processor
-description: "Enriches events with venue and artist information"
-toolkits:
-  - tavily_toolkit
-  - openrouter_toolkit
-  - entity_toolkit
-workflows:
-  - enrichment_workflow
-prompts:
-  - entity_recognition_v1
-  - synthesis_v1
-max_tokens: 8000
+# Use Agno's built-in search toolkits
+search_toolkit: tavily  # or serpapi
+max_results: 5
+search_depth: "advanced"
 ```
 
-**Agno Workflow:**
+### Custom Toolkit Requirements
+
+Only minimal custom toolkits are needed for operations not covered by Agno's built-ins:
+
+#### 1. Firestore Toolkit
 ```python
-# ./de_onderbuik_v2/workflows/enrichment.py
-@Workflow
-def enrichment_workflow(state):
-    raw_event = state.raw_event_data
-    
-    # Step 1: Identify entities (with prompt versioning)
-    entities = entity_toolkit.identify_entities(
-        raw_event, prompt="entity_recognition_v1"
-    )
-    
-    # Step 2: Enrich entities in parallel
-    enriched = []
-    for entity in entities:
-        if entity.type == "venue":
-            venue_data = tavily_toolkit.search_venue(entity.name)
-            enriched_venue = openrouter_toolkit.synthesize_venue(
-                venue_data, prompt="synthesis_v1"
-            )
-            enriched.append(enriched_venue)
-        elif entity.type == "artist":
-            artist_data = tavily_toolkit.search_artist(entity.name)
-            enriched_artist = openrouter_toolkit.synthesize_artist(
-                artist_data, prompt="synthesis_v1"
-            )
-            enriched.append(enriched_artist)
-    
-    return {"enriched_entities": enriched, "confidence": calculate_confidence(enriched)}
+# Atomic Firestore operations
+def store_document(collection: str, document: dict) -> str
+def query_documents(collection: str, filters: dict) -> list
+def check_duplicate_hash(phash: str) -> Optional[dict]
+def register_processed_image(phash: str, metadata: dict) -> str
 ```
 
----
+#### 2. Image Processing Toolkit
+```python
+# Pure image processing functions
+def generate_perceptual_hash(image_path: str) -> str
+def crop_image_region(image_path: str, bbox: list) -> str
+def validate_image_format(image_path: str) -> dict
+```
 
-## Event-Driven Architecture Design
+#### 3. Cache Management Toolkit
+```python
+# Cache operations that workflows handle directly
+def check_cache_hit(cache_key: str) -> Optional[dict]
+def store_cache_result(cache_key: str, data: dict, ttl: int) -> None
+def cleanup_expired_cache() -> int
+```
 
-### Event Flow Overview
+## Event-Driven Design
+
+### Event Schema Definition
+
+```python
+# Core event types for workflow state management
+class ImageIngestionEvent(BaseModel):
+    event_id: str
+    image_url: str
+    source: str
+    timestamp: datetime
+    metadata: dict
+
+class PosterDetectionEvent(BaseModel):
+    event_id: str
+    parent_event_id: str
+    image_phash: str
+    poster_regions: List[dict]
+    detection_source: str  # 'api', 'cache', 'duplicate'
+
+class MultimodalAnalysisEvent(BaseModel):
+    event_id: str
+    parent_event_id: str
+    segment_phash: str
+    analysis_results: dict
+    confidence_score: float
+
+class EnrichmentEvent(BaseModel):
+    event_id: str
+    parent_event_id: str
+    search_queries: List[str]
+    enrichment_data: dict
+    sources: List[str]
+```
+
+### Event Flow Architecture
 
 ```mermaid
 graph TD
-    A[Image Submitted] --> B[image.submitted]
-    B --> C[Image Analyzer Agent]
-    C --> D[posters.detected]
-    D --> E[analysis.completed]
-    E --> F[Entity Processor Agent]
-    F --> G[entities.identified]
-    G --> H[Enrichment Processor Agent]
-    H --> I[enrichment.completed]
-    I --> J[Response Formatter Agent]
-    J --> K[response.ready]
+    A[Image Ingestion Event] --> B{Duplicate Check}
+    B -->|New| C[Poster Detection Event]
+    B -->|Duplicate| D[Fetch Cached Results]
+    C --> E{Cache Hit?}
+    E -->|Miss| F[Replicate API Call]
+    E -->|Hit| G[Use Cached Detection]
+    F --> H[Multimodal Analysis Event]
+    G --> H
+    H --> I{Segment Duplicate?}
+    I -->|New| J[Gemini Analysis]
+    I -->|Duplicate| K[Fetch Cached Analysis]
+    J --> L[Enrichment Event]
+    K --> L
+    L --> M[Tavily/SerpAPI Searches]
+    M --> N[Store Final Results]
 ```
-
-### Event Topics and Schemas
-
-#### Core Event Topics
-
-```yaml
-# ./de_onderbuik_v2/events/topics.yaml
-topics:
-  - name: image.submitted
-    description: "New image submitted for processing"
-    retention: "24h"
-    schema: image_submitted.schema.json
-    
-  - name: posters.detected
-    description: "Poster regions detected in image"
-    retention: "7d"
-    schema: posters_detected.schema.json
-    
-  - name: analysis.completed
-    description: "Multimodal analysis completed"
-    retention: "7d"
-    schema: analysis_completed.schema.json
-    
-  - name: entities.identified
-    description: "Entities extracted from analysis"
-    retention: "7d"
-    schema: entities_identified.schema.json
-    
-  - name: enrichment.completed
-    description: "Entity enrichment completed"
-    retention: "30d"
-    schema: enrichment_completed.schema.json
-    
-  - name: response.ready
-    description: "Final response ready for delivery"
-    retention: "30d"
-    schema: response_ready.schema.json
-    
-  - name: errors.dlq
-    description: "Dead letter queue for failed events"
-    retention: "30d"
-    schema: error_event.schema.json
-```
-
-#### Event Schema Examples
-
-```json
-// ./de_onderbuik_v2/events/schemas/image_submitted.schema.json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "ImageSubmitted",
-  "type": "object",
-  "required": ["event_id", "timestamp", "image_path", "config_version", "prompt_version"],
-  "properties": {
-    "event_id": {"type": "string", "format": "uuid"},
-    "timestamp": {"type": "string", "format": "date-time"},
-    "image_path": {"type": "string"},
-    "image_metadata": {
-      "type": "object",
-      "properties": {
-        "size_bytes": {"type": "integer"},
-        "dimensions": {
-          "type": "object",
-          "properties": {
-            "width": {"type": "integer"},
-            "height": {"type": "integer"}
-          }
-        },
-        "format": {"type": "string"}
-      }
-    },
-    "config_version": {"type": "string"},
-    "prompt_version": {"type": "string"},
-    "correlation_id": {"type": "string"}
-  }
-}
-```
-
-```json
-// ./de_onderbuik_v2/events/schemas/enrichment_completed.schema.json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "EnrichmentCompleted",
-  "type": "object",
-  "required": ["event_id", "timestamp", "enriched_entities", "confidence_score"],
-  "properties": {
-    "event_id": {"type": "string", "format": "uuid"},
-    "timestamp": {"type": "string", "format": "date-time"},
-    "correlation_id": {"type": "string"},
-    "enriched_entities": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "type": {"type": "string", "enum": ["venue", "artist", "organization"]},
-          "name": {"type": "string"},
-          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-          "data": {"type": "object"},
-          "sources": {"type": "array", "items": {"type": "string"}}
-        }
-      }
-    },
-    "confidence_score": {"type": "number", "minimum": 0, "maximum": 1},
-    "processing_metadata": {
-      "type": "object",
-      "properties": {
-        "entities_processed": {"type": "integer"},
-        "search_operations": {"type": "integer"},
-        "synthesis_operations": {"type": "integer"},
-        "execution_time_ms": {"type": "number"}
-      }
-    }
-  }
-}
-```
-
-### Event Handlers
-
-```python
-# ./de_onderbuik_v2/events/handlers/image_handler.py
-from agno.events import EventHandler
-from agno.agent import Agent
-
-@EventHandler("image.submitted")
-async def handle_image_submitted(event):
-    """Handle new image submission"""
-    agent = Agent.load("image_analyzer")
-    
-    result = await agent.run(
-        workflow="image_analysis_workflow",
-        state={"image_path": event.image_path, "correlation_id": event.correlation_id}
-    )
-    
-    # Emit next event
-    await emit_event("posters.detected", {
-        "event_id": generate_uuid(),
-        "correlation_id": event.correlation_id,
-        "poster_regions": result.poster_regions,
-        "analysis_results": result.analyses
-    })
-
-@EventHandler("enrichment.completed")
-async def handle_enrichment_completed(event):
-    """Handle completed enrichment"""
-    agent = Agent.load("response_formatter")
-    
-    result = await agent.run(
-        workflow="response_formatting_workflow",
-        state={
-            "enriched_entities": event.enriched_entities,
-            "correlation_id": event.correlation_id
-        }
-    )
-    
-    await emit_event("response.ready", {
-        "event_id": generate_uuid(),
-        "correlation_id": event.correlation_id,
-        "formatted_response": result.response,
-        "metadata": result.metadata
-    })
-```
-
----
-
-## Custom Toolkits for External Services
-
-### 1. OpenRouter Toolkit
-
-```python
-# ./de_onderbuik_v2/toolkits/openrouter_toolkit.py
-from agno.tools import Toolkit, tool
-from agno.utils.log import logger
-import openai
-
-class OpenRouterToolkit(Toolkit):
-    """Custom toolkit for OpenRouter LLM operations"""
-    
-    def __init__(self, api_key: str, base_url: str = "https://openrouter.ai/api/v1"):
-        self.client = openai.OpenAI(
-            api_key=api_key,
-            base_url=base_url
-        )
-    
-    @tool
-    def analyze_multimodal(self, image_data: str, prompt_template: str, model: str = "google/gemini-2.0-flash-exp") -> dict:
-        """
-        Analyze image content using multimodal LLM
-        
-        Args:
-            image_data: Base64 encoded image or image path
-            prompt_template: Name of prompt template to use
-            model: OpenRouter model to use
-            
-        Returns:
-            Structured analysis results
-        """
-        prompt = self.load_prompt(prompt_template)
-        
-        response = self.client.chat.completions.create(
-            model=model,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_data}"}}
-                    ]
-                }
-            ],
-            response_format={"type": "json_object"}
-        )
-        
-        return {
-            "analysis": response.choices[0].message.content,
-            "model": model,
-            "tokens_used": response.usage.total_tokens,
-            "cost": self.calculate_cost(response.usage, model)
-        }
-    
-    @tool
-    def synthesize_entity(self, search_results: list, entity_type: str, prompt_template: str) -> dict:
-        """
-        Synthesize entity information from search results
-        
-        Args:
-            search_results: List of search result objects
-            entity_type: Type of entity (venue, artist, organization)
-            prompt_template: Name of synthesis prompt template
-            
-        Returns:
-            Synthesized entity data with confidence score
-        """
-        prompt = self.load_prompt(prompt_template, {
-            "entity_type": entity_type,
-            "search_results": search_results
-        })
-        
-        response = self.client.chat.completions.create(
-            model="anthropic/claude-3.5-sonnet",
-            messages=[{"role": "user", "content": prompt}],
-            response_format={"type": "json_object"}
-        )
-        
-        return {
-            "synthesized_data": response.choices[0].message.content,
-            "confidence": self.calculate_confidence(search_results),
-            "sources": [r.get("url") for r in search_results],
-            "tokens_used": response.usage.total_tokens
-        }
-    
-    @tool
-    def format_response(self, enriched_data: dict, prompt_template: str) -> dict:
-        """
-        Format final response for user consumption
-        
-        Args:
-            enriched_data: Enriched event data
-            prompt_template: Response formatting prompt template
-            
-        Returns:
-            Formatted response with metadata
-        """
-        prompt = self.load_prompt(prompt_template, {"enriched_data": enriched_data})
-        
-        response = self.client.chat.completions.create(
-            model="openai/gpt-4o",
-            messages=[{"role": "user", "content": prompt}]
-        )
-        
-        return {
-            "formatted_response": response.choices[0].message.content,
-            "tokens_used": response.usage.total_tokens,
-            "model": "openai/gpt-4o"
-        }
-```
-
-### 2. Replicate Toolkit
-
-```python
-# ./de_onderbuik_v2/toolkits/replicate_toolkit.py
-from agno.tools import Toolkit, tool
-import replicate
-from PIL import Image
-import base64
-from io import BytesIO
-
-class ReplicateToolkit(Toolkit):
-    """Custom toolkit for Replicate computer vision operations"""
-    
-    def __init__(self, api_key: str):
-        self.client = replicate.Client(api_token=api_key)
-    
-    @tool
-    def detect_posters(self, image_path: str, model: str = "idea-research/grounding-dino") -> list:
-        """
-        Detect poster regions in image using Grounding DINO
-        
-        Args:
-            image_path: Path to image file
-            model: Replicate model to use for detection
-            
-        Returns:
-            List of detected poster regions with bounding boxes
-        """
-        with open(image_path, "rb") as f:
-            image_data = base64.b64encode(f.read()).decode()
-        
-        output = self.client.run(
-            model,
-            input={
-                "image": f"data:image/jpeg;base64,{image_data}",
                 "prompt": "poster . event poster . concert poster . festival poster",
                 "box_threshold": 0.25,
                 "text_threshold": 0.25
