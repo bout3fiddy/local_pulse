@@ -9,11 +9,10 @@ import asyncio
 import json
 import math
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Any, TYPE_CHECKING
+from typing import Dict, List, Optional, Tuple, Any
 from dataclasses import dataclass, field
 from enum import Enum
 import statistics
-from collections import defaultdict
 import scipy.stats as stats
 from pathlib import Path
 import yaml

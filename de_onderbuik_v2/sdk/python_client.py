@@ -5,9 +5,8 @@ Provides easy-to-use client for all API functionality.
 
 import asyncio
 import aiohttp
-import json
 import base64
-from typing import Optional, Dict, Any, List, Union
+from typing import Optional, Dict, Any, List
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime

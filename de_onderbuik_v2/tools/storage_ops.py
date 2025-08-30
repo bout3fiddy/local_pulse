@@ -4,13 +4,11 @@ Storage operations for hybrid Firestore + Vertex AI Vector Search.
 
 from google.cloud import firestore
 from google.cloud import aiplatform
-from typing import Optional, Dict, List, Any, Callable
-import uuid
+from typing import Optional, Callable
 
 from utils.logging_config import get_logger
 from utils.cost_tracker import CostTracker
 from tools.firestore_ops import register_entities, flatten_for_firestore
-from tools.embeddings import generate_embedding
 
 
 logger = get_logger(__name__)

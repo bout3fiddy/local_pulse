@@ -4,13 +4,9 @@ Provides event intelligence through Telegram bot interface.
 """
 
 import asyncio
-import json
-import base64
-import io
-from typing import Dict, Any, Optional, List, Callable
+from typing import Dict, Any, Optional, List
 from datetime import datetime
 from dataclasses import dataclass
-from pathlib import Path
 
 try:
     from telegram import Update, Bot, InlineKeyboardButton, InlineKeyboardMarkup
@@ -339,7 +335,7 @@ Need more help? Just ask me a question! 🤔"""
                 })
                 
             else:
-                error_msg = result.get('error', 'Query failed')
+                result.get('error', 'Query failed')
                 await processing_msg.edit_text(
                     f"🔍 *No Results Found*\n\nI couldn't find events for: _{query_text}_\n\n💡 Try:\n• Being more specific about location or date\n• Different keywords\n• Sending an event poster image",
                     parse_mode=ParseMode.MARKDOWN

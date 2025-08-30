@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from utils.enhanced_logging import configure_global_logging, get_logger, log_startup
+from utils.enhanced_logging import configure_global_logging, log_startup
 from utils.cost_tracker import initialize_cost_tracker
 from monitoring.cost_monitor import create_cost_monitor, create_optimization_analyzer
 from monitoring.metrics import initialize_metrics
@@ -220,7 +220,7 @@ def query_logs(ctx, hours, level, event, service, request_id, contains, limit, e
     
     # Export if requested
     if export:
-        exported = log_aggregator.export_logs_json(query, export)
+        log_aggregator.export_logs_json(query, export)
         click.echo(f"\n💾 Results exported to: {export}")
     
     logger.log_structured("info", "system_event", {

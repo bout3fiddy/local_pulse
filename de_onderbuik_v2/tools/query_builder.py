@@ -2,7 +2,7 @@
 Pure functions for building Firestore queries from parsed intents.
 """
 
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List
 from datetime import datetime
 
 

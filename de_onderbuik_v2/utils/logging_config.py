@@ -5,7 +5,7 @@ LLM-interpretable structured logging without emojis or decorations.
 import logging
 import json
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import sys
 
 

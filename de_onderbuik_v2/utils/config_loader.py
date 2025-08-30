@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel
 from pydantic_settings import BaseSettings
 
 

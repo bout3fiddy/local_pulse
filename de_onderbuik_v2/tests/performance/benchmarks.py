@@ -10,20 +10,18 @@ import time
 import statistics
 import psutil
 import gc
-from datetime import datetime, timedelta
-from typing import Dict, List, Any, Optional, Callable, Tuple
+from datetime import datetime
+from typing import Dict, List, Any, Optional, Callable
 from dataclasses import dataclass, field
-from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from pathlib import Path
 import json
 import csv
 
 from ..fixtures import (
-    MockEventGenerator, LocalTestDatabase, TestUtils,
-    TEST_CONFIG, performance_monitor
+    LocalTestDatabase
 )
 from ..evaluation.metrics import (
-    PerformanceMetrics, EvaluationRunner, MetricResult, MetricType
+    PerformanceMetrics
 )
 from ...utils.logging_config import get_logger, StructuredLogger
 

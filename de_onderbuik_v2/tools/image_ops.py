@@ -2,7 +2,6 @@
 Pure functions for image processing operations.
 """
 
-import hashlib
 import io
 import json
 import uuid
@@ -15,7 +14,6 @@ import base64
 
 from utils.logging_config import get_logger
 from utils.cost_tracker import CostTracker
-from utils.config_loader import load_config
 from tools.hash_ops import calculate_perceptual_hash_from_bytes, validate_image_format
 
 

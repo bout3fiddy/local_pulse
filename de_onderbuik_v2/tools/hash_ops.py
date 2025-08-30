@@ -5,11 +5,10 @@ Pure functions for perceptual hashing operations.
 import imagehash
 from PIL import Image
 import io
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 from google.cloud import firestore
 
 from utils.cost_tracker import CostTracker
-from tools.simple_text_dedup import extract_and_hash_text, is_text_duplicate
 
 
 def generate_perceptual_hash(image: Image.Image) -> str:

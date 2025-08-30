@@ -6,10 +6,9 @@ across all system components including image processing, entity extraction,
 enrichment, and query processing.
 """
 
-import time
 import statistics
 from datetime import datetime, timedelta
-from typing import Dict, List, Any, Optional, Tuple, Union
+from typing import Dict, List, Any, Optional
 from dataclasses import dataclass, field
 from collections import defaultdict
 from enum import Enum

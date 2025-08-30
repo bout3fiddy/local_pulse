@@ -7,17 +7,14 @@ import logging
 import json
 import sys
 from datetime import datetime
-from typing import Dict, Any, Optional, Union, List
+from typing import Dict, Any, Optional, List
 from pathlib import Path
 from enum import Enum
 
 try:
     from rich.console import Console
-    from rich.logging import RichHandler
-    from rich.text import Text
     from rich.panel import Panel
     from rich.table import Table
-    from rich.syntax import Syntax
     from rich import box
     RICH_AVAILABLE = True
 except ImportError:
@@ -25,7 +22,7 @@ except ImportError:
 
 try:
     import colorama
-    from colorama import Fore, Back, Style
+    from colorama import Fore, Style
     colorama.init(autoreset=True)
     COLORAMA_AVAILABLE = True
 except ImportError:
