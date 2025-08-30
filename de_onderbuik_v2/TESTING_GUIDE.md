@@ -53,17 +53,17 @@ curl -X POST http://localhost:8000/api/query \
   }'
 ```
 
-### 5. 🤖 **Test Telegram Bot** (Optional)
+### 5. 🖥️ **Test CLI Interface**
 
 ```bash
-# Set your bot token
-export TELEGRAM_BOT_API_KEY="your_telegram_bot_token_here"
+# Test CLI commands
+poetry run python -m sdk.cli_client --help
 
-# Start the bot
-poetry run python -m integrations.telegram
+# Test conversational CLI
+poetry run python -m sdk.conversational_cli
 
-# The bot will start polling for messages
-# Send it a message on Telegram to test!
+# Test interactive mode
+poetry run python -m sdk.conversational_cli chat
 ```
 
 ### 6. 📊 **Test Monitoring Features**
@@ -269,21 +269,19 @@ poetry run pytest tests/unit/monitoring/ tests/unit/utils/ -v
 poetry run pytest tests/unit/monitoring/test_enhanced_logging.py::TestAestheticFormatter::test_formatter_initialization -v
 ```
 
-### If Telegram bot won't start:
+### If CLI won't start:
 
 ```bash
-# Check bot token
-echo $TELEGRAM_BOT_API_KEY
+# Check API configuration
+echo $OPENROUTER_API_KEY
 
-# Test bot creation
+# Test client creation
 poetry run python -c "
 import os
-from integrations.telegram import create_telegram_bot
-token = os.getenv('TELEGRAM_BOT_API_KEY')
-if token:
-    print('✅ Bot token found')
-else:
-    print('❌ Set TELEGRAM_BOT_API_KEY environment variable')
+from sdk.python_client import APIConfig, DeOnderbuikClient
+config = APIConfig(base_url='http://localhost:8000')
+client = DeOnderbuikClient(config)
+print('✅ Client created successfully')
 "
 ```
 
@@ -294,7 +292,7 @@ When everything works correctly:
 1. **✅ API Health**: Should return `{"status": "healthy"}`
 2. **✅ Monitoring Demo**: Shows colorful logs with costs and emojis
 3. **✅ CLI Commands**: Rich formatted output with tables and colors
-4. **✅ Telegram Bot**: Responds to messages and processes images
+4. **✅ CLI Interface**: Responds to commands and processes queries
 5. **✅ Cost Tracking**: Shows real-time cost breakdown and analytics
 6. **✅ Tests**: Core tests pass with good coverage
 

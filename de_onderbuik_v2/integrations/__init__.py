@@ -1,3 +1,4 @@
 """
-Phase 8: Integration adapters for external platforms.
+Integration adapters for external platforms.
+Currently focused on CLI interface.
 """
