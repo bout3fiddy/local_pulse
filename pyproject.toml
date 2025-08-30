@@ -64,6 +64,7 @@ langgraph = "^0.0.20"
 # - requests for HTTP client
 aiofiles = "^24.1.0"
 python-dateutil = "^2.8.2"
+agno = "^1.8.1"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"
