@@ -1,0 +1,8 @@
+# Tavily toolkit configuration
+toolkit: tavily
+config:
+  api_key: "${TAVILY_API_KEY}"
+  search_depth: "advanced"
+  max_results: 5
+  include_domains: [] # No restrictions
+  exclude_domains: [] # No exclusions

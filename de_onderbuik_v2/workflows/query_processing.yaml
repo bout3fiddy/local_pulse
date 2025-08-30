@@ -1,0 +1,373 @@
+# Query Processing Workflow - Phase 3 Implementation
+# Handles natural language queries with intelligent routing and hybrid search
+name: query_processing
+version: "1.0"
+description: "Process natural language queries with intelligent routing and hybrid search capabilities"
+
+# Workflow inputs
+inputs:
+  - name: user_query
+    type: string
+    required: true
+    description: "Natural language query from user"
+  - name: limit
+    type: integer
+    default: 10
+    minimum: 1
+    maximum: 100
+    description: "Maximum number of results to return"
+  - name: include_metadata
+    type: boolean
+    default: false
+    description: "Include enrichment metadata in results"
+  - name: user_context
+    type: object
+    required: false
+    description: "Optional user context (location, preferences, etc.)"
+
+# Workflow outputs
+outputs:
+  results: "${steps.format_response.outputs.formatted_results}"
+  query_type: "${steps.parse_intent.outputs.intent_type}"
+  processing_metadata: "${steps.generate_metadata.outputs.metadata}"
+  total_results: "${steps.route_query.outputs.result_count}"
+  response_text: "${steps.format_response.outputs.natural_response}"
+
+# Sequential query processing steps
+steps:
+  # Step 1: Parse user intent and classify query type
+  - name: parse_intent
+    toolkit: openrouter
+    tool: chat_completion
+    inputs:
+      model: "google/gemini-2.5-flash-lite"
+      messages:
+        - role: system
+          content: |
+            Parse natural language queries about events and classify intent.
+
+            Query Types:
+            1. structured: Date/price/location filters ("Events this weekend under €30 in Amsterdam")
+            2. semantic: Similarity/vibe queries ("Electronic music events with good vibes")
+            3. entity_lookup: Specific entity metadata ("What's Martin Garrix's Spotify ID?")
+            4. hybrid: Combined structured + semantic ("Jazz events this weekend under €30")
+
+            For each query, extract:
+            - intent_type: One of the four types above
+            - filters: Structured filters (dates, prices, locations, categories)
+            - semantic_query: Natural language part for similarity search
+            - entity_name: Specific entity being queried (if applicable)
+            - metadata_field: Specific field requested (spotify_id, instagram, etc.)
+            - sort_preference: How results should be ordered
+            - confidence: How confident you are in the classification
+
+            Date parsing guidelines:
+            - "this weekend" = next Saturday and Sunday
+            - "tonight" = today after 6 PM
+            - "this week" = next 7 days
+            - "next month" = upcoming month
+
+            Price parsing:
+            - Extract numeric values and currency
+            - "under €30" = max_price: 30
+            - "free events" = max_price: 0
+
+            Location parsing:
+            - City names, venue names, neighborhoods
+            - "Amsterdam" = city filter
+            - "Paradiso" = venue filter
+
+        - role: user
+          content: |
+            Query: "${inputs.user_query}"
+
+            User Context: ${inputs.user_context || "No additional context"}
+
+            Parse this query and classify the intent with extracted parameters.
+
+      response_format:
+        type: json_object
+        schema:
+          type: object
+          properties:
+            intent_type:
+              type: string
+              enum: ["structured", "semantic", "entity_lookup", "hybrid"]
+            confidence:
+              type: number
+              minimum: 0
+              maximum: 1
+            filters:
+              type: object
+              properties:
+                date_range:
+                  type: object
+                  properties:
+                    start:
+                      type: string
+                      format: date-time
+                    end:
+                      type: string
+                      format: date-time
+                max_price:
+                  type: number
+                min_price:
+                  type: number
+                city:
+                  type: string
+                venue_name:
+                  type: string
+                category:
+                  type: string
+                search_text:
+                  type: string
+            semantic_query:
+              type: string
+            entity_name:
+              type: string
+            metadata_field:
+              type: string
+            sort_preference:
+              type: object
+              properties:
+                field:
+                  type: string
+                  enum: ["date", "price", "relevance", "popularity"]
+                direction:
+                  type: string
+                  enum: ["asc", "desc"]
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 100
+            parsing_notes:
+              type: array
+              items:
+                type: string
+
+      max_tokens: 600
+      temperature: 0.1
+
+    outputs:
+      intent_type: "${output.content.intent_type}"
+      filters: "${output.content.filters}"
+      semantic_query: "${output.content.semantic_query}"
+      entity_name: "${output.content.entity_name}"
+      metadata_field: "${output.content.metadata_field}"
+      sort_preference: "${output.content.sort_preference}"
+      parsing_confidence: "${output.content.confidence}"
+      parsing_notes: "${output.content.parsing_notes}"
+
+  # Step 2: Route query based on parsed intent
+  - name: route_query
+    type: condition
+    condition: "${steps.parse_intent.outputs.intent_type}"
+    branches:
+      # Structured queries (date/price/location filters)
+      - condition: "intent_type == 'structured'"
+        steps:
+          - name: execute_structured
+            tool: enriched_query.query_firestore_structured
+            inputs:
+              filters: "${steps.parse_intent.outputs.filters}"
+              sort: "${steps.parse_intent.outputs.sort_preference}"
+              limit: "${inputs.limit}"
+            outputs:
+              results: "${output.results}"
+              result_count: "${len(output.results)}"
+              query_metadata: "${output.metadata}"
+
+      # Semantic similarity queries
+      - condition: "intent_type == 'semantic'"
+        steps:
+          - name: generate_embedding
+            tool: embeddings.generate_embedding
+            inputs:
+              text: "${steps.parse_intent.outputs.semantic_query}"
+            outputs:
+              query_embedding: "${output.embedding}"
+
+          - name: execute_semantic
+            tool: enriched_query.query_vector_semantic
+            inputs:
+              query_text: "${steps.parse_intent.outputs.semantic_query}"
+              embedding: "${steps.generate_embedding.outputs.query_embedding}"
+              top_k: "${inputs.limit}"
+            outputs:
+              results: "${output.results}"
+              result_count: "${len(output.results)}"
+              similarity_scores: "${output.similarity_scores}"
+
+      # Entity metadata lookup queries
+      - condition: "intent_type == 'entity_lookup'"
+        steps:
+          - name: lookup_entity
+            tool: enriched_query.lookup_entity_metadata
+            inputs:
+              entity_name: "${steps.parse_intent.outputs.entity_name}"
+              metadata_field: "${steps.parse_intent.outputs.metadata_field}"
+            outputs:
+              results: "${output}"
+              result_count: 1
+              entity_found: "${output.found}"
+
+      # Hybrid queries (structured + semantic)
+      - condition: "intent_type == 'hybrid'"
+        steps:
+          - name: generate_hybrid_embedding
+            tool: embeddings.generate_embedding
+            inputs:
+              text: "${steps.parse_intent.outputs.semantic_query}"
+            outputs:
+              query_embedding: "${output.embedding}"
+
+          - name: execute_hybrid
+            tool: enriched_query.hybrid_search
+            inputs:
+              semantic_query: "${steps.parse_intent.outputs.semantic_query}"
+              embedding: "${steps.generate_hybrid_embedding.outputs.query_embedding}"
+              filters: "${steps.parse_intent.outputs.filters}"
+              limit: "${inputs.limit}"
+            outputs:
+              results: "${output.results}"
+              result_count: "${len(output.results)}"
+              hybrid_scores: "${output.hybrid_scores}"
+
+  # Step 3: Post-process and enrich results (if requested)
+  - name: enrich_results
+    condition: "${inputs.include_metadata && steps.route_query.outputs.result_count > 0}"
+    tool: enriched_query.enrich_query_results
+    inputs:
+      results: "${steps.route_query.outputs.results}"
+      enrichment_fields: ["spotify_ids", "instagram_handles", "websites"]
+      include_entity_details: true
+    outputs:
+      enriched_results: "${output.enriched_results}"
+      enrichment_summary: "${output.summary}"
+
+  # Step 4: Format response for user consumption
+  - name: format_response
+    toolkit: openrouter
+    tool: chat_completion
+    inputs:
+      model: "google/gemini-2.5-flash-lite"
+      messages:
+        - role: system
+          content: |
+            Format query results into natural, conversational responses.
+
+            Response Guidelines:
+            - For structured queries: Present results in a clear, organized manner
+            - For semantic queries: Highlight why results match the user's intent
+            - For entity lookups: Provide the specific information requested
+            - For hybrid queries: Balance structured info with semantic relevance
+
+            Response Format:
+            - Start with a brief summary of what was found
+            - Present results in a logical order (by date, relevance, etc.)
+            - Include key details: event name, date, venue, price
+            - For entity lookups: Provide the specific data requested
+            - End with helpful suggestions or related information
+
+            Tone: Friendly, informative, helpful
+            Length: Conversational but concise
+
+            Always include the structured results data for programmatic access.
+
+        - role: user
+          content: |
+            Original Query: "${inputs.user_query}"
+            Query Type: ${steps.parse_intent.outputs.intent_type}
+
+            Results Found: ${steps.route_query.outputs.result_count}
+
+            Results Data: ${steps.enrich_results.outputs.enriched_results || steps.route_query.outputs.results}
+
+            Format a natural, conversational response that directly answers the user's query.
+            Include both the natural language response and the structured data.
+
+      response_format:
+        type: json_object
+        schema:
+          type: object
+          properties:
+            natural_response:
+              type: string
+              description: "Human-readable response text"
+            formatted_results:
+              type: array
+              description: "Structured results for programmatic access"
+            summary:
+              type: object
+              properties:
+                total_found:
+                  type: integer
+                query_type:
+                  type: string
+                key_insights:
+                  type: array
+                  items:
+                    type: string
+            suggestions:
+              type: array
+              items:
+                type: string
+              description: "Related queries or helpful suggestions"
+
+      max_tokens: 800
+      temperature: 0.3
+
+    outputs:
+      natural_response: "${output.content.natural_response}"
+      formatted_results: "${output.content.formatted_results}"
+      response_summary: "${output.content.summary}"
+      suggestions: "${output.content.suggestions}"
+
+  # Step 5: Generate processing metadata and analytics
+  - name: generate_metadata
+    tool: query_builder.generate_query_metadata
+    inputs:
+      original_query: "${inputs.user_query}"
+      parsed_intent: "${steps.parse_intent.outputs}"
+      query_type: "${steps.parse_intent.outputs.intent_type}"
+      result_count: "${steps.route_query.outputs.result_count}"
+      processing_time: "${workflow.processing_time_ms}"
+      cost_breakdown: "${workflow.cost_summary}"
+    outputs:
+      metadata: "${output.metadata}"
+      analytics: "${output.analytics}"
+
+# Error handling configuration
+error_handling:
+  default_action: "log_and_continue"
+  user_facing_errors:
+    - "no_results_found"
+    - "query_parsing_failed"
+    - "entity_not_found"
+  fallback_responses:
+    no_results_found: "I couldn't find any events matching your criteria. Try broadening your search or checking different dates."
+    query_parsing_failed: "I had trouble understanding your query. Could you try rephrasing it?"
+    entity_not_found: "I couldn't find information about that specific entity. Could you check the spelling or try a different name?"
+
+# Performance monitoring
+monitoring:
+  log_level: "INFO"
+  track_query_patterns: true
+  track_user_satisfaction: true
+  alert_on_errors: true
+  metrics:
+    - "query_response_time"
+    - "result_relevance_score"
+    - "user_query_patterns"
+    - "cost_per_query"
+    - "cache_hit_rate"
+    - "error_rate_by_query_type"
+
+# Caching strategy for query optimization
+caching:
+  enabled: true
+  cache_parsed_intents: true
+  cache_embeddings: true
+  cache_frequent_queries: true
+  default_ttl: 1800 # 30 minutes
+  popular_query_ttl: 3600 # 1 hour for frequently asked queries

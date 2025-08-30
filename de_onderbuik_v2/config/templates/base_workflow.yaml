@@ -1,0 +1,58 @@
+# Base Workflow Template - Shared Configuration
+# Common patterns used across all workflows
+
+# Common error handling patterns
+error_handling_defaults: &error_defaults
+  strategy: continue_on_recoverable_errors
+  critical_errors: &critical_errors
+    - database_connection_failed
+    - authentication_failed
+    - storage_quota_exceeded
+  recoverable_errors: &recoverable_errors
+    - api_timeout
+    - rate_limit_exceeded
+    - temporary_service_unavailable
+  retry_policy: &retry_policy
+    max_attempts: 2
+    backoff_strategy: exponential
+    initial_delay_ms: 1000
+    max_delay_ms: 5000
+
+# Common caching patterns
+cache_defaults: &cache_defaults
+  enabled: true
+  ttl: 86400 # 24 hours
+  key_pattern: "${workflow_name}_${step_name}_${input_hash}"
+
+# Common cost tracking
+cost_tracking: &cost_tracking
+  enabled: true
+  track_per_step: true
+  alert_threshold_usd: 0.10
+
+# Reusable step patterns
+duplicate_check_step: &duplicate_check
+  name: check_duplicates
+  tool: hash_ops.check_hybrid_duplicates
+  cache: *cache_defaults
+  error_handler:
+    action: continue
+    fallback_value:
+      is_duplicate: false
+
+store_raw_step: &store_raw
+  name: store_raw
+  tool: firestore_ops.store_raw_event
+  cost_tracking: *cost_tracking
+  error_handler:
+    action: terminate
+    output:
+      status: error
+      error: "Failed to store raw event"
+
+# Common workflow metadata
+metadata_defaults: &metadata_defaults
+  version: "2.0"
+  framework: "custom"
+  cost_tracking: *cost_tracking
+  error_handling: *error_defaults

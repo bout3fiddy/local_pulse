@@ -1,0 +1,7 @@
+# SerpAPI toolkit configuration
+toolkit: serpapi
+config:
+  api_key: "${SERP_API_KEY}"
+  engine: "google"
+  gl: "nl" # Netherlands
+  hl: "en" # English results
