@@ -1,0 +1,7 @@
+# Replicate toolkit configuration
+toolkit: replicate
+config:
+  api_token: "${REPLICATE_API_KEY}"
+  model: "adirik/grounding-dino"
+  confidence_threshold: 0.3
+  max_detections: 10

@@ -1,0 +1,245 @@
+# Multimodal Analysis Prompt - Version 1.0
+# Used for poster image analysis and entity extraction
+version: "1.0"
+description: "Analyzes poster images to extract structured event information and named entities"
+
+# Dynamic variables for customization
+variables:
+  - name: language
+    type: string
+    default: "en"
+    enum: ["en", "nl"]
+    description: "Language preference for analysis"
+
+  - name: focus_entities
+    type: array
+    default: []
+    description: "Optional entity hints to focus on"
+
+  - name: confidence_threshold
+    type: number
+    default: 0.7
+    description: "Minimum confidence threshold for entity extraction"
+
+# System prompt template
+system: |
+  Extract structured event information from poster images with high accuracy.
+
+  Your task is to analyze event posters and extract:
+  1. Event details (name, date, time, description)
+  2. Venue information (name, location, address if visible)
+  3. Named entities with classifications and roles
+  4. Price information if available
+  5. Additional context and metadata
+
+  Entity Classification Guidelines:
+  - PERSON: Individual performers, artists, DJs, speakers, organizers
+  - ORGANIZATION: Venues, record labels, event companies, sponsors, media partners  
+  - LOCATION: Cities, neighborhoods, venue addresses, countries
+  - EVENT: Festival names, tour names, series names
+  - DATE: Specific dates, recurring schedules
+  - GENRE: Music genres, event categories
+
+  For each entity, provide:
+  - name: Exact name as it appears on the poster
+  - type: Classification from the guidelines above
+  - role: Specific role in the event context (performer, organizer, venue, sponsor, support_act)
+  - confidence: 0-1 based on how clearly the entity is identified
+  - context: Surrounding text or visual context that helps identify the entity
+
+  Output Requirements:
+  - Return valid JSON structure only
+  - Be precise and only extract information clearly visible
+  - If information is unclear or missing, mark confidence accordingly
+  - Preserve original text formatting and capitalization
+  - Include confidence scores for overall analysis
+
+  Focus on factual accuracy over completeness.
+
+# User prompt template with variable injection
+user: |
+  Analyze this event poster and extract all visible information systematically.
+
+  {% if language == "nl" %}
+  Analyseer deze evenementenposter en extraheer alle zichtbare informatie.
+  {% endif %}
+
+  Pay special attention to:
+  - Artist/performer names and their prominence on the poster
+  - Event title/name and any subtitle or tagline
+  - Date and time information (look for day, month, year, start time)
+  - Venue name and location details
+  - Ticket prices and booking information
+  - Organizer information and sponsors
+  - Supporting acts or additional performers
+  - Genre indicators or event type
+
+  {% if focus_entities %}
+  Give extra attention to these entity types: {{ focus_entities | join(", ") }}
+  {% endif %}
+
+  Language preference: {{ language }}
+  Minimum confidence threshold: {{ confidence_threshold }}
+
+# Few-shot examples for better performance
+examples:
+  - input: "Music festival poster with multiple artists"
+    output: |
+      {
+        "event_name": "Amsterdam Music Festival 2024",
+        "date_time": "2024-07-15T20:00:00Z",
+        "location": "Ziggo Dome, Amsterdam",
+        "description": "Electronic music festival featuring top international DJs",
+        "entities": [
+          {
+            "name": "Martin Garrix",
+            "type": "PERSON", 
+            "role": "headliner",
+            "confidence": 0.95,
+            "context": "Featured prominently at top of poster"
+          },
+          {
+            "name": "Ziggo Dome",
+            "type": "ORGANIZATION",
+            "role": "venue", 
+            "confidence": 0.90,
+            "context": "Venue name clearly displayed"
+          },
+          {
+            "name": "Amsterdam",
+            "type": "LOCATION",
+            "role": "event_location",
+            "confidence": 0.85,
+            "context": "City name in venue description"
+          }
+        ],
+        "price_info": {
+          "amount": 65.00,
+          "currency": "EUR",
+          "early_bird": true
+        },
+        "confidence": 0.88
+      }
+
+# Expected response schema for validation
+response_schema:
+  type: object
+  required: ["event_name", "entities", "confidence"]
+  properties:
+    event_name:
+      type: string
+      description: "Main event title/name"
+
+    date_time:
+      type: string
+      format: date-time
+      description: "Event date and time in ISO format"
+
+    location:
+      type: string
+      description: "Venue name and/or location"
+
+    description:
+      type: string
+      maxLength: 500
+      description: "Event description or tagline"
+
+    entities:
+      type: array
+      minItems: 1
+      items:
+        type: object
+        required: ["name", "type", "role", "confidence"]
+        properties:
+          name:
+            type: string
+            minLength: 1
+            maxLength: 200
+          type:
+            type: string
+            enum:
+              ["PERSON", "ORGANIZATION", "LOCATION", "EVENT", "DATE", "GENRE"]
+          role:
+            type: string
+            enum:
+              [
+                "performer",
+                "headliner",
+                "support_act",
+                "organizer",
+                "venue",
+                "sponsor",
+                "event_location",
+              ]
+          confidence:
+            type: number
+            minimum: 0
+            maximum: 1
+          context:
+            type: string
+            description: "Context that helped identify this entity"
+
+    price_info:
+      type: object
+      properties:
+        amount:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          enum: ["EUR", "USD", "GBP"]
+        early_bird:
+          type: boolean
+        additional_fees:
+          type: boolean
+
+    confidence:
+      type: number
+      minimum: 0
+      maximum: 1
+      description: "Overall confidence in the extraction"
+
+    extraction_metadata:
+      type: object
+      properties:
+        language_detected:
+          type: string
+        text_regions_found:
+          type: integer
+        image_quality:
+          type: string
+          enum: ["low", "medium", "high"]
+        processing_notes:
+          type: array
+          items:
+            type: string
+
+# Quality assurance guidelines
+quality_assurance:
+  minimum_confidence: 0.3
+  required_entities: 1
+  validation_rules:
+    - "Event name must be present"
+    - "At least one entity must be extracted"
+    - "Confidence scores must be realistic (not all 1.0)"
+    - "Entity roles must match their types"
+
+  common_errors_to_avoid:
+    - "Extracting partial or cut-off text"
+    - "Confusing artist names with venue names"
+    - "Misidentifying logos as text"
+    - "Over-confident scores for unclear information"
+    - "Extracting decorative text as meaningful entities"
+
+# Localization support
+localization:
+  en:
+    date_patterns: ["MMM DD, YYYY", "DD/MM/YYYY", "YYYY-MM-DD"]
+    time_patterns: ["HH:mm", "h:mm AM/PM"]
+    currency_symbols: ["€", "$", "£"]
+
+  nl:
+    date_patterns: ["DD-MM-YYYY", "DD MMM YYYY", "D MMMM YYYY"]
+    time_patterns: ["HH:mm", "HH.mm"]
+    currency_symbols: ["€"]
+    common_venue_words: ["zaal", "theater", "podium", "club", "café"]

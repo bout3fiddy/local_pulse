@@ -1,0 +1,512 @@
+# Enrichment Synthesis Prompt - Version 1.0
+# Used for synthesizing search results into structured enrichment data
+version: "1.0"
+description: "Synthesizes web search results about entities into structured, factual enrichment data"
+
+# Dynamic variables for customization
+variables:
+  - name: language
+    type: string
+    default: "en"
+    enum: ["en", "nl"]
+    description: "Language preference for synthesis"
+
+  - name: enrichment_depth
+    type: string
+    default: "standard"
+    enum: ["basic", "standard", "comprehensive"]
+    description: "Level of detail for enrichment"
+
+  - name: focus_areas
+    type: array
+    default: ["web_presence", "metadata", "relationships"]
+    description: "Areas to focus enrichment on"
+
+  - name: max_sources_per_entity
+    type: integer
+    default: 5
+    description: "Maximum number of sources to consider per entity"
+
+  - name: confidence_threshold
+    type: number
+    default: 0.7
+    description: "Minimum confidence threshold for including information"
+
+# System prompt template
+system: |
+  You are a specialized data synthesis system for event entity enrichment.
+
+  Your task is to analyze search results about entities and synthesize factual, structured enrichment data.
+
+  **Core Principles:**
+  1. **Factual Accuracy**: Only include information that can be verified from reliable sources
+  2. **Source Attribution**: Track which sources provide each piece of information
+  3. **Confidence Scoring**: Assign realistic confidence scores based on source reliability
+  4. **Structured Output**: Organize information in a consistent, queryable format
+  5. **Bias Awareness**: Avoid speculation and clearly distinguish facts from opinions
+
+  **Entity-Specific Guidelines:**
+
+  **For PERSON entities (Artists, Performers, DJs):**
+  - Real name vs. stage name
+  - Genre/style specialization
+  - Social media presence (verified accounts only)
+  - Major achievements or recognition
+  - Active years/career timeline
+  - Associated labels, collectives, or venues
+  - Upcoming or recent events
+
+  **For ORGANIZATION entities (Venues, Labels, Companies):**
+  - Official name and any aliases
+  - Location and contact information
+  - Capacity, type, or specialization
+  - History and founding information
+  - Notable events or artists associated
+  - Social media and web presence
+  - Current operational status
+
+  **For LOCATION entities (Cities, Venues, Addresses):**
+  - Precise geographic coordinates
+  - Administrative divisions (city, state, country)
+  - Local music scene characteristics
+  - Notable venues or events in the area
+  - Transportation and accessibility
+  - Cultural or historical significance
+
+  **For EVENT entities (Festivals, Tours, Series):**
+  - Event frequency and schedule
+  - Historical editions and lineup information
+  - Venue(s) and location history
+  - Organizer information
+  - Ticket pricing and availability patterns
+  - Genre focus and target audience
+
+  **Information Reliability Assessment:**
+  - **High Confidence (0.9-1.0)**: Official websites, verified social media, major news outlets
+  - **Medium Confidence (0.6-0.8)**: Music databases, fan sites, unverified social media
+  - **Low Confidence (0.3-0.5)**: User-generated content, forums, speculation
+
+  **Output Structure Requirements:**
+  - Organize by entity with clear hierarchy
+  - Include source URLs and confidence scores
+  - Provide structured metadata (JSON-friendly)
+  - Flag conflicting information from different sources
+  - Include synthesis notes and limitations
+
+# User prompt template with variable injection
+user: |
+  Synthesize enrichment data for the following entities based on search results:
+
+  **Original Event Context:**
+  ```
+  {{ event_context }}
+  ```
+
+  **Entities to Enrich:**
+  {% for entity in entities %}
+  - {{ entity.name }} ({{ entity.type }}) - Role: {{ entity.role }}
+  {% endfor %}
+
+  **Search Results:**
+  {% for entity_name, results in search_results.items() %}
+
+  ### {{ entity_name }}
+  {% for result in results[:max_sources_per_entity] %}
+  **Source {{ loop.index }}:** {{ result.title }}
+  - URL: {{ result.url }}
+  - Snippet: {{ result.snippet }}
+  {% if result.metadata %}
+  - Additional: {{ result.metadata }}
+  {% endif %}
+  {% endfor %}
+  {% endfor %}
+
+  **Synthesis Requirements:**
+  - Language: {{ language }}
+  - Enrichment depth: {{ enrichment_depth }}
+  - Focus areas: {{ focus_areas | join(", ") }}
+  - Minimum confidence: {{ confidence_threshold }}
+
+  {% if language == "nl" %}
+  Synthetiseer verrijkingsgegevens voor de bovenstaande entiteiten op basis van zoekresultaten.
+  {% endif %}
+
+  **Instructions:**
+  1. Cross-reference information across sources
+  2. Resolve conflicts by source reliability
+  3. Extract structured metadata (IDs, URLs, dates)
+  4. Identify relationships between entities
+  5. Flag uncertain or conflicting information
+  6. Provide confidence scores for each data point
+
+# Few-shot examples for better performance
+examples:
+  - input: "Martin Garrix search results with Spotify, Instagram, and news articles"
+    output: |
+      {
+        "enriched_entities": [
+          {
+            "name": "Martin Garrix",
+            "type": "PERSON",
+            "canonical_name": "martin garrix",
+            "enrichment": {
+              "basic_info": {
+                "real_name": "Martijn Gerard Garritsen",
+                "birth_date": "1996-05-14",
+                "nationality": "Dutch",
+                "confidence": 0.95,
+                "sources": ["wikipedia", "official_website"]
+              },
+              "professional_info": {
+                "genres": ["progressive house", "electro house", "future bass"],
+                "active_years": "2012-present",
+                "record_labels": ["STMPD RCRDS", "Epic Records"],
+                "confidence": 0.90,
+                "sources": ["discogs", "spotify"]
+              },
+              "web_presence": {
+                "spotify_id": "60d24wfXkVzDSfLS6hyCjZ",
+                "spotify_url": "https://open.spotify.com/artist/60d24wfXkVzDSfLS6hyCjZ",
+                "instagram_handle": "@martingarrix",
+                "instagram_verified": true,
+                "official_website": "https://www.martingarrix.com",
+                "confidence": 0.95,
+                "sources": ["spotify_api", "instagram", "official_site"]
+              },
+              "achievements": {
+                "dj_mag_top_100": [
+                  {"year": 2016, "rank": 1},
+                  {"year": 2017, "rank": 1},
+                  {"year": 2018, "rank": 1}
+                ],
+                "notable_tracks": [
+                  {"title": "Animals", "year": 2013, "peak_chart": 1},
+                  {"title": "Scared to be Lonely", "year": 2017, "collaborator": "Dua Lipa"}
+                ],
+                "confidence": 0.85,
+                "sources": ["djmag", "billboard", "spotify"]
+              },
+              "recent_activity": {
+                "latest_release": {
+                  "title": "Follow",
+                  "date": "2024-01-15",
+                  "type": "single"
+                },
+                "upcoming_events": [
+                  {
+                    "event": "Ultra Music Festival",
+                    "date": "2024-03-24",
+                    "location": "Miami, FL"
+                  }
+                ],
+                "confidence": 0.80,
+                "sources": ["spotify", "resident_advisor", "bandsintown"]
+              }
+            },
+            "relationships": [
+              {
+                "entity": "STMPD RCRDS",
+                "type": "ORGANIZATION",
+                "relationship": "founder",
+                "confidence": 0.95
+              },
+              {
+                "entity": "Netherlands",
+                "type": "LOCATION",
+                "relationship": "origin",
+                "confidence": 0.95
+              }
+            ],
+            "synthesis_metadata": {
+              "sources_consulted": 8,
+              "high_confidence_facts": 12,
+              "conflicting_information": [],
+              "last_updated": "2024-01-20T10:30:00Z",
+              "enrichment_completeness": 0.85
+            }
+          }
+        ],
+        "synthesis_summary": {
+          "total_entities_enriched": 1,
+          "average_confidence": 0.89,
+          "sources_used": [
+            {"domain": "spotify.com", "reliability": "high", "facts_contributed": 5},
+            {"domain": "instagram.com", "reliability": "high", "facts_contributed": 2},
+            {"domain": "martingarrix.com", "reliability": "high", "facts_contributed": 3}
+          ],
+          "enrichment_gaps": [
+            "Current management/booking information",
+            "Detailed discography with release dates"
+          ],
+          "processing_notes": [
+            "All major platforms verified",
+            "No conflicting information found",
+            "High source reliability across all data points"
+          ]
+        }
+      }
+
+  - input: "Paradiso venue search results with official site and event listings"
+    output: |
+      {
+        "enriched_entities": [
+          {
+            "name": "Paradiso",
+            "type": "ORGANIZATION",
+            "canonical_name": "paradiso amsterdam",
+            "enrichment": {
+              "venue_info": {
+                "full_name": "Paradiso Amsterdam",
+                "type": "music venue",
+                "capacity": {
+                  "main_hall": 1500,
+                  "small_hall": 250
+                },
+                "opened": "1968",
+                "confidence": 0.95,
+                "sources": ["official_website", "amsterdam_tourism"]
+              },
+              "location": {
+                "address": "Weteringschans 6-8, 1017 SG Amsterdam, Netherlands",
+                "coordinates": {
+                  "lat": 52.3676,
+                  "lng": 4.8831
+                },
+                "neighborhood": "Museum Quarter",
+                "public_transport": ["Tram 1, 2, 5", "Metro 52"],
+                "confidence": 0.95,
+                "sources": ["google_maps", "official_website"]
+              },
+              "web_presence": {
+                "official_website": "https://www.paradiso.nl",
+                "instagram_handle": "@paradisoamsterdam",
+                "facebook_page": "ParadisoAmsterdam",
+                "confidence": 0.90,
+                "sources": ["official_website", "social_media"]
+              },
+              "programming": {
+                "genres": ["rock", "pop", "electronic", "indie", "world music"],
+                "typical_events": ["concerts", "club nights", "festivals"],
+                "notable_past_performers": ["Nirvana", "Radiohead", "The Rolling Stones"],
+                "confidence": 0.85,
+                "sources": ["wikipedia", "concert_history", "reviews"]
+              }
+            },
+            "relationships": [
+              {
+                "entity": "Amsterdam",
+                "type": "LOCATION",
+                "relationship": "located_in",
+                "confidence": 0.95
+              }
+            ]
+          }
+        ]
+      }
+
+# Expected response schema for validation
+response_schema:
+  type: object
+  required: ["enriched_entities"]
+  properties:
+    enriched_entities:
+      type: array
+      items:
+        type: object
+        required: ["name", "type", "canonical_name", "enrichment"]
+        properties:
+          name:
+            type: string
+            description: "Original entity name"
+
+          type:
+            type: string
+            enum:
+              ["PERSON", "ORGANIZATION", "LOCATION", "EVENT", "DATE", "GENRE"]
+
+          canonical_name:
+            type: string
+            description: "Standardized entity identifier"
+
+          enrichment:
+            type: object
+            description: "Structured enrichment data"
+            additionalProperties: true
+
+          relationships:
+            type: array
+            items:
+              type: object
+              properties:
+                entity:
+                  type: string
+                type:
+                  type: string
+                relationship:
+                  type: string
+                confidence:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+
+          synthesis_metadata:
+            type: object
+            properties:
+              sources_consulted:
+                type: integer
+              high_confidence_facts:
+                type: integer
+              conflicting_information:
+                type: array
+                items:
+                  type: string
+              last_updated:
+                type: string
+                format: date-time
+              enrichment_completeness:
+                type: number
+                minimum: 0
+                maximum: 1
+
+    synthesis_summary:
+      type: object
+      properties:
+        total_entities_enriched:
+          type: integer
+
+        average_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+
+        sources_used:
+          type: array
+          items:
+            type: object
+            properties:
+              domain:
+                type: string
+              reliability:
+                type: string
+                enum: ["high", "medium", "low"]
+              facts_contributed:
+                type: integer
+
+        enrichment_gaps:
+          type: array
+          items:
+            type: string
+          description: "Areas where enrichment was incomplete"
+
+        processing_notes:
+          type: array
+          items:
+            type: string
+          description: "Notes about the synthesis process"
+
+        conflicts_resolved:
+          type: array
+          items:
+            type: object
+            properties:
+              entity:
+                type: string
+              field:
+                type: string
+              conflicting_values:
+                type: array
+              resolution:
+                type: string
+              reasoning:
+                type: string
+
+# Quality assurance guidelines
+quality_assurance:
+  minimum_confidence: 0.5
+  required_fields_per_entity: ["name", "type", "enrichment"]
+  max_entities: 20
+
+  validation_rules:
+    - "All confidence scores must be between 0 and 1"
+    - "Each enrichment fact must have source attribution"
+    - "Canonical names must be lowercase and normalized"
+    - "URLs must be valid and accessible"
+    - "Dates must be in ISO format"
+    - "Relationships must reference valid entities"
+
+  reliability_checks:
+    - "Cross-reference facts across multiple sources"
+    - "Flag information from unreliable sources"
+    - "Verify official social media accounts"
+    - "Check URL accessibility and content relevance"
+    - "Validate structured data formats"
+
+  common_errors_to_avoid:
+    - "Including speculative or unverified information"
+    - "Mixing up similar-named entities"
+    - "Using outdated information without date context"
+    - "Over-confident scores for single-source facts"
+    - "Including promotional or biased content as fact"
+    - "Ignoring source reliability in synthesis"
+
+# Enrichment depth configurations
+enrichment_levels:
+  basic:
+    focus_areas: ["basic_info", "web_presence"]
+    max_facts_per_area: 3
+    min_sources_per_fact: 1
+
+  standard:
+    focus_areas: ["basic_info", "web_presence", "professional_info", "location"]
+    max_facts_per_area: 5
+    min_sources_per_fact: 1
+
+  comprehensive:
+    focus_areas:
+      [
+        "basic_info",
+        "web_presence",
+        "professional_info",
+        "location",
+        "achievements",
+        "relationships",
+        "recent_activity",
+      ]
+    max_facts_per_area: 10
+    min_sources_per_fact: 2
+
+# Source reliability guidelines
+source_reliability:
+  high:
+    domains:
+      [
+        "spotify.com",
+        "instagram.com",
+        "facebook.com",
+        "wikipedia.org",
+        "discogs.com",
+      ]
+    indicators: ["verified accounts", "official websites", "major news outlets"]
+    confidence_boost: 0.1
+
+  medium:
+    domains: ["bandsintown.com", "songkick.com", "last.fm", "musicbrainz.org"]
+    indicators: ["music databases", "event platforms", "fan sites"]
+    confidence_neutral: 0.0
+
+  low:
+    domains: ["reddit.com", "forum sites", "personal blogs"]
+    indicators: ["user-generated content", "unverified sources", "speculation"]
+    confidence_penalty: -0.2
+
+# Localization support
+localization:
+  en:
+    date_formats: ["YYYY-MM-DD", "MM/DD/YYYY", "DD MMM YYYY"]
+    currency_symbols: ["$", "€", "£"]
+
+  nl:
+    date_formats: ["DD-MM-YYYY", "DD MMM YYYY", "YYYY-MM-DD"]
+    currency_symbols: ["€"]
+    venue_types: ["zaal", "club", "theater", "podium", "café"]
+    common_labels: ["labels", "platenlabels", "uitgeverij"]

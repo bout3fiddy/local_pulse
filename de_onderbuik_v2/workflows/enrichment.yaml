@@ -1,0 +1,500 @@
+# Entity Enrichment Workflow - Phase 3 Implementation
+# Event-driven workflow for enriching extracted entities with web search
+name: entity_enrichment
+version: "1.0"
+description: "Enrich extracted entities with comprehensive web search and synthesis"
+
+# Event triggers for this workflow
+triggers:
+  - event: "raw_event.stored"
+    condition: "${event.is_new_event && !event.is_duplicate}"
+    description: "Triggered when a new raw event is stored"
+
+# Workflow inputs (from event payload)
+inputs:
+  - name: event_id
+    type: string
+    required: true
+    description: "ID of the raw event to enrich"
+  - name: entities
+    type: array
+    required: true
+    description: "Extracted entities from image analysis"
+  - name: enrichment_level
+    type: string
+    default: "standard"
+    enum: ["basic", "standard", "comprehensive"]
+  - name: perceptual_hash
+    type: string
+    required: true
+    description: "Perceptual hash of the original image"
+
+# Workflow outputs
+outputs:
+  enriched_event_id: "${steps.store_enriched.outputs.enriched_event_id}"
+  enrichment_status: "${steps.store_enriched.outputs.status}"
+  total_cost: "${workflow.cost_summary.total_cost_usd}"
+  processing_summary: "${steps.generate_summary.outputs.summary}"
+
+# Sequential enrichment steps
+steps:
+  # Step 1: Load raw event data
+  - name: load_raw_event
+    tool: firestore_ops.get_raw_event
+    inputs:
+      event_id: "${inputs.event_id}"
+    outputs:
+      raw_event_data: "${output.event_data}"
+      load_success: "${output.success}"
+
+    error_handler:
+      action: terminate
+      output:
+        status: "error"
+        error: "Failed to load raw event data"
+
+  # Step 2: Enhanced entity extraction with context
+  - name: extract_entities
+    toolkit: openrouter
+    tool: chat_completion
+    inputs:
+      model: "google/gemini-2.5-flash-lite"
+      messages:
+        - role: system
+          content: |
+            Extract and classify named entities from event data with rich context.
+
+            Entity Classification Guidelines:
+            - PERSON: Individual performers, artists, DJs, speakers, organizers
+            - ORGANIZATION: Venues, record labels, event companies, sponsors, media partners
+            - LOCATION: Cities, neighborhoods, venue addresses, countries
+            - EVENT: Festival names, tour names, series names
+            - DATE: Specific dates, recurring schedules
+            - GENRE: Music genres, event categories
+
+            For each entity, provide:
+            - name: Exact name as appears
+            - type: Classification from above
+            - role: Specific role in event context
+            - confidence: 0-1 based on clarity
+            - context: Surrounding text that helps identify the entity
+
+            Return comprehensive JSON structure.
+
+        - role: user
+          content: |
+            Event Data: ${steps.load_raw_event.outputs.raw_event_data}
+
+            Previously Extracted Entities: ${inputs.entities}
+
+            Enhance and expand entity extraction with additional context.
+            Look for entities that might have been missed in initial extraction.
+            Provide rich contextual information for each entity.
+
+      response_format:
+        type: json_object
+        schema:
+          type: object
+          properties:
+            entities:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      [
+                        "PERSON",
+                        "ORGANIZATION",
+                        "LOCATION",
+                        "EVENT",
+                        "DATE",
+                        "GENRE",
+                      ]
+                  role:
+                    type: string
+                  confidence:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  context:
+                    type: string
+                  canonical_name:
+                    type: string
+                    description: "Normalized name for deduplication"
+            extraction_metadata:
+              type: object
+              properties:
+                total_entities:
+                  type: integer
+                high_confidence_count:
+                  type: integer
+                processing_notes:
+                  type: array
+                  items:
+                    type: string
+
+      max_tokens: 1000
+      temperature: 0.1
+
+    outputs:
+      enhanced_entities: "${output.content.entities}"
+      extraction_metadata: "${output.content.extraction_metadata}"
+
+  # Step 3: Generate targeted search queries for each entity
+  - name: generate_search_queries
+    toolkit: openrouter
+    tool: chat_completion
+    inputs:
+      model: "google/gemini-2.5-flash-lite"
+      messages:
+        - role: system
+          content: |
+            Generate targeted search queries for entity enrichment.
+
+            Query Generation Strategy:
+            - For PERSON entities: Focus on professional profiles, social media, official pages
+            - For ORGANIZATION entities: Official websites, contact info, background
+            - For LOCATION entities: Address details, venue information, capacity
+            - For EVENT entities: Official pages, ticketing, past editions
+
+            Prioritize queries that will find:
+            1. Official websites and social media
+            2. Spotify/Apple Music artist pages
+            3. Venue information and capacity
+            4. Contact information
+            5. Background and biographical information
+
+            Return queries with priority ranking and search intent.
+
+        - role: user
+          content: |
+            Entities to research: ${steps.extract_entities.outputs.enhanced_entities}
+
+            Event Context: ${steps.load_raw_event.outputs.raw_event_data}
+
+            Generate 2-4 targeted search queries per entity.
+            Focus on finding official information and metadata.
+
+      response_format:
+        type: json_object
+        schema:
+          type: object
+          properties:
+            queries:
+              type: array
+              items:
+                type: object
+                properties:
+                  entity_name:
+                    type: string
+                  entity_type:
+                    type: string
+                  query:
+                    type: string
+                  search_intent:
+                    type: string
+                    enum:
+                      [
+                        "official_page",
+                        "social_media",
+                        "metadata",
+                        "background",
+                        "contact",
+                      ]
+                  priority:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+                  expected_sources:
+                    type: array
+                    items:
+                      type: string
+
+      max_tokens: 1200
+      temperature: 0.2
+
+    outputs:
+      search_queries: "${output.content.queries}"
+      query_metadata: "${output.usage}"
+
+  # Step 4: Parallel web search execution
+  - name: parallel_search
+    type: parallel
+    max_concurrent: 5
+    timeout: 30000 # 30 seconds
+    steps:
+      # High-priority Tavily searches
+      - name: tavily_search_high_priority
+        toolkit: tavily
+        tool: search
+        iterate: "${steps.generate_search_queries.outputs.search_queries | filter(priority >= 4)}"
+        inputs:
+          query: "${item.query}"
+          search_depth: "advanced"
+          max_results: 5
+          include_domains: []
+          exclude_domains: ["pinterest.com", "tumblr.com"]
+        outputs:
+          search_results: "${output.results}"
+          entity_context:
+            entity_name: "${item.entity_name}"
+            entity_type: "${item.entity_type}"
+            search_intent: "${item.search_intent}"
+            priority: "${item.priority}"
+
+      # Standard Tavily searches for medium priority
+      - name: tavily_search_medium_priority
+        toolkit: tavily
+        tool: search
+        iterate: "${steps.generate_search_queries.outputs.search_queries | filter(priority == 3)}"
+        condition: "${inputs.enrichment_level != 'basic'}"
+        inputs:
+          query: "${item.query}"
+          search_depth: "basic"
+          max_results: 3
+        outputs:
+          search_results: "${output.results}"
+          entity_context:
+            entity_name: "${item.entity_name}"
+            entity_type: "${item.entity_type}"
+            search_intent: "${item.search_intent}"
+            priority: "${item.priority}"
+
+      # SerpAPI searches for comprehensive enrichment
+      - name: serpapi_search_comprehensive
+        toolkit: serpapi
+        tool: search
+        iterate: "${steps.generate_search_queries.outputs.search_queries | filter(priority >= 4)}"
+        condition: "${inputs.enrichment_level == 'comprehensive'}"
+        inputs:
+          q: "${item.query}"
+          location: "Netherlands"
+          gl: "nl"
+          hl: "en"
+          num: 5
+        outputs:
+          search_results: "${output.organic_results}"
+          entity_context:
+            entity_name: "${item.entity_name}"
+            entity_type: "${item.entity_type}"
+            search_intent: "${item.search_intent}"
+            priority: "${item.priority}"
+
+  # Step 5: Synthesize enrichment data from search results
+  - name: synthesize_enrichment
+    toolkit: openrouter
+    tool: chat_completion
+    inputs:
+      model: "google/gemini-2.5-flash-lite"
+      messages:
+        - role: system
+          content: |
+            Synthesize comprehensive enrichment data from search results.
+
+            Synthesis Guidelines:
+            - Extract factual information only from reliable sources
+            - Prioritize official websites, verified social media, established databases
+            - For artists: Focus on Spotify IDs, official websites, social media handles
+            - For venues: Extract capacity, address, contact info, type
+            - For organizations: Official websites, contact information, background
+
+            Output Structure:
+            - event: Enhanced event information
+            - venue: Comprehensive venue details
+            - entities: Enriched entity data with metadata
+            - enrichment: Structured metadata (Spotify IDs, social handles, etc.)
+
+            Quality Control:
+            - Mark confidence levels for all extracted information
+            - Note sources for verification
+            - Flag any conflicting information
+            - Preserve original entity names and add canonical versions
+
+        - role: user
+          content: |
+            Original Event: ${steps.load_raw_event.outputs.raw_event_data}
+
+            Enhanced Entities: ${steps.extract_entities.outputs.enhanced_entities}
+
+            Search Results Summary:
+            High Priority Tavily: ${steps.parallel_search.outputs.tavily_search_high_priority | truncate(4000)}
+
+            Medium Priority Tavily: ${steps.parallel_search.outputs.tavily_search_medium_priority | truncate(2000)}
+
+            SerpAPI Results: ${steps.parallel_search.outputs.serpapi_search_comprehensive | truncate(2000)}
+
+            Synthesize comprehensive enrichment data with high attention to accuracy.
+            Include metadata like Spotify IDs, Instagram handles, official websites, venue details.
+
+      response_format:
+        type: json_object
+        schema:
+          type: object
+          properties:
+            event:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                category:
+                  type: string
+                date:
+                  type: string
+                  format: date-time
+                enhanced_description:
+                  type: string
+            venue:
+              type: object
+              properties:
+                name:
+                  type: string
+                address:
+                  type: string
+                city:
+                  type: string
+                coordinates:
+                  type: object
+                  properties:
+                    lat:
+                      type: number
+                    lng:
+                      type: number
+                capacity:
+                  type: integer
+                venue_type:
+                  type: string
+                website:
+                  type: string
+                contact:
+                  type: object
+            entities:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  canonical_name:
+                    type: string
+                  type:
+                    type: string
+                  role:
+                    type: string
+                  confidence:
+                    type: number
+                  metadata:
+                    type: object
+                  enrichment_sources:
+                    type: array
+                    items:
+                      type: string
+            enrichment:
+              type: object
+              properties:
+                spotify_ids:
+                  type: array
+                  items:
+                    type: string
+                instagram_handles:
+                  type: array
+                  items:
+                    type: string
+                websites:
+                  type: array
+                  items:
+                    type: string
+                youtube_channels:
+                  type: array
+                  items:
+                    type: string
+                soundcloud_profiles:
+                  type: array
+                  items:
+                    type: string
+            synthesis_metadata:
+              type: object
+              properties:
+                confidence_score:
+                  type: number
+                sources_count:
+                  type: integer
+                enrichment_level:
+                  type: string
+                processing_notes:
+                  type: array
+                  items:
+                    type: string
+
+      max_tokens: 1500
+      temperature: 0.1
+
+    outputs:
+      enriched_data: "${output.content}"
+      synthesis_metadata: "${output.usage}"
+
+  # Step 6: Store enriched event in hybrid storage
+  - name: store_enriched
+    tool: storage_ops.store_enriched_event
+    inputs:
+      event_data: "${steps.synthesize_enrichment.outputs.enriched_data}"
+      raw_event_id: "${inputs.event_id}"
+      perceptual_hash: "${inputs.perceptual_hash}"
+      enrichment_level: "${inputs.enrichment_level}"
+    outputs:
+      enriched_event_id: "${output.firestore_id}"
+      vector_id: "${output.vector_id}"
+      entity_ids: "${output.entity_ids}"
+      status: "${output.success ? 'completed' : 'failed'}"
+
+  # Step 7: Generate processing summary
+  - name: generate_summary
+    tool: entity_recognition.generate_processing_summary
+    inputs:
+      original_entities: "${inputs.entities}"
+      enriched_entities: "${steps.synthesize_enrichment.outputs.enriched_data.entities}"
+      search_query_count: "${len(steps.generate_search_queries.outputs.search_queries)}"
+      enrichment_level: "${inputs.enrichment_level}"
+      cost_breakdown: "${workflow.cost_summary}"
+    outputs:
+      summary: "${output.summary}"
+      statistics: "${output.statistics}"
+
+# Error handling configuration
+error_handling:
+  default_action: "log_and_continue"
+  critical_errors:
+    - "raw_event_not_found"
+    - "storage_operation_failed"
+  retry_policy:
+    max_attempts: 2
+    backoff: "linear"
+    initial_delay: 2000 # 2 seconds
+  fallback_strategy: "basic_enrichment"
+
+# Performance and monitoring
+monitoring:
+  log_level: "INFO"
+  track_performance: true
+  track_costs: true
+  alert_on_errors: true
+  metrics:
+    - "enrichment_success_rate"
+    - "entities_enriched_per_event"
+    - "search_queries_per_entity"
+    - "cost_per_enrichment"
+    - "processing_time_total"
+    - "search_result_quality"
+
+# Caching strategy
+caching:
+  enabled: true
+  cache_search_results: true
+  cache_entity_enrichments: true
+  default_ttl: 7200 # 2 hours
+  long_term_cache_ttl: 604800 # 1 week for stable entity data

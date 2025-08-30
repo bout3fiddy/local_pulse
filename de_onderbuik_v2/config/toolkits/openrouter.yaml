@@ -1,0 +1,37 @@
+# OpenRouter toolkit configuration with profiles
+toolkit: openrouter
+
+# Base configuration shared across all profiles
+base_config: &base_openrouter
+  api_key: "${OPENROUTER_API_KEY}"
+  model: "google/gemini-2.5-flash-lite"
+  prompt_caching: true
+  structured_output: true
+
+# Profile-specific configurations
+profiles:
+  # For OCR tasks - high accuracy, low creativity
+  ocr:
+    <<: *base_openrouter
+    max_tokens: 1000
+    temperature: 0.1
+    system_prompt: "Extract all visible text from this image. Return only the text content, preserving line breaks and spacing as much as possible. Do not add any commentary or analysis."
+    user_prompt: "Extract all text from this image:"
+    image_compression:
+      max_size_kb: 400
+      quality: 95
+
+  # For multimodal analysis - balanced creativity
+  multimodal:
+    <<: *base_openrouter
+    max_tokens: 800
+    temperature: 0.3
+    image_compression:
+      max_size_kb: 500
+      quality: 85
+
+  # Default fallback profile
+  default:
+    <<: *base_openrouter
+    max_tokens: 800
+    temperature: 0.3
