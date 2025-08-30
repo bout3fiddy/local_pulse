@@ -141,7 +141,7 @@ async def process_image_endpoint(
     start_time = datetime.utcnow()
     
     # Log request start
-    log_request_start(request_id, "/api/v2/process", "POST")
+    log_request_start(request_id, "/api/process", "POST")
     
     try:
         # Determine image source and get image bytes
@@ -275,7 +275,7 @@ async def query_events_endpoint(
     request_id = str(uuid.uuid4())
     start_time = datetime.utcnow()
     
-    log_request_start(request_id, "/api/v2/query", "POST")
+    log_request_start(request_id, "/api/query", "POST")
     
     try:
         logger.log_structured("info", "user_action", {
@@ -363,7 +363,7 @@ async def get_event_endpoint(
     request_id = str(uuid.uuid4())
     start_time = datetime.utcnow()
     
-    log_request_start(request_id, f"/api/v2/event/{event_id}", "GET")
+    log_request_start(request_id, f"/api/event/{event_id}", "GET")
     
     try:
         # Mock event retrieval - would integrate with actual Firestore

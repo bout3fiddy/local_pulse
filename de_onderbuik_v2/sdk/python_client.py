@@ -129,7 +129,7 @@ class DeOnderbuikClient:
                 
                 response = await self._make_request(
                     "POST", 
-                    "/api/v2/process",
+                    "/api/process",
                     data=data
                 )
                 
@@ -144,7 +144,7 @@ class DeOnderbuikClient:
                 
                 response = await self._make_request(
                     "POST",
-                    "/api/v2/process", 
+                    "/api/process", 
                     json=payload
                 )
                 
@@ -160,7 +160,7 @@ class DeOnderbuikClient:
                 
                 response = await self._make_request(
                     "POST",
-                    "/api/v2/process",
+                    "/api/process",
                     json=payload
                 )
                 
@@ -213,7 +213,7 @@ class DeOnderbuikClient:
             
             response = await self._make_request(
                 "POST",
-                "/api/v2/query",
+                "/api/query",
                 json=payload
             )
             
@@ -254,7 +254,7 @@ class DeOnderbuikClient:
             
             response = await self._make_request(
                 "GET",
-                f"/api/v2/event/{event_id}",
+                f"/api/event/{event_id}",
                 params=params
             )
             
@@ -278,7 +278,7 @@ class DeOnderbuikClient:
         await self._ensure_session()
         
         try:
-            response = await self._make_request("GET", "/api/v2/health")
+            response = await self._make_request("GET", "/api/health")
             return response
             
         except Exception as e:
@@ -299,7 +299,7 @@ class DeOnderbuikClient:
             params = {"hours": hours}
             response = await self._make_request(
                 "GET",
-                "/api/v2/cost-analytics",
+                "/api/cost-analytics",
                 params=params
             )
             return response
@@ -316,7 +316,7 @@ class DeOnderbuikClient:
         await self._ensure_session()
         
         try:
-            async with self.session.get(f"{self.config.base_url}/api/v2/metrics") as response:
+            async with self.session.get(f"{self.config.base_url}/api/metrics") as response:
                 if response.status == 200:
                     return await response.text()
                 else:

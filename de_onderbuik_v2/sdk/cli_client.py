@@ -365,7 +365,7 @@ def batch(ctx, image_directory, pattern, concurrent, enrichment, output_dir):
 
 
 # Display functions
-def display_processing_result(result: Dict, show_costs: bool, verbose: bool):
+def display_processing_result(result: dict, show_costs: bool, verbose: bool):
     """Display image processing results."""
     if not result.get('success'):
         error_msg = f"❌ Processing failed: {result.get('error', 'Unknown error')}"
@@ -433,7 +433,7 @@ def display_processing_result(result: Dict, show_costs: bool, verbose: bool):
             click.echo(f"  Total Cost: ${total_cost:.4f}")
 
 
-def display_query_results(result: Dict, output_format: str, verbose: bool):
+def display_query_results(result: dict, output_format: str, verbose: bool):
     """Display query results."""
     if not result.get('success'):
         error_msg = f"❌ Query failed: {result.get('error', 'Unknown error')}"
@@ -508,7 +508,7 @@ def display_query_results(result: Dict, output_format: str, verbose: bool):
                 click.echo(f"     💰 {price.get('currency', '')} {price.get('amount', 'N/A')}")
 
 
-def display_health_status(health_data: Dict, verbose: bool):
+def display_health_status(health_data: dict, verbose: bool):
     """Display API health status."""
     if RICH_AVAILABLE:
         # Get overall status
@@ -565,7 +565,7 @@ def display_health_status(health_data: Dict, verbose: bool):
             click.echo(f"  {service}: {service_status}")
 
 
-def display_cost_breakdown(cost_data: Dict):
+def display_cost_breakdown(cost_data: dict):
     """Display cost breakdown information."""
     if not cost_data:
         return
@@ -604,7 +604,7 @@ def display_cost_breakdown(cost_data: Dict):
             click.echo(f"  TOTAL: ${total_cost:.4f}")
 
 
-def display_enrichment_data(enrichment: Dict):
+def display_enrichment_data(enrichment: dict):
     """Display enrichment metadata."""
     if not enrichment:
         return
@@ -630,7 +630,7 @@ def display_enrichment_data(enrichment: Dict):
             click.echo(f"  {key}: {value}")
 
 
-def display_event_details(result: Dict, verbose: bool):
+def display_event_details(result: dict, verbose: bool):
     """Display detailed event information."""
     # Similar to display_processing_result but for single event
     data = result.get('data', {})
@@ -673,7 +673,7 @@ def display_event_details(result: Dict, verbose: bool):
         click.echo(f"  Date: {data.get('date', 'N/A')}")
 
 
-def display_batch_results(results: List[Dict], verbose: bool):
+def display_batch_results(results: List[dict], verbose: bool):
     """Display batch processing results."""
     successful = [r for r in results if r.get('success')]
     failed = [r for r in results if not r.get('success')]
@@ -708,7 +708,7 @@ def display_batch_results(results: List[Dict], verbose: bool):
         click.echo(f"  📁 Total: {len(results)}")
 
 
-def display_cost_analytics(analytics_data: Dict, verbose: bool):
+def display_cost_analytics(analytics_data: dict, verbose: bool):
     """Display cost analytics and recommendations."""
     if not analytics_data.get('success'):
         error_msg = f"❌ Analytics failed: {analytics_data.get('error', 'Unknown error')}"
@@ -757,7 +757,7 @@ def display_cost_analytics(analytics_data: Dict, verbose: bool):
         click.echo(f"  Avg per Request: ${analytics.get('average_cost_per_request', 0):.4f}")
 
 
-def save_result_to_file(result: Dict, output_path: str):
+def save_result_to_file(result: dict, output_path: str):
     """Save result to JSON file."""
     output_file = Path(output_path)
     output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -766,7 +766,7 @@ def save_result_to_file(result: Dict, output_path: str):
         json.dump(result, f, indent=2, ensure_ascii=False)
 
 
-def save_batch_results(results: List[Dict], output_dir: str):
+def save_batch_results(results: List[dict], output_dir: str):
     """Save batch results to directory."""
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)

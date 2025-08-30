@@ -24,7 +24,7 @@ from prompts.ab_testing import ABTestingFramework, ABTestStatus
 from utils.logging_config import get_logger
 
 
-router = APIRouter(prefix="/api/v2/prompts", tags=["prompts"])
+router = APIRouter(prefix="/api/prompts", tags=["prompts"])
 logger = get_logger(__name__)
 
 
