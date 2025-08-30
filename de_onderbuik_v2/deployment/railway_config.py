@@ -31,14 +31,7 @@ def generate_railway_config() -> Dict[str, Any]:
                         "METRICS_PORT": "$PORT"
                     }
                 },
-                {
-                    "name": "telegram-bot",
-                    "startCommand": "python -m integrations.telegram --webhook-url $RAILWAY_STATIC_URL/integrations/telegram/webhook",
-                    "variables": {
-                        "LOG_LEVEL": "INFO",
-                        "LOG_ENVIRONMENT": "production"
-                    }
-                },
+
                 {
                     "name": "monitoring",
                     "startCommand": "python -m monitoring.cli metrics-server --port $PORT",
@@ -61,7 +54,7 @@ def get_required_environment_variables() -> List[str]:
         "OPENROUTER_API_KEY",
         "REPLICATE_API_TOKEN", 
         "TAVILY_API_KEY",
-        "TELEGRAM_BOT_API_KEY",
+
         
         # Google Cloud (Firestore)
         "GOOGLE_APPLICATION_CREDENTIALS",
@@ -252,12 +245,6 @@ LOG_ENVIRONMENT = "production"
 LOG_COLORS = "false"
 LOG_EMOJIS = "false"
 
-[[deploy.services]]
-name = "telegram-bot"
-startCommand = "cd de_onderbuik_v2 && python -m integrations.telegram --webhook-url $RAILWAY_STATIC_URL/integrations/telegram/webhook"
-[deploy.services.variables]
-LOG_LEVEL = "INFO"
-LOG_ENVIRONMENT = "production"
 
 [[deploy.services]]
 name = "monitoring"

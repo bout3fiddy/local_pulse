@@ -48,7 +48,7 @@ psutil = "^5.9.0"
 rich = "^14.1.0"
 colorama = "^0.4.6"
 python-multipart = "^0.0.20"
-python-telegram-bot = "^22.3"
+
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.0.0"
