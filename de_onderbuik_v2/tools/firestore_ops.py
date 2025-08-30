@@ -3,8 +3,7 @@ Pure functions for Firestore operations.
 """
 
 from google.cloud import firestore
-from typing import Optional, Dict, List, Any
-from datetime import datetime
+from typing import Optional, List
 import uuid
 
 from utils.logging_config import get_logger

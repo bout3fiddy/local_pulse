@@ -3,7 +3,7 @@ Embedding generation for semantic search.
 """
 
 from sentence_transformers import SentenceTransformer
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 import hashlib
 
 

@@ -6,17 +6,14 @@ Shows aesthetic logging, cost tracking, and real-time monitoring.
 import asyncio
 import random
 import json
-from datetime import datetime
-from typing import Dict, Any
 
 from utils.enhanced_logging import (
-    configure_global_logging, get_logger, 
-    log_startup, log_request_start, log_request_end
+    configure_global_logging, log_startup, 
+    log_request_start, log_request_end
 )
 from utils.cost_tracker import initialize_cost_tracker
 from monitoring.cost_monitor import create_cost_monitor
 from monitoring.metrics import initialize_metrics
-from monitoring.dashboard import create_dashboard
 
 
 async def simulate_api_calls(logger, cost_tracker, metrics_collector):

@@ -9,7 +9,6 @@ from typing import Dict, Any, List, Optional, Iterator, Tuple
 from pathlib import Path
 from collections import defaultdict, Counter
 from dataclasses import dataclass
-import re
 
 from utils.logging_config import StructuredLogger
 

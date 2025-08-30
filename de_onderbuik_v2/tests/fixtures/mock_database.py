@@ -7,13 +7,11 @@ for testing the De Onderbuik v2 system without external dependencies.
 
 import random
 import uuid
-import json
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional, Tuple
 from dataclasses import dataclass, field
 from collections import defaultdict
 import hashlib
-from pathlib import Path
 
 
 @dataclass

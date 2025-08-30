@@ -8,12 +8,12 @@ including structural validation, content quality checks, and performance validat
 import re
 import json
 import yaml
-from typing import Dict, List, Optional, Any, Tuple, Set
+from typing import Dict, List, Optional, Any, Set
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 import jsonschema
-from jinja2 import Template, TemplateSyntaxError, Environment
+from jinja2 import TemplateSyntaxError, Environment
 import statistics
 
 import sys
@@ -408,7 +408,7 @@ class PromptValidator:
             
             try:
                 # Parse template
-                template = self.jinja_env.from_string(template_content)
+                self.jinja_env.from_string(template_content)
                 
                 # Check template complexity
                 complexity = self._calculate_template_complexity(template_content)

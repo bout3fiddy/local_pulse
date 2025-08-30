@@ -7,7 +7,6 @@ Provides clean, organized coverage output without the long missing line strings.
 
 import subprocess
 import sys
-from pathlib import Path
 
 
 def run_clean_coverage():

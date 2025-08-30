@@ -13,10 +13,9 @@ import asyncio
 import json
 import yaml
 from pathlib import Path
-from typing import Dict, Any, Optional, List, Union, Tuple
+from typing import Dict, Any, Optional, List, Tuple
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from functools import lru_cache
 from jinja2 import Template, Environment, FileSystemLoader, TemplateError
 import hashlib
 import time
@@ -203,7 +202,6 @@ class PromptManager:
     def _validate_prompt_structure(self, prompt_data: Dict[str, Any], prompt_name: str) -> bool:
         """Validate the structure of a prompt template."""
         required_fields = ["version"]
-        optional_fields = ["system", "user", "assistant", "variables", "examples", "response_schema"]
         
         # Check required fields
         for field in required_fields:

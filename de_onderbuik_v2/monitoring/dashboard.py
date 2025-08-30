@@ -4,9 +4,8 @@ Provides visual monitoring of costs, performance, and system health.
 """
 
 import asyncio
-import json
 from datetime import datetime, timedelta
-from typing import Dict, Any, List, Optional
+from typing import Optional
 from dataclasses import dataclass
 from collections import deque
 
@@ -15,8 +14,6 @@ try:
     from rich.live import Live
     from rich.panel import Panel
     from rich.table import Table
-    from rich.columns import Columns
-    from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.layout import Layout
     from rich.text import Text
     from rich import box
@@ -391,7 +388,7 @@ class MonitoringDashboard:
     
     async def _update_data(self):
         """Update dashboard data."""
-        current_time = datetime.utcnow()
+        datetime.utcnow()
         
         # Update cost history
         analytics = self.cost_monitor.get_cost_analytics(hours=1)

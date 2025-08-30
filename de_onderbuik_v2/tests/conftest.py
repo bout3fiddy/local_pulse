@@ -94,7 +94,7 @@ def pytest_collection_modifyitems(config, items):
 def test_logger(request):
     """Auto-use fixture to log test execution."""
     test_name = request.node.name
-    test_path = str(request.node.fspath)
+    str(request.node.fspath)
     
     print(f"\n🧪 Running test: {test_name}")
     

@@ -24,6 +24,13 @@ from monitoring.metrics import initialize_metrics, get_metrics_collector
 from tools.image_ops import validate_image_format, process_image
 from tools.enriched_query import query_enriched_events
 from tools.query_builder import determine_query_intent
+from google.cloud import firestore
+from google.cloud import aiplatform
+import os
+from dotenv import load_dotenv
+
+# Load environment variables from parent directory
+load_dotenv(os.path.join(os.path.dirname(__file__), '../../..', '.env'))
 
 
 # Initialize logging and monitoring
@@ -290,17 +297,23 @@ async def query_events_endpoint(
         with metrics.time_api_call("query_parser", "intent_detection"):
             intent = determine_query_intent(request.query)
         
-        # Execute query with monitoring
-        with metrics.time_workflow("query_processing", "api"):
-            # Mock query execution for now - would integrate with actual tools
-            query_result = await simulate_query_execution(
-                user_query=request.query,
-                intent=intent,
-                limit=request.limit,
-                include_metadata=request.include_metadata,
-                cost_tracker=cost_tracker,
-                request_id=request_id
-            )
+        # Execute query without metrics timing to isolate the issue
+        query_result = await execute_enriched_query(
+            user_query=request.query,
+            intent=intent,
+            limit=request.limit,
+            include_metadata=request.include_metadata,
+            cost_tracker=cost_tracker,
+            request_id=request_id
+        )
+        
+        # Debug logging
+        logger.log_structured("debug", "query_result_check", {
+            "query_result_type": type(query_result).__name__,
+            "query_result_is_none": query_result is None,
+            "query_result_keys": list(query_result.keys()) if query_result else None,
+            "request_id": request_id
+        })
         
         processing_time_ms = (datetime.utcnow() - start_time).total_seconds() * 1000
         cost_summary = cost_tracker.get_request_cost(request_id)
@@ -308,8 +321,9 @@ async def query_events_endpoint(
         # Log successful completion
         log_request_end(request_id, 200, processing_time_ms)
         
-        # Record metrics
-        metrics.record_api_cost("de_onderbuik", "query_events", cost_summary['total_cost_usd'], request_id)
+        # Record metrics with defensive coding
+        total_cost = cost_summary.get('total_cost_usd', 0.0) if cost_summary else 0.0
+        metrics.record_api_cost("de_onderbuik", "query_events", total_cost, request_id)
         metrics.record_workflow_execution("query_processing", processing_time_ms / 1000, "success", "api")
         
         # Background: Log cost summary
@@ -366,8 +380,8 @@ async def get_event_endpoint(
     log_request_start(request_id, f"/api/event/{event_id}", "GET")
     
     try:
-        # Mock event retrieval - would integrate with actual Firestore
-        event_data = await simulate_event_retrieval(
+        # Execute real event retrieval - no fallback to mock data
+        event_data = await get_event_by_id(
             event_id=event_id,
             include_enrichment=include_enrichment,
             cost_tracker=cost_tracker,
@@ -677,6 +691,120 @@ async def simulate_image_processing(
         "enrichment_level": enrichment_level,
         "processing_steps": ["validation", "hash_calculation", "object_detection", "llm_analysis", "enrichment"]
     }
+
+
+async def execute_enriched_query(
+    user_query: str,
+    intent: Dict[str, Any],
+    limit: int,
+    include_metadata: bool,
+    cost_tracker,
+    request_id: str
+) -> Dict[str, Any]:
+    """Execute real enriched query with database clients."""
+    
+    # Initialize database clients using correct environment variables
+    project_id = os.getenv('GCP_PROJECT_ID')
+    if not project_id:
+        raise ValueError("GCP_PROJECT_ID environment variable not set. Please check your .env file.")
+    
+    # Initialize Firestore client with credentials
+    credentials_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
+    if credentials_path and not os.path.isabs(credentials_path):
+        # Make path absolute relative to project root
+        credentials_path = os.path.join(os.path.dirname(__file__), '../../..', credentials_path)
+    
+    logger.log_structured("info", "database_connection", {
+        "project_id": project_id,
+        "credentials_path": credentials_path,
+        "request_id": request_id
+    })
+    
+    db_client = firestore.AsyncClient(project=project_id)
+    
+    # Initialize Vertex AI client (optional)
+    vector_client = None
+    try:
+        aiplatform.init(project=project_id, location=os.getenv('VERTEX_AI_LOCATION', 'us-central1'))
+        # Note: This would need proper Vertex AI vector search setup
+        # vector_client = aiplatform.MatchingEngineIndexEndpoint(...)
+    except Exception as e:
+        logger.log_structured("warning", "vector_client_init_failed", {
+            "error": str(e),
+            "message": "Continuing without vector search capabilities"
+        })
+    
+    # Simple embedding generator function
+    async def embedding_generator(text: str):
+        # This would normally use a proper embedding model
+        # For now, return a dummy embedding
+        return [0.0] * 768  # Standard embedding dimension
+    
+    try:
+        # Execute the actual query with limit parameter
+        result = await query_enriched_events(
+            user_query=user_query,
+            intent=intent,
+            db_client=db_client,
+            vector_client=vector_client,
+            embedding_generator=embedding_generator,
+            cost_tracker=cost_tracker,
+            request_id=request_id,
+            limit=limit  # Pass the limit parameter
+        )
+        
+        return result
+        
+    finally:
+        # Always close the database client
+        await db_client.close()
+
+
+async def get_event_by_id(
+    event_id: str,
+    include_enrichment: bool,
+    cost_tracker,
+    request_id: str
+) -> Optional[Dict[str, Any]]:
+    """Get event by ID with real database connection."""
+    
+    # Import the actual function
+    from tools.firestore_ops import get_enriched_event
+    
+    # Initialize database clients using correct environment variables
+    project_id = os.getenv('GCP_PROJECT_ID')
+    if not project_id:
+        raise ValueError("GCP_PROJECT_ID environment variable not set. Please check your .env file.")
+    
+    # Initialize Firestore client with credentials
+    credentials_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
+    if credentials_path and not os.path.isabs(credentials_path):
+        # Make path absolute relative to project root
+        credentials_path = os.path.join(os.path.dirname(__file__), '../../..', credentials_path)
+    
+    logger.log_structured("info", "database_connection", {
+        "project_id": project_id,
+        "credentials_path": credentials_path,
+        "event_id": event_id,
+        "request_id": request_id
+    })
+    
+    db_client = firestore.AsyncClient(project=project_id)
+    
+    try:
+        # Execute the actual retrieval
+        event_data = await get_enriched_event(
+            event_id=event_id,
+            db_client=db_client,
+            cost_tracker=cost_tracker,
+            request_id=request_id
+        )
+        
+        return event_data
+        
+    finally:
+        # Always close the database client
+        await db_client.close()
 
 
 async def simulate_query_execution(

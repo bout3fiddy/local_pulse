@@ -10,9 +10,7 @@ This script shows how to use the new prompt management capabilities including:
 """
 
 import asyncio
-import json
 from pathlib import Path
-from datetime import datetime
 
 from prompts import initialize_prompt_system
 from utils.logging_config import get_logger

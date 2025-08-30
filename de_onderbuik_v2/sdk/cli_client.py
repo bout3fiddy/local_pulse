@@ -8,7 +8,7 @@ import click
 import json
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 from datetime import datetime
 
 try:
@@ -16,7 +16,6 @@ try:
     from rich.table import Table
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn
-    from rich.syntax import Syntax
     from rich.text import Text
     from rich import box
     RICH_AVAILABLE = True
@@ -25,7 +24,7 @@ except ImportError:
 
 from sdk.python_client import (
     DeOnderbuikClient, APIConfig, DeOnderbuikAPIError,
-    BatchProcessor, create_client
+    BatchProcessor
 )
 
 
@@ -285,6 +284,29 @@ def analytics(ctx, hours, output):
             sys.exit(1)
     
     asyncio.run(run_analytics())
+
+
+@cli.command()
+@click.pass_context
+def chat(ctx):
+    """💬 Start interactive conversational mode."""
+    
+    async def run_chat():
+        from sdk.conversational_cli import ConversationalCLI
+        
+        cli_instance = ConversationalCLI(
+            api_url=ctx.obj['config'].base_url,
+            api_key=ctx.obj['config'].api_key
+        )
+        await cli_instance.start_conversation()
+    
+    try:
+        asyncio.run(run_chat())
+    except KeyboardInterrupt:
+        if RICH_AVAILABLE:
+            console.print("\n👋 Goodbye!", style="bold blue")
+        else:
+            click.echo("\n👋 Goodbye!")
 
 
 @cli.command()

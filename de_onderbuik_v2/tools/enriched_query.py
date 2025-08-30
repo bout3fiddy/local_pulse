@@ -4,14 +4,12 @@ Query operations for enriched event data.
 
 from google.cloud import firestore
 from google.cloud import aiplatform
-from typing import Optional, Dict, List, Any, Callable
+from typing import Optional, List, Callable
 from datetime import datetime
 import uuid
-import json
 
 from utils.logging_config import get_logger
 from utils.cost_tracker import CostTracker
-from tools.embeddings import generate_embedding_with_cache
 from tools.query_builder import passes_filters
 
 
@@ -25,7 +23,8 @@ async def query_enriched_events(
     vector_client: Optional[aiplatform.MatchingEngineIndexEndpoint],
     embedding_generator: Callable,
     cost_tracker: CostTracker,
-    request_id: Optional[str] = None
+    request_id: Optional[str] = None,
+    limit: int = 10
 ) -> dict:
     """Smart query routing based on parsed intent with comprehensive logging and cost tracking."""
     if not request_id:
@@ -41,7 +40,8 @@ async def query_enriched_events(
             db_client=db_client,
             filters=intent['filters'],
             cost_tracker=cost_tracker,
-            request_id=request_id
+            request_id=request_id,
+            limit=limit
         )
         
     elif intent['type'] == 'semantic':
@@ -66,18 +66,21 @@ async def query_enriched_events(
                 db_client=db_client,
                 search_text=intent['semantic_query'],
                 cost_tracker=cost_tracker,
-                request_id=request_id
+                request_id=request_id,
+                limit=limit
             )
         
     elif intent['type'] == 'entity_lookup':
         # Specific entity metadata with Firestore read
-        results = await lookup_entity_metadata(
+        entity_result = await lookup_entity_metadata(
             db_client=db_client,
             entity_name=intent['entity_name'],
-            metadata_field=intent['field'],
+            metadata_field=intent['metadata_field'],
             cost_tracker=cost_tracker,
             request_id=request_id
         )
+        # Wrap in list to match expected format
+        results = [entity_result] if entity_result.get('found') else []
         
     else:  # hybrid
         # Combined structured + semantic with both costs
@@ -103,7 +106,8 @@ async def query_enriched_events(
                 db_client=db_client,
                 filters=intent.get('filters', {}),
                 cost_tracker=cost_tracker,
-                request_id=request_id
+                request_id=request_id,
+                limit=limit
             )
     
     # Log complete query processing
@@ -118,7 +122,8 @@ async def query_enriched_events(
     
     # Log cost summary
     cost_tracker.log_request_summary(request_id)
-    total_cost = cost_tracker.get_request_cost(request_id)['total_cost_usd']
+    cost_summary = cost_tracker.get_request_cost(request_id)
+    total_cost = cost_summary.get('total_cost_usd', 0.0) if cost_summary else 0.0
     
     return {
         'query': user_query,

@@ -8,7 +8,6 @@ and component-specific analysis.
 
 import subprocess
 import json
-import sys
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Any

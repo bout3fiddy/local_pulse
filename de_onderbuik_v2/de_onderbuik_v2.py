@@ -3,11 +3,10 @@ De Onderbuik v2 - Main initialization and orchestration module.
 """
 
 import asyncio
-from pathlib import Path
 from typing import Optional
 
 from utils.config_loader import load_config, get_missing_env_vars, validate_required_env_vars
-from utils.logging_config import get_logger, StructuredLogger
+from utils.logging_config import get_logger
 from utils.cost_tracker import initialize_cost_tracker, CostTracker
 
 

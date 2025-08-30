@@ -19,8 +19,6 @@ import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from utils.logging_config import get_logger
-from utils.cost_tracker import CostTracker
 
 
 # Global test configuration

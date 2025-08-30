@@ -5,7 +5,7 @@ Real-time cost monitoring with threshold alerts and analytics.
 import json
 import asyncio
 from datetime import datetime, timedelta
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field
 from collections import defaultdict
 

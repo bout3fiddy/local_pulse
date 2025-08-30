@@ -5,7 +5,7 @@ Prometheus metrics collection for monitoring and observability.
 import time
 import json
 from datetime import datetime
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 from contextlib import contextmanager
 from functools import wraps
 
@@ -13,7 +13,7 @@ try:
     from prometheus_client import (
         Counter, Histogram, Gauge, Info, 
         CollectorRegistry, generate_latest,
-        start_http_server, CONTENT_TYPE_LATEST
+        start_http_server
     )
     PROMETHEUS_AVAILABLE = True
 except ImportError:
