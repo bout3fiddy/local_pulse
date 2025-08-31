@@ -4,8 +4,12 @@ Interactive chat-like experience for event intelligence.
 """
 
 import asyncio
+import readline
+import glob
+import os
+import json
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 try:
     from rich.console import Console
@@ -22,6 +26,115 @@ except ImportError:
 from sdk.python_client import DeOnderbuikClient, APIConfig, DeOnderbuikAPIError
 
 
+class TabCompleter:
+    """Custom tab completer for CLI commands and file paths."""
+    
+    def __init__(self):
+        self.commands = [
+            'analyze', 'help', 'quit', 'exit', 'bye', 'goodbye', 
+            'settings', 'history', 'cost', 'health', 'clear'
+        ]
+        self.image_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp'}
+    
+    def complete(self, text: str, state: int) -> Optional[str]:
+        """Tab completion function for readline."""
+        try:
+            # Get the current line
+            line = readline.get_line_buffer()
+            
+            # Split into words
+            words = line.split()
+            
+            # If we're at the beginning or completing a command
+            if not words or (len(words) == 1 and not line.endswith(' ')):
+                return self._complete_command(text, state)
+            
+            # If we're completing after 'analyze' command
+            if len(words) >= 1 and words[0].lower() in ['analyze', 'analyse']:
+                return self._complete_file_path(text, state)
+            
+            # Default: try file path completion
+            return self._complete_file_path(text, state)
+            
+        except Exception:
+            # Fallback to prevent crashes
+            return None
+    
+    def _complete_command(self, text: str, state: int) -> Optional[str]:
+        """Complete CLI commands."""
+        matches = [cmd for cmd in self.commands if cmd.startswith(text.lower())]
+        try:
+            return matches[state]
+        except IndexError:
+            return None
+    
+    def _complete_file_path(self, text: str, state: int) -> Optional[str]:
+        """Complete file paths, prioritizing image files."""
+        try:
+            # Handle empty text
+            if not text:
+                text = './'
+            
+            # Expand user home directory
+            text = os.path.expanduser(text)
+            
+            # Get directory and filename parts
+            if text.endswith('/') or os.path.isdir(text):
+                directory = text
+                filename_part = ''
+            else:
+                directory = os.path.dirname(text) or './'
+                filename_part = os.path.basename(text)
+            
+            # Ensure directory ends with /
+            if not directory.endswith('/'):
+                directory += '/'
+            
+            # Get all matching files and directories
+            try:
+                all_items = []
+                
+                # Add directories first
+                for item in os.listdir(directory):
+                    item_path = os.path.join(directory, item)
+                    if os.path.isdir(item_path) and item.startswith(filename_part):
+                        all_items.append(item + '/')
+                
+                # Add image files (prioritized)
+                image_files = []
+                other_files = []
+                
+                for item in os.listdir(directory):
+                    if item.startswith(filename_part):
+                        item_path = os.path.join(directory, item)
+                        if os.path.isfile(item_path):
+                            _, ext = os.path.splitext(item.lower())
+                            if ext in self.image_extensions:
+                                image_files.append(item)
+                            else:
+                                other_files.append(item)
+                
+                # Combine: directories, then image files, then other files
+                all_matches = all_items + sorted(image_files) + sorted(other_files)
+                
+                # Filter matches
+                matches = []
+                for match in all_matches:
+                    if directory == './':
+                        full_path = match
+                    else:
+                        full_path = directory + match
+                    matches.append(full_path)
+                
+                return matches[state] if state < len(matches) else None
+                
+            except (OSError, PermissionError):
+                return None
+                
+        except Exception:
+            return None
+
+
 class ConversationalCLI:
     """Interactive conversational CLI for De Onderbuik v2."""
     
@@ -31,14 +144,181 @@ class ConversationalCLI:
         self.console = Console() if RICH_AVAILABLE else None
         self.session_active = True
         
+        # Initialize tab completion
+        self.completer = TabCompleter()
+        self._setup_readline()
+        
         # Conversation context
         self.conversation_history = []
         self.last_results = None
         self.user_preferences = {
             "default_limit": 5,
             "show_costs": False,
-            "enrichment_level": "standard"
+            "enrichment_level": "standard",
+            "debug_mode": False  # Disable debug mode for normal operation
         }
+    
+    def _setup_readline(self):
+        """Setup readline with tab completion."""
+        try:
+            # Set up tab completion
+            readline.set_completer(self.completer.complete)
+            readline.parse_and_bind("tab: complete")
+            
+            # Enable history
+            readline.set_history_length(1000)
+            
+            # Try to load history file
+            history_file = os.path.expanduser("~/.de_onderbuik_history")
+            try:
+                readline.read_history_file(history_file)
+            except FileNotFoundError:
+                pass  # No history file yet, that's fine
+                
+            # Set delimiters for word completion
+            readline.set_completer_delims(' \t\n`!@#$%^&*()=+[{]}\\|;:\'",<>?')
+            
+        except Exception:
+            # If readline setup fails, continue without tab completion
+            pass
+    
+    def _save_history(self):
+        """Save command history to file."""
+        try:
+            history_file = os.path.expanduser("~/.de_onderbuik_history")
+            readline.write_history_file(history_file)
+        except Exception:
+            pass  # Ignore history save errors
+    
+    def _display_processing_logs(self, result):
+        """Display detailed processing logs in a scrollable panel."""
+        if not RICH_AVAILABLE:
+            return
+            
+        # Extract logs from the result
+        logs = []
+        error_logs = []
+        
+        if isinstance(result, dict):
+            # Add basic processing info
+            data = result.get('data', {})
+            if data.get('is_duplicate') or data.get('processing_skipped'):
+                logs.append("🔄 Duplicate detected: CACHED RESULT")
+                logs.append("💾 No processing cost - using stored data")
+            elif result.get('success'):
+                logs.append("✅ Image processing: SUCCESS")
+            else:
+                logs.append("❌ Image processing: FAILED")
+                
+            # Add timing and technical info
+            if 'processing_time_ms' in result:
+                logs.append(f"⏱️ Processing time: {result['processing_time_ms']:.1f}ms")
+                
+            # Add service usage (without costs)
+            if 'cost_breakdown' in result:
+                breakdown = result['cost_breakdown']
+                logs.append("🔧 Services used:")
+                for service in breakdown.keys():
+                    logs.append(f"  • {service.title()}")
+            
+            # Add metadata info
+            if 'metadata' in result:
+                metadata = result['metadata']
+                if 'image_format' in metadata:
+                    logs.append(f"🖼️ Image format: {metadata['image_format']}")
+                if 'file_size' in metadata:
+                    size_kb = metadata['file_size'] / 1024
+                    logs.append(f"📏 File size: {size_kb:.1f}KB")
+                    
+            # Look for actual processing logs
+            if 'event_data' in data:
+                event_data = data['event_data']
+                if 'raw_response' in event_data:
+                    logs.append("🤖 AI Response received")
+                if 'confidence' in event_data:
+                    conf = event_data['confidence']
+                    logs.append(f"🎯 AI Confidence: {conf:.1%}")
+            
+            # Extract error logs
+            if 'error' in result and result['error']:
+                error_logs.append(f"❌ Main error: {result['error']}")
+            if 'errors' in result:
+                for error in result['errors']:
+                    error_logs.append(f"❌ {error}")
+            if 'data' in result and isinstance(result['data'], dict):
+                if 'error' in result['data']:
+                    error_logs.append(f"❌ Data error: {result['data']['error']}")
+                if 'event_data' in result['data'] and 'error' in result['data']['event_data']:
+                    error_logs.append(f"❌ Event extraction error: {result['data']['event_data']['error']}")
+            
+            # Look for various other log fields
+            if 'logs' in result:
+                logs.extend(result['logs'])
+            elif 'processing_logs' in result:
+                logs.extend(result['processing_logs'])
+            elif 'debug_info' in result:
+                logs.append(str(result['debug_info']))
+        
+        # Display processing logs panel
+        if logs:
+            log_content = "\n".join(logs)
+            if len(log_content) > 800:  # Truncate very long logs
+                log_content = log_content[:800] + "\n... (truncated)"
+                
+            panel = Panel(
+                log_content,
+                title="🔍 Processing Logs",
+                border_style="dim",
+                expand=False,
+                height=min(12, len(logs) + 2)  # Max 12 lines
+            )
+            self.console.print(panel)
+        
+        # Display error logs panel (separate)
+        if error_logs:
+            error_content = "\n".join(error_logs)
+            if len(error_content) > 600:  # Truncate very long errors
+                error_content = error_content[:600] + "\n... (truncated)"
+                
+            error_panel = Panel(
+                error_content,
+                title="🚨 Error Logs",
+                border_style="red",
+                expand=False,
+                height=min(8, len(error_logs) + 2)  # Max 8 lines for errors
+            )
+            self.console.print(error_panel)
+    
+    def _display_debug_response(self, result):
+        """Display full API response structure for debugging."""
+        if not RICH_AVAILABLE:
+            return
+            
+        try:
+            import json
+            # Pretty print the full response
+            response_json = json.dumps(result, indent=2, default=str)
+            
+            # Truncate if too long
+            if len(response_json) > 1500:
+                response_json = response_json[:1500] + "\n... (truncated)"
+            
+            debug_panel = Panel(
+                response_json,
+                title="🐛 Debug: Full API Response",
+                border_style="yellow",
+                expand=False,
+                height=min(20, len(response_json.split('\n')) + 2)
+            )
+            self.console.print(debug_panel)
+        except Exception as e:
+            # Fallback if JSON serialization fails
+            debug_panel = Panel(
+                f"Debug info: {str(result)}\nSerialization error: {str(e)}",
+                title="🐛 Debug: Raw Response",
+                border_style="yellow"
+            )
+            self.console.print(debug_panel)
     
     async def start_conversation(self):
         """Start the conversational interface."""
@@ -75,10 +355,12 @@ I'm your **event intelligence assistant**. I can help you:
 
 ## How to interact with me:
 
-**For images:** `analyze /path/to/poster.jpg`
+**For images:** `analyze /path/to/poster.jpg` *(Use Tab for file completion!)*
 **For queries:** Just ask naturally like `"Electronic music this weekend in Amsterdam"`
-**For help:** Type `help` or `?`
+**For help:** Type `help` or `?` *(Tab completes commands)*
 **To quit:** Type `quit`, `exit`, or press Ctrl+C
+
+💡 **Pro tip:** Press Tab to autocomplete commands and file paths!
 
 Let's start! What would you like to know about events? 🎉
             """
@@ -93,22 +375,25 @@ Let's start! What would you like to know about events? 🎉
 🚀 Welcome to De Onderbuik v2 Interactive CLI!
 
 I can help you:
-- Analyze event posters (type: analyze /path/to/image.jpg)
+- Analyze event posters (type: analyze /path/to/image.jpg) - Use Tab for file completion!
 - Find events (ask naturally: "Electronic music in Amsterdam")  
-- Check system status (type: health)
+- Check system status (type: health) - Tab completes commands
 - Monitor costs (type: costs)
 
+💡 Pro tip: Press Tab to autocomplete commands and file paths!
 Type 'help' for more options or 'quit' to exit.
             """)
     
     async def _handle_user_input(self):
         """Handle user input and respond appropriately."""
         try:
-            # Get user input
+            # Get user input with tab completion
             if RICH_AVAILABLE:
-                user_input = Prompt.ask("\n[bold cyan]You[/bold cyan]", default="").strip()
+                # Use readline for tab completion, but with rich styling
+                self.console.print("\n[bold cyan]You[/bold cyan]", end="")
+                user_input = input(" (): ").strip()
             else:
-                user_input = input("\nYou: ").strip()
+                user_input = input("\nYou (): ").strip()
             
             if not user_input:
                 return
@@ -225,12 +510,29 @@ Type 'help' for more options or 'quit' to exit.
             print(f"🖼️ Analyzing image: {image_file.name}")
         
         try:
-            result = await self.client.process_image(
-                image_path=image_path,
-                enrichment_level=self.user_preferences["enrichment_level"],
-                return_format="full"
-            )
+            # Show processing status
+            if RICH_AVAILABLE:
+                with self.console.status("[bold blue]🤖 Processing image with AI...") as status:
+                    result = await self.client.process_image(
+                        image_path=image_path,
+                        enrichment_level=self.user_preferences["enrichment_level"],
+                        return_format="full"
+                    )
+            else:
+                result = await self.client.process_image(
+                    image_path=image_path,
+                    enrichment_level=self.user_preferences["enrichment_level"],
+                    return_format="full"
+                )
             
+            # Display detailed processing logs
+            self._display_processing_logs(result)
+            
+            # Debug: Show full response structure if there are issues
+            if self.user_preferences.get("debug_mode", False) or not result.get('success'):
+                self._display_debug_response(result)
+            
+            # Display the main result
             self._display_image_response(result, image_file.name)
             
             # Add to conversation history
@@ -248,6 +550,24 @@ Type 'help' for more options or 'quit' to exit.
                 self.console.print(f"❌ [red]Sorry, I couldn't analyze that image:[/red] {str(e)}")
             else:
                 print(f"❌ Sorry, I couldn't analyze that image: {str(e)}")
+        except Exception as e:
+            # Catch any other errors and display them with full details
+            import traceback
+            error_details = traceback.format_exc()
+            
+            if RICH_AVAILABLE:
+                # Show the error in the error panel
+                error_panel = Panel(
+                    f"❌ Unexpected error: {str(e)}\n\nFull traceback:\n{error_details}",
+                    title="🚨 CLI Error Details",
+                    border_style="red",
+                    expand=False,
+                    height=min(15, len(error_details.split('\n')) + 3)
+                )
+                self.console.print(error_panel)
+            else:
+                print(f"❌ Unexpected error: {str(e)}")
+                print(f"Full details:\n{error_details}")
     
     async def _handle_health_check(self):
         """Handle health check request."""
@@ -521,15 +841,38 @@ Examples:
         
         data = result.get('data', {})
         
-        if data.get('is_duplicate'):
+        if data.get('is_duplicate') or data.get('processing_skipped'):
             if RICH_AVAILABLE:
-                self.console.print(f"🔄 [yellow]I've seen this event before![/yellow] Here are the details:")
+                self.console.print(f"🔄 [yellow]I've seen this poster before![/yellow] Here are the cached details:")
+                self.console.print(f"💾 [dim]Retrieved from cache - no additional processing cost[/dim]")
             else:
-                print("🔄 I've seen this event before! Here are the details:")
+                print("🔄 I've seen this poster before! Here are the cached details:")
+                print("💾 Retrieved from cache - no additional processing cost")
         
+        # Try different possible response structures
         extracted = data.get('extracted_data', {})
+        if not extracted and 'event_data' in data:
+            # Handle nested structure: data.event_data.extracted_data
+            event_data = data.get('event_data', {})
+            extracted = event_data.get('extracted_data', {})
+        if not extracted and 'cached_data' in data:
+            # Handle cached/duplicate data
+            cached_data = data.get('cached_data', {})
+            extracted = cached_data.get('event_data', {}).get('extracted_data', {}) or cached_data
         
-        if not extracted.get('event_name'):
+        # Handle case where extracted might be a string, dict, or None
+        if extracted is None:
+            extracted = {}
+        elif isinstance(extracted, str):
+            # If it's a string, it might be raw JSON or text
+            try:
+                extracted = json.loads(extracted)
+            except:
+                extracted = {"event_name": "Extracted Event", "raw_response": extracted}
+        elif not isinstance(extracted, dict):
+            extracted = {"event_name": "Extracted Event", "raw_data": str(extracted)}
+        
+        if not extracted or not extracted.get('event_name'):
             if RICH_AVAILABLE:
                 self.console.print("🤔 [yellow]I couldn't extract clear event information from this image.[/yellow]")
                 self.console.print("💡 [dim]Try a clearer poster image or ask me a text question instead.[/dim]")
@@ -540,7 +883,7 @@ Examples:
         
         # Display event details conversationally
         if RICH_AVAILABLE:
-            self.console.print(f"🎉 [green]Great! I found event information in [bold]{filename}[/bold]:[/green]\n")
+            self.console.print(f"🎉 [green]Here's the processed event:[/green]\n")
             
             # Event details
             event_info = []
@@ -550,22 +893,45 @@ Examples:
                 event_info.append(f"📅 {extracted.get('date')}")
             
             venue = extracted.get('venue', {})
-            if venue.get('name'):
+            if isinstance(venue, str):
+                # Venue is a string, not a dict
+                event_info.append(f"📍 {venue}")
+            elif isinstance(venue, dict) and venue.get('name'):
                 venue_text = f"📍 {venue['name']}"
                 if venue.get('address'):
                     venue_text += f", {venue['address']}"
                 event_info.append(venue_text)
+            elif extracted.get('location'):
+                # Use location field as fallback
+                event_info.append(f"📍 {extracted.get('location')}")
             
             # Artists
-            entities = extracted.get('entities', [])
-            performers = [e['name'] for e in entities if e.get('type') == 'PERSON' and e.get('role') == 'performer']
-            if performers:
-                event_info.append(f"🎤 {', '.join(performers)}")
+            artists = extracted.get('artists', [])
+            if artists:
+                if isinstance(artists, list):
+                    artist_names = [str(a) for a in artists if a]  # Handle mixed types
+                    if artist_names:
+                        event_info.append(f"🎤 {', '.join(artist_names)}")
+                elif isinstance(artists, str):
+                    event_info.append(f"🎤 {artists}")
+            
+            # Fallback to entities if artists not found
+            if not artists:
+                entities = extracted.get('entities', [])
+                if isinstance(entities, list):
+                    performers = [e.get('name', str(e)) for e in entities if isinstance(e, dict) and e.get('type') == 'PERSON']
+                    if performers:
+                        event_info.append(f"🎤 {', '.join(performers)}")
             
             # Price
-            price = extracted.get('price', {})
-            if price.get('amount'):
-                event_info.append(f"🎫 {price.get('currency', '')} {price['amount']}")
+            price = extracted.get('price')
+            if price:
+                if isinstance(price, str):
+                    event_info.append(f"🎫 {price}")
+                elif isinstance(price, dict) and price.get('amount'):
+                    event_info.append(f"🎫 {price.get('currency', '')} {price['amount']}")
+                elif isinstance(price, (int, float)):
+                    event_info.append(f"🎫 €{price}")
             
             # Confidence
             confidence = extracted.get('confidence', 0)
@@ -586,10 +952,16 @@ Examples:
                     handles = enrichment['instagram_handles'][:2]
                     self.console.print(f"   📱 Instagram: {', '.join(handles)}")
         else:
-            print(f"🎉 Great! I found event information in {filename}:")
+            print(f"🎉 Here's the processed event:")
             print(f"   Event: {extracted.get('event_name', 'Unknown')}")
             print(f"   Date: {extracted.get('date', 'N/A')}")
-            print(f"   Venue: {extracted.get('venue', {}).get('name', 'N/A')}")
+            venue = extracted.get('venue', {})
+            if isinstance(venue, str):
+                print(f"   Venue: {venue}")
+            elif isinstance(venue, dict):
+                print(f"   Venue: {venue.get('name', 'N/A')}")
+            elif extracted.get('location'):
+                print(f"   Location: {extracted.get('location')}")
     
     async def _suggest_follow_ups(self, result: Dict[str, Any]):
         """Suggest follow-up questions based on results."""
@@ -645,6 +1017,9 @@ Examples:
     
     def _show_goodbye(self):
         """Display goodbye message."""
+        # Save command history before exiting
+        self._save_history()
+        
         if RICH_AVAILABLE:
             goodbye_text = Text()
             goodbye_text.append("👋 Thanks for using De Onderbuik v2!", style="bold blue")

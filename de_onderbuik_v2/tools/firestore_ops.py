@@ -27,7 +27,7 @@ async def store_raw_event(
     """
     # Check for existing event with same phash
     existing_query = db_client.collection('raw_events').where('perceptual_hash', '==', perceptual_hash).limit(1)
-    existing_docs = [doc async for doc in existing_query.stream()]
+    existing_docs = await existing_query.get()
     
     # Track Firestore read cost
     cost_tracker.track_firestore_operation(
@@ -136,7 +136,8 @@ async def query_events(
 
     # Execute query
     results = []
-    async for doc in query.limit(limit).stream():
+    docs = await query.limit(limit).get()
+    for doc in docs:
         results.append(doc.to_dict())
     
     # Track Firestore read cost
@@ -259,7 +260,7 @@ async def register_entities(
             .where('type', '==', entity['type'])\
             .limit(1)
         
-        existing_docs = [doc async for doc in existing_query.stream()]
+        existing_docs = await existing_query.get()
         
         if existing_docs:
             entity_ids.append(existing_docs[0].id)

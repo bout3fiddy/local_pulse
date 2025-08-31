@@ -1,5 +1,23 @@
 # 🧪 De Onderbuik v2 Testing Guide
 
+## ⚠️ CRITICAL ISSUES STATUS (December 2024)
+
+### 🔴 Currently Broken Features:
+
+1. **Query Processing**: All natural language queries fail with NoneType errors
+2. **Image De-duplication**: Not working - images are reprocessed every time
+3. **Firestore Async**: Database operations may fail due to async/await issues
+
+### 🟢 Working Features:
+
+1. **API Health Check**: Returns status correctly
+2. **Image Processing**: Works but without de-duplication (costs accumulate)
+3. **Monitoring Dashboard**: Shows metrics and costs
+
+Please see `IMPLEMENTATION_PLAN.md` for fixes needed before full functionality is restored.
+
+---
+
 ## Quick Start Commands
 
 ### 1. 🚀 **Start the API Server**

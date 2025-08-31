@@ -192,10 +192,11 @@ async def process_image_endpoint(
         
         # Process image with monitoring
         with metrics.time_workflow("image_processing", "api"):
-            # Mock processing for now - would integrate with actual workflow
-            processing_result = await simulate_image_processing(
+            # Use actual image processing pipeline
+            processing_result = await process_image(
                 image_bytes=image_bytes,
-                enrichment_level=request.enrichment_level if request else "standard",
+                replicate_client=None,  # Mock client for now
+                openrouter_client=None,  # Mock client for now  
                 cost_tracker=cost_tracker,
                 request_id=request_id
             )
@@ -225,7 +226,7 @@ async def process_image_endpoint(
             data=formatted_data,
             request_id=request_id,
             processing_time_ms=processing_time_ms,
-            cost_breakdown=cost_summary['service_summary'],
+            cost_breakdown=cost_summary.get('service_summary', {}),
             metadata={
                 "image_source": image_source,
                 "image_format": validation['format'],
@@ -334,7 +335,7 @@ async def query_events_endpoint(
             data=query_result,
             request_id=request_id,
             processing_time_ms=processing_time_ms,
-            cost_breakdown=cost_summary['service_summary'],
+            cost_breakdown=cost_summary.get('service_summary', {}),
             metadata={
                 "query": request.query,
                 "intent_type": intent.get('type', 'unknown'),
@@ -401,7 +402,7 @@ async def get_event_endpoint(
             data=event_data,
             request_id=request_id,
             processing_time_ms=processing_time_ms,
-            cost_breakdown=cost_summary['service_summary'],
+            cost_breakdown=cost_summary.get('service_summary', {}),
             metadata={"event_id": event_id, "include_enrichment": include_enrichment}
         )
         
@@ -704,9 +705,9 @@ async def execute_enriched_query(
     """Execute real enriched query with database clients."""
     
     # Initialize database clients using correct environment variables
-    project_id = os.getenv('GCP_PROJECT_ID')
+    project_id = os.getenv('GCP_PROJECT_ID') or os.getenv('GOOGLE_CLOUD_PROJECT')
     if not project_id:
-        raise ValueError("GCP_PROJECT_ID environment variable not set. Please check your .env file.")
+        raise ValueError("GCP_PROJECT_ID or GOOGLE_CLOUD_PROJECT environment variable must be set. Please check your .env file.")
     
     # Initialize Firestore client with credentials
     credentials_path = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
@@ -753,11 +754,91 @@ async def execute_enriched_query(
             limit=limit  # Pass the limit parameter
         )
         
+        # Validate result structure
+        if result is None:
+            logger.log_structured("error", "query_execution_failed", {
+                "error": "Query returned None result",
+                "query": user_query,
+                "intent": intent,
+                "request_id": request_id
+            })
+            return {
+                "results": [],
+                "error": "Query execution failed - no result structure returned",
+                "query": user_query,
+                "intent": intent,
+                "metadata": {
+                    "total_results": 0,
+                    "processing_time_ms": 0,
+                    "cost_summary": {}
+                }
+            }
+        
+        # Ensure result has required structure
+        if not isinstance(result, dict):
+            logger.log_structured("error", "invalid_result_type", {
+                "error": f"Query result is not a dict, got {type(result).__name__}",
+                "query": user_query,
+                "intent": intent,
+                "request_id": request_id
+            })
+            return {
+                "results": [],
+                "error": f"Invalid result type: {type(result).__name__}",
+                "query": user_query,
+                "intent": intent,
+                "metadata": {
+                    "total_results": 0,
+                    "processing_time_ms": 0,
+                    "cost_summary": {}
+                }
+            }
+        
+        # Ensure results field exists and is a list
+        if 'results' not in result:
+            logger.log_structured("warning", "missing_results_field", {
+                "message": "Query result missing 'results' field, adding empty list",
+                "result_keys": list(result.keys()),
+                "query": user_query,
+                "request_id": request_id
+            })
+            result['results'] = []
+        
+        if not isinstance(result['results'], list):
+            logger.log_structured("warning", "invalid_results_type", {
+                "message": f"Query results is not a list, got {type(result['results']).__name__}",
+                "query": user_query,
+                "request_id": request_id
+            })
+            result['results'] = []
+        
         return result
         
+    except Exception as e:
+        logger.log_structured("error", "query_execution_exception", {
+            "error": str(e),
+            "error_type": type(e).__name__,
+            "query": user_query,
+            "intent": intent,
+            "request_id": request_id
+        })
+        
+        # Return structured error response
+        return {
+            "results": [],
+            "error": f"Query execution failed: {str(e)}",
+            "query": user_query,
+            "intent": intent,
+            "metadata": {
+                "total_results": 0,
+                "processing_time_ms": 0,
+                "cost_summary": {}
+            }
+        }
+        
     finally:
-        # Always close the database client
-        await db_client.close()
+        # Firestore client manages its own connections
+        pass
 
 
 async def get_event_by_id(
@@ -803,8 +884,8 @@ async def get_event_by_id(
         return event_data
         
     finally:
-        # Always close the database client
-        await db_client.close()
+        # Firestore client manages its own connections
+        pass
 
 
 async def simulate_query_execution(

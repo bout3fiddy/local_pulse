@@ -369,7 +369,59 @@ async def process_image(
         duration_ms=0
     )
     
-    # 3. Object detection with cost tracking
+    # 3. Check for duplicates in Firestore
+    from google.cloud import firestore
+    from tools.hash_ops import check_duplicate_image
+    from dotenv import load_dotenv
+    
+    # Load environment variables
+    load_dotenv()
+    
+    # Initialize Firestore client for duplicate check
+    project_id = os.getenv('GCP_PROJECT_ID') or os.getenv('GOOGLE_CLOUD_PROJECT')
+    if project_id:
+        try:
+            db_client = firestore.AsyncClient(project=project_id)
+            duplicate_result = await check_duplicate_image(
+                phash=image_hash,
+                db_client=db_client,
+                cost_tracker=cost_tracker,
+                request_id=request_id
+            )
+            
+            if duplicate_result and duplicate_result.get('is_duplicate'):
+                logger.log_workflow_step(
+                    workflow="image_processing",
+                    step="duplicate_found",
+                    input_data={"hash": image_hash},
+                    output_data=duplicate_result,
+                    duration_ms=(datetime.utcnow() - start_time).total_seconds() * 1000
+                )
+                
+                # Return cached result with full event data
+                cached_event_data = duplicate_result.get('cached_data', {})
+                
+                return {
+                    'hash': image_hash,
+                    'is_duplicate': True,
+                    'original_event_id': duplicate_result.get('original_id'),
+                    'cached_data': cached_event_data,
+                    'event_data': cached_event_data.get('event_data', {}),  # Extract event data for display
+                    'objects': cached_event_data.get('objects', []),
+                    'metadata': validation,
+                    'request_id': request_id,
+                    'processing_skipped': True,
+                    'total_cost_usd': 0.0  # No cost for cached results
+                }
+        except Exception as e:
+            logger.log_error(
+                error_type="duplicate_check_failed",
+                error_message=str(e),
+                context={"request_id": request_id, "hash": image_hash}
+            )
+            # Continue with processing if duplicate check fails
+    
+    # 4. Object detection with cost tracking (only if not duplicate)
     objects = await detect_objects_with_replicate(
         image_bytes, replicate_client, cost_tracker, request_id
     )
@@ -394,6 +446,45 @@ async def process_image(
         duration_ms=duration_ms
     )
     
+    # 5. Store results in Firestore for future deduplication
+    from tools.firestore_ops import store_raw_event
+    
+    if project_id:
+        try:
+            # Prepare event data for storage
+            event_to_store = {
+                'perceptual_hash': image_hash,
+                'objects': objects,
+                'event_data': event_data,
+                'metadata': validation,
+                'processed_at': datetime.utcnow().isoformat(),
+                'processing_cost_usd': cost_tracker.get_request_cost(request_id)['total_cost_usd']
+            }
+            
+            storage_result = await store_raw_event(
+                event_data=event_to_store,
+                perceptual_hash=image_hash,
+                db_client=db_client,
+                cost_tracker=cost_tracker,
+                request_id=request_id
+            )
+            
+            logger.log_workflow_step(
+                workflow="image_processing",
+                step="storage_complete",
+                input_data={"hash": image_hash},
+                output_data={"stored": storage_result.get('success', False)},
+                duration_ms=(datetime.utcnow() - start_time).total_seconds() * 1000
+            )
+            
+        except Exception as e:
+            logger.log_error(
+                error_type="storage_failed",
+                error_message=str(e),
+                context={"request_id": request_id, "hash": image_hash}
+            )
+            # Continue even if storage fails
+    
     # Log cost summary for this image processing
     cost_tracker.log_request_summary(request_id)
     
@@ -403,6 +494,7 @@ async def process_image(
         'event_data': event_data,
         'metadata': validation,
         'request_id': request_id,
+        'is_duplicate': False,
         'total_cost_usd': cost_tracker.get_request_cost(request_id)['total_cost_usd']
     }
 
@@ -450,40 +542,18 @@ async def extract_event_data_with_llm(
 ) -> dict:
     """Extract event data using OpenRouter LLM with cost tracking."""
     try:
-        # This would be the actual OpenRouter API call
-        # For now, returning mock event data
-        extracted_data = {
-            "event_name": "Sample Concert",
-            "date": "2024-03-15",
-            "venue": "Sample Venue",
-            "artists": ["Artist 1", "Artist 2"],
-            "price": "€25",
-            "confidence": 0.85
-        }
+        # Convert bytes to PIL Image for processing
+        image = Image.open(io.BytesIO(image_bytes))
         
-        # Mock token usage
-        input_tokens = 150  # Estimated based on prompt + image
-        output_tokens = 75   # Estimated based on response
-        
-        # Track OpenRouter cost with full prompt/response
-        cost_tracker.track_openrouter_usage(
-            model="google/gemini-2.5-flash-lite",
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
+        # Use the real OpenRouter multimodal analysis
+        result = await extract_event_data_openrouter(
+            image=image,
             prompt=prompt,
-            response=json.dumps(extracted_data),
-            request_id=request_id,
-            metadata={"step": "event_extraction"}
+            cost_tracker=cost_tracker,
+            request_id=request_id
         )
         
-        return {
-            'extracted_data': extracted_data,
-            'model': "google/gemini-2.5-flash-lite",
-            'usage': {
-                'input_tokens': input_tokens,
-                'output_tokens': output_tokens
-            }
-        }
+        return result
         
     except Exception as e:
         logger.log_error(
@@ -497,6 +567,191 @@ async def extract_event_data_with_llm(
         }
 
 
+async def extract_event_data_openrouter(
+    image: Image.Image,
+    prompt: str,
+    cost_tracker: Optional[Any] = None,
+    request_id: str = None
+) -> Dict[str, Any]:
+    """Extract event data using OpenRouter's multimodal models."""
+    from utils.config_loader import get_toolkit_config
+    
+    try:
+        multimodal_config = get_toolkit_config('openrouter', 'multimodal')['config']
+    except Exception:
+        # Fallback to default config if multimodal profile not found
+        multimodal_config = {
+            'model': 'google/gemini-2.5-flash-lite',
+            'max_tokens': 800,
+            'temperature': 0.3,
+            'image_compression': {'max_size_kb': 500, 'quality': 85}
+        }
+    
+    # Compress image for multimodal analysis
+    compression = multimodal_config.get('image_compression', {})
+    compressed_bytes = compress_image_for_api(
+        image, 
+        max_size_kb=compression.get('max_size_kb', 500),
+        quality=compression.get('quality', 85)
+    )
+    image_b64 = base64.b64encode(compressed_bytes).decode('utf-8')
+    
+    # Get API key
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        error_msg = """
+🔑 OpenRouter API Key Required for Image Analysis
+
+To analyze images, you need to set up an OpenRouter API key:
+
+1. Visit https://openrouter.ai/keys
+2. Create an account and get your API key
+3. Add to your .env file: OPENROUTER_API_KEY=sk-or-v1-your-key-here
+4. Restart the application
+
+Without this key, image analysis will use mock data for demonstration purposes.
+        """.strip()
+        
+        logger.log_error(
+            error_type="openrouter_api_key_missing",
+            error_message=error_msg,
+            context={"request_id": request_id}
+        )
+        
+        # Return helpful mock data with setup instructions
+        return {
+            "extracted_data": {
+                "event_name": "🔑 API Key Required",
+                "date": "Please set up OpenRouter API key",
+                "venue": "See instructions above",
+                "artists": ["Setup Required"],
+                "price": "API key needed",
+                "confidence": 0.0,
+                "setup_required": True,
+                "instructions": error_msg
+            },
+            "confidence": 0.0,
+            "error": "OpenRouter API key not configured"
+        }
+    
+    # Enhanced prompt for event extraction
+    system_prompt = """You are an expert at analyzing event posters and flyers. Extract structured event information from images.
+    Return your response as valid JSON with these fields:
+    - event_name: string (main event title)
+    - date: string (ISO format if possible, or original text)
+    - time: string (event start time)
+    - venue: string (venue name)
+    - location: string (city/address)
+    - artists: array of strings (performers/DJs/artists)
+    - genres: array of strings (music genres)
+    - price: string (ticket price with currency)
+    - website: string (if visible)
+    - social_media: object (instagram, facebook links if visible)
+    - confidence: number (0.0-1.0, your confidence in the extraction)
+    
+    If information is not visible or unclear, use null for that field."""
+    
+    # Build request
+    headers = {
+        'Authorization': f'Bearer {api_key}',
+        'Content-Type': 'application/json'
+    }
+    
+    payload = {
+        'model': multimodal_config['model'],
+        'messages': [
+            {
+                'role': 'system',
+                'content': system_prompt
+            },
+            {
+                'role': 'user', 
+                'content': [
+                    {
+                        'type': 'text',
+                        'text': prompt
+                    },
+                    {
+                        'type': 'image_url',
+                        'image_url': {
+                            'url': f'data:image/jpeg;base64,{image_b64}'
+                        }
+                    }
+                ]
+            }
+        ],
+        'max_tokens': multimodal_config['max_tokens'],
+        'temperature': multimodal_config['temperature']
+    }
+    
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                'https://openrouter.ai/api/v1/chat/completions',
+                headers=headers,
+                json=payload
+            ) as response:
+                result = await response.json()
+                
+                if response.status == 200:
+                    content = result['choices'][0]['message']['content']
+                    
+                    # Try to parse as JSON
+                    try:
+                        # Clean the response - remove markdown code blocks
+                        clean_content = content.strip()
+                        if clean_content.startswith('```json'):
+                            clean_content = clean_content[7:]  # Remove ```json
+                        if clean_content.startswith('```'):
+                            clean_content = clean_content[3:]  # Remove ```
+                        if clean_content.endswith('```'):
+                            clean_content = clean_content[:-3]  # Remove trailing ```
+                        clean_content = clean_content.strip()
+                        
+                        extracted_data = json.loads(clean_content)
+                    except json.JSONDecodeError:
+                        # If JSON parsing still fails, create structured response from text
+                        extracted_data = {
+                            "event_name": "Extracted Event",
+                            "raw_response": content,
+                            "confidence": 0.7
+                        }
+                    
+                    # Track cost if tracker provided
+                    if cost_tracker and request_id:
+                        usage = result.get('usage', {})
+                        cost_tracker.track_openrouter_usage(
+                            model=multimodal_config['model'],
+                            input_tokens=usage.get('prompt_tokens', 0),
+                            output_tokens=usage.get('completion_tokens', 0),
+                            prompt=prompt,
+                            response=content,
+                            request_id=request_id,
+                            metadata={"step": "event_extraction"}
+                        )
+                    
+                    return {
+                        "extracted_data": extracted_data,
+                        "confidence": extracted_data.get('confidence', 0.8),
+                        "raw_response": content
+                    }
+                else:
+                    error_msg = f"OpenRouter API error: {response.status} - {result}"
+                    logger.log_error(
+                        error_type="openrouter_api_error",
+                        error_message=error_msg,
+                        context={"request_id": request_id}
+                    )
+                    return {"error": error_msg, "confidence": 0.0}
+                    
+    except Exception as e:
+        error_msg = f"Event extraction failed: {str(e)}"
+        logger.log_error(
+            error_type="event_extraction_error", 
+            error_message=error_msg,
+            context={"request_id": request_id}
+        )
+        return {"error": error_msg, "confidence": 0.0}
 def convert_image_to_base64(image: Image.Image, format: str = "JPEG") -> str:
     """Convert PIL Image to base64 string."""
     buffer = io.BytesIO()

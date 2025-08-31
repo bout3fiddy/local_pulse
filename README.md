@@ -1,178 +1,174 @@
-# De Onderbuik (Formerly Local Pulse)
+# De Onderbuik v2 - Event Intelligence System
 
-AI-powered event poster analysis system that extracts structured event information from images.
+An AI-powered system that extracts event information from posters and enables natural language queries about local events.
 
-## Installation
+## 🎯 What it does
+
+- **Analyzes event posters** - Extract event details from images using AI
+- **Answers questions** - Natural language queries about events
+- **Deduplicates** - Avoids reprocessing the same poster
+- **Tracks costs** - Monitors API usage and expenses
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- Python 3.11+
+- Poetry
+- Google Cloud Project with Firestore
+- OpenRouter API key
+
+### Setup
+
+1. **Clone and install**
 
 ```bash
-git clone <repository-url>
+git clone <repo>
 cd local_pulse
+cd de_onderbuik_v2
 poetry install
 ```
 
-## Setup
-
-Create a `.env` file with required API keys:
+2. **Configure environment**
 
 ```bash
-OPENROUTER_API_KEY=your-openrouter-key
-REPLICATE_API_KEY=your-replicate-key
-TAVILY_API_KEY=your-tavily-key
-GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
+cp example.env .env
+# Edit .env with your API keys:
+# - OPENROUTER_API_KEY
+# - GOOGLE_CLOUD_PROJECT
+# - GOOGLE_APPLICATION_CREDENTIALS
 ```
 
-## Usage
-
-### Command Line Interface
-
-Process images through the complete pipeline:
+3. **Start the system**
 
 ```bash
-# Process a single image
-poetry run python de_onderbuik_cli.py image "./images/poster.jpg"
-
-# Process with verbose output
-poetry run python de_onderbuik_cli.py --verbose image "./images/poster.jpg"
-
-# System health check
-poetry run python de_onderbuik_cli.py health
+# From repository root
+./de_onderbuik_cli.sh
 ```
 
-### Legacy Pipeline Scripts
+## 💬 Usage Examples
+
+In the interactive CLI:
 
 ```bash
-# End-to-end pipeline (legacy)
-poetry run python e2e_pipeline.py "./images/poster.jpg"
+# Analyze an event poster
+analyze ../images/poster.jpg
 
-# Poster detection only
-poetry run python scripts/identify_posters.py "./images/poster.jpg"
+# Search for events
+events in utrecht
+electronic music this weekend
+LOOSE ENDS festival
 
-# Multimodal analysis only
-poetry run python scripts/infer.py "./images/poster.jpg"
+# Get help
+help
 ```
 
-## Architecture
-
-The system uses a modular agent-based architecture:
-
-### Static Agents (Rule-based)
-
-- **DataRetrievalAgent**: Firestore queries and data fetching
-- **QueryBuilderAgent**: Natural language to structured query parsing
-- **EntityRecognitionAgent**: Pattern-based entity extraction
-- **EnrichmentQualityAssessmentAgent**: Rule-based quality scoring
-
-### Dynamic Agents (LLM-powered)
-
-- **ImageProcessingAgent**: Computer vision and multimodal analysis
-- **EnrichmentOrchestratorAgent**: LLM-powered entity enrichment
-- **SmartEnrichmentOrchestratorAgent**: Intelligent enrichment with caching
-- **LLMResponseFormatterAgent**: Context-aware response generation
-
-## Features
-
-- **Image Processing**: Poster detection and segmentation using Replicate
-- **Multimodal Analysis**: Event extraction using OpenRouter LLMs
-- **Entity Enrichment**: Web search and LLM synthesis for venue/artist data
-- **Smart Caching**: Duplicate detection and result reuse
-- **Cost Optimization**: Intelligent API usage and caching strategies
-- **Structured Output**: Consistent JSON format for all results
-
-## Output Format
-
-```json
-{
-  "event": {
-    "name": "Music Festival 2025",
-    "description": "Annual music festival",
-    "category": "music"
-  },
-  "venue": {
-    "name": "City Park",
-    "address": "123 Main St",
-    "location": {
-      "city": "Amsterdam",
-      "country": "Netherlands"
-    }
-  },
-  "artists": [
-    {
-      "name": "Band Name",
-      "genres": ["rock", "indie"],
-      "country": "Netherlands",
-      "socialMedia": {
-        "instagram": "https://instagram.com/band",
-        "spotify": "https://open.spotify.com/artist/..."
-      }
-    }
-  ],
-  "schedule": {
-    "startDate": "2025-07-15",
-    "timezone": "Europe/Amsterdam"
-  },
-  "pricing": {
-    "type": "paid",
-    "amount": 25.0,
-    "currency": "EUR"
-  }
-}
-```
-
-## Project Structure
+## 🏗️ Architecture
 
 ```
-de_onderbuik/
-├── agent/
-│   ├── agents/
-│   │   ├── static/          # Rule-based agents
-│   │   └── dynamic/         # LLM-powered agents
-│   ├── core/                # Agent framework
-│   └── enrichment/          # Enrichment strategies
-├── clients/                 # API clients
-│   ├── image/              # Replicate integration
-│   └── llm/                # OpenRouter integration
-└── utils/                  # Utilities and helpers
-
-local_pulse/                # Legacy package
-├── app/                    # WhatsApp bot
-├── services/               # Business logic
-└── utils/                  # Utilities
-
-tests/                      # Test suite
-docs/                       # Documentation
+User → CLI → API → Processing Pipeline → Database
+                    ↓
+              AI Services (OpenRouter, Replicate)
 ```
 
-## Testing
+**Key Components:**
+
+- `api/` - FastAPI application
+- `tools/` - Functional processing tools
+- `sdk/` - CLI and client libraries
+- `workflows/` - Processing pipelines
+- `config/` - System configuration
+
+## 📁 Project Structure
+
+```
+local_pulse/
+├── de_onderbuik_v2/     # Main application
+│   ├── api/             # REST API
+│   ├── tools/           # Processing tools
+│   ├── sdk/             # Client SDKs
+│   └── docs/            # Documentation
+├── images/              # Test images
+└── de_onderbuik_cli.sh  # CLI launcher
+```
+
+## 🧪 Development
+
+### Run tests
 
 ```bash
-# Run all tests
-poetry run pytest
-
-# Run with coverage
-poetry run pytest --cov=de_onderbuik
-
-# Test specific module
-poetry run pytest tests/unit/test_agents.py
+cd de_onderbuik_v2
+poetry run pytest tests/ -v
 ```
 
-## Configuration
+### Start API server
 
-The system uses centralized configuration via `de_onderbuik/config.yaml`:
+```bash
+cd de_onderbuik_v2
+poetry run uvicorn api.main:app --reload
+```
 
-- LLM models and parameters
-- API endpoints and timeouts
-- Processing thresholds
-- Caching strategies
+### Populate database
 
-## Cost Tracking
+```bash
+cd de_onderbuik_v2
+poetry run python scripts/populate_enriched_events.py
+```
 
-The system includes comprehensive cost tracking for all API calls:
+## 📊 Current Status
 
-- OpenRouter (LLM) usage
-- Replicate (computer vision) usage
-- Tavily (web search) usage
-- Real-time cost monitoring and reporting
+✅ **Working:**
 
-## License
+- Image analysis with deduplication
+- Text-based event search
+- Cost tracking
 
-MIT License
+⚠️ **In Progress:**
+
+- Conversation memory (cannot handle "where is this event?")
+- Structured queries (need Firestore indexes)
+- Automatic enrichment pipeline
+
+## 📚 Documentation
+
+- [Codebase Navigation Guide](de_onderbuik_v2/docs/CODEBASE_NAVIGATION_GUIDE.md) - Complete developer guide
+- [Implementation Plan](de_onderbuik_v2/docs/IMPLEMENTATION_PLAN.md) - Current priorities
+- [Testing Guide](de_onderbuik_v2/docs/testing/TESTING_GUIDE.md) - Test documentation
+
+## 🔧 Troubleshooting
+
+**No events found?**
+
+```bash
+cd de_onderbuik_v2
+poetry run python scripts/populate_enriched_events.py
+```
+
+**API connection error?**
+
+```bash
+# Ensure API is running
+cd de_onderbuik_v2
+poetry run uvicorn api.main:app --port 8000
+```
+
+**Query needs index?**
+
+- Follow the Firebase Console link in the error message
+
+## 🤝 Contributing
+
+1. Check [IMPLEMENTATION_PLAN.md](de_onderbuik_v2/docs/IMPLEMENTATION_PLAN.md) for priorities
+2. Follow functional programming patterns
+3. Write tests for new features
+4. Update documentation
+
+## 📝 License
+
+[License details]
+
+## 🔗 Links
+
+- [API Documentation](http://localhost:8000/docs) (when running)
+- [Firebase Console](https://console.firebase.google.com)
+- [OpenRouter](https://openrouter.ai)

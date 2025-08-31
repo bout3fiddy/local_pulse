@@ -146,8 +146,19 @@ async def query_firestore_structured(
     
     # Apply filters
     if 'date_range' in filters:
-        query = query.where('event_date', '>=', filters['date_range']['start'])
-        query = query.where('event_date', '<=', filters['date_range']['end'])
+        start_date = filters['date_range']['start']
+        end_date = filters['date_range']['end']
+        
+        # Convert ISO strings to datetime if needed
+        if isinstance(start_date, str):
+            from datetime import datetime
+            start_date = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
+        if isinstance(end_date, str):
+            from datetime import datetime
+            end_date = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
+            
+        query = query.where('event_date', '>=', start_date)
+        query = query.where('event_date', '<=', end_date)
 
     if 'max_price' in filters:
         query = query.where('price_amount', '<=', filters['max_price'])
@@ -163,7 +174,8 @@ async def query_firestore_structured(
 
     # Execute and return
     results = []
-    async for doc in query.order_by('event_date').limit(limit).stream():
+    docs = await query.order_by('event_date').limit(limit).get()
+    for doc in docs:
         results.append(doc.to_dict())
     
     # Track Firestore read cost
@@ -196,7 +208,8 @@ async def query_firestore_text_search(
         .limit(limit)
     
     results = []
-    async for doc in query.stream():
+    docs = await query.get()
+    for doc in docs:
         results.append(doc.to_dict())
     
     # Track Firestore read cost
@@ -321,7 +334,7 @@ async def lookup_entity_metadata(
     
     # Query entity registry
     query = db_client.collection('entity_registry').where('canonical_name', '==', canonical_name).limit(1)
-    results = [doc async for doc in query.stream()]
+    results = await query.get()
     
     # Track Firestore read cost
     cost_tracker.track_firestore_operation(

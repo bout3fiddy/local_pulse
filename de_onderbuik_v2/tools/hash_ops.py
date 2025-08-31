@@ -41,7 +41,7 @@ async def check_duplicate_image(
     # hamming distance comparison for near-duplicates
     
     existing_query = db_client.collection('raw_events').where('perceptual_hash', '==', phash).limit(1)
-    existing_docs = [doc async for doc in existing_query.stream()]
+    existing_docs = await existing_query.get()
     
     # Track Firestore read cost
     cost_tracker.track_firestore_operation(
@@ -55,11 +55,29 @@ async def check_duplicate_image(
     
     if existing_docs:
         doc = existing_docs[0]
+        doc_data = doc.to_dict()
+        
+        # Convert Firestore timestamps to ISO strings to avoid JSON serialization issues
+        if 'created_at' in doc_data and doc_data['created_at']:
+            try:
+                doc_data['created_at'] = doc_data['created_at'].isoformat()
+            except (AttributeError, TypeError):
+                pass  # Keep original value if conversion fails
+        
+        # Handle any other datetime fields that might exist
+        for key, value in doc_data.items():
+            if hasattr(value, 'isoformat'):  # Check if it's a datetime-like object
+                try:
+                    doc_data[key] = value.isoformat()
+                except (AttributeError, TypeError):
+                    pass  # Keep original value if conversion fails
+        
         return {
             "is_duplicate": True,
             "original_id": doc.id,
             "similarity": 1.0,  # Exact match
-            "original_hash": doc.get('perceptual_hash')
+            "original_hash": doc_data.get('perceptual_hash'),
+            "cached_data": doc_data  # Return the full cached event data
         }
     
     return {
@@ -193,7 +211,7 @@ async def check_hybrid_duplicates(
                 .where('text_hash', '==', current_text_hash)\
                 .limit(1)
             
-            text_docs = [doc async for doc in text_query.stream()]
+            text_docs = await text_query.get()
             
             # Track Firestore read cost
             cost_tracker.track_firestore_operation(
