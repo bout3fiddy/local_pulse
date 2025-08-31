@@ -1,5 +1,15 @@
 # De Onderbuik v2 - Testing Challenges and Coverage Analysis
 
+## ⚠️ UPDATE: Production Issues Found (December 2024)
+
+Live testing has revealed critical production issues that were not caught by unit tests:
+
+1. **De-duplication Failure**: Perceptual hash caching system not working
+2. **Query Pipeline Broken**: All queries fail with NoneType errors
+3. **Firestore Async Issues**: Database operations using incorrect async patterns
+
+These issues highlight the gap between unit test coverage and actual system functionality.
+
 ## Overview
 
 This document analyzes the specific challenges in achieving comprehensive test coverage for the De Onderbuik v2 system and provides insights into why certain components are difficult to test effectively.

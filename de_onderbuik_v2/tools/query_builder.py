@@ -175,8 +175,8 @@ def build_search_filters_from_query(query: str) -> Dict[str, Any]:
             from datetime import datetime, timedelta
             now = datetime.now()
             filters['date_range'] = {
-                'start': now,
-                'end': now + timedelta(days=days)
+                'start': now.isoformat(),
+                'end': (now + timedelta(days=days)).isoformat()
             }
             break
     

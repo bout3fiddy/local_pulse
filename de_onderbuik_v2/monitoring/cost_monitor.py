@@ -70,7 +70,7 @@ class RealTimeCostMonitor:
                 
             if threshold.service:
                 # Service-specific check
-                service_cost = cost_data['service_summary'].get(threshold.service, 0.0)
+                service_cost = cost_data.get('service_summary', {}).get(threshold.service, 0.0)
                 if service_cost > threshold.threshold_usd:
                     alert = self._create_alert(
                         threshold, service_cost, [request_id], threshold.service

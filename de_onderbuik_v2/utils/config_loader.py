@@ -39,7 +39,7 @@ class DeOnderbuikSettings(BaseSettings):
     max_tokens: int = 800
     temperature: float = 0.3
     
-    model_config = {"env_file": ".env", "case_sensitive": False}
+    model_config = {"env_file": ".env", "case_sensitive": False, "extra": "ignore"}
 
 
 def load_config() -> DeOnderbuikSettings:

@@ -276,9 +276,9 @@ class CostTracker:
             "timestamp": datetime.utcnow().isoformat(),
             "event": "request_cost_summary",
             "request_id": request_id,
-            "total_cost_usd": summary['total_cost_usd'],
-            "service_breakdown": summary['service_summary'],
-            "operation_count": len(summary['breakdown'])
+            "total_cost_usd": summary.get('total_cost_usd', 0.0),
+            "service_breakdown": summary.get('service_summary', {}),
+            "operation_count": len(summary.get('breakdown', []))
         }))
     
     def get_total_cost(self) -> float:

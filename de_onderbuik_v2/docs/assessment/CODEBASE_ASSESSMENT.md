@@ -1,12 +1,44 @@
 # De Onderbuik v2 Codebase Assessment
 
-**Date:** December 2024  
+**Date:** August 30, 2025  
 **Author:** System Architecture Team  
-**Status:** Final Assessment
+**Status:** Critical Issues Identified - Requires Immediate Fixes
+
+## 🔴 CRITICAL UPDATE: Core Functionality Broken
+
+### Primary Issues Preventing Operation
+
+1. **Firestore Async Client Incompatibility**
+
+   - Code expects async iteration: `async for doc in query.stream()`
+   - Actual Firestore behavior: `.stream()` returns synchronous iterator
+   - Result: ALL database operations fail with async/await errors
+
+2. **Natural Language Query Processing Completely Broken**
+
+   - User queries fail immediately with: `'NoneType' object has no attribute 'get'`
+   - Error occurs in query pipeline before any results can be returned
+   - Impact: Core search functionality is completely non-functional
+
+3. **Image De-duplication Not Working**
+
+   - Same images are fully reprocessed every time (no caching)
+   - Both runs take ~3500ms and use all external APIs
+   - Perceptual hash system not storing/retrieving cached results
+   - Impact: Unnecessary API costs and slower performance
+
+4. **Image Analysis Pipeline Affected**
+   - Database storage operations may fail silently
+   - Processed events not being stored for de-duplication
+   - Enrichment workflows cannot persist data properly
+
+### Immediate Action Required
+
+The system architecture is sound but requires critical fixes to the database interaction layer before ANY functionality works.
 
 ## Executive Summary
 
-This document provides a comprehensive assessment of the De Onderbuik v2 codebase, analyzing its architecture, performance characteristics, and suitability for high-concurrency deployment on Railway.app. The assessment confirms that the current custom implementation is well-architected and production-ready.
+This document provides a comprehensive assessment of the De Onderbuik v2 codebase. While the architecture is well-designed, critical implementation issues with the database client prevent the system from functioning.
 
 ## Current Codebase Metrics
 
