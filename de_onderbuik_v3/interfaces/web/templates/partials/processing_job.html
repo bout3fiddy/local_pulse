@@ -1,0 +1,25 @@
+<!-- Processing Job Partial -->
+<div style="color: #FFA000; font-size: 11px;" 
+     id="job-{{ job_id }}"
+     hx-get="/htmx/job-status/{{ job_id }}"
+     hx-trigger="load, every 1s"
+     hx-swap="outerHTML"
+     hx-on::after-request="if(event.detail.successful && window.addLog) { window.addLog('DEBUG', 'JOB PROGRESS: {{ progress }}%'); }">
+    <div style="margin-bottom: 8px;">[PROCESSING]</div>
+    <div>Job ID: {{ job_id[:8] }}...</div>
+    <div>Type: {{ job_type|upper }}</div>
+    <div>Status: PROCESSING</div>
+    <div style="margin-top: 8px;">
+        Progress: [{% for i in range(10) %}{% if i < progress // 10 %}█{% else %}░{% endif %}{% endfor %}] {{ progress }}%
+    </div>
+    <div style="margin-top: 8px; color: #888888;">
+        <span style="animation: pulse 1s infinite;">⏳</span> Processing your request...
+    </div>
+</div>
+
+<style>
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+</style>

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Events - De Onderbuik{% endblock %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: 300px 1fr; gap: 24px; height: calc(100vh - 180px);">
+    <!-- Filters Panel -->
+    <div class="panel">
+        <div class="panel-header">FILTERS</div>
+        <div class="panel-content">
+            <form hx-post="/htmx/filter/apply" 
+                  hx-target="#event-results" 
+                  hx-trigger="submit, change delay:500ms">
+                <div class="section">
+                    <label for="city" style="display: block; margin-bottom: 4px; color: #FFA000; font-size: 11px; text-transform: uppercase;">CITY</label>
+                    <input type="text" 
+                           id="city" 
+                           name="city" 
+                           value="{{ filters.city or '' }}" 
+                           placeholder="AMSTERDAM, ROTTERDAM...">
+                </div>
+                
+                <div class="section">
+                    <label for="event_type" style="display: block; margin-bottom: 4px; color: #FFA000; font-size: 11px; text-transform: uppercase;">EVENT TYPE</label>
+                    <select id="event_type" name="event_type">
+                        <option value="">ALL TYPES</option>
+                        <option value="music" {% if filters.event_type == 'music' %}selected{% endif %}>MUSIC</option>
+                        <option value="art" {% if filters.event_type == 'art' %}selected{% endif %}>ART</option>
+                        <option value="theater" {% if filters.event_type == 'theater' %}selected{% endif %}>THEATER</option>
+                        <option value="food" {% if filters.event_type == 'food' %}selected{% endif %}>FOOD</option>
+                    </select>
+                </div>
+                
+                <div class="section">
+                    <label for="date_from" style="display: block; margin-bottom: 4px; color: #FFA000; font-size: 11px; text-transform: uppercase;">DATE FROM</label>
+                    <input type="date" id="date_from" name="date_from">
+                </div>
+                
+                <div class="section">
+                    <label for="date_to" style="display: block; margin-bottom: 4px; color: #FFA000; font-size: 11px; text-transform: uppercase;">DATE TO</label>
+                    <input type="date" id="date_to" name="date_to">
+                </div>
+                
+                <div class="section">
+                    <label for="price_max" style="display: block; margin-bottom: 4px; color: #FFA000; font-size: 11px; text-transform: uppercase;">MAX PRICE (€)</label>
+                    <input type="number" 
+                           id="price_max" 
+                           name="price_max" 
+                           min="0" 
+                           step="5" 
+                           placeholder="50">
+                </div>
+                
+                <button type="submit" class="btn-primary" style="width: 100%; margin-top: 16px;">APPLY FILTERS</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Results Panel -->
+    <div class="panel">
+        <div class="panel-header">EVENTS ({{ events|length }} FOUND)</div>
+        <div class="panel-content">
+            <div id="event-results" class="scrollable">
+                {% include "partials/event_list.html" %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+<!-- Job Error Partial -->
+<div style="color: #FF0000; font-size: 11px; padding: 8px; border: 1px solid #FF0000; background: #330000;" id="error-{{ range(1000, 9999)|random }}">
+    <div style="margin-bottom: 8px; font-size: 12px;">[ERROR]</div>
+    <div>{{ error|e|truncate(200) }}</div>
+    
+    <div style="margin-top: 12px;">
+        <button onclick="this.parentElement.parentElement.remove()" 
+                style="border-color: #FF0000; color: #FF0000; font-size: 10px; padding: 4px 8px;">
+            DISMISS ERROR
+        </button>
+    </div>
+</div>
