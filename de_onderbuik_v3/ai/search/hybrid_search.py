@@ -94,7 +94,7 @@ class HybridSearchService:
         self.llm = ChatOpenAI(
             model=get_model_config_for_task("simple")["model"],
             temperature=0.1,
-            api_key=self.settings.openrouter_api_key.get_secret_value(),
+            openai_api_key=self.settings.openrouter_api_key.get_secret_value(),
             base_url="https://openrouter.ai/api/v1"
         )
         

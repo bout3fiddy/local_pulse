@@ -159,7 +159,7 @@ class ConversationGraph:
         self.llm = ChatOpenAI(
             model=model_config["model"],
             temperature=model_config.get("temperature", 0.7),
-            api_key=settings.openrouter_api_key.get_secret_value() if settings else os.getenv("OPENROUTER_API_KEY"),
+            openai_api_key=settings.openrouter_api_key.get_secret_value() if settings else os.getenv("OPENROUTER_API_KEY"),
             base_url="https://openrouter.ai/api/v1",
             streaming=True  # Enable streaming
         )
@@ -398,6 +398,33 @@ class ConversationGraph:
             response = await self.llm.ainvoke(messages)
             full_response = response.content
             
+            # Track token usage and costs
+            if hasattr(response, 'response_metadata'):
+                metadata = response.response_metadata
+                if 'token_usage' in metadata:
+                    usage = metadata['token_usage']
+                    input_tokens = usage.get('prompt_tokens', 0)
+                    output_tokens = usage.get('completion_tokens', 0)
+                    total_tokens = usage.get('total_tokens', 0)
+                    
+                    # Calculate cost using AIModelRegistry
+                    from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
+                    cost = AIModelRegistry.estimate_cost(
+                        ModelCapability.CONVERSATION,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens
+                    )
+                    
+                    # Update state with token usage
+                    state["tokens_used"] = total_tokens
+                    
+                    # Log with cost information for UI to parse
+                    logger.info(
+                        f"💰 LLM Response generated: {total_tokens} tokens "
+                        f"(input: {input_tokens}, output: {output_tokens}), "
+                        f"cost: ${cost:.6f}"
+                    )
+            
             # Store response
             state["response"] = full_response
             state["response_chunks"] = [full_response]  # For compatibility
@@ -503,6 +530,31 @@ class ConversationGraph:
                 temperature=0.8,  # Higher temp for variety
                 response_format={"type": "json_object"}
             )
+            
+            # Track token usage and costs for follow-up generation
+            if hasattr(response, 'response_metadata'):
+                metadata = response.response_metadata
+                if 'token_usage' in metadata:
+                    usage = metadata['token_usage']
+                    input_tokens = usage.get('prompt_tokens', 0)
+                    output_tokens = usage.get('completion_tokens', 0)
+                    total_tokens = usage.get('total_tokens', 0)
+                    
+                    # Calculate cost
+                    from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
+                    cost = AIModelRegistry.estimate_cost(
+                        ModelCapability.CONVERSATION,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens
+                    )
+                    
+                    # Add to existing token count
+                    state["tokens_used"] = state.get("tokens_used", 0) + total_tokens
+                    
+                    # Log cost
+                    logger.info(
+                        f"💰 Follow-ups generated: {total_tokens} tokens, cost: ${cost:.6f}"
+                    )
             
             # Parse suggestions
             suggestions_data = json.loads(response.content)

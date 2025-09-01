@@ -127,7 +127,7 @@ class ContextCompressor:
         self.llm = ChatOpenAI(
             model=get_model_config_for_task("thinking")["model"],
             temperature=0.2,  # Lower temp for accurate compression
-            api_key=settings.openrouter_api_key.get_secret_value(),
+            openai_api_key=settings.openrouter_api_key.get_secret_value(),
             base_url="https://openrouter.ai/api/v1"
         )
         self.tokenizer = tiktoken.get_encoding("cl100k_base")

@@ -1,9 +1,34 @@
-"""Security utilities for web interface.
+"""
+Web Security Module
 
-This module provides content sanitization and security helpers
-for the web interface to prevent XSS and other attacks.
+Provides comprehensive security utilities for the web interface including:
+- XSS prevention through proper HTML sanitization
+- CSRF protection for forms
+- Rate limiting validation
+- Input validation helpers
+- Security middleware
 """
 
-from .content_sanitizer import ContentSanitizer, sanitize_content, sanitize_user_input
+from .web_sanitizer import (
+    WebContentSanitizer,
+    CSRFProtection,
+    RateLimitValidator,
+    InputValidator,
+    SecurityMiddleware,
+    sanitize_user_input,
+    sanitize_json_response,
+    escape_for_html_attribute,
+    setup_template_filters
+)
 
-__all__ = ["ContentSanitizer", "sanitize_content", "sanitize_user_input"]
+__all__ = [
+    'WebContentSanitizer',
+    'CSRFProtection', 
+    'RateLimitValidator',
+    'InputValidator',
+    'SecurityMiddleware',
+    'sanitize_user_input',
+    'sanitize_json_response',
+    'escape_for_html_attribute',
+    'setup_template_filters'
+]

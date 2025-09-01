@@ -76,8 +76,8 @@ class CrossEncoderReranker:
         self.llm = ChatOpenAI(
             model=get_model_config_for_task("thinking")["model"],
             temperature=0.1,  # Low temperature for consistent scoring
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url=settings.OPENROUTER_BASE_URL
+            openai_api_key=settings.openrouter_api_key.get_secret_value(),
+            base_url="https://openrouter.ai/api/v1"
         )
         
         # Configuration

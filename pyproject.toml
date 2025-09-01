@@ -5,7 +5,7 @@ description = "Simple, database-free event poster analysis module using OpenRout
 authors = ["Local Pulse Team <team@localpulse.ai>"]
 readme = "README.md"
 license = "MIT"
-packages = [{include = "local_pulse"}]
+packages = [{include = "de_onderbuik_v3"}]
 keywords = ["ai", "computer-vision", "ocr", "poster", "event-extraction", "openrouter", "replicate", "simple"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",

@@ -147,8 +147,8 @@ class ResponseGenerator:
         self.llm = ChatOpenAI(
             model=model_config["model"],
             temperature=model_config["temperature"],
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url=settings.OPENROUTER_BASE_URL,
+            openai_api_key=settings.openrouter_api_key.get_secret_value(),
+            base_url="https://openrouter.ai/api/v1",
             streaming=True
         )
         
