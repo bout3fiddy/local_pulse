@@ -92,6 +92,10 @@ from de_onderbuik_v3.ai.search.query_classifier import QueryClassifier, QueryTyp
 from de_onderbuik_v3.ai.context.assembler import ContextAssembler
 from de_onderbuik_v3.core.config.settings import settings
 import os
+from dotenv import load_dotenv
+
+# Ensure environment variables are loaded
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -152,17 +156,33 @@ class ConversationGraph:
         self.search_service = HybridSearchService()
         self.context_assembler = ContextAssembler()
         
-        # Import model configuration
-        from de_onderbuik_v3.ai.config.models import get_model_config_for_task
-        model_config = get_model_config_for_task("conversation")
+        # Import model configuration using the proper AIModelRegistry
+        from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
+        
+        # Get model for conversation capability (THINKING)
+        model_config = AIModelRegistry.get_model(ModelCapability.THINKING)
+        
+        # Get OpenRouter API key from environment
+        self.api_key = os.getenv("OPENROUTER_API_KEY")
+        if not self.api_key and settings and hasattr(settings, 'openrouter_api_key'):
+            try:
+                self.api_key = settings.openrouter_api_key.get_secret_value()
+            except:
+                pass
+        
+        if not self.api_key:
+            raise ValueError("OPENROUTER_API_KEY not found in environment variables or settings")
         
         self.llm = ChatOpenAI(
-            model=model_config["model"],
-            temperature=model_config.get("temperature", 0.7),
-            openai_api_key=settings.openrouter_api_key.get_secret_value() if settings else os.getenv("OPENROUTER_API_KEY"),
+            model=model_config.identifier,
+            temperature=0.7,  # Good for conversation
+            openai_api_key=self.api_key,
             base_url="https://openrouter.ai/api/v1",
             streaming=True  # Enable streaming
         )
+        
+        # Store model config for other methods
+        self.model_config = model_config
         
         # Build the graph
         self.graph = self.build_graph()
@@ -410,7 +430,7 @@ class ConversationGraph:
                     # Calculate cost using AIModelRegistry
                     from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
                     cost = AIModelRegistry.estimate_cost(
-                        ModelCapability.CONVERSATION,
+                        ModelCapability.THINKING,  # Conversation uses THINKING capability
                         input_tokens=input_tokens,
                         output_tokens=output_tokens
                     )
@@ -525,11 +545,15 @@ class ConversationGraph:
                 HumanMessage(content=prompt)
             ]
             
-            response = await self.llm.ainvoke(
-                messages,
+            # Create a separate LLM instance for follow-up suggestions with JSON format
+            followup_llm = ChatOpenAI(
+                model=self.model_config.identifier,
                 temperature=0.8,  # Higher temp for variety
-                response_format={"type": "json_object"}
+                openai_api_key=self.api_key,
+                base_url="https://openrouter.ai/api/v1"
             )
+            
+            response = await followup_llm.ainvoke(messages)
             
             # Track token usage and costs for follow-up generation
             if hasattr(response, 'response_metadata'):
@@ -543,7 +567,7 @@ class ConversationGraph:
                     # Calculate cost
                     from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
                     cost = AIModelRegistry.estimate_cost(
-                        ModelCapability.CONVERSATION,
+                        ModelCapability.THINKING,  # Follow-up suggestions also use THINKING capability
                         input_tokens=input_tokens,
                         output_tokens=output_tokens
                     )

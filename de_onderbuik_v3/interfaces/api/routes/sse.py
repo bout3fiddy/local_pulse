@@ -24,7 +24,7 @@ def format_sse_message(data: Any, event: str = None) -> str:
     else:
         message += f"data: {json.dumps(data)}\n\n"
     return message
-from ....core.jobs import JobManager, JobStatus
+from ....core.jobs import JobStatus
 from ....ai.graphs.conversation import ConversationGraph
 from ....services.session_manager import SessionManager
 
@@ -33,8 +33,10 @@ logger = logging.getLogger(__name__)
 # Router setup
 router = APIRouter(tags=["sse"])
 
+# Import shared job manager from jobs module
+from ..routes.jobs import job_manager
+
 # Service instances
-job_manager = JobManager()
 session_manager = SessionManager()
 
 
@@ -96,8 +98,10 @@ async def chat_stream(
                 
                 if job.status == JobStatus.COMPLETE:
                     # Stream the response with typing effect
-                    response = job.result.get("response", "")
-                    citations = job.result.get("citations", [])
+                    result = job.result
+                    response = result.get("response", "")
+                    citations = result.get("citations", [])
+                    follow_up_suggestions = result.get("follow_up_suggestions", [])
                     
                     # Send main content
                     yield format_sse_message(
@@ -110,14 +114,40 @@ async def chat_stream(
                     )
                     
                     # Send citations if any
-                    for citation in citations:
+                    if citations:
+                        for i, citation in enumerate(citations):
+                            yield format_sse_message(
+                                data={
+                                    "type": "citation",
+                                    "number": citation.get("number", str(i + 1)),
+                                    "preview": sanitize_user_input(citation.get("preview", "")),
+                                    "metadata": citation.get("metadata", {}),
+                                    "score": citation.get("score", 0)
+                                },
+                                event="citation"
+                            )
+                    
+                    # Send follow-up suggestions if any
+                    if follow_up_suggestions:
                         yield format_sse_message(
                             data={
-                                "type": "citation",
-                                "data": sanitize_user_input(citation)
+                                "type": "suggestions",
+                                "suggestions": [sanitize_user_input(s) for s in follow_up_suggestions]
                             },
-                            event="citation"
+                            event="suggestions"
                         )
+                    
+                    # Send processing metadata
+                    yield format_sse_message(
+                        data={
+                            "type": "metadata",
+                            "processing_time_ms": result.get("processing_time_ms", 0),
+                            "tokens_used": result.get("tokens_used", 0),
+                            "query_type": result.get("query_type", ""),
+                            "search_results_count": result.get("search_results_count", 0)
+                        },
+                        event="metadata"
+                    )
                     
                     # Send completion signal
                     yield format_sse_message(

@@ -7,19 +7,21 @@ Handles chat messages, file uploads, and branching conversation logic.
 @requires: FastAPI, Pydantic
 """
 
+import asyncio
+import base64
 import json
 import logging
 import uuid
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Callable
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from de_onderbuik_v3.ai.graphs.chat_graph import ChatGraph
+from de_onderbuik_v3.ai.graphs.conversation import ConversationGraph
 from de_onderbuik_v3.services.session_manager import SessionManager
-from de_onderbuik_v3.services.processors.image_processor import ImageProcessor
+from de_onderbuik_v3.services.handlers.poster_handler import get_poster_upload_handler
 from de_onderbuik_v3.core.config.settings import settings
 
 # Configure logging
@@ -30,8 +32,89 @@ router = APIRouter(prefix="/chat", tags=["Chat Interface"])
 
 # Initialize services
 session_manager = SessionManager()
-chat_graph = ChatGraph()
-image_processor = ImageProcessor()
+conversation_graph = ConversationGraph()
+poster_handler = get_poster_upload_handler()
+
+# Import the shared job manager from jobs module
+from ..routes.jobs import job_manager
+
+# Register conversation handler with job manager
+async def conversation_handler(input_data: Dict[str, Any], update_progress: Callable[[int], None]) -> Dict[str, Any]:
+    """
+    Handle conversation processing jobs.
+    
+    @param input_data: Dictionary containing query, session_id, user_id, and extracted_content
+    @param update_progress: Progress update callback
+    @returns: Conversation result with response, citations, and suggestions
+    """
+    try:
+        await update_progress(10)
+        
+        query = input_data.get("query", "")
+        session_id = input_data.get("session_id", "")
+        user_id = input_data.get("user_id")
+        extracted_content = input_data.get("extracted_content")
+        
+        # If there's extracted content from image, append it to the query
+        if extracted_content:
+            query = f"{query}\n\n[Extracted from uploaded image:]\n{extracted_content}"
+        
+        await update_progress(30)
+        
+        # Get conversation history from session
+        session = await session_manager.load_session(session_id)
+        conversation_history = session.messages if session else []
+        
+        await update_progress(50)
+        
+        # Process through conversation graph
+        result = await conversation_graph.process(
+            query=query,
+            session_id=session_id,
+            user_id=user_id,
+            conversation_history=conversation_history
+        )
+        
+        await update_progress(90)
+        
+        # Update session with new conversation
+        await session_manager.update_session(
+            session_id=session_id,
+            query=input_data.get("original_query", query),
+            response=result["response"],
+            context_used="",  # Context is handled by conversation graph
+            metadata={
+                "citations": result.get("citations", []),
+                "processing_time_ms": result.get("processing_time_ms", 0),
+                "tokens_used": result.get("tokens_used", 0),
+                "has_attachment": bool(extracted_content),
+                "query_type": result.get("query_type", "")
+            }
+        )
+        
+        await update_progress(100)
+        
+        return {
+            "response": result["response"],
+            "citations": result.get("citations", []),
+            "follow_up_suggestions": result.get("follow_up_suggestions", []),
+            "processing_time_ms": result.get("processing_time_ms", 0),
+            "tokens_used": result.get("tokens_used", 0),
+            "query_type": result.get("query_type", ""),
+            "search_results_count": len(result.get("search_results", []))
+        }
+        
+    except Exception as e:
+        logger.error(f"Conversation handler error: {str(e)}")
+        return {
+            "response": "I apologize, but I encountered an error processing your request. Please try again.",
+            "error": str(e),
+            "citations": [],
+            "follow_up_suggestions": []
+        }
+
+# Register the handler
+job_manager.register_handler("conversation", conversation_handler)
 
 
 class ChatRequest(BaseModel):
@@ -43,8 +126,12 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     """Chat response model."""
     response: str
-    branches: Optional[List[str]] = None
+    citations: Optional[List[Dict[str, Any]]] = None
+    follow_up_suggestions: Optional[List[str]] = None
     context_id: str
+    job_id: Optional[str] = None
+    processing_time_ms: Optional[int] = None
+    tokens_used: Optional[int] = None
 
 
 @router.post("", response_model=ChatResponse)
@@ -54,12 +141,12 @@ async def chat(
     file: Optional[UploadFile] = File(None)
 ) -> ChatResponse:
     """
-    Process a chat message with optional file attachment.
+    Process a chat message with optional file attachment using async job processing.
     
     @param message: User message text
     @param context_id: Optional session context ID for conversation continuity
     @param file: Optional file upload (typically an image)
-    @returns: Chat response with bot reply, branch suggestions, and context ID
+    @returns: Chat response with job ID for streaming or immediate response
     """
     try:
         logger.info(f"Processing chat request - Message length: {len(message)}, Has file: {file is not None}, Context: {context_id}")
@@ -70,7 +157,7 @@ async def chat(
             logger.info(f"Generated new context ID: {context_id}")
         
         # Get or create session
-        session = session_manager.get_or_create_session(context_id)
+        session = await session_manager.load_session(context_id)
         
         # Process file if present
         extracted_content = None
@@ -80,125 +167,96 @@ async def chat(
             # Read file content
             file_content = await file.read()
             
-            # Process image to extract event information
+            # Process image using poster handler
             try:
-                extracted_content = await image_processor.process_image(
-                    file_content,
-                    filename=file.filename
+                # Convert to base64 for poster handler
+                image_base64 = base64.b64encode(file_content).decode('utf-8')
+                
+                # Process through poster handler
+                async def progress_callback(progress: int):
+                    pass  # Progress tracking for poster processing
+                
+                poster_result = await poster_handler.process(
+                    data={
+                        'content': image_base64,
+                        'user_id': None,  # TODO: Add user authentication
+                        'filename': file.filename
+                    },
+                    update_progress=progress_callback
                 )
-                logger.info(f"Successfully extracted content from image: {len(extracted_content) if extracted_content else 0} chars")
+                
+                if poster_result.get('error'):
+                    logger.error(f"Error processing poster: {poster_result['error']}")
+                    extracted_content = None
+                else:
+                    extracted_content = poster_result.get('context')
+                    logger.info(f"Successfully extracted content from poster: {len(extracted_content) if extracted_content else 0} chars")
+                    
             except Exception as e:
                 logger.error(f"Error processing image: {str(e)}")
                 extracted_content = None
         
-        # Combine message with extracted content
-        full_message = message
-        if extracted_content:
-            full_message = f"{message}\n\n[Extracted from uploaded image:]\n{extracted_content}"
+        # Create job for conversation processing
+        job_input = {
+            "query": message,
+            "original_query": message,  # Keep original for session storage
+            "session_id": context_id,
+            "user_id": None,  # TODO: Add user authentication
+            "extracted_content": extracted_content,
+        }
         
-        # Process through chat graph
-        try:
-            response = await chat_graph.process_message(
-                message=full_message,
-                session=session,
-                context={
-                    "has_file": file is not None,
-                    "original_message": message,
-                    "extracted_content": extracted_content
-                }
+        # Create and start conversation job
+        job_id = await job_manager.create_job(
+            job_type="conversation",
+            data=job_input,
+            metadata={
+                "input_data": job_input,
+                "session_id": context_id,
+                "has_file": file is not None,
+                "filename": file.filename if file else None
+            }
+        )
+        
+        logger.info(f"Created conversation job {job_id} for session {context_id}")
+        
+        # Wait briefly for quick responses (like greetings) or return job ID for streaming
+        await asyncio.sleep(0.1)  # Small delay to check if job completes quickly
+        
+        job = await job_manager.get_job(job_id)
+        if job and job.status.value == "complete":
+            # Quick response - return immediately
+            result = job.result
+            logger.info(f"Quick response completed for job {job_id}")
+            
+            return ChatResponse(
+                response=result.get("response", ""),
+                citations=result.get("citations", []),
+                follow_up_suggestions=result.get("follow_up_suggestions", []),
+                context_id=context_id,
+                job_id=job_id,
+                processing_time_ms=result.get("processing_time_ms", 0),
+                tokens_used=result.get("tokens_used", 0)
             )
+        else:
+            # Long-running job - return job ID for SSE streaming
+            logger.info(f"Job {job_id} requires streaming - returning job ID")
             
-            # Update session
-            session_manager.update_session(context_id, {
-                "last_message": message,
-                "last_response": response.get("response", ""),
-                "last_activity": datetime.utcnow().isoformat()
-            })
-            
-        except Exception as e:
-                logger.error(f"Error processing message through chat graph: {str(e)}")
-                response = {
-                    "response": "I encountered an error processing your message. Please try again.",
-                    "branches": []
-                }
-        
-        # Generate branch suggestions based on context
-        branches = generate_branch_suggestions(
-            message=message,
-            response=response.get("response", ""),
-            session=session
-        )
-        
-        logger.info(f"Chat response generated - Response length: {len(response.get('response', ''))}, Branches: {len(branches)}")
-        
-        return ChatResponse(
-            response=response.get("response", "I'm processing your request..."),
-            branches=branches if branches else None,
-            context_id=context_id
-        )
+            return ChatResponse(
+                response="Processing your request...",
+                citations=[],
+                follow_up_suggestions=[],
+                context_id=context_id,
+                job_id=job_id,
+                processing_time_ms=0,
+                tokens_used=0
+            )
         
     except Exception as e:
         logger.error(f"Error in chat endpoint: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
-def generate_branch_suggestions(
-    message: str,
-    response: str,
-    session: Dict[str, Any]
-) -> List[str]:
-    """
-    Generate intelligent branch suggestions based on conversation context.
-    
-    @param message: User's message
-    @param response: Bot's response
-    @param session: Current session data
-    @returns: List of branch suggestions
-    """
-    branches = []
-    
-    try:
-        # Analyze message content for context
-        message_lower = message.lower()
-        response_lower = response.lower()
-        
-        # Event-related branches
-        if any(word in message_lower for word in ["event", "tonight", "today", "weekend"]):
-            if "jazz" in response_lower:
-                branches.append("Show rock events instead")
-            if "tonight" in message_lower:
-                branches.append("Check tomorrow's events")
-            if "venue" not in message_lower:
-                branches.append("Tell me about the venues")
-        
-        # Venue-related branches  
-        if "venue" in message_lower or "place" in message_lower:
-            branches.append("Show events at this venue")
-            branches.append("Find similar venues")
-        
-        # Time-based branches
-        if any(day in message_lower for day in ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]):
-            branches.append("Show the whole week")
-        
-        # Poster analysis branches
-        if session.get("has_file") or "poster" in message_lower:
-            branches.append("Find similar events")
-            branches.append("Tell me more about the artist")
-            branches.append("Add to my calendar")
-        
-        # General exploration branches
-        if len(branches) == 0:
-            if "events" not in message_lower:
-                branches.append("Show me upcoming events")
-            branches.append("Explore a different genre")
-        
-        # Limit to 3 most relevant branches
-        branches = branches[:3]
-        
-    except Exception as e:
-        logger.error(f"Error generating branch suggestions: {str(e)}")
-    
-    return branches
+
 
 
 @router.get("/session/{context_id}")
