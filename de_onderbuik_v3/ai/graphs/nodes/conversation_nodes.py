@@ -122,7 +122,7 @@ class ConversationNodes:
         self.llm = ChatOpenAI(
             model=model_config["model"],
             temperature=model_config.get("temperature", 0.7),
-            api_key=settings.openrouter_api_key.get_secret_value() if settings else os.getenv("OPENROUTER_API_KEY"),
+            openai_api_key=settings.openrouter_api_key.get_secret_value() if settings else os.getenv("OPENROUTER_API_KEY"),
             base_url="https://openrouter.ai/api/v1"
         )
         

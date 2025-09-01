@@ -1,17 +1,12 @@
 """
-API layer for De Onderbuik v3.
+API layer for De Onderbuik v3 (Legacy).
 
-This module provides REST API endpoints for ingestion,
-querying, and management operations.
+This module is deprecated. API routes have been moved to:
+- interfaces.api.routes for REST API endpoints
+- interfaces.web.routes for web presentation layer
+
+This module is kept for backward compatibility during transition.
 """
 
-from .routes import ingestion, ui, htmx, sse, jobs, fonts_local
-
-__all__ = [
-    "ingestion",
-    "ui",
-    "htmx",
-    "sse",
-    "jobs",
-    "fonts_local",
-]
+# All routes have been moved to proper locations
+# This module is deprecated and will be removed in future versions
