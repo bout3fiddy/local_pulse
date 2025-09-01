@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}De Onderbuik{% endblock %}</title>
+    
+    <!-- Berkeley Mono Font -->
+    <style>
+        @font-face {
+            font-family: 'Berkeley Mono';
+            src: url('/static/fonts/BerkeleyMono-Regular.woff2') format('woff2');
+            font-weight: 400;
+            font-style: normal;
+        }
+        
+        @font-face {
+            font-family: 'Berkeley Mono';
+            src: url('/static/fonts/BerkeleyMono-Bold.woff2') format('woff2');
+            font-weight: 700;
+            font-style: normal;
+        }
+    </style>
+    
+    <!-- HTMX for dynamic interactions -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    
+    <!-- Typed.js for typewriter effects -->
+    <script src="https://unpkg.com/typed.js@2.1.0/dist/typed.umd.js"></script>
+    
+    <!-- Retro Sci-Fi Terminal Design -->
+    <style>
+        /* Berkeley Mono exclusively */
+        * {
+            font-family: 'Berkeley Mono', monospace;
+            box-sizing: border-box;
+        }
+        
+        /* Main dark background */
+        body {
+            background: #111111;
+            color: #DDDDDD;
+            padding: 0;
+            margin: 0;
+            line-height: 1.4;
+            font-size: 13px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        
+        /* Distinct rectangular panels */
+        .panel {
+            border: 1px solid #444444;
+            margin: 20px 0;
+            background: #222222;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        
+        /* Panel headers with gold accent */
+        .panel-header {
+            background: #2A2A2A;
+            border-bottom: 1px solid #444444;
+            padding: 16px 20px;
+            font-size: 13px;
+            font-weight: normal;
+            color: #FFA000;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            flex-shrink: 0;
+        }
+        
+        .panel-content {
+            padding: 20px;
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* Scrollable areas */
+        .scrollable {
+            overflow-y: auto;
+            flex: 1;
+        }
+        
+        /* Buttons with retro styling */
+        button, .btn {
+            background: #2A2A2A;
+            border: 1px solid #444444;
+            color: #DDDDDD;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-family: 'Berkeley Mono', monospace;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            transition: all 0.2s ease;
+        }
+        
+        button:hover, .btn:hover {
+            background: #FFA000;
+            color: #111111;
+            border-color: #FFB800;
+        }
+        
+        button:active, .btn:active {
+            background: #CC8000;
+        }
+        
+        /* Primary action buttons */
+        .btn-primary {
+            background: #FFA000;
+            color: #111111;
+            border-color: #FFB800;
+        }
+        
+        .btn-primary:hover {
+            background: #FFB800;
+        }
+        
+        /* Input fields */
+        input, textarea, select {
+            background: #2A2A2A;
+            border: 1px solid #444444;
+            color: #DDDDDD;
+            padding: 8px 12px;
+            font-family: 'Berkeley Mono', monospace;
+            font-size: 12px;
+            width: 100%;
+            margin: 4px 0;
+        }
+        
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #FFA000;
+            box-shadow: 0 0 0 1px #FFA000;
+        }
+        
+        /* File input styling */
+        input[type="file"] {
+            background: #2A2A2A;
+            border: 1px solid #444444;
+            color: #DDDDDD;
+            padding: 8px;
+            font-family: 'Berkeley Mono', monospace;
+        }
+        
+        input[type="file"]::-webkit-file-upload-button {
+            background: #2A2A2A;
+            border: 1px solid #444444;
+            color: #DDDDDD;
+            padding: 6px 12px;
+            margin-right: 12px;
+            font-family: 'Berkeley Mono', monospace;
+            font-size: 11px;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+        
+        input[type="file"]::-webkit-file-upload-button:hover {
+            background: #FFA000;
+            color: #111111;
+            border-color: #FFB800;
+        }
+        
+        /* Links */
+        a {
+            color: #FFA000;
+            text-decoration: none;
+        }
+        
+        a:hover {
+            color: #FFB800;
+            text-decoration: underline;
+        }
+        
+        /* Status indicators */
+        .status-operational {
+            color: #00FF00;
+        }
+        
+        .status-warning {
+            color: #FF0000;
+        }
+        
+        .status-info {
+            color: #FFA000;
+        }
+        
+        /* Grid layouts */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+        }
+        
+        .grid-two {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        
+        /* Custom scrollbar for retro feel */
+        .scrollable::-webkit-scrollbar {
+            width: 10px;
+        }
+        
+        .scrollable::-webkit-scrollbar-track {
+            background: #111111;
+        }
+        
+        .scrollable::-webkit-scrollbar-thumb {
+            background: #444444;
+            border: 1px solid #333333;
+        }
+        
+        .scrollable::-webkit-scrollbar-thumb:hover {
+            background: #555555;
+        }
+        
+        /* Log display specific */
+        .log-container {
+            background: #111111;
+            border: 1px solid #444444;
+            padding: 16px;
+            font-size: 11px;
+            line-height: 1.3;
+            scrollbar-width: thin;
+            scrollbar-color: #444444 #111111;
+        }
+        
+        .log-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 300px;
+            background: #0A0A0A;
+            border-top: 2px solid #FFA000;
+            display: flex;
+            flex-direction: column;
+            z-index: 1000;
+            transition: transform 0.3s ease;
+        }
+        
+        .log-panel.collapsed {
+            transform: translateY(260px);
+        }
+        
+        .log-panel-header {
+            background: #1A1A1A;
+            padding: 8px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .log-panel-title {
+            color: #FFA000;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        
+        .log-panel-controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        
+        .log-stats {
+            font-size: 10px;
+            color: #888888;
+        }
+        
+        .log-panel-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            font-family: 'Berkeley Mono', monospace;
+            font-size: 10px;
+            line-height: 1.4;
+            background: #0A0A0A;
+        }
+        
+        .log-entry {
+            margin-bottom: 4px;
+            padding: 2px 0;
+            word-wrap: break-word;
+        }
+        
+        .log-timestamp {
+            color: #666666;
+            margin-right: 8px;
+        }
+        
+        .log-level {
+            font-weight: bold;
+            margin-right: 8px;
+            display: inline-block;
+            width: 60px;
+        }
+        
+        .log-INFO { color: #00FF00; }
+        .log-DEBUG { color: #888888; }
+        .log-WARNING { color: #FFA000; }
+        .log-ERROR { color: #FF0000; }
+        .log-CRITICAL { color: #FF00FF; }
+        
+        .log-logger {
+            color: #00AAAA;
+            margin-right: 8px;
+            font-size: 9px;
+        }
+        
+        .log-message {
+            color: #DDDDDD;
+        }
+        
+        .log-cost {
+            color: #FFD700;
+            font-weight: bold;
+            background: #2A2A00;
+            padding: 0 4px;
+            border-radius: 2px;
+            margin-left: 8px;
+        }
+        
+        .log-clear-btn {
+            background: #2A2A2A;
+            color: #888888;
+            border: 1px solid #444444;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        
+        .log-clear-btn:hover {
+            background: #3A3A3A;
+            color: #FFA000;
+        }
+        
+        .main-content-with-logs {
+            padding-bottom: 320px;
+        }
+        
+        /* Upload area */
+        .upload-zone {
+            border: 1px dashed #444444;
+            background: #2A2A2A;
+            padding: 32px;
+            text-align: center;
+            color: #888888;
+            transition: all 0.2s ease;
+        }
+        
+        .upload-zone:hover {
+            border-color: #FFA000;
+            color: #FFA000;
+        }
+        
+        /* Terminal area */
+        .chat-history {
+            background: #111111;
+            border: 1px solid #444444;
+            padding: 16px;
+            font-size: 12px;
+            line-height: 1.4;
+            min-height: 200px;
+        }
+        
+        .chat-user { color: #FFA000; }
+        .chat-system { color: #888888; }
+        .chat-assistant { color: #DDDDDD; }
+        
+        /* Terminal prompt styling */
+        #current-line {
+            display: flex;
+            align-items: baseline;
+        }
+        
+        #user-input {
+            min-width: 200px;
+            flex: 1;
+        }
+        
+        #user-input:empty:before {
+            content: attr(data-placeholder);
+            color: #666666;
+        }
+        
+        /* Typewriter cursor */
+        .typed-cursor {
+            color: #FFA000;
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+        
+        /* HTMX indicators */
+        .htmx-indicator {
+            display: none;
+        }
+        .htmx-request .htmx-indicator {
+            display: block;
+        }
+        
+        /* Modal styles */
+        .modal {
+            display: none;
+        }
+        
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* Utility classes */
+        .text-gold { color: #FFA000; }
+        .text-green { color: #00FF00; }
+        .text-red { color: #FF0000; }
+        .text-muted { color: #888888; }
+        .text-caps { text-transform: uppercase; letter-spacing: 0.5px; }
+    </style>
+    
+    {% block styles %}{% endblock %}
+</head>
+<body>
+    <div class="container">
+        <div class="panel">
+            <div class="panel-header">DE ONDERBUIK - EVENT DISCOVERY PLATFORM</div>
+            <div class="panel-content">
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal container -->
+    <div id="modal" class="modal" onclick="if(event.target === this) this.classList.remove('active')" style="display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.9);">
+        <div class="panel" style="max-width: 800px; width: 90%; max-height: 80vh; overflow: auto; margin: 5% auto; position: relative;">
+            <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <span id="modal-title">DETAIL VIEW</span>
+                <button onclick="document.getElementById('modal').classList.remove('active')" style="border: none; background: none; color: #FFA000; cursor: pointer; font-size: 16px;">✕</button>
+            </div>
+            <div id="modal-content" class="panel-content">
+                <!-- Content will be swapped here -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Auto-shutdown disabled to prevent interrupting image processing -->
+    <!-- Uncomment below to re-enable auto-shutdown when tab closes (for development only) -->
+    <!--
+    <script>
+        let isUnloading = false;
+        
+        // Detect when user is leaving the page
+        window.addEventListener('beforeunload', function(event) {
+            if (!isUnloading) {
+                isUnloading = true;
+                // Send shutdown signal to server
+                fetch('/shutdown', { 
+                    method: 'POST',
+                    keepalive: true 
+                }).catch(() => {}); // Ignore errors
+            }
+        });
+        
+        // Also detect page visibility changes
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'hidden') {
+                setTimeout(() => {
+                    if (document.visibilityState === 'hidden' && !isUnloading) {
+                        isUnloading = true;
+                        fetch('/shutdown', { 
+                            method: 'POST',
+                            keepalive: true 
+                        }).catch(() => {});
+                    }
+                }, 5000); // Wait 5 seconds to see if user comes back
+            }
+        });
+    </script>
+    -->
+    
+    <!-- Log Panel -->
+    <div id="logPanel" class="log-panel">
+        <div class="log-panel-header" onclick="toggleLogPanel()">
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <span class="log-panel-title">🔥 LIVE SYSTEM LOGS</span>
+                <span class="log-stats" id="logStats">0 logs | $0.00 total cost</span>
+            </div>
+            <div class="log-panel-controls">
+                <button class="log-clear-btn" onclick="clearLogs(event)">Clear</button>
+                <span style="color: #888888; font-size: 12px;">▼</span>
+            </div>
+        </div>
+        <div class="log-panel-body" id="logPanelBody">
+            <div id="logEntries">
+                <div class="log-entry">
+                    <span class="log-timestamp">[--:--:--]</span>
+                    <span class="log-level log-INFO">[INFO]</span>
+                    <span class="log-message">Waiting for logs...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Log Panel Management
+        let logCount = 0;
+        let totalCost = 0;
+        let logEventSource = null;
+        
+        function toggleLogPanel() {
+            const panel = document.getElementById('logPanel');
+            panel.classList.toggle('collapsed');
+            
+            // Add padding to main content when logs are shown
+            const container = document.querySelector('.container');
+            if (!panel.classList.contains('collapsed')) {
+                container.classList.add('main-content-with-logs');
+            } else {
+                container.classList.remove('main-content-with-logs');
+            }
+        }
+        
+        function clearLogs(event) {
+            event.stopPropagation();
+            document.getElementById('logEntries').innerHTML = '';
+            logCount = 0;
+            totalCost = 0;
+            updateLogStats();
+            
+            // Call API to clear server-side logs
+            fetch('/api/logs/clear', { method: 'DELETE' })
+                .catch(err => console.error('Failed to clear logs:', err));
+        }
+        
+        function updateLogStats() {
+            const stats = document.getElementById('logStats');
+            stats.textContent = `${logCount} logs | $${totalCost.toFixed(4)} total cost`;
+        }
+        
+        function extractCost(message) {
+            // Look for cost patterns in the message
+            const costPatterns = [
+                /\$([0-9]+\.?[0-9]*)/,
+                /cost[:\s]+([0-9]+\.?[0-9]*)/i,
+                /price[:\s]+([0-9]+\.?[0-9]*)/i,
+                /total[:\s]+\$?([0-9]+\.?[0-9]*)/i
+            ];
+            
+            for (const pattern of costPatterns) {
+                const match = message.match(pattern);
+                if (match) {
+                    return parseFloat(match[1]);
+                }
+            }
+            return 0;
+        }
+        
+        function addLogEntry(logData) {
+            const logEntries = document.getElementById('logEntries');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            // Extract timestamp
+            const timestamp = logData.timestamp ? new Date(logData.timestamp).toLocaleTimeString() : '--:--:--';
+            
+            // Format the log entry
+            let html = `
+                <span class="log-timestamp">[${timestamp}]</span>
+                <span class="log-level log-${logData.level}">[${logData.level}]</span>
+                <span class="log-logger">${logData.logger || 'system'}</span>
+                <span class="log-message">${escapeHtml(logData.message)}`;
+            
+            // Check for cost in message
+            const cost = extractCost(logData.message);
+            if (cost > 0) {
+                totalCost += cost;
+                html += ` <span class="log-cost">$${cost.toFixed(4)}</span>`;
+            }
+            
+            html += '</span>';
+            entry.innerHTML = html;
+            
+            // Add to log panel
+            logEntries.appendChild(entry);
+            logCount++;
+            updateLogStats();
+            
+            // Auto-scroll to bottom
+            const logPanelBody = document.getElementById('logPanelBody');
+            logPanelBody.scrollTop = logPanelBody.scrollHeight;
+            
+            // Limit to 1000 entries in UI
+            while (logEntries.children.length > 1000) {
+                logEntries.removeChild(logEntries.firstChild);
+            }
+        }
+        
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+        
+        function connectToLogStream() {
+            if (logEventSource) {
+                logEventSource.close();
+            }
+            
+            logEventSource = new EventSource('/api/logs/stream');
+            
+            logEventSource.onmessage = function(event) {
+                try {
+                    const logData = JSON.parse(event.data);
+                    addLogEntry(logData);
+                } catch (e) {
+                    console.error('Failed to parse log data:', e);
+                }
+            };
+            
+            logEventSource.onerror = function(error) {
+                console.error('Log stream error:', error);
+                // Reconnect after 5 seconds
+                setTimeout(connectToLogStream, 5000);
+            };
+        }
+        
+        // Connect to log stream on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            connectToLogStream();
+            
+            // Initially show the log panel
+            const panel = document.getElementById('logPanel');
+            panel.classList.remove('collapsed');
+            document.querySelector('.container').classList.add('main-content-with-logs');
+        });
+        
+        // Clean up on page unload
+        window.addEventListener('beforeunload', function() {
+            if (logEventSource) {
+                logEventSource.close();
+            }
+        });
+    </script>
+    
+    {% block scripts %}{% endblock %}
+</body>
+</html>

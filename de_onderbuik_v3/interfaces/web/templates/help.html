@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Help - De Onderbuik{% endblock %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: 1fr; gap: 24px; height: calc(100vh - 180px);">
+    <!-- Help Panel -->
+    <div class="panel">
+        <div class="panel-header">HELP & COMMANDS</div>
+        <div class="panel-content">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px; height: 100%;">
+                <!-- Commands -->
+                <div class="scrollable">
+                    <div class="section">
+                        <div class="text-gold text-caps" style="margin-bottom: 12px; font-size: 13px;">AVAILABLE COMMANDS</div>
+                        <div style="font-size: 11px; line-height: 1.6;">
+                            {% for command in commands %}
+                            <div style="margin-bottom: 12px; padding: 8px; background: #111111; border: 1px solid #333333;">
+                                <div style="color: #00FF00; margin-bottom: 4px;">{{ command.cmd|upper }}</div>
+                                <div style="color: #CCCCCC;">{{ command.desc }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Usage Guide -->
+                <div class="scrollable">
+                    <div class="section">
+                        <div class="text-gold text-caps" style="margin-bottom: 12px; font-size: 13px;">USAGE GUIDE</div>
+                        <div style="font-size: 11px; line-height: 1.6; color: #CCCCCC;">
+                            <div style="margin-bottom: 16px;">
+                                <div style="color: #FFA000; margin-bottom: 4px;">POSTER UPLOAD</div>
+                                <div>1. NAVIGATE TO THE UPLOAD SECTION</div>
+                                <div>2. SELECT OR DRAG AN IMAGE FILE</div>
+                                <div>3. WAIT FOR ANALYSIS TO COMPLETE</div>
+                                <div>4. REVIEW EXTRACTED EVENT DATA</div>
+                                <div>5. OPTIONALLY ENRICH WITH ADDITIONAL INFO</div>
+                            </div>
+                            
+                            <div style="margin-bottom: 16px;">
+                                <div style="color: #FFA000; margin-bottom: 4px;">CHAT INTERFACE</div>
+                                <div>• TYPE NATURAL LANGUAGE QUERIES</div>
+                                <div>• ASK ABOUT SPECIFIC EVENTS OR VENUES</div>
+                                <div>• REQUEST EVENT RECOMMENDATIONS</div>
+                                <div>• USE COMMANDS FOR SPECIFIC ACTIONS</div>
+                            </div>
+                            
+                            <div style="margin-bottom: 16px;">
+                                <div style="color: #FFA000; margin-bottom: 4px;">EVENT SEARCH</div>
+                                <div>• FILTER BY CITY, DATE, OR TYPE</div>
+                                <div>• SET PRICE LIMITS</div>
+                                <div>• BROWSE CATEGORIZED RESULTS</div>
+                                <div>• CLICK FOR DETAILED INFORMATION</div>
+                            </div>
+                            
+                            <div>
+                                <div style="color: #FFA000; margin-bottom: 4px;">KEYBOARD SHORTCUTS</div>
+                                <div>• ENTER: SUBMIT FORMS/SEND MESSAGES</div>
+                                <div>• ESC: CLOSE MODALS</div>
+                                <div>• TAB: NAVIGATE FORM FIELDS</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="section">
+                        <div class="text-gold text-caps" style="margin-bottom: 8px; font-size: 11px;">TIPS & TRICKS</div>
+                        <div style="font-size: 10px; line-height: 1.5; color: #888888;">
+                            <div style="margin-bottom: 4px;">• FOR BEST RESULTS, UPLOAD HIGH-QUALITY POSTER IMAGES</div>
+                            <div style="margin-bottom: 4px;">• SYSTEM LEARNS FROM EACH UPLOAD TO IMPROVE ACCURACY</div>
+                            <div style="margin-bottom: 4px;">• USE SPECIFIC KEYWORDS IN CHAT FOR BETTER RESPONSES</div>
+                            <div style="margin-bottom: 4px;">• CHECK THE LIVE LOGS FOR SYSTEM STATUS UPDATES</div>
+                            <div>• ENRICHMENT ADDS VENUE DETAILS AND ARTIST INFORMATION</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,1 +1,0 @@
-"""Adapters between external API clients and search domain services."""

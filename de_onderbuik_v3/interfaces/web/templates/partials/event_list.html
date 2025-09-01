@@ -1,0 +1,76 @@
+<!-- Event List Partial -->
+{% if events %}
+    {% for event in events %}
+    <div style="border: 1px solid #444444; background: #222222; margin-bottom: 16px; padding: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+            <div>
+                <div style="color: #FFA000; font-size: 14px; font-weight: bold; margin-bottom: 4px;">
+                    {{ event.name|upper }}
+                </div>
+                <div style="color: #CCCCCC; font-size: 11px;">
+                    {{ event.venue }} • {{ event.city|upper }}
+                </div>
+            </div>
+            <div style="text-align: right;">
+                <div style="color: #00FF00; font-size: 11px; margin-bottom: 2px;">
+                    {{ event.date }}
+                </div>
+                <div style="color: #FFA000; font-size: 10px;">
+                    {% if event.price == 0 %}
+                        FREE
+                    {% else %}
+                        €{{ "%.2f"|format(event.price) }}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <span style="background: #333333; color: #FFA000; padding: 2px 8px; font-size: 9px; text-transform: uppercase; border: 1px solid #444444;">
+                    {{ event.type }}
+                </span>
+            </div>
+            
+            <div style="display: flex; gap: 8px;">
+                <button hx-get="/htmx/modal/event/{{ event.id }}"
+                        hx-target="#modal-content"
+                        onclick="document.getElementById('modal').classList.add('active')"
+                        style="font-size: 10px; padding: 4px 8px;">
+                    DETAILS
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    
+    <!-- Pagination if needed -->
+    {% if page > 1 or events|length == 20 %}
+    <div style="display: flex; justify-content: center; gap: 8px; margin-top: 20px;">
+        {% if page > 1 %}
+        <button hx-get="/events?page={{ page - 1 }}"
+                hx-target="#event-results"
+                style="font-size: 10px; padding: 6px 12px;">
+            ← PREV
+        </button>
+        {% endif %}
+        
+        <span style="color: #888888; font-size: 10px; padding: 6px 12px;">
+            PAGE {{ page }}
+        </span>
+        
+        {% if events|length == 20 %}
+        <button hx-get="/events?page={{ page + 1 }}"
+                hx-target="#event-results"
+                style="font-size: 10px; padding: 6px 12px;">
+            NEXT →
+        </button>
+        {% endif %}
+    </div>
+    {% endif %}
+{% else %}
+    <div style="text-align: center; padding: 40px; color: #888888;">
+        <div style="font-size: 12px; margin-bottom: 8px;">NO EVENTS FOUND</div>
+        <div style="font-size: 10px;">TRY ADJUSTING YOUR FILTERS OR SEARCH CRITERIA</div>
+    </div>
+{% endif %}

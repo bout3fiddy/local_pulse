@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+
+{% block title %}De Onderbuik v3 - Terminal Interface{% endblock %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px; height: calc(100vh - 180px);">
+    <!-- Left Column -->
+    <div style="display: grid; grid-template-rows: 320px 1fr; gap: 24px;">
+        
+        <!-- Upload Poster Panel -->
+        <div class="panel">
+            <div class="panel-header">UPLOAD POSTER</div>
+            <div class="panel-content">
+                <form id="upload-form"
+                      hx-post="/htmx/upload-poster" 
+                      hx-target="#upload-status" 
+                      hx-indicator="#upload-spinner"
+                      hx-on::after-request="handleUploadResponse(event)"
+                      enctype="multipart/form-data">
+                    <div class="upload-zone" style="margin-bottom: 20px;">
+                        <input type="file" name="file" accept="image/*" style="margin-bottom: 16px;" required>
+                        <div class="text-muted text-caps" style="font-size: 11px;">
+                            <div style="margin-bottom: 8px;">▲ SELECT IMAGE FILE ▲</div>
+                            <div>SUPPORTED: JPG, PNG, GIF (MAX: 10MB)</div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-primary" style="width: 100%; padding: 12px;">REGISTER EVENT</button>
+                    <div id="upload-spinner" style="display: none; margin-top: 12px; text-align: center; color: #FFA000;">
+                        <div>PROCESSING IMAGE...</div>
+                    </div>
+                </form>
+                
+                <!-- Upload status area -->
+                <div id="upload-status" style="margin-top: 20px; padding: 12px; background: #111111; border: 1px solid #444444; min-height: 60px; max-height: 300px; overflow-y: auto;">
+                    <div class="text-muted" style="font-size: 11px;">READY FOR UPLOAD</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Terminal Chat Panel -->
+        <div class="panel">
+            <div class="panel-header">TERMINAL</div>
+            <div class="panel-content">
+                <div id="terminal-output" class="chat-history scrollable" 
+                     style="cursor: text; padding: 16px; margin: 0;"
+                     onclick="focusTerminal()">
+                    <div class="chat-system" style="margin-bottom: 8px;">[SYSTEM] DE ONDERBUIK V3 INITIALIZED</div>
+                    <div class="chat-system" style="margin-bottom: 8px;">[SYSTEM] READY FOR POSTER ANALYSIS AND CHAT</div>
+                    <div id="typed-intro" style="margin-bottom: 8px;"></div>
+                    
+                    <!-- Chat messages container -->
+                    <div id="chat-messages"></div>
+                    
+                    <!-- Input line -->
+                    <div id="current-line" style="margin-top: 16px;">
+                        <form id="chat-form" 
+                              hx-post="/htmx/chat/send" 
+                              hx-target="#chat-messages" 
+                              hx-swap="beforeend"
+                              hx-trigger="submit"
+                              hx-on::before-request="beforeChatSubmit()"
+                              hx-on::after-request="afterChatSubmit(event)"
+                              style="display: flex; align-items: center;">
+                            <span class="text-gold">user@de-onderbuik:~$ </span>
+                            <input type="hidden" name="session_id" id="session-id" value="">
+                            <input type="text" 
+                                   id="user-input" 
+                                   name="message" 
+                                   style="flex: 1; outline: none; color: #DDDDDD; background: transparent; border: none; font-family: 'Berkeley Mono', monospace; font-size: 12px; margin-left: 8px;"
+                                   autocomplete="off"
+                                   autofocus>
+                            <span id="cursor" class="typed-cursor">█</span>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column - Live Logs -->
+    <div class="panel">
+        <div class="panel-header">LIVE LOGS</div>
+        <div class="panel-content">
+            <div id="logs-container" class="log-container scrollable" style="margin-bottom: 16px;">
+                <div class="log-info">[INFO] APPLICATION STARTUP COMPLETED SUCCESSFULLY</div>
+                <div class="log-info">[INFO] UVICORN RUNNING ON HTTP://127.0.0.1:8000</div>
+                <div class="log-debug">[DEBUG] WAITING FOR REQUESTS...</div>
+            </div>
+            <div style="display: flex; gap: 12px; flex-shrink: 0;">
+                <button onclick="clearLogs()" style="font-size: 11px;">CLEAR</button>
+                <button onclick="toggleAutoScroll()" id="autoscroll-btn" style="font-size: 11px;">AUTO-SCROLL: ON</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/typed.js@2.0.11"></script>
+<script>
+let autoScroll = true;
+let messageCount = 0;
+
+// Initialize session ID
+document.addEventListener('DOMContentLoaded', function() {
+    // Generate session ID
+    const sessionId = 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    document.getElementById('session-id').value = sessionId;
+    
+    // Typewriter intro
+    new Typed('#typed-intro', {
+        strings: ['[SYSTEM] TERMINAL INTERFACE ACTIVE...', '[SYSTEM] ALL SYSTEMS OPERATIONAL'],
+        typeSpeed: 25,
+        backSpeed: 15,
+        backDelay: 800,
+        loop: false,
+        showCursor: true,
+        cursorChar: '█',
+        onComplete: function() {
+            document.querySelector('.typed-cursor').style.animation = 'blink 1s infinite';
+        }
+    });
+    
+    // Focus terminal input
+    focusTerminal();
+});
+
+function focusTerminal() {
+    document.getElementById('user-input').focus();
+}
+
+// Chat form handling
+function beforeChatSubmit() {
+    const input = document.getElementById('user-input');
+    const message = input.value.trim();
+    
+    if (!message) return false;
+    
+    // Add user message to display
+    const messageDiv = document.createElement('div');
+    messageDiv.style.marginBottom = '8px';
+    messageDiv.innerHTML = `<span class="text-gold">user@de-onderbuik:~$ </span><span style="color: #DDDDDD;">${escapeHtml(message)}</span>`;
+    document.getElementById('chat-messages').appendChild(messageDiv);
+    
+    // Clear input
+    input.value = '';
+    
+    // Add log
+    addLog('INFO', `PROCESSING: "${message.toUpperCase()}"`);
+    
+    // Auto-scroll
+    if (autoScroll) {
+        const terminal = document.getElementById('terminal-output');
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+}
+
+function afterChatSubmit(event) {
+    const detail = event.detail;
+    
+    // Check for HX-Trigger header (contains job_id for streaming)
+    if (detail.xhr.getResponseHeader('HX-Trigger')) {
+        const trigger = JSON.parse(detail.xhr.getResponseHeader('HX-Trigger'));
+        if (trigger.startStream) {
+            startChatStream(trigger.startStream);
+        }
+    }
+    
+    focusTerminal();
+}
+
+function startChatStream(jobId) {
+    const sessionId = document.getElementById('session-id').value;
+    messageCount++;
+    
+    // Create response container
+    const responseDiv = document.createElement('div');
+    responseDiv.className = 'chat-assistant';
+    responseDiv.style.marginBottom = '12px';
+    responseDiv.id = `response-${messageCount}`;
+    document.getElementById('chat-messages').appendChild(responseDiv);
+    
+    // Add thinking indicator
+    responseDiv.innerHTML = '<span style="color: #888888;">[THINKING...]</span>';
+    
+    // Start SSE connection
+    const eventSource = new EventSource(`/sse/chat/stream?job_id=${jobId}&session_id=${sessionId}`);
+    
+    let accumulatedText = '';
+    let typewriterInstance = null;
+    
+    eventSource.addEventListener('status', function(event) {
+        const data = JSON.parse(event.data);
+        responseDiv.innerHTML = `<span style="color: #888888;">[${data.content.toUpperCase()}]</span>`;
+    });
+    
+    eventSource.addEventListener('content', function(event) {
+        const data = JSON.parse(event.data);
+        accumulatedText = data.data;
+        
+        // Use typewriter effect for response
+        if (typewriterInstance) {
+            typewriterInstance.destroy();
+        }
+        
+        responseDiv.innerHTML = '';
+        typewriterInstance = new Typed(`#response-${messageCount}`, {
+            strings: [accumulatedText],
+            typeSpeed: data.typing_speed || 15,
+            showCursor: false,
+            onComplete: function() {
+                if (autoScroll) {
+                    const terminal = document.getElementById('terminal-output');
+                    terminal.scrollTop = terminal.scrollHeight;
+                }
+            }
+        });
+    });
+    
+    eventSource.addEventListener('done', function(event) {
+        eventSource.close();
+        addLog('INFO', 'RESPONSE GENERATED SUCCESSFULLY');
+        focusTerminal();
+    });
+    
+    eventSource.addEventListener('error', function(event) {
+        eventSource.close();
+        let errorMsg = 'CONNECTION FAILED';
+        if (event.data) {
+            try {
+                const errorData = JSON.parse(event.data);
+                errorMsg = errorData.content || errorMsg;
+            } catch (e) {}
+        }
+        responseDiv.innerHTML = `<span style="color: #FF0000;">[ERROR] ${errorMsg}</span>`;
+        addLog('ERROR', 'RESPONSE GENERATION FAILED');
+        focusTerminal();
+    });
+}
+
+// Upload handling
+function handleUploadResponse(event) {
+    const detail = event.detail;
+    
+    if (detail.successful) {
+        addLog('INFO', 'POSTER UPLOADED SUCCESSFULLY');
+        
+        // Check for job status polling
+        const responseHtml = detail.xhr.responseText;
+        if (responseHtml.includes('job-')) {
+            addLog('INFO', 'PROCESSING POSTER DATA...');
+            addLog('DEBUG', 'INITIALIZING INGESTION GRAPH...');
+            
+            // Simulate processing logs
+            setTimeout(() => addLog('INFO', 'EXTRACTING EVENT INFORMATION...'), 1000);
+            setTimeout(() => addLog('INFO', 'ANALYZING IMAGE CONTENT...'), 2000);
+            setTimeout(() => addLog('DEBUG', 'RUNNING OCR EXTRACTION...'), 3000);
+            setTimeout(() => addLog('INFO', 'PROCESSING COMPLETE'), 5000);
+        }
+    } else {
+        addLog('ERROR', 'POSTER UPLOAD FAILED');
+        if (detail.xhr && detail.xhr.responseText) {
+            const errorMatch = detail.xhr.responseText.match(/error['"]:[\s]*['"](.*?)['"]/i);
+            if (errorMatch) {
+                addLog('ERROR', errorMatch[1].toUpperCase());
+            }
+        }
+    }
+}
+
+// Logging functions
+function addLog(level, message) {
+    const container = document.getElementById('logs-container');
+    const logEntry = document.createElement('div');
+    
+    const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+    const levelClass = `log-${level.toLowerCase()}`;
+    const logId = `log-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    
+    logEntry.className = levelClass;
+    logEntry.style.marginBottom = '2px';
+    logEntry.id = logId;
+    
+    container.appendChild(logEntry);
+    
+    // Type out the log entry
+    new Typed(`#${logId}`, {
+        strings: [`[${timestamp}] [${level}] ${message.toUpperCase()}`],
+        typeSpeed: 5,
+        showCursor: false,
+        onComplete: function() {
+            if (autoScroll) {
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+    });
+}
+
+function clearLogs() {
+    document.getElementById('logs-container').innerHTML = '';
+    addLog('INFO', 'DISPLAY CLEARED (SESSION LOGS PRESERVED)');
+}
+
+function toggleAutoScroll() {
+    autoScroll = !autoScroll;
+    document.getElementById('autoscroll-btn').textContent = `AUTO-SCROLL: ${autoScroll ? 'ON' : 'OFF'}`;
+    addLog('INFO', `AUTO-SCROLL ${autoScroll ? 'ENABLED' : 'DISABLED'}`);
+}
+
+// Utility functions
+function escapeHtml(text) {
+    const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+// Simulate system logs
+setTimeout(() => {
+    addLog('INFO', 'MONITORING SYSTEM ACTIVE');
+}, 1500);
+
+setTimeout(() => {
+    addLog('INFO', 'READY FOR USER INTERACTION');
+}, 2500);
+
+// Handle Enter key in terminal
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && document.activeElement.id === 'user-input') {
+        e.preventDefault();
+        const form = document.getElementById('chat-form');
+        const input = document.getElementById('user-input');
+        if (input.value.trim()) {
+            // HTMX will handle the submission
+            form.requestSubmit();
+        }
+    }
+});
+</script>
+{% endblock %}

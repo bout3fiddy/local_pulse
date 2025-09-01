@@ -1,0 +1,45 @@
+<!-- Upload Result Partial -->
+<div style="color: #00FF00; font-size: 11px; line-height: 1.4;" id="upload-result-{{ context_id }}"
+     hx-on::load="if(window.addLog) { window.addLog('INFO', 'EVENT EXTRACTION COMPLETE'); }">
+    <div style="margin-bottom: 8px; color: #FFA000; font-size: 12px;">[EVENT EXTRACTED]</div>
+    
+    {% if context %}
+    <div style="margin-bottom: 12px;">
+        <div style="color: #888888; margin-bottom: 4px;">CONTEXT:</div>
+        <div style="color: #DDDDDD; padding-left: 8px;">{{ context[:200]|e }}{% if context|length > 200 %}...{% endif %}</div>
+    </div>
+    {% endif %}
+    
+    {% if metadata %}
+    <div style="margin-bottom: 12px;">
+        <div style="color: #888888; margin-bottom: 4px;">METADATA:</div>
+        <div style="padding-left: 8px;">
+            {% if metadata.event_name %}<div>EVENT: {{ metadata.event_name|e }}</div>{% endif %}
+            {% if metadata.city %}<div>CITY: {{ metadata.city|e }}</div>{% endif %}
+            {% if metadata.event_date %}<div>DATE: {{ metadata.event_date|e }}</div>{% endif %}
+            {% if metadata.venue_name %}<div>VENUE: {{ metadata.venue_name|e }}</div>{% endif %}
+            {% if metadata.event_type %}<div>TYPE: {{ metadata.event_type|e }}</div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+    
+    {% if processing_time %}
+    <div style="color: #888888;">Processing Time: {{ processing_time }}ms</div>
+    {% endif %}
+    
+    <div style="margin-top: 12px; display: flex; gap: 8px;">
+        {% if context_id %}
+        <button hx-post="/htmx/context/{{ context_id }}/enrich"
+                hx-target="#upload-status"
+                hx-swap="innerHTML"
+                style="font-size: 10px; padding: 4px 8px;">
+            ENRICH DATA
+        </button>
+        {% endif %}
+        
+        <button onclick="this.parentElement.parentElement.remove()" 
+                style="font-size: 10px; padding: 4px 8px;">
+            CLEAR
+        </button>
+    </div>
+</div>

@@ -1,13 +1,14 @@
-# De Onderbuik v2 - Event Intelligence System
+# De Onderbuik v3 - Event Intelligence System
 
-An AI-powered system that extracts event information from posters and enables natural language queries about local events.
+An AI-powered system that extracts event information from posters and enables natural language queries about local events through a retro sci-fi terminal web interface.
 
 ## 🎯 What it does
 
 - **Analyzes event posters** - Extract event details from images using AI
-- **Answers questions** - Natural language queries about events
-- **Deduplicates** - Avoids reprocessing the same poster
-- **Tracks costs** - Monitors API usage and expenses
+- **Terminal interface** - Retro sci-fi web interface with Berkeley Mono typography
+- **Real-time chat** - Direct terminal-style conversation with the AI system
+- **Live logging** - Streaming logs with typewriter effects for authentic terminal feel
+- **Auto-shutdown** - Server automatically stops when browser tab is closed
 
 ## 🚀 Quick Start
 
@@ -15,8 +16,9 @@ An AI-powered system that extracts event information from posters and enables na
 
 - Python 3.11+
 - Poetry
-- Google Cloud Project with Firestore
 - OpenRouter API key
+- Pinecone API key (for vector database)
+- Google Cloud Project with Firestore (optional)
 
 ### Setup
 
@@ -25,71 +27,76 @@ An AI-powered system that extracts event information from posters and enables na
 ```bash
 git clone <repo>
 cd local_pulse
-cd de_onderbuik_v2
 poetry install
 ```
 
 2. **Configure environment**
 
 ```bash
-cp example.env .env
 # Edit .env with your API keys:
 # - OPENROUTER_API_KEY
-# - GOOGLE_CLOUD_PROJECT
-# - GOOGLE_APPLICATION_CREDENTIALS
+# - PINECONE_API_KEY
+# - PINECONE_INDEX_NAME=contexts
+# - PINECONE_NAMESPACE="" (empty for default)
 ```
 
-3. **Start the system**
+3. **Start the web interface**
 
 ```bash
 # From repository root
-./de_onderbuik_cli.sh
+./de_onderbuik_webapp.sh
 ```
 
 ## 💬 Usage Examples
 
-In the interactive CLI:
+In the terminal web interface:
 
 ```bash
-# Analyze an event poster
-analyze ../images/poster.jpg
+# Upload and register event poster
+# Use the "REGISTER EVENT" button to upload images
 
-# Search for events
-events in utrecht
-electronic music this weekend
-LOOSE ENDS festival
+# Chat directly in terminal
+user@de-onderbuik:~$ events in utrecht
+user@de-onderbuik:~$ electronic music this weekend
+user@de-onderbuik:~$ what events are happening tonight?
 
-# Get help
-help
+# Monitor live logs
+# Watch real-time system activity in the logs panel
 ```
 
 ## 🏗️ Architecture
 
 ```
-User → CLI → API → Processing Pipeline → Database
-                    ↓
-              AI Services (OpenRouter, Replicate)
+User → Web Interface → FastAPI → Processing Pipeline → Vector DB
+                         ↓
+                   AI Services (OpenRouter)
+                         ↓
+                   Storage (Pinecone + Firestore)
 ```
 
 **Key Components:**
 
-- `api/` - FastAPI application
-- `tools/` - Functional processing tools
-- `sdk/` - CLI and client libraries
-- `workflows/` - Processing pipelines
-- `config/` - System configuration
+- `de_onderbuik_v3/` - Main v3 application
+- `api/` - FastAPI web server
+- `interfaces/web/` - Terminal-style web interface
+- `ai/` - AI processing and model management
+- `core/` - Configuration and job management
+- `workers/` - Background processing (disabled by default)
 
 ## 📁 Project Structure
 
 ```
 local_pulse/
-├── de_onderbuik_v2/     # Main application
-│   ├── api/             # REST API
-│   ├── tools/           # Processing tools
-│   ├── sdk/             # Client SDKs
-│   └── docs/            # Documentation
-├── images/              # Test images
-└── de_onderbuik_cli.sh  # CLI launcher
+├── de_onderbuik_v3/           # Main v3 application
+│   ├── api/                   # FastAPI routes
+│   ├── interfaces/web/        # Terminal web interface
+│   ├── ai/                    # AI processing & models
+│   ├── core/                  # Configuration & jobs
+│   └── workers/               # Background processing
+├── api/                       # Main FastAPI app
+├── images/                    # Test images
+├── fonts/                     # Berkeley Mono fonts
+└── de_onderbuik_webapp.sh     # Web interface launcher
 ```
 
 ## 🧪 Development
@@ -97,64 +104,69 @@ local_pulse/
 ### Run tests
 
 ```bash
-cd de_onderbuik_v2
 poetry run pytest tests/ -v
 ```
 
-### Start API server
+### Start web interface
 
 ```bash
-cd de_onderbuik_v2
-poetry run uvicorn api.main:app --reload
+./de_onderbuik_webapp.sh
 ```
 
-### Populate database
+### Manual server start
 
 ```bash
-cd de_onderbuik_v2
-poetry run python scripts/populate_enriched_events.py
+poetry run uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
 ## 📊 Current Status
 
 ✅ **Working:**
 
-- Image analysis with deduplication
-- Text-based event search
-- Cost tracking
+- Retro sci-fi terminal web interface with Berkeley Mono typography
+- Image upload and event registration
+- Real-time terminal chat with typewriter effects
+- Live streaming logs with session history
+- Auto-shutdown when browser tab closes
+- HTMX-powered dynamic interactions
 
 ⚠️ **In Progress:**
 
-- Conversation memory (cannot handle "where is this event?")
-- Structured queries (need Firestore indexes)
-- Automatic enrichment pipeline
+- Event extraction pipeline integration
+- Vector database search functionality
+- Background enrichment workers (currently disabled)
 
 ## 📚 Documentation
 
-- [Codebase Navigation Guide](de_onderbuik_v2/docs/CODEBASE_NAVIGATION_GUIDE.md) - Complete developer guide
-- [Implementation Plan](de_onderbuik_v2/docs/IMPLEMENTATION_PLAN.md) - Current priorities
-- [Testing Guide](de_onderbuik_v2/docs/testing/TESTING_GUIDE.md) - Test documentation
+- [Phase 7 Implementation Summary](docs/v3/build_summary/PHASE7_IMPLEMENTATION_SUMMARY.md) - Web interface details
+- [Font Protection Guide](docs/FONT_PROTECTION_GUIDE.md) - Berkeley Mono setup
+- [Product Requirements](docs/PRODUCT_REQUIREMENTS.md) - System specifications
 
 ## 🔧 Troubleshooting
 
-**No events found?**
+**Server won't start?**
 
 ```bash
-cd de_onderbuik_v2
-poetry run python scripts/populate_enriched_events.py
+# Check the logs
+tail -20 web_interface.log
+
+# Kill existing processes
+pkill -f "api.main"
 ```
 
-**API connection error?**
+**Upload not working?**
 
 ```bash
-# Ensure API is running
-cd de_onderbuik_v2
-poetry run uvicorn api.main:app --port 8000
+# Ensure HTMX routes are enabled
+# Check web_interface.log for errors
 ```
 
-**Query needs index?**
+**Font not loading?**
 
-- Follow the Firebase Console link in the error message
+```bash
+# Verify Berkeley Mono fonts are in fonts/ directory
+ls fonts/250901L8NX359W8L/TX-02-4J26KV9W/
+```
 
 ## 🤝 Contributing
 
@@ -169,6 +181,7 @@ poetry run uvicorn api.main:app --port 8000
 
 ## 🔗 Links
 
-- [API Documentation](http://localhost:8000/docs) (when running)
-- [Firebase Console](https://console.firebase.google.com)
+- [Web Interface](http://127.0.0.1:8000) (when running)
+- [API Documentation](http://127.0.0.1:8000/api/docs) (when running)
 - [OpenRouter](https://openrouter.ai)
+- [Pinecone](https://pinecone.io)

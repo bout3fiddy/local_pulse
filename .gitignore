@@ -96,3 +96,11 @@ coverage.xml
 
 # logs from tests
 */tests/outputs
+
+# Licensed fonts - DO NOT COMMIT
+fonts/
+.font_manifest.json
+*.woff
+*.woff2
+*.otf
+*.ttf
