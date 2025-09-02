@@ -65,9 +65,10 @@ batch_results.json
 temp_*
 tmp_*
 debug_*.py
-test_*.py
-export_*.py
-clean_*.py
+# Only ignore temporary test files in root, not actual test suites
+/test_*.py
+/export_*.py
+/clean_*.py
 
 # Logs
 *.log
