@@ -1,4 +1,5 @@
 # Python
+.mypy_cache/
 __pycache__/
 *.py[cod]
 *$py.class
@@ -50,17 +51,24 @@ venv.bak/
 ehthumbs.db
 Thumbs.db
 
-# Project specific - exclude data directories
+# Project specific - exclude data directories and temp files
 gcp/
 secrets/
 images/
 parsed_events/
 segmented_posters/
+e2e_pipeline_results/
+htmlcov/
 *.json
 !example/*.json
 batch_results.json
 temp_*
 tmp_*
+debug_*.py
+# Only ignore temporary test files in root, not actual test suites
+/test_*.py
+/export_*.py
+/clean_*.py
 
 # Logs
 *.log
@@ -83,3 +91,17 @@ coverage.xml
 
 # Railway
 .railway/
+
+# claude code
+.claude/
+
+# logs from tests
+*/tests/outputs
+
+# Licensed fonts - DO NOT COMMIT
+fonts/
+.font_manifest.json
+*.woff
+*.woff2
+*.otf
+*.ttf
