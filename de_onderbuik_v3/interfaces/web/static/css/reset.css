@@ -1,0 +1,49 @@
+/**
+ * Minimal CSS Reset
+ * 
+ * Basic reset for the chat interface.
+ * 
+ * @module: de_onderbuik_v3.interfaces.web.static.css.reset
+ */
+
+/* Box sizing */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+/* Remove default margins and paddings */
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+/* Full height */
+html, body {
+    height: 100%;
+}
+
+/* Remove list styles */
+ul, ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+/* Reset form elements */
+button, input, textarea, select {
+    font-family: inherit;
+    font-size: inherit;
+}
+
+/* Remove default button styles */
+button {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+}
+
+/* Prevent textarea resize */
+textarea {
+    resize: vertical;
+}
