@@ -43,16 +43,17 @@ Based on critical analysis, this refined architecture addresses key issues:
 ## Complete System Architecture
 
 ```
+    ┌────────────────┐                ┌────────────────────┐
+    │ EVENT SEEKERS  │                │ EVENT ORGANIZERS   │
+    │    (Users)     │                │      (Users)       │
+    └────────┬───────┘                └─────────┬──────────┘
+             │                                  │
+             │ POST /query                     │ POST /ingest
+             ▼                                  ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              API GATEWAY                                │
 │                        (FastAPI + Auth + Rate Limiting)                 │
 └────────────┬──────────────────────────────────┬─────────────────────────┘
-             │                                  │
-             ▼                                  ▼
-    ┌────────────────┐                ┌────────────────────┐
-    │ EVENT SEEKERS  │                │ EVENT ORGANIZERS   │
-    │    (Users)     │                │  (Poster Upload)   │
-    └────────┬───────┘                └─────────┬──────────┘
              │                                  │
              ▼                                  ▼
 ┌────────────────────────┐          ┌─────────────────────────┐
@@ -116,7 +117,13 @@ Based on critical analysis, this refined architecture addresses key issues:
       ┌──────────────────────┐
       │ Outbound Translation │
       │  English→User Lang   │
-      └──────────────────────┘
+      └──────────┬───────────┘
+             │
+             ▼
+    ┌────────────────┐
+    │ User Response  │
+    │(User Language) │
+    └────────────────┘
 
 ENRICHMENT FEEDBACK LOOP:
 ┌────────────────────────────────────────────────────────────┐
@@ -624,29 +631,37 @@ Response Orchestrator: Generate natural response with LLM
 Total: 850ms, $0.002 cost
 ```
 
-### Example 3: Poster Ingestion with Chat
+### Example 3: Poster Ingestion with Chat [NOT WORKING]
 
 ```
 Poster Upload: jazz_night.jpg
     ↓
-Queue: Create ingestion job
+Queue: Create ingestion job [X - No Queue Implementation]
     ↓
-Worker: Process with Unified Extractor
-    ├─ LangExtract: venue="Bimhuis", date="2024-03-15", price=25
-    └─ LLM: Generate narrative about jazz night atmosphere
+Worker: Process with Unified Extractor [X - No Worker Pool]
+    ├─ LangExtract: venue="Bimhuis", date="2024-03-15", price=25 [X - No Extractor]
+    └─ LLM: Generate narrative about jazz night atmosphere [X]
     ↓
 Parallel Store:
-    ├─ Pinecone: Narrative + embeddings
-    └─ Firestore: Structured metadata
+    ├─ Pinecone: Narrative + embeddings [X - No data to store]
+    └─ Firestore: Structured metadata [X - Collection remains empty]
     ↓
-Organizer Chat: "This features a Miles Davis tribute band"
+Organizer Chat: "This features a Miles Davis tribute band" [X - No endpoint]
     ↓
-Context Update: Append to narrative, update metadata
+Context Update: Append to narrative, update metadata [X]
     ↓
-Background: Tavily enrichment adds venue history, artist info
+Background: Tavily enrichment adds venue history, artist info [X - Never called]
     ↓
-Total: 2s initial, <500ms per chat update
+Total: CANNOT EXECUTE - Missing all components
 ```
+
+**CRITICAL ISSUE**: The Firestore 'events' collection is EMPTY. No data ingestion path works.
+
+- No POST /ingest endpoint
+- No Unified Extractor implementation
+- No Queue/Worker system
+- Enrichment is "queued" but queue doesn't exist
+- External APIs (Google KG, Places, Tavily) are never actually called
 
 ## Key Components
 
