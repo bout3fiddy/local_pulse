@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class SessionContext:
     """
-    Container for session data.
+    Enhanced session with entity memory.
     
     Attributes:
         id: Session identifier
@@ -65,6 +65,8 @@ class SessionContext:
         user_context: User preferences/profile
         context_summary: Summarized conversation context
         metadata: Additional session metadata
+        entities: Extracted entities by type (person, venue, event, etc.)
+        entity_mentions: Timeline of entity mentions with context
     """
     id: str
     started_at: datetime
@@ -72,6 +74,39 @@ class SessionContext:
     user_context: Optional[str] = None
     context_summary: Optional[str] = None
     metadata: Dict[str, Any] = None
+    entities: Dict[str, List[str]] = None  # NEW: Entity memory
+    entity_mentions: List[Dict[str, Any]] = None  # NEW: Entity timeline
+    
+    def add_entities(self, new_entities: List[str], entity_type: str = "general"):
+        """Add entities to memory with deduplication."""
+        if self.entities is None:
+            self.entities = {}
+        if self.entity_mentions is None:
+            self.entity_mentions = []
+        
+        if entity_type not in self.entities:
+            self.entities[entity_type] = []
+        
+        for entity in new_entities:
+            if entity not in self.entities[entity_type]:
+                self.entities[entity_type].append(entity)
+                self.entity_mentions.append({
+                    "entity": entity,
+                    "type": entity_type,
+                    "timestamp": datetime.now().isoformat(),
+                    "query_context": self.messages[-1]["content"] if self.messages else None
+                })
+    
+    def get_recent_entities(self, limit: int = 10) -> List[str]:
+        """Get recently mentioned entities for context."""
+        if not self.entity_mentions:
+            return []
+        
+        recent = []
+        for mention in reversed(self.entity_mentions[-limit:]):
+            if mention["entity"] not in recent:
+                recent.append(mention["entity"])
+        return recent
     
     def to_json(self) -> str:
         """Serialize session to JSON."""
@@ -280,6 +315,24 @@ class SessionManager:
                         "timestamp": datetime.now().isoformat(),
                         "metadata": metadata
                     })
+                    
+                    # Extract and store entities from the response
+                    if metadata and "entities" in metadata:
+                        session.add_entities(metadata["entities"])
+                        logger.debug(f"📝 Stored {len(metadata['entities'])} entities in session")
+                    
+                    # Also check for entities in structured data
+                    if metadata and "extracted_filters" in metadata:
+                        filters = metadata["extracted_filters"]
+                        # Extract location entities
+                        if "location" in filters:
+                            session.add_entities([filters["location"]], "location")
+                        # Extract venue entities
+                        if "venue" in filters:
+                            session.add_entities([filters["venue"]], "venue")
+                        # Extract artist/performer entities
+                        if "artist" in filters:
+                            session.add_entities([filters["artist"]], "performer")
                     
                     # Maintain sliding window
                     if len(session.messages) > self.max_messages:

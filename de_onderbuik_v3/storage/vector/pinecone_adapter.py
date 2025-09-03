@@ -213,11 +213,42 @@ class PineconeAdapter(StorageInterface):
                 num_results=len(response.matches)
             )
             
-            # Note: We return empty list here as full documents
-            # would need to be fetched from Firestore
-            # In a complete implementation, this would return document IDs
-            # that can be used to fetch full documents
-            return []
+            # Convert Pinecone matches to ContextDocument objects with resilience
+            docs = []
+            for match in response.matches:
+                try:
+                    # Safely reconstruct ContextDocument from match metadata
+                    # Following "Resilience by Design" - graceful degradation
+                    doc = ContextDocument(
+                        id=match.id,
+                        content=match.metadata.get('content_preview', ''),  # Use preview from metadata
+                        embeddings=match.values if hasattr(match, 'values') else [0.0] * self.settings.vector_dimensions,
+                        source_type=match.metadata.get('doc_type', 'unknown'),
+                        enrichment_count=match.metadata.get('enrichment_count', 0),
+                        content_hash=match.metadata.get('content_hash', ''),
+                        source_refs=[]  # Not stored in metadata, will be empty
+                    )
+                    # Add score as metadata
+                    doc.metadata = {'score': match.score}
+                    docs.append(doc)
+                    
+                except Exception as e:
+                    # Graceful degradation - log and skip malformed results
+                    # Following "Operational Clarity" - make failures visible
+                    self.logger.warning(
+                        f"⚠️ Skipping malformed Pinecone result",
+                        match_id=match.id,
+                        error=str(e),
+                        metadata=match.metadata if hasattr(match, 'metadata') else None
+                    )
+                    continue
+            
+            if len(docs) < len(response.matches):
+                self.logger.warning(
+                    f"⚠️ Degraded results: {len(docs)}/{len(response.matches)} documents reconstructed"
+                )
+            
+            return docs
             
         except Exception as e:
             self.logger.error(

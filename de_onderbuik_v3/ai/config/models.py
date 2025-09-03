@@ -54,14 +54,14 @@ class AIModelRegistry:
     """
     
     MODELS: Dict[str, ModelConfig] = {
-        # THINKING MODELS - High reasoning capability
+        # THINKING MODELS - Using cheap Gemini Flash Lite for all reasoning
         "thinking_primary": ModelConfig(
-            identifier="google/gemini-2.5-pro",
+            identifier="google/gemini-2.0-flash-lite-001",
             capability=ModelCapability.THINKING,
-            cost_per_1m_input=1.25,  # Estimated based on Gemini Pro pricing
-            cost_per_1m_output=5.00,
-            context_window=2097152,  # 2M tokens
-            description="High-reasoning model for complex analysis, synthesis, and conversation"
+            cost_per_1m_input=0.075,  # From OpenRouter pricing
+            cost_per_1m_output=0.30,
+            context_window=1048576,  # 1M tokens
+            description="Ultra-fast, economical model for all tasks with quality on par with larger models"
         ),
         
         # IMAGE MODELS - Multimodal understanding
@@ -75,43 +75,43 @@ class AIModelRegistry:
             description="State-of-the-art image generation and understanding model"
         ),
         
-        # SIMPLE MODELS - Lightweight tasks
+        # SIMPLE MODELS - Using same cheap model for consistency
         "simple_primary": ModelConfig(
-            identifier="google/gemini-2.5-flash",
+            identifier="google/gemini-2.0-flash-lite-001",
             capability=ModelCapability.SIMPLE,
-            cost_per_1m_input=0.075,  # Estimated Flash pricing
+            cost_per_1m_input=0.075,  # From OpenRouter pricing
             cost_per_1m_output=0.30,
             context_window=1048576,  # 1M tokens
-            description="Fast, lightweight model for classification and simple tasks"
+            description="Ultra-fast, economical model for simple tasks"
         ),
         
-        # EMBEDDING MODELS - Vector generation
+        # EMBEDDING MODELS - Vector generation (via OpenAI directly, not OpenRouter)
         "embedding_primary": ModelConfig(
-            identifier="openai/text-embedding-3-small",
+            identifier="text-embedding-3-small",  # OpenAI direct, not via OpenRouter
             capability=ModelCapability.EMBEDDING,
-            cost_per_1m_input=0.02,  # OpenAI pricing via OpenRouter
+            cost_per_1m_input=0.02,  # OpenAI pricing
             cost_per_1m_output=0.0,  # No output tokens for embeddings
             context_window=8191,
             description="High-quality embeddings with 1536 dimensions (reducible to 768)"
         ),
         
-        # Fallback options
+        # Fallback options - Use same cheap models as primary
         "thinking_fallback": ModelConfig(
-            identifier="openai/gpt-4o-mini",
+            identifier="google/gemini-2.0-flash-lite-001",
             capability=ModelCapability.THINKING,
-            cost_per_1m_input=0.15,
-            cost_per_1m_output=0.60,
-            context_window=128000,
-            description="Fallback thinking model with good reasoning at lower cost"
+            cost_per_1m_input=0.075,
+            cost_per_1m_output=0.30,
+            context_window=1048576,
+            description="Same economical model as primary (no fallback needed)"
         ),
         
         "simple_fallback": ModelConfig(
-            identifier="openai/gpt-3.5-turbo",
+            identifier="google/gemini-2.0-flash-lite-001",
             capability=ModelCapability.SIMPLE,
-            cost_per_1m_input=0.50,
-            cost_per_1m_output=1.50,
-            context_window=16385,
-            description="Fallback simple model for basic tasks"
+            cost_per_1m_input=0.075,
+            cost_per_1m_output=0.30,
+            context_window=1048576,
+            description="Same economical model as primary (no fallback needed)"
         )
     }
     
