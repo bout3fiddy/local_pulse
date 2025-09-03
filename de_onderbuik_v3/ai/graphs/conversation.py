@@ -82,6 +82,7 @@ from typing import TypedDict, List, Optional, Dict, Any
 from datetime import datetime
 import re
 import json
+import hashlib
 
 from langgraph.graph import StateGraph, END
 from langchain_openai import ChatOpenAI
@@ -98,6 +99,61 @@ from dotenv import load_dotenv
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+# ============================================================================
+# PATTERN-BASED FAST PATHS
+# ============================================================================
+
+# EXPANDED GREETING PATTERNS that don't need LLM processing
+GREETING_PATTERNS = [
+    r'^(hi|hello|hey|yo|sup|howdy)',
+    r'^good (morning|afternoon|evening|day)',
+    r'^greetings?',
+    r'^salutations?',
+    r"^what'?s up",
+    r'^hola|bonjour|guten tag|ciao'
+]
+
+# EXPANDED SIMPLE QUERIES that can be handled with direct database searches
+SIMPLE_QUERIES = [
+    # Date + Location patterns
+    (r'(tonight|today|tomorrow|this week|this weekend) in (\w+)', 'date_location_search'),
+    (r'(tonight|today|tomorrow) at (\w+)', 'date_venue_search'),
+    (r'(tonight|today|tomorrow)', 'date_search'),
+
+    # Price patterns
+    (r'events? (under|below|less than|cheaper than) [€$]?(\d+)', 'price_filter_search'),
+    (r'free events?', 'free_events_search'),
+    (r'[€$](\d+)-[€$]?(\d+) events?', 'price_range_search'),
+
+    # Genre patterns
+    (r'(techno|house|jazz|rock|pop|classical|hip hop|electronic|indie) (events?|parties?|concerts?|shows?)', 'genre_search'),
+    (r'(live music|dj sets?|concerts?|gigs?) (tonight|today|tomorrow)?', 'event_type_search'),
+
+    # Venue patterns
+    (r'events? at ([\w\s]+)', 'venue_search'),
+    (r'what\'?s on at ([\w\s]+)', 'venue_schedule'),
+
+    # Time patterns
+    (r'(early|late|afternoon|morning|evening) events?', 'time_search'),
+    (r'events? (starting|from|after|before) (\d{1,2})(:\d{2})?\s?(am|pm)?', 'time_filter_search'),
+
+    # Navigation patterns
+    (r'^(help|menu|options|commands)', 'navigation'),
+    (r'^(what can you do|how do i|how to)', 'help_request'),
+
+    # Info patterns
+    (r'^(about|info|information|details) ([\w\s]+)', 'info_request'),
+    (r'^who is ([\w\s]+)', 'artist_info'),
+    (r'^where is ([\w\s]+)', 'location_info')
+]
+
+# Add fast responses for common queries
+FAST_RESPONSES = {
+    'navigation': "I can help you find events in Utrecht! Try asking about:\n- Events tonight/tomorrow\n- Specific venues or artists\n- Music genres\n- Price ranges",
+    'help_request': "Ask me about events! Examples:\n- 'techno parties tonight'\n- 'free events this weekend'\n- 'what's on at TivoliVredenburg'",
+    'free_events_search': "Looking for free events..."
+}
 
 
 class ConversationState(TypedDict):
@@ -125,6 +181,8 @@ class ConversationState(TypedDict):
     query_type: str
     extracted_filters: Dict
     search_strategy: str
+    entities: List[str]  # NEW: Extracted entities for memory
+    confidence: float  # NEW: Analysis confidence score
     
     # Output
     response: str
@@ -136,6 +194,8 @@ class ConversationState(TypedDict):
     processing_time_ms: int
     tokens_used: int
     error: Optional[str]
+    metadata: Optional[Dict[str, Any]]  # NEW: Metadata including performance metrics
+    cache_hit: Optional[bool]  # NEW: Whether result was from cache
 
 
 class ConversationGraph:
@@ -155,6 +215,19 @@ class ConversationGraph:
         self.query_classifier = QueryClassifier()
         self.search_service = HybridSearchService()
         self.context_assembler = ContextAssembler()
+        
+        # Initialize bounded cache with proper limits (Resilience by Design)
+        from cachetools import TTLCache
+        self.response_cache = TTLCache(
+            maxsize=100,  # Bounded size prevents memory leaks
+            ttl=1800  # 30 minutes TTL
+        )
+        # Cache metrics for observability
+        self.cache_metrics = {
+            "hits": 0,
+            "misses": 0,
+            "evictions": 0
+        }
         
         # Import model configuration using the proper AIModelRegistry
         from de_onderbuik_v3.ai.config.models import AIModelRegistry, ModelCapability
@@ -238,6 +311,33 @@ class ConversationGraph:
         
         return workflow.compile()
     
+    def expand_query_with_entities(self, query: str, session_entities: List[str]) -> str:
+        """
+        Expand query with known entities for better recognition.
+        Example: "tell me more about them" -> "tell me more about VIXEL"
+        """
+        query_lower = query.lower()
+
+        # Pronouns that might reference entities
+        pronoun_patterns = [
+            (r'\b(them|they|their)\b', 'performer'),
+            (r'\b(there|that venue|the venue)\b', 'venue'),
+            (r'\b(that|the event|it)\b', 'event'),
+            (r'\b(him|her|the artist)\b', 'performer')
+        ]
+
+        expanded = query
+        for pattern, entity_type in pronoun_patterns:
+            if re.search(pattern, query_lower) and session_entities:
+                # Find most recent entity of matching type
+                recent_entity = session_entities[0] if session_entities else None
+                if recent_entity:
+                    expanded = f"{query} (referring to {recent_entity})"
+                    logger.info(f"🔄 Expanded query with entity: {recent_entity}")
+                    break
+
+        return expanded
+    
     def should_search(self, state: ConversationState) -> str:
         """
         Determine if search is needed based on query type.
@@ -270,42 +370,89 @@ class ConversationGraph:
             Updated state with query classification
         """
         start_time = datetime.now()
+        query_lower = state["query"].lower().strip()
         logger.info(f"🎯 Classifying query: '{state['query'][:50]}...'")
         
-        # Classify query
-        query_classification = await self.query_classifier.classify_query(
+        # Fast path for greetings - NO LLM
+        if any(re.match(pattern, query_lower) for pattern in GREETING_PATTERNS):
+            state["query_type"] = QueryTypeEnum.GREETING
+            state["search_strategy"] = SearchStrategy.NONE
+            state["extracted_filters"] = {}
+            
+            elapsed_ms = int((datetime.now() - start_time).total_seconds() * 1000)
+            logger.info(f"✅ Query classified as 'GREETING' (fast path) in {elapsed_ms}ms")
+            return state
+        
+        # Check for simple pattern-based queries
+        for pattern, search_type in SIMPLE_QUERIES:
+            if match := re.match(pattern, query_lower):
+                state["query_type"] = QueryTypeEnum.SEARCH  # Simple searches
+                state["search_strategy"] = SearchStrategy.NARROW
+                
+                # Extract filters from regex groups
+                filters = {}
+                if search_type == 'date_location_search' and len(match.groups()) >= 2:
+                    filters['date'] = match.group(1)
+                    filters['location'] = match.group(2)
+                elif search_type == 'price_filter_search' and match.groups():
+                    price_text = match.group(1) if len(match.groups()) >= 1 else None
+                    if price_text:
+                        filters['price_max'] = price_text.replace('€', '')
+                elif search_type == 'genre_search' and match.groups():
+                    filters['genre'] = match.group(1)
+                elif search_type == 'date_search' and match.groups():
+                    filters['date'] = match.group(2) if len(match.groups()) >= 2 else match.group(1)
+                
+                state["extracted_filters"] = filters
+                elapsed_ms = int((datetime.now() - start_time).total_seconds() * 1000)
+                logger.info(f"✅ Query classified as 'SEARCH' (pattern match) in {elapsed_ms}ms")
+                return state
+        
+        # For complex queries - SINGLE LLM CALL instead of two
+        # Initialize combined classifier if not exists
+        if not hasattr(self, 'combined_classifier'):
+            from de_onderbuik_v3.ai.extractors.combined_classifier import CombinedClassifier
+            self.combined_classifier = CombinedClassifier(self.llm_service)
+
+        # Single analysis call
+        analysis = await self.combined_classifier.analyze(
             state["query"],
             state.get("conversation_history", [])
         )
-        
-        # Update state
-        state["query_type"] = query_classification.type
-        state["search_strategy"] = query_classification.search_strategy
-        
-        # Extract entities if needed
-        if query_classification.requires_context:
-            entities = self.query_classifier.extract_entities(state["query"])
-            state["extracted_filters"] = entities
-        else:
-            state["extracted_filters"] = {}
-        
+
+        # Populate state from combined result
+        state["query_type"] = analysis.query_type
+        state["search_strategy"] = analysis.search_strategy
+        state["extracted_filters"] = analysis.filters
+        state["entities"] = analysis.entities  # NEW: Store entities
+        state["confidence"] = analysis.confidence
+
         elapsed_ms = int((datetime.now() - start_time).total_seconds() * 1000)
-        logger.info(f"✅ Query classified as '{query_classification.type}' in {elapsed_ms}ms")
+        logger.info(f"✅ Query analyzed in {elapsed_ms}ms (confidence: {analysis.confidence})")
         
         return state
     
     async def search_node(self, state: ConversationState) -> ConversationState:
-        """
-        Execute hybrid search based on query and filters.
-        
-        Args:
-            state: Current state
-            
-        Returns:
-            Updated state with search results
-        """
+        """Enhanced search with query result caching."""
         start_time = datetime.now()
         logger.info(f"🔎 Executing {state.get('search_strategy', 'hybrid')} search")
+
+        # Initialize query cache if needed
+        if not hasattr(self, 'query_cache'):
+            from de_onderbuik_v3.storage.cache.query_cache import QueryResultCache
+            self.query_cache = QueryResultCache(self.redis_client)
+
+        # Check cache first
+        cached_results = await self.query_cache.get_search_results(
+            state["query"],
+            state.get("extracted_filters")
+        )
+
+        if cached_results:
+            state["search_results"] = cached_results
+            state["cache_hit"] = True
+            logger.info(f"🎯 Using cached search results")
+            return state
         
         # Determine search parameters based on strategy
         strategy = state.get("search_strategy", SearchStrategy.BROAD)
@@ -326,6 +473,14 @@ class ConversationGraph:
             )
             
             state["search_results"] = search_results
+            
+            # After successful search, cache the results
+            if search_results:
+                await self.query_cache.store_search_results(
+                    state["query"],
+                    state.get("extracted_filters"),
+                    search_results
+                )
             
             elapsed_ms = int((datetime.now() - start_time).total_seconds() * 1000)
             logger.info(f"✅ Search completed in {elapsed_ms}ms, found {len(search_results)} results")
@@ -369,6 +524,43 @@ class ConversationGraph:
             state["assembled_context"] = ""
             state["error"] = f"Context assembly error: {str(e)}"
         
+        return state
+    
+    async def parallel_context_and_prep(self, state: ConversationState) -> ConversationState:
+        """
+        Run context assembly and response preparation in parallel.
+        Implements Phase 1 parallel optimization.
+        """
+        from de_onderbuik_v3.utils.parallel_executor import ParallelExecutor
+
+        executor = ParallelExecutor(max_concurrent=3, timeout_seconds=5)
+
+        # Define parallel tasks
+        tasks = {
+            "context": lambda s=state: self.context_service.assemble_context(
+                s.get("search_results", []),
+                s.get("query"),
+                s.get("extracted_filters")
+            ),
+            "user_prefs": lambda s=state: self.preference_service.get_compressed_preferences(
+                s.get("session_id")
+            ),
+            "session_summary": lambda s=state: self.session_manager.get_session_summary(
+                s.get("session_id")
+            )
+        }
+
+        # Execute in parallel
+        results = await executor.execute_parallel(tasks)
+
+        # Update state with results
+        if results["context"]:
+            state["context"] = results["context"]
+        if results["user_prefs"]:
+            state["user_preferences"] = results["user_prefs"]
+        if results["session_summary"]:
+            state["session_context"] = results["session_summary"]
+
         return state
     
     async def generate_response_node(self, state: ConversationState) -> ConversationState:
@@ -600,24 +792,46 @@ class ConversationGraph:
         
         return state
     
-    async def process(self, 
-                     query: str,
-                     session_id: str,
-                     user_id: Optional[str] = None,
-                     conversation_history: Optional[List[Dict]] = None) -> ConversationState:
-        """
-        Process a conversation query through the graph.
+    async def process(
+            self, 
+            query: str,
+            session_id: str,
+            user_id: Optional[str] = None,
+            conversation_history: Optional[List[Dict]] = None
+        ) -> ConversationState:
+        """Enhanced process with performance monitoring."""
+        from de_onderbuik_v3.monitoring.performance_monitor import PerformanceMonitor
+
+        # Initialize performance monitor
+        monitor = PerformanceMonitor()
+        overall_op = monitor.start_operation("total_pipeline")
         
-        Args:
-            query: User's query
-            session_id: Session identifier
-            user_id: Optional user identifier
-            conversation_history: Previous conversation messages
-            
-        Returns:
-            Final conversation state with response
-        """
         start_time = datetime.now()
+        
+        # Generate cache key based on normalized query
+        cache_key = f"query:{hashlib.md5(query.lower().strip().encode()).hexdigest()}"
+        
+        # Check cache first (only for queries without conversation history)
+        if not conversation_history or len(conversation_history) == 0:
+            if cache_key in self.response_cache:
+                # TTLCache handles expiry automatically
+                cached_state = self.response_cache[cache_key].copy()
+                self.cache_metrics["hits"] += 1
+                
+                # Log with observability metrics
+                logger.info(
+                    f"💾 Cache hit for query: {query[:50]}...",
+                    cache_hit_rate=f"{self.cache_metrics['hits']/(self.cache_metrics['hits']+self.cache_metrics['misses']):.2%}" 
+                    if (self.cache_metrics['hits']+self.cache_metrics['misses']) > 0 else "N/A"
+                )
+                
+                # Update session-specific fields
+                cached_state['session_id'] = session_id
+                cached_state['user_id'] = user_id
+                cached_state['processing_time_ms'] = 0  # Instant from cache
+                return cached_state
+            else:
+                self.cache_metrics["misses"] += 1
         
         # Initialize state
         initial_state = ConversationState(
@@ -639,13 +853,48 @@ class ConversationGraph:
             error=None
         )
         
-        # Process through graph
+        # Process through graph with monitoring
         try:
+            
+            # Track each step - we'd ideally instrument each node but for now track overall
             final_state = await self.graph.ainvoke(initial_state)
+            
+            # End monitoring
+            monitor.end_operation(overall_op)
             
             # Calculate total processing time
             elapsed_ms = int((datetime.now() - start_time).total_seconds() * 1000)
             final_state["processing_time_ms"] = elapsed_ms
+            
+            # Get performance summary
+            summary = monitor.get_summary()
+            logger.info(f"📊 Pipeline performance: {summary.get('total_ms', 0)}ms")
+            if summary.get("threshold_violations"):
+                logger.warning(f"⚠️ Slow operations: {summary['threshold_violations']}")
+            
+            # Add to response metadata
+            if "metadata" not in final_state:
+                final_state["metadata"] = {}
+            final_state["metadata"]["performance"] = summary
+            
+            # Cache the result if it's a successful response without conversation history
+            if (not conversation_history or len(conversation_history) == 0) and \
+               final_state.get("response") and not final_state.get("error"):
+                # TTLCache handles size limits and TTL automatically
+                # Following "Dependencies are Liabilities" - trust the cache library
+                old_size = len(self.response_cache)
+                self.response_cache[cache_key] = final_state.copy()
+                
+                # Track evictions for observability
+                if len(self.response_cache) < old_size:
+                    self.cache_metrics["evictions"] += 1
+                
+                logger.info(
+                    f"💾 Cached response",
+                    query=query[:50],
+                    cache_size=len(self.response_cache),
+                    cache_capacity=self.response_cache.maxsize
+                )
             
             logger.info(f"✅ Conversation processed in {elapsed_ms}ms")
             
@@ -656,3 +905,31 @@ class ConversationGraph:
             initial_state["error"] = str(e)
             initial_state["response"] = "I apologize, but I encountered an error processing your request. Please try again."
             return initial_state
+    
+    def get_metrics(self) -> Dict[str, Any]:
+        """
+        Get observable metrics for the conversation graph.
+        
+        Following "Operational Clarity is a Feature" principle.
+        
+        @return: Dictionary of metrics including cache stats
+        """
+        total_requests = self.cache_metrics["hits"] + self.cache_metrics["misses"]
+        
+        return {
+            "cache": {
+                "size": len(self.response_cache),
+                "capacity": self.response_cache.maxsize,
+                "hits": self.cache_metrics["hits"],
+                "misses": self.cache_metrics["misses"],
+                "evictions": self.cache_metrics["evictions"],
+                "hit_rate": f"{self.cache_metrics['hits']/total_requests:.2%}" if total_requests > 0 else "N/A",
+                "utilization": f"{len(self.response_cache)/self.response_cache.maxsize:.2%}"
+            },
+            "model": {
+                "identifier": self.model_config.identifier,
+                "capability": self.model_config.capability.value,
+                "cost_per_1m_input": self.model_config.cost_per_1m_input,
+                "cost_per_1m_output": self.model_config.cost_per_1m_output
+            }
+        }
