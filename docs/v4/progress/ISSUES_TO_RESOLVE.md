@@ -1,10 +1,10 @@
 # De Onderbuik v4 Issues to Resolve
 
 **Date**: December 2024  
-**Source**: 001_v4_implementation_progress.md, CONNECTORS.md audit  
+**Source**: 001_v4_implementation_progress.md, IMPLEMENTATION_AUDIT.md  
 **Priority**: CRITICAL - System cannot function without resolving these issues
 
-**CRITICAL UPDATE**: Architecture documentation (OVERVIEW.md) describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that **DO NOT EXIST** in the codebase. This represents a major architecture-reality mismatch.
+**CRITICAL UPDATE**: Architecture documentation (ARCHITECTURE.md) describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that **DO NOT EXIST** in the codebase. This represents a major architecture-reality mismatch.
 
 ---
 
@@ -15,8 +15,8 @@
 **Status**: DOCUMENTATION DESCRIBES NON-EXISTENT FEATURES  
 **Impact**: Major gap between planned and actual functionality
 
-- OVERVIEW.md lines 250-400: Describes collaborative organizer chat that DOESN'T EXIST
-- OVERVIEW.md lines 196-248: Describes ingestion flow that DOESN'T EXIST
+- ARCHITECTURE.md lines 250-400: Describes collaborative organizer chat that DOESN'T EXIST
+- ARCHITECTURE.md lines 196-248: Describes ingestion flow that DOESN'T EXIST
 - SessionManager class exists but has NO endpoints to use it
 - SemanticIngestionPipeline class exists but has NO API endpoint
 - add_chat_context method exists but is NEVER CALLED
@@ -269,35 +269,177 @@ Current limitations affect performance metrics:
 
 ---
 
+## DATA ARCHITECTURE ISSUES [CRITICAL]
+
+### 1. **USER CONTEXT LOST AFTER 30 MINUTES [CRITICAL]**
+
+**Current State**: All user data stored in Redis with 30-min TTL
+**Impact**: No personalization, no history, users start fresh each time
+**Data Being Lost**:
+
+- Conversation history (deleted after session)
+- User preferences (never saved)
+- Search patterns (not tracked)
+- Session context (Redis-only)
+
+**Required Actions**:
+
+- Implement persistent user profiles storage
+- Save conversation history permanently
+- Track user preferences and behavior
+- Move from Redis-only to persistent storage
+
+### 2. **ONLY 2 COLLECTIONS EXIST (NEED 8) [CRITICAL]**
+
+**Current State**: System assumes only events + cache collections
+**Reality**: Need 8 ChromaDB collections for complete functionality
+
+**Required Collections**:
+
+1. `events` - Event data with vectors + metadata (PLANNED)
+2. `users` - User profiles and preferences (MISSING)
+3. `sessions` - Active session tracking (MISSING)
+4. `conversations` - Chat history persistence (MISSING)
+5. `response_cache` - Performance caching (PARTIAL)
+6. `organizers` - Event organizer profiles (MISSING)
+7. `analytics` - Usage tracking and insights (MISSING)
+8. `enrichment_queue` - Background job tracking (MISSING)
+
+### 3. **NO ANALYTICS OR TRACKING [HIGH]**
+
+**Current State**: No usage data collected
+**Impact**: Cannot understand user behavior or optimize system
+**Missing Data**:
+
+- Query patterns and frequency
+- Response times and performance
+- User engagement metrics
+- Cost per query tracking
+- Error rates and failures
+
+## CORE FUNCTIONALITY BLOCKERS
+
+### 4. **NO DATA PIPELINE [CRITICAL]**
+
+**Current State**: Cannot add any events to system
+**Impact**: System has no data to work with
+**Required Actions**:
+
+- Implement Unified Extractor (missing)
+- Implement POST /ingest endpoint (missing)
+- Create data population scripts
+- Build ChromaDB ingestion pipeline
+
+### 5. **UNIFIED EXTRACTOR MISSING [CRITICAL]**
+
+**Current State**: Core extraction component doesn't exist
+**Impact**: Cannot process any data for storage
+**Required Actions**:
+
+- Implement extraction.py following contract
+- Integrate with LangExtract
+- Connect to ingestion pipeline
+- Support both text and image extraction
+
+### 6. **NO QUEUE/WORKER SYSTEM [CRITICAL]**
+
+**Current State**: Async processing infrastructure missing
+**Impact**: Cannot handle background jobs
+**Required Actions**:
+
+- Implement QueueService contract
+- Implement Worker pool
+- Connect to ingestion flow
+- Enable background enrichment
+
+## DATABASE IMPLEMENTATION
+
+### 7. **BUILD CHROMADB FROM SCRATCH [HIGH]**
+
+**Current State**: Using Pinecone + Firestore (both empty)
+**New Approach**: Build with ChromaDB from start (no migration needed!)
+
+**Implementation Tasks**:
+
+- Create `ChromaDBVectorStore` class
+- Build unified search engine for ChromaDB
+- Implement all 8 collections
+- Remove parallel query logic
+- Eliminate fusion complexity
+- Single database configuration
+
+### 8. **ENRICHMENT NEVER EXECUTES [HIGH]**
+
+**Current State**: Enrichment code exists but is never called
+**Impact**: Events lack enriched metadata
+**Required Actions**:
+
+- Connect enrichment to worker pool
+- Implement actual API calls (currently stubbed)
+- Store enrichment results in ChromaDB
+
+### 9. **NO AUTHENTICATION/RATE LIMITING [HIGH]**
+
+**Current State**: API completely unsecured
+**Impact**: System vulnerable to abuse
+**Required Actions**:
+
+- Implement auth middleware
+- Implement rate limiting
+- Add API key management
+- Cost control per user
+
 ## PRIORITY RESOLUTION ORDER
 
-### Phase 1: Core Functionality [CRITICAL]
+### Phase 1: Core Data Pipeline [CRITICAL]
 
 1. Implement Unified Extractor
 2. Implement Pub/Sub Queue System
 3. Implement Worker Pool
 4. Create POST /ingest endpoint
-5. Populate database with initial event data
+5. Connect enrichment pipeline
 
-### Phase 2: User Interface [CRITICAL]
+### Phase 2: ChromaDB Implementation [CRITICAL]
 
-6. Build frontend components
-7. Implement user interface
-8. Deploy frontend
+6. Build ChromaDBVectorStore class
+7. Create unified ChromaDB search engine
+8. Implement all 8 collections:
+   - events (with vectors + metadata)
+   - users (persistent profiles)
+   - sessions (active tracking)
+   - conversations (chat history)
+   - response_cache (performance)
+   - organizers (event creators)
+   - analytics (usage tracking)
+   - enrichment_queue (jobs)
+9. Remove Pinecone/Firestore code
+10. Populate with test data
 
-### Phase 3: Security & Production [HIGH]
+### Phase 3: User Experience [HIGH]
 
-9. Implement Authentication Middleware
-10. Implement Rate Limiting Middleware
-11. Configure external services (Redis, Google APIs, Tavily)
-12. Complete testing suite
+11. Build persistent user profiles
+12. Implement conversation history
+13. Add analytics tracking
+14. Create preference learning
 
-### Phase 4: Deployment & Operations [HIGH]
+### Phase 4: Security & Operations [HIGH]
 
-13. Complete deployment configuration
-14. Database migrations
-15. Documentation completion
-16. Production deployment
+15. Implement authentication middleware
+16. Add rate limiting
+17. Configure external services (Google KG, Places, Tavily)
+18. Set up monitoring and alerting
+
+### Phase 5: User Interface [HIGH]
+
+19. Build frontend components
+20. Implement user interface
+21. Deploy frontend
+
+### Phase 6: Production Deployment
+
+22. Complete testing suite
+23. Documentation updates
+24. Production deployment
 
 ---
 
