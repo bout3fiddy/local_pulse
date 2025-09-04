@@ -22,7 +22,7 @@ Navigation Guide:
 Design Decisions:
     - Cache translations to minimize API calls
     - Pattern-based fallback for common queries
-    - English as internal lingua franca (per OVERVIEW.md)
+    - English as internal lingua franca (per ARCHITECTURE.md)
     - Circuit breaker per language pair
 
 Dependencies:
@@ -245,7 +245,7 @@ class ResilientTranslator:
     """
     Resilient translation service with fallback strategies.
     
-    Implements the translation layer from OVERVIEW.md with:
+    Implements the translation layer from ARCHITECTURE.md with:
     - Circuit breaker protection for translation API
     - Cache for repeated translations
     - Pattern-based fallback for common phrases

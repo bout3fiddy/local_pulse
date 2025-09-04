@@ -140,7 +140,7 @@ poetry run uvicorn api.main:app --host 127.0.0.1 --port 8000
 
 - [Phase 7 Implementation Summary](docs/v3/build_summary/PHASE7_IMPLEMENTATION_SUMMARY.md) - Web interface details
 - [Font Protection Guide](docs/FONT_PROTECTION_GUIDE.md) - Berkeley Mono setup
-- [Product Requirements](docs/PRODUCT_REQUIREMENTS.md) - System specifications
+- [Product Requirements](docs/PRODUCT_VISION.md) - System specifications
 
 ## 🔧 Troubleshooting
 

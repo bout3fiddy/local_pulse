@@ -8,6 +8,8 @@
 
 **CRITICAL FINDING**: The system has NO EVENT DATA. Firestore 'events' collection is empty, enrichment never runs, and there's no way to add data.
 
+**ARCHITECTURE-REALITY MISMATCH**: ARCHITECTURE.md describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that DO NOT EXIST in the codebase.
+
 ---
 
 ## Executive Summary
@@ -91,7 +93,7 @@ Based on detailed code analysis (see `/docs/v4/CONNECTORS.md`), several critical
 - Store or retrieve user data (no persistent storage)
 - Secure the API (no auth/rate limiting)
 
-### CRITICAL DISCOVERY: No Data Pipeline
+### CRITICAL DISCOVERY: No Data Pipeline & Documentation Mismatch
 
 Investigation reveals the data flow is fundamentally broken:
 
@@ -100,6 +102,11 @@ Investigation reveals the data flow is fundamentally broken:
 3. **External APIs Never Called**: Google KG, Places, Tavily integrations are never executed
 4. **No Storage Path**: Even if data was extracted, it has no way to get into Firestore
 5. **Queries Return Nothing**: FirestoreSearchEngine queries empty collection
+6. **Documentation Fantasy**: ARCHITECTURE.md describes organizer features that are NOT IMPLEMENTED:
+   - Collaborative chat sessions (NO endpoints exist)
+   - Interactive enrichment (NO implementation)
+   - Organizer dashboard (NO frontend or backend)
+   - Session-based context building (SessionManager UNUSED)
 
 ---
 
@@ -359,7 +366,7 @@ Need to migrate existing data:
 
 Current:
 
-- [working] Architecture documented (OVERVIEW.md)
+- [working] Architecture documented (ARCHITECTURE.md)
 - [working] Code styleguide complete
 - [working] File headers updated
 - x Missing: API documentation
@@ -382,24 +389,24 @@ Current:
 | **Google Places**    | x Not configured     | API key needed           | For venue enrichment   |
 | **Tavily**           | x Not configured     | API key needed           | For deep research      |
 
-### API Endpoints Available
+### API Endpoints ACTUALLY Available
 
 ```http
-# Health & Monitoring
-GET  /health          # Component health status
-GET  /metrics         # Prometheus metrics
+# WORKING ENDPOINTS:
+POST /query           # Process Event Seeker queries only
+GET  /health          # Basic health check
 
-# Core Functionality
-POST /query           # Process user query
-  {
-    "query": "jazz tonight in Utrecht",
-    "session_id": "optional"
-  }
+# CLAIMED BUT NOT IMPLEMENTED:
+GET  /metrics         # ❌ No metrics endpoint found
+POST /session/create  # ❌ Does not exist
+GET  /session/{id}    # ❌ Does not exist
+POST /session/delete  # ❌ Does not exist
 
-# Session Management (stateless_api only)
-POST /session/create  # Create session
-GET  /session/{id}    # Get session
-POST /session/delete  # End session
+# DOCUMENTED IN ARCHITECTURE.md BUT MISSING:
+POST /ingest          # ❌ Event Organizer poster upload - NOT IMPLEMENTED
+POST /organizer/chat  # ❌ Collaborative enhancement - NOT IMPLEMENTED
+GET  /organizer/session/{id}  # ❌ Session management - NOT IMPLEMENTED
+POST /organizer/finalize/{id} # ❌ Event finalization - NOT IMPLEMENTED
 ```
 
 ---
@@ -490,7 +497,9 @@ The v4 architecture successfully delivers on SOME technical requirements:
 9. **Security**: No authentication or rate limiting [X]
 10. **User Interface**: No frontend [X]
 
-**Major missing pieces: Frontend, Unified Extractor, Queue System, Auth/Rate Limiting**
+**Major missing pieces: Frontend, Unified Extractor, Queue System, Auth/Rate Limiting, ALL Event Organizer Features**
+
+**CRITICAL**: The ARCHITECTURE.md document describes extensive Event Organizer Collaborative Enhancement features that are NOT IMPLEMENTED. This includes interactive chat, context building, real-time enrichment, and dashboard access. The code contains unused classes (SessionManager, SemanticIngestionPipeline) with no API endpoints to utilize them.
 
 ---
 
@@ -521,8 +530,8 @@ Pattern-based fallback means common Dutch queries work even if translation API f
 
 ## REFERENCES
 
-- Architecture: `/docs/v4/OVERVIEW.md`
-- Style Guide: `/docs/CODE_STYLEGUIDE.md`
+- Architecture: `/docs/v4/ARCHITECTURE.md`
+- Style Guide: `/docs/SYSTEM_PROMPT.md`
 - API Docs: `/de_onderbuik_v4/api/critical_path.py`
 - Contracts: `/de_onderbuik_v4/core/contracts/`
 

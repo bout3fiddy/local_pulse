@@ -1,7 +1,7 @@
 # core/cache/multilevel_cache.py
 
 """
-Multi-level cache implementation as specified in OVERVIEW.md.
+Multi-level cache implementation as specified in ARCHITECTURE.md.
 L1: In-memory (instant), L2: Redis (1-5ms), L3: Firestore (10-50ms)
 
 Purpose: Implement multi-level caching with automatic promotion/demotion
