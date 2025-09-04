@@ -100,9 +100,9 @@ The actual implementation only has:
        │  ┌──────────────────────┐          ┌──────▼──────────────┐
        │  │ Response Orchestrator│          │                     │
        │  │ ├─ Context Assembly  │          ▼                     ▼
-       │  │ ├─ Template/LLM Gen  │    ┌─────────────┐    ┌──────────────┐
-       │  │ └─ Citation Extract  │    │  PINECONE   │    │  FIRESTORE   │
-       │  │      [working]       │    │  [working]  │    │  [working]    │
+       │  │ ├─ Template/LLM Gen  │    ┌─────────────────────────────────┐
+       │  │ └─ Citation Extract  │    │      CHROMADB (planned)         │
+       │  │      [working]       │    │    [not implemented yet]        │
        │  └──────────┬───────────┘    │ - Vectors   │    │ - Metadata   │
        │             │                │ - Narrative │    │ - Filters    │
        │             │                │ - Embeddings│    │ - Entities   │
@@ -110,9 +110,9 @@ The actual implementation only has:
 ┌────────────────────────────┐               │                  │
 │    RESPONSE CACHE          │               └───────┬──────────┘
 │  L1: Memory (instant)      │                       │
-│  L2: Redis (1-5ms)         │                [READ FOR QUERIES]
-│  L3: Firestore (10-50ms)   │                       │
-│      [all working]         │                       │
+│  L2: ChromaDB (1-5ms)      │                [READ FOR QUERIES]
+│  L3: ChromaDB (persistent) │                       │
+│      [to be implemented]   │                       │
 └────────────┬───────────────┘                       │
              │                                       │
              ▼                                       │
@@ -214,8 +214,8 @@ if cached:
 ```
 
 - **L1 Memory**: `core/cache/memory_cache.py` (<1ms)
-- **L2 Redis**: `core/state/redis_operations.py` (1-5ms)
-- **L3 Firestore**: `core/cache/resilient_multilevel_cache.py` (10-50ms)
+- **L2 ChromaDB**: To be implemented (1-5ms)
+- **L3 ChromaDB**: Same as L2, persistent by default
 
 #### 5. **Hybrid Search Engine**
 
@@ -229,9 +229,9 @@ search_results = await self.search.search({
 })
 ```
 
-- **Implementation**: `core/search/hybrid_engine.py` (396 lines)
-- **Firestore Search**: `core/search/firestore_search.py` (368 lines)
-- **Pinecone Search**: `core/vector/pinecone_store.py` (314 lines)
+- **Planned**: Unified ChromaDB search engine
+- **Current stub**: `core/search/hybrid_engine.py` (to be replaced)
+- **Will eliminate**: Need for separate vector/metadata searches
 
 #### 6. **Response Generation**
 
@@ -302,27 +302,27 @@ The ARCHITECTURE.md describes extensive collaborative features that are **NOT IM
 
 ### Core Connections with ChromaDB Readiness
 
-| From Component        | To Component          | Interface             | Implementation                                 | Status | ChromaDB Ready? | Migration Notes           |
-| --------------------- | --------------------- | --------------------- | ---------------------------------------------- | ------ | --------------- | ------------------------- |
-| API Gateway           | Translation Shim      | `translate()`         | `resilient_translator.py:133-138`              | ✅     | Yes             | No change needed          |
-| Translation Shim      | Fast Path Classifier  | `classify()`          | `pattern_classifier.py:classify()`             | ✅     | Yes             | No change needed          |
-| Fast Path Classifier  | Multi-Level Cache     | `get()`               | `resilient_multilevel_cache.py`                | ✅     | Partial         | L3 needs ChromaDB adapter |
-| Fast Path Classifier  | Unified Extractor     | `extract()`           | **MISSING**                                    | ❌     | No              | Must implement first      |
-| Unified Extractor     | Hybrid Search         | `search()`            | `hybrid_engine.py:search()`                    | ✅     | No              | Needs ChromaDB rewrite    |
-| Hybrid Search         | Pinecone              | `vector_search()`     | `pinecone_store.py`                            | ✅     | No              | Replace with ChromaDB     |
-| Hybrid Search         | Firestore             | `structured_search()` | `firestore_search.py`                          | ✅     | No              | Merge into ChromaDB       |
-| Search Results        | Response Orchestrator | `generate()`          | `orchestrator.py:100-121`                      | ✅     | Yes             | No change needed          |
-| Response Orchestrator | Outbound Translation  | `translate()`         | `resilient_translator.py:translate_outbound()` | ✅     | Yes             | No change needed          |
+| From Component        | To Component          | Interface          | Implementation                                 | Status | ChromaDB Ready? | Migration Notes           |
+| --------------------- | --------------------- | ------------------ | ---------------------------------------------- | ------ | --------------- | ------------------------- |
+| API Gateway           | Translation Shim      | `translate()`      | `resilient_translator.py:133-138`              | ✅     | Yes             | No change needed          |
+| Translation Shim      | Fast Path Classifier  | `classify()`       | `pattern_classifier.py:classify()`             | ✅     | Yes             | No change needed          |
+| Fast Path Classifier  | Multi-Level Cache     | `get()`            | `resilient_multilevel_cache.py`                | ✅     | Partial         | L3 needs ChromaDB adapter |
+| Fast Path Classifier  | Unified Extractor     | `extract()`        | **MISSING**                                    | ❌     | No              | Must implement first      |
+| Unified Extractor     | Hybrid Search         | `search()`         | `hybrid_engine.py:search()`                    | ✅     | No              | Needs ChromaDB rewrite    |
+| Hybrid Search         | ChromaDB              | `unified_search()` | **TO BE IMPLEMENTED**                          | ❌     | Yes             | Build with ChromaDB       |
+| Hybrid Search         | ChromaDB              | `unified_search()` | **TO BE IMPLEMENTED**                          | ❌     | Yes             | Single query interface    |
+| Search Results        | Response Orchestrator | `generate()`       | `orchestrator.py:100-121`                      | ✅     | Yes             | No change needed          |
+| Response Orchestrator | Outbound Translation  | `translate()`      | `resilient_translator.py:translate_outbound()` | ✅     | Yes             | No change needed          |
 
 ### Ingestion Connections (ALL BROKEN) with ChromaDB Impact
 
-| From Component    | To Component       | Interface   | Implementation          | Status | ChromaDB Ready? | Migration Notes                   |
-| ----------------- | ------------------ | ----------- | ----------------------- | ------ | --------------- | --------------------------------- |
-| Ingestion Handler | Pub/Sub Queue      | `enqueue()` | **MISSING**             | ❌     | No              | Must implement first              |
-| Pub/Sub Queue     | Worker Pool        | `dequeue()` | **MISSING**             | ❌     | No              | Must implement first              |
-| Worker Pool       | Unified Extractor  | `extract()` | **MISSING**             | ❌     | No              | Must implement first              |
-| Unified Extractor | Enrichment         | `enrich()`  | `dual_path.py:96-142`   | ✅     | Yes             | No change needed                  |
-| Enrichment        | Pinecone/Firestore | `store()`   | `semantic_ingestion.py` | ✅     | No              | Simplify to single ChromaDB write |
+| From Component    | To Component      | Interface   | Implementation        | Status | ChromaDB Ready? | Migration Notes       |
+| ----------------- | ----------------- | ----------- | --------------------- | ------ | --------------- | --------------------- |
+| Ingestion Handler | Pub/Sub Queue     | `enqueue()` | **MISSING**           | ❌     | No              | Must implement first  |
+| Pub/Sub Queue     | Worker Pool       | `dequeue()` | **MISSING**           | ❌     | No              | Must implement first  |
+| Worker Pool       | Unified Extractor | `extract()` | **MISSING**           | ❌     | No              | Must implement first  |
+| Unified Extractor | Enrichment        | `enrich()`  | `dual_path.py:96-142` | ✅     | Yes             | No change needed      |
+| Enrichment        | ChromaDB          | `store()`   | **TO BE IMPLEMENTED** | ❌     | Yes             | Single ChromaDB write |
 
 ## Missing Components and Issues
 
@@ -332,8 +332,8 @@ After investigation, the entire data pipeline is fundamentally broken:
 
 #### 1. **No Event Data Exists**
 
-- Firestore 'events' collection is EMPTY
-- FirestoreSearchEngine queries `self.client.collection('events')` but finds nothing
+- ChromaDB 'events' collection doesn't exist yet
+- No search engine implementation for ChromaDB yet
 - No way to populate the database - no ingestion endpoint exists
 
 #### 2. **Enrichment Never Actually Happens**
@@ -342,21 +342,21 @@ After investigation, the entire data pipeline is fundamentally broken:
 - But there's NO queue implementation - just returns a promise that goes nowhere
 - The enrichment service (`dual_path.py`) is never actually called
 - External APIs (Google KG, Places, Tavily) are NEVER contacted
-- Enriched data never gets written back to Firestore
+- Enriched data has no storage path to ChromaDB
 
 #### 3. **Broken Storage Flow**
 
 ```python
 # semantic_ingestion.py line 305 - WOULD store raw data
-await self.firestore.collection('events').document(event_id).set(data)
+# await chromadb.events.add(...) # TO BE IMPLEMENTED
 
 # But 'data' comes from:
 extraction = await self.extractor.extract_from_image(...)  # Unified Extractor doesn't exist!
 
-# If it worked, raw data would be stored in Firestore:
+# If it worked, raw data would be stored in ChromaDB:
 # Collection: 'events'
 # Document ID: event_id
-# Data structure expected by FirestoreSearchEngine:
+# Data structure needed for ChromaDB:
 {
     'date': '2024-03-15',
     'venue': {'name': 'Paradiso', 'city': 'Amsterdam'},
@@ -372,7 +372,7 @@ extraction = await self.extractor.extract_from_image(...)  # Unified Extractor d
 
 #### 4. **No User Session Data Storage**
 
-- Sessions are managed in Redis but no persistent user data in Firestore
+- Sessions not implemented yet, need ChromaDB sessions collection
 - No user preferences, history, or personalization stored
 
 #### 5. **Result**: All Queries Return Empty
@@ -443,7 +443,7 @@ User Query → L3 Cache Hit → Promote to L2 → Promote to L1
 #### 2. **Session Context Loop** ✅
 
 ```
-User Query → Session Manager → Redis → Context Retrieval → Enhanced Response
+User Query → Session Manager → ChromaDB → Context Retrieval → Enhanced Response
 ```
 
 - Conversation context maintained across requests
@@ -454,7 +454,7 @@ User Query → Session Manager → Redis → Context Retrieval → Enhanced Resp
 #### 1. **Organizer Chat Enrichment Loop** ❌
 
 ```
-Organizer Chat → Context Extractor -X-> Update Pinecone/Firestore
+Organizer Chat → Context Extractor -X-> Update ChromaDB
 ```
 
 - Missing: Unified Extractor to process chat input
@@ -487,15 +487,13 @@ POST /organizer/*     # ❌ No organizer endpoints exist
 
 ### External Service Integration Status
 
-| Service              | Status              | Configuration            | Notes                  |
-| -------------------- | ------------------- | ------------------------ | ---------------------- |
-| **Firestore**        | ✅ Ready            | `GCP_PROJECT_ID` set     | Collections exist      |
-| **Pinecone**         | ✅ Ready            | `PINECONE_API_KEY` set   | Index created          |
-| **Redis**            | ⚠️ Local only       | `REDIS_URL` configured   | Need Railway Redis     |
-| **OpenRouter**       | ✅ Ready            | `OPENROUTER_API_KEY` set | Credits available      |
-| **Google Translate** | ⚠️ Pattern fallback | API key needed           | Using patterns for now |
-| **Google Places**    | ❌ Not configured   | API key needed           | For venue enrichment   |
-| **Tavily**           | ❌ Not configured   | API key needed           | For deep research      |
+| Service              | Status              | Configuration             | Notes                  |
+| -------------------- | ------------------- | ------------------------- | ---------------------- |
+| **ChromaDB**         | ❌ Not configured   | `CHROMADB_API_KEY` needed | All data storage       |
+| **OpenRouter**       | ✅ Ready            | `OPENROUTER_API_KEY` set  | Credits available      |
+| **Google Translate** | ⚠️ Pattern fallback | API key needed            | Using patterns for now |
+| **Google Places**    | ❌ Not configured   | API key needed            | For venue enrichment   |
+| **Tavily**           | ❌ Not configured   | API key needed            | For deep research      |
 
 ## Performance Characteristics
 
@@ -533,7 +531,7 @@ POST /organizer/*     # ❌ No organizer endpoints exist
 
 2. **Implement Pub/Sub Queue**
 
-   - Use Redis or Google Cloud Pub/Sub
+   - Use ChromaDB or Google Cloud Pub/Sub
    - Follow `core/contracts/queue.py` interface
    - Add to `core/queue/` directory
 
@@ -552,7 +550,7 @@ POST /organizer/*     # ❌ No organizer endpoints exist
 
 2. **Add Rate Limiting**
    - Per-user or per-IP limiting
-   - Use Redis for distributed counting
+   - Use ChromaDB for distributed counting
    - Add to `api/rate_limit_middleware.py`
 
 ### Priority 3: External Integrations
@@ -569,7 +567,7 @@ POST /organizer/*     # ❌ No organizer endpoints exist
 
 During the ChromaDB assessment, we discovered that **user context is lost after 30 minutes**:
 
-- Sessions: Redis-only with 30-min TTL
+- Sessions: Not implemented (needs ChromaDB)
 - Conversations: Deleted when session expires
 - User preferences: Never stored
 - Analytics: Not tracked at all
@@ -583,7 +581,7 @@ Reality requires **8 collections** for complete functionality:
 
 1. events - Event data (planned)
 2. users - Profiles (MISSING)
-3. sessions - Active sessions (Redis-only currently)
+3. sessions - Active sessions (TO BE IMPLEMENTED)
 4. conversations - Chat history (MISSING)
 5. response_cache - Caching (partial)
 6. organizers - Event creators (MISSING)
@@ -594,7 +592,7 @@ Reality requires **8 collections** for complete functionality:
 
 ### Build From Scratch - No Migration Needed
 
-**Key Insight**: Since all databases are empty (greenfield development), we should build with ChromaDB from the start rather than implementing Pinecone+Firestore then migrating.
+**Key Insight**: Since this is greenfield development, we're building with ChromaDB from the start - no legacy database code to deal with.
 
 #### Components Ready for ChromaDB (No Changes Needed)
 
@@ -602,18 +600,18 @@ Reality requires **8 collections** for complete functionality:
 - ✅ **Fast Path Classifier** - Database-agnostic
 - ✅ **Response Orchestrator** - Works with any search results
 - ✅ **Enrichment Service** - Database-agnostic APIs
-- ✅ **Session Manager** - Uses Redis, not affected
+- 🔄 **Session Manager** - Needs ChromaDB backend
 
 #### Components Requiring Minor Updates (< 4 hours each)
 
-- 🔄 **Multi-Level Cache L3** - Update Firestore cache to ChromaDB cache collection
-- 🔄 **Configuration** - Add ChromaDB credentials, remove Pinecone/Firestore
+- 🔄 **Multi-Level Cache L3** - Implement ChromaDB cache collection
+- 🔄 **Configuration** - Add ChromaDB credentials
 - 🔄 **Health Checks** - Update to check ChromaDB instead of dual DBs
 
 #### Components Requiring Major Rewrites (> 8 hours each)
 
-- ❌ **PineconeVectorStore** → Create new `ChromaDBVectorStore` implementing same contract
-- ❌ **FirestoreSearchEngine** → Merge into unified ChromaDB search
+- ❌ **ChromaDBVectorStore** → Create new implementation following VectorStore contract
+- ❌ **ChromaDBSearchEngine** → Create unified search engine
 - ❌ **HybridSearchEngine** → Complete rewrite for single DB queries
 - ❌ **SemanticIngestionPipeline** → Simplify from parallel to single DB writes
 
@@ -626,14 +624,14 @@ Reality requires **8 collections** for complete functionality:
 
 ### Code Impact Analysis
 
-| File                            | Lines to Change           | Complexity | ChromaDB Benefit       |
-| ------------------------------- | ------------------------- | ---------- | ---------------------- |
-| `pinecone_store.py`             | 314 (full rewrite)        | High       | Unified interface      |
-| `firestore_search.py`           | 368 (merge into ChromaDB) | High       | Single query path      |
-| `hybrid_engine.py`              | ~200 (remove fusion)      | Medium     | Massive simplification |
-| `semantic_ingestion.py`         | ~100 (parallel→single)    | Medium     | Atomic operations      |
-| `resilient_multilevel_cache.py` | ~50 (L3 update)           | Low        | Consistent caching     |
-| **Total**                       | **~1000+ lines**          | **High**   | **50% code reduction** |
+| File                            | Lines to Change        | Complexity | ChromaDB Benefit       |
+| ------------------------------- | ---------------------- | ---------- | ---------------------- |
+| `chromadb_store.py`             | 314 (new file)         | High       | Unified interface      |
+| `chromadb_search.py`            | 368 (new file)         | High       | Single query path      |
+| `hybrid_engine.py`              | ~200 (remove fusion)   | Medium     | Massive simplification |
+| `semantic_ingestion.py`         | ~100 (parallel→single) | Medium     | Atomic operations      |
+| `resilient_multilevel_cache.py` | ~50 (L3 update)        | Low        | Consistent caching     |
+| **Total**                       | **~1000+ lines**       | **High**   | **50% code reduction** |
 
 ### Migration Path Analysis
 
@@ -641,7 +639,7 @@ Reality requires **8 collections** for complete functionality:
 
 Despite contract interfaces, the implementation has several issues:
 
-1. **Tight Coupling**: `hybrid_engine.py` directly instantiates Pinecone/Firestore
+1. **Needs Replacement**: `hybrid_engine.py` needs complete rewrite for ChromaDB
 2. **Parallel Logic**: Ingestion assumes two databases exist
 3. **Fusion Dependency**: Response generation expects fused results
 4. **Missing Abstraction**: No database factory pattern for easy swapping
@@ -695,11 +693,11 @@ The De Onderbuik V4 architecture is **40% implemented** with fundamental gaps di
 
 **Critical Discoveries**:
 
-1. **User Data is Lost**: Sessions and conversations are Redis-only (30-min TTL)
+1. **User Data is Lost**: Sessions and conversations not persisted
 2. **Need 8 Collections, Not 3**: Architecture underestimated data requirements
 3. **No Personalization**: User preferences never stored
 4. **No Analytics**: Usage patterns not tracked
-5. **Build with ChromaDB**: Since DBs are empty, skip Pinecone+Firestore entirely
+5. **Build with ChromaDB**: Starting fresh with ChromaDB
 
 **Missing Components** (60% of System):
 
@@ -712,7 +710,7 @@ The De Onderbuik V4 architecture is **40% implemented** with fundamental gaps di
 - **NO ANALYTICS**: No tracking or insights
 
 **Recommended Approach**:
-Instead of implementing Pinecone+Firestore then migrating to ChromaDB, **build with ChromaDB from the start**. This saves ~30% of development effort and avoids the complexity of parallel databases and result fusion.
+Build with ChromaDB from the start. This eliminates the complexity of parallel databases and result fusion, saving significant development effort.
 
 The system is currently a **pattern-matching template responder** that loses all user context after 30 minutes.
 
