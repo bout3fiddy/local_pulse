@@ -93,107 +93,107 @@ Based on critical analysis, this refined architecture addresses key issues:
 │                    │      Session Management         │                  │
 │                    │   (Track Organizer Context)     │                  │
 │                    └─────────────────────────────────┘                  │
-└────────────┬──────────────────────────────────┬─────────────────────────┘
-             │                                  │
-             ▼                                  ▼
-┌────────────────────────┐          ┌─────────────────────────┐
-│   Translation Shim     │          │   Ingestion Handler     │
-│  (Auto-detect & Trans) │          │  (Poster + Chat Input)  │
-│  Dutch→English <150ms  │          │  (Normalize to English) │
-└──────────┬─────────────┘          └────────────┬────────────┘
-           │                                     │
-           ▼                                     │
-┌────────────────────────┐                       │
-│  Fast Path Classifier  │                       │
-│  (Pattern Match <5ms)  │                       │
-└──────┬─────────┬───────┘                       │
-       │         │                               │
-   [simple]  [complex]                           ▼
-       │         │                    ┌──────────────────────┐
-       │         ▼                    │   Pub/Sub Queue      │
-       │  ┌──────────────┐            │  (Async Processing)  │
-       │  │   Unified    │            │  ┌─ Extraction Jobs  │
-       │  │  Extractor   │            │  ├─ Enrichment Jobs │
-       │  └──────┬───────┘            │  └─ Update Jobs      │
-       │         │                    └──────────┬───────────┘
-       │         ▼                               │
-       │  ┌─────────────────────────┐            ▼
-       │  │    CHROMADB QUERY       │  ┌────────────────────────┐
-       │  │ ┌───────────────────┐   │  │   Worker Pool          │
-       │  │ │ Single Unified:   │   │  │  ┌─────────────────┐   │
-       │  │ │ - Semantic + Meta │   │  │  │Unified Extract  │   │
-       │  │ │ - ONE Query Call  │   │  │  │(LangExtract+LLM)│   │
-       │  │ └───────┬───────────┘   │  │  └────────┬────────┘   │
-       │  └─────────┼───────────────┘  │           │            │
-       │            │                  │  ┌────────▼─────────┐  │
-       │            │                  │  │ Smart Enrichment │  │
-       │            │                  │  │ ├─Google KG(Free)│  │
-       │   [NO FUSION NEEDED!]         │  │ ├─Places($0.017) │  │
-       │            │                  │  │ └─Tavily($0.008) │  │
-       │            ▼                  │  └──────────────────┘  │
-       │            ▼                  │           │            │
-       │  ┌──────────────────────┐     │  ┌────────▼─────────┐  │
-       │  │ Response Orchestrator│     │  │Organizer Response│  │
-       │  │ ├─ Context Assembly  │     │  │   Generator      │  │
-       │  │ ├─ Template/LLM Gen  │     │  │ ┌─Extraction OK  │  │
-       │  │ ├─ Citation Extract  │     │  │ ├─Ask Questions  │  │
-       │  │ └─ Organizer Mode    │     │  │ ├─Enriched Info  │  │
-       │  └──────────┬───────────┘     │  │ └─Next Steps     │  │
-       │             │                 │  └────────┬─────────┘  │
-       │             ▼                 └───────────┼────────────┘
-       │  ┌─────────────────────┐                  │
-       │  │ Collaborative Flow  │◄─────────────────┘
+└────────────┬──────────────────────────────────────┬─────────────────────┘
+             │                                      │
+             ▼                                      ▼
+┌────────────────────────┐              ┌─────────────────────────┐
+│   Translation Shim     │              │   Ingestion Handler     │
+│  (Auto-detect & Trans) │              │  (Poster + Chat Input)  │
+│  Dutch→English <150ms  │              │  (Normalize to English) │
+└──────────┬─────────────┘              └────────────┬────────────┘
+           │                                         │
+           ▼                                         │
+┌────────────────────────┐                           │
+│  Fast Path Classifier  │                           │
+│  (Pattern Match <5ms)  │                           │
+└──────┬─────────┬───────┘                           │
+       │         │                                   │
+   [simple]  [complex]                               ▼
+       │         │                        ┌──────────────────────┐
+       │         ▼                        │   Pub/Sub Queue      │
+       │  ┌──────────────┐                │  (Async Processing)  │
+       │  │   Unified    │                │  ┌─ Extraction Jobs  │
+       │  │  Extractor   │                │  ├─ Enrichment Jobs  │
+       │  └──────┬───────┘                │  └─ Update Jobs      │
+       │         │                        └──────────┬───────────┘
+       │         ▼                                   │
+       │  ┌─────────────────────────┐                ▼
+       │  │    CHROMADB QUERY       │      ┌────────────────────────┐
+       │  │ ┌───────────────────┐   │      │   Worker Pool          │
+       │  │ │ Single Unified:   │   │      │  ┌─────────────────┐   │
+       │  │ │ - Semantic + Meta │   │      │  │Unified Extract  │   │
+       │  │ │ - ONE Query Call  │   │      │  │(LangExtract+LLM)│   │
+       │  │ └───────┬───────────┘   │      │  └────────┬────────┘   │
+       │  └─────────┼───────────────┘      │           │            │
+       │            │                      │  ┌────────▼─────────┐  │
+       │            │                      │  │ Smart Enrichment │  │
+       │            │                      │  │ ├─Google KG(Free)│  │
+       │   [NO FUSION NEEDED!]             │  │ ├─Places($0.017) │  │
+       │            │                      │  │ └─Tavily($0.008) │  │
+       │            │                      │  └──────────────────┘  │
+       │            ▼                      │           │            │
+       │  ┌──────────────────────┐         │  ┌────────▼─────────┐  │
+       │  │ Response Orchestrator│         │  │Organizer Response│  │
+       │  │ ├─ Context Assembly  │         │  │   Generator      │  │
+       │  │ ├─ Template/LLM Gen  │         │  │ ┌─Extraction OK  │  │
+       │  │ ├─ Citation Extract  │         │  │ ├─Ask Questions  │  │
+       │  │ └─ Organizer Mode    │         │  │ ├─Enriched Info  │  │
+       │  └──────────┬───────────┘         │  │ └─Next Steps     │  │
+       │             │                     │  └────────┬─────────┘  │
+       │             ▼                     └───────────┼────────────┘
+       │  ┌─────────────────────┐                      │
+       │  │ Collaborative Flow  │◄─────────────────────┘
        │  │ ├─ Event Extracted  │
-       │  │ ├─ Ask for Context  │         [COLLABORATIVE ENRICHMENT]
-       │  │ ├─ Process Response │               │
-       │  │ ├─ Update Data      │               ▼
-       │  │ └─ Continue Chat    │      ┌─────────────────┐
-       │  └─────────┬───────────┘      │  Chat Session   │
-       │            │                  │  ├─ Session ID  │
-       │            ▼                  │  ├─ Event ID    │
-       ▼            │                  │  ├─ Context Log │
-┌────────────────────────────┐         │  └─ User Role   │
-│    RESPONSE CACHE          │         └─────────┬───────┘
-│  L1: Memory (instant)      │                   │
-│  L2: ChromaDB Cache (1-5ms)│                   ▼
-│  L3: ChromaDB (persistent) │         ┌─────────────────┐
-└────────────┬───────────────┘         │ Context Updates │
-             │                         │ (Real-time)     │
-             ▼                         └─────────┬───────┘
-      ┌──────────────┐                           │
-      │   Response   │                           ▼
-      │  (English)   │                ┌───────────────────────────┐
-      └──────┬───────┘                │                           │
-             │                        ▼                           ▼
-             ▼                  ┌─────────────────────────────────────┐
-  ┌──────────────────────┐      │        CHROMADB CLOUD               │
-  │ Outbound Translation │      │                                     │
-  │  English→User Lang   │      │ Collections:                        │
-  └──────────┬───────────┘      │ ├─ events: vectors + metadata       │
-             │                  │ ├─ response_cache: cached results   │
-             ▼                  │ └─ sessions: chat histories         │
-    ┌────────────────┐          │                                     │
-    │ User Response  │          │ [UNIFIED: No sync issues!]          │
-    │(User Language) │          └──────────────▲──────────────────────┘
-    │ ┌─ Query Result│                         │
-    │ ├─ Event Found │                  [ATOMIC UPDATES]
-    │ ├─ Next Steps  │                         │
-    │ ├─ Questions   │          ┌──────────────▼──────────────┐
-    │ └─ Chat Option │          │     ENRICHMENT FEEDBACK     │
-    └────────────────┘          │                             │
-                                │ Organizer Chat ──► Extract  │
-                                │      │                │     │
-                                │      ▼                ▼     │
-                                │ Update Context ──► Store    │
-                                │      │                │     │
-                                │      ▼                ▼     │
-                                │ Generate Response ──► User  │
-                                │                             │
-                                │ ┌─ "Tell me about pricing"  │
-                                │ ├─ "Any special features?"  │
-                                │ ├─ "Accessibility info?"    │
-                                │ └─ "Want to add anything?"  │
-                                └─────────────────────────────┘
+       │  │ ├─ Ask for Context  │            [COLLABORATIVE ENRICHMENT]
+       │  │ ├─ Process Response │                       │
+       │  │ ├─ Update Data      │                       ▼
+       │  │ └─ Continue Chat    │              ┌─────────────────┐
+       │  └─────────┬───────────┘              │  Chat Session   │
+       │            │                          │  ├─ Session ID  │
+       │            │                          │  ├─ Event ID    │
+       ▼            ▼                          │  ├─ Context Log │
+┌────────────────────────────┐                 │  └─ User Role   │
+│    RESPONSE CACHE          │                 └─────────┬───────┘
+│  L1: Memory (instant)      │                           │
+│  L2: ChromaDB Cache (1-5ms)│                           ▼
+│  L3: ChromaDB (persistent) │                 ┌─────────────────┐
+└────────────┬───────────────┘                 │ Context Updates │
+             │                                 │ (Real-time)     │
+             ▼                                 └─────────┬───────┘
+      ┌──────────────┐                                   │
+      │   Response   │                                   ▼
+      │  (English)   │                      ┌───────────────────────────┐
+      └──────┬───────┘                      │                           │
+             │                              ▼                           ▼
+             ▼                        ┌─────────────────────────────────────┐
+  ┌──────────────────────┐            │        CHROMADB CLOUD               │
+  │ Outbound Translation │            │                                     │
+  │  English→User Lang   │            │ Collections:                        │
+  └──────────┬───────────┘            │ ├─ events: vectors + metadata       │
+             │                        │ ├─ response_cache: cached results   │
+             ▼                        │ └─ sessions: chat histories         │
+    ┌────────────────┐                │                                     │
+    │ User Response  │                │ [UNIFIED: No sync issues!]          │
+    │(User Language) │                └─────────────────▲───────────────────┘
+    │ ┌─ Query Result│                                  │
+    │ ├─ Event Found │                           [ATOMIC UPDATES]
+    │ ├─ Next Steps  │                                  │
+    │ ├─ Questions   │                   ┌──────────────▼──────────────┐
+    │ └─ Chat Option │                   │     ENRICHMENT FEEDBACK     │
+    └────────────────┘                   │                             │
+                                         │ Organizer Chat ──► Extract  │
+                                         │      │                │     │
+                                         │      ▼                ▼     │
+                                         │ Update Context ──► Store    │
+                                         │      │                │     │
+                                         │      ▼                ▼     │
+                                         │ Generate Response ──► User  │
+                                         │                             │
+                                         │ ┌─ "Tell me about pricing"  │
+                                         │ ├─ "Any special features?"  │
+                                         │ ├─ "Accessibility info?"    │
+                                         │ └─ "Want to add anything?"  │
+                                         └─────────────────────────────┘
 ```
 
 ## Two Primary User Flows
@@ -607,25 +607,25 @@ The system uses English as its internal lingua franca - all data processing, sto
 ### Three-Part Translation System
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                    MULTILINGUAL ARCHITECTURE                   │
-├──────────────────────────────────────────────────────────────┤
-│                                                                │
+┌───────────────────────────────────────────────────────────────┐
+│                    MULTILINGUAL ARCHITECTURE                  │
+├───────────────────────────────────────────────────────────────┤
+│                                                               │
 │  1. INBOUND TRANSLATION SHIM                                  │
 │     ├─ Auto-detects user language                             │
 │     ├─ Translates non-English → English                       │
 │     └─ Preserves original_lang for response                   │
-│                                                                │
+│                                                               │
 │  2. INGESTION NORMALIZATION                                   │
 │     ├─ Processes posters in any language                      │
 │     ├─ Outputs all metadata in English                        │
 │     └─ Generates English narratives for search                │
-│                                                                │
+│                                                               │
 │  3. OUTBOUND RESPONSE TRANSLATION                             │
 │     ├─ Generates response in English                          │
 │     ├─ Translates English → original_lang                     │
 │     └─ Returns response in user's language                    │
-└──────────────────────────────────────────────────────────────┘
+└───────────────────────────────────────────────────────────────┘
 ```
 
 ### Why English Internally?
@@ -704,21 +704,21 @@ The system uses a tiered enrichment approach to minimize costs while ensuring co
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│              ENRICHMENT DECISION TREE                 │
+│              ENRICHMENT DECISION TREE                │
 ├──────────────────────────────────────────────────────┤
-│                                                       │
+│                                                      │
 │  1. CHEAP PATH (Free - $0/request)                   │
 │     ├─ Google Knowledge Graph API                    │
 │     │  └─ 100,000 free requests/day                  │
 │     │  └─ Artists, venues, genres, locations         │
 │     └─ ChromaDB Cache Check                          │
 │        └─ Previously enriched entities               │
-│                                                       │
+│                                                      │
 │  2. MEDIUM PATH ($0.017/request)                     │
 │     ├─ Google Places API                             │
 │     │  └─ Venue details, ratings, photos             │
 │     └─ Used only for new venues not in cache         │
-│                                                       │
+│                                                      │
 │  3. EXPENSIVE PATH ($0.008/credit)                   │
 │     └─ Tavily Deep Research                          │
 │        └─ Complex queries, event context             │
