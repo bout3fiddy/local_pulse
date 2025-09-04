@@ -45,7 +45,7 @@ The v4 backend architecture is **40% complete**. The system can ONLY handle patt
 
 ## UPDATE: Critical Missing Components Identified
 
-Based on detailed code analysis (see `/docs/v4/CONNECTORS.md`), several critical components are NOT implemented:
+Based on detailed code analysis (see `/docs/v4/progress/IMPLEMENTATION_AUDIT.md`), several critical components are NOT implemented:
 
 ### Missing Core Components (Blocking Full Functionality):
 

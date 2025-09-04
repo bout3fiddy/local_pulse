@@ -1,4 +1,4 @@
-# De Onderbuik V4 - Component Connectors Documentation
+# De Onderbuik V4 - Implementation Audit
 
 > **Purpose**: Complete mapping of how components connect and communicate in the v4 architecture
 > **Generated**: December 2024
@@ -105,12 +105,13 @@ The actual implementation only has:
        │  │      [working]       │    │  [working]  │    │  [working]    │
        │  └──────────┬───────────┘    │ - Vectors   │    │ - Metadata   │
        │             │                │ - Narrative │    │ - Filters    │
-       ▼             ▼                │ - Embeddings│    │ - Entities   │
-┌────────────────────────────┐        └──────▲──────┘    └──────▲───────┘
-│    RESPONSE CACHE          │               │                  │
-│  L1: Memory (instant)      │               └───────┬──────────┘
-│  L2: Redis (1-5ms)         │                       │
-│  L3: Firestore (10-50ms)   │                [READ FOR QUERIES]
+       │             │                │ - Embeddings│    │ - Entities   │
+       ▼             ▼                └──────▲──────┘    └──────▲───────┘
+┌────────────────────────────┐               │                  │
+│    RESPONSE CACHE          │               └───────┬──────────┘
+│  L1: Memory (instant)      │                       │
+│  L2: Redis (1-5ms)         │                [READ FOR QUERIES]
+│  L3: Firestore (10-50ms)   │                       │
 │      [all working]         │                       │
 └────────────┬───────────────┘                       │
              │                                       │
