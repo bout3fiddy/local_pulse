@@ -1,6 +1,5 @@
 # ChromaDB Data Model & Collections Design
 
-**Date**: December 2024  
 **Purpose**: Complete data architecture for ChromaDB migration showing all collections and data types needed
 
 ---
