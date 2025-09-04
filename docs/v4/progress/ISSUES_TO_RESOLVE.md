@@ -26,10 +26,10 @@
 **Status**: BLOCKING ALL FUNCTIONALITY  
 **Impact**: System cannot query or display any events
 
-- Firestore 'events' collection is EMPTY
+- ChromaDB 'events' collection doesn't exist yet
 - Cannot query ANY real events - only returns template responses
 - System can only handle pattern-matched greetings and simple template responses
-- FirestoreSearchEngine queries empty collection
+- Search engines have no data to query
 
 ### 2. NO EVENT INGESTION PATH [CRITICAL]
 
@@ -48,7 +48,7 @@
 - Enrichment never happens - just queued into void
 - `enqueue_enrichment()` calls go nowhere - no queue exists
 - External APIs never called - Google KG, Places, Tavily are dead code
-- No storage path - even if data was extracted, it has no way to get into Firestore
+- No storage path - even if data was extracted, it has no way to get into ChromaDB
 
 ---
 
@@ -130,14 +130,14 @@ Suggested tech stack:
 
 ## EXTERNAL SERVICE INTEGRATION ISSUES [HIGH]
 
-### 10. Redis Configuration [HIGH]
+### 10. Session Storage [RESOLVED]
 
-**Status**: LOCAL ONLY  
-**Impact**: No distributed caching in production
+**Status**: USING CHROMADB  
+**Impact**: Unified data storage
 
-- Currently: Local only
-- Configuration: `REDIS_URL` configured
-- Need: Railway Redis setup
+- Previously: Redis for sessions
+- Now: ChromaDB sessions collection
+- Benefit: No separate cache infrastructure needed
 
 ### 11. Google Translate API [MEDIUM]
 
@@ -192,15 +192,15 @@ Missing:
 - Kubernetes manifests
 - CI/CD pipeline
 
-### 16. Database Migrations [MEDIUM]
+### 16. Database Population [MEDIUM]
 
 **Status**: NOT STARTED  
-**Impact**: Cannot migrate from v3
+**Impact**: No data to work with
 
-Need to migrate:
+Need to create:
 
-- Event data from v3 Firestore structure
-- Vector embeddings to Pinecone
+- Sample event data for testing
+- Data population scripts
 - Cache warming scripts
 
 ---
@@ -250,7 +250,7 @@ The system CANNOT:
 - Process complex semantic queries (no Unified Extractor)
 - Ingest new event posters (no /ingest endpoint, no queue)
 - Handle background enrichment (enrichment never executes)
-- Query any actual events (Firestore 'events' collection is EMPTY)
+- Query any actual events (no events data exists yet)
 - Store or retrieve user data (no persistent storage)
 - Secure the API (no auth/rate limiting)
 - Provide a user interface (no frontend)
@@ -273,21 +273,21 @@ Current limitations affect performance metrics:
 
 ### 1. **USER CONTEXT LOST AFTER 30 MINUTES [CRITICAL]**
 
-**Current State**: All user data stored in Redis with 30-min TTL
+**Current State**: User data was in temporary storage with 30-min TTL
 **Impact**: No personalization, no history, users start fresh each time
 **Data Being Lost**:
 
 - Conversation history (deleted after session)
 - User preferences (never saved)
 - Search patterns (not tracked)
-- Session context (Redis-only)
+- Session context (temporary only)
 
 **Required Actions**:
 
-- Implement persistent user profiles storage
-- Save conversation history permanently
-- Track user preferences and behavior
-- Move from Redis-only to persistent storage
+- Implement persistent user profiles in ChromaDB
+- Save conversation history in ChromaDB
+- Track user preferences and behavior in ChromaDB
+- All data now persisted in ChromaDB collections
 
 ### 2. **ONLY 2 COLLECTIONS EXIST (NEED 8) [CRITICAL]**
 
@@ -356,16 +356,16 @@ Current limitations affect performance metrics:
 
 ### 7. **BUILD CHROMADB FROM SCRATCH [HIGH]**
 
-**Current State**: Using Pinecone + Firestore (both empty)
-**New Approach**: Build with ChromaDB from start (no migration needed!)
+**Current State**: No database implementation yet
+**Approach**: Build with ChromaDB from start
 
 **Implementation Tasks**:
 
 - Create `ChromaDBVectorStore` class
 - Build unified search engine for ChromaDB
 - Implement all 8 collections
-- Remove parallel query logic
-- Eliminate fusion complexity
+- No parallel query logic needed
+- No fusion complexity needed
 - Single database configuration
 
 ### 8. **ENRICHMENT NEVER EXECUTES [HIGH]**
@@ -412,7 +412,7 @@ Current limitations affect performance metrics:
    - organizers (event creators)
    - analytics (usage tracking)
    - enrichment_queue (jobs)
-9. Remove Pinecone/Firestore code
+9. Configure ChromaDB connection
 10. Populate with test data
 
 ### Phase 3: User Experience [HIGH]

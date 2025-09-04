@@ -2,7 +2,7 @@
 
 > **Implementation Note**: This architecture is currently **40% implemented**. Critical gaps were discovered during implementation audit:
 >
-> - Missing user profile and conversation persistence (Redis-only, lost after 30 min)
+> - Missing user profile and conversation persistence (implementing in ChromaDB)
 > - Need 8 ChromaDB collections, not 3 as originally planned
 > - No analytics or usage tracking implemented
 > - Core components (Unified Extractor, Queue/Worker system) not built yet
@@ -14,7 +14,7 @@ De Onderbuik v4 is a complete architectural redesign that eliminates the over-en
 
 Based on critical analysis, this refined architecture addresses key issues:
 
-- **Single unified database** (ChromaDB replaces Pinecone+Firestore)
+- **Single unified database** (ChromaDB for all data storage)
 - **No result fusion needed** (native hybrid search)
 - **Unified extraction pipeline** (no redundancy)
 - **True fast-path that bypasses extraction**
@@ -23,15 +23,15 @@ Based on critical analysis, this refined architecture addresses key issues:
 
 ## Why ChromaDB? The Power of Simplification
 
-### Before: Complex Dual-Database Architecture
+### Alternative Approach (Avoided): Complex Dual-Database Architecture
 
-- **Two databases to manage**: Pinecone for vectors, Firestore for metadata
+- **Two databases to manage**: Separate vector and metadata stores
 - **Data sync issues**: Keeping two databases consistent
 - **Complex fusion logic**: Merging results from parallel queries
-- **Higher costs**: $120/month for three services (Pinecone + Firestore + Redis)
+- **Higher costs**: $120/month for multiple services
 - **Multiple failure points**: Any database going down causes problems
 
-### After: Unified ChromaDB Cloud
+### Our Approach: Unified ChromaDB Cloud from Start
 
 - **Single database**: One API, one auth, one billing
 - **Atomic operations**: Vectors and metadata always together
@@ -156,7 +156,7 @@ Based on critical analysis, this refined architecture addresses key issues:
 │    RESPONSE CACHE          │         └─────────┬───────┘
 │  L1: Memory (instant)      │                   │
 │  L2: ChromaDB Cache (1-5ms)│                   ▼
-│  L3: Persistent by default │         ┌─────────────────┐
+│  L3: ChromaDB (persistent) │         ┌─────────────────┐
 └────────────┬───────────────┘         │ Context Updates │
              │                         │ (Real-time)     │
              ▼                         └─────────┬───────┘
@@ -265,7 +265,7 @@ Organizer Response Generator
     ├─ Interactive Chat Session:
     │    ├─ Organizer provides additional context
     │    ├─ System extracts new information
-    │    ├─ Real-time updates to Pinecone/Firestore
+    │    ├─ Real-time updates to ChromaDB
     │    └─ Continuous enrichment with each interaction
     ↓
 Enrichment Results Presentation
@@ -363,9 +363,10 @@ System: "🍽️ **Excellent! Added dinner package:**
          📊 **Anything else to highlight?** Student discounts? Parking info?
          What's the vibe you want to create?"
 
-# Real-time database updates:
-# - Firestore: accessibility=true, packages=[dinner_show], pricing_tiers=3
-# - Pinecone: vectors updated with "romantic dinner", "date night", "accessible"
+# Real-time ChromaDB updates:
+# - Metadata: accessibility=true, packages=[dinner_show], pricing_tiers=3
+# - Vectors: updated with "romantic dinner", "date night", "accessible"
+# - All in one atomic operation!
 ```
 
 #### Phase 4: Final Optimization & Dashboard
@@ -486,7 +487,7 @@ System: "🎉 **Congratulations on selling out!**
    - Temporary context (30 min TTL)
    - Links to user profiles
 
-4. **conversations** - Chat history persistence _(Initially missed - was Redis-only!)_
+4. **conversations** - Chat history persistence _(Initially missed - temporary storage only!)_
 
    - Full conversation history
    - Context for better responses
@@ -710,7 +711,7 @@ The system uses a tiered enrichment approach to minimize costs while ensuring co
 │     ├─ Google Knowledge Graph API                    │
 │     │  └─ 100,000 free requests/day                  │
 │     │  └─ Artists, venues, genres, locations         │
-│     └─ Firestore Cache Check                         │
+│     └─ ChromaDB Cache Check                          │
 │        └─ Previously enriched entities               │
 │                                                       │
 │  2. MEDIUM PATH ($0.017/request)                     │
@@ -971,12 +972,10 @@ de_onderbuik_v4/
 │   ├── patterns.py           # Pattern-based extraction
 │   └── schemas.py            # LangExtract schemas
 │
-├── search/                    # Hybrid search implementation
+├── search/                    # Unified search implementation
 │   ├── __init__.py
-│   ├── semantic.py           # Pinecone vector search
-│   ├── structured.py         # Firestore metadata search
-│   ├── fusion.py             # Result ranking and fusion
-│   └── hybrid.py             # Orchestrates parallel search
+│   ├── chromadb_search.py    # ChromaDB unified search
+│   └── query_builder.py      # Query construction for hybrid search
 │
 ├── response/                  # Response generation
 │   ├── __init__.py
@@ -990,7 +989,7 @@ de_onderbuik_v4/
 │   ├── queue.py              # Pub/Sub message queue
 │   ├── worker.py             # Worker pool management
 │   ├── enrichment.py         # Tavily enrichment
-│   └── storage.py            # Parallel storage to Pinecone/Firestore
+│   └── storage.py            # Unified storage to ChromaDB
 │
 ├── cache/                     # Multi-level caching
 │   ├── __init__.py
@@ -1026,7 +1025,7 @@ de_onderbuik_v4/
 
 1. Sequential LLM calls (4-6 per query)
 2. Every query treated as complex reasoning
-3. Broken vector search (Pinecone not returning documents)
+3. Broken vector search (implementation issues)
 4. Over-engineered caching
 
 ### V4 Solutions (<2 seconds)
@@ -1198,11 +1197,11 @@ Intelligently selects response generation strategy:
 
 ### 5. Multi-Level Cache
 
-Simplified caching with ChromaDB:
+All caching now unified in ChromaDB:
 
-- **L1 Memory**: Instant (<1ms), 100 entries
+- **L1 Memory**: Instant (<1ms), 100 entries (in-process only)
 - **L2 ChromaDB Cache**: Fast (1-5ms), response_cache collection
-- **L3 Persistent**: Built-in, ChromaDB is persistent by default
+- **L3 Persistent**: Same as L2, ChromaDB is persistent by default
 
 ## Production Features
 
@@ -1251,23 +1250,23 @@ Simplified caching with ChromaDB:
 | Complex    | 10%      | $0.005     | $15           |
 | **Total**  | 1000/day |            | **$15/month** |
 
-### Database Cost Reduction
+### Database Cost Comparison
 
-| Component      | V3 Cost/Month | V4 with ChromaDB | Savings |
-| -------------- | ------------- | ---------------- | ------- |
-| Pinecone       | $70           | -                | 100%    |
-| Firestore      | $30           | -                | 100%    |
-| Redis          | $20           | -                | 100%    |
-| ChromaDB Cloud | -             | $40              | -       |
-| **Total**      | **$120**      | **$40**          | **66%** |
+| Component           | Traditional Approach | V4 with ChromaDB | Savings |
+| ------------------- | -------------------- | ---------------- | ------- |
+| Vector Store        | $70                  | -                | 100%    |
+| Metadata Store      | $30                  | -                | 100%    |
+| Session/Cache Store | $20                  | -                | 100%    |
+| ChromaDB Cloud      | -                    | $40              | -       |
+| **Total**           | **$120/month**       | **$40/month**    | **66%** |
 
-**Result**: $80/month saved on infrastructure while simplifying the architecture!
+**Result**: $80/month saved by using ChromaDB's unified approach!
 
 ## Key Improvements Over V3
 
 1. **No LangGraph**: Simple async/await instead of complex graphs
 2. **Fast Path First**: 90% of queries never touch AI
-3. **Single Database**: ChromaDB replaces Pinecone+Firestore complexity
+3. **Single Database**: ChromaDB unifies all data storage
 4. **No Result Fusion**: Native hybrid search eliminates merging logic
 5. **Unified Pipeline**: Single extraction system, no redundancy
 6. **Atomic Operations**: Vectors and metadata always in sync

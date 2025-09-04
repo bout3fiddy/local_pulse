@@ -9,18 +9,18 @@
 
 ### Where Data Lives Now
 
-| Data Type              | Current Storage                     | Persistence | TTL      | ChromaDB Migration             |
-| ---------------------- | ----------------------------------- | ----------- | -------- | ------------------------------ |
-| **Events**             | Firestore + Pinecone                | Permanent   | None     | → events collection            |
-| **Session Context**    | Redis only                          | Temporary   | 30 min   | → sessions collection          |
-| **User Conversations** | Redis (in sessions)                 | Temporary   | 30 min   | → conversations collection     |
-| **Cache**              | L1 Memory + L2 Redis + L3 Firestore | Mixed       | Variable | → response_cache collection    |
-| **Enrichment Results** | Never stored (broken)               | N/A         | N/A      | → events collection (metadata) |
-| **User Preferences**   | NOT STORED                          | None        | N/A      | → users collection             |
-| **Analytics**          | NOT TRACKED                         | None        | N/A      | → analytics collection         |
-| **Organizer Data**     | Redis (temporary)                   | Temporary   | 24h      | → organizers collection        |
+| Data Type              | Current Storage     | Persistence | TTL      | ChromaDB Collection            |
+| ---------------------- | ------------------- | ----------- | -------- | ------------------------------ |
+| **Events**             | Not implemented yet | N/A         | N/A      | → events collection            |
+| **Session Context**    | Not implemented     | N/A         | N/A      | → sessions collection          |
+| **User Conversations** | Not implemented     | N/A         | N/A      | → conversations collection     |
+| **Cache**              | L1 Memory only      | Temporary   | Variable | → response_cache collection    |
+| **Enrichment Results** | Never stored        | N/A         | N/A      | → events collection (metadata) |
+| **User Preferences**   | NOT STORED          | None        | N/A      | → users collection             |
+| **Analytics**          | NOT TRACKED         | None        | N/A      | → analytics collection         |
+| **Organizer Data**     | Not implemented     | N/A         | N/A      | → organizers collection        |
 
-**Critical Finding**: User context and conversation history are **ONLY in Redis** and get deleted after 30 minutes!
+**Critical Finding**: Without ChromaDB implementation, all user context and conversation history would be lost!
 
 ---
 
@@ -403,10 +403,12 @@
 
 ## Migration Impact on Data Flow
 
-### Before (Current State)
+### Before (Without Unified Database)
 
 ```
-User Query → Redis (temp session) → Pinecone + Firestore (parallel) → Fusion → Redis (temp cache) → Response
+User Query → Temporary session → Multiple databases → Temporary cache → Response
+                ↓ (lost after 30 min)                    ↓ (lost)
+              [No persistence]                       [No history]
 ```
 
 ### After (With ChromaDB)
@@ -432,7 +434,7 @@ User Query → ChromaDB (sessions) → ChromaDB (events - single query) → Chro
 ### 2. **Single Query Interface**
 
 ```python
-# Instead of parallel Pinecone + Firestore:
+# Single ChromaDB query instead of parallel databases:
 results = chromadb.events.query(
     query_texts=["jazz tonight"],  # Semantic search
     where={"city": "Amsterdam", "date": "2024-01-15"},  # Filters
@@ -459,17 +461,17 @@ results = chromadb.events.query(
 ### Currently Missing (Need to Implement)
 
 1. **User Profiles** - No persistent user data
-2. **Conversation History** - Deleted after 30 minutes
+2. **Conversation History** - Not stored anywhere
 3. **Analytics** - No tracking of usage patterns
 4. **Enrichment Results** - Never actually stored
 5. **Feedback Loops** - No way to improve based on user behavior
 
-### Currently Temporary (Need Persistence)
+### Currently Not Persisted (Need ChromaDB Implementation)
 
-1. **Session Context** - Only in Redis
-2. **Organizer Data** - Lost after 24 hours
+1. **Session Context** - Not implemented yet
+2. **Organizer Data** - Not implemented yet
 3. **Search History** - Never saved
-4. **User Preferences** - Re-detected each session
+4. **User Preferences** - Not stored at all
 
 ---
 
@@ -515,7 +517,7 @@ results = chromadb.events.query(
 
 ## Conclusion
 
-The current system **loses critical user context** because it only stores sessions temporarily in Redis. ChromaDB migration would not only simplify the dual-database complexity but also enable:
+The system needs to implement ChromaDB to provide persistent storage for all data types. ChromaDB will not only simplify the architecture but also enable:
 
 1. **Persistent user profiles and preferences**
 2. **Full conversation history for context**

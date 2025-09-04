@@ -76,9 +76,9 @@ Output: QueryComplexity (SIMPLE_GREETING, SIMPLE_STRUCTURED, COMPLEX_SEMANTIC)
 ```
 Purpose: Retrieve relevant events
 Files to Read:
-  - firestore_search.py (368 lines) ⚠️ LARGE - Structured database queries
-  - hybrid_engine.py (396 lines) ⚠️ LARGE - Combined Firestore + Pinecone search
-Databases: Firestore (structured), Pinecone (vector)
+  - chromadb_search.py - TO BE IMPLEMENTED - Unified search
+  - hybrid_engine.py (396 lines) ⚠️ TO BE REPLACED - Old dual-database logic
+Database: ChromaDB (unified vector + metadata)
 ```
 
 #### 4. Response Layer (`core/response/`)
@@ -93,26 +93,25 @@ Strategies: Template (free), Hybrid (cheap), Full LLM (expensive)
 
 ## 💾 Data & State Management
 
-### Caching Strategy (L1 → L2 → L3)
+### Caching Strategy (All ChromaDB)
 
 ```
-L1: Memory Cache (core/cache/memory_cache.py) - <1ms
-L2: Redis Cache (via core/state/) - 1-5ms
-L3: Firestore Cache (core/cache/) - 10-50ms
+L1: Memory Cache (core/cache/memory_cache.py) - <1ms (in-process only)
+L2: ChromaDB Cache (response_cache collection) - 1-5ms
+L3: ChromaDB Persistent (same as L2) - ChromaDB is always persistent
 
-✅ RESOLVED: Cache classes are now clearly named:
-  - SimpleMultiLevelCache (multilevel_cache.py) - Basic caching without circuit breakers
-  - MultiLevelCache (resilient_multilevel_cache.py) - Production caching with full resilience
+✅ SIMPLIFIED: All persistent storage in ChromaDB:
+  - Memory cache for hot data (in-process)
+  - ChromaDB for everything else (sessions, cache, data)
 ```
 
 ### Session Management
 
 ```
 Files:
-  - core/session/session_manager.py (181 lines)
-  - core/state/redis_connection.py (177 lines)
-  - core/state/redis_operations.py (210 lines)
-Storage: Redis (30-minute TTL)
+  - core/session/session_manager.py (181 lines) - TO BE UPDATED for ChromaDB
+  - ChromaDB sessions collection - TO BE IMPLEMENTED
+Storage: ChromaDB (persistent with TTL metadata)
 ```
 
 ## 🔧 Supporting Services
@@ -142,8 +141,8 @@ Cost: ~$0.0001 per query
 ```
 Purpose: Semantic search capabilities
 Files:
-  - pinecone_store.py (314 lines) ⚠️ SLIGHTLY LARGE
-Service: Pinecone vector database
+  - chromadb_store.py - TO BE IMPLEMENTED
+Service: ChromaDB unified database
 ```
 
 ## 📋 Contracts & Interfaces (`core/contracts/`)
@@ -233,11 +232,11 @@ Key Files:
 ### Data Issues (System Cannot Function)
 
 ```
-🚫 Firestore 'events' collection - EMPTY
+🚫 ChromaDB 'events' collection - NOT IMPLEMENTED
    Impact: All queries return no results
 
-🚫 Pinecone index - NO DATA
-   Impact: Semantic search returns nothing
+🚫 No database connection yet
+   Impact: System has no data storage
 
 🚫 No data population scripts
    Impact: Cannot add test data
@@ -272,15 +271,15 @@ Key Files:
 
 ### "Change caching behavior"
 
-1. For L1: Edit `core/cache/memory_cache.py`
-2. For L2: Edit `core/state/redis_operations.py`
-3. For L3: Edit in `resilient_multilevel_cache.py`
+1. For L1 (memory): Edit `core/cache/memory_cache.py`
+2. For L2/L3 (persistent): Update ChromaDB response_cache collection
+3. All persistent cache in ChromaDB - no separate systems
 
 ### "Modify search logic"
 
-1. For structured: Edit `core/search/firestore_search.py`
-2. For semantic: Edit `core/vector/pinecone_store.py`
-3. For combined: Edit `core/search/hybrid_engine.py`
+1. Create `core/vector/chromadb_store.py`
+2. Create `core/search/chromadb_search.py`
+3. Remove old hybrid logic from `core/search/hybrid_engine.py`
 
 ### "Add a new response template"
 
@@ -354,7 +353,7 @@ Performance Notes:
 Query Type          | Method              | Cost
 --------------------|---------------------|--------
 Greeting (15%)      | Pattern only        | $0.00
-Simple Query (70%)  | Pattern + Firestore | $0.00
+Simple Query (70%)  | Pattern + ChromaDB  | $0.00
 Complex Query (10%) | Hybrid search       | $0.001
 Research Query (5%) | Full enrichment     | $0.025
 ```

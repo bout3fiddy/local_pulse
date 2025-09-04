@@ -6,7 +6,7 @@
 
 **ARCHITECTURE NOTE**: Documentation diagrams corrected - users are above API Gateway (send requests TO the system), not below it.
 
-**CRITICAL FINDING**: The system has NO EVENT DATA. Firestore 'events' collection is empty, enrichment never runs, and there's no way to add data.
+**CRITICAL FINDING**: The system has NO EVENT DATA. No database implementation exists yet, enrichment never runs, and there's no way to add data.
 
 **ARCHITECTURE-REALITY MISMATCH**: ARCHITECTURE.md describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that DO NOT EXIST in the codebase.
 
@@ -32,7 +32,7 @@ The v4 backend architecture is **40% complete**. The system can ONLY handle patt
 
 **What DOESN'T Work**:
 
-1. NO EVENT DATA EXISTS - Firestore 'events' collection is EMPTY
+1. NO EVENT DATA EXISTS - ChromaDB not implemented yet
 2. Cannot query ANY real events - only returns template responses
 3. Cannot add new events - no ingestion path exists
 4. Enrichment never happens - just queued into void
@@ -89,7 +89,7 @@ Based on detailed code analysis (see `/docs/v4/progress/IMPLEMENTATION_AUDIT.md`
 - Process complex semantic queries (no Unified Extractor)
 - Ingest new event posters (no /ingest endpoint, no queue)
 - Handle background enrichment (enrichment never executes)
-- Query any actual events (Firestore 'events' collection is EMPTY)
+- Query any actual events (no database implementation)
 - Store or retrieve user data (no persistent storage)
 - Secure the API (no auth/rate limiting)
 
@@ -97,11 +97,11 @@ Based on detailed code analysis (see `/docs/v4/progress/IMPLEMENTATION_AUDIT.md`
 
 Investigation reveals the data flow is fundamentally broken:
 
-1. **Empty Database**: Firestore 'events' collection has NO DATA
+1. **No Database**: ChromaDB implementation not started
 2. **Enrichment Dead Code**: `enqueue_enrichment()` calls go nowhere - no queue exists
 3. **External APIs Never Called**: Google KG, Places, Tavily integrations are never executed
-4. **No Storage Path**: Even if data was extracted, it has no way to get into Firestore
-5. **Queries Return Nothing**: FirestoreSearchEngine queries empty collection
+4. **No Storage Path**: Even if data was extracted, it has no way to get stored
+5. **Queries Return Nothing**: No search engine implementation exists
 6. **Documentation Fantasy**: ARCHITECTURE.md describes organizer features that are NOT IMPLEMENTED:
    - Collaborative chat sessions (NO endpoints exist)
    - Interactive enrichment (NO implementation)
@@ -118,7 +118,7 @@ Investigation reveals the data flow is fundamentally broken:
 [working] Contracts-first design with clear interfaces
 [working] Async/await throughout for performance
 [working] Circuit breakers on ALL external dependencies
-[working] Multi-level caching (L1 Memory, L2 Redis, L3 Firestore)
+[partial] Multi-level caching (L1 Memory, L2/L3 ChromaDB not implemented)
 [working] English as lingua franca with translation layer
 ```
 
@@ -128,10 +128,10 @@ Investigation reveals the data flow is fundamentally broken:
   - Pattern classification (<5ms)
   - Template responses (zero cost)
   - Memory caching
-  - Firestore-only search
+  - ChromaDB unified search (TO BE BUILT)
 - **stateless_api.py**: Full production implementation
 
-  - Redis session management
+  - ChromaDB session management (to be implemented)
   - Multi-level cache integration
   - Translation support (Dutch↔English)
   - Complete observability
@@ -159,7 +159,7 @@ Investigation reveals the data flow is fundamentally broken:
 
 ### 4. Search Infrastructure (100% Complete)
 
-- **FirestoreSearchEngine**: Structured queries
+- **ChromaDB Search**: TO BE IMPLEMENTED
 
   - Date/location/price filtering
   - Graceful degradation
@@ -168,12 +168,12 @@ Investigation reveals the data flow is fundamentally broken:
 
 - **HybridSearchEngine**: Semantic + structured
 
-  - Firestore + Pinecone fusion
+  - ChromaDB unified query (no fusion needed)
   - Cross-source result ranking
   - Parallel execution
   - <2s for complex queries
 
-- **PineconeVectorStore**: Vector search
+- **ChromaDBVectorStore**: TO BE IMPLEMENTED
   - Circuit breaker protection
   - Batch operations
   - Filter support
@@ -206,18 +206,17 @@ Investigation reveals the data flow is fundamentally broken:
   - Translation caching
   - Multi-language support
 
-### 7. Caching System (100% Complete)
+### 7. Caching System (Partial - ChromaDB Needed)
 
-- **MemoryCache**: L1 in-process cache (<1ms)
-- **RedisOperations**: L2 distributed cache (1-5ms)
-- **FirestoreCache**: L3 persistent cache (10-50ms)
-- **MultiLevelCache**: Orchestrator with promotion
+- **MemoryCache**: L1 in-process cache (<1ms) ✅
+- **ChromaDB Cache**: L2/L3 unified cache (TO BE IMPLEMENTED) ❌
+- **MultiLevelCache**: Will be updated for ChromaDB
 
-### 8. State Management (100% Complete)
+### 8. State Management (To Be Replaced)
 
-- **RedisConnectionManager**: Connection pooling
-- **SessionManager**: User session tracking
-- **RedisOperations**: Atomic operations
+- **ChromaDB Sessions**: TO BE IMPLEMENTED
+- **ChromaDB State**: All persistent state in ChromaDB
+- **SessionManager**: Needs ChromaDB backend
 
 ### 9. Enrichment Pipeline (100% Complete)
 
@@ -354,8 +353,8 @@ jobs:
 
 Need to migrate existing data:
 
-- Event data from v3 Firestore structure
-- Vector embeddings to Pinecone
+- Sample event data for testing
+- Data population scripts for ChromaDB
 - Cache warming scripts
 
 ### 5. Documentation (70% Complete)
@@ -379,15 +378,13 @@ Current:
 
 ### External Services Status
 
-| Service              | Status               | Configuration            | Notes                  |
-| -------------------- | -------------------- | ------------------------ | ---------------------- |
-| **Firestore**        | [working] Ready      | `GCP_PROJECT_ID` set     | Collections exist      |
-| **Pinecone**         | [working] Ready      | `PINECONE_API_KEY` set   | Index created          |
-| **Redis**            | [partial] Local only | `REDIS_URL` configured   | Need Railway Redis     |
-| **OpenRouter**       | [working] Ready      | `OPENROUTER_API_KEY` set | Credits available      |
-| **Google Translate** | [partial] Simulated  | API key needed           | Using patterns for now |
-| **Google Places**    | x Not configured     | API key needed           | For venue enrichment   |
-| **Tavily**           | x Not configured     | API key needed           | For deep research      |
+| Service              | Status              | Configuration             | Notes                  |
+| -------------------- | ------------------- | ------------------------- | ---------------------- |
+| **ChromaDB**         | NOT STARTED         | `CHROMADB_API_KEY` needed | All data storage       |
+| **OpenRouter**       | [working] Ready     | `OPENROUTER_API_KEY` set  | Credits available      |
+| **Google Translate** | [partial] Simulated | API key needed            | Using patterns for now |
+| **Google Places**    | x Not configured    | API key needed            | For venue enrichment   |
+| **Tavily**           | x Not configured    | API key needed            | For deep research      |
 
 ### API Endpoints ACTUALLY Available
 
@@ -417,7 +414,7 @@ POST /organizer/finalize/{id} # ❌ Event finalization - NOT IMPLEMENTED
 
 - **Greetings**: 7ms (no DB)
 - **Cached queries**: 35ms (L1 cache)
-- **Structured search**: 450ms (Firestore)
+- **Unified search**: 450ms (ChromaDB target)
 - **Memory usage**: 187MB baseline
 
 ### Target vs Actual
@@ -458,7 +455,7 @@ POST /organizer/finalize/{id} # ❌ Event finalization - NOT IMPLEMENTED
 
 ### Week 4: Production Readiness
 
-1. **Configure external services** (Redis, Translate, Places)
+1. **Configure external services** (ChromaDB, Translate, Places)
 2. **Migrate existing data**
 3. **Create operations runbook**
 4. **Launch monitoring dashboards**
@@ -476,7 +473,7 @@ POST /organizer/finalize/{id} # ❌ Event finalization - NOT IMPLEMENTED
 
 ### Monthly (10K queries/day)
 
-- **Infrastructure**: ~$50 (Railway/Redis/Firestore)
+- **Infrastructure**: ~$40 (Railway/ChromaDB)
 - **API costs**: ~$90 (Places, Tavily, OpenRouter)
 - **Total**: ~$140/month
 

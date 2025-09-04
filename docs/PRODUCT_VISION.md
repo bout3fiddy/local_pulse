@@ -662,8 +662,7 @@ Poster Upload → Context Extraction → Enrichment → Live Listing
 
 - **Backend**: FastAPI + LangGraph
 - **AI**: OpenRouter (configurable models) + Tavily enrichment
-- **Storage**: Pinecone (vectors) + Firestore (content)
-- **Cache**: Redis for hot contexts
+- **Storage**: ChromaDB (unified vectors + metadata + cache + sessions)
 - **Auth**: Firebase Authentication
 - **Payments**: Stripe Connect
 
