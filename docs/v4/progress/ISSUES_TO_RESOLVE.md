@@ -352,6 +352,39 @@ Current limitations affect performance metrics:
 - Connect to ingestion flow
 - Enable background enrichment
 
+## ChromaDB MIGRATION BLOCKERS [NEW SECTION]
+
+### Critical Finding: NOT A MIGRATION - GREENFIELD IMPLEMENTATION
+
+**Key Insight**: There is NO existing database to migrate from. The system is configured for Pinecone+Firestore but has ZERO database implementation. This is a greenfield ChromaDB build, not a migration.
+
+**Evidence**:
+
+- No ChromaDB code exists in v4 codebase (0 occurrences of "chromadb")
+- Pinecone/Firestore configured in contracts but NOT connected
+- HybridSearchEngine expects dual databases but has no data
+- No events collection exists anywhere
+
+### Components Blocking ChromaDB Implementation
+
+| Component               | Blocking Issue     | ChromaDB Impact                     | Priority |
+| ----------------------- | ------------------ | ----------------------------------- | -------- |
+| **Unified Extractor**   | Doesn't exist      | Cannot extract data to store        | CRITICAL |
+| **Queue/Worker System** | Not implemented    | Cannot process async enrichment     | CRITICAL |
+| **Ingestion Endpoint**  | Not created        | Cannot add events to ChromaDB       | CRITICAL |
+| **ChromaDB Client**     | Not configured     | No connection to ChromaDB           | CRITICAL |
+| **Search Engine**       | Built for dual DBs | Needs complete rewrite for ChromaDB | HIGH     |
+| **Session Manager**     | Redis-based        | Needs ChromaDB backend              | MEDIUM   |
+| **Cache L2/L3**         | Redis-based        | Should use ChromaDB collections     | MEDIUM   |
+
+### ChromaDB-Ready Components (No Changes Needed)
+
+✅ **Translation Layer** - Database-agnostic  
+✅ **Fast Path Classifier** - Pure pattern matching  
+✅ **Response Orchestrator** - Works with any search results  
+✅ **Template Generator** - Database-agnostic  
+✅ **Enrichment Service** - External API calls only
+
 ## DATABASE IMPLEMENTATION
 
 ### 7. **BUILD CHROMADB FROM SCRATCH [HIGH]**
