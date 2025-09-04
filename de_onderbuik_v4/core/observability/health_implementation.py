@@ -26,7 +26,7 @@ logger = get_logger("health_checks")
 class HealthChecker:
     """
     Comprehensive health checks for v4 architecture.
-    Tests all components from OVERVIEW.md.
+    Tests all components from ARCHITECTURE.md.
     """
     
     async def check_redis(self) -> HealthCheckResult:

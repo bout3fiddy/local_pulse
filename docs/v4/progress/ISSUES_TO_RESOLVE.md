@@ -1,12 +1,25 @@
 # De Onderbuik v4 Issues to Resolve
 
 **Date**: December 2024  
-**Source**: 001_v4_implementation_progress.md  
+**Source**: 001_v4_implementation_progress.md, CONNECTORS.md audit  
 **Priority**: CRITICAL - System cannot function without resolving these issues
+
+**CRITICAL UPDATE**: Architecture documentation (OVERVIEW.md) describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that **DO NOT EXIST** in the codebase. This represents a major architecture-reality mismatch.
 
 ---
 
 ## CRITICAL SYSTEM-BLOCKING ISSUES
+
+### 0. ARCHITECTURE-REALITY MISMATCH [CRITICAL]
+
+**Status**: DOCUMENTATION DESCRIBES NON-EXISTENT FEATURES  
+**Impact**: Major gap between planned and actual functionality
+
+- OVERVIEW.md lines 250-400: Describes collaborative organizer chat that DOESN'T EXIST
+- OVERVIEW.md lines 196-248: Describes ingestion flow that DOESN'T EXIST
+- SessionManager class exists but has NO endpoints to use it
+- SemanticIngestionPipeline class exists but has NO API endpoint
+- add_chat_context method exists but is NEVER CALLED
 
 ### 1. NO EVENT DATA [CRITICAL]
 
@@ -209,6 +222,22 @@ Missing:
 
 ## SYSTEM LIMITATIONS (Current State)
 
+**ACTUAL ENDPOINTS:**
+
+- POST /query - Process Event Seeker queries only
+- GET /health - Basic health check
+
+**MISSING ENDPOINTS (Despite Documentation):**
+
+- POST /ingest - ❌ Does not exist
+- POST /organizer/chat - ❌ Does not exist
+- GET /organizer/session/{id} - ❌ Does not exist
+- POST /organizer/finalize/{id} - ❌ Does not exist
+- GET /metrics - ❌ Does not exist
+- POST /session/create - ❌ Does not exist
+- GET /session/{id} - ❌ Does not exist
+- POST /session/delete - ❌ Does not exist
+
 The system can ONLY:
 
 - Handle pattern-matched greetings and simple template responses
@@ -225,6 +254,7 @@ The system CANNOT:
 - Store or retrieve user data (no persistent storage)
 - Secure the API (no auth/rate limiting)
 - Provide a user interface (no frontend)
+- Support Event Organizers in ANY way (despite extensive documentation)
 
 ---
 

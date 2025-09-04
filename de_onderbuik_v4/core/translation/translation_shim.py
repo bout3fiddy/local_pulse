@@ -1,7 +1,7 @@
 # core/translation/translation_shim.py
 
 """
-Translation shim for multilingual support as per OVERVIEW.md.
+Translation shim for multilingual support as per ARCHITECTURE.md.
 Auto-detects language and translates to/from English.
 
 Purpose: Enable multilingual queries while maintaining English internally

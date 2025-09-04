@@ -326,8 +326,8 @@ cache.get_stats()  # Returns hit/miss ratios
 
 ## 📚 Related Documentation
 
-- **Architecture**: `/docs/v4/OVERVIEW.md`
-- **Style Guide**: `/docs/CODE_STYLEGUIDE.md`
+- **Architecture**: `/docs/v4/ARCHITECTURE.md`
+- **Style Guide**: `/docs/SYSTEM_PROMPT.md`
 - **Progress Report**: `/docs/v4/progress/001_v4_implementation_progress.md`
 - **Verification Report**: `/docs/v4/CODE_VERIFICATION_REPORT.md`
 

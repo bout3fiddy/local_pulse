@@ -4,7 +4,7 @@
 Resilient Multi-Level Cache Implementation
 
 Purpose:
-    Implement the three-tier caching strategy from OVERVIEW.md with
+    Implement the three-tier caching strategy from ARCHITECTURE.md with
     resilience at each level. Provides L1 (memory), L2 (Redis), and
     L3 (Firestore) caching with automatic promotion and fallback.
 
@@ -309,7 +309,7 @@ class MultiLevelCache:
     """
     Multi-level cache orchestrator.
     
-    Implements the caching strategy from OVERVIEW.md:
+    Implements the caching strategy from ARCHITECTURE.md:
     - L1: Memory (instant, <1ms)
     - L2: Redis (fast, 1-5ms)
     - L3: Firestore (persistent, 10-50ms)

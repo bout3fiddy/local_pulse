@@ -4,7 +4,7 @@
 Resilient Enrichment Pipeline - Cost-Optimized Entity Enrichment
 
 Purpose:
-    Implement the tiered enrichment strategy from OVERVIEW.md with
+    Implement the tiered enrichment strategy from ARCHITECTURE.md with
     resilience patterns. Uses Google Knowledge Graph (free), Google
     Places (cheap), and Tavily (expensive) in that order.
 
@@ -74,7 +74,7 @@ class ResilientEnrichmentPipeline:
     """
     Cost-optimized enrichment pipeline with resilience.
     
-    Implements the tiered strategy from OVERVIEW.md:
+    Implements the tiered strategy from ARCHITECTURE.md:
     1. Cache check (free)
     2. Google Knowledge Graph (free)
     3. Google Places (cheap)

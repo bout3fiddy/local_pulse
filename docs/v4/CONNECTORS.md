@@ -15,6 +15,21 @@
 
 This follows standard architectural convention where external actors initiate requests from the top.
 
+## Critical Architecture-Reality Mismatch
+
+**WARNING**: The ARCHITECTURE.md file describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that **DO NOT EXIST IN THE CODEBASE**. This includes:
+
+- Collaborative chat sessions for enrichment (NOT IMPLEMENTED)
+- Interactive question generation (NOT IMPLEMENTED)
+- Real-time context building (NOT IMPLEMENTED)
+- Organizer dashboard access (NOT IMPLEMENTED)
+
+The actual implementation only has:
+
+- `/query` endpoint for Event Seekers
+- `/health` endpoint for monitoring
+- Basic session manager (unused - no organizer endpoints)
+
 ## Table of Contents
 
 1. [Current Implementation Status](#current-implementation-status)
@@ -33,7 +48,7 @@ This follows standard architectural convention where external actors initiate re
     │    (Users)     │                │      (Users)       │
     └────────┬───────┘                └─────────┬──────────┘
              │                                  │
-             │ POST /query                      │ POST / ingest
+             │ POST /query                      │ POST /ingest
              ▼                                  ▼ (x Not Implemented)
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                              API GATEWAY                                │
@@ -257,72 +272,30 @@ else:
 await self.cache.set(classification.cache_key, result, correlation_id)
 ```
 
-## Event Organizer Flow
+## Event Organizer Flow (NOT IMPLEMENTED)
 
-### Poster Ingestion Pipeline
+### Poster Ingestion Pipeline - DOES NOT EXIST
 
-#### 1. **Ingestion Entry Point**
+The ARCHITECTURE.md describes extensive collaborative features that are **NOT IMPLEMENTED**:
 
-```python
-# File: de_onderbuik_v4/core/ingestion/semantic_ingestion.py (Lines 80-100)
-async def ingest_poster(
-    self,
-    image_data: bytes,
-    metadata: Dict[str, Any],
-    correlation_id: str = ""
-) -> IngestionResult:
-    """
-    Ingest event poster with semantic enrichment.
-    All content normalized to English for storage.
-    """
+#### What ARCHITECTURE.md Claims (Lines 196-248):
 
-    logger.info(
-        "Starting poster ingestion",
-        extra={"correlation_id": correlation_id}
-    )
+- Poster upload via `/ingest` endpoint
+- Queue-based async processing
+- Worker pool for background jobs
+- Interactive chat enrichment
+- Real-time context updates
+- Organizer dashboard
 
-    # Extract structured data and narrative
-    extraction = await self.extractor.extract_from_image(
-        image_data,
-        normalize_to_english=True,  # Critical for semantic search
-```
+#### What Actually Exists:
 
-#### 2. **Unified Extraction (Missing)**
-
-- **Contract**: `core/contracts/extraction.py` defines interface
-- **Status**: ❌ No implementation found
-- **Expected**: Should extract structured data from posters/text
-
-#### 3. **Parallel Storage**
-
-```python
-# File: de_onderbuik_v4/core/ingestion/semantic_ingestion.py (implied structure)
-# Parallel storage to both databases
-async def store_parallel(self, event_data, embeddings, narrative):
-    # Store in Pinecone
-    await self.vector_store.store(
-        id=event_data.id,
-        vector=embeddings,
-        metadata={"narrative": narrative}
-    )
-
-    # Store in Firestore
-    await self.firestore.collection('events').add(event_data.metadata)
-```
-
-#### 4. **Chat Context Addition**
-
-```python
-# File: de_onderbuik_v4/core/ingestion/semantic_ingestion.py (implied)
-async def add_chat_context(
-    self,
-    event_id: str,
-    additional_context: str,
-    correlation_id: str = ""
-):
-    """Add organizer-provided context to existing event."""
-    # Update both Pinecone narrative and Firestore metadata
-```
+- `SemanticIngestionPipeline` class with NO API endpoint
+- `SessionManager` class that is NEVER USED
+- `add_chat_context` method that is NEVER CALLED
+- NO `/ingest` endpoint
+- NO `/organizer/*` endpoints
+- NO queue implementation
+- NO worker pool
 
 ## Component Connections Reference
 
@@ -340,7 +313,7 @@ async def add_chat_context(
 | Search Results        | Response Orchestrator | `generate()`          | `orchestrator.py:100-121`                      | ✅     |
 | Response Orchestrator | Outbound Translation  | `translate()`         | `resilient_translator.py:translate_outbound()` | ✅     |
 
-### Ingestion Connections
+### Ingestion Connections (ALL BROKEN)
 
 | From Component    | To Component       | Interface   | Implementation          | Status |
 | ----------------- | ------------------ | ----------- | ----------------------- | ------ |
@@ -349,43 +322,6 @@ async def add_chat_context(
 | Worker Pool       | Unified Extractor  | `extract()` | **MISSING**             | ❌     |
 | Unified Extractor | Enrichment         | `enrich()`  | `dual_path.py:96-142`   | ✅     |
 | Enrichment        | Pinecone/Firestore | `store()`   | `semantic_ingestion.py` | ✅     |
-
-### Enrichment Pipeline
-
-```python
-# File: de_onderbuik_v4/core/enrichment/dual_path.py (Lines 96-142)
-async def enrich_entity(
-    self,
-    entity_name: str,
-    entity_type: str,
-    location: str = "Netherlands",
-    correlation_id: str = ""
-) -> EnrichedEntity:
-    """Enrich entity using cheapest available source."""
-
-    # 1. Check cache first (FREE)
-    if self.cache:
-        if cached := await self._check_cache(entity_name, entity_type):
-            return cached
-
-    # 2. Try Google Knowledge Graph (FREE)
-    if self.google_kg and entity_type in ['artist', 'venue', 'genre']:
-        if kg_result := await self._enrich_with_kg(entity_name, entity_type):
-            await self._cache_result(entity_name, entity_type, kg_result)
-            return kg_result
-
-    # 3. Try Google Places for venues ($0.017)
-    if self.places_api and entity_type == 'venue':
-        if places_result := await self._enrich_with_places(entity_name, location):
-            await self._cache_result(entity_name, entity_type, places_result)
-            return places_result
-
-    # 4. Fall back to Tavily for deep research ($0.008)
-    if self.tavily_api:
-        if tavily_result := await self._enrich_with_tavily(entity_name, entity_type, location):
-            await self._cache_result(entity_name, entity_type, tavily_result)
-            return tavily_result
-```
 
 ## Missing Components and Issues
 
@@ -532,37 +468,33 @@ Ingestion → Queue -X-> Workers -X-> Background Enrichment
 - Missing: Queue and Worker implementation
 - Impact: All enrichment must be synchronous
 
-### Health Check and Monitoring
+## API Endpoints ACTUALLY Available
 
-```python
-# File: de_onderbuik_v4/api/stateless_api.py (Lines 198-223)
-@self.app.get("/health")
-async def health():
-    """Health check with detailed status."""
+```http
+# WORKING ENDPOINTS:
+POST /query           # Process user query (Event Seekers only)
+GET  /health          # Component health status
 
-    checks = {}
-
-    # Check Redis
-    if self.redis_conn._connection_healthy:
-        checks["redis"] = "healthy"
-    else:
-        checks["redis"] = "unhealthy"
-
-    # Check cache stats
-    cache_stats = self.cache.get_stats()
-    checks["cache"] = {
-        "l1_size": cache_stats['l1_size'],
-        "hit_rate": cache_stats['overall_hit_rate']
-    }
-
-    # Overall status
-    overall = "healthy" if checks["redis"] == "healthy" else "degraded"
-
-    return {
-        "status": overall,
-        "checks": checks
-    }
+# CLAIMED BUT NOT IMPLEMENTED:
+GET  /metrics         # ❌ No metrics endpoint found
+POST /session/create  # ❌ Does not exist
+GET  /session/{id}    # ❌ Does not exist
+POST /session/delete  # ❌ Does not exist
+POST /ingest          # ❌ Does not exist (Event Organizers cannot use system)
+POST /organizer/*     # ❌ No organizer endpoints exist
 ```
+
+### External Service Integration Status
+
+| Service              | Status              | Configuration            | Notes                  |
+| -------------------- | ------------------- | ------------------------ | ---------------------- |
+| **Firestore**        | ✅ Ready            | `GCP_PROJECT_ID` set     | Collections exist      |
+| **Pinecone**         | ✅ Ready            | `PINECONE_API_KEY` set   | Index created          |
+| **Redis**            | ⚠️ Local only       | `REDIS_URL` configured   | Need Railway Redis     |
+| **OpenRouter**       | ✅ Ready            | `OPENROUTER_API_KEY` set | Credits available      |
+| **Google Translate** | ⚠️ Pattern fallback | API key needed           | Using patterns for now |
+| **Google Places**    | ❌ Not configured   | API key needed           | For venue enrichment   |
+| **Tavily**           | ❌ Not configured   | API key needed           | For deep research      |
 
 ## Performance Characteristics
 
@@ -650,6 +582,7 @@ The De Onderbuik V4 architecture is **40% implemented** with fundamental data fl
 - **NO COMPLEX QUERIES**: Unified Extractor doesn't exist
 - **NO SECURITY**: No authentication or rate limiting
 - **NO FRONTEND**: No user interface
+- **NO ORGANIZER FEATURES**: Despite extensive documentation in ARCHITECTURE.md
 
 **Critical Finding**: The system CANNOT:
 
@@ -658,6 +591,7 @@ The De Onderbuik V4 architecture is **40% implemented** with fundamental data fl
 - Process poster uploads
 - Enrich venue/artist information
 - Handle complex semantic queries
+- Support Event Organizers at all
 
 **What it CAN do**:
 
@@ -666,7 +600,7 @@ The De Onderbuik V4 architecture is **40% implemented** with fundamental data fl
 - Return template responses like "Here are events in Utrecht: [empty]"
 - Cache these empty responses
 
-The system is essentially a **pattern-matching template responder** with no actual data backend.
+The system is essentially a **pattern-matching template responder** with no actual data backend. The ARCHITECTURE.md documentation describes features that are NOT IMPLEMENTED.
 
 ---
 

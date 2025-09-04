@@ -23,7 +23,7 @@ from core.observability.metrics_contract import MetricsCollectorInterface
 class MetricsCollector:
     """
     Comprehensive metrics collection for v4 architecture.
-    Tracks all components from OVERVIEW.md.
+    Tracks all components from ARCHITECTURE.md.
     """
     
     def __init__(self, registry: Optional[CollectorRegistry] = None):
@@ -45,7 +45,7 @@ class MetricsCollector:
             buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0]
         )
         
-        # Translation metrics (from OVERVIEW.md)
+        # Translation metrics (from ARCHITECTURE.md)
         self.translation_total = Counter(
             'translations_total',
             'Total translations',
