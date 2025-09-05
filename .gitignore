@@ -70,6 +70,17 @@ debug_*.py
 /export_*.py
 /clean_*.py
 
+# Test databases and temporary test directories
+test_*/
+chromadb_data/
+*.sqlite3
+*.db
+tests/data/chromadb/*.sqlite3
+tests/data/chromadb/*/*.bin
+tests/data/chromadb/*/
+tests/outputs/
+test_results/
+
 # Logs
 *.log
 logs/
