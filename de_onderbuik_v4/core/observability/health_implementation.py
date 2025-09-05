@@ -16,10 +16,10 @@ import asyncio
 import time
 from typing import Dict, Any, Optional
 
-from core.observability.health_contract import (
+from .health_contract import (
     HealthStatus, HealthCheckResult, HealthCheckerInterface
 )
-from core.observability.structured_logger import get_logger
+from .structured_logger import get_logger
 
 logger = get_logger("health_checks")
 

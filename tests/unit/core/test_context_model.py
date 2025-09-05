@@ -14,7 +14,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-from de_onderbuik_v3.core.models import ContextDocument, SourceType
+from de_onderbuik_v4.core.models import ContextDocument, SourceType
 
 
 def test_context_document_creation():

@@ -65,7 +65,7 @@ Based on critical analysis, this refined architecture addresses key issues:
 
 - Minimal external dependencies
 - No LangGraph (removed complexity)
-- LangExtract for structured extraction only
+- Direct OpenRouter API for structured extraction
 - Direct OpenRouter/Gemini integration
 
 ### 4. Operational Clarity is a Feature
@@ -122,7 +122,7 @@ Based on critical analysis, this refined architecture addresses key issues:
        │  │ ┌───────────────────┐   │      │   Worker Pool          │
        │  │ │ Single Unified:   │   │      │  ┌─────────────────┐   │
        │  │ │ - Semantic + Meta │   │      │  │Unified Extract  │   │
-       │  │ │ - ONE Query Call  │   │      │  │(LangExtract+LLM)│   │
+       │  │ │ - ONE Query Call  │   │      │  │(OpenRouter+LLM) │   │
        │  │ └───────┬───────────┘   │      │  └────────┬────────┘   │
        │  └─────────┼───────────────┘      │           │            │
        │            │                      │  ┌────────▼─────────┐  │
@@ -970,7 +970,7 @@ de_onderbuik_v4/
 │   ├── __init__.py
 │   ├── unified.py            # Single extraction pipeline
 │   ├── patterns.py           # Pattern-based extraction
-│   └── schemas.py            # LangExtract schemas
+│   └── schemas.py            # Pydantic schemas for extraction
 │
 ├── search/                    # Unified search implementation
 │   ├── __init__.py
@@ -1014,7 +1014,7 @@ de_onderbuik_v4/
 │
 └── prompts/                   # All prompts as contracts
     ├── query_processor.txt    # Main query processing prompt
-    ├── entity_extractor.txt   # LangExtract schemas
+    ├── entity_extractor.txt   # Entity extraction prompts
     ├── enrichment.txt         # Context enrichment prompts
     └── response_generator.txt # Response formatting
 ```
@@ -1100,7 +1100,7 @@ Ingestion Handler:
 Queue: Reliable message queuing for async processing
     ↓
 Worker Pool: Process with Unified Extractor
-    ├─ LangExtract: venue="Jazzcafé de Spieghel", date="2024-03-22", artists=["Artvark Quartet"]
+    ├─ OpenRouter: Extract venue="Jazzcafé de Spieghel", date="2024-03-22", artists=["Artvark Quartet"]
     ├─ LLM: Generate narrative "Intimate jazz venue featuring award-winning saxophone ensemble"
     └─ Create embeddings from English narrative
     ↓
@@ -1172,7 +1172,7 @@ Processes 10,000+ queries/second on a single core.
 Single extraction pipeline used everywhere:
 
 - **Pattern Mode**: Free, instant regex extraction
-- **Hybrid Mode**: Patterns + LangExtract for structure
+- **Hybrid Mode**: Patterns + OpenRouter API for structured extraction
 - **Full Mode**: Complete extraction with narrative generation
 
 No redundancy, consistent results across ingestion and queries.

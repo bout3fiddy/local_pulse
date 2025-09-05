@@ -387,7 +387,7 @@ Design Decisions:
 Dependencies:
     - Used by: Worker pool manager
     - Depends on: UnifiedExtractor, ChromaDB
-    - External: OpenAI API (via UnifiedExtractor)
+    - External: OpenRouter API (via UnifiedExtractor), OpenAI (embeddings only)
 
 Example Usage:
     worker = ExtractionWorker(context)
@@ -405,8 +405,10 @@ import base64
 from workers.base_worker import BaseWorker, WorkerContext
 from core.queue.job_models import ExtractionJob, JobType, NotificationJob
 from core.extraction.unified import UnifiedExtractor
-from core.embeddings.openai_embeddings import OpenAIEmbeddings
 from core.observability.structured_logger import get_logger
+# Optional: Only import if using OpenAI embeddings for higher quality
+# from chromadb.utils import embedding_functions
+# from core.contracts.config import SystemConfig
 
 class ExtractionWorker(BaseWorker):
     """Worker for processing extraction jobs."""
@@ -419,14 +421,27 @@ class ExtractionWorker(BaseWorker):
         """
         super().__init__(context, JobType.EXTRACTION, max_concurrent=2)
         self.extractor = UnifiedExtractor()
-        self.embeddings = OpenAIEmbeddings()
         self.logger = get_logger(__name__)
 
-        # Get events collection
+        # OPTION 1: Use ChromaDB's FREE default embeddings (all-MiniLM-L6-v2)
+        # No API keys needed, good quality for most use cases
         self.events_collection = context.chromadb.get_or_create_collection(
-            name="events",
-            embedding_function=self.embeddings.get_embedding_function()
+            name="events"
+            # ChromaDB uses default embedding function automatically!
         )
+
+        # OPTION 2: Use OpenAI embeddings only if you need higher quality
+        # Uncomment below to use OpenAI (costs money):
+        # config = SystemConfig()
+        # from chromadb.utils import embedding_functions
+        # openai_ef = embedding_functions.OpenAIEmbeddingFunction(
+        #     api_key=config.models.openai_api_key,
+        #     model_name=config.models.embedding_model  # text-embedding-3-small
+        # )
+        # self.events_collection = context.chromadb.get_or_create_collection(
+        #     name="events",
+        #     embedding_function=openai_ef
+        # )
 
     async def process(self, job: ExtractionJob) -> Dict[str, Any]:
         """
@@ -458,18 +473,14 @@ class ExtractionWorker(BaseWorker):
                 image_url=job.source_url
             )
 
-            # Generate embeddings for search
-            embedding = await self.embeddings.embed_text(
-                extracted.narrative or extracted.to_searchable_text()
-            )
-
-            # Save to ChromaDB
+            # Save to ChromaDB - it handles embeddings automatically!
             event_id = f"evt_{job.id[:8]}"
 
+            # ChromaDB will automatically generate embeddings from documents
             self.events_collection.add(
                 ids=[event_id],
-                embeddings=[embedding],
-                documents=[extracted.narrative or ""],
+                documents=[extracted.narrative or extracted.to_searchable_text()],
+                # No manual embeddings needed - ChromaDB does it!
                 metadatas={
                     "title": extracted.title,
                     "date": extracted.date.isoformat() if extracted.date else None,
@@ -525,14 +536,65 @@ class ExtractionWorker(BaseWorker):
 
     async def _process_image(self, base64_content: str) -> str:
         """
-        Process image content (OCR would go here).
+        Process image content using OpenRouter vision model.
 
         @param base64_content: Base64 encoded image
-        @return: Extracted text
+        @return: Extracted text from poster
         """
-        # Placeholder for OCR integration
-        # In real implementation, call OCR service
-        return "Extracted text from image"
+        # Use OpenRouter with Gemini vision model for poster analysis
+        import aiohttp
+        from core.contracts.config import SystemConfig
+
+        config = SystemConfig()
+
+        headers = {
+            "Authorization": f"Bearer {config.models.openrouter_api_key}",
+            "Content-Type": "application/json"
+        }
+
+        payload = {
+            "model": config.models.vision_model,  # google/gemini-2.0-flash-exp
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "Extract all event information from this poster. Include: event name, venue, date, time, price, performers, and any other relevant details."
+                    },
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": f"data:image/jpeg;base64,{base64_content}"
+                        }
+                    }
+                ]
+            }],
+            "max_tokens": 1000,
+            "temperature": 0.3  # Lower temperature for more consistent extraction
+        }
+
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers=headers,
+                json=payload
+            ) as response:
+                if response.status == 200:
+                    result = await response.json()
+                    return result["choices"][0]["message"]["content"]
+                else:
+                    # Fall back to simpler model if primary fails
+                    payload["model"] = config.models.fallback_vision_model
+                    async with session.post(
+                        "https://openrouter.ai/api/v1/chat/completions",
+                        headers=headers,
+                        json=payload
+                    ) as fallback_response:
+                        if fallback_response.status == 200:
+                            result = await fallback_response.json()
+                            return result["choices"][0]["message"]["content"]
+                        else:
+                            raise Exception(f"Vision model failed: {fallback_response.status}")
 
     async def _notify_session(self,
                             session_id: str,

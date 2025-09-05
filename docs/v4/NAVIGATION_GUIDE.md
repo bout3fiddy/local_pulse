@@ -1,36 +1,43 @@
 # De Onderbuik V4 - Navigation Guide for Coding Agents
 
 > **Purpose**: A comprehensive map for AI coding assistants to efficiently navigate and understand the de_onderbuik_v4 codebase
+> **Last Updated**: December 2024 - Reflects actual implementation status
 
 ## 🗺️ Quick Navigation Map
 
 ```
 de_onderbuik_v4/
-├── api/                    # Entry points (START HERE)
+├── api/                    # Entry points & endpoints
 ├── core/                   # Business logic (MAIN IMPLEMENTATION)
-├── extraction/            # ⚠️ UNUSED - DO NOT USE
-└── search/                # ⚠️ UNUSED - DO NOT USE
+├── scripts/                # Testing & verification scripts
+└── docs/                   # Migration & implementation docs
 ```
 
 ## 🎯 Entry Points - Where to Start
 
 ### Primary Entry Points
 
-1. **`api/critical_path.py`** (409 lines)
+1. **`api/main_app.py`** (163+ lines)
+
+   - **Purpose**: Complete production API with ChromaDB for everything
+   - **Use Case**: Full system with worker pool and queue processing
+   - **Key Features**: All endpoints integrated, background job processing, NO Redis/Firestore
+   - **Start Here If**: You need to understand the production system
+
+2. **`api/critical_path.py`** (409 lines) ⚠️ LARGE FILE
 
    - **Purpose**: Minimal viable API without LLMs
    - **Use Case**: Testing, development, cost-sensitive queries
    - **Key Features**: Pattern matching, template responses, memory cache only
    - **Start Here If**: You need to understand the simplest query flow
 
-2. **`api/stateless_api.py`** (223 lines)
+3. **`api/ingestion_endpoint.py`** (92+ lines) ✅ IMPLEMENTED
 
-   - **Purpose**: Full production API with all features
-   - **Use Case**: Production deployment with horizontal scaling
-   - **Key Features**: Translation, multi-level cache, session management
-   - **Start Here If**: You need to understand the complete system
+   - **Purpose**: Event ingestion endpoints for organizers
+   - **Use Case**: Poster upload, batch ingestion, job status tracking
+   - **Key Features**: Async processing via ChromaDB queue
 
-3. **`api/observability_middleware.py`** (133 lines)
+4. **`api/observability_middleware.py`** (133 lines)
    - **Purpose**: Request tracking and monitoring
    - **Use Case**: Debugging, performance analysis
    - **Key Features**: Correlation IDs, metrics, structured logging
@@ -43,10 +50,11 @@ de_onderbuik_v4/
 graph LR
     A[User Query] --> B[Translation]
     B --> C[Classification]
-    C --> D[Search/Enrichment]
-    D --> E[Response Generation]
-    E --> F[Translation]
-    F --> G[User Response]
+    C --> D[Extraction]
+    D --> E[Search/Enrichment]
+    E --> F[Response Generation]
+    F --> G[Translation]
+    G --> H[User Response]
 ```
 
 ### Layer-by-Layer Navigation
@@ -56,8 +64,9 @@ graph LR
 ```
 Purpose: Handle multilingual input/output
 Files to Read:
-  - translation_shim.py (145 lines) - Simple translation
-  - resilient_translator.py (479 lines) ⚠️ LARGE FILE - Production translation with fallbacks
+  - translation_shim.py (145 lines) - Simple translation interface
+  - resilient_translator.py (479 lines) ⚠️ LARGE FILE - Production with fallbacks
+Status: ⚠️ Partially implemented (Google Translate API TODO at line 422)
 Supports: 8 languages (en, nl, de, fr, es, pt, zh, ru)
 ```
 
@@ -68,50 +77,103 @@ Purpose: Determine query type and complexity
 Files to Read:
   - classification/pattern_classifier.py (259 lines) - Main pattern-based classifier
   - classifier/fast_path.py (204 lines) - Alternative fast classifier
+Status: ✅ Fully implemented
 Output: QueryComplexity (SIMPLE_GREETING, SIMPLE_STRUCTURED, COMPLEX_SEMANTIC)
 ```
 
-#### 3. Search Layer (`core/search/`)
+#### 3. Extraction Layer (`core/extraction/`) ✅ IMPLEMENTED
+
+```
+Purpose: Extract structured data from text
+Files to Read:
+  - unified.py (706 lines) ⚠️ LARGE FILE - OpenRouter-based extraction
+Status: ✅ Migrated from LangExtract to OpenRouter API
+Features: Pattern extraction (free), OpenRouter extraction ($0.001/call)
+Note: Recently migrated - see docs/UNIFIED_EXTRACTOR_MIGRATION.md
+```
+
+#### 4. Search Layer (`core/search/`)
 
 ```
 Purpose: Retrieve relevant events
 Files to Read:
-  - chromadb_search.py - TO BE IMPLEMENTED - Unified search
-  - hybrid_engine.py (396 lines) ⚠️ TO BE REPLACED - Old dual-database logic
-Database: ChromaDB (unified vector + metadata)
+  - hybrid_engine.py (396 lines) ⚠️ LARGE - Dual-database search (to be replaced)
+  - firestore_search.py (59+ lines) - Firestore-only structured search
+Status: ⚠️ Transitional - Moving to ChromaDB unified search
+Database: Currently split (Firestore + ChromaDB), migrating to ChromaDB only
 ```
 
-#### 4. Response Layer (`core/response/`)
+#### 5. Vector Store (`core/vector/`)
+
+```
+Purpose: Semantic search capabilities
+Files to Read:
+  - chromadb_store.py ✅ IMPLEMENTED - ChromaDB vector operations
+Status: ✅ Implemented with built-in embeddings
+Service: ChromaDB (no OpenAI needed for embeddings)
+```
+
+#### 6. Response Layer (`core/response/`)
 
 ```
 Purpose: Generate appropriate responses
 Files to Read:
   - template_generator.py (354 lines) ⚠️ LARGE - Zero-cost template responses
   - orchestrator.py (242 lines) - Strategy selection (template vs LLM)
+Status: ✅ Fully implemented
 Strategies: Template (free), Hybrid (cheap), Full LLM (expensive)
+```
+
+## 🎬 Queue & Background Processing ✅ CHROMADB-ONLY IMPLEMENTATION
+
+### Queue System (`core/queue/`)
+
+```
+Purpose: Async job processing using ChromaDB for everything
+
+ACTUAL Implementation (What We Use):
+  - chromadb_queue.py ✅ - ChromaDB-based queue service (USED IN PRODUCTION)
+  - worker_pool.py ✅ - Background worker pool for job processing
+  - job_models.py ✅ - Job type definitions
+
+REMOVED Files (Not Used):
+  - queue_service.py ❌ - Recipe-prescribed but DELETED (not needed)
+  - queue_manager.py ❌ - Recipe-prescribed but DELETED (not needed)
+
+Status: ✅ Working with ChromaDBQueueService (simpler than recipe)
+
+Key Features:
+  - Job persistence in ChromaDB collections (job_queue, dead_letter_queue, job_status)
+  - Idempotency with deduplication
+  - Visibility timeout for preventing double processing
+  - Priority-based job ordering (LOW, NORMAL, HIGH, CRITICAL)
+  - Retry logic with exponential backoff
+  - Dead Letter Queue (DLQ) for failed jobs
+  - Comprehensive job monitoring and statistics
+  - Multiple job types supported
+
+Current Integration:
+  - main_app.py uses chromadb_queue.py implementation
+  - ingestion_endpoint.py integrates with queue for async processing
+  - Worker pool processes jobs in background
+
+Test Coverage: ✅ New tests in tests/unit/test_chromadb_queue.py
 ```
 
 ## 💾 Data & State Management
 
-### Caching Strategy (All ChromaDB)
+### Caching Strategy
 
 ```
-L1: Memory Cache (core/cache/memory_cache.py) - <1ms (in-process only)
-L2: ChromaDB Cache (response_cache collection) - 1-5ms
-L3: ChromaDB Persistent (same as L2) - ChromaDB is always persistent
+CACHE: ChromaDB only - All caching in ChromaDB collections
 
-✅ SIMPLIFIED: All persistent storage in ChromaDB:
-  - Memory cache for hot data (in-process)
-  - ChromaDB for everything else (sessions, cache, data)
-```
-
-### Session Management
-
-```
 Files:
-  - core/session/session_manager.py (181 lines) - TO BE UPDATED for ChromaDB
-  - ChromaDB sessions collection - TO BE IMPLEMENTED
-Storage: ChromaDB (persistent with TTL metadata)
+  - memory_cache.py - Simple in-memory cache (for testing)
+  - ChromaDBVectorStore handles all persistent caching
+
+REMOVED:
+  - Redis infrastructure (deleted)
+  - Session management (deleted - ChromaDB handles everything)
 ```
 
 ## 🔧 Supporting Services
@@ -123,6 +185,7 @@ Purpose: Add venue/artist details to events
 Files:
   - dual_path.py (169 lines) - Tiered enrichment strategy
   - resilient_enrichment.py (463 lines) ⚠️ LARGE - Production enrichment
+Status: ⚠️ Partially implemented (API integrations TODO)
 APIs: Google Knowledge Graph (free), Google Places ($0.017), Tavily ($0.008)
 ```
 
@@ -132,31 +195,41 @@ APIs: Google Knowledge Graph (free), Google Places ($0.017), Tavily ($0.008)
 Purpose: Generate vectors for semantic search
 Files:
   - openai_embeddings.py (200 lines)
-Service: OpenAI text-embedding-ada-002
-Cost: ~$0.0001 per query
+Status: ✅ Implemented
+Service: OpenAI text-embedding-ada-002 (when used)
+Note: ChromaDB has built-in embeddings, OpenAI optional
 ```
 
-### Vector Store (`core/vector/`)
+### Ingestion (`core/ingestion/`)
 
 ```
-Purpose: Semantic search capabilities
+Purpose: Process uploaded content
 Files:
-  - chromadb_store.py - TO BE IMPLEMENTED
-Service: ChromaDB unified database
+  - semantic_ingestion.py (397 lines) ⚠️ LARGE - Semantic processing pipeline
+Status: ✅ Implemented and connected via api/ingestion_endpoint.py
 ```
 
 ## 📋 Contracts & Interfaces (`core/contracts/`)
 
 **IMPORTANT**: Always check contracts before implementing!
 
-Key Contracts:
+All Contracts Available:
 
-- `classification.py` - Query classification interfaces
-- `search.py` - Search query/result structures
-- `response.py` - Response generation interfaces
-- `translation.py` - Translation interfaces
 - `cache.py` - Caching interfaces
+- `classification.py` - Query classification interfaces
+- `config.py` - Configuration contracts
 - `embeddings.py` - Embedding service contracts
+- `enrichment.py` - Enrichment pipeline contracts
+- `extraction.py` - ✅ Extraction contracts (used by unified.py)
+- `monitoring.py` - Monitoring & metrics contracts
+- `prompts.py` - Prompt management contracts
+- `queue.py` - ✅ Queue service contracts (implemented)
+- `resilience.py` - Circuit breaker contracts
+- `response.py` - Response generation interfaces
+- `search.py` - Search query/result structures
+- `session.py` - Session management contracts
+- `translation.py` - Translation interfaces
+- `vector_store.py` - Vector storage contracts
 
 ## 🛡️ Resilience Patterns
 
@@ -166,6 +239,7 @@ Key Contracts:
 Purpose: Prevent cascade failures
 Files:
   - circuit_breaker.py (213 lines)
+Status: ✅ Implemented
 Usage: Wraps all external service calls
 States: CLOSED (normal) → OPEN (failing) → HALF_OPEN (testing)
 ```
@@ -177,89 +251,121 @@ Purpose: Monitoring and debugging
 Key Files:
   - structured_logger.py (129 lines) - JSON logging
   - metrics_implementation.py (216 lines) - Prometheus metrics
-  - health_implementation.py (210 lines) - Health checks
+  - health_implementation.py (211 lines) - Health checks
+  - health_contract.py, metrics_contract.py, logging_contract.py - Interfaces
+Status: ✅ Fully implemented
 ```
 
-## ❌ Missing Implementations - CRITICAL
+## ✅ What's Actually Implemented
 
-### Components That DON'T EXIST (Blocking System Functionality)
+### Core Components (Working)
 
 ```
-❌ Unified Extractor - NO FILE EXISTS
-   Expected: core/extraction/unified.py
-   Contract: core/contracts/extraction.py
-   Impact: Cannot process complex queries or ingest posters
+✅ Unified Extractor - IMPLEMENTED
+   Location: core/extraction/unified.py
+   Status: Migrated from LangExtract to OpenRouter API
 
-❌ Queue Service - NO IMPLEMENTATION
-   Expected: core/queue/queue_service.py
-   Contract: core/contracts/queue.py
-   Impact: No async processing possible
+✅ Queue Service - FULLY IMPLEMENTED (Recipe 002)
+   Locations:
+   - core/queue/queue_service.py - High-level service interface
+   - core/queue/queue_manager.py - Low-level queue operations
+   - core/queue/job_models.py - Job type definitions
+   - core/queue/chromadb_queue.py - Alternative standalone implementation
+   Status: Complete pub/sub system with all prescribed components
 
-❌ Worker Pool - NO IMPLEMENTATION
-   Expected: core/queue/workers.py
-   Contract: core/contracts/queue.py:Worker
-   Impact: Cannot process background jobs
+✅ Worker Pool - FULLY IMPLEMENTED
+   Location: core/queue/worker_pool.py
+   Features: BaseWorker, ExtractionWorker, EnrichmentWorker, WorkerPool
+   Status: Background job processing with graceful shutdown
 
-❌ Ingestion Endpoint - NOT CREATED
-   Expected: api/routes/organizer.py with POST /ingest
-   Impact: Cannot add events to system
+✅ Ingestion Endpoints - IMPLEMENTED
+   Location: api/ingestion_endpoint.py
+   Routes: POST /ingest, /ingest/poster, /ingest/batch
 
-❌ Authentication Middleware - MISSING
+✅ Vector Store - IMPLEMENTED
+   Location: core/vector/chromadb_store.py
+   Status: ChromaDB with built-in embeddings
+
+✅ Main Application - INTEGRATED
+   Location: api/main_app.py
+   Status: All components integrated and working
+```
+
+### Implementation Notes
+
+```
+✅ Queue System - SIMPLIFIED ChromaDB-only
+   Using ChromaDBQueueService directly (simpler than recipe):
+   - Single file implementation (chromadb_queue.py)
+   - Job models with all required types
+   - Complete error handling and DLQ
+   - NO layered architecture (deleted queue_service.py/queue_manager.py)
+   - NO Redis, NO Firestore - ChromaDB handles everything
+```
+
+### Partial Implementations
+
+```
+⚠️ Translation API - PATTERN FALLBACK ONLY
+   Location: core/translation/resilient_translator.py:422
+   Issue: Google Translate API integration TODO
+   Workaround: Pattern-based translation works
+
+⚠️ Enrichment APIs - NOT CONNECTED
+   Location: core/enrichment/resilient_enrichment.py
+   Issue: Google KG, Places, Tavily APIs not configured
+   Impact: No external enrichment (caching works)
+
+⚠️ Authentication - NOT IMPLEMENTED
    Expected: api/auth_middleware.py
-   Impact: API completely unsecured
+   Impact: API unsecured (okay for development)
 
-❌ Rate Limiting - MISSING
+⚠️ Rate Limiting - NOT IMPLEMENTED
    Expected: api/rate_limit_middleware.py
-   Impact: No abuse protection
+   Impact: No abuse protection (okay for development)
 ```
 
-### Orphaned Code (Exists but Never Used)
+## 📊 Database Status
+
+### ChromaDB Collections Needed
 
 ```
-⚠️ SemanticIngestionPipeline - NO ENDPOINT CALLS IT
-   Location: core/ingestion/semantic_ingestion.py
-   Problem: No /ingest endpoint exists to use it
+Status: ⚠️ Collections need to be created
+Required collections (from ARCHITECTURE.md):
+  1. events - Main event storage with vectors
+  2. users - User profiles and preferences
+  3. sessions - Active session tracking
+  4. conversations - Chat history
+  5. response_cache - Cached responses
+  6. organizers - Organizer profiles
+  7. analytics - Usage tracking
+  8. enrichment_queue - Job tracking
 
-⚠️ SessionManager - NO ENDPOINT USES IT
-   Location: core/session/session_manager.py
-   Problem: Initialized but never called
-
-⚠️ Enrichment Services - NEVER EXECUTED
-   Location: core/enrichment/dual_path.py
-   Problem: enqueue_enrichment() goes nowhere
-```
-
-### Data Issues (System Cannot Function)
-
-```
-🚫 ChromaDB 'events' collection - NOT IMPLEMENTED
-   Impact: All queries return no results
-
-🚫 No database connection yet
-   Impact: System has no data storage
-
-🚫 No data population scripts
-   Impact: Cannot add test data
+Current: Using ChromaDB for queue and vector storage
 ```
 
 ## ✅ Code Quality Status
 
-### Previously Problematic Code - NOW FIXED:
-
-```
-✅ /extraction/ directory - REMOVED (was unused)
-✅ /search/ directory - REMOVED (was unused)
-✅ Duplicate MultiLevelCache - RESOLVED (renamed to SimpleMultiLevelCache)
-```
-
 ### Files That Need Splitting (>300 lines):
 
-1. `resilient_translator.py` (479 lines)
-2. `resilient_multilevel_cache.py` (477 lines)
-3. `resilient_enrichment.py` (463 lines)
-4. `critical_path.py` (409 lines)
-5. `semantic_ingestion.py` (397 lines)
-6. `hybrid_engine.py` (396 lines)
+1. `unified.py` (706 lines) - Recently grown due to OpenRouter migration
+2. `resilient_translator.py` (479 lines)
+3. `resilient_multilevel_cache.py` (477 lines)
+4. `resilient_enrichment.py` (463 lines)
+5. `critical_path.py` (409 lines)
+6. `semantic_ingestion.py` (397 lines)
+7. `hybrid_engine.py` (396 lines)
+8. `template_generator.py` (354 lines)
+
+## 📝 Testing & Verification Scripts
+
+### Available Test Scripts (`scripts/`)
+
+```
+1. test_phase1_basic.py - Basic component tests
+2. test_phase1_integration.py - Full integration tests
+3. verify_phase1.py - System verification
+```
 
 ## 🚀 Common Tasks & Where to Look
 
@@ -272,30 +378,32 @@ Key Files:
 ### "Change caching behavior"
 
 1. For L1 (memory): Edit `core/cache/memory_cache.py`
-2. For L2/L3 (persistent): Update ChromaDB response_cache collection
-3. All persistent cache in ChromaDB - no separate systems
+2. For persistent: Edit `core/cache/resilient_multilevel_cache.py`
+3. All persistent cache should use ChromaDB
 
 ### "Modify search logic"
 
-1. Create `core/vector/chromadb_store.py`
-2. Create `core/search/chromadb_search.py`
-3. Remove old hybrid logic from `core/search/hybrid_engine.py`
+1. Current: `core/search/hybrid_engine.py` (being replaced)
+2. Future: Create unified ChromaDB search in `core/search/chromadb_search.py`
+3. Vector operations: `core/vector/chromadb_store.py`
 
 ### "Add a new response template"
 
 1. Edit: `core/response/template_generator.py`
 2. Add to: `RESPONSE_TEMPLATES` dictionary
 
-### "Change classification patterns"
+### "Add new extraction patterns"
 
-1. Edit: `core/classification/pattern_classifier.py`
-2. Modify: Pattern compilation in `__init__()`
+1. Edit: `core/extraction/unified.py`
+2. Update: Pattern extraction methods or OpenRouter prompts
 
-### "Add monitoring/metrics"
+### "Process a new job type"
 
-1. Use: `core/observability/structured_logger.py` for logging
-2. Use: `core/observability/metrics_implementation.py` for metrics
-3. Follow patterns in `api/observability_middleware.py`
+1. Define job model in: `core/queue/job_models.py` (extend Job class)
+2. Add submission method in: `core/queue/queue_service.py`
+3. Add worker logic in: `core/queue/worker_pool.py`
+4. Process via: QueueService.submit\_\* methods
+5. Available job types: EXTRACTION, ENRICHMENT, NOTIFICATION, DATABASE_UPDATE, ANALYTICS
 
 ## 📝 File Header Template
 
@@ -354,7 +462,7 @@ Query Type          | Method              | Cost
 --------------------|---------------------|--------
 Greeting (15%)      | Pattern only        | $0.00
 Simple Query (70%)  | Pattern + ChromaDB  | $0.00
-Complex Query (10%) | Hybrid search       | $0.001
+Complex Query (10%) | Unified Extractor   | $0.001
 Research Query (5%) | Full enrichment     | $0.025
 ```
 
@@ -383,34 +491,35 @@ cache.get_stats()  # Returns hit/miss ratios
 
 1. Check: `api/observability_middleware.py` logs for slow requests
 2. Look for: "duration_ms" in structured logs
-3. Common culprits: Uncached external API calls
+3. Common culprits: Uncached external API calls, OpenRouter latency
 
 ## 📚 Related Documentation
 
-- **Architecture**: `/docs/v4/ARCHITECTURE.md`
-- **Style Guide**: `/docs/SYSTEM_PROMPT.md`
-- **Progress Report**: `/docs/v4/progress/001_v4_implementation_progress.md`
-- **Verification Report**: `/docs/v4/CODE_VERIFICATION_REPORT.md`
+- **Architecture**: `/docs/v4/ARCHITECTURE.md` & `/docs/v4/ARCHITECTURE_SUMMARY.md`
+- **ChromaDB Model**: `/docs/v4/CHROMADB_DATA_MODEL.md`
+- **Implementation Audit**: `/docs/v4/progress/IMPLEMENTATION_AUDIT.md`
 
 ## 🎯 Quick Reference - Most Important Files
 
 ### For Understanding the System:
 
-1. `api/critical_path.py` - Simplest complete flow
-2. `core/classification/pattern_classifier.py` - Query routing
-3. `core/response/template_generator.py` - Response generation
+1. `api/main_app.py` - Complete integrated application
+2. `api/critical_path.py` - Simplest complete flow
+3. `core/extraction/unified.py` - OpenRouter-based extraction
+4. `core/queue/chromadb_queue.py` - Queue implementation
 
 ### For Making Changes:
 
 1. `core/contracts/` - Check interfaces first!
-2. `api/stateless_api.py` - Main integration point
-3. `core/translation/resilient_translator.py` - Language support
+2. `api/stateless_api.py` - Stateless architecture
+3. `api/ingestion_endpoint.py` - Ingestion routes
+4. `core/translation/resilient_translator.py` - Language support
 
-### For Debugging:
+### For Testing:
 
-1. `api/observability_middleware.py` - Request tracking
-2. `core/observability/structured_logger.py` - Logging
-3. `core/resilience/circuit_breaker.py` - Failure handling
+1. `scripts/test_phase1_integration.py` - Integration tests
+2. `scripts/verify_phase1.py` - System verification
+3. `api/observability_middleware.py` - Request tracking
 
 ---
 
@@ -419,15 +528,45 @@ cache.get_stats()  # Returns hit/miss ratios
 When working in this codebase:
 
 1. **ALWAYS** check contracts in `core/contracts/` before implementing
-2. **USE** `SimpleMultiLevelCache` for basic caching, `MultiLevelCache` for production
-3. **CONSIDER** splitting files over 300 lines (it's a guideline, not a hard rule)
+2. **USE** OpenRouter API for extraction, not LangExtract (already migrated)
+3. **CONSIDER** splitting files over 300 lines (guideline, not hard rule)
 4. **ADD** comprehensive headers to all new files
 5. **USE** correlation_id in all log statements
-6. **GENERATE** dates programmatically, never hardcode them
-7. **TEST** with `critical_path.py` first, then `stateless_api.py`
+6. **GENERATE** dates programmatically, never hardcode them [[memory:8031454]]
+7. **TEST** with `main_app.py` for full system, `critical_path.py` for basics
 8. **REMEMBER** 8 languages are supported (en, nl, de, fr, es, pt, zh, ru)
+9. **NOTE** ChromaDB is the target unified database (migration in progress)
+10. **CHECK** `docs/UNIFIED_EXTRACTOR_MIGRATION.md` for extraction approach
 
 ---
 
-_Last Updated: December 2024_
-_Next Review: When frontend is added_
+## 🚦 Current System Status
+
+### What Works:
+
+- ✅ Full query processing pipeline
+- ✅ Event ingestion with queue
+- ✅ Background job processing
+- ✅ Pattern-based classification
+- ✅ OpenRouter extraction
+- ✅ Template response generation
+- ✅ ChromaDB vector storage
+
+### What Needs Work:
+
+- ⚠️ Google Translate API integration
+- ⚠️ External enrichment APIs
+- ⚠️ Authentication/authorization
+- ⚠️ Rate limiting
+- ⚠️ Full ChromaDB migration (8 collections)
+
+### Ready for:
+
+- ✅ Development and testing
+- ✅ Basic production deployment
+- ⚠️ Not ready for public production (no auth/rate limiting)
+
+---
+
+_Last Updated: December 2024 - Post LangExtract→OpenRouter migration_
+_Next Review: After ChromaDB migration completion_

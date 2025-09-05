@@ -40,7 +40,7 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime, timedelta
 
-from core.contracts.classification import (
+from ..contracts.classification import (
     QueryClassifier, ClassificationResult, QueryComplexity
 )
 

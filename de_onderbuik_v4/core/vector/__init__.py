@@ -1,10 +1,10 @@
 """
-Vector store implementations for semantic search.
+Vector Store Module - Semantic Search with ChromaDB
 
 Exports:
-    - PineconeVectorStore: Vector storage and search using Pinecone
+    - ChromaDBVectorStore: Vector storage with built-in embeddings
 """
 
-from .pinecone_store import PineconeVectorStore
+from .chromadb_store import ChromaDBVectorStore
 
-__all__ = ['PineconeVectorStore']
+__all__ = ['ChromaDBVectorStore']

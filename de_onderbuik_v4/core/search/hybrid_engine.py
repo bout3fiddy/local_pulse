@@ -1,15 +1,15 @@
 """
-PURPOSE: Hybrid search engine combining Pinecone semantic and Firestore structured search
-CRITICAL COMPONENTS: HybridSearchEngine orchestrating parallel searches with fusion
+PURPOSE: Hybrid search engine combining semantic and structured search using ChromaDB
+CRITICAL COMPONENTS: HybridSearchEngine orchestrating unified ChromaDB queries
 NAVIGATION: Main search interface used by API endpoints
 DESIGN DECISIONS:
-    - Parallel execution for performance
-    - Firestore as primary, Pinecone as enhancement
-    - Result fusion with cross-source boosting
+    - Single database query (ChromaDB handles both vector and metadata)
+    - Unified search eliminates fusion complexity
+    - Native hybrid search in ChromaDB
     - All operations on English content
-DEPENDENCIES: vector_store, firestore_search, embedding_service
+DEPENDENCIES: chromadb_store for unified storage
 EXAMPLE USAGE:
-    engine = HybridSearchEngine(firestore, pinecone, embeddings)
+    engine = HybridSearchEngine(chromadb_client)
     response = await engine.search(query)
 """
 
@@ -41,9 +41,9 @@ class HybridSearchEngine(SearchEngine):
     Production hybrid search with semantic enhancement.
     
     ARCHITECTURE:
-    - Firestore: Always queried for structured data
-    - Pinecone: Queried for semantic similarity when text present
-    - Parallel execution with independent failure handling
+    - ChromaDB: Single query for both vector and metadata search
+    - Native hybrid search without separate queries
+    - Unified results without fusion complexity
     - English-only processing for cross-language search
     
     TRADE-OFFS:
@@ -199,7 +199,7 @@ class HybridSearchEngine(SearchEngine):
         self,
         query: SearchQuery
     ) -> List[SearchResult]:
-        """Search Pinecone with embedding generation."""
+        """Search ChromaDB with semantic query."""
         
         try:
             # Generate embeddings (text already in English)

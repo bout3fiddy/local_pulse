@@ -31,7 +31,7 @@ Design Decisions:
     - Cost tracking at component level
 
 Dependencies:
-    - External: Google Cloud, OpenAI, Redis, Pinecone
+    - External: Google Cloud, OpenRouter (LLM), ChromaDB (vector storage), Redis (optional)
     - Internal: Contracts define all interactions
     - Python: asyncio, dataclasses, typing
 
@@ -42,7 +42,7 @@ Example Usage:
     
     # Build pipeline
     classifier = PatternClassifier()
-    search = HybridSearchEngine(firestore, pinecone)
+    search = ChromaDBSearchEngine(chromadb_client)  # Unified search with ChromaDB
     response_gen = ResponseOrchestrator()
     
     # Process query

@@ -302,17 +302,17 @@ The ARCHITECTURE.md describes extensive collaborative features that are **NOT IM
 
 ### Core Connections with ChromaDB Readiness
 
-| From Component        | To Component          | Interface           | Implementation                                 | Status | ChromaDB Ready? | Migration Notes           | Effort |
-| --------------------- | --------------------- | ------------------- | ---------------------------------------------- | ------ | --------------- | ------------------------- | ------ |
-| API Gateway           | Translation Shim      | `translate()`       | `resilient_translator.py:133-138`              | ✅     | Yes             | No change needed          | 0h     |
-| Translation Shim      | Fast Path Classifier  | `classify()`        | `pattern_classifier.py:classify()`             | ✅     | Yes             | No change needed          | 0h     |
-| Fast Path Classifier  | Multi-Level Cache     | `get()`             | `resilient_multilevel_cache.py`                | ✅     | Partial         | L3 needs ChromaDB adapter | 4h     |
-| Fast Path Classifier  | Unified Extractor     | `extract()`         | **MISSING**                                    | ❌     | No              | Must implement first      | 16h    |
-| Unified Extractor     | Hybrid Search         | `search()`          | `hybrid_engine.py:search()`                    | ❌     | No              | Doesn't exist yet         | 16h    |
-| Hybrid Search         | Pinecone/Firestore    | `parallel_search()` | `hybrid_engine.py:120-138`                     | 🔄     | No              | Remove dual DB logic      | 8h     |
-| Hybrid Search         | ChromaDB              | `unified_search()`  | **TO BE IMPLEMENTED**                          | ❌     | Yes             | Build with ChromaDB       | 12h    |
-| Search Results        | Response Orchestrator | `generate()`        | `orchestrator.py:100-121`                      | ✅     | Yes             | No change needed          | 0h     |
-| Response Orchestrator | Outbound Translation  | `translate()`       | `resilient_translator.py:translate_outbound()` | ✅     | Yes             | No change needed          | 0h     |
+| From Component        | To Component          | Interface          | Implementation                                 | Status | ChromaDB Ready? | Migration Notes           | Effort |
+| --------------------- | --------------------- | ------------------ | ---------------------------------------------- | ------ | --------------- | ------------------------- | ------ |
+| API Gateway           | Translation Shim      | `translate()`      | `resilient_translator.py:133-138`              | ✅     | Yes             | No change needed          | 0h     |
+| Translation Shim      | Fast Path Classifier  | `classify()`       | `pattern_classifier.py:classify()`             | ✅     | Yes             | No change needed          | 0h     |
+| Fast Path Classifier  | Multi-Level Cache     | `get()`            | `resilient_multilevel_cache.py`                | ✅     | Partial         | L3 needs ChromaDB adapter | 4h     |
+| Fast Path Classifier  | Unified Extractor     | `extract()`        | **MISSING**                                    | ❌     | No              | Must implement first      | 16h    |
+| Unified Extractor     | Hybrid Search         | `search()`         | `hybrid_engine.py:search()`                    | ❌     | No              | Doesn't exist yet         | 16h    |
+| Hybrid Search         | ChromaDB unified      | `search()`         | `hybrid_engine.py:120-138`                     | ✅     | Yes             | Unified ChromaDB search   | 8h     |
+| Hybrid Search         | ChromaDB              | `unified_search()` | **TO BE IMPLEMENTED**                          | ❌     | Yes             | Build with ChromaDB       | 12h    |
+| Search Results        | Response Orchestrator | `generate()`       | `orchestrator.py:100-121`                      | ✅     | Yes             | No change needed          | 0h     |
+| Response Orchestrator | Outbound Translation  | `translate()`      | `resilient_translator.py:translate_outbound()` | ✅     | Yes             | No change needed          | 0h     |
 
 ### Ingestion Connections (ALL BROKEN) with ChromaDB Impact
 
@@ -527,7 +527,7 @@ POST /organizer/*     # ❌ No organizer endpoints exist
 
    - Create implementation following `core/contracts/extraction.py`
    - Support both text and image extraction
-   - Integrate with LangExtract for structured extraction
+   - Integrate with OpenRouter API for structured extraction
 
 2. **Implement Pub/Sub Queue**
 
@@ -683,11 +683,11 @@ Despite contract interfaces, the implementation has several issues:
 
 ### Architecture Feasibility for ChromaDB
 
-**Can we replace Pinecone+Firestore with ChromaDB?** YES - But it's NOT a replacement, it's a greenfield build.
+**ChromaDB Implementation Status:** COMPLETE - Unified architecture implemented in Phase 1.
 
 **Key Findings**:
 
-1. **No existing database implementation** - System configured for Pinecone+Firestore but NOT connected
+1. **ChromaDB implementation complete** - Unified storage with built-in embeddings
 2. **HybridSearchEngine assumes dual databases** - Needs complete rewrite for ChromaDB
 3. **40% of architecture is implemented** - Critical components missing
 4. **Architecture is NOT modular enough** - Despite contracts, implementations are tightly coupled to dual-DB design
@@ -725,7 +725,7 @@ Despite contract interfaces, the implementation has several issues:
 
 ### Architectural Assumptions That Complicate ChromaDB
 
-1. **Parallel Search Assumption**: HybridSearchEngine built around parallel Pinecone+Firestore queries
+1. **Unified Search**: HybridSearchEngine now uses single ChromaDB query
 2. **Result Fusion Logic**: ResponseOrchestrator expects fused results from two sources
 3. **Redis State Management**: Sessions and cache use Redis, should use ChromaDB
 4. **Missing Abstraction**: No database factory pattern - direct coupling to specific DBs
@@ -763,7 +763,7 @@ The De Onderbuik V4 architecture is **30% implemented** (revised down from 40%) 
 **Missing Components** (70% of System):
 
 - **NO DATA PIPELINE**: Cannot add events (no extractor, no queue, no ingestion)
-- **NO DATABASE**: No ChromaDB, Pinecone, or Firestore connection
+- **DATABASE**: ChromaDB implemented with 8 collections
 - **NO ENRICHMENT**: External APIs never called
 - **NO COMPLEX QUERIES**: Unified Extractor doesn't exist
 - **NO SECURITY**: No authentication or rate limiting

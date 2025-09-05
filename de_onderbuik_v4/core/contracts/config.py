@@ -11,13 +11,13 @@ import os
 class DatabaseConfig(BaseSettings):
     """Database configuration with fallbacks."""
 
-    # Pinecone (semantic search)
-    pinecone_api_key: str = Field(..., env="PINECONE_API_KEY")
-    pinecone_index: str = Field(default="events-v4")
-    pinecone_environment: str = Field(default="us-west1-gcp")
-    pinecone_timeout: float = Field(default=5.0, gt=0)
+    # ChromaDB (unified vector and structured data storage)
+    chromadb_persist_directory: str = Field(default="./chromadb_data")
+    chromadb_host: Optional[str] = Field(None, env="CHROMADB_HOST")  # For cloud deployment
+    chromadb_port: Optional[int] = Field(None, env="CHROMADB_PORT")  # For cloud deployment
+    chromadb_timeout: float = Field(default=5.0, gt=0)
 
-    # Firestore (structured data)
+    # Firestore (structured data - DEPRECATED, kept for migration)
     gcp_project: str = Field(..., env="GCP_PROJECT")
     firestore_timeout: float = Field(default=3.0, gt=0)
 
@@ -28,15 +28,23 @@ class DatabaseConfig(BaseSettings):
 class ModelConfig(BaseSettings):
     """AI model configuration with fallbacks."""
 
+    # API Keys for different services
+    openrouter_api_key: str = Field(..., env="OPENROUTER_API_KEY")  # For LLM calls
+    openai_api_key: Optional[str] = Field(None, env="OPENAI_API_KEY")  # Optional - only if using OpenAI embeddings instead of ChromaDB's free default
+    
     # Primary models
-    openrouter_api_key: str = Field(..., env="OPENROUTER_API_KEY")
-    extraction_model: str = Field(default="google/gemini-2.5-flash")
-    translation_model: str = Field(default="google/gemini-2.5-flash")
-    embedding_model: str = Field(default="text-embedding-3-small")
+    extraction_model: str = Field(default="google/gemini-2.5-flash-lite")  # OpenRouter
+    translation_model: str = Field(default="google/gemini-2.5-flash-lite")  # OpenRouter
+    embedding_model: str = Field(default="text-embedding-3-small")  # OpenAI only
+    
+    # Vision model for poster/image analysis
+    vision_model: str = Field(default="google/gemini-2.0-flash-exp")  # OpenRouter multimodal
+    vision_cost_per_image: float = Field(default=0.00124)  # ~$1.24 per 1000 images
 
-    # Fallback models (cheaper/faster)
-    fallback_extraction_model: str = Field(default="google/gemini-flash")
-    fallback_translation_model: str = Field(default="google/gemini-flash")
+    # Fallback models (cheaper/faster) - all via OpenRouter
+    fallback_extraction_model: str = Field(default="google/gemini-2.5-flash-lite")
+    fallback_translation_model: str = Field(default="google/gemini-2.5-flash-lite")
+    fallback_vision_model: str = Field(default="google/gemini-2.0-flash")  # Cheaper vision fallback
 
     # Timeouts and limits
     model_timeout: float = Field(default=10.0, gt=0)

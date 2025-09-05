@@ -90,7 +90,7 @@ De Onderbuik v4 is an event discovery platform that transforms poster images int
 │  ┌─────────────────┐    │            │  ┌──────────────────────────┐   │
 │  │ ChromaDB Query  │    │            │  │ Unified Extractor        │   │
 │  │ ├─ Vector search│    │            │  │ ├─ Pattern extraction    │   │
-│  │ ├─ Metadata     │    │            │  │ ├─ LangExtract           │   │
+│  │ ├─ Metadata     │    │            │  │ ├─ OpenRouter/LLM         │   │
 │  │ └─ Hybrid rank  │    │            │  │ └─ Narrative generation  │   │
 │  └────────┬────────┘    │            │  └───────────┬──────────────┘   │
 │           ▼             │            │              ▼                  │
@@ -317,7 +317,7 @@ class UnifiedExtractor:
 
     def __init__(self):
         self.pattern_extractor = PatternExtractor()
-        self.lang_extractor = LangExtract(schema=EventSchema)
+        self.openrouter_client = OpenRouterExtractor()
         self.narrative_generator = NarrativeGenerator()
 
     async def extract(self, content: str, mode="auto") -> ExtractedEvent:
@@ -331,9 +331,11 @@ class UnifiedExtractor:
         if mode == "pattern":
             return patterns
 
-        # Structured extraction with LangExtract
+        # Structured extraction with OpenRouter
         if mode in ["hybrid", "full"]:
-            structured = await self.lang_extractor.extract(content)
+            structured = await self.openrouter_client.extract_with_schema(
+                content, schema=EventSchema
+            )
             merged = self._merge_results(patterns, structured)
 
             if mode == "hybrid":
@@ -829,7 +831,7 @@ GET /status   # System performance
 
 **Alternatives considered**:
 
-- Pinecone + PostgreSQL (complex sync, higher cost)
+- Separate vector DB + PostgreSQL (complex sync, higher cost)
 - Weaviate (less mature, fewer features)
 - Qdrant (limited metadata capabilities)
 
@@ -985,16 +987,16 @@ GET /status   # System performance
 
 ## Implementation Status
 
-| Component            | Status         | Priority | Notes                  |
-| -------------------- | -------------- | -------- | ---------------------- |
-| API Gateway          | ✅ Complete    | P0       | Fully functional       |
-| Fast Path            | ✅ Complete    | P0       | Pattern matching works |
-| ChromaDB Integration | 🔄 In Progress | P0       | 8 collections needed   |
-| Unified Extractor    | ❌ Not Started | P0       | Critical gap           |
-| Collaborative Flow   | ❌ Not Started | P0       | Core innovation        |
-| Background Workers   | ❌ Not Started | P1       | For scalability        |
-| Monitoring           | ⚠️ Partial     | P1       | Basic logging only     |
-| Caching              | ⚠️ Partial     | P2       | Memory cache only      |
+| Component            | Status         | Priority | Notes                   |
+| -------------------- | -------------- | -------- | ----------------------- |
+| API Gateway          | ✅ Complete    | P0       | Fully functional        |
+| Fast Path            | ✅ Complete    | P0       | Pattern matching works  |
+| ChromaDB Integration | 🔄 In Progress | P0       | 8 collections needed    |
+| Unified Extractor    | 🔄 In Progress | P0       | Migrating to OpenRouter |
+| Collaborative Flow   | ❌ Not Started | P0       | Core innovation         |
+| Background Workers   | ❌ Not Started | P1       | For scalability         |
+| Monitoring           | ⚠️ Partial     | P1       | Basic logging only      |
+| Caching              | ⚠️ Partial     | P2       | Memory cache only       |
 
 ## Next Steps
 
