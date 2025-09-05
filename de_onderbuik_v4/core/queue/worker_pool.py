@@ -50,12 +50,13 @@ from enum import Enum
 
 import chromadb
 
-from ..contracts.queue import Job, JobStatus, QueueService
+from ..contracts.queue import Job, JobStatus, QueueService as QueueServiceInterface
+from .queue_service import QueueService
 from ..extraction.unified import UnifiedExtractor
 from ..enrichment.resilient_enrichment import ResilientEnrichmentPipeline
 from ..contracts.extraction import ExtractionMode
 from ..observability.structured_logger import get_logger
-from .chromadb_queue import ChromaDBQueueService
+# ChromaDBQueueService is now replaced by the layered architecture
 
 logger = get_logger(__name__)
 
@@ -455,8 +456,8 @@ class WorkerPool:
         self.tasks: List[asyncio.Task] = []
         
         # Initialize shared resources
-        self.queue = ChromaDBQueueService(chromadb_persist_dir)
         self.chromadb = chromadb.PersistentClient(path=chromadb_persist_dir)
+        self.queue = QueueService(chromadb_client=self.chromadb)
     
     async def start(
         self,

@@ -1,4 +1,4 @@
-# core/observability/logging_contract.py
+# core/contracts/logging.py
 
 """
 File: Structured Logging Contract

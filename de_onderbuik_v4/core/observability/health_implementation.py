@@ -16,7 +16,7 @@ import asyncio
 import time
 from typing import Dict, Any, Optional
 
-from .health_contract import (
+from ..contracts.health import (
     HealthStatus, HealthCheckResult, HealthCheckerInterface
 )
 from .structured_logger import get_logger

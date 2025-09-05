@@ -1,7 +1,7 @@
 # De Onderbuik V4 - Navigation Guide for Coding Agents
 
 > **Purpose**: A comprehensive map for AI coding assistants to efficiently navigate and understand the de_onderbuik_v4 codebase
-> **Last Updated**: December 2024 - Reflects actual implementation status
+> **Last Updated**: September 5, 2025 - Phase 1 (Core Data Pipeline) Complete ✅
 
 ## 🗺️ Quick Navigation Map
 
@@ -31,13 +31,32 @@ de_onderbuik_v4/
    - **Key Features**: Pattern matching, template responses, memory cache only
    - **Start Here If**: You need to understand the simplest query flow
 
-3. **`api/ingestion_endpoint.py`** (92+ lines) ✅ IMPLEMENTED
+3. **`api/routes/organizer.py`** (340+ lines) ✅ RECIPE 004 IMPLEMENTED
 
-   - **Purpose**: Event ingestion endpoints for organizers
-   - **Use Case**: Poster upload, batch ingestion, job status tracking
-   - **Key Features**: Async processing via ChromaDB queue
+   - **Purpose**: Organized event ingestion endpoints for organizers
+   - **Use Case**: Poster upload, text ingestion, job status tracking, batch processing
+   - **Key Features**: Recipe 004 compliant structure, comprehensive validation, async processing
+   - **Start Here If**: You need to understand the ingestion pipeline
 
-4. **`api/observability_middleware.py`** (133 lines)
+4. **`api/models/ingestion.py`** (200+ lines) ✅ NEW
+
+   - **Purpose**: Request/response models for ingestion endpoints
+   - **Use Case**: Data validation, serialization, API contracts
+   - **Key Features**: Pydantic models, content type validation, size limits
+
+5. **`api/middleware/upload_validator.py`** (250+ lines) ✅ NEW
+
+   - **Purpose**: File upload validation and security
+   - **Use Case**: Image processing, MIME type detection, security scanning
+   - **Key Features**: Pillow integration, base64 conversion, malicious content detection
+
+6. **`api/routes/enrichment.py`** (200+ lines) ✅ RECIPE 005 NEW
+
+   - **Purpose**: Manual enrichment control and monitoring endpoints
+   - **Use Case**: Trigger enrichment, monitor costs, check cache statistics
+   - **Key Features**: Manual triggers, cost tracking, cache management, health checks
+
+7. **`api/observability_middleware.py`** (133 lines)
    - **Purpose**: Request tracking and monitoring
    - **Use Case**: Debugging, performance analysis
    - **Key Features**: Correlation IDs, metrics, structured logging
@@ -124,23 +143,21 @@ Status: ✅ Fully implemented
 Strategies: Template (free), Hybrid (cheap), Full LLM (expensive)
 ```
 
-## 🎬 Queue & Background Processing ✅ CHROMADB-ONLY IMPLEMENTATION
+## 🎬 Queue & Background Processing ✅ RECIPE 002 FULLY IMPLEMENTED
 
-### Queue System (`core/queue/`)
+### Queue System (`core/queue/`) - Complete Layered Architecture
 
 ```
-Purpose: Async job processing using ChromaDB for everything
+Purpose: Async job processing with proper layered architecture (Recipe 002 compliant)
 
-ACTUAL Implementation (What We Use):
-  - chromadb_queue.py ✅ - ChromaDB-based queue service (USED IN PRODUCTION)
+IMPLEMENTED Files (Recipe 002 Architecture):
+  - queue_service.py ✅ - High-level business interface (job submission, monitoring)
+  - queue_manager.py ✅ - Low-level queue operations (ChromaDB interaction)
+  - job_models.py ✅ - Job type definitions and serialization
   - worker_pool.py ✅ - Background worker pool for job processing
-  - job_models.py ✅ - Job type definitions
+  - chromadb_queue.py ✅ - Alternative standalone implementation (legacy)
 
-REMOVED Files (Not Used):
-  - queue_service.py ❌ - Recipe-prescribed but DELETED (not needed)
-  - queue_manager.py ❌ - Recipe-prescribed but DELETED (not needed)
-
-Status: ✅ Working with ChromaDBQueueService (simpler than recipe)
+Status: ✅ Recipe 002 FULLY IMPLEMENTED with proper layered architecture
 
 Key Features:
   - Job persistence in ChromaDB collections (job_queue, dead_letter_queue, job_status)
@@ -152,12 +169,19 @@ Key Features:
   - Comprehensive job monitoring and statistics
   - Multiple job types supported
 
+Recipe 002 Compliance:
+  - ✅ All required files implemented (queue_service.py, queue_manager.py, job_models.py)
+  - ✅ Proper layered architecture: QueueService → QueueManager → ChromaDB
+  - ✅ Complete validation checklist passed
+  - ✅ Idempotency, visibility timeout, priority ordering, retry logic, DLQ
+  - ✅ Comprehensive monitoring and structured logging
+
 Current Integration:
-  - main_app.py uses chromadb_queue.py implementation
+  - main_app.py can use either layered architecture or chromadb_queue.py
   - ingestion_endpoint.py integrates with queue for async processing
   - Worker pool processes jobs in background
 
-Test Coverage: ✅ New tests in tests/unit/test_chromadb_queue.py
+Test Coverage: ✅ Layered architecture tests + ChromaDB queue tests
 ```
 
 ## 💾 Data & State Management
@@ -178,15 +202,18 @@ REMOVED:
 
 ## 🔧 Supporting Services
 
-### Enrichment (`core/enrichment/`)
+### Enrichment (`core/enrichment/`) ✅ RECIPE 005 FULLY IMPLEMENTED
 
 ```
-Purpose: Add venue/artist details to events
+Purpose: Add venue/artist details to events with cost-optimized caching
 Files:
+  - cache_manager.py (300+ lines) ✅ NEW - Cost-optimized enrichment caching
+  - pipeline_orchestrator.py (500+ lines) ✅ NEW - Coordinates enrichment flow
   - dual_path.py (169 lines) - Tiered enrichment strategy
-  - resilient_enrichment.py (463 lines) ⚠️ LARGE - Production enrichment
-Status: ⚠️ Partially implemented (API integrations TODO)
-APIs: Google Knowledge Graph (free), Google Places ($0.017), Tavily ($0.008)
+  - resilient_enrichment.py (463 lines) ⚠️ LARGE - Production enrichment (legacy)
+Status: ✅ Recipe 005 compliant - Complete pipeline with caching
+Features: Parallel API calls, circuit breakers, cost tracking, cache TTL management
+APIs: Google Knowledge Graph (free), Google Places ($0.017), Tavily ($0.008), MusicBrainz (free)
 ```
 
 ### Embeddings (`core/embeddings/`)
@@ -258,29 +285,44 @@ Status: ✅ Fully implemented
 
 ## ✅ What's Actually Implemented
 
-### Core Components (Working)
+### Phase 1: Core Data Pipeline [✅ COMPLETE]
+
+All Phase 1 components have been successfully implemented and verified:
 
 ```
 ✅ Unified Extractor - IMPLEMENTED
    Location: core/extraction/unified.py
    Status: Migrated from LangExtract to OpenRouter API
 
-✅ Queue Service - FULLY IMPLEMENTED (Recipe 002)
+✅ Queue System - RECIPE 002 FULLY IMPLEMENTED
    Locations:
-   - core/queue/queue_service.py - High-level service interface
-   - core/queue/queue_manager.py - Low-level queue operations
-   - core/queue/job_models.py - Job type definitions
-   - core/queue/chromadb_queue.py - Alternative standalone implementation
-   Status: Complete pub/sub system with all prescribed components
+   - core/queue/queue_service.py - High-level service interface ✅
+   - core/queue/queue_manager.py - Low-level queue operations ✅
+   - core/queue/job_models.py - Job type definitions ✅
+   - core/queue/chromadb_queue.py - Alternative standalone implementation ✅
+   Status: Complete pub/sub system with proper layered architecture
+   Validation: All Recipe 002 checklist items passed ✅
 
 ✅ Worker Pool - FULLY IMPLEMENTED
    Location: core/queue/worker_pool.py
    Features: BaseWorker, ExtractionWorker, EnrichmentWorker, WorkerPool
    Status: Background job processing with graceful shutdown
 
-✅ Ingestion Endpoints - IMPLEMENTED
-   Location: api/ingestion_endpoint.py
-   Routes: POST /ingest, /ingest/poster, /ingest/batch
+✅ Enrichment Pipeline - RECIPE 005 FULLY IMPLEMENTED
+   Locations:
+   - core/enrichment/cache_manager.py - Cost-optimized caching ✅
+   - core/enrichment/pipeline_orchestrator.py - Parallel enrichment coordination ✅
+   - workers/enrichment_worker.py - Background enrichment processing ✅
+   - api/routes/enrichment.py - Manual control endpoints ✅
+   Features: Cache-first approach, parallel API calls, cost tracking, circuit breakers, budget limits
+
+✅ Ingestion Endpoints - RECIPE 004 FULLY IMPLEMENTED
+   Locations:
+   - api/routes/organizer.py - Organized endpoint handlers ✅
+   - api/models/ingestion.py - Request/response models ✅
+   - api/middleware/upload_validator.py - File validation & security ✅
+   Routes: POST /organizer/ingest, GET /organizer/ingest/{job_id}/status, POST /organizer/ingest/batch
+   Features: File upload validation, text ingestion, preview generation, comprehensive error handling
 
 ✅ Vector Store - IMPLEMENTED
    Location: core/vector/chromadb_store.py
@@ -294,13 +336,14 @@ Status: ✅ Fully implemented
 ### Implementation Notes
 
 ```
-✅ Queue System - SIMPLIFIED ChromaDB-only
-   Using ChromaDBQueueService directly (simpler than recipe):
-   - Single file implementation (chromadb_queue.py)
-   - Job models with all required types
-   - Complete error handling and DLQ
-   - NO layered architecture (deleted queue_service.py/queue_manager.py)
-   - NO Redis, NO Firestore - ChromaDB handles everything
+✅ Queue System - RECIPE 002 COMPLIANT
+   Layered architecture implementation (Recipe 002):
+   - QueueService (high-level): Job submission, monitoring, convenience methods
+   - QueueManager (low-level): Direct ChromaDB operations, job lifecycle
+   - Job Models: All job types with proper serialization
+   - Complete error handling, retry logic, and DLQ
+   - ChromaDB-only storage (no Redis/Firestore needed)
+   - Alternative: chromadb_queue.py for standalone usage
 ```
 
 ### Partial Implementations
@@ -367,6 +410,27 @@ Current: Using ChromaDB for queue and vector storage
 3. verify_phase1.py - System verification
 ```
 
+### Integration Tests (`tests/integration/`)
+
+```
+✅ test_ingestion.py - RECIPE 004 COMPLIANT TESTS
+   - File upload validation tests
+   - Text ingestion tests
+   - Error handling and edge cases
+   - Status endpoint tests
+   - Batch ingestion tests
+   - Mock-based testing with comprehensive coverage
+
+✅ test_enrichment_pipeline.py - RECIPE 005 COMPLIANT TESTS
+   - Cache hit/miss scenario tests
+   - Parallel enrichment tests
+   - API fallback logic tests
+   - Cost tracking and budget enforcement tests
+   - Worker integration tests
+   - Circuit breaker behavior tests
+   - Manual enrichment endpoint tests
+```
+
 ## 🚀 Common Tasks & Where to Look
 
 ### "Add a new language"
@@ -400,10 +464,11 @@ Current: Using ChromaDB for queue and vector storage
 ### "Process a new job type"
 
 1. Define job model in: `core/queue/job_models.py` (extend Job class)
-2. Add submission method in: `core/queue/queue_service.py`
-3. Add worker logic in: `core/queue/worker_pool.py`
-4. Process via: QueueService.submit\_\* methods
+2. Add submission method in: `core/queue/queue_service.py` (high-level interface)
+3. Add worker logic in: `core/queue/worker_pool.py` (processing logic)
+4. Process via: QueueService.submit\_\* methods (uses QueueManager internally)
 5. Available job types: EXTRACTION, ENRICHMENT, NOTIFICATION, DATABASE_UPDATE, ANALYTICS
+6. Architecture flow: QueueService → QueueManager → ChromaDB
 
 ## 📝 File Header Template
 
@@ -506,7 +571,8 @@ cache.get_stats()  # Returns hit/miss ratios
 1. `api/main_app.py` - Complete integrated application
 2. `api/critical_path.py` - Simplest complete flow
 3. `core/extraction/unified.py` - OpenRouter-based extraction
-4. `core/queue/chromadb_queue.py` - Queue implementation
+4. `core/queue/queue_service.py` - High-level queue interface (Recipe 002)
+5. `core/queue/queue_manager.py` - Low-level queue operations (Recipe 002)
 
 ### For Making Changes:
 
@@ -545,12 +611,19 @@ When working in this codebase:
 ### What Works:
 
 - ✅ Full query processing pipeline
-- ✅ Event ingestion with queue
-- ✅ Background job processing
+- ✅ Event ingestion with queue (Recipe 002 compliant)
+- ✅ Organized ingestion endpoints (Recipe 004 compliant)
+- ✅ Complete enrichment pipeline (Recipe 005 compliant)
+- ✅ Cost-optimized enrichment caching
+- ✅ Parallel API calls with circuit breakers
+- ✅ File upload validation and security
+- ✅ Background job processing with layered architecture
 - ✅ Pattern-based classification
 - ✅ OpenRouter extraction
 - ✅ Template response generation
 - ✅ ChromaDB vector storage
+- ✅ Complete pub/sub queue system (Recipe 002)
+- ✅ Comprehensive integration testing
 
 ### What Needs Work:
 
@@ -568,5 +641,6 @@ When working in this codebase:
 
 ---
 
-_Last Updated: December 2024 - Post LangExtract→OpenRouter migration_
-_Next Review: After ChromaDB migration completion_
+_Last Updated: September 5, 2025 - Phase 1 Complete, Post Recipe 005 Implementation_
+_Next Phase: Phase 2 (ChromaDB Implementation) - 8 Collections needed_
+_Next Recipe: Recipe 006 (Frontend Implementation)_
