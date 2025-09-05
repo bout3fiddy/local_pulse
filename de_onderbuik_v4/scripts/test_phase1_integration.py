@@ -158,7 +158,7 @@ def test_chromadb_queue():
     try:
         # Initialize queue
         queue = ChromaDBQueueService(
-            chromadb_persist_dir="./test_chromadb_queue"
+            persist_directory="./test_chromadb_queue"
         )
         print("✓ ChromaDBQueueService initialized")
         
@@ -191,7 +191,7 @@ def test_chromadb_queue():
                 print("✓ Job completed successfully")
             
             # Get queue stats
-            stats = await queue.get_stats()
+            stats = await queue.get_queue_stats()
             print(f"✓ Queue stats: {stats}")
             
             return True
@@ -218,18 +218,26 @@ def test_worker_pool():
     print("\n=== Testing WorkerPool ===")
     
     from de_onderbuik_v4.core.queue.worker_pool import WorkerPool
+    import shutil
+    import time
     
     try:
+        # Use timestamp to ensure unique directory
+        timestamp = str(int(time.time() * 1000))
+        test_dir = f"./test_worker_pool_{timestamp}"
+        
+        # Clean up any existing directory first
+        shutil.rmtree(test_dir, ignore_errors=True)
+        
         print("✓ WorkerPool imports successfully")
         
         # We won't actually start workers here as they need background processing
         # Just verify the class can be instantiated
-        pool = WorkerPool(chromadb_persist_dir="./test_worker_pool")
+        pool = WorkerPool(chromadb_persist_dir=test_dir)
         print("✓ WorkerPool initialized")
         
         # Clean up
-        import shutil
-        shutil.rmtree("./test_worker_pool", ignore_errors=True)
+        shutil.rmtree(test_dir, ignore_errors=True)
         
         print("✓ WorkerPool test passed!")
         return True

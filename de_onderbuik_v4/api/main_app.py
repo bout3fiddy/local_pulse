@@ -63,7 +63,8 @@ from ..core.classification.pattern_classifier import PatternClassifier
 from ..core.response.template_generator import TemplateResponseGenerator
 from ..core.observability.structured_logger import get_logger
 
-from .ingestion_endpoint import setup_ingestion_routes
+from .routes.organizer import router as organizer_router
+from .routes.enrichment import router as enrichment_router
 from .observability_middleware import observability_middleware
 
 logger = get_logger(__name__)
@@ -138,8 +139,9 @@ def create_app() -> FastAPI:
     classifier = PatternClassifier()
     template_generator = TemplateResponseGenerator()
     
-    # Setup ingestion routes
-    setup_ingestion_routes(app, queue_service)
+    # Include routers
+    app.include_router(organizer_router)
+    app.include_router(enrichment_router)
     
     @app.get("/")
     async def root():
@@ -149,10 +151,13 @@ def create_app() -> FastAPI:
             "status": "operational",
             "endpoints": {
                 "query": "POST /query - Process event queries",
-                "ingest": "POST /ingest - Ingest event content",
-                "ingest_poster": "POST /ingest/poster - Upload event poster",
-                "job_status": "GET /ingest/job/{job_id} - Check job status",
-                "batch_ingest": "POST /ingest/batch - Batch content ingestion",
+                "organizer_ingest": "POST /organizer/ingest - Ingest event content",
+                "organizer_status": "GET /organizer/ingest/{job_id}/status - Check job status",
+                "organizer_batch": "POST /organizer/ingest/batch - Batch content ingestion",
+                "enrichment_trigger": "POST /enrichment/enrich/{event_id} - Manual enrichment",
+                "enrichment_cache": "GET /enrichment/cache/stats - Cache statistics",
+                "enrichment_costs": "GET /enrichment/costs - Cost tracking",
+                "enrichment_health": "GET /enrichment/health - Enrichment system health",
                 "health": "GET /health - System health check",
                 "metrics": "GET /metrics - System metrics"
             }

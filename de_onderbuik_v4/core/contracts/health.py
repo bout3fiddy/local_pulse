@@ -1,4 +1,4 @@
-# core/observability/health_contract.py
+# core/contracts/health.py
 
 """
 File: Health Check Contract

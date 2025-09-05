@@ -13,6 +13,7 @@ Critical Components:
     - Cache contracts: Caching layer interfaces
     - Translation contracts: Multi-language support interfaces
     - Resilience contracts: Circuit breaker and fallback patterns
+    - Observability contracts: Logging, metrics, and health check interfaces
 
 Design Decisions:
     - All contracts use Python Protocol for duck typing
@@ -25,5 +26,8 @@ Navigation Guide:
     - search.py for event retrieval
     - response.py for answer generation
     - cache.py for caching layers
+    - logging.py for structured logging
+    - metrics.py for metrics collection
+    - health.py for health checks
     - etc.
 """

@@ -18,7 +18,7 @@ from typing import Optional, Callable
 import asyncio
 
 from prometheus_client import Counter, Histogram, Gauge, CollectorRegistry
-from .metrics_contract import MetricsCollectorInterface
+from ..contracts.metrics import MetricsCollectorInterface
 
 class MetricsCollector:
     """

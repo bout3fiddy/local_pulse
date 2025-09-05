@@ -1,4 +1,4 @@
-# core/observability/metrics_contract.py
+# core/contracts/metrics.py
 
 """
 File: Metrics Collection Contract
