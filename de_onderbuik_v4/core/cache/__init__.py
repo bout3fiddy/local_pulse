@@ -1,18 +1,15 @@
 """
-Cache module - Multi-level caching implementations.
+Cache module - Simple in-memory caching for testing.
+
+Note: Production caching is handled by ChromaDBVectorStore.
+All persistent caching uses ChromaDB collections (NO Redis/Firestore).
 
 Exports:
-    - MemoryCache: Simple in-memory LRU cache (L1)
-    - SimpleMultiLevelCache: Basic three-tier cache without circuit breakers
-    - MultiLevelCache: Production three-tier cache with resilience
+    - MemoryCache: Simple in-memory LRU cache (for testing only)
 """
 
 from .memory_cache import MemoryCache
-from .multilevel_cache import SimpleMultiLevelCache
-from .resilient_multilevel_cache import MultiLevelCache
 
 __all__ = [
-    'MemoryCache',
-    'SimpleMultiLevelCache', 
-    'MultiLevelCache'
+    'MemoryCache'
 ]

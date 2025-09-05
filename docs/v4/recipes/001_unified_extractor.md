@@ -52,8 +52,8 @@ Design Decisions:
 
 Dependencies:
     - Used by: api/critical_path.py, api/stateless_api.py, workers/extraction.py
-    - Depends on: langextract, OpenAI API, core.contracts.extraction
-    - External: OpenAI GPT-4 for structured extraction ($0.003/call avg)
+    - Depends on: langextract, OpenRouter API, core.contracts.extraction
+    - External: OpenRouter (Gemini 2.5 Flash) for structured extraction ($0.001/call avg)
 
 Example Usage:
     extractor = UnifiedExtractor()
@@ -81,7 +81,8 @@ import re
 import logging
 from dataclasses import dataclass, field
 
-from langextract import LangExtract
+import aiohttp
+import json
 from core.contracts.extraction import (
     ExtractedEvent,
     ExtractionMode,
@@ -130,7 +131,8 @@ class UnifiedExtractor:
     def __init__(self):
         self.logger = get_logger(__name__)
         self.pattern_extractor = PatternExtractor()
-        self.lang_extractor = LangExtract(schema=EventExtractionSchema)
+        self.api_key = os.environ.get('OPENROUTER_API_KEY')
+        self.base_url = "https://openrouter.ai/api/v1/chat/completions"
         self.narrative_generator = NarrativeGenerator()
         self.circuit = CircuitBreaker(failure_threshold=5, timeout=30)
 ```
@@ -153,7 +155,7 @@ async def extract(self,
     # Implementation flow:
     # 1. Determine mode if auto
     # 2. Always run pattern extraction first (free)
-    # 3. If hybrid/full, run LLM extraction
+    # 3. If hybrid/full, run OpenRouter extraction
     # 4. Merge results intelligently
     # 5. Generate narrative if full mode
     # 6. Return with confidence scores
@@ -183,14 +185,33 @@ def _extract_patterns(self, content: str) -> Dict:
     """
     # Implementation here
 
-async def _extract_structured(self, content: str) -> ExtractedEvent:
+async def _extract_structured(self, content: str, schema: type[BaseModel]) -> ExtractedEvent:
     """
-    LLM-based structured extraction with LangExtract.
+    LLM-based structured extraction with OpenRouter API.
 
-    Uses GPT-4 with strict schema validation.
+    Uses OpenRouter with Gemini 2.0 Flash for cost-effective extraction.
     Includes circuit breaker for resilience.
     """
-    # Implementation with error handling
+    async with aiohttp.ClientSession() as session:
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+
+        payload = {
+            "model": "google/gemini-2.0-flash-latest",
+            "messages": [
+                {"role": "system", "content": f"Extract event information. Schema: {schema.schema_json()}"},
+                {"role": "user", "content": content}
+            ],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"}
+        }
+
+        async with session.post(self.base_url, headers=headers, json=payload) as response:
+            result = await response.json()
+            extracted_data = json.loads(result['choices'][0]['message']['content'])
+            return schema(**extracted_data)
 
 def _merge_results(self,
                    pattern_result: Dict,
@@ -370,8 +391,9 @@ result = await extractor.extract(poster_text, mode="full")
 
 ```python
 # Add to pyproject.toml:
-langextract = "^0.2.0"  # For structured extraction
-openai = "^1.0.0"       # For narrative generation
+aiohttp = "^3.9.0"      # For OpenRouter API calls
+pydantic = "^2.0.0"     # For schema validation
+openai = "^1.0.0"       # For embeddings only (not used in extractor)
 ```
 
 ## Next Steps

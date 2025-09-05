@@ -37,8 +37,14 @@ class ExtractionResult:
     embeddings: Optional[List[float]] = None
 
     # Structured data
+    event_data: Dict[str, Any] = None    # Event data dictionary
     metadata: Dict[str, Any] = None      # For Firestore
     search_filters: Dict[str, Any] = None
+    
+    # Additional properties
+    semantic_query: Optional[str] = None  # For search
+    source_grounding: Optional[Dict] = None  # Source map
+    estimated_cost_usd: float = 0.0
 
     # Operation metadata
     status: ExtractionStatus = ExtractionStatus.FAILED
@@ -52,6 +58,8 @@ class ExtractionResult:
             self.metadata = {}
         if self.search_filters is None:
             self.search_filters = {}
+        if self.event_data is None:
+            self.event_data = {}
 
 class ContentExtractor(ABC):
     """Abstract content extractor contract."""

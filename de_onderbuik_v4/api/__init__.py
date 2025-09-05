@@ -3,40 +3,41 @@ API Module - RESTful Endpoints with Observability
 
 Purpose:
     Provide HTTP API endpoints for the De Onderbuik v4 system with
-    comprehensive observability, resilience patterns, and horizontal
-    scalability support.
+    comprehensive observability, resilience patterns, and ChromaDB-only
+    architecture for simplicity and unified storage.
 
 Critical Components:
-    - critical_path.py: Minimal viable system without LLMs
-    - stateless_api.py: Full implementation with all features
+    - main_app.py: Complete application with ChromaDB for everything
+    - critical_path.py: Minimal viable system without LLMs (for testing)
     - observability_middleware.py: Request tracking and metrics
+    - ingestion_endpoint.py: Event data ingestion with queue
 
 Navigation Guide:
-    1. Start with critical_path.py for understanding the flow
+    1. Start with main_app.py for the production implementation
     2. Review observability_middleware.py for cross-cutting concerns
-    3. Examine stateless_api.py for production implementation
+    3. Use critical_path.py for understanding minimal flow
 
 Design Decisions:
     - FastAPI for async support and automatic OpenAPI docs
     - Correlation IDs on every request for tracing
-    - Prometheus metrics for monitoring
+    - ChromaDB for everything (queue, storage, cache) - NO Redis, NO Firestore
     - Health endpoints for orchestrator integration
-    - Stateless design for horizontal scaling
+    - Simple architecture without unnecessary abstraction layers
 
 Dependencies:
     - Framework: FastAPI, uvicorn
-    - Monitoring: prometheus-client
+    - Storage: ChromaDB (unified for all persistence)
     - Core: All core modules
 
 Example Usage:
-    # Development - critical path only
+    # Development - minimal testing path
     from de_onderbuik_v4.api.critical_path import app
     uvicorn.run(app, host="0.0.0.0", port=8000)
     
-    # Production - full features
-    from de_onderbuik_v4.api.stateless_api import create_app
-    app = create_app(redis_config, project_id)
-    uvicorn.run(app, host="0.0.0.0", port=8000, workers=4)
+    # Production - full features with ChromaDB
+    from de_onderbuik_v4.api.main_app import create_app
+    app = create_app()
+    uvicorn.run(app, host="0.0.0.0", port=8000)
 
 Performance Notes:
     - Target: 100 req/s per instance

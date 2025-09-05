@@ -21,7 +21,7 @@ import traceback
 from contextvars import ContextVar
 from typing import Optional
 
-from core.observability.logging_contract import LogEntry, LogLevel, LoggerInterface
+from .logging_contract import LogEntry, LogLevel, LoggerInterface
 
 # Context variable for correlation ID tracking
 correlation_context: ContextVar[str] = ContextVar('correlation_id', default='')

@@ -454,7 +454,7 @@ Design Decisions:
 Dependencies:
     - Used by: FastAPI application
     - Depends on: Queue service, UnifiedExtractor
-    - External: None
+    - External: OpenRouter vision model (google/gemini-2.0-flash-exp) for poster analysis
 
 Example Usage:
     POST /ingest

@@ -6,9 +6,16 @@ DESIGN DECISIONS:
     - Circuit breaker protects against API failures
     - Cost tracking per request for monitoring
     - Automatic text truncation to prevent token limit errors
+    - Uses OpenAI API (NOT OpenRouter) for text-embedding-3-small model
 DEPENDENCIES: openai, circuit_breaker
+EXTERNAL: Requires OPENAI_API_KEY environment variable (not OPENROUTER_API_KEY)
 EXAMPLE USAGE:
-    service = OpenAIEmbeddingService(config)
+    from core.contracts.config import SystemConfig
+    config = SystemConfig()
+    service = OpenAIEmbeddingService(
+        api_key=config.models.openai_api_key,  # Uses OPENAI_API_KEY from .env
+        model=config.models.embedding_model     # text-embedding-3-small
+    )
     result = await service.generate("jazz concert tonight")
 """
 

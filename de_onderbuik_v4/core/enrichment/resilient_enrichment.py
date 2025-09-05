@@ -52,7 +52,7 @@ from enum import Enum
 import hashlib
 import logging
 
-from core.resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 
 logger = logging.getLogger(__name__)
 
