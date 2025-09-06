@@ -21,7 +21,7 @@ from de_onderbuik_v3.core.config.settings import Settings
 from de_onderbuik_v3.workers import EnrichmentJob, JobStatus
 
 
-class TestIngestionGraph:
+class IngestionGraphTestSuite:
     """Test suite for the ingestion graph."""
     
     def __init__(self):

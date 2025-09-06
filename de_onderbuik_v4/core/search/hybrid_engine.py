@@ -19,12 +19,12 @@ import logging
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 
-from core.contracts.search import (
+from ..contracts.search import (
     SearchEngine, SearchQuery, SearchResult, SearchResponse, SearchStatus
 )
-from core.contracts.vector_store import VectorStore
-from core.contracts.embeddings import EmbeddingService
-from core.search.firestore_search import FirestoreSearchEngine
+from ..contracts.vector_store import VectorStore
+from ..contracts.embeddings import EmbeddingService
+from .firestore_search import FirestoreSearchEngine
 
 logger = logging.getLogger(__name__)
 

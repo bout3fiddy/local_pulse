@@ -1,0 +1,41 @@
+/**
+ * Berkeley Mono Font Definitions
+ * REQUIRED: Only Berkeley Mono font usage throughout the application
+ */
+
+@font-face {
+  font-family: "Berkeley Mono";
+  src: url("/static/fonts/berkeley-mono/BerkeleyMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Berkeley Mono";
+  src: url("/static/fonts/berkeley-mono/BerkeleyMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Berkeley Mono";
+  src: url("/static/fonts/berkeley-mono/BerkeleyMono-Oblique.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Berkeley Mono";
+  src: url("/static/fonts/berkeley-mono/BerkeleyMono-Bold-Oblique.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Fallback for systems without Berkeley Mono */
+body {
+  font-family: "Berkeley Mono", "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, "Courier New", monospace;
+}

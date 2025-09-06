@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Chat - De Onderbuik{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="/static/css/pages/chat.css" />
+{% endblock %}
+
+{% block content %}
+<div class="chat-container">
+  <!-- Header -->
+  <header class="chat-header">
+    <div class="header-content">
+      <h1 class="header-title">De Onderbuik</h1>
+      <div class="header-actions">
+        <button
+          id="language-toggle"
+          class="icon-button"
+          title="Switch language"
+          aria-label="Switch between Dutch and English"
+        >
+          <span data-lang="nl">NL</span>/<span data-lang="en" class="active">EN</span>
+        </button>
+      </div>
+    </div>
+    <div class="context-indicator" id="context-indicator">
+      <span class="context-id">Chat with De Onderbuik</span>
+    </div>
+  </header>
+
+  <!-- Conversation Area -->
+  <div class="conversation-area" id="conversation-area" role="log" aria-live="polite" aria-label="Chat conversation">
+    <div class="conversation-wrapper" id="conversation-wrapper">
+      <!-- Welcome message -->
+      <div class="message-bot welcome-message">
+        <h2>👋 Welcome to De Onderbuik!</h2>
+        <p>I can help you discover events in Amsterdam. Try asking me about:</p>
+        <ul class="suggestions">
+          <li>
+            <button
+              class="suggestion-chip"
+              data-message="What's happening tonight?"
+              aria-label="Ask about tonight's events"
+            >
+              What's happening tonight?
+            </button>
+          </li>
+          <li>
+            <button
+              class="suggestion-chip"
+              data-message="Show me jazz events this weekend"
+              aria-label="Ask about jazz events this weekend"
+            >
+              Show me jazz events this weekend
+            </button>
+          </li>
+          <li>
+            <button
+              class="suggestion-chip"
+              data-message="Find free events near me"
+              aria-label="Ask about free events nearby"
+            >
+              Find free events near me
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input Area -->
+  <div class="input-area">
+    <div class="input-wrapper">
+      <div class="file-preview" id="file-preview" style="display: none;">
+        <img id="preview-image" src="" alt="Preview of uploaded image" />
+        <button 
+          class="remove-file" 
+          id="remove-file"
+          aria-label="Remove uploaded file"
+          title="Remove file"
+        >×</button>
+      </div>
+
+      <form id="chat-form" class="chat-form" role="form">
+        <button
+          type="button"
+          class="file-button"
+          id="file-button"
+          title="Upload image"
+          aria-label="Upload an image file"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7,10 12,15 17,10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <input 
+            type="file" 
+            id="file-input" 
+            accept="image/*" 
+            hidden 
+            aria-label="Select image file"
+          />
+        </button>
+
+        <textarea
+          id="message-input"
+          class="message-input"
+          placeholder="Ask about events... (Shift+Enter for new line)"
+          rows="1"
+          maxlength="2000"
+          required
+          aria-label="Type your message"
+        ></textarea>
+
+        <button 
+          type="submit" 
+          class="send-button" 
+          id="send-button"
+          aria-label="Send message"
+        >
+          Send
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden SSE container for streaming -->
+<div
+  id="sse-container"
+  style="display: none;"
+  hx-ext="sse"
+  sse-connect="/api/v1/sse/chat/stream"
+  sse-swap="message"
+  aria-hidden="true"
+></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/chat.js"></script>
+<script src="/static/js/sse.js"></script>
+{% endblock %}

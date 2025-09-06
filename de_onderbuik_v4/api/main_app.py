@@ -50,11 +50,12 @@ import time
 import uuid
 import logging
 from contextlib import asynccontextmanager
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from ..core.queue.chromadb_queue import ChromaDBQueueService
 from ..core.queue.worker_pool import WorkerPool
@@ -66,6 +67,11 @@ from ..core.observability.structured_logger import get_logger
 from .routes.organizer import router as organizer_router
 from .routes.enrichment import router as enrichment_router
 from .observability_middleware import observability_middleware
+
+# Import frontend components
+from ..interfaces.web.routes.ui import router as ui_router
+from ..interfaces.api.routes.sse import router as sse_router
+from ..interfaces.web.middleware.security import SecurityMiddleware
 
 logger = get_logger(__name__)
 
@@ -123,6 +129,15 @@ def create_app() -> FastAPI:
         lifespan=lifespan
     )
     
+    # Add security middleware (must be first)
+    app.add_middleware(
+        SecurityMiddleware,
+        csrf_exempt_paths={"/api/v1/sse/", "/health", "/metrics", "/static/"},
+        rate_limit_requests=100,
+        rate_limit_window=60,
+        enable_rate_limiting=True
+    )
+    
     # Add CORS middleware
     app.add_middleware(
         CORSMiddleware,
@@ -139,17 +154,30 @@ def create_app() -> FastAPI:
     classifier = PatternClassifier()
     template_generator = TemplateResponseGenerator()
     
-    # Include routers
+    # Include API routers
     app.include_router(organizer_router)
     app.include_router(enrichment_router)
+    app.include_router(sse_router)
     
-    @app.get("/")
-    async def root():
-        """Root endpoint with API information."""
+    # Include frontend UI router
+    app.include_router(ui_router)
+    
+    # Mount static files
+    from pathlib import Path
+    static_dir = Path(__file__).parent.parent / "interfaces" / "web" / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    
+    # Root endpoint now serves the chat interface (handled by ui_router)
+    # API information moved to /api/info
+    
+    @app.get("/api/info")
+    async def api_info():
+        """API information endpoint."""
         return {
             "name": "De Onderbuik v4",
             "status": "operational",
             "endpoints": {
+                "chat": "POST /api/v1/chat - Chat with AI",
                 "query": "POST /query - Process event queries",
                 "organizer_ingest": "POST /organizer/ingest - Ingest event content",
                 "organizer_status": "GET /organizer/ingest/{job_id}/status - Check job status",
@@ -162,6 +190,110 @@ def create_app() -> FastAPI:
                 "metrics": "GET /metrics - System metrics"
             }
         }
+    
+    @app.post("/api/v1/chat")
+    async def chat_endpoint(request: Request) -> JSONResponse:
+        """
+        Chat endpoint for frontend interface.
+        
+        Processes user messages and returns responses, optionally via job queue.
+        """
+        start_time = time.time()
+        correlation_id = str(uuid.uuid4())
+        
+        try:
+            # Handle form data (for file uploads) or JSON
+            if request.headers.get("content-type", "").startswith("multipart/form-data"):
+                form = await request.form()
+                message = form.get("message", "")
+                context_id = form.get("context_id")
+                language = form.get("language", "en")
+                uploaded_file = form.get("file")
+            else:
+                body = await request.json()
+                message = body.get("message", "")
+                context_id = body.get("context_id")
+                language = body.get("language", "en")
+                uploaded_file = None
+            
+            if not message:
+                raise HTTPException(status_code=400, detail="Message is required")
+            
+            logger.info(
+                "Processing chat message",
+                extra={
+                    "message": message[:100],
+                    "context_id": context_id,
+                    "language": language,
+                    "has_file": uploaded_file is not None,
+                    "correlation_id": correlation_id
+                }
+            )
+            
+            # For now, use the same query processing logic
+            # In a full implementation, this would integrate with conversation management
+            
+            # Classify query
+            classification = classifier.classify(message, correlation_id)
+            
+            # Check cache first
+            cached_response = vector_store.get_from_cache(classification.cache_key)
+            if cached_response:
+                return JSONResponse(content={
+                    "response": cached_response,
+                    "context_id": context_id or str(uuid.uuid4()),
+                    "cache_hit": True,
+                    "processing_time_ms": int((time.time() - start_time) * 1000),
+                    "correlation_id": correlation_id
+                })
+            
+            # Search events using ChromaDB
+            results = vector_store.search(
+                query=message,
+                filters=_extract_filters(message),
+                limit=5  # Fewer for chat interface
+            )
+            
+            # Generate chat response
+            if results:
+                response = template_generator.generate_response(
+                    classification.complexity,
+                    len(results),
+                    results[:3]
+                )
+            else:
+                response = "I couldn't find any events matching your request. Try asking about different types of events or locations in Amsterdam."
+            
+            # Cache response
+            vector_store.add_to_cache(classification.cache_key, response, ttl=1800)
+            
+            # Return chat response
+            chat_response = {
+                "response": response,
+                "context_id": context_id or str(uuid.uuid4()),
+                "cache_hit": False,
+                "processing_time_ms": int((time.time() - start_time) * 1000),
+                "correlation_id": correlation_id,
+                "results_count": len(results),
+                "language": language
+            }
+            
+            return JSONResponse(content=chat_response)
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.exception(
+                f"Chat endpoint error: {e}",
+                extra={"correlation_id": correlation_id}
+            )
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "error": "Sorry, I encountered an error processing your message. Please try again.",
+                    "correlation_id": correlation_id
+                }
+            )
     
     @app.post("/query")
     async def process_query(request: Request) -> JSONResponse:

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 # Define a test schema
-class TestSchema(BaseModel):
+class ExtractionTestSchema(BaseModel):
     name: str = Field(..., description="Name field")
     value: Optional[int] = Field(None, description="Optional value")
 

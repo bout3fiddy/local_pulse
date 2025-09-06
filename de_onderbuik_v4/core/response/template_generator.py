@@ -44,10 +44,10 @@ import logging
 from typing import Dict, Any, List
 from datetime import datetime, timedelta
 
-from core.contracts.response import (
+from de_onderbuik_v4.core.contracts.response import (
     ResponseGenerator, ResponseContext, GeneratedResponse, ResponseMode
 )
-from core.contracts.search import SearchResult
+from de_onderbuik_v4.core.contracts.search import SearchResult
 
 logger = logging.getLogger(__name__)
 

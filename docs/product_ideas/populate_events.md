@@ -101,7 +101,7 @@ class CostOptimizedExtractor:
         1. Check cache for identical content
         2. Use pattern matching for obvious events
         3. Chunk intelligently to minimize tokens
-        4. Use cheapest model (gpt-3.5-turbo or claude-haiku)
+        4. Use cheapest model (gemini-2.5-flash-lite or claude-haiku)
         """
 
         # Step 1: Content hash for caching
@@ -202,7 +202,7 @@ class IntelligentChunker:
 # extraction/llm_extractor.py
 
 class LLMExtractor:
-    def __init__(self, model: str = "gpt-3.5-turbo-0125"):
+    def __init__(self, model: str = "gemini-2.5-flash-lite-0125"):
         self.model = model  # Cheapest model that works
         self.max_tokens_per_request = 500  # Limit output
 
@@ -438,7 +438,7 @@ DATABASE_URL=postgresql://...
 REDIS_URL=redis://...
 SCRAPE_INTERVAL_HOURS=12
 MAX_CONCURRENT_SCRAPES=5
-LLM_MODEL=gpt-3.5-turbo-0125
+LLM_MODEL=gemini-2.5-flash-lite-0125
 ```
 
 ## Maintenance and Operations
@@ -480,7 +480,7 @@ class ScraperMetrics:
         """, (venue, events_found, tokens_used, self.calculate_cost(tokens_used)))
 
     def calculate_cost(self, tokens: int) -> float:
-        # GPT-3.5-turbo pricing
+        # gemini-2.5-flash-lite pricing
         return (tokens / 1000) * 0.0005  # $0.50 per 1M tokens
 ```
 
@@ -490,7 +490,7 @@ class ScraperMetrics:
 2. **Use patterns first**: Only use LLM for complex cases
 3. **Batch similar venues**: Group venues with similar layouts
 4. **Skip unchanged content**: Hash comparison before extraction
-5. **Use cheapest models**: GPT-3.5-turbo or Claude Haiku
+5. **Use cheapest models**: gemini-2.5-flash-lite or Claude Haiku
 
 ### Error Handling
 

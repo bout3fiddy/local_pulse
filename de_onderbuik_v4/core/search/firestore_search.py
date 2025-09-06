@@ -46,10 +46,10 @@ from datetime import datetime, timedelta
 from google.cloud import firestore
 from google.cloud.exceptions import GoogleCloudError
 
-from core.contracts.search import (
+from ..contracts.search import (
     SearchEngine, SearchQuery, SearchResult, SearchResponse, SearchStatus
 )
-from core.models.events import EventModel
+from ..models.events import EventModel
 
 # Structured logging with context
 logger = logging.getLogger(__name__)

@@ -47,8 +47,10 @@ from datetime import datetime
 from .dual_path import DualPathEnricher
 from .resilient_enrichment import ResilientEnrichmentPipeline
 from .cache_manager import EnrichmentCache
-from ...core.observability.structured_logger import get_logger
-from ...core.resilience.circuit_breaker import CircuitBreaker
+from ..services.service_registry import ServiceRegistry, RegistryFactory
+from ..services.cost_manager import CostManager
+from ..observability.structured_logger import get_logger
+from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 
 # ============================================================================
 # ENRICHMENT SOURCES CONFIGURATION
@@ -96,13 +98,19 @@ class EnrichmentOrchestrator:
         # Initialize services
         self.dual_path = DualPathEnricher()
         self.resilient = ResilientEnrichmentPipeline(project_id="local-pulse-test")
+        
+        # Initialize service registry for external APIs
+        self.service_registry = None  # Will be initialized lazily
 
-        # Circuit breakers per source
+        # Circuit breakers per source (legacy - new service registry handles this)
+        kg_config = CircuitBreakerConfig(failure_threshold=5, recovery_timeout=60)
+        places_config = CircuitBreakerConfig(failure_threshold=3, recovery_timeout=60)
+        tavily_config = CircuitBreakerConfig(failure_threshold=5, recovery_timeout=60)
+        
         self.circuits = {
-            "google_kg": CircuitBreaker(failure_threshold=5),
-            "places_api": CircuitBreaker(failure_threshold=3),
-            "tavily": CircuitBreaker(failure_threshold=5),
-            "spotify": CircuitBreaker(failure_threshold=3)
+            "google_kg": CircuitBreaker("google_kg", kg_config),
+            "places_api": CircuitBreaker("places_api", places_config),
+            "tavily": CircuitBreaker("tavily", tavily_config)
         }
 
         # Get events collection
@@ -479,3 +487,132 @@ class EnrichmentOrchestrator:
         except Exception as e:
             self.logger.error(f"Spotify API failed: {e}")
             return None
+
+    async def enrich_with_external_services(self,
+                                           event_id: str,
+                                           entity_names: List[str] = None) -> Dict[str, Any]:
+        """
+        Enrich event entities using external service registry.
+        
+        @param event_id: Event to enrich
+        @type event_id: str
+        @param entity_names: Specific entity names to enrich (auto-extracted if None)
+        @type entity_names: List[str]
+        @return: Enrichment results
+        @rtype: Dict[str, Any]
+        """
+        # Initialize service registry if needed
+        if not self.service_registry:
+            self.service_registry = await RegistryFactory.create_configured_registry()
+
+        # Get event data
+        event_data = await self._get_event_data(event_id)
+        if not event_data:
+            return {"error": f"Event not found: {event_id}"}
+
+        # Extract entities if not provided
+        if not entity_names:
+            entity_names = self._extract_all_entities(event_data)
+
+        enrichment_results = {
+            "event_id": event_id,
+            "entities": {},
+            "total_cost": 0.0,
+            "sources_used": [],
+            "entities_processed": len(entity_names),
+            "cache_hits": 0
+        }
+
+        # Enrich each entity
+        for entity_name in entity_names:
+            try:
+                if not entity_name or len(entity_name.strip()) < 3:
+                    continue
+
+                # Execute generic entity enrichment
+                result = await self.service_registry.execute_entity_enrichment(
+                    entity_name=entity_name,
+                    date=event_data.get('date', ''),
+                    venue=event_data.get('venue', ''),
+                    location=event_data.get('location', '')
+                )
+
+                enrichment_results["entities"][entity_name] = result
+                
+                # Track costs and sources
+                if isinstance(result, dict):
+                    cost = result.get('cost_usd', 0.0)
+                    source = result.get('source', 'unknown')
+                    
+                    enrichment_results["total_cost"] += cost
+                    if source not in enrichment_results["sources_used"]:
+                        enrichment_results["sources_used"].append(source)
+
+                self.logger.info(
+                    f"Entity enrichment completed: {entity_name}",
+                    extra={
+                        "event_id": event_id,
+                        "entity_name": entity_name,
+                        "cost": result.get('cost_usd', 0.0) if isinstance(result, dict) else 0.0,
+                        "source": result.get('source', 'unknown') if isinstance(result, dict) else 'unknown'
+                    }
+                )
+
+            except Exception as e:
+                self.logger.error(f"Entity enrichment failed for {entity_name}: {e}", exc_info=True)
+                enrichment_results["entities"][entity_name] = {
+                    "error": str(e),
+                    "entity_name": entity_name
+                }
+
+        # Get registry stats for reporting
+        registry_stats = await self.service_registry.get_registry_stats()
+        enrichment_results["fallbacks_used"] = max(0, registry_stats.total_requests - len(entity_names))
+        
+        return enrichment_results
+
+    def _extract_all_entities(self, event_data: Dict[str, Any]) -> List[str]:
+        """Extract all possible entities from event data."""
+        entities = []
+        
+        # Primary entity: event title
+        title = event_data.get('title', '')
+        if title:
+            entities.append(title)
+            
+            # Try to extract specific entities from title patterns
+            if ' at ' in title:
+                # "Performer at Venue" -> extract both
+                parts = title.split(' at ')
+                entities.append(parts[0].strip())  # Performer/event
+                if len(parts) > 1:
+                    entities.append(parts[1].strip())  # Venue
+            elif ' - ' in title:
+                # "Event - Description" -> extract event name
+                entities.append(title.split(' - ')[0].strip())
+            elif ' by ' in title:
+                # "Event by Organizer" -> extract both
+                parts = title.split(' by ')
+                entities.append(parts[0].strip())  # Event
+                if len(parts) > 1:
+                    entities.append(parts[1].strip())  # Organizer
+        
+        # Secondary entity: venue (if not already in title)
+        venue = event_data.get('venue', event_data.get('venue_name', ''))
+        if venue and venue not in entities:
+            entities.append(venue)
+        
+        # Tertiary entities: categories/tags as entities
+        categories = event_data.get('categories', [])
+        for category in categories:
+            if category and category not in entities:
+                entities.append(category)
+        
+        # Clean and deduplicate entities
+        clean_entities = []
+        for entity in entities:
+            entity = entity.strip()
+            if len(entity) >= 3 and entity not in clean_entities:
+                clean_entities.append(entity)
+        
+        return clean_entities[:5]  # Limit to 5 entities to control costs

@@ -49,7 +49,7 @@ from dataclasses import dataclass, field, asdict
 import json
 import uuid
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 # ============================================================================
 # JOB TYPES AND STATUSES
@@ -114,12 +114,13 @@ class Job(BaseModel):
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
 
-    @validator('idempotency_key', pre=True, always=True)
-    def set_idempotency_key(cls, v, values):
+    @field_validator('idempotency_key', mode='before')
+    @classmethod
+    def set_idempotency_key(cls, v, info):
         """Generate idempotency key if not provided."""
-        if v is None and 'type' in values:
+        if v is None and info.data and 'type' in info.data:
             # Generate based on job type and content
-            job_type = values['type']
+            job_type = info.data['type']
             if hasattr(job_type, 'value'):
                 job_type = job_type.value
             return f"{job_type}-{uuid.uuid4()}"
