@@ -1,14 +1,31 @@
 """
-Models module - Data models and structures.
+Models Module - Core Data Models
 
 Purpose:
-    Define data models for events and related entities used throughout
-    the de_onderbuik_v4 system.
+    Provides all data models used throughout the system including
+    events, users, and organizers with validation and serialization.
 
-Exports:
-    - EventModel: Main event data model with validation
+Critical Components:
+    - EventModel: Complete event data structure
+    - UserModel: User profile and preferences
+    - OrganizerModel: Organizer profile with budget tracking
+
+Dependencies:
+    - Used by: Collections, API endpoints, workers
+    - Depends on: Pydantic, datetime
+    - External: None
 """
 
-from .events import EventModel
+from .events import EventModel as LegacyEventModel  # Keep for backward compatibility
+from .event_model import EventModel, EventStatus, EventCategory, PriceType, PriceTier
+from .user_model import UserModel, UserPreferences
+from .organizer_model import OrganizerModel
 
-__all__ = ['EventModel']
+__all__ = [
+    # New models (Recipe 007)
+    "EventModel", "EventStatus", "EventCategory", "PriceType", "PriceTier",
+    "UserModel", "UserPreferences", 
+    "OrganizerModel",
+    # Legacy models
+    "LegacyEventModel"
+]

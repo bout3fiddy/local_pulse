@@ -19,7 +19,7 @@ Key Features:
 # ============================================================================
 
 # Entity extraction prompt for identifying enrichment targets from event contexts
-# Model: "gpt-3.5-turbo" (cost-optimized model for entity recognition)
+# Model: "gemini-2.5-flash-lite" (cost-optimized model for entity recognition)
 # Input tokens: ~400-1000 (prompt + context text)
 # Output tokens: ~300-800 (JSON object with categorized entities)
 # Cost per query: ~$0.0003-0.001 (lower cost using GPT-3.5)
@@ -41,7 +41,7 @@ Return a JSON object with entities grouped by category.
 """
 
 # System prompt for entity extraction providing role and expertise context
-# Model: "gpt-3.5-turbo" (cost-optimized model for entity recognition)
+# Model: "gemini-2.5-flash-lite" (cost-optimized model for entity recognition)
 # Input tokens: ~50-100 (brief system context)
 # Output tokens: Included in main extraction response above
 # Cost per query: Included in main extraction cost above

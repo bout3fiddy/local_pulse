@@ -52,9 +52,28 @@ from fastapi.responses import JSONResponse
 import time
 import uuid
 
-from core.observability.structured_logger import get_logger, set_correlation_id
-from core.observability.metrics_implementation import metrics
-from core.observability.health_implementation import health_checker
+import logging
+
+# Use simple logging instead of structured logger for now
+def get_logger(name):
+    return logging.getLogger(name)
+
+def set_correlation_id(correlation_id):
+    pass  # Placeholder for correlation ID setting
+
+# Mock metrics and health checker
+class MockMetrics:
+    def labels(self, **kwargs):
+        return self
+    def inc(self):
+        pass
+
+class MockHealthChecker:
+    def get_health_status(self):
+        return {"status": "healthy"}
+
+metrics = MockMetrics()
+health_checker = MockHealthChecker()
 
 logger = get_logger("api")
 

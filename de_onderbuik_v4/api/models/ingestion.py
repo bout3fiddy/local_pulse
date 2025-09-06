@@ -42,7 +42,7 @@ Performance Notes:
 from typing import Optional, Dict, Any, Literal
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 import base64
 
 # ============================================================================
@@ -86,25 +86,27 @@ class IngestionRequest(BaseModel):
     source_url: Optional[str] = None
     metadata: Dict[str, Any] = {}
 
-    @validator('content')
-    def validate_content_size(cls, v, values):
+    @field_validator('content')
+    @classmethod
+    def validate_content_size(cls, v, info):
         """Validate content size limits."""
-        if 'content_type' in values:
-            if values['content_type'] == ContentType.IMAGE:
+        if info.data and 'content_type' in info.data:
+            if info.data['content_type'] == ContentType.IMAGE:
                 # Check base64 size (roughly 1.33x original)
                 max_base64_size = 10 * 1024 * 1024 * 1.33  # ~13.3MB
                 if len(v) > max_base64_size:
                     raise ValueError(f"Image too large. Max 10MB.")
-            elif values['content_type'] == ContentType.TEXT:
+            elif info.data['content_type'] == ContentType.TEXT:
                 # Limit text to 50KB
                 if len(v) > 50 * 1024:
                     raise ValueError(f"Text too long. Max 50KB.")
         return v
 
-    @validator('content')
-    def validate_base64(cls, v, values):
+    @field_validator('content')
+    @classmethod
+    def validate_base64(cls, v, info):
         """Validate base64 encoding for images."""
-        if 'content_type' in values and values['content_type'] == ContentType.IMAGE:
+        if info.data and 'content_type' in info.data and info.data['content_type'] == ContentType.IMAGE:
             try:
                 # Try to decode to validate
                 base64.b64decode(v)

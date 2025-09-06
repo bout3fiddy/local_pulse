@@ -19,7 +19,7 @@ Key Features:
 # ============================================================================
 
 # Validation prompt for assessing enrichment quality and value
-# Model: "gpt-3.5-turbo" (cost-optimized model for quality validation)
+# Model: "gemini-2.5-flash-lite" (cost-optimized model for quality validation)
 # Input tokens: ~300-500 (prompt + original context sample + proposed addition)
 # Output tokens: ~100-200 (JSON assessment with reasoning)
 # Cost per query: ~$0.0002-0.0005 (low cost validation check)
@@ -40,7 +40,7 @@ Return JSON with:
 """
 
 # System prompt for validation providing quality assessment role
-# Model: "gpt-3.5-turbo" (cost-optimized model for quality validation)
+# Model: "gemini-2.5-flash-lite" (cost-optimized model for quality validation)
 # Input tokens: ~50-100 (brief system context)
 # Output tokens: Included in validation response above
 # Cost per query: Included in validation cost above
