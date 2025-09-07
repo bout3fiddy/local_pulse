@@ -29,63 +29,25 @@ class HealthChecker:
     Tests all components from ARCHITECTURE.md.
     """
     
-    async def check_redis(self) -> HealthCheckResult:
-        """Check Redis (L2 cache) health."""
+    async def check_chromadb(self) -> HealthCheckResult:
+        """Check ChromaDB (unified storage) health."""
         start_time = time.time()
         try:
-            # Test actual Redis operations
-            # Implementation would test set/get/delete
+            # Test ChromaDB operations (would test collections, queries)
             return HealthCheckResult(
-                component="redis",
+                component="chromadb",
                 status=HealthStatus.HEALTHY,
                 response_time_ms=(time.time() - start_time) * 1000,
-                message="Redis operational"
+                message="ChromaDB operational"
             )
         except Exception as e:
             return HealthCheckResult(
-                component="redis",
+                component="chromadb",
                 status=HealthStatus.UNHEALTHY,
                 response_time_ms=(time.time() - start_time) * 1000,
-                message=f"Redis error: {str(e)}"
+                message=f"ChromaDB error: {str(e)}"
             )
     
-    async def check_firestore(self) -> HealthCheckResult:
-        """Check Firestore (structured search + L3 cache) health."""
-        start_time = time.time()
-        try:
-            # Test Firestore query operations
-            return HealthCheckResult(
-                component="firestore",
-                status=HealthStatus.HEALTHY,
-                response_time_ms=(time.time() - start_time) * 1000,
-                message="Firestore operational"
-            )
-        except Exception as e:
-            return HealthCheckResult(
-                component="firestore",
-                status=HealthStatus.UNHEALTHY,
-                response_time_ms=(time.time() - start_time) * 1000,
-                message=f"Firestore error: {str(e)}"
-            )
-    
-    async def check_pinecone(self) -> HealthCheckResult:
-        """Check Pinecone (vector search) health."""
-        start_time = time.time()
-        try:
-            # Test Pinecone vector operations
-            return HealthCheckResult(
-                component="pinecone",
-                status=HealthStatus.HEALTHY,
-                response_time_ms=(time.time() - start_time) * 1000,
-                message="Pinecone operational"
-            )
-        except Exception as e:
-            return HealthCheckResult(
-                component="pinecone",
-                status=HealthStatus.DEGRADED,  # System can work without Pinecone
-                response_time_ms=(time.time() - start_time) * 1000,
-                message=f"Pinecone error: {str(e)}"
-            )
     
     async def check_translation_service(self) -> HealthCheckResult:
         """Check translation shim health."""
@@ -167,9 +129,7 @@ class HealthChecker:
         
         # Execute all checks in parallel
         results = await asyncio.gather(
-            self.check_redis(),
-            self.check_firestore(),
-            self.check_pinecone(),
+            self.check_chromadb(),
             self.check_translation_service(),
             self.check_llm_services(),
             self.check_enrichment_services(),
@@ -178,8 +138,7 @@ class HealthChecker:
         
         # Process results
         health_report = {}
-        components = ["redis", "firestore", "pinecone", "translation", 
-                     "llm_services", "enrichment"]
+        components = ["chromadb", "translation", "llm_services", "enrichment"]
         
         for component, result in zip(components, results):
             if isinstance(result, Exception):

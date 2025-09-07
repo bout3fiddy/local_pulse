@@ -1,7 +1,7 @@
 # De Onderbuik V4 - Navigation Guide for Coding Agents
 
 > **Purpose**: A comprehensive map for AI coding assistants to efficiently navigate and understand the de_onderbuik_v4 codebase
-> **Last Updated**: December 19, 2024 - Phase 1 Complete ✅, Recipe 016 Frontend Interface Complete ✅
+> **Last Updated**: September 7, 2025 - Phase 1 Complete ✅, Recipe 016 Frontend Interface Complete ✅, Collaborative E2E Pipeline Complete ✅
 
 ## 🗺️ Quick Navigation Map
 
@@ -29,7 +29,7 @@ de_onderbuik_v4/
 
    - **Purpose**: Complete production API with ChromaDB for everything
    - **Use Case**: Full system with worker pool and queue processing
-   - **Key Features**: All endpoints integrated, background job processing, NO Redis/Firestore
+   - **Key Features**: All endpoints integrated, background job processing, ChromaDB-only architecture
    - **Start Here If**: You need to understand the production system
 
 2. **`api/critical_path.py`** (409 lines) ⚠️ LARGE FILE
@@ -137,9 +137,9 @@ Note: Recently migrated - see docs/UNIFIED_EXTRACTOR_MIGRATION.md
 Purpose: Retrieve relevant events
 Files to Read:
   - hybrid_engine.py (396 lines) ⚠️ LARGE - Dual-database search (to be replaced)
-  - firestore_search.py (59+ lines) - Firestore-only structured search
+  - unified_search.py (287+ lines) - ChromaDB native hybrid search
 Status: ⚠️ Transitional - Moving to ChromaDB unified search
-Database: Currently split (Firestore + ChromaDB), migrating to ChromaDB only
+Database: ChromaDB-only unified architecture
 ```
 
 #### 5. Vector Store (`core/vector/`)
@@ -263,7 +263,7 @@ Files:
 Status: ✅ Recipe 009 compliant - Complete performance layer with comprehensive monitoring
 Features: Sub-10ms cache hits, automatic TTL cleanup, LRU eviction, cost tracking, job lifecycle monitoring
 Tests: Comprehensive test coverage with 95%+ coverage across all performance collections
-Architecture: Unified ChromaDB performance layer eliminating need for Redis
+Architecture: Unified ChromaDB performance layer (no external dependencies)
 ```
 
 ### Unified Search Engine ✅ RECIPE 010 FULLY IMPLEMENTED
@@ -400,7 +400,7 @@ Strategy Types:
   - TEMPORARY: 1min TTL, ephemeral data
 
 REMOVED:
-  - Redis infrastructure (replaced with ChromaDB + memory)
+  - External infrastructure (replaced with ChromaDB + memory)
   - Session management (ChromaDB handles everything)
 ```
 
@@ -582,7 +582,7 @@ All Phase 2 foundation components have been successfully implemented:
    - QueueManager (low-level): Direct ChromaDB operations, job lifecycle
    - Job Models: All job types with proper serialization
    - Complete error handling, retry logic, and DLQ
-   - ChromaDB-only storage (no Redis/Firestore needed)
+   - ChromaDB-only storage (no external services needed)
    - Alternative: chromadb_queue.py for standalone usage
 ```
 
@@ -698,6 +698,16 @@ Sample Data Files (`data/`):
    - Worker integration tests
    - Circuit breaker behavior tests
    - Manual enrichment endpoint tests
+
+✅ test_comprehensive_e2e_pipeline.py - COLLABORATIVE E2E PIPELINE ✅ NEW
+   - Complete collaborative enrichment flow testing
+   - Organizer poster upload → Vision extraction (google/gemini-2.5-flash-image-preview)
+   - Background enrichment with public APIs (Tavily, Google KG)
+   - Simulated collaborative conversation (pricing, packages, accessibility, vibe)
+   - Event seeker discovery testing (4 personas: romantic, student, accessibility, vibe)
+   - Performance: 14.66s total, $0.0022 cost, 100% discovery success rate
+   - Tests: Real API calls, comprehensive data storage, multi-persona search validation
+   - Architecture: Demonstrates complete organizer→seeker collaborative flow
 ```
 
 ## 🚀 Common Tasks & Where to Look

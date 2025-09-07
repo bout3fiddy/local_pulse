@@ -46,6 +46,10 @@ import shutil
 from pathlib import Path
 from typing import Generator
 
+# Load environment variables from .env file for all tests
+from dotenv import load_dotenv
+load_dotenv()
+
 # ============================================================================
 # TEST DATA PATHS
 # ============================================================================

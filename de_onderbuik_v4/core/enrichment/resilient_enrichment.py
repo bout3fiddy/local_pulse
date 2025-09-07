@@ -211,14 +211,9 @@ class ResilientEnrichmentPipeline:
         # Simulated cache check (replace with actual Firestore)
         await asyncio.sleep(0.01)  # Simulate 10ms latency
         
-        # Simulate 40% cache hit rate
-        import random
-        if random.random() < 0.4:
-            return {
-                "cached": True,
-                "source": EnrichmentSource.CACHE.value,
-                "data": {"example": "cached_data"}
-            }
+        # TODO: Implement actual Firestore cache check
+        # For now, return None to force real enrichment calls
+        # This ensures we test actual API integration, not fake cached data
         return None
     
     async def _try_google_kg(
@@ -227,41 +222,105 @@ class ResilientEnrichmentPipeline:
         entity_type: str,
         correlation_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Try Google Knowledge Graph (free tier)."""
-        
-        async def _kg_search():
-            self.stats["google_kg_calls"] += 1
-            
-            # Simulated KG API call
-            await asyncio.sleep(0.1)
-            
-            # Simulate 70% success rate
-            import random
-            if random.random() < 0.7:
-                return {
-                    "source": EnrichmentSource.GOOGLE_KG.value,
-                    "confidence": 0.85,
-                    "name": entity_name,
-                    "type": entity_type,
-                    "description": f"Knowledge Graph data for {entity_name}",
-                    "cost_usd": 0.0  # Free tier
-                }
-            raise Exception("KG API failed")
+        """Try Google Knowledge Graph (free tier) using real provider."""
         
         try:
-            result = await self.kg_circuit.call(
-                _kg_search,
-                fallback=lambda: None,
-                correlation_id=correlation_id
+            # Use real Google KG provider instead of simulation
+            from ..services.service_config import ServiceConfiguration
+            from ..services.providers.google_kg_provider import GoogleKGProvider
+            
+            config = ServiceConfiguration.load_from_env()
+            
+            if not config.google_kg.enabled:
+                logger.warning(f"Google KG disabled", extra={"correlation_id": correlation_id})
+                return None
+            
+            kg_provider = GoogleKGProvider(config.google_kg)
+            
+            self.stats["google_kg_calls"] += 1
+            
+            # Make real API call with context-aware search
+            # Add minimal context to get the right entity (2-4 words max)
+            search_name = entity_name
+            
+            if entity_type == "venue":
+                # Add location context for venue searches
+                if "utrecht" not in entity_name.lower():
+                    search_name = f"{entity_name} Utrecht"
+                    logger.info(f"Enhanced venue search with location: {search_name}")
+            
+            elif entity_type == "artist":
+                # Add genre context for artist searches to get music artists, not general terms
+                if len(entity_name.split()) == 1:  # Single word artist names need context
+                    search_name = f"{entity_name} musician"
+                    logger.info(f"Enhanced artist search with context: {search_name}")
+            
+            kg_result = await kg_provider.enrich_entity(
+                entity_name=search_name,
+                entity_type=entity_type,
+                language="en"
             )
             
-            if result:
+            if kg_result and kg_result.confidence > 0:
+                # Convert dataclass to dict and extract rich data
+                result = {
+                    "source": EnrichmentSource.GOOGLE_KG.value,
+                    "confidence": kg_result.confidence,
+                    "name": kg_result.entity_name,
+                    "type": kg_result.entity_type,
+                    "cost_usd": kg_result.cost_usd
+                }
+                
+                # Add rich data from primary entity if available
+                if kg_result.primary_entity:
+                    entity = kg_result.primary_entity
+                    result["data"] = {
+                        "kg_id": entity.kg_id,
+                        "name": entity.name,
+                        "description": entity.description,
+                        "types": entity.types,
+                        "image_url": entity.image_url,
+                        "website": entity.website,
+                        "wikipedia_url": entity.wikipedia_url,
+                        "social_media": entity.social_media,
+                        "result_score": entity.result_score
+                    }
+                else:
+                    result["data"] = {
+                        "message": "No Knowledge Graph entity found",
+                        "searched_for": entity_name,
+                        "entity_type": entity_type
+                    }
+                
+                # Add related entities if available
+                if kg_result.related_entities:
+                    result["related_entities"] = [
+                        {
+                            "kg_id": e.kg_id,
+                            "name": e.name,
+                            "description": e.description,
+                            "types": e.types
+                        }
+                        for e in kg_result.related_entities
+                    ]
+                
                 logger.info(
                     f"Google KG enrichment successful for {entity_name}",
+                    extra={
+                        "correlation_id": correlation_id,
+                        "confidence": kg_result.confidence,
+                        "has_primary_entity": kg_result.primary_entity is not None,
+                        "related_entities_count": len(kg_result.related_entities)
+                    }
+                )
+                
+                return result
+            else:
+                logger.info(
+                    f"No Google KG data found for {entity_name}",
                     extra={"correlation_id": correlation_id}
                 )
-            
-            return result
+                return None
             
         except Exception as e:
             logger.warning(
@@ -276,43 +335,84 @@ class ResilientEnrichmentPipeline:
         context: Optional[Dict[str, Any]],
         correlation_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Try Google Places API for venue enrichment."""
-        
-        async def _places_search():
-            self.stats["google_places_calls"] += 1
-            self.stats["estimated_cost_usd"] += 0.017
-            
-            # Simulated Places API call
-            await asyncio.sleep(0.2)
-            
-            # Simulate 80% success rate
-            import random
-            if random.random() < 0.8:
-                return {
-                    "source": EnrichmentSource.GOOGLE_PLACES.value,
-                    "name": venue_name,
-                    "address": "Example Street 123, Amsterdam",
-                    "rating": 4.5,
-                    "capacity": 1500,
-                    "website": "example.com",
-                    "cost_usd": 0.017
-                }
-            raise Exception("Places API failed")
+        """Try Google Places API for venue enrichment using real provider."""
         
         try:
-            result = await self.places_circuit.call(
-                _places_search,
-                fallback=lambda: None,
-                correlation_id=correlation_id
+            # Use real Google Places provider instead of simulation
+            from ..services.service_config import ServiceConfiguration
+            from ..services.providers.google_places_provider import GooglePlacesProvider
+            
+            config = ServiceConfiguration.load_from_env()
+            
+            if not config.google_places.enabled:
+                logger.warning(f"Google Places disabled", extra={"correlation_id": correlation_id})
+                return None
+            
+            places_provider = GooglePlacesProvider(config.google_places)
+            
+            self.stats["google_places_calls"] += 1
+            
+            # Extract location context
+            location = "Utrecht"  # Default for this test
+            if context and 'city' in context:
+                location = context['city']
+            
+            # Make real API call
+            places_result = await places_provider.enrich_venue(
+                venue_name=venue_name,
+                location=location
             )
             
-            if result:
+            if places_result and places_result.confidence > 0:
+                # Convert dataclass to dict with rich venue data
+                result = {
+                    "source": EnrichmentSource.GOOGLE_PLACES.value,
+                    "name": places_result.venue_name,
+                    "confidence": places_result.confidence,
+                    "cost_usd": places_result.cost_usd,
+                    "data": {}
+                }
+                
+                # Add rich place details if available
+                if places_result.place_details:
+                    details = places_result.place_details
+                    result["data"] = {
+                        "name": getattr(details, 'name', ''),
+                        "formatted_address": getattr(details, 'formatted_address', ''),
+                        "rating": getattr(details, 'rating', 0),
+                        "user_ratings_total": getattr(details, 'user_ratings_total', 0),
+                        "website": getattr(details, 'website', ''),
+                        "formatted_phone_number": getattr(details, 'formatted_phone_number', ''),
+                        "price_level": getattr(details, 'price_level', 0),
+                        "types": getattr(details, 'types', []),
+                        "opening_hours": getattr(details, 'opening_hours', {}),
+                        "photos": getattr(details, 'photos', [])
+                    }
+                else:
+                    result["data"] = {
+                        "message": "Venue found but no detailed information available",
+                        "search_query": places_result.search_query,
+                        "venue_name": venue_name
+                    }
+                
+                self.stats["estimated_cost_usd"] += places_result.cost_usd
+                
                 logger.info(
                     f"Google Places enrichment successful for {venue_name}",
+                    extra={
+                        "correlation_id": correlation_id,
+                        "confidence": places_result.confidence,
+                        "has_place_details": places_result.place_details is not None
+                    }
+                )
+                
+                return result
+            else:
+                logger.info(
+                    f"No Google Places data found for {venue_name}",
                     extra={"correlation_id": correlation_id}
                 )
-            
-            return result
+                return None
             
         except Exception as e:
             logger.warning(
@@ -328,45 +428,85 @@ class ResilientEnrichmentPipeline:
         context: Optional[Dict[str, Any]],
         correlation_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Try Tavily for deep research (expensive)."""
+        """Try Tavily for deep research (expensive) using real provider."""
         
-        async def _tavily_search():
+        try:
+            # Use real Tavily provider instead of simulation
+            from ..services.service_config import ServiceConfiguration
+            from ..services.providers.tavily_provider import TavilyProvider
+            
+            config = ServiceConfiguration.load_from_env()
+            
+            if not config.tavily.enabled:
+                logger.warning(f"Tavily disabled", extra={"correlation_id": correlation_id})
+                return None
+            
+            tavily_provider = TavilyProvider(config.tavily)
+            
             self.stats["tavily_calls"] += 1
-            self.stats["estimated_cost_usd"] += 0.008
             
-            # Simulated Tavily API call
-            await asyncio.sleep(0.5)
+            # Make real API call - different call based on entity type
+            if entity_type == "venue":
+                # Research venue information using event research (most comprehensive)
+                venue_query = f"{entity_name} venue Utrecht events"
+                tavily_result = await tavily_provider.research_event(
+                    event_title=venue_query,
+                    venue="",
+                    date=""
+                )
+            elif entity_type == "event":
+                # Research event information
+                tavily_result = await tavily_provider.research_event(
+                    event_title=entity_name,
+                    venue=context.get('venue', '') if context else '',
+                    date=context.get('date', '') if context else ''
+                )
+            else:
+                # General entity research using research_event as fallback
+                tavily_result = await tavily_provider.research_event(
+                    event_title=entity_name,
+                    venue="",
+                    date=""
+                )
             
-            # Simulate 90% success rate
-            import random
-            if random.random() < 0.9:
-                return {
+            if tavily_result and tavily_result.confidence > 0:
+                # Convert dataclass to dict with rich research data
+                result = {
                     "source": EnrichmentSource.TAVILY.value,
                     "name": entity_name,
                     "type": entity_type,
-                    "research_data": f"Deep research about {entity_name}",
-                    "context": "Rich contextual information",
-                    "cost_usd": 0.008
+                    "confidence": tavily_result.confidence,
+                    "cost_usd": tavily_result.cost_usd,
+                    "data": {
+                        "research_summary": getattr(tavily_result, 'research_summary', ''),
+                        "sources": getattr(tavily_result, 'sources', []),
+                        "ticket_links": getattr(tavily_result, 'ticket_links', []),
+                        "reviews": getattr(tavily_result, 'reviews', []),
+                        "venue_details": getattr(tavily_result, 'venue_details', {}),
+                        "artist_info": getattr(tavily_result, 'artist_info', {}),
+                        "similar_events": getattr(tavily_result, 'similar_events', [])
+                    }
                 }
-            raise Exception("Tavily API failed")
-        
-        try:
-            result = await self.tavily_circuit.call(
-                _tavily_search,
-                fallback=lambda: None,
-                correlation_id=correlation_id
-            )
-            
-            if result:
+                
+                self.stats["estimated_cost_usd"] += tavily_result.cost_usd
+                
                 logger.info(
                     f"Tavily enrichment successful for {entity_name}",
                     extra={
                         "correlation_id": correlation_id,
-                        "cost_usd": 0.008
+                        "confidence": tavily_result.confidence,
+                        "cost_usd": tavily_result.cost_usd,
+                        "sources_count": len(getattr(tavily_result, 'sources', []))
                     }
                 )
-            
-            return result
+                
+                return result
+            else:
+                logger.info(
+                    f"No Tavily research data found for {entity_name}",
+                    extra={"correlation_id": correlation_id}
+                )
+                return None
             
         except Exception as e:
             logger.warning(

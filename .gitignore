@@ -80,6 +80,7 @@ tests/data/chromadb/*/*.bin
 tests/data/chromadb/*/
 tests/outputs/
 test_results/
+test_*.disabled
 
 # Logs
 *.log

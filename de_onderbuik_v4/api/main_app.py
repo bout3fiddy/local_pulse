@@ -49,9 +49,11 @@ import asyncio
 import time
 import uuid
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Dict, Any, Optional
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -122,6 +124,9 @@ def create_app() -> FastAPI:
     
     @return: Configured FastAPI app
     """
+    # Load environment variables from .env file
+    load_dotenv()
+    
     app = FastAPI(
         title="De Onderbuik v4",
         description="AI-powered event discovery platform",

@@ -9,7 +9,7 @@ All Phase 1 components from ISSUES_TO_RESOLVE.md have been successfully implemen
 ### 1. **Queue Service** (`core/queue/chromadb_queue.py`)
 
 - ✅ Fully functional job queue using ChromaDB
-- ✅ No Redis dependency - uses ChromaDB for persistence
+- ✅ No external dependencies - uses ChromaDB for persistence
 - ✅ Priority-based job ordering
 - ✅ Retry logic and dead letter queue
 - ✅ Worker lease management with timeouts
@@ -57,15 +57,14 @@ All Phase 1 components from ISSUES_TO_RESOLVE.md have been successfully implemen
 
 - OpenAI Embeddings: $0.0001 per query
 - Every query would need embedding generation
-- Dual database complexity (Pinecone + Firestore)
-- Redis for queuing ($$$)
+- Multi-database complexity (separate vector, structured, and cache stores)
 
 ### After (Implemented Architecture)
 
 - **ChromaDB Default Embeddings: $0 (FREE!)**
 - Pattern extraction: $0 for 70% of queries
 - Single database (ChromaDB) for everything
-- No Redis needed (ChromaDB handles queue)
+- No external services needed (ChromaDB handles everything)
 
 ### Estimated Cost Savings
 
@@ -81,14 +80,14 @@ Daily Usage: 10,000 queries
 ### 1. Unified Storage Layer
 
 ```
-Before: Pinecone + Firestore + Redis + OpenAI Embeddings
+Before: Multiple services + paid embeddings
 After:  ChromaDB only (with built-in embeddings)
 ```
 
 ### 2. Simplified Queue System
 
 ```
-Before: Redis Pub/Sub + Complex state management
+Before: External queue service + Complex state management
 After:  ChromaDB collections with metadata queries
 ```
 
@@ -216,7 +215,7 @@ graph LR
 If migrating from v3 or earlier versions:
 
 1. No need for OpenAI API key for embeddings
-2. No need for Redis installation
+2. No need for external service installations
 3. ChromaDB handles all persistence
 4. Single configuration file needed
 

@@ -45,7 +45,7 @@ from fastapi.responses import JSONResponse
 import prometheus_client
 
 from core.classification.pattern_classifier import PatternClassifier
-from core.search.firestore_search import FirestoreSearchEngine
+from core.search.unified_search import UnifiedSearchEngine
 from core.response.template_generator import TemplateResponseGenerator
 from core.cache.memory_cache import MemoryCache
 from core.contracts.search import SearchQuery
