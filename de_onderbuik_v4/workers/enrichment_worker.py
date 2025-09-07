@@ -173,7 +173,7 @@ class EnrichmentWorker(BaseWorker):
                 notification_type="websocket",
                 recipient=session_id,
                 subject="Enrichment Complete",
-                message="Your event has been enriched with venue and artist details",
+                message="Your event has been enriched with venue and entity details",
                 metadata={
                     "event_id": event_id,
                     "venue_enriched": enrichment["venue_details"] is not None,

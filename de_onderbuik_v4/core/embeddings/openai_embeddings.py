@@ -10,11 +10,11 @@ DESIGN DECISIONS:
 DEPENDENCIES: openai, circuit_breaker
 EXTERNAL: Requires OPENAI_API_KEY environment variable (not OPENROUTER_API_KEY)
 EXAMPLE USAGE:
-    from core.contracts.config import SystemConfig
-    config = SystemConfig()
+    from de_onderbuik_v4.core.services.service_config import ServiceConfiguration
+    config = ServiceConfiguration.load_from_env()
     service = OpenAIEmbeddingService(
-        api_key=config.models.openai_api_key,  # Uses OPENAI_API_KEY from .env
-        model=config.models.embedding_model     # text-embedding-3-small
+        api_key=config.openai.api_key,  # Uses OPENAI_API_KEY from .env
+        model=config.openai.embedding_model     # text-embedding-3-small
     )
     result = await service.generate("jazz concert tonight")
 """

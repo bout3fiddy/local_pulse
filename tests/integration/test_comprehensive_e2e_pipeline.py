@@ -23,8 +23,7 @@ Navigation Guide:
     6. Performance and cost analysis (lines 701-800)
 
 Design Decisions:
-    - Use google/gemini-2.5-flash-image-preview for vision
-    - Use google/gemini-2.5-flash-lite for text processing
+    - Use single multimodal model (MULTIMODAL_MODEL env var) for both vision and text
     - Simulate collaborative conversation with organizer
     - Test event seeker discovery on enriched data
     - Maximum verbosity for debugging
@@ -178,7 +177,7 @@ class CollaborativeE2EPipelineTest:
                 
                 # Process the image with vision API
                 print(f"🔍 Processing poster with vision model...")
-                print(f"   Model: google/gemini-2.5-flash-image-preview")
+                print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
                 print(f"   Purpose: Extract event information from poster")
             
                 api_start = time.time()
@@ -196,7 +195,7 @@ class CollaborativeE2EPipelineTest:
                 self.total_costs += 0.00124
                 self.api_calls.append({
                     'service': 'OpenRouter Vision',
-                    'model': 'google/gemini-2.5-flash-image-preview',
+                    'model': os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
                     'time_seconds': api_time,
                     'cost_usd': 0.00124,
                     'input_size': len(image_data),
@@ -283,7 +282,7 @@ class CollaborativeE2EPipelineTest:
         }
         
         payload = {
-            "model": "google/gemini-2.5-flash-image-preview",
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
             "messages": [
                 {
                     "role": "user",
@@ -306,7 +305,7 @@ class CollaborativeE2EPipelineTest:
         }
         
         print(f"🌐 Calling OpenRouter Vision API...")
-        print(f"   Model: google/gemini-2.5-flash-image-preview")
+        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
         print(f"   Image size: {len(image_b64)} characters (base64)")
         
         async with aiohttp.ClientSession() as session:

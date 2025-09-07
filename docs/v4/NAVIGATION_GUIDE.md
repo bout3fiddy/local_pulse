@@ -36,7 +36,7 @@ de_onderbuik_v4/
 
    - **Purpose**: Minimal viable API without LLMs
    - **Use Case**: Testing, development, cost-sensitive queries
-   - **Key Features**: Pattern matching, template responses, memory cache only
+   - **Key Features**: Single multimodal model (MULTIMODAL_MODEL env var), pattern matching, template responses
    - **Start Here If**: You need to understand the simplest query flow
 
 3. **`api/routes/organizer.py`** (340+ lines) ✅ RECIPE 004 IMPLEMENTED
@@ -409,11 +409,12 @@ REMOVED:
 ### Enrichment (`core/enrichment/`) ✅ RECIPE 005 FULLY IMPLEMENTED
 
 ```
-Purpose: Add venue/artist details to events with cost-optimized caching
+Purpose: Add venue/event/entity details to events with cost-optimized caching
 Files:
   - cache_manager.py (300+ lines) ✅ NEW - Cost-optimized enrichment caching
   - pipeline_orchestrator.py (500+ lines) ✅ NEW - Coordinates enrichment flow
   - dual_path.py (169 lines) - Tiered enrichment strategy
+  - search_query_optimizer.py (≤150 lines) ✅ NEW - Provider-specific short query selection
   - resilient_enrichment.py (463 lines) ⚠️ LARGE - Production enrichment (legacy)
 Status: ✅ Recipe 005 compliant - Complete pipeline with caching
 Features: Parallel API calls, circuit breakers, cost tracking, cache TTL management
@@ -701,13 +702,18 @@ Sample Data Files (`data/`):
 
 ✅ test_comprehensive_e2e_pipeline.py - COLLABORATIVE E2E PIPELINE ✅ NEW
    - Complete collaborative enrichment flow testing
-   - Organizer poster upload → Vision extraction (google/gemini-2.5-flash-image-preview)
+   - Organizer poster upload → Vision extraction (MULTIMODAL_MODEL env var)
    - Background enrichment with public APIs (Tavily, Google KG)
    - Simulated collaborative conversation (pricing, packages, accessibility, vibe)
    - Event seeker discovery testing (4 personas: romantic, student, accessibility, vibe)
    - Performance: 14.66s total, $0.0022 cost, 100% discovery success rate
    - Tests: Real API calls, comprehensive data storage, multi-persona search validation
    - Architecture: Demonstrates complete organizer→seeker collaborative flow
+
+✅ test_real_poster_enrichment.py - REAL POSTER ENRICHMENT SNAPSHOT TESTS ✅ NEW
+   - Iterates fixed posters in `tests/example/` (e.g., easy_example.JPG, ambiguous_address.JPG)
+   - Gated by RUN_REAL_POSTER_TESTS=1; generate/update references with WRITE_REFERENCE=1
+   - Compares normalized enrichment outputs against human-curated JSON references
 ```
 
 ## 🚀 Common Tasks & Where to Look
@@ -859,6 +865,7 @@ cache.get_stats()  # Returns hit/miss ratios
 2. `api/stateless_api.py` - Stateless architecture
 3. `api/ingestion_endpoint.py` - Ingestion routes
 4. `core/translation/resilient_translator.py` - Language support
+5. `core/enrichment/search_query_optimizer.py` - Provider-specific short query selection
 
 ### For Testing:
 
@@ -933,6 +940,7 @@ When working in this codebase:
 
 ---
 
-_Last Updated: September 6, 2025 - Phase 1 Complete, Recipe 013 Conversation History Complete ✅_
+_Last Updated: September 7, 2025 - Phase 1 Complete, Recipe 013 Conversation History Complete ✅_
 _Phase 2 Complete: ChromaDB unified architecture with full conversation management and user profiles_
+_Model Configuration: Consolidated to single multimodal model (MULTIMODAL_MODEL environment variable)_
 _Next Phase: Phase 3 (Frontend Development) - Backend ready for UI integration with complete conversation system_

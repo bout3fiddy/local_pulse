@@ -450,16 +450,19 @@ Integrate session management into main app:
 
 **Tasks**:
 
-1. Modify poster analysis agent to output search strings
-2. Create search string optimization logic
-3. Remove hardcoded location context
-4. Test with various poster types
+1. Modify poster analysis agent to _also_ output search strings
+2. Use search string for Google KG and Tavily enrichment processes
+3. Create search string optimization logic
+4. Remove hardcoded location context
+5. Test with various poster types
 
 **Success Criteria**:
 
-- Search strings find correct entities (venues, artists)
-- No hardcoded assumptions
+- Search strings find correct entities (venues, entities, events)
+- No hardcoded assumptions (no f'{} _Utrecht_') (hardcoded city name: that should be inferred by the agent)
 - Works for global events, not just Utrecht
+- Search strings are not too big. Between num_words_entity + 2 as max (so ABC Labs <insert search string addendum 1> <insert search string addendum 2>)
+- Implemented: `search_strings` added to extraction result; optimizer module creates short, provider-specific queries; providers accept explicit `search_query`; real-poster enrichment tests iterate fixed images and validate against human-maintained references.
 
 ### Sprint 2: Enrichment Validation [CRITICAL]
 

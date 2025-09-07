@@ -98,13 +98,13 @@ You must aggressively avoid creating a "Hidden Pillar": a massive, complex syste
 Event Enrichment Service - Asynchronous Event Data Enhancement
 
 Purpose:
-    Enriches raw event data with venue details, artist information, and
+    Enriches raw event data with venue details, entity information, and
     contextual metadata using external APIs and caching strategies.
 
 Critical Components:
     - EnrichmentOrchestrator: Coordinates parallel enrichment tasks
     - VenueEnricher: Fetches and caches venue data from Google Places
-    - ArtistEnricher: Retrieves artist metadata from Spotify/MusicBrainz
+    - ArtistEnricher: Retrieves entity metadata from Spotify/MusicBrainz
     - CacheStrategy: Implements tiered caching with TTL management
 
 Navigation Guide:
@@ -127,7 +127,7 @@ Dependencies:
 Example Usage:
     orchestrator = EnrichmentOrchestrator(cache_manager)
     enriched_event = await orchestrator.enrich(raw_event)
-    # Returns event with venue details, artist info, and metadata
+    # Returns event with venue details, entity info, and metadata
 
 Performance Notes:
     - Average enrichment time: 150ms (with cache), 2.5s (without)
@@ -827,8 +827,8 @@ Respond in JSON format:
 """
 
 ENRICHMENT_SYNTHESIS_PROMPT = """
-Given venue and artist information, create a coherent event description.
-Focus on: location accessibility, artist background, expected audience.
+Given venue and entity information, create a coherent event description.
+Focus on: location accessibility, entity background, expected audience.
 Maximum 200 words, informal tone.
 """
 

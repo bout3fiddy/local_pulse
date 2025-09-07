@@ -160,17 +160,17 @@ class FocusedEnrichmentTest:
             })
             print(f"🏢 Venue entity detected: {venue_name}")
         
-        # Detect artist entities
+        # Detect entity entities
         artists = event_data.get('artists', [])
         if artists:
-            for i, artist in enumerate(artists[:3]):  # Limit to top 3 for cost
+            for i, entity in enumerate(artists[:3]):  # Limit to top 3 for cost
                 entities.append({
-                    'type': 'artist',
-                    'name': artist,
+                    'type': 'entity',
+                    'name': entity,
                     'source_field': 'artists',
                     'priority': 2 + i
                 })
-                print(f"🎤 Artist entity detected: {artist}")
+                print(f"🎤 Entity entity detected: {entity}")
         
         # Detect event/genre entity
         genre = event_data.get('genre')
@@ -306,7 +306,7 @@ class FocusedEnrichmentTest:
         }
         
         payload = {
-            "model": "google/gemini-2.5-flash-image-preview",
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
             "messages": [
                 {
                     "role": "user",
@@ -329,7 +329,7 @@ class FocusedEnrichmentTest:
         }
         
         print(f"🌐 Calling OpenRouter Vision API...")
-        print(f"   Model: google/gemini-2.5-flash-image-preview")
+        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
         
         async with aiohttp.ClientSession() as session:
             async with session.post(

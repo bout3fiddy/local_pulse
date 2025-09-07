@@ -676,7 +676,7 @@ System: "🎷 **Beautiful poster! I can see this is for 'Late Night Jazz Session
          **What's the ticket pricing structure?**"
 
 # Background Processing Started:
-# - Google KG: Artist information
+# - Google KG: Entity information
 # - Places API: Venue details
 # - Tavily: Recent news/reviews
 

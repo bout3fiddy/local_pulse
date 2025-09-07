@@ -493,11 +493,11 @@ class TestEnrichmentExecution:
             
             result = await service_registry.execute_enrichment_with_fallback(
                 enrichment_type="artist_enrichment",
-                entity_name="Test Artist"
+                entity_name="Test Entity"
             )
             
             assert "entity_name" in result
-            assert result["entity_name"] == "Test Artist"
+            assert result["entity_name"] == "Test Entity"
             assert service_registry.usage_stats["successful_requests"] == 1
     
     async def test_execute_enrichment_no_services(self, service_registry):

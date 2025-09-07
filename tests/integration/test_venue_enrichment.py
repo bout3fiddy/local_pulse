@@ -205,7 +205,7 @@ async def test_cache_storage(enrichment_cache, mock_chromadb):
 
 @pytest.mark.asyncio
 async def test_parallel_enrichment(pipeline_orchestrator, sample_event_data):
-    """Test parallel venue and artist enrichment."""
+    """Test parallel venue and entity enrichment."""
     # Mock event loading
     with patch.object(pipeline_orchestrator, '_load_event') as mock_load:
         mock_load.return_value = sample_event_data
@@ -306,7 +306,7 @@ async def test_worker_budget_enforcement():
         job = EnrichmentJob(
             id="job_123",
             event_id="evt_123",
-            enrichment_targets=["venue", "artist"],
+            enrichment_targets=["venue", "entity"],
             budget_limit=0.05,  # Higher than available
             organizer_id="org_123"
         )
@@ -339,7 +339,7 @@ async def test_worker_notification_sending():
             "event_id": "evt_123",
             "enrichment": {
                 "venue_details": {"name": "Test Venue"},
-                "artist_details": [{"name": "Test Artist"}],
+                "artist_details": [{"name": "Test Entity"}],
                 "enriched_at": datetime.now().isoformat()
             },
             "cost": 0.02,
@@ -392,7 +392,7 @@ async def test_cache_stats_endpoint(client):
         mock_cache.get_stats.return_value = {
             "cached_venues": 25,
             "cached_artists": 15,
-            "estimated_savings": {"venue": 1.25, "artist": 0.60, "total": 1.85},
+            "estimated_savings": {"venue": 1.25, "entity": 0.60, "total": 1.85},
             "cache_hit_rate": 0.75
         }
         mock_get_cache.return_value = mock_cache

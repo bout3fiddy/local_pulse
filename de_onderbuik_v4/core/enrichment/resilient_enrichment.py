@@ -59,7 +59,7 @@ logger = logging.getLogger(__name__)
 class EntityType(Enum):
     """Types of entities we can enrich."""
     VENUE = "venue"
-    ARTIST = "artist"
+    ENTITY = "entity"
     GENRE = "genre"
     EVENT = "event"
 
@@ -155,7 +155,7 @@ class ResilientEnrichmentPipeline:
             return cached
         
         # Step 2: Try Google Knowledge Graph (free)
-        if entity_type in ["artist", "venue", "genre"]:
+        if entity_type in ["entity", "venue", "genre"]:
             kg_result = await self._try_google_kg(
                 entity_name,
                 entity_type,
@@ -249,11 +249,11 @@ class ResilientEnrichmentPipeline:
                     search_name = f"{entity_name} Utrecht"
                     logger.info(f"Enhanced venue search with location: {search_name}")
             
-            elif entity_type == "artist":
-                # Add genre context for artist searches to get music artists, not general terms
-                if len(entity_name.split()) == 1:  # Single word artist names need context
+            elif entity_type == "entity":
+                # Add genre context for entity searches to get music artists, not general terms
+                if len(entity_name.split()) == 1:  # Single word entity names need context
                     search_name = f"{entity_name} musician"
-                    logger.info(f"Enhanced artist search with context: {search_name}")
+                    logger.info(f"Enhanced entity search with context: {search_name}")
             
             kg_result = await kg_provider.enrich_entity(
                 entity_name=search_name,

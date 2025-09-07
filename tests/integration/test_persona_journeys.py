@@ -3,18 +3,18 @@ Persona Journey Tests - Real User Experience Validation
 
 Purpose:
     Tests complete user journeys for Lisa (Event Seeker), Marcus (Organizer),
-    and Asha (Artist) across 8 languages, validating natural conversation flows.
+    and Asha (Entity) across 8 languages, validating natural conversation flows.
 
 Critical Components:
     - lisa_journey: Event discovery and refinement flow
     - marcus_journey: Event creation and enhancement flow  
-    - asha_journey: Artist promotion and engagement flow
+    - asha_journey: Entity promotion and engagement flow
     - multilingual_support: All personas in 8 languages
 
 Navigation Guide:
     1. Lisa's event seeker journey (lines 70-200)
     2. Marcus's organizer journey (lines 201-330)
-    3. Asha's artist journey (lines 331-450)
+    3. Asha's entity journey (lines 331-450)
     4. Multilingual journey tests (lines 451-600)
 
 Design Decisions:
@@ -337,26 +337,26 @@ async def test_marcus_event_management(async_client):
 
 
 # ============================================================================
-# ASHA'S ARTIST JOURNEY
+# ASHA'S ENTITY JOURNEY
 # ============================================================================
 
 @pytest.mark.persona
 @pytest.mark.asyncio
 async def test_asha_artist_promotion_journey(async_client):
     """
-    Test Asha's journey: artist profile → event promotion → audience engagement.
+    Test Asha's journey: entity profile → event promotion → audience engagement.
     
     From PRODUCT_VISION.md: Asha wants to promote her performances and
     connect with audiences through the platform.
     """
     session_id = await create_test_session(
         async_client,
-        user_type="artist",
+        user_type="entity",
         name="Asha",
         language="en"
     )
     
-    # Phase 1: Artist introduction
+    # Phase 1: Entity introduction
     response1 = await chat_with_api(
         async_client,
         session_id,
@@ -365,11 +365,11 @@ async def test_asha_artist_promotion_journey(async_client):
     
     assert not response1.get("error", False), f"Phase 1 failed: {response1}"
     
-    # Should acknowledge artist status and provide guidance
+    # Should acknowledge entity status and provide guidance
     response_text = response1.get("text", "").lower()
     if response_text:
-        artist_terms = ["artist", "performer", "jazz", "vocalist", "promote", "shows", "events"]
-        assert any(term in response_text for term in artist_terms), f"No artist terms in response: {response_text}"
+        artist_terms = ["entity", "performer", "jazz", "vocalist", "promote", "shows", "events"]
+        assert any(term in response_text for term in artist_terms), f"No entity terms in response: {response_text}"
     
     # Phase 2: Event promotion
     response2 = await chat_with_api(

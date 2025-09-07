@@ -200,11 +200,11 @@ async def warm_entity_cache():
             {"name": "De Doelen", "type": "venue"},
             {"name": "Poppodium 013", "type": "venue"},
             # Popular artists (examples)
-            {"name": "Caro Emerald", "type": "artist"},
-            {"name": "Kensington", "type": "artist"},
-            {"name": "Davina Michelle", "type": "artist"},
-            {"name": "Duncan Laurence", "type": "artist"},
-            {"name": "Anouk", "type": "artist"}
+            {"name": "Caro Emerald", "type": "entity"},
+            {"name": "Kensington", "type": "entity"},
+            {"name": "Davina Michelle", "type": "entity"},
+            {"name": "Duncan Laurence", "type": "entity"},
+            {"name": "Anouk", "type": "entity"}
         ]
         
         print(f"📝 Warming {len(popular_entities)} popular entities...")

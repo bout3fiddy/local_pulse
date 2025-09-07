@@ -290,10 +290,10 @@ class TestContentExtraction:
         assert "score" in review
     
     def test_extract_artist_info(self, tavily_provider, sample_search_results):
-        """Test extraction of artist information."""
+        """Test extraction of entity information."""
         result = tavily_provider.extract_event_information(sample_search_results, "Jazz Concert at Blue Note")
         
-        # Should extract artist name from event title
+        # Should extract entity name from event title
         assert result.artist_info["name"] == "Jazz Concert"  # Simple extraction
     
     def test_extract_venue_details(self, tavily_provider, sample_search_results):

@@ -102,7 +102,7 @@ class QueueService(QueueServiceInterface):
         elif job_type == "enrichment":
             job = EnrichmentJob(
                 event_id=payload.get("event_id", ""),
-                enrichment_targets=payload.get("enrichment_targets", ["venue", "artist"]),
+                enrichment_targets=payload.get("enrichment_targets", ["venue", "entity"]),
                 force_refresh=payload.get("force_refresh", False),
                 preferred_sources=payload.get("preferred_sources", ["google_kg", "places", "tavily"]),
                 budget_limit=payload.get("budget_limit", 0.10),
@@ -280,13 +280,13 @@ class QueueService(QueueServiceInterface):
 
     async def submit_enrichment(self,
                                event_id: str,
-                               targets: List[str] = ["venue", "artist"],
+                               targets: List[str] = ["venue", "entity"],
                                force_refresh: bool = False) -> str:
         """
         Submit enrichment job to queue.
 
         @param event_id: Event to enrich
-        @param targets: What to enrich (venue/artist/related)
+        @param targets: What to enrich (venue/entity/related)
         @param force_refresh: Bypass cache
         @return: Job ID
         """

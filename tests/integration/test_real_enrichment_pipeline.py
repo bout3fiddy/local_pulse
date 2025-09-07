@@ -264,12 +264,12 @@ class RealEnrichmentTest:
             except Exception as e:
                 print(f"❌ Tavily research failed: {e}")
         
-        # Test 4: Real artist enrichment
+        # Test 4: Real entity enrichment
         artists = event_data.get('artists', [])
         if artists and len(artists) > 0:
-            # Test with first artist only to save costs
+            # Test with first entity only to save costs
             artist_name = artists[0]
-            print(f"\n🎤 REAL ARTIST ENRICHMENT: {artist_name}")
+            print(f"\n🎤 REAL ENTITY ENRICHMENT: {artist_name}")
             print(f"{'─'*30}")
             
             if config.google_kg.enabled:
@@ -279,22 +279,22 @@ class RealEnrichmentTest:
                     artist_start = time.time()
                     artist_result = await kg_provider.enrich_entity(
                         entity_name=artist_name,
-                        entity_type="artist",
+                        entity_type="entity",
                         language="en"
                     )
                     artist_time = time.time() - artist_start
                     
-                    print(f"⏱️ Artist KG time: {artist_time:.2f}s")
-                    print(f"📊 Artist KG result type: {type(artist_result)}")
+                    print(f"⏱️ Entity KG time: {artist_time:.2f}s")
+                    print(f"📊 Entity KG result type: {type(artist_result)}")
                     
                     # Convert dataclass to dict
                     if hasattr(artist_result, '__dict__'):
                         artist_dict = self._convert_dataclass_to_dict(artist_result)
-                        print(f"📊 Artist KG result (converted):")
+                        print(f"📊 Entity KG result (converted):")
                         print(f"{json.dumps(artist_dict, indent=2, default=str)}")
                     else:
                         artist_dict = artist_result
-                        print(f"📊 Artist KG result (dict):")
+                        print(f"📊 Entity KG result (dict):")
                         print(f"{json.dumps(artist_dict, indent=2, default=str)}")
                     
                     enrichment_results[f"artist_kg_{artist_name}"] = artist_dict
@@ -306,7 +306,7 @@ class RealEnrichmentTest:
                         self.total_costs += artist_dict.get('cost_usd', 0.0)
                     
                 except Exception as e:
-                    print(f"❌ Artist KG failed: {e}")
+                    print(f"❌ Entity KG failed: {e}")
         
         return enrichment_results
 
@@ -342,7 +342,7 @@ class RealEnrichmentTest:
         }
         
         payload = {
-            "model": "google/gemini-2.5-flash-image-preview",
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
             "messages": [
                 {
                     "role": "user",

@@ -35,7 +35,7 @@ Unlike traditional event platforms with rigid forms and categories, De Onderbuik
 - **Pain**: Managing multiple platforms, updating information
 - **Goal**: Reach audience through simple poster upload and conversation
 
-### 3. Artist/Performer — "Asha"
+### 3. Entity/Performer — "Asha"
 
 - **Age**: 31, electronic music producer
 - **Need**: Promote upcoming shows, connect with fans
@@ -62,7 +62,7 @@ Unlike traditional event platforms with rigid forms and categories, De Onderbuik
 
 - Poster upload → automatic context extraction
 - Conversational event setup: "Tickets are €25 early bird, €30 at door"
-- Automatic enrichment of venue/artist information
+- Automatic enrichment of venue/entity information
 - Ticketing integration through natural language
 - Real-time updates: "We're sold out for Saturday"
 
@@ -291,7 +291,7 @@ Shall I show you how to track sales?
 
 **Setup Fee:** €2.50 (one-time)
 - Poster processing & context extraction
-- Venue/artist enrichment
+- Venue/entity enrichment
 - Listing activation
 
 **Transaction Fee:** 3% of ticket sales
@@ -304,7 +304,7 @@ Shall I show you how to track sales?
 ✅ Real-time sales dashboard
 ✅ Attendee messaging system
 ✅ Automatic social media snippets
-✅ Context enrichment (artist bios, venue history)
+✅ Context enrichment (entity bios, venue history)
 ✅ Semantic discovery (found through natural language)
 ✅ Refund management
 
@@ -321,7 +321,7 @@ traditional platforms charging 5-7% + payment processing!
 Want to see a projection of your revenue after fees?
 ```
 
-### Scenario 3: Discovering Artist Information
+### Scenario 3: Discovering Entity Information
 
 ```terminal
 🧑 Lisa: I keep seeing posters for "Joris Voorn" around Amsterdam.
@@ -330,7 +330,7 @@ Who is he?
 🤖 De Onderbuik: Joris Voorn is a Dutch electronic music legend!
 Let me paint you a picture:
 
-🎧 **The Artist**
+🎧 **The Entity**
 Born in Tilburg, now Amsterdam-based, Joris Voorn has been
 shaping electronic music since 1997. He started as an architect
 (yes, designing buildings!) before music took over. That
@@ -575,7 +575,7 @@ Contexts grow richer over time:
 Initial: "DJ at Paradiso on March 15"
      ↓
 After enrichment: "DJ Palms Trax performs at Paradiso Amsterdam
-on March 15. British artist based in Berlin, known for blending
+on March 15. British entity based in Berlin, known for blending
 Chicago house with UK rave nostalgia. 142K Spotify listeners..."
      ↓
 After event: "...Previous show sold out, crowd peaked at 2:30am
@@ -685,7 +685,7 @@ Poster Upload → Context Extraction → Enrichment → Live Listing
 ### Phase 2 (Enhancement)
 
 - Multi-city support
-- Artist pages with auto-updates
+- Entity pages with auto-updates
 - Social features (share events)
 - Recommendation engine
 

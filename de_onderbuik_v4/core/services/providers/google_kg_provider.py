@@ -3,7 +3,7 @@ Google Knowledge Graph Provider - Entity Information Enrichment
 
 Purpose:
     Fetches entity information from Google Knowledge Graph API
-    for enriching events with artist, venue, and topic data.
+    for enriching events with entity, venue, and topic data.
 
 Critical Components:
     - GoogleKGProvider: Main API client

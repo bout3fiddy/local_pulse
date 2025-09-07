@@ -49,9 +49,8 @@ class ModelConfig(BaseSettings):
     # Required API key (with fallback for testing)
     openrouter_api_key: str = Field(default="missing-openrouter-key", env="OPENROUTER_API_KEY")
     
-    # V4 Model Strategy: Two Gemini models
-    image_model: str = Field(default="google/gemini-2.5-flash-image-preview")  # For image ingestion
-    text_model: str = Field(default="google/gemini-2.5-flash-lite")  # For everything else
+    # V4 Model Strategy: Single multimodal model
+    multimodal_model: str = Field(default="google/gemini-2.5-flash-lite", env="MULTIMODAL_MODEL")  # For all text and image processing
     
     # Model settings
     model_timeout: float = Field(default=30.0, gt=0)
@@ -62,8 +61,7 @@ class ModelConfig(BaseSettings):
     requests_per_minute: int = Field(default=60, gt=0)
     
     # Cost estimates (for monitoring)
-    image_cost_per_request: float = Field(default=0.002)  # ~$2 per 1000 images
-    text_cost_per_1k_tokens: float = Field(default=0.0001)  # Very cheap
+    cost_per_request: float = Field(default=0.002)  # ~$2 per 1000 requests (multimodal)
 
 class PerformanceConfig(BaseSettings):
     """Performance and cost controls."""
@@ -99,3 +97,4 @@ class V4Config(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+        extra = "ignore"  # Ignore extra environment variables

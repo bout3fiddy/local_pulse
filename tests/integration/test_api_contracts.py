@@ -93,7 +93,7 @@ def sample_event_data():
         "category": "music",
         "price": 25.0,
         "city": "Amsterdam",
-        "artists": ["Test Artist"],
+        "artists": ["Test Entity"],
         "tags": ["test", "api"]
     }
 

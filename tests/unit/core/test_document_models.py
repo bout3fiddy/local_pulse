@@ -144,7 +144,7 @@ def test_model_deserialization():
         "category": "music",
         "status": "published",
         "price": 30.0,
-        "artists": ["Artist 1", "Artist 2"],
+        "artists": ["Entity 1", "Entity 2"],
         "tags": ["test", "music"]
     }
     

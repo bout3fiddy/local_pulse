@@ -31,7 +31,7 @@ class EnrichmentSource(Enum):
 class EnrichmentRequest:
     """Request for entity enrichment."""
     entity_name: str
-    entity_type: str  # "venue", "artist", "genre"
+    entity_type: str  # "venue", "entity", "genre"
     context: Optional[str] = None  # Additional context
     max_cost_usd: float = 0.05  # Cost limit
     required_fields: List[str] = field(default_factory=list)

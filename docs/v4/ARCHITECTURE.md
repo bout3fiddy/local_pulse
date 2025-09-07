@@ -258,7 +258,7 @@ Organizer Response Generator
     ↓
 [PARALLEL PROCESSES]
     ├─ Background Enrichment:
-    │   ├─ Google Knowledge Graph (Free) → Artist/venue info
+    │   ├─ Google Knowledge Graph (Free) → Entity/venue info
     │   ├─ Google Places API ($0.017/req) → Venue details
     │   └─ Tavily Research ($0.008/credit) → Context & reviews
     │
@@ -269,7 +269,7 @@ Organizer Response Generator
     │    └─ Continuous enrichment with each interaction
     ↓
 Enrichment Results Presentation
-    ├─ "I've discovered that [Artist] won [Award] in [Year]"
+    ├─ "I've discovered that [Entity] won [Award] in [Year]"
     ├─ "Your venue [Venue] is known for [Atmosphere]"
     ├─ "Would you like to add [Special Features/Packages]?"
     └─ Continue collaborative refinement
@@ -740,7 +740,7 @@ async def smart_enrichment(entity_type: str, entity_name: str):
         return cached
 
     # STEP 2: Try Google Knowledge Graph (free, <100ms)
-    if entity_type in ["artist", "venue", "genre"]:
+    if entity_type in ["entity", "venue", "genre"]:
         kg_result = await google_kg.search(
             query=entity_name,
             types=[entity_type],

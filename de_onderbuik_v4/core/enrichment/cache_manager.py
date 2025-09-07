@@ -3,12 +3,12 @@ Enrichment Cache Manager - Cost-Optimized Caching
 
 Purpose:
     Manages enrichment cache to minimize API costs.
-    Stores venue and artist data with TTL management.
+    Stores venue and entity data with TTL management.
 
 Critical Components:
     - EnrichmentCache: Main cache interface
     - VenueCache: Venue-specific caching
-    - ArtistCache: Artist-specific caching
+    - ArtistCache: Entity-specific caching
     - TTLManager: Expiration handling
 
 Navigation Guide:
@@ -20,7 +20,7 @@ Navigation Guide:
 Design Decisions:
     - ChromaDB for unified storage (no separate cache system)
     - 7-day TTL for venue data (changes slowly)
-    - 30-day TTL for artist data (stable)
+    - 30-day TTL for entity data (stable)
     - Trade-off: Storage space for API cost savings
 
 Dependencies:
@@ -38,7 +38,7 @@ Example Usage:
 Performance Notes:
     - Cache lookup: 5-10ms
     - Cache hit rate: ~80% after warm-up
-    - Storage: ~1KB per venue, ~500B per artist
+    - Storage: ~1KB per venue, ~500B per entity
 """
 
 from typing import Optional, Dict, Any, List
@@ -55,7 +55,7 @@ from ...core.observability.metrics_implementation import MetricsCollector
 
 CACHE_TTL = {
     "venue": timedelta(days=7),      # Venues don't change often
-    "artist": timedelta(days=30),    # Artist info is stable
+    "entity": timedelta(days=30),    # Entity info is stable
     "related": timedelta(days=1),    # Related events change daily
     "news": timedelta(hours=6)       # News updates frequently
 }
@@ -87,7 +87,7 @@ class EnrichmentCache:
         """
         Generate cache key.
 
-        @param cache_type: Type of cache (venue/artist/etc)
+        @param cache_type: Type of cache (venue/entity/etc)
         @param identifier: Unique identifier
         @return: Cache key
         """
@@ -178,12 +178,12 @@ class EnrichmentCache:
 
     async def get_artist(self, artist_name: str) -> Optional[Dict[str, Any]]:
         """
-        Get cached artist data.
+        Get cached entity data.
         
-        @param artist_name: Artist to look up
+        @param artist_name: Entity to look up
         @return: Cached data or None
         """
-        key = self._generate_key("artist", artist_name)
+        key = self._generate_key("entity", artist_name)
 
         try:
             result = self.cache.get(
@@ -192,19 +192,19 @@ class EnrichmentCache:
             )
 
             if not result['ids']:
-                self.metrics.increment("cache_miss", labels={"type": "artist"})
+                self.metrics.increment("cache_miss", labels={"type": "entity"})
                 return None
 
             metadata = result['metadatas'][0]
 
             # Check TTL
             cached_at = datetime.fromisoformat(metadata['cached_at'])
-            if datetime.now() - cached_at > CACHE_TTL['artist']:
-                self.logger.debug(f"Artist cache expired: {artist_name}")
+            if datetime.now() - cached_at > CACHE_TTL['entity']:
+                self.logger.debug(f"Entity cache expired: {artist_name}")
                 self.cache.delete(ids=[key])
                 return None
 
-            self.metrics.increment("cache_hit", labels={"type": "artist"})
+            self.metrics.increment("cache_hit", labels={"type": "entity"})
 
             # Parse and return data
             return json.loads(result['documents'][0])
@@ -215,13 +215,13 @@ class EnrichmentCache:
 
     async def store_artist(self, artist_name: str, data: Dict[str, Any], source: str):
         """
-        Store artist data in cache.
+        Store entity data in cache.
         
-        @param artist_name: Artist identifier
-        @param data: Artist data to cache
+        @param artist_name: Entity identifier
+        @param data: Entity data to cache
         @param source: API source (musicbrainz/spotify/tavily)
         """
-        key = self._generate_key("artist", artist_name)
+        key = self._generate_key("entity", artist_name)
 
         try:
             # Upsert to handle updates
@@ -229,18 +229,18 @@ class EnrichmentCache:
                 ids=[key],
                 documents=[json.dumps(data)],
                 metadatas=[{
-                    "type": "artist",
+                    "type": "entity",
                     "identifier": artist_name,
                     "source": source,
                     "cached_at": datetime.now().isoformat(),
-                    "ttl_hours": int(CACHE_TTL['artist'].total_seconds() / 3600)
+                    "ttl_hours": int(CACHE_TTL['entity'].total_seconds() / 3600)
                 }]
             )
 
             self.logger.debug(
-                f"Cached artist data",
+                f"Cached entity data",
                 extra={
-                    "artist": artist_name,
+                    "entity": artist_name,
                     "source": source,
                     "data_size": len(json.dumps(data))
                 }
@@ -258,7 +258,7 @@ class EnrichmentCache:
         try:
             # Count cached items by type
             venue_result = self.cache.get(where={"type": "venue"}, include=["metadatas"])
-            artist_result = self.cache.get(where={"type": "artist"}, include=["metadatas"])
+            artist_result = self.cache.get(where={"type": "entity"}, include=["metadatas"])
             
             venue_count = len(venue_result['ids']) if venue_result['ids'] else 0
             artist_count = len(artist_result['ids']) if artist_result['ids'] else 0
@@ -267,10 +267,10 @@ class EnrichmentCache:
             # Assuming average 3 lookups per cached item
             cost_savings = {
                 "venue": venue_count * 3 * 0.017,  # Places API cost
-                "artist": artist_count * 3 * 0.008,  # Tavily cost
+                "entity": artist_count * 3 * 0.008,  # Tavily cost
                 "total": 0
             }
-            cost_savings["total"] = cost_savings["venue"] + cost_savings["artist"]
+            cost_savings["total"] = cost_savings["venue"] + cost_savings["entity"]
 
             return {
                 "cached_venues": venue_count,
@@ -284,7 +284,7 @@ class EnrichmentCache:
             return {
                 "cached_venues": 0,
                 "cached_artists": 0,
-                "estimated_savings": {"venue": 0, "artist": 0, "total": 0},
+                "estimated_savings": {"venue": 0, "entity": 0, "total": 0},
                 "cache_hit_rate": 0.0
             }
 

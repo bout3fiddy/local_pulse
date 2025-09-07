@@ -43,7 +43,7 @@ Provide:
 - Historical significance
 - Notable characteristics
 - Capacity/size (if venue)
-- Genre associations (if artist/venue)
+- Genre associations (if entity/venue)
 - Recent activity
 
 Format as JSON with these fields:
@@ -111,7 +111,7 @@ class DualPathEnricher:
                 return cached
 
         # 2. Try Google Knowledge Graph (FREE)
-        if self.google_kg and entity_type in ['artist', 'venue', 'genre']:
+        if self.google_kg and entity_type in ['entity', 'venue', 'genre']:
             if kg_result := await self._enrich_with_kg(entity_name, entity_type):
                 self.stats['kg_hits'] += 1
                 await self._cache_result(entity_name, entity_type, kg_result)

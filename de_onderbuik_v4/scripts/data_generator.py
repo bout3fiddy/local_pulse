@@ -89,24 +89,24 @@ AMSTERDAM_VENUES = [
 
 EVENT_TITLES = {
     EventCategory.MUSIC: {
-        "en": ["{artist} Live at {venue}", "{genre} Night: {artist}", "{artist} - {tour} Tour", "An Evening with {artist}"],
-        "nl": ["{artist} Live in {venue}", "{genre} Avond: {artist}", "{artist} - {tour} Tournee", "Een Avond met {artist}"],
-        "de": ["{artist} Live im {venue}", "{genre} Nacht: {artist}", "{artist} - {tour} Tour", "Ein Abend mit {artist}"],
-        "it": ["{artist} Live al {venue}", "Notte {genre}: {artist}", "{artist} - Tour {tour}", "Una Serata con {artist}"],
-        "es": ["{artist} en Vivo en {venue}", "Noche de {genre}: {artist}", "{artist} - Gira {tour}", "Una Noche con {artist}"],
-        "fr": ["{artist} en Concert au {venue}", "Soirée {genre}: {artist}", "{artist} - Tournée {tour}", "Une Soirée avec {artist}"],
-        "zh": ["{artist}现场演出在{venue}", "{genre}之夜：{artist}", "{artist} - {tour}巡演", "与{artist}共度夜晚"],
-        "ru": ["{artist} Живой концерт в {venue}", "{genre} Вечер: {artist}", "{artist} - {tour} Тур", "Вечер с {artist}"]
+        "en": ["{entity} Live at {venue}", "{genre} Night: {entity}", "{entity} - {tour} Tour", "An Evening with {entity}"],
+        "nl": ["{entity} Live in {venue}", "{genre} Avond: {entity}", "{entity} - {tour} Tournee", "Een Avond met {entity}"],
+        "de": ["{entity} Live im {venue}", "{genre} Nacht: {entity}", "{entity} - {tour} Tour", "Ein Abend mit {entity}"],
+        "it": ["{entity} Live al {venue}", "Notte {genre}: {entity}", "{entity} - Tour {tour}", "Una Serata con {entity}"],
+        "es": ["{entity} en Vivo en {venue}", "Noche de {genre}: {entity}", "{entity} - Gira {tour}", "Una Noche con {entity}"],
+        "fr": ["{entity} en Concert au {venue}", "Soirée {genre}: {entity}", "{entity} - Tournée {tour}", "Une Soirée avec {entity}"],
+        "zh": ["{entity}现场演出在{venue}", "{genre}之夜：{entity}", "{entity} - {tour}巡演", "与{entity}共度夜晚"],
+        "ru": ["{entity} Живой концерт в {venue}", "{genre} Вечер: {entity}", "{entity} - {tour} Тур", "Вечер с {entity}"]
     },
     EventCategory.ARTS: {
-        "en": ["{artist} - New Exhibition", "Contemporary {medium} Showcase", "{theme} - Group Exhibition"],
-        "nl": ["{artist} - Nieuwe Tentoonstelling", "Hedendaagse {medium} Showcase", "{theme} - Groepstentoonstelling"],
-        "de": ["{artist} - Neue Ausstellung", "Zeitgenössische {medium} Ausstellung", "{theme} - Gruppenausstellung"],
-        "it": ["{artist} - Nuova Mostra", "Vetrina {medium} Contemporanea", "{theme} - Mostra Collettiva"],
-        "es": ["{artist} - Nueva Exposición", "Muestra {medium} Contemporánea", "{theme} - Exposición Colectiva"],
-        "fr": ["{artist} - Nouvelle Exposition", "Vitrine {medium} Contemporaine", "{theme} - Exposition Collective"],
-        "zh": ["{artist} - 新展览", "当代{medium}展示", "{theme} - 群展"],
-        "ru": ["{artist} - Новая Выставка", "Современная {medium} Витрина", "{theme} - Групповая Выставка"]
+        "en": ["{entity} - New Exhibition", "Contemporary {medium} Showcase", "{theme} - Group Exhibition"],
+        "nl": ["{entity} - Nieuwe Tentoonstelling", "Hedendaagse {medium} Showcase", "{theme} - Groepstentoonstelling"],
+        "de": ["{entity} - Neue Ausstellung", "Zeitgenössische {medium} Ausstellung", "{theme} - Gruppenausstellung"],
+        "it": ["{entity} - Nuova Mostra", "Vetrina {medium} Contemporanea", "{theme} - Mostra Collettiva"],
+        "es": ["{entity} - Nueva Exposición", "Muestra {medium} Contemporánea", "{theme} - Exposición Colectiva"],
+        "fr": ["{entity} - Nouvelle Exposition", "Vitrine {medium} Contemporaine", "{theme} - Exposition Collective"],
+        "zh": ["{entity} - 新展览", "当代{medium}展示", "{theme} - 群展"],
+        "ru": ["{entity} - Новая Выставка", "Современная {medium} Витрина", "{theme} - Групповая Выставка"]
     },
     EventCategory.THEATER: {
         "en": ["{title} - A {genre} Play", "{company} presents: {title}", "Musical: {title}"],
@@ -245,7 +245,7 @@ class DataGenerator:
                 }
                 
                 title = title_template.format(
-                    artist=random.choice(ARTISTS),
+                    entity=random.choice(ARTISTS),
                     venue=venue_info["name"],
                     genre=random.choice(genres.get(event_language, genres["en"])),
                     tour=random.choice(tours.get(event_language, tours["en"])),
@@ -397,8 +397,8 @@ class DataGenerator:
             ],
             # Specific request
             [
-                ("user", "I want to see {artist} perform"),
-                ("assistant", "Great choice! {artist} is performing at {venue}..."),
+                ("user", "I want to see {entity} perform"),
+                ("assistant", "Great choice! {entity} is performing at {venue}..."),
                 ("user", "How much are tickets?"),
                 ("assistant", "Tickets are €{price}, with {tickets} still available...")
             ],
@@ -414,7 +414,7 @@ class DataGenerator:
             for role, content in template:
                 # Substitute placeholders
                 content = content.format(
-                    artist=event.artists[0] if event.artists else "the artist",
+                    entity=event.artists[0] if event.artists else "the entity",
                     venue=event.venue,
                     price=event.price,
                     tickets=event.tickets_available
