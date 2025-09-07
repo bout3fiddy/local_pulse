@@ -46,6 +46,15 @@ class ExtractionResult:
     source_grounding: Optional[Dict] = None  # Source map
     estimated_cost_usd: float = 0.0
 
+    # Optional provider search strings generated from extraction
+    # Structure:
+    #   {
+    #     "entity": {"primary": str, "alternates": list[str]},
+    #     "venue": {"primary": str, "alternates": list[str]},
+    #     "event": {"primary": str, "alternates": list[str]},
+    #   }
+    search_strings: Optional[Dict[str, Dict[str, Any]]] = None
+
     # Operation metadata
     status: ExtractionStatus = ExtractionStatus.FAILED
     confidence: float = 0.0
@@ -60,6 +69,8 @@ class ExtractionResult:
             self.search_filters = {}
         if self.event_data is None:
             self.event_data = {}
+        if self.search_strings is None:
+            self.search_strings = {}
 
 class ContentExtractor(ABC):
     """Abstract content extractor contract."""

@@ -59,7 +59,7 @@ def create_sample_events(count: int = 15):
     artists = [
         "Local Jazz Quartet", "Amsterdam Symphony", "Electronic Collective",
         "Indie Rock Band", "World Music Ensemble", "Classical Trio",
-        "DJ Collective", "Folk Singer", "Pop Artist", "Jazz Fusion Band"
+        "DJ Collective", "Folk Singer", "Pop Entity", "Jazz Fusion Band"
     ]
     
     base_date = datetime.now()
@@ -71,15 +71,15 @@ def create_sample_events(count: int = 15):
         
         venue = random.choice(venues)
         event_type = random.choice(event_types)
-        artist = random.choice(artists)
+        entity = random.choice(artists)
         
         # Create price (some free events)
         price = 0 if random.random() < 0.3 else random.randint(10, 75)
         
         event = {
             "id": f"evt_{i+1:03d}",
-            "title": f"{artist} - {event_type}",
-            "description": f"Join us for an amazing {event_type.lower()} featuring {artist} at {venue}. " +
+            "title": f"{entity} - {event_type}",
+            "description": f"Join us for an amazing {event_type.lower()} featuring {entity} at {venue}. " +
                           ("This is a free event, perfect for discovering new music!" if price == 0 else 
                            f"Tickets available for €{price}."),
             "venue": venue,

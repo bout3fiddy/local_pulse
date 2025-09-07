@@ -137,7 +137,7 @@ def mock_search_engine(sample_events):
                 query_lower in event.venue.lower(),
                 query_lower in event.description.lower(),
                 any(query_lower in tag.lower() for tag in event.tags),
-                any(query_lower in artist.lower() for artist in event.artists)
+                any(query_lower in entity.lower() for entity in event.artists)
             ]):
                 # Apply filters if provided
                 if filters:
@@ -190,11 +190,11 @@ async def test_venue_search(mock_search_engine):
 
 @pytest.mark.asyncio
 async def test_artist_search(mock_search_engine):
-    """Test searching by artist name."""
+    """Test searching by entity name."""
     results = await mock_search_engine.search("DJ Shadow")
     
     assert len(results) >= 1
-    assert any(any("dj shadow" in artist.lower() for artist in event.artists) for event in results)
+    assert any(any("dj shadow" in entity.lower() for entity in event.artists) for event in results)
 
 
 @pytest.mark.asyncio
@@ -570,7 +570,7 @@ async def test_search_result_completeness(mock_search_engine):
         
         if result.artists:
             assert isinstance(result.artists, list)
-            assert all(isinstance(artist, str) for artist in result.artists)
+            assert all(isinstance(entity, str) for entity in result.artists)
 
 
 @pytest.mark.asyncio

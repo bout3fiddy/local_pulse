@@ -8,7 +8,7 @@ Purpose:
 Critical Components:
     - Job: Base job class with common fields
     - ExtractionJob: Poster/text extraction job
-    - EnrichmentJob: Venue/artist enrichment job
+    - EnrichmentJob: Venue/entity enrichment job
     - NotificationJob: Status update notifications
 
 Navigation Guide:
@@ -164,13 +164,13 @@ class ExtractionJob(Job):
     target_collection: str = "events"
 
 class EnrichmentJob(Job):
-    """Venue/artist enrichment job."""
+    """Venue/entity enrichment job."""
 
     type: Literal[JobType.ENRICHMENT] = JobType.ENRICHMENT
 
     # Enrichment specific
     event_id: str
-    enrichment_targets: List[str] = ["venue", "artist", "related"]
+    enrichment_targets: List[str] = ["venue", "entity", "related"]
     force_refresh: bool = False
 
     # API preferences

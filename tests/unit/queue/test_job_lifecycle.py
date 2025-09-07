@@ -94,7 +94,7 @@ def sample_jobs():
         ),
         'enrichment': EnrichmentJob(
             event_id="evt_123",
-            enrichment_targets=["venue", "artist"]
+            enrichment_targets=["venue", "entity"]
         ),
         'notification': NotificationJob(
             notification_type="websocket",

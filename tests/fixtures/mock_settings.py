@@ -45,14 +45,12 @@ class MockModelConfig:
     
     def __init__(self):
         self.openrouter_api_key = "mock-openrouter-key-for-testing"
-        self.image_model = "google/gemini-2.5-flash-image-preview"
-        self.text_model = "google/gemini-2.5-flash-lite"
+        self.multimodal_model = "google/gemini-2.5-flash-lite"
         self.model_timeout = 5.0
         self.max_tokens = 1000
         self.temperature = 0.1
         self.requests_per_minute = 100
-        self.image_cost_per_request = 0.002
-        self.text_cost_per_1k_tokens = 0.0001
+        self.cost_per_request = 0.002
 
 
 class MockPerformanceConfig:

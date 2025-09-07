@@ -25,7 +25,7 @@ Design Decisions:
 Dependencies:
     - Used by: FastAPI application
     - Depends on: Queue service, UnifiedExtractor
-    - External: OpenRouter vision model (google/gemini-2.0-flash-exp) for poster analysis
+    - External: OpenRouter multimodal model (MULTIMODAL_MODEL env var) for poster analysis
 
 Example Usage:
     POST /ingest

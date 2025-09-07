@@ -57,7 +57,7 @@ def test_layered_queue_architecture():
             # Submit enrichment job  
             enrichment_id = await service.submit_enrichment(
                 event_id="evt_123",
-                targets=["venue", "artist"]
+                targets=["venue", "entity"]
             )
             print(f"✓ Enrichment job submitted: {enrichment_id}")
             

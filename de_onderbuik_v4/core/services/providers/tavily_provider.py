@@ -158,7 +158,8 @@ class TavilyProvider:
                            event_title: str,
                            date: str,
                            venue: str = "",
-                           location: str = "Netherlands") -> EventResearchResult:
+                           location: str = "Netherlands",
+                           search_query: Optional[str] = None) -> EventResearchResult:
         """
         Deep research for event information.
         
@@ -177,8 +178,8 @@ class TavilyProvider:
             logger.warning("Tavily provider disabled")
             return EventResearchResult(event_title=event_title, research_summary="Service disabled")
 
-        # Build optimized search query following best practices
-        query = self.build_event_query(event_title, date, venue, location)
+        # Build optimized search query following best practices or use provided override
+        query = (search_query or self.build_event_query(event_title, date, venue, location)).strip()
         
         # Create search request
         request = TavilySearchRequest(
@@ -519,7 +520,7 @@ class TavilyProvider:
         return reviews[:3]
 
     def _extract_artist_info(self, results: List[TavilySearchResult], event_title: str) -> Dict[str, Any]:
-        """Extract artist information from results."""
+        """Extract entity information from results."""
         artist_info = {
             "name": "",
             "genre": "",
@@ -528,11 +529,11 @@ class TavilyProvider:
             "social_media": []
         }
 
-        # Simple artist name extraction from event title
+        # Simple entity name extraction from event title
         # This could be enhanced with NLP
         potential_artists = []
         
-        # Look for patterns like "Artist Name at Venue" or "Artist Name - Event"
+        # Look for patterns like "Entity Name at Venue" or "Entity Name - Event"
         artist_patterns = [
             r'^([^-]+?)\s+(?:at|@)\s+',
             r'^([^-]+?)\s+-\s+',

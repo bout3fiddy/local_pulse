@@ -194,7 +194,7 @@ def test_add_event_with_complex_metadata(chromadb_store):
     """Test adding event with complex metadata (lists, dicts)."""
     complex_metadata = {
         "venue": "Paradiso",
-        "artists": ["Artist 1", "Artist 2", "Artist 3"],  # List
+        "artists": ["Entity 1", "Entity 2", "Entity 3"],  # List
         "pricing": {"regular": "€25", "student": "€15"},  # Dict
         "tags": None,  # None value
         "capacity": 1500  # Integer
@@ -212,7 +212,7 @@ def test_add_event_with_complex_metadata(chromadb_store):
     # Verify complex data was serialized correctly
     metadata = result["metadata"]
     assert metadata["venue"] == "Paradiso"
-    assert "Artist 1" in metadata["artists"]  # JSON serialized
+    assert "Entity 1" in metadata["artists"]  # JSON serialized
     assert "regular" in metadata["pricing"]   # JSON serialized
     assert metadata["tags"] == ""             # None converted to empty string
     assert metadata["capacity"] == "1500"     # Integer converted to string

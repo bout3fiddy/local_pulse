@@ -51,6 +51,7 @@ from ..services.service_registry import ServiceRegistry, RegistryFactory
 from ..services.cost_manager import CostManager
 from ..observability.structured_logger import get_logger
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from .search_query_optimizer import generate_candidate_queries, select_queries
 
 # ============================================================================
 # ENRICHMENT SOURCES CONFIGURATION
@@ -63,7 +64,7 @@ ENRICHMENT_SOURCES = {
         {"name": "places_api", "cost": 0.017, "priority": 3},
         {"name": "tavily", "cost": 0.008, "priority": 4}
     ],
-    "artist": [
+    "entity": [
         {"name": "cache", "cost": 0, "priority": 1},
         {"name": "musicbrainz", "cost": 0, "priority": 2},
         {"name": "spotify", "cost": 0.005, "priority": 3},
@@ -155,9 +156,9 @@ class EnrichmentOrchestrator:
                 elif isinstance(event_data["artists"], list):
                     artist_names = event_data["artists"]
             
-            # Also check for artist field (singular)
-            if event_data.get("artist") and event_data["artist"] not in artist_names:
-                artist_names.append(event_data["artist"])
+            # Also check for entity field (singular)
+            if event_data.get("entity") and event_data["entity"] not in artist_names:
+                artist_names.append(event_data["entity"])
 
             # Parallel enrichment tasks
             tasks = []
@@ -167,10 +168,10 @@ class EnrichmentOrchestrator:
                     self._enrich_venue(venue_name, force_refresh)
                 )
 
-            for artist in artist_names:
-                if artist.strip():
+            for entity in artist_names:
+                if entity.strip():
                     tasks.append(
-                        self._enrich_artist(artist.strip(), force_refresh)
+                        self._enrich_artist(entity.strip(), force_refresh)
                     )
 
             # Execute parallel enrichment
@@ -197,7 +198,7 @@ class EnrichmentOrchestrator:
                 if i == 0 and venue_name:  # First result is venue
                     enrichment["venue_details"] = result["data"]
                     total_cost += result["cost"]
-                else:  # Artist results
+                else:  # Entity results
                     enrichment["artist_details"].append(result["data"])
                     total_cost += result["cost"]
 
@@ -266,11 +267,16 @@ class EnrichmentOrchestrator:
                 # Call appropriate service
                 data = None
                 if source["name"] == "google_kg":
-                    data = await self._call_google_kg(venue_name)
+                    # Use short optimized query when available (prefer venue/entity)
+                    candidates = {"venue": [venue_name], "entity": [venue_name], "event": []}
+                    chosen = select_queries(candidates, provider='google_kg')
+                    data = await self._call_google_kg(chosen['google_kg'] or venue_name)
                 elif source["name"] == "places_api":
                     data = await self._call_places_api(venue_name)
                 elif source["name"] == "tavily":
-                    data = await self._call_tavily(f"{venue_name} venue")
+                    candidates = {"event": [], "entity": [venue_name], "venue": [venue_name]}
+                    chosen = select_queries(candidates, provider='tavily')
+                    data = await self._call_tavily(chosen['tavily'] or venue_name)
                 else:
                     continue
 
@@ -302,11 +308,11 @@ class EnrichmentOrchestrator:
                             artist_name: str,
                             force_refresh: bool) -> Dict[str, Any]:
         """
-        Enrich artist data.
+        Enrich entity data.
         
-        @param artist_name: Artist to enrich
+        @param artist_name: Entity to enrich
         @param force_refresh: Bypass cache
-        @return: Artist data with cost
+        @return: Entity data with cost
         """
         # Check cache first
         if not force_refresh:
@@ -315,7 +321,7 @@ class EnrichmentOrchestrator:
                 return {"data": cached, "cost": 0, "source": "cache"}
 
         # Try sources in order
-        for source in ENRICHMENT_SOURCES["artist"]:
+        for source in ENRICHMENT_SOURCES["entity"]:
             if source["name"] == "cache":
                 continue
 
@@ -338,7 +344,7 @@ class EnrichmentOrchestrator:
                 elif source["name"] == "spotify":
                     data = await self._call_spotify(artist_name)
                 elif source["name"] == "tavily":
-                    data = await self._call_tavily(f"{artist_name} artist musician")
+                    data = await self._call_tavily(f"{artist_name} entity musician")
                 else:
                     continue
 
@@ -355,7 +361,7 @@ class EnrichmentOrchestrator:
             except Exception as e:
                 self.logger.warning(
                     f"Source failed: {source['name']}",
-                    extra={"error": str(e), "artist": artist_name}
+                    extra={"error": str(e), "entity": artist_name}
                 )
                 
                 # Record failure for circuit breaker
@@ -456,14 +462,14 @@ class EnrichmentOrchestrator:
             self.logger.error(f"Tavily API failed: {e}")
             return None
 
-    async def _call_musicbrainz(self, artist: str) -> Optional[Dict[str, Any]]:
+    async def _call_musicbrainz(self, entity: str) -> Optional[Dict[str, Any]]:
         """Call MusicBrainz API."""
         try:
             # This would call the actual MusicBrainz API
             # For now, return mock data
-            self.logger.debug(f"Mock MusicBrainz call for: {artist}")
+            self.logger.debug(f"Mock MusicBrainz call for: {entity}")
             return {
-                "name": artist,
+                "name": entity,
                 "genre": "Electronic",
                 "country": "Netherlands",
                 "source": "musicbrainz"
@@ -472,14 +478,14 @@ class EnrichmentOrchestrator:
             self.logger.error(f"MusicBrainz API failed: {e}")
             return None
 
-    async def _call_spotify(self, artist: str) -> Optional[Dict[str, Any]]:
+    async def _call_spotify(self, entity: str) -> Optional[Dict[str, Any]]:
         """Call Spotify API."""
         try:
             # This would call the actual Spotify API
             # For now, return mock data
-            self.logger.debug(f"Mock Spotify call for: {artist}")
+            self.logger.debug(f"Mock Spotify call for: {entity}")
             return {
-                "name": artist,
+                "name": entity,
                 "popularity": 75,
                 "followers": 10000,
                 "source": "spotify"

@@ -211,7 +211,7 @@ class TestUnifiedSearchEngine:
             
             # Specific intent
             (SearchRequest(
-                query="jazz concert at paradiso tonight with specific artist"
+                query="jazz concert at paradiso tonight with specific entity"
             ), SearchIntent.SPECIFIC),
         ]
 

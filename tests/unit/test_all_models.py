@@ -191,7 +191,7 @@ class TestEventModel:
             venue="Serialization Venue",
             category=EventCategory.MUSIC,
             price=25.5,
-            artists=["Artist One", "Artist Two"],
+            artists=["Entity One", "Entity Two"],
             tags=["test", "serialization"]
         )
         
@@ -202,7 +202,7 @@ class TestEventModel:
         assert event_dict["title"] == "Serialization Test"
         assert event_dict["category"] == "music"
         assert event_dict["price"] == 25.5
-        assert event_dict["artists"] == ["Artist One", "Artist Two"]
+        assert event_dict["artists"] == ["Entity One", "Entity Two"]
         
         # Serialize to JSON
         event_json = original_event.model_dump_json()
@@ -722,7 +722,7 @@ class TestModelErrorHandling:
     def test_large_data_handling(self):
         """Test handling of large data sets."""
         # Test EventModel with many artists and tags
-        many_artists = [f"Artist {i}" for i in range(100)]
+        many_artists = [f"Entity {i}" for i in range(100)]
         many_tags = [f"tag{i}" for i in range(50)]
         
         event = EventModel(

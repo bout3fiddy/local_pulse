@@ -47,7 +47,7 @@ from de_onderbuik_v4.core.contracts.extraction import ExtractionMode
 from de_onderbuik_v4.core.observability.structured_logger import get_logger
 # Optional: Only import if using OpenAI embeddings for higher quality
 # from chromadb.utils import embedding_functions
-# from core.contracts.config import SystemConfig
+# from de_onderbuik_v4.core.contracts.config import V4Config
 
 class ExtractionWorker(BaseWorker):
     """Worker for processing extraction jobs."""
@@ -71,16 +71,18 @@ class ExtractionWorker(BaseWorker):
 
         # OPTION 2: Use OpenAI embeddings only if you need higher quality
         # Uncomment below to use OpenAI (costs money):
-        # config = SystemConfig()
+        # from de_onderbuik_v4.core.services.service_config import ServiceConfiguration
         # from chromadb.utils import embedding_functions
-        # openai_ef = embedding_functions.OpenAIEmbeddingFunction(
-        #     api_key=config.models.openai_api_key,
-        #     model_name=config.models.embedding_model  # text-embedding-3-small
-        # )
-        # self.events_collection = context.chromadb.get_or_create_collection(
-        #     name="events",
-        #     embedding_function=openai_ef
-        # )
+        # service_config = ServiceConfiguration.load_from_env()
+        # if service_config.openai.enabled:
+        #     openai_ef = embedding_functions.OpenAIEmbeddingFunction(
+        #         api_key=service_config.openai.api_key,
+        #         model_name=service_config.openai.embedding_model  # text-embedding-3-small
+        #     )
+        #     self.events_collection = context.chromadb.get_or_create_collection(
+        #         name="events",
+        #         embedding_function=openai_ef
+        #     )
 
     async def process(self, job: ExtractionJob) -> Dict[str, Any]:
         """
@@ -167,7 +169,7 @@ class ExtractionWorker(BaseWorker):
                 from de_onderbuik_v4.core.queue.job_models import EnrichmentJob
                 enrichment_job = EnrichmentJob(
                     event_id=event_id,
-                    enrichment_targets=["venue", "artist"],
+                    enrichment_targets=["venue", "entity"],
                     correlation_id=job.correlation_id
                 )
                 await self.context.queue_service.queue_manager.enqueue(enrichment_job)
@@ -188,16 +190,16 @@ class ExtractionWorker(BaseWorker):
 
     async def _process_image(self, base64_content: str) -> str:
         """
-        Process image content using OpenRouter vision model.
+        Process image content using OpenRouter multimodal model.
 
         @param base64_content: Base64 encoded image
         @return: Extracted text from poster
         """
-        # Use OpenRouter with Gemini vision model for poster analysis
+        # Use OpenRouter with Gemini multimodal model for poster analysis
         import aiohttp
-        from de_onderbuik_v4.core.contracts.config import SystemConfig
+        from de_onderbuik_v4.core.contracts.config import V4Config
 
-        config = SystemConfig()
+        config = V4Config()
 
         headers = {
             "Authorization": f"Bearer {config.models.openrouter_api_key}",
@@ -205,7 +207,7 @@ class ExtractionWorker(BaseWorker):
         }
 
         payload = {
-            "model": config.models.vision_model,  # google/gemini-2.0-flash-exp
+            "model": config.models.multimodal_model,  # google/gemini-2.5-flash-lite
             "messages": [{
                 "role": "user",
                 "content": [
@@ -235,8 +237,8 @@ class ExtractionWorker(BaseWorker):
                     result = await response.json()
                     return result["choices"][0]["message"]["content"]
                 else:
-                    # Fall back to simpler model if primary fails
-                    payload["model"] = config.models.fallback_vision_model
+                    # Fall back to same model (no separate fallback needed for multimodal)
+                    payload["model"] = config.models.multimodal_model
                     async with session.post(
                         "https://openrouter.ai/api/v1/chat/completions",
                         headers=headers,

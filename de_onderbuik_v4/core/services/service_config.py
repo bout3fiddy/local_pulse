@@ -147,15 +147,13 @@ class OpenRouterConfig:
     api_key: Optional[str] = None
     enabled: bool = False
     
-    # Two separate models for different use cases
-    text_model: str = 'google/gemini-2.5-flash-lite'  # For text processing, extraction, synthesis
-    vision_model: str = 'google/gemini-2.5-flash-image-preview'  # For image analysis
+    # Single multimodal model for all use cases
+    multimodal_model: str = 'google/gemini-2.5-flash-lite'  # For text and image processing, extraction, synthesis
     
     rate_limit: int = 10  # requests per second
     timeout: float = 30.0
     max_tokens: int = 500
-    cost_per_1k_tokens: float = 0.001  # For text model
-    vision_cost_per_image: float = 0.00124  # For vision model
+    cost_per_request: float = 0.001  # For multimodal model
     temperature: float = 0.3  # Conservative for factual synthesis
 
 @dataclass
@@ -189,6 +187,10 @@ class ServiceConfiguration:
     cache_first: bool = True
     fallback_enabled: bool = True
     monitoring_enabled: bool = True
+    # Query optimizer settings
+    enable_query_optimizer: bool = True
+    kg_max_query_tokens: int = 8
+    tavily_max_query_tokens: int = 12
     
     # Environment
     environment: str = "development"
@@ -237,8 +239,7 @@ class ServiceConfiguration:
         openrouter = OpenRouterConfig(
             api_key=openrouter_key,
             enabled=bool(openrouter_key),
-            text_model=os.getenv('OPENROUTER_TEXT_MODEL', 'google/gemini-2.5-flash-lite'),
-            vision_model=os.getenv('OPENROUTER_VISION_MODEL', 'google/gemini-2.5-flash-image-preview'),
+            multimodal_model=os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
             rate_limit=int(os.getenv('OPENROUTER_RATE_LIMIT', '10')),
             timeout=float(os.getenv('OPENROUTER_TIMEOUT', '30.0'))
         )
@@ -265,7 +266,10 @@ class ServiceConfiguration:
             fallback_enabled=os.getenv('SERVICE_FALLBACK_ENABLED', 'true').lower() == 'true',
             monitoring_enabled=os.getenv('SERVICE_MONITORING_ENABLED', 'true').lower() == 'true',
             environment=os.getenv('ENVIRONMENT', 'development'),
-            debug_mode=os.getenv('DEBUG_MODE', 'false').lower() == 'true'
+            debug_mode=os.getenv('DEBUG_MODE', 'false').lower() == 'true',
+            enable_query_optimizer=os.getenv('ENABLE_QUERY_OPTIMIZER', 'true').lower() == 'true',
+            kg_max_query_tokens=int(os.getenv('KG_MAX_QUERY_TOKENS', '8')),
+            tavily_max_query_tokens=int(os.getenv('TAVILY_MAX_QUERY_TOKENS', '12'))
         )
 
         logger.info(
@@ -396,7 +400,7 @@ class ServiceConfiguration:
             "google_kg_cost": self.google_kg.cost_per_request,
             "google_places_cost": self.google_places.cost_per_request,
             "tavily_cost": self.tavily.cost_per_request,
-            "openrouter_cost": self.openrouter.cost_per_1k_tokens / 1000,  # Per token
+            "openrouter_cost": self.openrouter.cost_per_request,  # Per request
             "openai_cost": self.openai.cost_per_1k_tokens / 1000  # Per token
         }
 
@@ -430,8 +434,7 @@ class ServiceConfiguration:
             },
             "openrouter": {
                 "enabled": self.openrouter.enabled,
-                "text_model": self.openrouter.text_model,
-                "vision_model": self.openrouter.vision_model,
+                "multimodal_model": self.openrouter.multimodal_model,
                 "rate_limit": self.openrouter.rate_limit,
                 "timeout": self.openrouter.timeout
             },

@@ -346,15 +346,13 @@ class UnifiedExtractor(ContentExtractor):
         # Configure models based on preference
         if use_local_model:
             # Use Ollama for FREE local inference
-            self.text_model_id = "gemma2:2b"
-            self.vision_model_id = "gemma2:2b"
+            self.multimodal_model_id = "gemma2:2b"
             self.model_url = "http://localhost:11434"
             logger.info("Using Ollama local model (FREE)")
         else:
-            # Use appropriate Gemini models via OpenRouter API
-            self.text_model_id = "google/gemini-2.5-flash-lite"  # For text processing
-            self.vision_model_id = "google/gemini-2.5-flash-image-preview"  # For image analysis
-            logger.info("Using Gemini API models (text + vision)")
+            # Use single Gemini multimodal model via OpenRouter API
+            self.multimodal_model_id = os.environ.get('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')
+            logger.info(f"Using multimodal model: {self.multimodal_model_id}")
         
         # Cache for extraction examples (improves quality)
         self.event_examples = self._load_event_examples()
@@ -554,8 +552,34 @@ class UnifiedExtractor(ContentExtractor):
                 result.confidence = 0.0
                 result.event_data = {}
             
-            result.model_used = self.text_model_id
+            result.model_used = self.multimodal_model_id
             result.estimated_cost_usd = 0.001  # OpenRouter with Gemini 2.0 Flash
+            
+            # Populate candidate search strings for downstream enrichment
+            try:
+                event_name = (result.event_data or {}).get('event_name') or ''
+                venue_name = (result.event_data or {}).get('venue_name') or ''
+                artists = (result.event_data or {}).get('artists') or []
+                primary_artist = artists[0] if isinstance(artists, list) and artists else ''
+
+                def _clean(s: str) -> str:
+                    s = (s or '').strip()
+                    s = re.sub(r"\s+", " ", s)
+                    s = re.sub(r"[\u2600-\u27BF]", "", s)  # remove common emoji range
+                    return s[:128]
+
+                event_primary = _clean(event_name)
+                venue_primary = _clean(venue_name)
+                entity_primary = _clean(primary_artist or event_name or venue_name)
+
+                result.search_strings = {
+                    "event": {"primary": event_primary, "alternates": [a for a in [_clean(primary_artist), _clean(venue_name)] if a and a != event_primary][:2]},
+                    "venue": {"primary": venue_primary, "alternates": [a for a in [_clean(event_name), _clean(primary_artist)] if a and a != venue_primary][:2]},
+                    "entity": {"primary": entity_primary, "alternates": [a for a in [_clean(event_name), _clean(venue_name)] if a and a != entity_primary][:2]}
+                }
+            except Exception:
+                # Non-blocking; leave search_strings empty on failure
+                result.search_strings = result.search_strings or {}
             
             return result
             
@@ -609,7 +633,7 @@ class UnifiedExtractor(ContentExtractor):
                 result.search_filters = {}
                 result.confidence = 0.0
             
-            result.model_used = self.text_model_id
+            result.model_used = self.multimodal_model_id
             result.estimated_cost_usd = 0.0005  # OpenRouter query extraction
             
             return result
@@ -651,7 +675,7 @@ class UnifiedExtractor(ContentExtractor):
             }
             
             payload = {
-                "model": self.text_model_id,
+                "model": self.multimodal_model_id,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": content}
@@ -697,7 +721,7 @@ class UnifiedExtractor(ContentExtractor):
             r'[€$]\d+',  # Prices
             r'doors?\s+(?:open|at)',  # Door times
             r'tickets?\s+(?:available|at)',  # Ticket info
-            r'featuring',  # Artist listings
+            r'featuring',  # Entity listings
             r'presents',  # Presentation format
         ]
         

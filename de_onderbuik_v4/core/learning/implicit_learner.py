@@ -680,7 +680,7 @@ class ImplicitLearner:
         
         category_keywords = {
             'music': ['music', 'concert', 'band', 'singer', 'jazz', 'rock', 'pop', 'classical'],
-            'arts': ['art', 'exhibition', 'gallery', 'painting', 'sculpture', 'artist'],
+            'arts': ['art', 'exhibition', 'gallery', 'painting', 'sculpture', 'entity'],
             'theater': ['theater', 'play', 'drama', 'comedy', 'musical', 'opera'],
             'sports': ['sports', 'football', 'basketball', 'tennis', 'match', 'game'],
             'food': ['food', 'restaurant', 'cuisine', 'dining', 'chef', 'cooking'],

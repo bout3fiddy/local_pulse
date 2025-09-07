@@ -9,7 +9,7 @@ Purpose:
 Critical Components:
     - Text pattern extraction validation
     - Date/time parsing accuracy
-    - Venue and artist name extraction
+    - Venue and entity name extraction
     - Multilingual text processing
 
 Navigation Guide:

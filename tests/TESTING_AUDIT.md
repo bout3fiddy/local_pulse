@@ -118,7 +118,7 @@ Per our **Pragmatic Resilience Architect** principles:
 ✅ test_lisa_context_preservation         # Context across turns
 ✅ test_marcus_event_creation_journey     # Marcus's organizer flow
 ✅ test_marcus_event_management          # Event modification
-✅ test_asha_artist_promotion_journey    # Asha's artist flow
+✅ test_asha_artist_promotion_journey    # Asha's entity flow
 ✅ test_multilingual_event_search        # 6 languages tested
 ✅ test_multilingual_organizer_flow      # Multi-language creation
 ✅ test_conversation_context_preservation # Context memory
@@ -145,7 +145,7 @@ Per our **Pragmatic Resilience Architect** principles:
 # Complete search system validation
 ✅ test_basic_text_search                 # Text query processing
 ✅ test_venue_search                      # Venue name search
-✅ test_artist_search                     # Artist search
+✅ test_artist_search                     # Entity search
 ✅ test_category_search                   # Category filtering
 ✅ test_empty_search                      # Empty query handling
 ✅ test_no_results_search                 # No results scenario
