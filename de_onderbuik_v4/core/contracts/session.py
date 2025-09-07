@@ -70,7 +70,7 @@ class SessionManager(ABC):
 
         MUST generate secure session ID.
         MUST initialize with appropriate defaults.
-        MUST store in fast cache (Redis).
+        MUST store in fast cache (ChromaDB).
         """
         pass
 

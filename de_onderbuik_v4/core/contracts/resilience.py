@@ -89,7 +89,7 @@ class RateLimiter(ABC):
         Check if request is allowed and consume tokens.
 
         MUST be atomic (check and consume in one operation).
-        MUST handle distributed environments (Redis-based).
+        MUST handle distributed environments (ChromaDB-based).
         MUST track by multiple keys (user, IP, global).
 
         Returns: True if allowed, False if rate limited.

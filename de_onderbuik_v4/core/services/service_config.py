@@ -146,11 +146,16 @@ class OpenRouterConfig:
     """OpenRouter API configuration for LLM synthesis."""
     api_key: Optional[str] = None
     enabled: bool = False
-    model: str = 'google/gemini-2.5-flash-lite'
+    
+    # Two separate models for different use cases
+    text_model: str = 'google/gemini-2.5-flash-lite'  # For text processing, extraction, synthesis
+    vision_model: str = 'google/gemini-2.5-flash-image-preview'  # For image analysis
+    
     rate_limit: int = 10  # requests per second
     timeout: float = 30.0
     max_tokens: int = 500
-    cost_per_1k_tokens: float = 0.001
+    cost_per_1k_tokens: float = 0.001  # For text model
+    vision_cost_per_image: float = 0.00124  # For vision model
     temperature: float = 0.3  # Conservative for factual synthesis
 
 @dataclass
@@ -197,19 +202,20 @@ class ServiceConfiguration:
         @return: Configured service configuration
         @rtype: ServiceConfiguration
         """
-        # Google Knowledge Graph (via service account)
-        google_creds = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
+        # Google Knowledge Graph (via API key)
+        google_kg_key = os.getenv('GOOGLE_KG_API_KEY')
         google_kg = GoogleKGConfig(
-            api_key=google_creds,  # Service account path
-            enabled=bool(google_creds),
+            api_key=google_kg_key,
+            enabled=bool(google_kg_key),
             rate_limit=int(os.getenv('GOOGLE_KG_RATE_LIMIT', '10')),
             timeout=float(os.getenv('GOOGLE_KG_TIMEOUT', '5.0'))
         )
 
-        # Google Places (via service account)
+        # Google Places (via API key)
+        google_places_key = os.getenv('GOOGLE_PLACES_API_KEY')
         google_places = GooglePlacesConfig(
-            api_key=google_creds,  # Service account path
-            enabled=bool(google_creds),
+            api_key=google_places_key,
+            enabled=bool(google_places_key),
             rate_limit=int(os.getenv('GOOGLE_PLACES_RATE_LIMIT', '5')),
             timeout=float(os.getenv('GOOGLE_PLACES_TIMEOUT', '5.0'))
         )
@@ -231,7 +237,8 @@ class ServiceConfiguration:
         openrouter = OpenRouterConfig(
             api_key=openrouter_key,
             enabled=bool(openrouter_key),
-            model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite'),
+            text_model=os.getenv('OPENROUTER_TEXT_MODEL', 'google/gemini-2.5-flash-lite'),
+            vision_model=os.getenv('OPENROUTER_VISION_MODEL', 'google/gemini-2.5-flash-image-preview'),
             rate_limit=int(os.getenv('OPENROUTER_RATE_LIMIT', '10')),
             timeout=float(os.getenv('OPENROUTER_TIMEOUT', '30.0'))
         )
@@ -423,7 +430,8 @@ class ServiceConfiguration:
             },
             "openrouter": {
                 "enabled": self.openrouter.enabled,
-                "model": self.openrouter.model,
+                "text_model": self.openrouter.text_model,
+                "vision_model": self.openrouter.vision_model,
                 "rate_limit": self.openrouter.rate_limit,
                 "timeout": self.openrouter.timeout
             },

@@ -2,73 +2,78 @@
 Mock settings for testing without requiring real API keys.
 
 This module provides mock settings that can be used in tests
-to avoid needing real API credentials.
+to avoid needing real API credentials. Matches V4's clean architecture.
 """
 
-from pydantic import SecretStr
-from de_onderbuik_v3.core.config.settings import Settings
+from de_onderbuik_v4.core.contracts.config import V4Config, ChromaDBConfig, ModelConfig, PerformanceConfig
 
 
-class MockSettings(Settings):
-    """Mock settings for testing."""
+class MockV4Config:
+    """Mock V4 configuration for testing - plain Python class to avoid env loading."""
     
     def __init__(self):
-        """Initialize with mock values."""
-        # Override the __init__ to not load from environment
-        super().__init__(
-            openrouter_api_key=SecretStr("mock-openrouter-key"),
-            pinecone_api_key=SecretStr("mock-pinecone-key"),
-            pinecone_index_name="mock-index",
-            pinecone_namespace="dev",  # Use valid namespace
-            llm_model="gpt-4o-mini",
-            embedding_model="text-embedding-3-small",
-            temperature=0.7,
-            max_tokens=800,
-            top_p=0.9,
-            frequency_penalty=0.0,
-            presence_penalty=0.0,
-            enable_streaming=True,
-            enable_logging=True,
-            log_level="INFO",
-            environment="dev",  # Use valid environment
-            batch_size=10,
-            max_retries=3,
-            timeout_seconds=30,
-            enable_caching=False,  # Disable caching for tests
-            cache_ttl_hours=24,
-            enable_monitoring=False,
-            enable_enrichment=False,
-            google_cloud_project=None,
-            google_application_credentials=None,
-            primary_model="gpt-4o-mini",
-            fallback_model="gemini/gemini-2.0-flash-thinking-exp:free",
-            model_router_config={
-                "default": "gpt-4o-mini",
-                "metadata_extraction": "gemini/gemini-2.0-flash-thinking-exp:free",
-                "narrative_generation": "gpt-4o-mini"
-            }
-        )
-    
-    def validate_required_services(self):
-        """Override validation to always pass for tests."""
-        return []
-    
-    @property 
-    def PRIMARY_MODEL(self):
-        """Alias for llm_model for compatibility."""
-        return self.llm_model
-    
-    @property
-    def OPENROUTER_BASE_URL(self):
-        """Return OpenRouter base URL."""
-        return "https://openrouter.ai/api/v1"
-    
-    @property
-    def OPENROUTER_API_KEY(self):
-        """Alias for openrouter_api_key for compatibility."""
-        return self.openrouter_api_key.get_secret_value()
+        """Initialize with mock values that don't require real APIs."""
+        
+        # Mock ChromaDB config
+        self.chromadb = MockChromaDBConfig()
+        
+        # Mock model config
+        self.models = MockModelConfig()
+        
+        # Mock performance config
+        self.performance = MockPerformanceConfig()
+        
+        # Environment settings
+        self.environment = "test"
+        self.debug = True
+        self.log_level = "DEBUG"
 
 
-def get_mock_settings() -> MockSettings:
-    """Get mock settings for testing."""
-    return MockSettings()
+class MockChromaDBConfig:
+    """Mock ChromaDB configuration."""
+    
+    def __init__(self):
+        self.persist_directory = "./test_chromadb_data"
+        self.host = None
+        self.port = None
+        self.timeout = 1.0
+        self.max_batch_size = 100
+
+
+class MockModelConfig:
+    """Mock model configuration."""
+    
+    def __init__(self):
+        self.openrouter_api_key = "mock-openrouter-key-for-testing"
+        self.image_model = "google/gemini-2.5-flash-image-preview"
+        self.text_model = "google/gemini-2.5-flash-lite"
+        self.model_timeout = 5.0
+        self.max_tokens = 1000
+        self.temperature = 0.1
+        self.requests_per_minute = 100
+        self.image_cost_per_request = 0.002
+        self.text_cost_per_1k_tokens = 0.0001
+
+
+class MockPerformanceConfig:
+    """Mock performance configuration."""
+    
+    def __init__(self):
+        self.failure_threshold = 2
+        self.recovery_timeout = 10
+        self.cache_ttl_seconds = 60
+        self.max_cache_entries = 100
+        self.max_concurrent_requests = 10
+        self.request_timeout = 30.0
+        self.max_cost_per_hour = 0.50
+        self.cost_alert_threshold = 0.30
+
+
+def get_mock_config() -> MockV4Config:
+    """Get mock V4 configuration for testing."""
+    return MockV4Config()
+
+# Backward compatibility
+def get_mock_settings() -> MockV4Config:
+    """Get mock settings for testing (backward compatibility)."""
+    return get_mock_config()

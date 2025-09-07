@@ -11,10 +11,9 @@ from enum import Enum
 from datetime import timedelta
 
 class CacheLevel(Enum):
-    """Cache hierarchy levels."""
+    """Cache hierarchy levels - V4 ChromaDB-only."""
     L1_MEMORY = "memory"      # <1ms, process-local
-    L2_REDIS = "redis"        # 1-5ms, distributed
-    L3_FIRESTORE = "firestore"  # 10-50ms, persistent
+    L2_CHROMADB = "chromadb"  # 1-10ms, persistent collections
 
 @dataclass
 class CacheEntry:

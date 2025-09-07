@@ -14,50 +14,58 @@ Tests the fundamental algorithms and logic without dependencies including:
 import sys
 from pathlib import Path
 
-# Add de_onderbuik_v3 to path
+# Add de_onderbuik_v4 to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from de_onderbuik_v3.ai.search.hybrid_search import SearchResult
-from de_onderbuik_v3.ai.search.query_classifier import QueryClassifier
-from de_onderbuik_v3.services.citation_extractor import CitationExtractor
+from de_onderbuik_v4.core.search.models import SearchResult
+from de_onderbuik_v4.core.classification.pattern_classifier import PatternClassifier
+from de_onderbuik_v4.core.contracts.search import SearchResult as ContractSearchResult
 
 
 def test_query_patterns():
     """Test query classification patterns."""
     print("\n✅ Testing Query Classification Patterns...")
     
-    classifier = QueryClassifier()
+    classifier = PatternClassifier()
     
     # Test greeting patterns
     greetings = ["hello", "hi", "hey", "good morning"]
     for greeting in greetings:
-        matches = classifier._matches_patterns(greeting, classifier.patterns["greeting"])
-        assert matches, f"Failed to match greeting: {greeting}"
+        result = classifier.classify(greeting)
+        from de_onderbuik_v4.core.contracts.classification import QueryComplexity
+        assert result.complexity == QueryComplexity.GREETING, f"Failed to match greeting: {greeting}"
     
-    # Test entity extraction
-    query = "jazz concerts in Amsterdam next week"
-    entities = classifier.extract_entities(query)
+    # Test structured patterns
+    structured_queries = [
+        ("tonight in Utrecht", "should detect date and location"),
+        ("events under €30", "should detect price filter"),
+        ("free events", "should detect free filter")
+    ]
     
-    assert "jazz" in entities.get("genres", [])
-    assert "next week" in entities.get("dates", [])
+    for query, description in structured_queries:
+        result = classifier.classify(query)
+        assert result.complexity == QueryComplexity.SIMPLE_STRUCTURED, f"Failed to classify structured query: {query} - {description}"
+        assert len(result.extracted_params) > 0, f"No parameters extracted for: {query}"
     
     print(f"  - Greeting patterns: OK")
-    print(f"  - Entity extraction: {entities}")
+    print(f"  - Structured patterns: OK")
 
 
 def test_merge_algorithm():
     """Test the result merging algorithm."""
     print("\n✅ Testing Result Merge Algorithm...")
     
-    # Test data
+    from datetime import datetime
+    
+    # Test data using ContractSearchResult (simpler structure)
     results1 = [
-        SearchResult(id="1", content="A", score=0.8, metadata={}, source="semantic"),
-        SearchResult(id="2", content="B", score=0.7, metadata={}, source="semantic"),
+        ContractSearchResult(id="1", content="A", score=0.8, metadata={}, source="semantic"),
+        ContractSearchResult(id="2", content="B", score=0.7, metadata={}, source="semantic"),
     ]
     
     results2 = [
-        SearchResult(id="2", content="B", score=1.0, metadata={}, source="metadata"),
-        SearchResult(id="3", content="C", score=0.9, metadata={}, source="metadata"),
+        ContractSearchResult(id="2", content="B", score=1.0, metadata={}, source="metadata"),
+        ContractSearchResult(id="3", content="C", score=0.9, metadata={}, source="metadata"),
     ]
     
     # Merge logic (from HybridSearchService.merge_results)
@@ -99,9 +107,7 @@ def test_citation_logic():
     """Test citation extraction logic."""
     print("\n✅ Testing Citation Extraction...")
     
-    extractor = CitationExtractor()
-    
-    # Test citation pattern matching
+    # Test citation pattern matching (algorithm that would be used in v4)
     text = "The event [1] at venue [2] costs [1] euros. See also [3]."
     import re
     pattern = re.compile(r'\[(\d+)\]')
@@ -201,30 +207,33 @@ def test_follow_up_detection():
     """Test follow-up question detection logic."""
     print("\n✅ Testing Follow-up Detection...")
     
-    classifier = QueryClassifier()
+    classifier = PatternClassifier()
     
-    # Test cases
+    # Test basic classification patterns (v4 doesn't have is_follow_up method)
+    # Instead, test that different query types are properly classified
     test_cases = [
-        # (query, has_history, last_was_question, expected)
-        ("yes", True, True, True),  # Answer to question
-        ("Tell me more", True, False, True),  # Continuation
-        ("What about techno?", True, False, True),  # Follow-up
-        ("Find jazz events", False, False, False),  # New conversation
-        ("Hello", True, False, False),  # Greeting not follow-up
+        ("yes", "Simple answer - should be complex"),
+        ("Tell me more", "Continuation - should be complex"),
+        ("What about techno?", "Follow-up - should be complex"),
+        ("Find jazz events", "New query - should be complex"),
+        ("Hello", "Greeting - should be greeting"),
     ]
     
-    for query, has_history, last_was_question, expected in test_cases:
-        # Simulate history
-        history = []
-        if has_history:
-            history = [
-                {"role": "user", "content": "Previous question"},
-                {"role": "assistant", "content": "Previous answer" + ("?" if last_was_question else ".")}
-            ]
+    from de_onderbuik_v4.core.contracts.classification import QueryComplexity
+    
+    for query, description in test_cases:
+        result = classifier.classify(query)
+        expected_greeting = query.lower() in ["hello", "hi", "hey"]
         
-        result = classifier.is_follow_up(query, history)
-        status = "✓" if result == expected else "✗"
-        print(f"  {status} '{query}' -> {result} (expected {expected})")
+        if expected_greeting:
+            status = "✓" if result.complexity == QueryComplexity.GREETING else "✗"
+            expected_type = "GREETING"
+        else:
+            # Most queries should be classified as complex or structured
+            status = "✓" if result.complexity in [QueryComplexity.COMPLEX_SEMANTIC, QueryComplexity.SIMPLE_STRUCTURED] else "✗"
+            expected_type = "COMPLEX/STRUCTURED"
+        
+        print(f"  {status} '{query}' -> {result.complexity} (expected {expected_type})")
 
 
 def test_score_normalization():

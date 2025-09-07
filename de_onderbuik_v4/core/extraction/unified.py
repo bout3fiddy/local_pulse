@@ -343,16 +343,18 @@ class UnifiedExtractor(ContentExtractor):
         self.api_key = os.environ.get('OPENROUTER_API_KEY', '')
         self.base_url = "https://openrouter.ai/api/v1/chat/completions"
         
-        # Configure model based on preference
+        # Configure models based on preference
         if use_local_model:
             # Use Ollama for FREE local inference
-            self.model_id = "gemma2:2b"
+            self.text_model_id = "gemma2:2b"
+            self.vision_model_id = "gemma2:2b"
             self.model_url = "http://localhost:11434"
             logger.info("Using Ollama local model (FREE)")
         else:
-            # Use Gemini via API
-            self.model_id = "google/gemini-2.0-flash-latest"
-            logger.info("Using Gemini API model")
+            # Use appropriate Gemini models via OpenRouter API
+            self.text_model_id = "google/gemini-2.5-flash-lite"  # For text processing
+            self.vision_model_id = "google/gemini-2.5-flash-image-preview"  # For image analysis
+            logger.info("Using Gemini API models (text + vision)")
         
         # Cache for extraction examples (improves quality)
         self.event_examples = self._load_event_examples()
@@ -552,7 +554,7 @@ class UnifiedExtractor(ContentExtractor):
                 result.confidence = 0.0
                 result.event_data = {}
             
-            result.model_used = self.model_id
+            result.model_used = self.text_model_id
             result.estimated_cost_usd = 0.001  # OpenRouter with Gemini 2.0 Flash
             
             return result
@@ -607,7 +609,7 @@ class UnifiedExtractor(ContentExtractor):
                 result.search_filters = {}
                 result.confidence = 0.0
             
-            result.model_used = self.model_id
+            result.model_used = self.text_model_id
             result.estimated_cost_usd = 0.0005  # OpenRouter query extraction
             
             return result
@@ -649,7 +651,7 @@ class UnifiedExtractor(ContentExtractor):
             }
             
             payload = {
-                "model": self.model_id,
+                "model": self.text_model_id,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": content}
@@ -676,7 +678,7 @@ class UnifiedExtractor(ContentExtractor):
                     
                     # Validate with Pydantic
                     validated = schema(**extracted_data)
-                    return validated.dict()
+                    return validated.model_dump()
                     
             except aiohttp.ClientError as e:
                 raise LLMExtractionError(f"Network error calling OpenRouter: {e}")

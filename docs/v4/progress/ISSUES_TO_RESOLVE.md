@@ -1,605 +1,614 @@
 # De Onderbuik v4 Issues to Resolve
 
-**Date**: Thursday, December 19, 2024
-**Source**: 001_v4_implementation_progress.md, IMPLEMENTATION_AUDIT.md  
-**Priority**: PHASE 1 COMPLETE ✅ - RECIPE 014 PREFERENCE LEARNING COMPLETE ✅
-
-**CRITICAL UPDATE**: Architecture documentation (ARCHITECTURE.md) describes extensive Event Organizer Collaborative Enhancement features (lines 250-400) that **DO NOT EXIST** in the codebase. This represents a major architecture-reality mismatch.
+**Date**: September 7, 2025
+**Status**: CRITICAL ENRICHMENT PIPELINE REDESIGN NEEDED
+**Priority**: COMPLETE MULTI-AGENT ENRICHMENT ARCHITECTURE
 
 ---
 
-## CRITICAL SYSTEM-BLOCKING ISSUES
+## CRITICAL ENRICHMENT PIPELINE ISSUES [BLOCKING]
 
-### 0. ARCHITECTURE-REALITY MISMATCH [CRITICAL]
+### 1. INSUFFICIENT POSTER ANALYSIS AGENT [CRITICAL]
 
-**Status**: DOCUMENTATION DESCRIBES NON-EXISTENT FEATURES  
-**Impact**: Major gap between planned and actual functionality
+**Current Problem**: The poster ingestion model only extracts basic event data but doesn't generate proper search strings for enrichment APIs.
 
-- ARCHITECTURE.md lines 250-400: Describes collaborative organizer chat that DOESN'T EXIST
-- ARCHITECTURE.md lines 196-248: Describes ingestion flow that DOESN'T EXIST
-- SessionManager class exists but has NO endpoints to use it
-- SemanticIngestionPipeline class exists but has NO API endpoint
-- add_chat_context method exists but is NEVER CALLED
+**Impact**:
 
-### 1. NO EVENT DATA [CRITICAL] ✅ RESOLVED
+- Generic searches like "VOGELFREI" match wrong entities (German legal term vs Utrecht venue)
+- Hardcoded location context ("Utrecht") makes no sense for global system
+- Poor search quality leads to irrelevant enrichment data
 
-**Status**: DATA POPULATION IMPLEMENTED  
-**Impact**: System can now be populated with test data for full functionality
+**Required Solution - Multi-Output Poster Agent**:
 
-- ✅ ChromaDB collections implemented and ready
-- ✅ Data population scripts created (Recipe 011)
-- ✅ Realistic test data generation available
-- ✅ Sample data files provided for immediate use
-- ⚠️ Need to run population script to have data for queries
+The poster analysis agent should output:
 
-### 2. NO EVENT INGESTION PATH [CRITICAL] ✅ RESOLVED
+1. **Basic Event Data**: Title, venue, date, time, price, artists (current functionality)
+2. **Search Strings for APIs**: Contextual search queries optimized for each enrichment service
+3. **Confidence Scores**: How confident the agent is about each extracted field
+4. **Disambiguation Context**: Additional context to help distinguish entities
 
-**Status**: IMPLEMENTED  
-**Impact**: Can now add new events to the system
+**Example Multi-Output Structure**:
 
-- ✅ Can add new events via POST /ingest endpoint
-- ✅ POST /ingest endpoint for Event Organizers implemented
-- ✅ Ingestion path complete with queue and worker processing
+```json
+{
+  "event_data": {
+    "title": "ELEKTRON LONGING RESILIENCE",
+    "venue": "VOGELFREI",
+    "date": "2023-10-31",
+    "artists": ["PLASTIC PERSOON", "BOTERBOTER"]
+  },
+  "search_strings": {
+    "venue_google_places": "VOGELFREI Utrecht event venue",
+    "venue_google_kg": "VOGELFREI Utrecht Netherlands venue",
+    "venue_tavily": "VOGELFREI Utrecht event space venue booking",
+    "artist_searches": [
+      "PLASTIC PERSOON Dutch electronic musician",
+      "BOTERBOTER Utrecht synth songwriter"
+    ],
+    "event_tavily": "ELEKTRON LONGING RESILIENCE VOGELFREI Utrecht October 2023"
+  },
+  "confidence": {
+    "venue_name": 0.95,
+    "event_title": 0.9,
+    "date": 0.85,
+    "artists": 0.8
+  },
+  "disambiguation": {
+    "venue_type": "event_venue",
+    "location": "Utrecht, Netherlands",
+    "genre": "electronic music",
+    "event_type": "live_performance"
+  }
+}
+```
 
-### 3. BROKEN DATA PIPELINE [CRITICAL] ✅ PARTIALLY FIXED
+### 2. MODEL ARCHITECTURE OVERSIMPLIFICATION [CRITICAL]
 
-**Status**: PIPELINE FUNCTIONAL - APIs NEED CONFIGURATION  
-**Impact**: Data processing functional but external APIs not configured
+**Current Problem**: Using separate vision and text models when one model can handle everything.
 
-- ✅ Enrichment now processes via Worker Pool
-- ✅ Queue system implemented and functional
-- ⚠️ External APIs need configuration - Google KG, Places, Tavily need API keys
-- ⚠️ ChromaDB storage path still needs implementation
+**Impact**:
 
-### 4. NO USER PROFILE SYSTEM [CRITICAL] ✅ RESOLVED - RECIPE 012 COMPLETE
+- Unnecessary complexity with two models
+- Higher costs for vision processing
+- Inconsistent extraction quality
 
-**Status**: FULLY IMPLEMENTED  
-**Impact**: Complete user profile management with session-based identification
+**Required Solution - Single Model Architecture**:
 
-- ✅ ProfileManager for user profile orchestration implemented
-- ✅ SessionMiddleware for automatic session creation and tracking
-- ✅ Profile API endpoints for CRUD operations (/api/v1/profile)
-- ✅ PreferenceTracker for implicit behavioral learning
-- ✅ Session-based user identification (no authentication required for local dev)
-- ✅ Personalization context generation for AI integration
-- ✅ Data export functionality (GDPR compliance)
-- ✅ Comprehensive test coverage (50+ test cases)
-- ✅ Performance targets met (<100ms profile operations)
+Use **Gemini 2.5 Flash Lite** for everything:
 
-**Recipe 012 Features**:
+- ✅ **Text extraction** from posters
+- ✅ **Search string generation**
+- ✅ **Enrichment validation**
+- ✅ **Data pruning and filtering**
 
-- Session-based identification via cookies/headers
-- Implicit preference learning from user interactions
-- Profile CRUD with soft/hard delete options
-- User context injection into all requests
-- Behavioral tracking (searches, clicks, venue interests)
-- Personalization data for search enhancement
+**Benefits**:
 
-### 5. NO CONVERSATION HISTORY SYSTEM [CRITICAL] ✅ RESOLVED - RECIPE 013 COMPLETE
+- Consistent model behavior across pipeline
+- Lower costs (no vision model premium)
+- Simpler configuration and maintenance
+- Better integration between pipeline stages
 
-**Status**: FULLY IMPLEMENTED  
-**Impact**: Complete conversation history management with context preservation and memory synthesis
+### 3. NO ENRICHMENT VALIDATION AGENT [CRITICAL]
 
-- ✅ ConversationManager for stateful multi-turn conversation orchestration
-- ✅ ContextBuilder for intelligent context assembly from multiple sources
-- ✅ MemorySynthesis for extracting and storing conversation insights
-- ✅ HistorySearch for semantic search through past conversations
-- ✅ FlowController for natural conversation flow management
-- ✅ Conversation API endpoints for history management (/api/v1/conversations)
-- ✅ Privacy filtering and content sanitization
-- ✅ Query expansion and result ranking
-- ✅ Conversation branching and flow control
-- ✅ Comprehensive test coverage (40+ test cases)
-- ✅ Performance targets met (<200ms turn processing)
+**Current Problem**: No validation of whether enrichment data is relevant to the original event.
 
-**Recipe 013 Features**:
+**Impact**:
 
-- Multi-turn conversation context preservation
-- Automatic memory synthesis every 5 turns
-- Semantic search through conversation history
-- Dynamic context window (2K-8K tokens)
-- Entity tracking and continuity
-- Conversation branching and replay
-- Privacy-preserving search with content sanitization
-- Natural flow control with clarifications and topic tracking
-- Integration with user profiles and session management
+- Irrelevant enrichment data stored (German legal terms vs Utrecht venues)
+- No quality control on enriched information
+- Users get confusing or wrong information
 
-### 6. NO PREFERENCE LEARNING SYSTEM [CRITICAL] ✅ RESOLVED - RECIPE 014 COMPLETE
+**Required Solution - Enrichment Validation Agent**:
 
-**Status**: FULLY IMPLEMENTED  
-**Impact**: Complete intelligent preference learning system with personalization capabilities
+After enrichment, run a **Gemini 2.5 Flash Lite** validation agent that:
 
-- ✅ PreferenceLearner for main learning orchestration implemented
-- ✅ ImplicitLearner for behavior-based preference inference
-- ✅ ExplicitLearner for statement-based preference extraction
-- ✅ PersonalizationEngine for applying preferences to experiences
-- ✅ PreferenceAnalytics for monitoring learning effectiveness
-- ✅ Comprehensive test coverage (50+ test cases, 2300+ lines)
-- ✅ Privacy controls with user-managed preference deletion
-- ✅ Performance targets met (<50ms interaction processing)
+1. **Compares** original event data with enrichment results
+2. **Filters out** irrelevant enrichment data
+3. **Scores** enrichment relevance and quality
+4. **Prunes** enrichment data to only keep relevant information
+5. **Flags** low-quality enrichments for human review
 
-**Recipe 014 Features**:
+**Example Validation Process**:
 
-- Implicit learning from user behavior (clicks, searches, engagement)
-- Explicit learning from natural language statements
-- Confidence scoring with temporal decay (90-day half-life)
-- Multi-signal preference calculation and validation
-- Personalized search result ranking and recommendation generation
-- Privacy-preserving preference management with export capabilities
-- Real-time analytics and A/B testing framework
-- Explanation generation for transparent personalization
+```json
+{
+  "original_event": {
+    "venue": "VOGELFREI",
+    "location": "Utrecht",
+    "genre": "electronic music"
+  },
+  "enrichment_input": {
+    "venue_data": {
+      "description": "German legal term for outlawry",
+      "wikipedia": "https://en.wikipedia.org/wiki/Vogelfrei"
+    }
+  },
+  "validation_result": {
+    "relevance_score": 0.1,
+    "keep_enrichment": false,
+    "reason": "Enrichment is about German legal term, not Utrecht venue",
+    "alternative_action": "search_with_different_query"
+  }
+}
+```
 
----
+### 4. NO HUMAN-IN-THE-LOOP ENRICHMENT [CRITICAL]
 
-## MISSING CORE COMPONENTS [BLOCKING]
+**Current Problem**: No collaborative approach to ensure enrichment quality.
 
-### 4. Unified Extractor [CRITICAL] ✅ COMPLETED
+**Impact**:
 
-**Status**: IMPLEMENTED  
-**Impact**: Can now process complex queries and ingest posters
+- System makes assumptions without user validation
+- No way to correct wrong enrichment data
+- Missing human knowledge that could improve results
 
-- Contract exists: `core/contracts/extraction.py`
-- Implementation: `core/extraction/unified.py` (706 lines)
-- Result: OpenRouter-based extraction with pattern fallback
+**Required Solution - Collaborative Enrichment Agent**:
 
-### 5. Pub/Sub Queue System [CRITICAL] ✅ COMPLETED
+After poster ingestion, engage user in conversation:
 
-**Status**: IMPLEMENTED  
-**Impact**: Full async processing capability
+1. **Present** extracted event data for user validation
+2. **Ask** clarifying questions about venue, artists, genre
+3. **Collect** additional human knowledge
+4. **Incorporate** user feedback into enrichment process
+5. **Learn** from user corrections for future improvements
 
-- Contract exists: `core/contracts/queue.py`
-- Implementation: `core/queue/queue_service.py` + `queue_manager.py`
-- Result: Recipe 002 compliant with layered architecture
+**Example Collaborative Flow**:
 
-### 6. Worker Pool [CRITICAL] ✅ COMPLETED
+```
+Agent: "I extracted this event data from your poster:
+- Event: ELEKTRON LONGING RESILIENCE
+- Venue: VOGELFREI
+- Date: October 31, 2023
+- Artists: PLASTIC PERSOON, BOTERBOTER, WILDGROEI
 
-**Status**: IMPLEMENTED  
-**Impact**: Full background job processing
+Is this correct? Can you tell me more about:
+- What type of venue is VOGELFREI?
+- What genre of music is this event?
+- Are there any artists I missed or misread?"
 
-- Contract exists: `core/contracts/queue.py:Worker`
-- Implementation: `core/queue/worker_pool.py` (540 lines)
-- Result: ExtractionWorker, EnrichmentWorker with graceful shutdown
+User: "Yes, VOGELFREI is an event space in Utrecht. It's electronic/experimental music. You got all the artists right."
 
-### 7. Authentication Middleware [HIGH]
+Agent: "Thanks! I'll use this to improve the enrichment search."
+```
 
-**Status**: NOT IMPLEMENTED  
-**Impact**: No security
+### 5. FINAL DATA CURATION MISSING [OPTIONAL]
 
-- Expected in: `api/` directory
-- Implementation: MISSING
-- Result: API is completely unsecured
+**Current Problem**: No final pass to clean and organize enrichment data before storage.
 
-### 8. Rate Limiting Middleware [HIGH]
+**Impact**:
 
-**Status**: NOT IMPLEMENTED  
-**Impact**: No abuse protection
+- Raw enrichment data stored without organization
+- Inconsistent data quality in database
+- No removal of irrelevant or low-quality information
 
-- Expected in: `api/` directory
-- Implementation: MISSING
-- Result: System vulnerable to abuse
+**Required Solution - Final Curation Agent**:
 
----
+Before storing in database, run **Gemini 2.5 Flash Lite** curation that:
 
-## USER INTERFACE ISSUES [CRITICAL]
-
-### 9. No Frontend [CRITICAL]
-
-**Status**: NOT STARTED  
-**Priority**: CRITICAL  
-**Impact**: Users cannot interact with the system
-
-Required components:
-
-- QueryInterface.tsx - Main search bar
-- ResultsDisplay.tsx - Event cards
-- FilterPanel.tsx - Date/location/price filters
-- LanguageSelector.tsx - Dutch/English toggle
-- ChatInterface.tsx - Conversational UI
-- PosterUpload.tsx - Event submission
-
-Suggested tech stack:
-
-- Next.js 14 with App Router
-- Tailwind CSS with Berkeley Mono font
-- shadcn/ui components
-- React Query for API integration
-- Zustand for state management
+1. **Organizes** all enrichment data into consistent structure
+2. **Removes** irrelevant or low-quality information
+3. **Synthesizes** information from multiple sources
+4. **Creates** final clean event record
+5. **Validates** data completeness and quality
 
 ---
 
-## EXTERNAL SERVICE INTEGRATION ISSUES [HIGH]
+## MULTI-AGENT ENRICHMENT ARCHITECTURE [REDESIGN]
 
-### 10. Session Storage [RESOLVED]
+### Agent 1: Poster Analysis Agent
 
-**Status**: USING CHROMADB  
-**Impact**: Unified data storage
+**Model**: Gemini 2.5 Flash Lite  
+**Input**: Poster image  
+**Output**: Event data + optimized search strings + confidence scores + disambiguation context
 
-- Previously: Redis for sessions
-- Now: ChromaDB sessions collection
-- Benefit: No separate cache infrastructure needed
+**Responsibilities**:
 
-### 11. Google Translate API [MEDIUM]
+- Extract all visible event information
+- Generate API-specific search strings
+- Provide confidence scores for each field
+- Add disambiguation context for entity resolution
 
-**Status**: SIMULATED  
-**Impact**: Translation may fail in production
+### Agent 2: Search String Optimization Agent
 
-- Currently: Using patterns for fallback
-- Need: API key configuration
-- Impact: Limited translation capability
+**Model**: Gemini 2.5 Flash Lite  
+**Input**: Basic event data + user context  
+**Output**: API-specific search queries optimized for each service
 
-### 12. Google Places API [HIGH]
+**Responsibilities**:
 
-**Status**: NOT CONFIGURED  
-**Impact**: No venue enrichment
+- Optimize search strings for Google Places API
+- Optimize search strings for Google Knowledge Graph
+- Optimize search strings for Tavily research
+- Add appropriate context without hardcoding
 
-- Need: API key configuration
-- Cost: $0.017/request
-- Impact: Venue data enrichment unavailable
+### Agent 3: Enrichment Validation Agent
 
-### 13. Tavily API [HIGH]
+**Model**: Gemini 2.5 Flash Lite  
+**Input**: Original event data + enrichment results  
+**Output**: Filtered/validated enrichment data + quality scores
 
-**Status**: NOT CONFIGURED  
-**Impact**: No deep research capability
+**Responsibilities**:
 
-- Need: API key configuration
-- Cost: $0.008/request
-- Impact: Deep research enrichment unavailable
+- Compare enrichment relevance to original event
+- Filter out irrelevant enrichment data
+- Score enrichment quality and usefulness
+- Flag low-quality enrichments for review
 
----
+### Agent 4: Collaborative Enhancement Agent
 
-## TESTING & DEPLOYMENT ISSUES [HIGH]
+**Model**: Gemini 2.5 Flash Lite  
+**Input**: Event data + enrichment results  
+**Output**: User questions + feedback integration + improved data
 
-### 14. Testing Coverage Incomplete [HIGH]
+**Responsibilities**:
 
-**Status**: 30% COMPLETE  
-**Impact**: System reliability unknown
+- Present extracted data for user validation
+- Ask clarifying questions about unclear data
+- Collect additional human knowledge
+- Learn from user corrections
 
-Missing tests:
+### Agent 5: Final Data Curation Agent
 
-- API endpoint tests
-- End-to-end tests
-- Load tests (100 req/s target not verified)
+**Model**: Gemini 2.5 Flash Lite  
+**Input**: All enrichment data + user feedback  
+**Output**: Clean, validated, comprehensive event data for storage
 
-### 15. Deployment Configuration Incomplete [HIGH]
+**Responsibilities**:
 
-**Status**: 60% COMPLETE  
-**Impact**: Production deployment not ready
-
-Missing:
-
-- Docker optimization
-- Kubernetes manifests
-- CI/CD pipeline
-
-### 16. Database Population [MEDIUM]
-
-**Status**: NOT STARTED  
-**Impact**: No data to work with
-
-Need to create:
-
-- Sample event data for testing
-- Data population scripts
-- Cache warming scripts
+- Synthesize all enrichment sources
+- Remove irrelevant or contradictory data
+- Organize data into consistent structure
+- Create final event record for database
 
 ---
 
-## DOCUMENTATION ISSUES [MEDIUM]
+## SPECIFIC TECHNICAL ISSUES TO RESOLVE
 
-### 17. Documentation Incomplete [MEDIUM]
+### 6. HARDCODED LOCATION CONTEXT [HIGH]
 
-**Status**: 70% COMPLETE  
-**Impact**: Difficult to maintain and deploy
+**Problem**:
 
-Missing:
+```python
+search_name = f"{entity_name} Utrecht"  # BAD - hardcoded
+```
 
-- API documentation
-- Deployment guide
-- Operations runbook
+**Solution**:
+
+- Extract location context from poster analysis
+- Use dynamic location context based on event data
+- Support global venues, not just Utrecht
+
+### 7. WRONG ENTITY MATCHING [HIGH]
+
+**Problem**:
+
+- "VOGELFREI" matches German legal term (kg:/m/0k0w399)
+- Should match Utrecht venue from https://www.vogelfrei.nl/
+
+**Solution**:
+
+- Better search string generation with venue context
+- Use Google Places API for venue-specific searches
+- Implement entity disambiguation logic
+
+### 8. NO ENRICHMENT QUALITY CONTROL [HIGH]
+
+**Problem**:
+
+- System stores irrelevant enrichment data
+- No validation of enrichment relevance
+- No pruning of low-quality data
+
+**Solution**:
+
+- Implement enrichment validation agent
+- Score enrichment relevance automatically
+- Filter out irrelevant data before storage
+
+### 9. MISSING COLLABORATIVE FEATURES [HIGH]
+
+**Problem**:
+
+- No user interaction after poster upload
+- No way to correct extraction mistakes
+- No human knowledge integration
+
+**Solution**:
+
+- Implement conversational enrichment flow
+- Add user validation and feedback collection
+- Create learning system from user corrections
+
+### 10. COLLABORATIVE ENDPOINTS MISSING FROM MAIN APP [CRITICAL]
+
+**Problem**:
+
+The main app (`main_app.py`) lacks collaborative conversation endpoints despite having basic chat functionality.
+
+**Current State**:
+
+- ✅ Basic `/api/v1/chat` endpoint exists
+- ✅ Query processing (`/query`) works
+- ✅ Organizer ingestion (`/organizer/ingest`) functional
+- ❌ **Missing**: Session-aware conversation management
+- ❌ **Missing**: Collaborative organizer enhancement endpoints
+- ❌ **Missing**: Context preservation across conversation turns
+
+**Impact**:
+
+- E2E tests bypass the actual API and call components directly
+- No real collaborative conversation flow in production app
+- Session management exists but isn't integrated into main endpoints
+- Manual API call tracking in tests instead of using real endpoints
+
+**Required Solution - Collaborative API Integration**:
+
+Add collaborative endpoints to `main_app.py`:
+
+1. **Session Management Integration**: Make `/api/v1/chat` session-aware
+2. **Organizer Conversation Endpoints**: Add collaborative enhancement flow
+3. **Context Preservation**: Maintain conversation state across turns
+4. **Multi-turn Conversations**: Support pricing/packages/vibe collection
+
+**Example Missing Endpoints**:
+
+```http
+POST /api/v1/organizer/session     # Create organizer session
+POST /api/v1/organizer/enhance     # Collaborative enhancement conversation
+GET  /api/v1/session/{id}/context  # Get conversation context
+POST /api/v1/session/{id}/turn     # Add conversation turn
+```
+
+### 11. E2E TEST ARCHITECTURE BYPASSES MAIN APP [CRITICAL]
+
+**Problem**:
+
+The E2E test directly calls internal components instead of testing the actual API endpoints.
+
+**Current Test Approach (WRONG)**:
+
+```python
+# Direct component calls - bypasses main app
+text_extractor = UnifiedExtractor()
+enrichment_pipeline = ResilientEnrichmentPipeline()
+self.vector_store.add_event()
+self.api_calls.append({...})  # Manual tracking
+```
+
+**Impact**:
+
+- E2E test doesn't validate actual API behavior
+- Manual API call tracking instead of real HTTP requests
+- Test complexity due to component-level testing
+- No validation of FastAPI endpoint integration
+
+**Required Solution - True E2E API Testing**:
+
+E2E test should use actual HTTP calls to main app:
+
+```python
+# Proper E2E test approach (RIGHT)
+async with httpx.AsyncClient(app=app, base_url="http://test") as client:
+    # 1. Organizer uploads poster via API
+    response = await client.post("/organizer/ingest", files={"file": poster})
+
+    # 2. Wait for background processing
+    await wait_for_job_completion(client, response.json()["job_id"])
+
+    # 3. Event seeker queries via API
+    response = await client.post("/api/v1/chat", json={"message": "romantic dinner"})
+
+    # 4. Verify collaborative features in response
+    assert "dinner + show package" in response.json()["response"]
+```
+
+**Benefits**:
+
+- Tests actual API behavior end-to-end
+- Validates FastAPI integration
+- Simpler test structure
+- Real HTTP request/response validation
+
+### 12. SESSION MANAGEMENT NOT INTEGRATED [HIGH]
+
+**Problem**:
+
+Session management components exist but aren't integrated into main app endpoints.
+
+**Current State**:
+
+- ✅ `SessionManager` class implemented
+- ✅ `ConversationManager` class implemented
+- ✅ Session collections in ChromaDB
+- ❌ **Missing**: Integration with `/api/v1/chat` endpoint
+- ❌ **Missing**: Session creation/retrieval in API calls
+- ❌ **Missing**: Context preservation between requests
+
+**Impact**:
+
+- Chat endpoint doesn't maintain conversation history
+- No user session tracking
+- Context lost between API calls
+- Collaborative features can't work without session state
+
+**Required Solution - Session Integration**:
+
+Integrate session management into main app:
+
+1. **Middleware**: Add session middleware to create/retrieve sessions
+2. **Chat Endpoint**: Make `/api/v1/chat` session-aware with context
+3. **Session Headers**: Support session IDs in request headers
+4. **Context Building**: Build conversation context from session history
 
 ---
 
-## SYSTEM LIMITATIONS (Current State)
+## IMPLEMENTATION ROADMAP
 
-**ACTUAL ENDPOINTS:**
+### Sprint 1: Search String Generation [CRITICAL]
 
-- POST /query - Process Event Seeker queries only
-- GET /health - Basic health check
-- POST /ingest - ✅ IMPLEMENTED (api/routes/organizer.py)
-- GET /ingest/{job_id}/status - ✅ IMPLEMENTED
-- POST /ingest/batch - ✅ IMPLEMENTED
-- GET/POST/PUT/DELETE /api/v1/profile - ✅ IMPLEMENTED (Recipe 012)
-- POST /api/v1/conversations/turn - ✅ IMPLEMENTED (Recipe 013)
-- GET /api/v1/conversations - ✅ IMPLEMENTED (Recipe 013)
-- POST /api/v1/conversations/search - ✅ IMPLEMENTED (Recipe 013)
-- DELETE /api/v1/conversations/{id} - ✅ IMPLEMENTED (Recipe 013)
+**Goal**: Generate proper search strings for each enrichment API
 
-**MISSING ENDPOINTS (Despite Documentation):**
+**Tasks**:
 
-- POST /organizer/chat - ❌ Does not exist
-- GET /organizer/session/{id} - ❌ Does not exist
-- POST /organizer/finalize/{id} - ❌ Does not exist
-- GET /metrics - ❌ Does not exist
-- POST /session/create - ❌ Does not exist
-- GET /session/{id} - ❌ Does not exist
-- POST /session/delete - ❌ Does not exist
+1. Modify poster analysis agent to output search strings
+2. Create search string optimization logic
+3. Remove hardcoded location context
+4. Test with various poster types
 
-The system CAN:
+**Success Criteria**:
 
-- Handle pattern-matched greetings and simple template responses
-- Process basic queries with template responses
-- Cache responses in multi-level cache
-- Translate between Dutch and English (pattern-based)
-- ✅ Process complex semantic queries (Unified Extractor implemented)
-- ✅ Ingest new event posters (POST /ingest endpoint with queue)
-- ✅ Handle background enrichment (Worker Pool processes jobs)
-- ✅ Support Event Organizers with ingestion endpoints
-- ✅ Manage user profiles with session-based identification (Recipe 012)
-- ✅ Track user preferences and behavior implicitly (Recipe 012)
-- ✅ Process multi-turn conversations with context preservation (Recipe 013)
-- ✅ Search conversation history semantically (Recipe 013)
-- ✅ Synthesize conversation memories automatically (Recipe 013)
-- ✅ Provide personalization context for AI integration (Recipe 012/013)
+- Search strings find correct entities (venues, artists)
+- No hardcoded assumptions
+- Works for global events, not just Utrecht
 
-The system CANNOT:
+### Sprint 2: Enrichment Validation [CRITICAL]
 
-- ~~Query any actual events~~ ✅ FIXED: Can populate database with realistic test data (Recipe 011)
-- ~~Store or retrieve user data~~ ✅ FIXED: Complete user profile system implemented (Recipe 012)
-- ~~Manage conversation history~~ ✅ FIXED: Complete conversation system implemented (Recipe 013)
-- Secure the API (no auth/rate limiting)
-- Provide a user interface (no frontend)
-- Use external enrichment APIs (need configuration)
+**Goal**: Validate enrichment relevance before storage
+
+**Tasks**:
+
+1. Implement enrichment validation agent
+2. Create relevance scoring system
+3. Add data pruning logic
+4. Test with known good/bad enrichments
+
+**Success Criteria**:
+
+- Irrelevant enrichments filtered out
+- Quality scores accurately reflect usefulness
+- Only relevant data stored in database
+
+### Sprint 3: Collaborative Enhancement [HIGH]
+
+**Goal**: Add human-in-the-loop validation and improvement
+
+**Tasks**:
+
+1. Design conversational enrichment flow
+2. Implement user feedback collection
+3. Add learning from user corrections
+4. Create improvement tracking
+
+**Success Criteria**:
+
+- Users can validate and correct extractions
+- System learns from user feedback
+- Enrichment quality improves over time
+
+### Sprint 4: Main App Collaborative Integration [CRITICAL]
+
+**Goal**: Integrate collaborative conversation endpoints into main app
+
+**Tasks**:
+
+1. Add session middleware to main app
+2. Make `/api/v1/chat` endpoint session-aware
+3. Add collaborative organizer enhancement endpoints
+4. Implement context preservation across conversation turns
+5. Add session management endpoints
+
+**Success Criteria**:
+
+- Chat endpoint maintains conversation history
+- Organizer collaborative flow works via API
+- Session state preserved between requests
+- Context building from session history functional
+
+### Sprint 5: E2E Test Architecture Fix [CRITICAL]
+
+**Goal**: Convert E2E test to use actual API endpoints instead of direct component calls
+
+**Tasks**:
+
+1. Replace direct component calls with HTTP requests
+2. Use FastAPI TestClient for API testing
+3. Remove manual API call tracking
+4. Add proper job completion waiting
+5. Test collaborative flow via real endpoints
+
+**Success Criteria**:
+
+- E2E test uses only HTTP API calls
+- Tests validate actual FastAPI endpoint behavior
+- Simpler test structure with real request/response validation
+- No direct component instantiation in tests
+
+### Sprint 6: Session Management Integration [HIGH]
+
+**Goal**: Fully integrate session management into all main app endpoints
+
+**Tasks**:
+
+1. Add session creation/retrieval middleware
+2. Update all endpoints to be session-aware
+3. Implement conversation context building
+4. Add session ID support in request headers
+5. Test session persistence across requests
+
+**Success Criteria**:
+
+- All endpoints support session management
+- Context preserved between API calls
+- Session middleware handles creation/retrieval automatically
+- Conversation history accessible via API
+
+### Sprint 7: Model Simplification [MEDIUM]
+
+**Goal**: Simplify to single model architecture
+
+**Tasks**:
+
+1. Migrate vision processing to Gemini 2.5 Flash Lite
+2. Remove vision model configuration
+3. Optimize costs and performance
+4. Update all documentation
+
+**Success Criteria**:
+
+- Single model handles all processing
+- Costs reduced by removing vision model
+- Consistent behavior across pipeline
 
 ---
 
-## PERFORMANCE IMPACT
+## SUCCESS METRICS
 
-Current performance status with Recipe 012/013 complete:
+### Quality Metrics
 
-- **Throughput**: 100 req/s target not tested (auth/rate limiting needed)
-- **Functionality**: ~85% of core backend functionality works (missing only frontend + external APIs)
-- **Cost**: Optimized for 85% of queries, full conversation management with memory synthesis
-- **Scalability**: Backend ready for horizontal scaling (missing only auth/rate limiting)
-- **User Management**: Complete profile and conversation history system operational
-- **Performance**: Profile ops <100ms, conversation turns <200ms, history search <100ms
+- **Entity Accuracy**: >95% correct venue/artist identification
+- **Enrichment Relevance**: >90% of enriched data is relevant
+- **User Validation**: >80% of users confirm enrichment accuracy
+- **Data Quality**: <5% irrelevant data in final storage
 
----
+### Performance Metrics
 
-## DATA ARCHITECTURE ISSUES [CRITICAL]
+- **Processing Time**: <15 seconds total pipeline
+- **Cost Efficiency**: <$0.03 per poster processing
+- **User Engagement**: >70% users complete collaborative validation
+- **System Learning**: Enrichment accuracy improves 10% per month
 
-### 1. **USER CONTEXT LOST AFTER 30 MINUTES [CRITICAL]**
+### Technical Metrics
 
-**Current State**: User data was in temporary storage with 30-min TTL
-**Impact**: No personalization, no history, users start fresh each time
-**Data Being Lost**:
+- **API Success Rate**: >95% successful enrichment calls
+- **Search Accuracy**: >90% correct entity matching
+- **Validation Accuracy**: >95% correct relevance scoring
+- **Pipeline Reliability**: <1% failed poster processing
 
-- Conversation history (deleted after session)
-- User preferences (never saved)
-- Search patterns (not tracked)
-- Session context (temporary only)
+### Architectural Metrics
 
-**Required Actions**:
-
-- Implement persistent user profiles in ChromaDB
-- Save conversation history in ChromaDB
-- Track user preferences and behavior in ChromaDB
-- All data now persisted in ChromaDB collections
-
-### 2. **CORE COLLECTIONS IMPLEMENTED [RESOLVED] ✅**
-
-**Current State**: All 8 ChromaDB collections configured and core data models implemented
-**Status**: RECIPE 007 COMPLETE - Core collections fully implemented
-
-**Implemented Collections**:
-
-1. `events` - Event data with vectors + metadata ✅ (EventModel + EventsCollection)
-2. `users` - User profiles and preferences ✅ (UserModel + UsersCollection)
-3. `sessions` - Active session tracking ✅ (Collection configured)
-4. `conversations` - Chat history persistence ✅ (Collection configured)
-5. `response_cache` - Performance caching ✅ (Collection configured)
-6. `organizers` - Event organizer profiles ✅ (OrganizerModel + OrganizersCollection)
-7. `analytics` - Usage tracking and insights ✅ (Collection configured)
-8. `enrichment_queue` - Background job tracking ✅ (Collection configured)
-
-**Implementation Details**:
-
-- Complete Pydantic v2 data models with validation
-- Full CRUD operations for events, users, and organizers
-- Semantic search and metadata filtering
-- Budget tracking for organizers
-- Privacy-first design for user data
-- 73 comprehensive test cases with >95% coverage
-
-### 3. **NO ANALYTICS OR TRACKING [HIGH]**
-
-**Current State**: No usage data collected
-**Impact**: Cannot understand user behavior or optimize system
-**Missing Data**:
-
-- Query patterns and frequency
-- Response times and performance
-- User engagement metrics
-- Cost per query tracking
-- Error rates and failures
-
-## CORE FUNCTIONALITY BLOCKERS
-
-### 4. **NO DATA PIPELINE [CRITICAL]**
-
-**Current State**: Cannot add any events to system
-**Impact**: System has no data to work with
-**Required Actions**:
-
-- Implement Unified Extractor (missing)
-- Implement POST /ingest endpoint (missing)
-- Create data population scripts
-- Build ChromaDB ingestion pipeline
-
-### 5. **UNIFIED EXTRACTOR MISSING [CRITICAL]**
-
-**Current State**: Core extraction component doesn't exist
-**Impact**: Cannot process any data for storage
-**Required Actions**:
-
-- Implement extraction.py following contract
-- Integrate with LangExtract
-- Connect to ingestion pipeline
-- Support both text and image extraction
-
-### 6. **NO QUEUE/WORKER SYSTEM [CRITICAL]**
-
-**Current State**: Async processing infrastructure missing
-**Impact**: Cannot handle background jobs
-**Required Actions**:
-
-- Implement QueueService contract
-- Implement Worker pool
-- Connect to ingestion flow
-- Enable background enrichment
-
-## ChromaDB MIGRATION BLOCKERS [NEW SECTION]
-
-### Critical Finding: NOT A MIGRATION - GREENFIELD IMPLEMENTATION
-
-**Key Insight**: The system was originally designed for separate vector/structured databases but has been redesigned to use ChromaDB exclusively. This is a unified architecture implementation.
-
-**Evidence**:
-
-- ChromaDB implementation completed in Phase 1
-- Original dual-database design replaced with unified ChromaDB
-- HybridSearchEngine expects dual databases but has no data
-- No events collection exists anywhere
-
-### Components Blocking ChromaDB Implementation
-
-| Component               | Blocking Issue     | ChromaDB Impact                     | Priority |
-| ----------------------- | ------------------ | ----------------------------------- | -------- |
-| **Unified Extractor**   | Doesn't exist      | Cannot extract data to store        | CRITICAL |
-| **Queue/Worker System** | Not implemented    | Cannot process async enrichment     | CRITICAL |
-| **Ingestion Endpoint**  | Not created        | Cannot add events to ChromaDB       | CRITICAL |
-| **ChromaDB Client**     | Not configured     | No connection to ChromaDB           | CRITICAL |
-| **Search Engine**       | Built for dual DBs | Needs complete rewrite for ChromaDB | HIGH     |
-| **Session Manager**     | Redis-based        | Needs ChromaDB backend              | MEDIUM   |
-| **Cache L2/L3**         | Redis-based        | Should use ChromaDB collections     | MEDIUM   |
-
-### ChromaDB-Ready Components (No Changes Needed)
-
-✅ **Translation Layer** - Database-agnostic  
-✅ **Fast Path Classifier** - Pure pattern matching  
-✅ **Response Orchestrator** - Works with any search results  
-✅ **Template Generator** - Database-agnostic  
-✅ **Enrichment Service** - External API calls only
-
-## DATABASE IMPLEMENTATION
-
-### 7. **BUILD CHROMADB FROM SCRATCH [HIGH]**
-
-**Current State**: No database implementation yet
-**Approach**: Build with ChromaDB from start
-
-**Implementation Tasks**:
-
-- Create `ChromaDBVectorStore` class
-- Build unified search engine for ChromaDB
-- Implement all 8 collections
-- No parallel query logic needed
-- No fusion complexity needed
-- Single database configuration
-
-### 8. **ENRICHMENT NEVER EXECUTES [HIGH]**
-
-**Current State**: Enrichment code exists but is never called
-**Impact**: Events lack enriched metadata
-**Required Actions**:
-
-- Connect enrichment to worker pool
-- Implement actual API calls (currently stubbed)
-- Store enrichment results in ChromaDB
-
-### 9. **NO AUTHENTICATION/RATE LIMITING [HIGH]**
-
-**Current State**: API completely unsecured
-**Impact**: System vulnerable to abuse
-**Required Actions**:
-
-- Implement auth middleware
-- Implement rate limiting
-- Add API key management
-- Cost control per user
-
-## PRIORITY RESOLUTION ORDER
-
-### Phase 1: Core Data Pipeline [CRITICAL] ✅ COMPLETED
-
-1. ✅ Implement Unified Extractor - DONE (core/extraction/unified.py)
-2. ✅ Implement Pub/Sub Queue System - DONE (queue_service.py, queue_manager.py)
-3. ✅ Implement Worker Pool - DONE (worker_pool.py)
-4. ✅ Create POST /ingest endpoint - DONE (api/routes/organizer.py)
-5. ✅ Connect enrichment pipeline - DONE (EnrichmentWorker integrated)
-
-### Phase 2: ChromaDB Data Population [HIGH] ✅ RECIPE 011 COMPLETE
-
-6. ✅ Build ChromaDBVectorStore class - DONE (ChromaDBManager implemented)
-7. ✅ Create unified ChromaDB connection - DONE (with connection pooling)
-8. ✅ Implement all 8 collections - DONE (CollectionFactory configured):
-   - events (with vectors + metadata) ✅
-   - users (persistent profiles) ✅
-   - sessions (active tracking) ✅
-   - conversations (chat history) ✅
-   - response_cache (performance) ✅
-   - organizers (event creators) ✅
-   - analytics (usage tracking) ✅
-   - enrichment_queue (jobs) ✅
-9. ✅ Configure ChromaDB connection - DONE (with circuit breakers)
-10. ✅ Core Collections Implementation - DONE (Recipe 007 complete):
-    - EventModel + EventsCollection with CRUD and search ✅
-    - UserModel + UsersCollection with preferences and history ✅
-    - OrganizerModel + OrganizersCollection with budget tracking ✅
-    - Complete Pydantic v2 validation and comprehensive testing ✅
-11. ✅ Session & Conversation Management - DONE (Recipe 008 complete):
-    - SessionsCollection with 30-minute TTL and automatic cleanup ✅
-    - ConversationsCollection with semantic search ✅
-    - SessionManager for high-level orchestration ✅
-    - Complete stateful conversation management ✅
-12. ✅ Performance Collections - DONE (Recipe 009 complete):
-    - CacheCollection with TTL and LRU eviction ✅
-    - AnalyticsCollection with usage tracking and cost analysis ✅
-    - QueueTrackerCollection with job status monitoring ✅
-    - CacheManager with multi-level cache orchestration ✅
-    - AnalyticsTracker with high-level analytics interface ✅
-    - Complete performance layer with comprehensive monitoring ✅
-13. ✅ Unified Search Engine - DONE (Recipe 010 complete):
-    - UnifiedSearchEngine with ChromaDB native hybrid search ✅
-    - QueryBuilder with natural language filter extraction ✅
-    - ResultRanker with multi-factor scoring and personalization ✅
-    - SearchAnalytics with performance monitoring and query analysis ✅
-    - Complete search layer with <200ms response times ✅
-    - 16 comprehensive test cases covering all search components ✅
-14. ✅ Data Population & Migration - DONE (Recipe 011 complete):
-    - DataGenerator with realistic test data creation ✅
-    - DataPopulator with batch operations and progress tracking ✅
-    - Sample data files with events, users, conversations ✅
-    - Comprehensive test suite with 25+ test cases ✅
-    - Ready for immediate use with population script ✅
-
-### Phase 3: User Experience [HIGH]
-
-11. Build persistent user profiles
-12. Implement conversation history
-13. Create preference learning
-14. Configure external services (Google KG, Places, Tavily)
-15. Build frontend components
-16. Implement user interface
+- **API Integration**: 100% of features accessible via HTTP endpoints
+- **Session Management**: >95% session state preservation across requests
+- **E2E Test Coverage**: 100% of collaborative flow tested via real API calls
+- **Endpoint Completeness**: All collaborative features available via REST API
+- **Context Preservation**: >90% conversation context maintained across turns
 
 ---
 
-## IMPACT ASSESSMENT
+**Bottom Line**: The current system has two critical architectural gaps: (1) The enrichment pipeline works technically but produces poor-quality results due to inadequate search string generation and lack of validation, and (2) The main app lacks collaborative conversation endpoints, forcing E2E tests to bypass the API entirely. We need both a multi-agent enrichment redesign AND proper API integration to create a production-ready system.
 
-**Current State**: System is essentially non-functional for its intended purpose
-**Risk Level**: CRITICAL - Cannot serve actual users
-**Business Impact**: Cannot launch or provide value to users
-**Technical Debt**: Moderate - architecture is sound but missing implementations
+**Next Focus**:
 
----
+1. **Immediate Priority**: Integrate collaborative endpoints into main app and fix E2E test architecture
+2. **Concurrent Priority**: Implement multi-agent enrichment with intelligent search string generation and validation
 
-**End of Issues Report**
+**Critical Path**: API integration must be completed before enrichment improvements, as the current E2E test reveals that collaborative features exist only at the component level, not as accessible API endpoints.
