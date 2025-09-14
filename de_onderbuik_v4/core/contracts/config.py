@@ -50,7 +50,7 @@ class ModelConfig(BaseSettings):
     openrouter_api_key: str = Field(default="missing-openrouter-key", env="OPENROUTER_API_KEY")
     
     # V4 Model Strategy: Single multimodal model
-    multimodal_model: str = Field(default="google/gemini-2.5-flash-lite", env="MULTIMODAL_MODEL")  # For all text and image processing
+    multimodal_model: str = Field(default="google/gemma-3-27b-it:free", env="MULTIMODAL_MODEL")  # For all text and image processing
     
     # Model settings
     model_timeout: float = Field(default=30.0, gt=0)

@@ -46,24 +46,12 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Import frontend components
-try:
-    from ..interfaces.web.routes.ui import router as ui_router
-    from ..interfaces.api.routes.sse import router as sse_router
-    from ..interfaces.web.middleware.security import SecurityMiddleware
-    FRONTEND_AVAILABLE = True
-    logger.info("Frontend components imported successfully")
-except ImportError as e:
-    logger.warning(f"Frontend components not available: {e}")
-    FRONTEND_AVAILABLE = False
+from ..interfaces.web.routes.ui import router as ui_router
+from ..interfaces.api.routes.sse import router as sse_router
+from ..interfaces.web.middleware.security import SecurityMiddleware
 
 # Import ChromaDB for data
-try:
-    from ..core.vector.chromadb_store import ChromaDBVectorStore
-    CHROMADB_AVAILABLE = True
-    logger.info("ChromaDB vector store available")
-except ImportError as e:
-    logger.warning(f"ChromaDB not available: {e}")
-    CHROMADB_AVAILABLE = False
+from ..core.vector.chromadb_store import ChromaDBVectorStore
 
 # Global vector store
 vector_store: Optional[ChromaDBVectorStore] = None
@@ -89,38 +77,35 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     
-    # Add security middleware if available
-    if FRONTEND_AVAILABLE:
-        app.add_middleware(
-            SecurityMiddleware,
-            csrf_exempt_paths={"/api/v1/sse/", "/health", "/metrics", "/static/", "/api/v1/chat", "/api/info"},
-            rate_limit_requests=100,
-            rate_limit_window=60,
-            enable_rate_limiting=True
-        )
+    # Add security middleware
+    app.add_middleware(
+        SecurityMiddleware,
+        csrf_exempt_paths={"/api/v1/sse/", "/health", "/metrics", "/static/", "/api/v1/chat", "/api/info"},
+        rate_limit_requests=100,
+        rate_limit_window=60,
+        enable_rate_limiting=True
+    )
     
-    # Include frontend routers if available
-    if FRONTEND_AVAILABLE:
-        app.include_router(ui_router)
-        app.include_router(sse_router)
-        
-        # Mount static files
-        static_dir = Path(__file__).parent.parent / "interfaces" / "web" / "static"
-        if static_dir.exists():
-            app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-            logger.info(f"Static files mounted from {static_dir}")
-        else:
-            logger.warning(f"Static directory not found: {static_dir}")
+    # Include frontend routers
+    app.include_router(ui_router)
+    app.include_router(sse_router)
     
-    # Initialize ChromaDB if available
+    # Mount static files
+    static_dir = Path(__file__).parent.parent / "interfaces" / "web" / "static"
+    if static_dir.exists():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+        logger.info(f"Static files mounted from {static_dir}")
+    else:
+        logger.warning(f"Static directory not found: {static_dir}")
+    
+    # Initialize ChromaDB
     global vector_store
-    if CHROMADB_AVAILABLE:
-        try:
-            vector_store = ChromaDBVectorStore(persist_directory="./chromadb_data")
-            logger.info("ChromaDB vector store initialized")
-        except Exception as e:
-            logger.error(f"Failed to initialize ChromaDB: {e}")
-            vector_store = None
+    try:
+        vector_store = ChromaDBVectorStore(persist_directory="./chromadb_data")
+        logger.info("ChromaDB vector store initialized")
+    except Exception as e:
+        logger.error(f"Failed to initialize ChromaDB: {e}")
+        vector_store = None
     
     @app.get("/health")
     async def health_check():
@@ -131,9 +116,9 @@ def create_app() -> FastAPI:
             "version": "4.0.0",
             "environment": "development",
             "components": {
-                "frontend": FRONTEND_AVAILABLE,
-                "chromadb": CHROMADB_AVAILABLE and vector_store is not None,
-                "static_files": FRONTEND_AVAILABLE
+                "frontend": True,
+                "chromadb": vector_store is not None,
+                "static_files": True
             },
             "timestamp": datetime.now().isoformat()
         }
@@ -145,10 +130,10 @@ def create_app() -> FastAPI:
             "name": "De Onderbuik v4 Frontend",
             "status": "operational",
             "features": {
-                "frontend": FRONTEND_AVAILABLE,
-                "chat": FRONTEND_AVAILABLE,
-                "sse_streaming": FRONTEND_AVAILABLE,
-                "event_search": CHROMADB_AVAILABLE and vector_store is not None
+                "frontend": True,
+                "chat": True,
+                "sse_streaming": True,
+                "event_search": vector_store is not None
             },
             "endpoints": {
                 "chat": "POST /api/v1/chat - Chat with AI",
@@ -211,16 +196,6 @@ def create_app() -> FastAPI:
                 }
             )
     
-    # Fallback root endpoint if frontend not available
-    if not FRONTEND_AVAILABLE:
-        @app.get("/")
-        async def root():
-            """Fallback root endpoint."""
-            return {
-                "message": "De Onderbuik v4 Frontend",
-                "status": "Frontend components not available",
-                "suggestion": "Check that the interfaces directory is properly configured"
-            }
     
     logger.info("Application created successfully")
     return app
@@ -236,7 +211,7 @@ def generate_simple_response(message: str) -> str:
     
     # Event search responses (check first, more specific)
     if any(word in message_lower for word in ["event", "concert", "music", "show", "performance", "weekend", "tonight", "happening"]):
-        if CHROMADB_AVAILABLE and vector_store:
+        if vector_store:
             try:
                 # Try to search ChromaDB
                 results = vector_store.search(message, limit=3)

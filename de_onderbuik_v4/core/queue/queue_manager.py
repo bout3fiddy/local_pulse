@@ -265,7 +265,8 @@ class QueueManager:
                 metadatas=[{
                     "status": JobStatus.COMPLETED.value,
                     "completed_at": datetime.now().isoformat(),
-                    "result": json.dumps(result) if result else "",
+                    # Store result as a dict; callers can serialize if needed
+                    "result": result if isinstance(result, dict) else (json.loads(result) if isinstance(result, str) and result else {}),
                     "visible_after": ""  # Remove visibility timeout
                 }]
             )

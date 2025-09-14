@@ -73,6 +73,7 @@ debug_*.py
 # Test databases and temporary test directories
 test_*/
 chromadb_data/
+chromadb_*/
 *.sqlite3
 *.db
 tests/data/chromadb/*.sqlite3

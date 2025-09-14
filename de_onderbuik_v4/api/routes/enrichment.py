@@ -64,8 +64,7 @@ async def get_queue_service():
     from ...core.queue.queue_manager import QueueManager
     
     client = chromadb.PersistentClient(path="./chromadb_data")
-    manager = QueueManager(client)
-    return QueueService(manager)
+    return QueueService(client)
 
 async def get_cache():
     """Dependency to get enrichment cache."""

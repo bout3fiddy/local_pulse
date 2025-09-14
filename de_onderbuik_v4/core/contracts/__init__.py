@@ -14,6 +14,7 @@ Critical Components:
     - Translation contracts: Multi-language support interfaces
     - Resilience contracts: Circuit breaker and fallback patterns
     - Observability contracts: Logging, metrics, and health check interfaces
+    - Tool contracts: LangGraph orchestration tool interfaces
 
 Design Decisions:
     - All contracts use Python Protocol for duck typing
@@ -26,6 +27,7 @@ Navigation Guide:
     - search.py for event retrieval
     - response.py for answer generation
     - cache.py for caching layers
+    - tools.py for orchestration tools
     - logging.py for structured logging
     - metrics.py for metrics collection
     - health.py for health checks

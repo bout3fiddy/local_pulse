@@ -207,7 +207,7 @@ class ExtractionWorker(BaseWorker):
         }
 
         payload = {
-            "model": config.models.multimodal_model,  # google/gemini-2.5-flash-lite
+            "model": config.models.multimodal_model,  # google/gemma-3-27b-it:free
             "messages": [{
                 "role": "user",
                 "content": [

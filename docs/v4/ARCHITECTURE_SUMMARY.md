@@ -90,7 +90,7 @@ De Onderbuik v4 is an event discovery platform that transforms poster images int
 │  ┌─────────────────┐    │            │  ┌──────────────────────────┐   │
 │  │ ChromaDB Query  │    │            │  │ Unified Extractor        │   │
 │  │ ├─ Vector search│    │            │  │ ├─ Pattern extraction    │   │
-│  │ ├─ Metadata     │    │            │  │ ├─ OpenRouter/LLM         │   │
+│  │ ├─ Metadata     │    │            │  │ ├─ OpenRouter/LLM        │   │
 │  │ └─ Hybrid rank  │    │            │  │ └─ Narrative generation  │   │
 │  └────────┬────────┘    │            │  └───────────┬──────────────┘   │
 │           ▼             │            │              ▼                  │

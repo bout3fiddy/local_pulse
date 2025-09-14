@@ -52,6 +52,7 @@ from ..services.cost_manager import CostManager
 from ..observability.structured_logger import get_logger
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from .search_query_optimizer import generate_candidate_queries, select_queries
+from .validation import validate_enrichment, compile_final_event_metadata
 
 # ============================================================================
 # ENRICHMENT SOURCES CONFIGURATION
@@ -202,8 +203,20 @@ class EnrichmentOrchestrator:
                     enrichment["artist_details"].append(result["data"])
                     total_cost += result["cost"]
 
-            # Update event in database
-            await self._update_event(event_id, enrichment)
+            # Validate enrichment and compile curated metadata
+            validation = validate_enrichment(
+                extraction=event_data,
+                enrichment_results=enrichment,
+                thresholds={"min_relevance": 0.6}
+            )
+
+            final_metadata = compile_final_event_metadata(
+                original_event=event_data,
+                validation=validation
+            )
+
+            # Update event in database with curated metadata
+            await self._update_event(event_id, final_metadata)
 
             # Log completion
             duration = (datetime.now() - start_time).total_seconds()
@@ -386,28 +399,18 @@ class EnrichmentOrchestrator:
             self.logger.error(f"Failed to load event {event_id}: {e}")
             return None
 
-    async def _update_event(self, event_id: str, enrichment: Dict[str, Any]):
-        """Update event with enrichment data."""
+    async def _update_event(self, event_id: str, final_metadata: Dict[str, Any]):
+        """Update event with curated metadata post-validation."""
         try:
-            # Prepare metadata update
-            metadata_update = {
-                "enriched_at": enrichment["enriched_at"],
-                "enrichment_version": "1.0"
-            }
-            
-            # Add enrichment data as JSON strings
-            if enrichment["venue_details"]:
-                metadata_update["venue_details"] = json.dumps(enrichment["venue_details"])
-                
-            if enrichment["artist_details"]:
-                metadata_update["artist_details"] = json.dumps(enrichment["artist_details"])
-                
+            # Ensure update includes timestamp
+            metadata_update = {**final_metadata, "enriched_at": datetime.now().isoformat(), "enrichment_version": "2.0"}
+
             self.events.update(
                 ids=[event_id],
                 metadatas=[metadata_update]
             )
             
-            self.logger.debug(f"Updated event {event_id} with enrichment data")
+            self.logger.debug(f"Updated event {event_id} with curated metadata")
             
         except Exception as e:
             self.logger.error(f"Failed to update event {event_id}: {e}")

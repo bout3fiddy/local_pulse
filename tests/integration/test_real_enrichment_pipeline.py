@@ -342,7 +342,7 @@ class RealEnrichmentTest:
         }
         
         payload = {
-            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free'),
             "messages": [
                 {
                     "role": "user",

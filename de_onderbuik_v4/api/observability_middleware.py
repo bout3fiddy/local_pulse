@@ -67,6 +67,9 @@ class MockMetrics:
         return self
     def inc(self):
         pass
+    def record_request(self, **kwargs):
+        # No-op for tests
+        pass
 
 class MockHealthChecker:
     def get_health_status(self):

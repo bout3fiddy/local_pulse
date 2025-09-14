@@ -56,7 +56,7 @@ from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..core.queue.chromadb_queue import ChromaDBQueueService
@@ -65,6 +65,8 @@ from ..core.vector.chromadb_store import ChromaDBVectorStore
 from ..core.classification.pattern_classifier import PatternClassifier
 from ..core.response.template_generator import TemplateResponseGenerator
 from ..core.observability.structured_logger import get_logger
+from ..core.orchestration import ConversationOrchestrator
+from ..core.database.chromadb_manager import ChromaDBManager
 
 from .routes.organizer import router as organizer_router
 from .routes.enrichment import router as enrichment_router
@@ -81,6 +83,8 @@ logger = get_logger(__name__)
 worker_pool: Optional[WorkerPool] = None
 queue_service: Optional[ChromaDBQueueService] = None
 vector_store: Optional[ChromaDBVectorStore] = None
+conversation_orchestrator: Optional[ConversationOrchestrator] = None
+db_manager: Optional[ChromaDBManager] = None
 
 
 @asynccontextmanager
@@ -90,16 +94,29 @@ async def lifespan(app: FastAPI):
     
     Starts worker pool on startup, stops on shutdown.
     """
-    global worker_pool, queue_service, vector_store
+    global worker_pool, queue_service, vector_store, conversation_orchestrator, db_manager
     
-    logger.info("Starting De Onderbuik v4 application")
+    logger.info("Starting De Onderbuik v4 application with LangGraph Orchestration")
     
     # Initialize core services
-    queue_service = ChromaDBQueueService(persist_directory="./chromadb_data")
-    vector_store = ChromaDBVectorStore(persist_directory="./chromadb_data")
+    persist_dir = os.getenv("CHROMADB_PERSIST_DIR", "./chromadb_data")
+    
+    # Initialize ChromaDB manager
+    db_manager = ChromaDBManager()
+    await db_manager.connect()
+    
+    # Initialize legacy services for compatibility
+    queue_service = ChromaDBQueueService(persist_directory=persist_dir)
+    vector_store = ChromaDBVectorStore(persist_directory=persist_dir)
+    
+    # Initialize new conversation orchestrator
+    conversation_orchestrator = ConversationOrchestrator(
+        db_manager=db_manager,
+        enable_persistence=True
+    )
     
     # Start worker pool
-    worker_pool = WorkerPool(chromadb_persist_dir="./chromadb_data")
+    worker_pool = WorkerPool(chromadb_persist_dir=persist_dir)
     await worker_pool.start(
         num_extraction_workers=2,
         num_enrichment_workers=1
@@ -137,7 +154,15 @@ def create_app() -> FastAPI:
     # Add security middleware (must be first)
     app.add_middleware(
         SecurityMiddleware,
-        csrf_exempt_paths={"/api/v1/sse/", "/health", "/metrics", "/static/"},
+        csrf_exempt_paths={
+            "/api/v1/sse/",
+            "/health",
+            "/metrics",
+            "/static/",
+            "/organizer/",
+            "/enrichment/",
+            "/api/",
+        },
         rate_limit_requests=100,
         rate_limit_window=60,
         enable_rate_limiting=True
@@ -182,7 +207,9 @@ def create_app() -> FastAPI:
             "name": "De Onderbuik v4",
             "status": "operational",
             "endpoints": {
-                "chat": "POST /api/v1/chat - Chat with AI",
+                "orchestrate": "POST /api/v1/orchestrate - Advanced conversation with LangGraph + mem0",
+                "orchestrate_stream": "POST /api/v1/orchestrate/stream - Streaming conversation with real-time updates",
+                "chat": "POST /api/v1/chat - Legacy chat with AI",
                 "query": "POST /query - Process event queries",
                 "organizer_ingest": "POST /organizer/ingest - Ingest event content",
                 "organizer_status": "GET /organizer/ingest/{job_id}/status - Check job status",
@@ -196,15 +223,160 @@ def create_app() -> FastAPI:
             }
         }
     
-    @app.post("/api/v1/chat")
-    async def chat_endpoint(request: Request) -> JSONResponse:
+    @app.post("/api/v1/orchestrate")
+    async def orchestrated_chat_endpoint(request: Request) -> JSONResponse:
         """
-        Chat endpoint for frontend interface.
+        New orchestrated chat endpoint using LangGraph with mem0.
         
-        Processes user messages and returns responses, optionally via job queue.
+        Provides advanced conversation management with memory and context.
         """
         start_time = time.time()
         correlation_id = str(uuid.uuid4())
+        
+        try:
+            # Parse request
+            if request.headers.get("content-type", "").startswith("multipart/form-data"):
+                form = await request.form()
+                message = form.get("message", "")
+                user_id = form.get("user_id")
+                session_id = form.get("session_id")
+                organizer_id = form.get("organizer_id")
+            else:
+                body = await request.json()
+                message = body.get("message", "")
+                user_id = body.get("user_id")
+                session_id = body.get("session_id")
+                organizer_id = body.get("organizer_id")
+            
+            if not message:
+                raise HTTPException(status_code=400, detail="Message is required")
+            
+            logger.info(
+                "Processing orchestrated chat message",
+                extra={
+                    "message": message[:100],
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "correlation_id": correlation_id
+                }
+            )
+            
+            # Use conversation orchestrator
+            if conversation_orchestrator:
+                result = await conversation_orchestrator.invoke({
+                    "query": message,
+                    "user_id": user_id,
+                    "session_id": session_id,
+                    "organizer_id": organizer_id
+                })
+                
+                # Add processing metadata
+                result["processing_time_ms"] = int((time.time() - start_time) * 1000)
+                result["correlation_id"] = correlation_id
+                result["orchestrated"] = True
+                
+                return JSONResponse(content=result)
+            else:
+                # Fallback to legacy endpoint
+                return await chat_endpoint_legacy(request, correlation_id, start_time)
+                
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(
+                f"Orchestrated chat failed: {e}",
+                extra={"correlation_id": correlation_id},
+                exc_info=True
+            )
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "error": "Internal server error",
+                    "correlation_id": correlation_id,
+                    "orchestrated": True
+                }
+            )
+
+    @app.post("/api/v1/orchestrate/stream")
+    async def orchestrated_stream_endpoint(request: Request):
+        """
+        Streaming orchestrated chat endpoint using LangGraph.
+        
+        Returns Server-Sent Events for real-time conversation updates.
+        """
+        correlation_id = str(uuid.uuid4())
+        
+        try:
+            # Parse request
+            body = await request.json()
+            message = body.get("message", "")
+            user_id = body.get("user_id")
+            session_id = body.get("session_id")
+            organizer_id = body.get("organizer_id")
+            
+            if not message:
+                raise HTTPException(status_code=400, detail="Message is required")
+            
+            logger.info(
+                "Processing orchestrated streaming chat",
+                extra={
+                    "message": message[:100],
+                    "user_id": user_id,
+                    "correlation_id": correlation_id
+                }
+            )
+            
+            async def generate_stream():
+                """Generate Server-Sent Events stream."""
+                if conversation_orchestrator:
+                    try:
+                        async for chunk in conversation_orchestrator.stream({
+                            "query": message,
+                            "user_id": user_id,
+                            "session_id": session_id,
+                            "organizer_id": organizer_id
+                        }):
+                            # Format as Server-Sent Events
+                            import json
+                            yield f"data: {json.dumps(chunk)}\n\n"
+                        
+                        # Send completion event
+                        yield f"data: {json.dumps({'event': 'complete', 'correlation_id': correlation_id})}\n\n"
+                        
+                    except Exception as e:
+                        logger.error(f"Streaming failed: {e}", exc_info=True)
+                        yield f"data: {json.dumps({'error': str(e), 'correlation_id': correlation_id})}\n\n"
+                else:
+                    yield f"data: {json.dumps({'error': 'Orchestrator not available', 'correlation_id': correlation_id})}\n\n"
+            
+            return StreamingResponse(
+                generate_stream(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Headers": "Cache-Control"
+                }
+            )
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(
+                f"Stream setup failed: {e}",
+                extra={"correlation_id": correlation_id},
+                exc_info=True
+            )
+            raise HTTPException(status_code=500, detail="Stream setup failed")
+
+    async def chat_endpoint_legacy(request: Request, correlation_id: str, start_time: float) -> JSONResponse:
+        """
+        Legacy chat endpoint for backwards compatibility.
+        
+        Processes user messages and returns responses, optionally via job queue.
+        """
+        # Use passed parameters
         
         try:
             # Handle form data (for file uploads) or JSON

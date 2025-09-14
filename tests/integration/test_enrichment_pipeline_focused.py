@@ -306,7 +306,7 @@ class FocusedEnrichmentTest:
         }
         
         payload = {
-            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free'),
             "messages": [
                 {
                     "role": "user",
@@ -329,7 +329,7 @@ class FocusedEnrichmentTest:
         }
         
         print(f"🌐 Calling OpenRouter Vision API...")
-        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
+        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')}")
         
         async with aiohttp.ClientSession() as session:
             async with session.post(
