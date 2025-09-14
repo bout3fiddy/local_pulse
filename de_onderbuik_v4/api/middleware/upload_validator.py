@@ -43,15 +43,8 @@ import base64
 import hashlib
 from typing import Optional, BinaryIO, Dict, Any
 
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
-
-try:
-    import magic
-except ImportError:
-    magic = None
+from PIL import Image
+import magic
 
 from ...core.observability.structured_logger import get_logger
 

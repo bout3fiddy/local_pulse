@@ -55,20 +55,9 @@ from core.models.event_model import EventModel, EventStatus, EventCategory, Pric
 from core.models.user_model import UserModel, UserPreferences
 from core.models.organizer_model import OrganizerModel
 
-# Try importing Faker, fallback if not available
-try:
-    from faker import Faker
-    fake = Faker(['en_US', 'nl_NL', 'de_DE', 'it_IT', 'es_ES', 'fr_FR', 'zh_CN', 'ru_RU'])
-except ImportError:
-    # Simple fallback if Faker not available
-    class FakeFallback:
-        def name(self): return random.choice(["Jan de Vries", "Emma van der Berg", "Pieter Jansen"])
-        def email(self): return f"user{random.randint(1,1000)}@example.com"
-        def company(self): return random.choice(["Jazz Club Amsterdam", "Art Gallery Central", "Theater Group"])
-        def company_email(self): return f"contact@{random.choice(['jazzclub', 'artgallery', 'theater'])}.nl"
-        def text(self, max_nb_chars=500): return "Sample event description with details about the event."
-        def catch_phrase(self): return random.choice(["Amazing Show", "Unforgettable Experience", "Must See"])
-    fake = FakeFallback()
+# Import Faker for realistic data generation
+from faker import Faker
+fake = Faker(['en_US', 'nl_NL', 'de_DE', 'it_IT', 'es_ES', 'fr_FR', 'zh_CN', 'ru_RU'])
 
 # ============================================================================
 # EVENT DATA

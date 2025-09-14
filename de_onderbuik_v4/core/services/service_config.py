@@ -48,11 +48,8 @@ from typing import Dict, Any, List, Optional
 from enum import Enum
 import json
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()  # Load .env file automatically
-except ImportError:
-    pass  # dotenv not available, use system environment
+from dotenv import load_dotenv
+load_dotenv()  # Load .env file automatically
 
 from ..observability.structured_logger import get_logger
 
@@ -148,7 +145,7 @@ class OpenRouterConfig:
     enabled: bool = False
     
     # Single multimodal model for all use cases
-    multimodal_model: str = 'google/gemini-2.5-flash-lite'  # For text and image processing, extraction, synthesis
+    multimodal_model: str = 'google/gemma-3-27b-it:free'  # For text and image processing, extraction, synthesis
     
     rate_limit: int = 10  # requests per second
     timeout: float = 30.0
@@ -191,6 +188,11 @@ class ServiceConfiguration:
     enable_query_optimizer: bool = True
     kg_max_query_tokens: int = 8
     tavily_max_query_tokens: int = 12
+    
+    # Validation settings (Sprint 2)
+    enable_enrichment_validation: bool = True
+    validation_min_relevance: float = 0.6
+    validation_low_confidence_fallback: bool = False
     
     # Environment
     environment: str = "development"
@@ -239,7 +241,7 @@ class ServiceConfiguration:
         openrouter = OpenRouterConfig(
             api_key=openrouter_key,
             enabled=bool(openrouter_key),
-            multimodal_model=os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
+            multimodal_model=os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free'),
             rate_limit=int(os.getenv('OPENROUTER_RATE_LIMIT', '10')),
             timeout=float(os.getenv('OPENROUTER_TIMEOUT', '30.0'))
         )
@@ -269,7 +271,10 @@ class ServiceConfiguration:
             debug_mode=os.getenv('DEBUG_MODE', 'false').lower() == 'true',
             enable_query_optimizer=os.getenv('ENABLE_QUERY_OPTIMIZER', 'true').lower() == 'true',
             kg_max_query_tokens=int(os.getenv('KG_MAX_QUERY_TOKENS', '8')),
-            tavily_max_query_tokens=int(os.getenv('TAVILY_MAX_QUERY_TOKENS', '12'))
+            tavily_max_query_tokens=int(os.getenv('TAVILY_MAX_QUERY_TOKENS', '12')),
+            enable_enrichment_validation=os.getenv('ENABLE_ENRICHMENT_VALIDATION', 'true').lower() == 'true',
+            validation_min_relevance=float(os.getenv('VALIDATION_MIN_RELEVANCE', '0.6')),
+            validation_low_confidence_fallback=os.getenv('VALIDATION_LOW_CONFIDENCE_FALLBACK', 'false').lower() == 'true'
         )
 
         logger.info(

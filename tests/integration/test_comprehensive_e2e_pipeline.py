@@ -177,7 +177,7 @@ class CollaborativeE2EPipelineTest:
                 
                 # Process the image with vision API
                 print(f"🔍 Processing poster with vision model...")
-                print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
+                print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')}")
                 print(f"   Purpose: Extract event information from poster")
             
                 api_start = time.time()
@@ -195,7 +195,7 @@ class CollaborativeE2EPipelineTest:
                 self.total_costs += 0.00124
                 self.api_calls.append({
                     'service': 'OpenRouter Vision',
-                    'model': os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
+                    'model': os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free'),
                     'time_seconds': api_time,
                     'cost_usd': 0.00124,
                     'input_size': len(image_data),
@@ -223,7 +223,7 @@ class CollaborativeE2EPipelineTest:
                     self.total_costs += 0.001
                     self.api_calls.append({
                         'service': 'OpenRouter Text',
-                        'model': 'google/gemini-2.5-flash-lite',
+                        'model': 'google/gemma-3-27b-it:free',
                         'time_seconds': extraction_time,
                         'cost_usd': 0.001,
                         'input_size': len(vision_result),
@@ -282,7 +282,7 @@ class CollaborativeE2EPipelineTest:
         }
         
         payload = {
-            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite'),
+            "model": os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free'),
             "messages": [
                 {
                     "role": "user",
@@ -305,7 +305,7 @@ class CollaborativeE2EPipelineTest:
         }
         
         print(f"🌐 Calling OpenRouter Vision API...")
-        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')}")
+        print(f"   Model: {os.getenv('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')}")
         print(f"   Image size: {len(image_b64)} characters (base64)")
         
         async with aiohttp.ClientSession() as session:

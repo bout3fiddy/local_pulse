@@ -323,6 +323,18 @@ class QueueService(QueueServiceInterface):
                 }
 
             metadata = result['metadatas'][0]
+
+            # Normalize result payload to dict
+            raw_result = metadata.get("result")
+            parsed_result: Dict[str, Any] = {}
+            if isinstance(raw_result, dict):
+                parsed_result = raw_result
+            elif isinstance(raw_result, str) and raw_result:
+                try:
+                    parsed_result = json.loads(raw_result)
+                except Exception:
+                    parsed_result = {}
+
             return {
                 "job_id": job_id,
                 "status": metadata.get("status"),
@@ -332,7 +344,7 @@ class QueueService(QueueServiceInterface):
                 "completed_at": metadata.get("completed_at"),
                 "retry_count": metadata.get("retry_count", 0),
                 "error_message": metadata.get("error_message"),
-                "result": metadata.get("result")
+                "result": parsed_result
             }
 
         except Exception as e:

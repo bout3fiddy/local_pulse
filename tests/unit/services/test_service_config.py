@@ -354,7 +354,7 @@ class TestIndividualServiceConfigs:
         config = OpenRouterConfig()
         
         assert config.enabled is False
-        assert config.multimodal_model == 'google/gemini-2.5-flash-lite'
+        assert config.multimodal_model == 'google/gemma-3-27b-it:free'
         assert config.rate_limit == 10
         assert config.timeout == 30.0
         assert config.max_tokens == 500

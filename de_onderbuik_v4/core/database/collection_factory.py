@@ -44,6 +44,7 @@ import asyncio
 import os
 
 from chromadb.utils import embedding_functions
+from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
 from ..contracts.database import CollectionConfig, CollectionType
 from ..observability.structured_logger import get_logger
 
@@ -185,21 +186,14 @@ class CollectionFactory:
         if model not in self.embedding_functions_cache:
             if model == "text-embedding-3-small":
                 # OpenAI embeddings
-                try:
-                    from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
-                    openai_api_key = os.getenv("OPENAI_API_KEY")
-                    if openai_api_key:
-                        self.embedding_functions_cache[model] = OpenAIEmbeddingFunction(
-                            model_name=model,
-                            api_key=openai_api_key
-                        )
-                    else:
-                        logger.warning("OpenAI API key not found, using default embeddings")
-                        self.embedding_functions_cache[model] = (
-                            embedding_functions.DefaultEmbeddingFunction()
-                        )
-                except ImportError:
-                    logger.warning("OpenAI embedding function not available, using default")
+                openai_api_key = os.getenv("OPENAI_API_KEY")
+                if openai_api_key:
+                    self.embedding_functions_cache[model] = OpenAIEmbeddingFunction(
+                        model_name=model,
+                        api_key=openai_api_key
+                    )
+                else:
+                    logger.warning("OpenAI API key not found, using default embeddings")
                     self.embedding_functions_cache[model] = (
                         embedding_functions.DefaultEmbeddingFunction()
                     )

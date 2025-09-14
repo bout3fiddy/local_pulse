@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import TypedDict, Literal
 
 class EnrichmentSource(Enum):
     """Enrichment data sources by cost."""
@@ -71,6 +72,58 @@ class EnrichmentService(ABC):
         MUST track costs accurately.
         """
         pass
+
+# =============================================================================
+# VALIDATION CONTRACTS (Sprint 2)
+# =============================================================================
+
+class ValidationDecision:
+    """Validation decisions for enrichment items."""
+    KEEP: Literal["keep"] = "keep"
+    REMOVE: Literal["remove"] = "remove"
+    FLAG_FOR_REVIEW: Literal["flag_for_review"] = "flag_for_review"
+
+
+class ValidationItem(TypedDict, total=False):
+    """
+    Single item validation result.
+
+    @ivar provider: Source provider identifier (e.g., google_kg, places, tavily)
+    @ivar score: Relevance score in [0.0, 1.0]
+    @ivar decision: One of {keep, remove, flag_for_review}
+    @ivar reasons: Human-readable reasons supporting the decision
+    @ivar pruned: Pruned payload retaining only relevant fields
+    @ivar raw_id: Provider-native identifier when available
+    @ivar url: Primary URL for the item when available
+    @ivar types: Provider-reported types/classifications
+    """
+    provider: str
+    score: float
+    decision: str
+    reasons: list[str]
+    pruned: dict
+    raw_id: str
+    url: str
+    types: list[str]
+
+
+class ValidationResult(TypedDict, total=False):
+    """
+    Aggregate validation result across all enrichment items for an event.
+
+    @ivar correlation_id: Correlation identifier for traceability
+    @ivar items: Per-item validation decisions
+    @ivar kept_count: Number of kept items
+    @ivar removed_count: Number of removed items
+    @ivar flagged_count: Number of items flagged for human review
+    @ivar relevance_mean: Mean relevance score of kept items
+    """
+    correlation_id: str
+    items: list[ValidationItem]
+    kept_count: int
+    removed_count: int
+    flagged_count: int
+    relevance_mean: float
 
     @abstractmethod
     async def batch_enrich(

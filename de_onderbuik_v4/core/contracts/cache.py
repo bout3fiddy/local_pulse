@@ -44,7 +44,7 @@ class CacheStrategy(ABC):
         """
         Get from cache with automatic promotion.
 
-        MUST check all levels in order (L1 → L2 → L3).
+        MUST check all levels in order (L1 → L2).
         MUST promote hot entries to faster levels.
         MUST track access patterns for optimization.
         """

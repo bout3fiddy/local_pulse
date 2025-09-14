@@ -351,7 +351,7 @@ class UnifiedExtractor(ContentExtractor):
             logger.info("Using Ollama local model (FREE)")
         else:
             # Use single Gemini multimodal model via OpenRouter API
-            self.multimodal_model_id = os.environ.get('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite')
+            self.multimodal_model_id = os.environ.get('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')
             logger.info(f"Using multimodal model: {self.multimodal_model_id}")
         
         # Cache for extraction examples (improves quality)

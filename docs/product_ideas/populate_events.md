@@ -435,7 +435,6 @@ CMD ["python", "-m", "scraper.scheduler"]
 FIRECRAWL_API_KEY=fc-xxx
 OPENAI_API_KEY=sk-xxx
 DATABASE_URL=postgresql://...
-REDIS_URL=redis://...
 SCRAPE_INTERVAL_HOURS=12
 MAX_CONCURRENT_SCRAPES=5
 LLM_MODEL=gemini-2.5-flash-lite-0125
