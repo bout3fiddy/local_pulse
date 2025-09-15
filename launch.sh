@@ -32,8 +32,8 @@ if [ ! -f "./chromadb_data/chroma.sqlite3" ] || [ ! -s "./chromadb_data/chroma.s
     }
 fi
 
-# Start v4 server with frontend in background
-nohup poetry run uvicorn de_onderbuik_v4.api.frontend_app:app --host 127.0.0.1 --port 8000 > web_interface.log 2>&1 &
+# Start v4 server with worker pool in background
+nohup poetry run uvicorn de_onderbuik_v4.api.app:app --host 127.0.0.1 --port 8000 > web_interface.log 2>&1 &
 SERVER_PID=$!
 
 # Wait for server to start
@@ -81,7 +81,7 @@ if [ $COUNTER -lt $MAX_TRIES ]; then
     
     echo ""
     echo -e "${GREEN}✅ Ready! Terminal is now available for other commands.${NC}"
-    echo -e "${CYAN}💡 The server runs in the background. Use 'pkill -f frontend_app' to stop.${NC}"
+    echo -e "${CYAN}💡 The server runs in the background. Use 'pkill -f \"de_onderbuik.*app\"' to stop.${NC}"
     echo ""
     
     # Show helpful commands
@@ -89,7 +89,7 @@ if [ $COUNTER -lt $MAX_TRIES ]; then
     echo -e "${PURPLE}   tail -f web_interface.log           # View live logs${NC}"
     echo -e "${PURPLE}   curl http://127.0.0.1:8000/health   # Check health${NC}"
     echo -e "${PURPLE}   curl http://127.0.0.1:8000/api/info # API endpoints${NC}"
-    echo -e "${PURPLE}   pkill -f frontend_app              # Stop server${NC}"
+    echo -e "${PURPLE}   pkill -f \"de_onderbuik.*app\"        # Stop server${NC}"
     echo ""
     
 else

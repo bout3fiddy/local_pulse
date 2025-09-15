@@ -401,6 +401,17 @@ poetry run ruff check de_onderbuik_v4/ --fix
 poetry run ruff check de_onderbuik_v4/
 ```
 
+## 📚 Recipe Documentation
+
+See `docs/v4/recipes/` for implementation recipes:
+
+- **RECIPE_018_LANGGRAPH_ORCHESTRATION.md** - Complete LangGraph implementation guide with mem0 integration
+- **RECIPE_019_REAL_INTEGRATION_TESTING.md** - Real poster-based integration testing with ambiguity resolution
+  - Tests actual poster images from `tests/example/`
+  - Includes challenging ambiguous poster test case (LOOSE ENDS concert)
+  - Demonstrates organizer data override capabilities
+  - Validates enrichment pipeline's ability to resolve conflicts
+
 ## ⚡ Agent Instructions
 
 1. **Check contracts** in `core/contracts/` before implementing
@@ -411,3 +422,4 @@ poetry run ruff check de_onderbuik_v4/
 6. **Generate dates** programmatically, never hardcode
 7. **Test with** `/api/v1/orchestrate` endpoints
 8. **Run linters** before committing: `poetry run ruff check de_onderbuik_v4/`
+9. **Refer to Recipe 019** for integration testing patterns with real posters

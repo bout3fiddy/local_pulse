@@ -183,12 +183,18 @@ class QueueManager:
         @return: List of jobs (may be empty)
         """
         try:
-            # Build query filter - ChromaDB has limited where clause support
-            # For now, just filter by status and job type, handle visibility after in Python
-            where_filter = {"status": JobStatus.PENDING.value}
+            # Build query filter - ChromaDB expects specific operator syntax
+            # Use $and operator to combine multiple conditions
             if job_type:
                 job_type_str = job_type.value if hasattr(job_type, 'value') else str(job_type)
-                where_filter["type"] = job_type_str
+                where_filter = {
+                    "$and": [
+                        {"status": {"$eq": JobStatus.PENDING.value}},
+                        {"type": {"$eq": job_type_str}}
+                    ]
+                }
+            else:
+                where_filter = {"status": {"$eq": JobStatus.PENDING.value}}
 
             # Get available jobs
             results = self.job_queue.get(

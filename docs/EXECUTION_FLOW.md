@@ -8,6 +8,7 @@
 
 **DO NOT WRITE ARCHITECTURE COMPLIANCE DOCS** - Only CHECK compliance with existing docs  
 **ALWAYS RUN TESTS** - Execute `poetry run pytest` and `poetry run pytest --cov` commands  
+**ALWAYS RUN STATIC ANALYSIS** - Execute ruff, vulture, and autoflake after implementation  
 **MINIMAL DOCUMENTATION UPDATES** - Only update essential status information, do not create new docs  
 **FOCUS ON IMPLEMENTATION** - Write code and tests, not extensive documentation
 
@@ -83,6 +84,13 @@
 - [ ] Ensure proper dependency injection
 - [ ] Maintain stateless design principles
 
+#### 2.4 Code Quality During Development **[CONTINUOUS CLEANUP]**
+
+- [ ] **INCREMENTAL RUFF**: Run `poetry run ruff check de_onderbuik_v4/ --fix` periodically during development
+- [ ] **IMPORT ORGANIZATION**: Ensure imports are properly organized and unused ones removed
+- [ ] **TYPE ANNOTATIONS**: Use modern type annotations (dict, list, not Dict, List)
+- [ ] **DEAD CODE CHECK**: Run `poetry run vulture de_onderbuik_v4/ --min-confidence 90` on new files
+
 ### Phase 3: Testing
 
 #### 3.1 Unit Tests
@@ -157,7 +165,15 @@
 - [ ] **VERIFY INTEGRATION**: Test new components work with existing system
 - [ ] **PERFORMANCE CHECK**: Validate system performance is maintained
 
-#### 5.3 Final Documentation Pass **[REVIEW ONLY - NO NEW DOCS]**
+#### 5.3 Code Quality Verification **[MANDATORY STATIC ANALYSIS]**
+
+- [ ] **RUN RUFF**: Execute `poetry run ruff check de_onderbuik_v4/ --fix` to clean up imports and style
+- [ ] **RUN VULTURE**: Execute `poetry run vulture de_onderbuik_v4/ --min-confidence 80` to find unused code
+- [ ] **RUN AUTOFLAKE**: Execute `poetry run autoflake --remove-all-unused-imports --recursive de_onderbuik_v4/` for import cleanup
+- [ ] **VERIFY CLEANUP**: Ensure no unused imports, variables, or dead code remains
+- [ ] **CHECK STATISTICS**: Run `poetry run ruff check de_onderbuik_v4/ --statistics` to verify improvement
+
+#### 5.4 Final Documentation Pass **[REVIEW ONLY - NO NEW DOCS]**
 
 - [ ] **REVIEW ONLY**: Check that existing documentation is still accurate
 - [ ] **VERIFY ACCURACY**: Ensure code documentation reflects actual implementation
@@ -188,6 +204,8 @@
 - [ ] **NO REGRESSIONS**: All existing functionality still works
 - [ ] **RECIPE COMPLETE**: All recipe requirements are implemented
 - [ ] **INTEGRATION WORKS**: New components integrate properly
+- [ ] **CODE QUALITY**: Static analysis tools pass (ruff, vulture, autoflake)
+- [ ] **NO DEAD CODE**: No unused imports, variables, or functions remain
 
 ### After Completion **[MINIMAL UPDATES ONLY]**
 
@@ -221,6 +239,18 @@
 - Mock external services and databases
 - Write tests that serve as documentation
 
+### Code Quality Maintenance
+
+- **Ruff**: Primary linter for imports, style, and modernization
+  - Run `poetry run ruff check de_onderbuik_v4/ --fix` after implementation
+  - Fixes unused imports, modernizes type annotations, organizes imports
+- **Vulture**: Dead code detection for unused classes, methods, functions
+  - Run `poetry run vulture de_onderbuik_v4/ --min-confidence 80` to find unused code
+  - Remove identified unused code with high confidence scores
+- **Autoflake**: Automated import cleanup
+  - Run `poetry run autoflake --remove-all-unused-imports --recursive de_onderbuik_v4/` for final cleanup
+  - Ensures no unused imports remain after development
+
 ### Documentation Standards
 
 - Start every file with comprehensive header
@@ -237,9 +267,10 @@ A recipe implementation is considered complete when:
 1. **Functionality**: All recipe requirements are implemented and working
 2. **Quality**: Code follows architectural principles and quality standards
 3. **Testing**: Comprehensive test coverage with all tests passing (verified by running `poetry run pytest --cov`)
-4. **Documentation**: Essential code documentation only - no extensive architecture docs
-5. **Integration**: Seamless integration with existing system without regressions
-6. **Compliance**: Full adherence to recipe specifications and acceptance criteria
+4. **Code Cleanliness**: Static analysis tools pass with minimal issues (ruff, vulture, autoflake)
+5. **Documentation**: Essential code documentation only - no extensive architecture docs
+6. **Integration**: Seamless integration with existing system without regressions
+7. **Compliance**: Full adherence to recipe specifications and acceptance criteria
 
 ---
 
@@ -257,6 +288,16 @@ Remember: The goal is not just to implement functionality, but to do so in a way
 
 ---
 
-**Last Updated**: September 6, 2025
-**Version**: 1.0  
+**Last Updated**: September 15, 2025
+**Version**: 1.1 - Added mandatory static analysis tools (ruff, vulture, autoflake)
 **Next Review**: After 3 recipe implementations to refine process
+
+## 🧹 Static Analysis Integration
+
+This execution flow now includes mandatory static analysis steps to maintain code quality:
+
+- **Ruff**: Automatically fixes imports, style issues, and modernizes code
+- **Vulture**: Detects and helps remove unused classes, methods, and functions
+- **Autoflake**: Final cleanup of unused imports
+
+These tools are integrated into the recipe execution process to ensure every implementation maintains high code quality standards and prevents accumulation of technical debt.
