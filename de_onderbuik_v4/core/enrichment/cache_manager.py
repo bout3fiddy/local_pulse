@@ -41,13 +41,13 @@ Performance Notes:
     - Storage: ~1KB per venue, ~500B per entity
 """
 
-from typing import Optional, Dict, Any, List
-from datetime import datetime, timedelta
-import json
 import hashlib
+import json
+from datetime import datetime, timedelta
+from typing import Any, Optional
 
-from ...core.observability.structured_logger import get_logger
 from ...core.observability.metrics_implementation import MetricsCollector
+from ...core.observability.structured_logger import get_logger
 
 # ============================================================================
 # CACHE CONFIGURATION
@@ -100,7 +100,7 @@ class EnrichmentCache:
 
         return f"{cache_type}_{key_hash}"
 
-    async def get_venue(self, venue_name: str) -> Optional[Dict[str, Any]]:
+    async def get_venue(self, venue_name: str) -> Optional[dict[str, Any]]:
         """
         Get cached venue data.
 
@@ -139,7 +139,7 @@ class EnrichmentCache:
 
     async def store_venue(self,
                          venue_name: str,
-                         data: Dict[str, Any],
+                         data: dict[str, Any],
                          source: str = "unknown"):
         """
         Store venue data in cache.
@@ -165,7 +165,7 @@ class EnrichmentCache:
             )
 
             self.logger.debug(
-                f"Cached venue data",
+                "Cached venue data",
                 extra={
                     "venue": venue_name,
                     "source": source,
@@ -176,10 +176,10 @@ class EnrichmentCache:
         except Exception as e:
             self.logger.error(f"Cache store failed: {e}")
 
-    async def get_artist(self, artist_name: str) -> Optional[Dict[str, Any]]:
+    async def get_artist(self, artist_name: str) -> Optional[dict[str, Any]]:
         """
         Get cached entity data.
-        
+
         @param artist_name: Entity to look up
         @return: Cached data or None
         """
@@ -213,10 +213,10 @@ class EnrichmentCache:
             self.logger.error(f"Cache lookup failed: {e}")
             return None
 
-    async def store_artist(self, artist_name: str, data: Dict[str, Any], source: str):
+    async def store_artist(self, artist_name: str, data: dict[str, Any], source: str):
         """
         Store entity data in cache.
-        
+
         @param artist_name: Entity identifier
         @param data: Entity data to cache
         @param source: API source (musicbrainz/spotify/tavily)
@@ -238,7 +238,7 @@ class EnrichmentCache:
             )
 
             self.logger.debug(
-                f"Cached entity data",
+                "Cached entity data",
                 extra={
                     "entity": artist_name,
                     "source": source,
@@ -249,7 +249,7 @@ class EnrichmentCache:
         except Exception as e:
             self.logger.error(f"Cache store failed: {e}")
 
-    async def get_stats(self) -> Dict[str, Any]:
+    async def get_stats(self) -> dict[str, Any]:
         """
         Get cache statistics.
 
@@ -259,7 +259,7 @@ class EnrichmentCache:
             # Count cached items by type
             venue_result = self.cache.get(where={"type": "venue"}, include=["metadatas"])
             artist_result = self.cache.get(where={"type": "entity"}, include=["metadatas"])
-            
+
             venue_count = len(venue_result['ids']) if venue_result['ids'] else 0
             artist_count = len(artist_result['ids']) if artist_result['ids'] else 0
 
@@ -307,38 +307,38 @@ class EnrichmentCache:
     async def cleanup_expired(self) -> int:
         """
         Clean up expired cache entries.
-        
+
         @return: Number of entries removed
         """
         removed_count = 0
-        
+
         try:
             # Get all cache entries
             all_entries = self.cache.get(include=["metadatas"])
-            
+
             if not all_entries['ids']:
                 return 0
-                
+
             expired_ids = []
             current_time = datetime.now()
-            
+
             for i, metadata in enumerate(all_entries['metadatas']):
                 cached_at = datetime.fromisoformat(metadata['cached_at'])
                 cache_type = metadata['type']
-                
+
                 if cache_type in CACHE_TTL:
                     if current_time - cached_at > CACHE_TTL[cache_type]:
                         expired_ids.append(all_entries['ids'][i])
-            
+
             if expired_ids:
                 self.cache.delete(ids=expired_ids)
                 removed_count = len(expired_ids)
-                
+
                 self.logger.info(
                     f"Cleaned up {removed_count} expired cache entries"
                 )
-                
+
         except Exception as e:
             self.logger.error(f"Cache cleanup failed: {e}")
-            
+
         return removed_count

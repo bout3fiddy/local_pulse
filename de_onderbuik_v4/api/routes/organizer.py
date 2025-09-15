@@ -40,26 +40,24 @@ Performance Notes:
     - Preview generation: 10ms (patterns only)
 """
 
-from typing import Optional
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
-from fastapi.responses import JSONResponse
 from datetime import datetime
-import base64
-import uuid
+from typing import Optional
 
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+
+from ...core.extraction.unified import UnifiedExtractor
+from ...core.observability.metrics_implementation import MetricsCollector
+from ...core.observability.structured_logger import get_logger
+from ...core.queue.queue_service import QueueService
+from ..middleware.upload_validator import UploadValidator, ValidationError
 from ..models.ingestion import (
+    ContentType,
+    ExtractionMode,
     IngestionRequest,
     IngestionResponse,
-    IngestionError,
     IngestionStatus,
-    ContentType,
-    ExtractionMode
 )
-from ..middleware.upload_validator import UploadValidator, ValidationError
-from ...core.queue.queue_service import QueueService
-from ...core.extraction.unified import UnifiedExtractor
-from ...core.observability.structured_logger import get_logger
-from ...core.observability.metrics_implementation import MetricsCollector
 
 # ============================================================================
 # ROUTER SETUP
@@ -78,8 +76,7 @@ async def get_queue_service():
     # This would be initialized at app startup
     # For now, we'll create it here - should be moved to app startup
     import chromadb
-    from ...core.queue.queue_manager import QueueManager
-    
+
     client = chromadb.PersistentClient(path="./chromadb_data")
     return QueueService(client)
 

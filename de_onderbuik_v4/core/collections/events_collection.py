@@ -46,13 +46,11 @@ Performance Notes:
     - Search: 50-200ms depending on filters
 """
 
-from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
-import asyncio
+from typing import Any, Optional
 
 from ..database.chromadb_manager import ChromaDBManager
 from ..models.event_model import EventModel, EventStatus
-from ..contracts.database import QueryResult
 from ..observability.structured_logger import get_logger
 
 logger = get_logger(__name__)
@@ -83,7 +81,7 @@ class EventsCollection:
     async def initialize(self) -> None:
         """
         Initialize collection and indexes.
-        
+
         @raises ConnectionError: If database connection fails
         """
         self.collection = await self.db_manager.get_collection(self.collection_name)
@@ -125,7 +123,7 @@ class EventsCollection:
 
         return event.id
 
-    async def add_events_batch(self, events: List[EventModel]) -> List[str]:
+    async def add_events_batch(self, events: list[EventModel]) -> list[str]:
         """
         Add multiple events efficiently.
 
@@ -176,7 +174,7 @@ class EventsCollection:
 
         # Reconstruct event from metadata
         metadata = result.metadatas[0]
-        
+
         # Convert metadata back to EventModel
         event_data = {
             "id": metadata.get("id"),
@@ -203,7 +201,7 @@ class EventsCollection:
 
         # Remove None values
         event_data = {k: v for k, v in event_data.items() if v is not None}
-        
+
         return EventModel(**event_data)
 
     async def update_event(self, event: EventModel) -> bool:
@@ -245,8 +243,8 @@ class EventsCollection:
 
     async def search(self,
                     query: Optional[str] = None,
-                    filters: Optional[Dict[str, Any]] = None,
-                    limit: int = 10) -> List[EventModel]:
+                    filters: Optional[dict[str, Any]] = None,
+                    limit: int = 10) -> list[EventModel]:
         """
         Search events with semantic and metadata filtering.
 
@@ -278,7 +276,7 @@ class EventsCollection:
         events = []
         for i, event_id in enumerate(results.ids[0] if results.ids else []):
             metadata = results.metadatas[0][i] if results.metadatas else {}
-            
+
             # Reconstruct EventModel from metadata
             event_data = {
                 "id": metadata.get("id"),
@@ -302,10 +300,10 @@ class EventsCollection:
                 "artists": metadata.get("artists", "").split(",") if metadata.get("artists") else [],
                 "tags": metadata.get("tags", "").split(",") if metadata.get("tags") else []
             }
-            
+
             # Remove None values
             event_data = {k: v for k, v in event_data.items() if v is not None}
-            
+
             try:
                 event = EventModel(**event_data)
                 events.append(event)
@@ -325,7 +323,7 @@ class EventsCollection:
 
     async def find_upcoming(self,
                            days: int = 7,
-                           city: Optional[str] = None) -> List[EventModel]:
+                           city: Optional[str] = None) -> list[EventModel]:
         """
         Find upcoming events in next N days.
 
@@ -351,7 +349,7 @@ class EventsCollection:
 
         return await self.search(filters=filters, limit=50)
 
-    def _build_where_clause(self, filters: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_where_clause(self, filters: dict[str, Any]) -> dict[str, Any]:
         """
         Build ChromaDB where clause from filters.
 
@@ -372,7 +370,7 @@ class EventsCollection:
 
         return where
 
-    async def get_stats(self) -> Dict[str, Any]:
+    async def get_stats(self) -> dict[str, Any]:
         """
         Get collection statistics.
 
@@ -383,7 +381,7 @@ class EventsCollection:
 
         # Get counts by status, category, etc.
         # This is a simplified version - full implementation would query for detailed stats
-        
+
         return {
             "total_events": count,
             "published": 0,  # Would need separate queries

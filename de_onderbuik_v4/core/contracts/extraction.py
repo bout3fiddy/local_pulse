@@ -5,9 +5,10 @@ Content extraction contracts - structured data from unstructured input.
 """
 
 from abc import ABC, abstractmethod
-from typing import Union, List, Dict, Any, Optional
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Dict, List, Optional, Union
+
 
 class ExtractionMode(Enum):
     """Extraction mode determines processing strategy."""
@@ -34,16 +35,16 @@ class ExtractionResult:
 
     # Semantic data
     narrative: Optional[str] = None      # For Pinecone
-    embeddings: Optional[List[float]] = None
+    embeddings: Optional[list[float]] = None
 
     # Structured data
-    event_data: Dict[str, Any] = None    # Event data dictionary
-    metadata: Dict[str, Any] = None      # For Firestore
-    search_filters: Dict[str, Any] = None
-    
+    event_data: dict[str, Any] = None    # Event data dictionary
+    metadata: dict[str, Any] = None      # For Firestore
+    search_filters: dict[str, Any] = None
+
     # Additional properties
     semantic_query: Optional[str] = None  # For search
-    source_grounding: Optional[Dict] = None  # Source map
+    source_grounding: Optional[dict] = None  # Source map
     estimated_cost_usd: float = 0.0
 
     # Optional provider search strings generated from extraction
@@ -53,7 +54,7 @@ class ExtractionResult:
     #     "venue": {"primary": str, "alternates": list[str]},
     #     "event": {"primary": str, "alternates": list[str]},
     #   }
-    search_strings: Optional[Dict[str, Dict[str, Any]]] = None
+    search_strings: Optional[dict[str, dict[str, Any]]] = None
 
     # Operation metadata
     status: ExtractionStatus = ExtractionStatus.FAILED
@@ -92,6 +93,6 @@ class ContentExtractor(ABC):
         pass
 
     @abstractmethod
-    async def health_check(self) -> Dict[str, str]:
+    async def health_check(self) -> dict[str, str]:
         """Check health of extraction models."""
         pass

@@ -40,23 +40,23 @@ Performance Notes:
     - Conversation generation: ~20ms per conversation
 """
 
-from typing import List, Dict, Any, Optional, Tuple
+import os
+import random
+import sys
 from datetime import datetime, timedelta
 from decimal import Decimal
-import random
-import json
-import sys
-import os
+from typing import Any, Optional
 
 # Add parent directory to path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
-from core.models.event_model import EventModel, EventStatus, EventCategory, PriceType
-from core.models.user_model import UserModel, UserPreferences
+from core.models.event_model import EventCategory, EventModel, EventStatus, PriceType
 from core.models.organizer_model import OrganizerModel
+from core.models.user_model import UserModel, UserPreferences
 
 # Import Faker for realistic data generation
 from faker import Faker
+
 fake = Faker(['en_US', 'nl_NL', 'de_DE', 'it_IT', 'es_ES', 'fr_FR', 'zh_CN', 'ru_RU'])
 
 # ============================================================================
@@ -165,7 +165,7 @@ class DataGenerator:
 
     def generate_events(self,
                        count: int = 100,
-                       days_ahead: int = 60) -> List[EventModel]:
+                       days_ahead: int = 60) -> list[EventModel]:
         """
         Generate diverse events over time period.
 
@@ -205,11 +205,11 @@ class DataGenerator:
 
             # Random language for this event
             event_language = random.choice(["en", "nl", "de", "it", "es", "fr", "zh", "ru"])
-            
+
             # Generate title based on category and language
             if category in EVENT_TITLES and event_language in EVENT_TITLES[category]:
                 title_template = random.choice(EVENT_TITLES[category][event_language])
-                
+
                 # Language-specific content
                 genres = {
                     "en": ["Jazz", "Rock", "Electronic", "Classical"],
@@ -221,7 +221,7 @@ class DataGenerator:
                     "zh": ["爵士", "摇滚", "电子", "古典"],
                     "ru": ["Джаз", "Рок", "Электронная", "Классическая"]
                 }
-                
+
                 tours = {
                     "en": ["European", "World", "Farewell", "Reunion"],
                     "nl": ["Europese", "Wereld", "Afscheids", "Reünie"],
@@ -232,7 +232,7 @@ class DataGenerator:
                     "zh": ["欧洲", "世界", "告别", "重聚"],
                     "ru": ["Европейский", "Мировой", "Прощальный", "Воссоединение"]
                 }
-                
+
                 title = title_template.format(
                     entity=random.choice(ARTISTS),
                     venue=venue_info["name"],
@@ -290,7 +290,7 @@ class DataGenerator:
 
         return events
 
-    def generate_users(self, count: int = 20) -> List[UserModel]:
+    def generate_users(self, count: int = 20) -> list[UserModel]:
         """
         Generate diverse user profiles.
 
@@ -332,7 +332,7 @@ class DataGenerator:
 
         return users
 
-    def generate_organizers(self, count: int = 10) -> List[OrganizerModel]:
+    def generate_organizers(self, count: int = 10) -> list[OrganizerModel]:
         """
         Generate event organizers.
 
@@ -356,9 +356,9 @@ class DataGenerator:
         return organizers
 
     def generate_conversations(self,
-                             users: List[UserModel],
-                             events: List[EventModel],
-                             count: int = 30) -> List[Dict[str, Any]]:
+                             users: list[UserModel],
+                             events: list[EventModel],
+                             count: int = 30) -> list[dict[str, Any]]:
         """
         Generate sample conversations.
 
@@ -434,7 +434,7 @@ class DataGenerator:
 
         return conversations
 
-    def _generate_tags(self, category: EventCategory, price: float) -> List[str]:
+    def _generate_tags(self, category: EventCategory, price: float) -> list[str]:
         """Generate relevant tags for event."""
         tags = [category.value]
 
@@ -497,7 +497,7 @@ class DataGenerator:
                 "открытие художественных выставок", "бары с живой музыкой", "комедийные шоу на этой неделе"
             ]
         }
-        
+
         # Choose random language and query
         language = random.choice(list(queries.keys()))
         return random.choice(queries[language])

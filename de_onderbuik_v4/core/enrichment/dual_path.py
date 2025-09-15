@@ -50,10 +50,10 @@ Format as JSON with these fields:
 description, capacity, genres, website, rating
 """
 
-from enum import Enum
-from dataclasses import dataclass, field
-from typing import Dict, Any, Optional
 import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class EnrichedEntity:
     name: str
     entity_type: str
     description: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     source: EnrichmentSource = EnrichmentSource.CACHE
     cost_usd: float = 0.0
     confidence: float = 0.0
@@ -105,10 +105,9 @@ class DualPathEnricher:
         self.stats['enrichments_total'] += 1
 
         # 1. Check cache first (FREE)
-        if self.cache:
-            if cached := await self._check_cache(entity_name, entity_type):
-                self.stats['cache_hits'] += 1
-                return cached
+        if self.cache and (cached := await self._check_cache(entity_name, entity_type)):
+            self.stats['cache_hits'] += 1
+            return cached
 
         # 2. Try Google Knowledge Graph (FREE)
         if self.google_kg and entity_type in ['entity', 'venue', 'genre']:

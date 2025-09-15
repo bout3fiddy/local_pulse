@@ -18,14 +18,14 @@ Dependencies:
 """
 
 from dataclasses import dataclass
-from typing import Dict, Any, Optional
+from typing import Any, Optional
 
 
 @dataclass
 class EventModel:
     """
     Basic event model for critical path.
-    
+
     This is a minimal implementation for testing.
     Will be expanded with proper validation in production recipes.
     """
@@ -33,7 +33,7 @@ class EventModel:
     event_name: str
     date: str  # ISO format: YYYY-MM-DD
     time: Optional[str] = None
-    venue: Optional[Dict[str, Any]] = None  # {name, city, address}
-    price: Optional[Dict[str, Any]] = None  # {amount, currency}
+    venue: Optional[dict[str, Any]] = None  # {name, city, address}
+    price: Optional[dict[str, Any]] = None  # {amount, currency}
     description: Optional[str] = None
     artists: Optional[list] = None

@@ -34,7 +34,7 @@ Dependencies:
 Example Usage:
     # Start the complete application
     uvicorn de_onderbuik_v4.api.main_app:app --host 0.0.0.0 --port 8000
-    
+
     # Or programmatically:
     app = create_app()
     uvicorn.run(app, host="0.0.0.0", port=8000)
@@ -45,37 +45,34 @@ Performance Notes:
     - Supports 100+ req/s
 """
 
-import asyncio
+import os
 import time
 import uuid
-import logging
-import os
 from contextlib import asynccontextmanager
-from typing import Dict, Any, Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from ..core.queue.chromadb_queue import ChromaDBQueueService
-from ..core.queue.worker_pool import WorkerPool
-from ..core.vector.chromadb_store import ChromaDBVectorStore
 from ..core.classification.pattern_classifier import PatternClassifier
-from ..core.response.template_generator import TemplateResponseGenerator
+from ..core.database.chromadb_manager import ChromaDBManager
 from ..core.observability.structured_logger import get_logger
 from ..core.orchestration import ConversationOrchestrator
-from ..core.database.chromadb_manager import ChromaDBManager
-
-from .routes.organizer import router as organizer_router
-from .routes.enrichment import router as enrichment_router
-from .observability_middleware import observability_middleware
+from ..core.queue.chromadb_queue import ChromaDBQueueService
+from ..core.queue.worker_pool import WorkerPool
+from ..core.response.template_generator import TemplateResponseGenerator
+from ..core.vector.chromadb_store import ChromaDBVectorStore
+from ..interfaces.api.routes.sse import router as sse_router
+from ..interfaces.web.middleware.security import SecurityMiddleware
 
 # Import frontend components
 from ..interfaces.web.routes.ui import router as ui_router
-from ..interfaces.api.routes.sse import router as sse_router
-from ..interfaces.web.middleware.security import SecurityMiddleware
+from .observability_middleware import observability_middleware
+from .routes.enrichment import router as enrichment_router
+from .routes.organizer import router as organizer_router
 
 logger = get_logger(__name__)
 
@@ -91,66 +88,66 @@ db_manager: Optional[ChromaDBManager] = None
 async def lifespan(app: FastAPI):
     """
     Manage application lifecycle.
-    
+
     Starts worker pool on startup, stops on shutdown.
     """
     global worker_pool, queue_service, vector_store, conversation_orchestrator, db_manager
-    
+
     logger.info("Starting De Onderbuik v4 application with LangGraph Orchestration")
-    
+
     # Initialize core services
     persist_dir = os.getenv("CHROMADB_PERSIST_DIR", "./chromadb_data")
-    
+
     # Initialize ChromaDB manager
     db_manager = ChromaDBManager()
     await db_manager.connect()
-    
+
     # Initialize legacy services for compatibility
     queue_service = ChromaDBQueueService(persist_directory=persist_dir)
     vector_store = ChromaDBVectorStore(persist_directory=persist_dir)
-    
+
     # Initialize new conversation orchestrator
     conversation_orchestrator = ConversationOrchestrator(
         db_manager=db_manager,
         enable_persistence=True
     )
-    
+
     # Start worker pool
     worker_pool = WorkerPool(chromadb_persist_dir=persist_dir)
     await worker_pool.start(
         num_extraction_workers=2,
         num_enrichment_workers=1
     )
-    
+
     logger.info("Application started successfully")
-    
+
     yield  # Application runs
-    
+
     # Shutdown
     logger.info("Shutting down application")
-    
+
     if worker_pool:
         await worker_pool.stop()
-    
+
     logger.info("Application shutdown complete")
 
 
 def create_app() -> FastAPI:
     """
     Create and configure the FastAPI application.
-    
+
     @return: Configured FastAPI app
     """
     # Load environment variables from .env file
     load_dotenv()
-    
+
     app = FastAPI(
         title="De Onderbuik v4",
         description="AI-powered event discovery platform",
         version="4.0.0",
         lifespan=lifespan
     )
-    
+
     # Add security middleware (must be first)
     app.add_middleware(
         SecurityMiddleware,
@@ -167,7 +164,7 @@ def create_app() -> FastAPI:
         rate_limit_window=60,
         enable_rate_limiting=True
     )
-    
+
     # Add CORS middleware
     app.add_middleware(
         CORSMiddleware,
@@ -176,30 +173,30 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    
+
     # Add observability middleware
     app.middleware("http")(observability_middleware)
-    
+
     # Initialize components
     classifier = PatternClassifier()
     template_generator = TemplateResponseGenerator()
-    
+
     # Include API routers
     app.include_router(organizer_router)
     app.include_router(enrichment_router)
     app.include_router(sse_router)
-    
+
     # Include frontend UI router
     app.include_router(ui_router)
-    
+
     # Mount static files
     from pathlib import Path
     static_dir = Path(__file__).parent.parent / "interfaces" / "web" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    
+
     # Root endpoint now serves the chat interface (handled by ui_router)
     # API information moved to /api/info
-    
+
     @app.get("/api/info")
     async def api_info():
         """API information endpoint."""
@@ -222,17 +219,17 @@ def create_app() -> FastAPI:
                 "metrics": "GET /metrics - System metrics"
             }
         }
-    
+
     @app.post("/api/v1/orchestrate")
     async def orchestrated_chat_endpoint(request: Request) -> JSONResponse:
         """
         New orchestrated chat endpoint using LangGraph with mem0.
-        
+
         Provides advanced conversation management with memory and context.
         """
         start_time = time.time()
         correlation_id = str(uuid.uuid4())
-        
+
         try:
             # Parse request
             if request.headers.get("content-type", "").startswith("multipart/form-data"):
@@ -247,10 +244,10 @@ def create_app() -> FastAPI:
                 user_id = body.get("user_id")
                 session_id = body.get("session_id")
                 organizer_id = body.get("organizer_id")
-            
+
             if not message:
                 raise HTTPException(status_code=400, detail="Message is required")
-            
+
             logger.info(
                 "Processing orchestrated chat message",
                 extra={
@@ -260,7 +257,7 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-            
+
             # Use conversation orchestrator
             if conversation_orchestrator:
                 result = await conversation_orchestrator.invoke({
@@ -269,17 +266,17 @@ def create_app() -> FastAPI:
                     "session_id": session_id,
                     "organizer_id": organizer_id
                 })
-                
+
                 # Add processing metadata
                 result["processing_time_ms"] = int((time.time() - start_time) * 1000)
                 result["correlation_id"] = correlation_id
                 result["orchestrated"] = True
-                
+
                 return JSONResponse(content=result)
             else:
                 # Fallback to legacy endpoint
                 return await chat_endpoint_legacy(request, correlation_id, start_time)
-                
+
         except HTTPException:
             raise
         except Exception as e:
@@ -301,11 +298,11 @@ def create_app() -> FastAPI:
     async def orchestrated_stream_endpoint(request: Request):
         """
         Streaming orchestrated chat endpoint using LangGraph.
-        
+
         Returns Server-Sent Events for real-time conversation updates.
         """
         correlation_id = str(uuid.uuid4())
-        
+
         try:
             # Parse request
             body = await request.json()
@@ -313,10 +310,10 @@ def create_app() -> FastAPI:
             user_id = body.get("user_id")
             session_id = body.get("session_id")
             organizer_id = body.get("organizer_id")
-            
+
             if not message:
                 raise HTTPException(status_code=400, detail="Message is required")
-            
+
             logger.info(
                 "Processing orchestrated streaming chat",
                 extra={
@@ -325,7 +322,7 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-            
+
             async def generate_stream():
                 """Generate Server-Sent Events stream."""
                 if conversation_orchestrator:
@@ -339,16 +336,16 @@ def create_app() -> FastAPI:
                             # Format as Server-Sent Events
                             import json
                             yield f"data: {json.dumps(chunk)}\n\n"
-                        
+
                         # Send completion event
                         yield f"data: {json.dumps({'event': 'complete', 'correlation_id': correlation_id})}\n\n"
-                        
+
                     except Exception as e:
                         logger.error(f"Streaming failed: {e}", exc_info=True)
                         yield f"data: {json.dumps({'error': str(e), 'correlation_id': correlation_id})}\n\n"
                 else:
                     yield f"data: {json.dumps({'error': 'Orchestrator not available', 'correlation_id': correlation_id})}\n\n"
-            
+
             return StreamingResponse(
                 generate_stream(),
                 media_type="text/event-stream",
@@ -359,7 +356,7 @@ def create_app() -> FastAPI:
                     "Access-Control-Allow-Headers": "Cache-Control"
                 }
             )
-            
+
         except HTTPException:
             raise
         except Exception as e:
@@ -373,11 +370,11 @@ def create_app() -> FastAPI:
     async def chat_endpoint_legacy(request: Request, correlation_id: str, start_time: float) -> JSONResponse:
         """
         Legacy chat endpoint for backwards compatibility.
-        
+
         Processes user messages and returns responses, optionally via job queue.
         """
         # Use passed parameters
-        
+
         try:
             # Handle form data (for file uploads) or JSON
             if request.headers.get("content-type", "").startswith("multipart/form-data"):
@@ -392,10 +389,10 @@ def create_app() -> FastAPI:
                 context_id = body.get("context_id")
                 language = body.get("language", "en")
                 uploaded_file = None
-            
+
             if not message:
                 raise HTTPException(status_code=400, detail="Message is required")
-            
+
             logger.info(
                 "Processing chat message",
                 extra={
@@ -406,13 +403,13 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-            
+
             # For now, use the same query processing logic
             # In a full implementation, this would integrate with conversation management
-            
+
             # Classify query
             classification = classifier.classify(message, correlation_id)
-            
+
             # Check cache first
             cached_response = vector_store.get_from_cache(classification.cache_key)
             if cached_response:
@@ -423,14 +420,14 @@ def create_app() -> FastAPI:
                     "processing_time_ms": int((time.time() - start_time) * 1000),
                     "correlation_id": correlation_id
                 })
-            
+
             # Search events using ChromaDB
             results = vector_store.search(
                 query=message,
                 filters=_extract_filters(message),
                 limit=5  # Fewer for chat interface
             )
-            
+
             # Generate chat response
             if results:
                 response = template_generator.generate_response(
@@ -440,10 +437,10 @@ def create_app() -> FastAPI:
                 )
             else:
                 response = "I couldn't find any events matching your request. Try asking about different types of events or locations in Amsterdam."
-            
+
             # Cache response
             vector_store.add_to_cache(classification.cache_key, response, ttl=1800)
-            
+
             # Return chat response
             chat_response = {
                 "response": response,
@@ -454,9 +451,9 @@ def create_app() -> FastAPI:
                 "results_count": len(results),
                 "language": language
             }
-            
+
             return JSONResponse(content=chat_response)
-            
+
         except HTTPException:
             raise
         except Exception as e:
@@ -471,24 +468,24 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-    
+
     @app.post("/query")
     async def process_query(request: Request) -> JSONResponse:
         """
         Process event search query.
-        
+
         Uses ChromaDB for semantic search with built-in embeddings.
         """
         start_time = time.time()
         correlation_id = str(uuid.uuid4())
-        
+
         try:
             body = await request.json()
             query = body.get("query", "")
-            
+
             if not query:
                 raise HTTPException(status_code=400, detail="Query is required")
-            
+
             logger.info(
                 "Processing query",
                 extra={
@@ -496,10 +493,10 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-            
+
             # Classify query
             classification = classifier.classify(query, correlation_id)
-            
+
             # Check cache first
             cached_response = vector_store.get_from_cache(classification.cache_key)
             if cached_response:
@@ -509,14 +506,14 @@ def create_app() -> FastAPI:
                     "latency_ms": (time.time() - start_time) * 1000,
                     "correlation_id": correlation_id
                 })
-            
+
             # Search events using ChromaDB
             results = vector_store.search(
                 query=query,
                 filters=_extract_filters(query),
                 limit=10
             )
-            
+
             # Generate response
             if results:
                 response = template_generator.generate_response(
@@ -526,16 +523,16 @@ def create_app() -> FastAPI:
                 )
             else:
                 response = "I couldn't find any events matching your query. Try different search terms or check back later for new events."
-            
+
             # Cache response
             vector_store.add_to_cache(
                 classification.cache_key,
                 response,
                 {"query": query, "result_count": len(results)}
             )
-            
+
             latency_ms = (time.time() - start_time) * 1000
-            
+
             logger.info(
                 "Query processed",
                 extra={
@@ -544,7 +541,7 @@ def create_app() -> FastAPI:
                     "cache_hit": False
                 }
             )
-            
+
             return JSONResponse(content={
                 "response": response,
                 "results": results[:5],  # Return top 5 results
@@ -553,7 +550,7 @@ def create_app() -> FastAPI:
                 "latency_ms": latency_ms,
                 "correlation_id": correlation_id
             })
-            
+
         except HTTPException:
             raise
         except Exception as e:
@@ -562,12 +559,12 @@ def create_app() -> FastAPI:
                 extra={"correlation_id": correlation_id, "error": str(e)}
             )
             raise HTTPException(status_code=500, detail=str(e))
-    
+
     @app.get("/health")
     async def health_check():
         """
         System health check.
-        
+
         Checks all critical components.
         """
         health = {
@@ -575,7 +572,7 @@ def create_app() -> FastAPI:
             "timestamp": datetime.now().isoformat(),
             "components": {}
         }
-        
+
         # Check ChromaDB
         try:
             stats = vector_store.get_stats()
@@ -589,7 +586,7 @@ def create_app() -> FastAPI:
                 "error": str(e)
             }
             health["status"] = "degraded"
-        
+
         # Check worker pool
         if worker_pool:
             worker_health = await worker_pool.get_health()
@@ -601,7 +598,7 @@ def create_app() -> FastAPI:
         else:
             health["components"]["workers"] = {"status": "not_initialized"}
             health["status"] = "degraded"
-        
+
         # Check queue
         if queue_service:
             queue_stats = await queue_service.get_queue_stats()
@@ -613,28 +610,28 @@ def create_app() -> FastAPI:
         else:
             health["components"]["queue"] = {"status": "not_initialized"}
             health["status"] = "degraded"
-        
+
         return health
-    
+
     @app.get("/metrics")
     async def get_metrics():
         """
         Get system metrics.
-        
+
         Returns performance and usage metrics.
         """
         metrics = {}
-        
+
         # Get ChromaDB stats
         if vector_store:
             db_stats = vector_store.get_stats()
             metrics["database"] = db_stats
-        
+
         # Get queue stats
         if queue_service:
             queue_stats = await queue_service.get_queue_stats()
             metrics["queue"] = queue_stats
-        
+
         # Get worker stats
         if worker_pool:
             worker_health = await worker_pool.get_health()
@@ -642,9 +639,9 @@ def create_app() -> FastAPI:
                 "total": worker_health["total_workers"],
                 "stats": [w["stats"] for w in worker_health["workers"]]
             }
-        
+
         return metrics
-    
+
     @app.post("/admin/cleanup")
     async def cleanup_old_jobs():
         """
@@ -652,38 +649,38 @@ def create_app() -> FastAPI:
         """
         if not queue_service:
             raise HTTPException(status_code=503, detail="Queue service not initialized")
-        
+
         removed_count = await queue_service.cleanup_completed_jobs(older_than_hours=24)
-        
+
         return {
             "message": f"Cleaned up {removed_count} completed jobs",
             "removed_count": removed_count
         }
-    
+
     logger.info("Application created successfully")
     return app
 
 
-def _extract_filters(query: str) -> Dict[str, Any]:
+def _extract_filters(query: str) -> dict[str, Any]:
     """
     Extract metadata filters from query.
-    
+
     Simple implementation - can be enhanced with NLP.
     """
     filters = {}
-    
+
     # Extract date filters
     import re
     from datetime import datetime, timedelta
-    
+
     # Today/tonight
     if any(word in query.lower() for word in ["today", "tonight"]):
         filters["date"] = datetime.now().strftime("%Y-%m-%d")
-    
+
     # Tomorrow
     elif "tomorrow" in query.lower():
         filters["date"] = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-    
+
     # This weekend
     elif "weekend" in query.lower():
         # Get next Friday to Sunday
@@ -693,19 +690,19 @@ def _extract_filters(query: str) -> Dict[str, Any]:
             days_ahead += 7
         friday = today + timedelta(days=days_ahead)
         sunday = friday + timedelta(days=2)
-        
+
         filters["date"] = {
             "$gte": friday.strftime("%Y-%m-%d"),
             "$lte": sunday.strftime("%Y-%m-%d")
         }
-    
+
     # Extract venue if mentioned
     # Simple pattern matching - can be improved
     venue_pattern = r"(?:at|in|venue:)\s+([A-Z][a-zA-Z\s]+)"
     venue_match = re.search(venue_pattern, query)
     if venue_match:
         filters["venue"] = venue_match.group(1).strip()
-    
+
     return filters
 
 

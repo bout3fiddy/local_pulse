@@ -9,9 +9,10 @@ between our system and AI models.
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Dict, List, Optional
+
 
 class PromptPurpose(Enum):
     """Purpose of the prompt in the system."""
@@ -33,9 +34,9 @@ class PromptTemplate:
     name: str
     purpose: PromptPurpose
     template: str
-    input_schema: Dict[str, Any]  # Expected input format
-    output_schema: Dict[str, Any]  # Expected output format
-    model_requirements: Dict[str, Any]  # Min model capabilities
+    input_schema: dict[str, Any]  # Expected input format
+    output_schema: dict[str, Any]  # Expected output format
+    model_requirements: dict[str, Any]  # Min model capabilities
     version: str = "1.0.0"
 
     def format(self, **kwargs) -> str:
@@ -57,7 +58,7 @@ class PromptRegistry(ABC):
     def get(
         self,
         name: str,
-        version: Optional[str] = None
+        version: Optional[str] = None  # noqa: ARG002
     ) -> PromptTemplate:
         """Get prompt by name and optional version."""
         pass
@@ -65,8 +66,8 @@ class PromptRegistry(ABC):
     @abstractmethod
     def list_prompts(
         self,
-        purpose: Optional[PromptPurpose] = None
-    ) -> List[PromptTemplate]:
+        purpose: Optional[PromptPurpose] = None  # noqa: ARG002
+    ) -> list[PromptTemplate]:
         """List all prompts, optionally filtered by purpose."""
         pass
 

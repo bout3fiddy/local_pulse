@@ -38,15 +38,14 @@ Performance Notes:
     - Max throughput: 1000 jobs/sec
 """
 
-from typing import Optional, List, Dict, Any
-from datetime import datetime, timedelta
-import asyncio
 import json
-from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from typing import Any, Optional
 
-from .job_models import Job, JobStatus, JobType, JobPriority
-from ..observability.structured_logger import get_logger
 import chromadb
+
+from ..observability.structured_logger import get_logger
+from .job_models import Job, JobStatus, JobType
 
 # ============================================================================
 # QUEUE CONFIGURATION
@@ -175,7 +174,7 @@ class QueueManager:
 
     async def dequeue(self,
                      job_type: Optional[JobType] = None,
-                     count: int = 1) -> List[Job]:
+                     count: int = 1) -> list[Job]:
         """
         Retrieve jobs from queue.
 
@@ -203,7 +202,7 @@ class QueueManager:
             # Filter by visibility (handle in Python since ChromaDB doesn't support $lte)
             now = datetime.now().isoformat()
             filtered_jobs = []
-            
+
             for i, metadata in enumerate(results['metadatas']):
                 visible_after = metadata.get('visible_after', '')
                 if not visible_after or visible_after <= now:
@@ -212,7 +211,7 @@ class QueueManager:
                         metadata,
                         results['documents'][i]
                     ))
-            
+
             if not filtered_jobs:
                 return []
 
@@ -222,7 +221,7 @@ class QueueManager:
             )
 
             jobs = []
-            for idx, (job_id, metadata, document) in enumerate(filtered_jobs[:count]):
+            for _idx, (job_id, metadata, document) in enumerate(filtered_jobs[:count]):
                 # Parse job
                 job = Job.from_json(document)
 
@@ -340,7 +339,7 @@ class QueueManager:
             )
             raise QueueError(f"Fail job failed: {e}")
 
-    async def move_to_dlq(self, job_id: str, document: str, metadata: Dict[str, Any], reason: str):
+    async def move_to_dlq(self, job_id: str, document: str, metadata: dict[str, Any], reason: str):
         """
         Move failed job to dead letter queue.
 
@@ -373,7 +372,7 @@ class QueueManager:
             }
         )
 
-    async def get_queue_stats(self) -> Dict[str, Any]:
+    async def get_queue_stats(self) -> dict[str, Any]:
         """
         Get queue statistics.
 

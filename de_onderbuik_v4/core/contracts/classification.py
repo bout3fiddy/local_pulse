@@ -34,7 +34,7 @@ Example Usage:
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, Any
+from typing import Any, Dict
 
 
 class QueryComplexity(Enum):
@@ -52,7 +52,7 @@ class ClassificationResult:
     This is the contract between classification and downstream processing.
     """
     complexity: QueryComplexity
-    extracted_params: Dict[str, Any]  # Pre-extracted parameters
+    extracted_params: dict[str, Any]  # Pre-extracted parameters
     confidence: float                   # 0.0 to 1.0
     cache_key: str                     # Deterministic cache key
     requires_pinecone: bool            # Vector search needed?

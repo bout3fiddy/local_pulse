@@ -58,7 +58,7 @@ class ResponseMode(Enum):
 class ResponseContext:
     """Context for response generation."""
     original_query: str
-    search_results: List[SearchResult]
+    search_results: list[SearchResult]
     classification: ClassificationResult
     correlation_id: str
 

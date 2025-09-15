@@ -35,7 +35,7 @@ Example Usage:
         failure_threshold=3,
         recovery_timeout=60
     ))
-    
+
     result = await circuit.call(
         external_api_call,
         fallback=use_cached_data,
@@ -45,11 +45,11 @@ Example Usage:
 """
 
 import asyncio
+import logging
 import time
-from typing import Callable, Any, Optional, Dict
 from dataclasses import dataclass
 from enum import Enum
-import logging
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class CircuitBreakerConfig:
 class CircuitBreaker:
     """
     Circuit breaker for protecting external service calls.
-    
+
     Implements the three-state pattern with configurable thresholds.
     Thread-safe and supports async operations.
     """
@@ -83,7 +83,7 @@ class CircuitBreaker:
         self.consecutive_failures = 0
         self.consecutive_successes = 0
         self._lock = asyncio.Lock()
-        
+
         # Statistics
         self.stats = {
             "total_requests": 0,
@@ -101,13 +101,13 @@ class CircuitBreaker:
         **kwargs
     ) -> Any:
         """Execute function with circuit breaker protection."""
-        
+
         async with self._lock:
             self.stats["total_requests"] += 1
-            
+
             # Check state transitions
             await self._check_state_transitions(correlation_id)
-            
+
             # Handle open circuit
             if self.state == CircuitState.OPEN:
                 if fallback:
@@ -117,7 +117,7 @@ class CircuitBreaker:
                     )
                     return await self._execute_fallback(fallback, *args, **kwargs)
                 raise CircuitBreakerOpenError(f"Circuit {self.name} is OPEN")
-            
+
             # Execute the function
             try:
                 result = await asyncio.wait_for(
@@ -126,13 +126,13 @@ class CircuitBreaker:
                 )
                 await self._record_success(correlation_id)
                 return result
-                
+
             except Exception as e:
                 await self._record_failure(e, correlation_id)
                 if fallback:
                     return await self._execute_fallback(fallback, *args, **kwargs)
                 raise
-    
+
     async def _check_state_transitions(self, correlation_id: str):
         """Check and perform state transitions."""
         if self.state == CircuitState.CLOSED:
@@ -143,7 +143,7 @@ class CircuitBreaker:
                     f"Circuit {self.name} OPENED",
                     extra={"correlation_id": correlation_id}
                 )
-        
+
         elif self.state == CircuitState.OPEN:
             if time.time() - self.last_failure_time >= self.config.recovery_timeout:
                 self.state = CircuitState.HALF_OPEN
@@ -152,25 +152,25 @@ class CircuitBreaker:
                     f"Circuit {self.name} HALF-OPEN",
                     extra={"correlation_id": correlation_id}
                 )
-    
+
     async def _execute_function(self, func: Callable, *args, **kwargs) -> Any:
         """Execute the protected function."""
         if asyncio.iscoroutinefunction(func):
             return await func(*args, **kwargs)
         return func(*args, **kwargs)
-    
+
     async def _execute_fallback(self, fallback: Callable, *args, **kwargs) -> Any:
         """Execute fallback function."""
         if asyncio.iscoroutinefunction(fallback):
             return await fallback(*args, **kwargs)
         return fallback(*args, **kwargs)
-    
+
     async def _record_success(self, correlation_id: str):
         """Record successful execution."""
         self.consecutive_failures = 0
         self.consecutive_successes += 1
         self.stats["successes"] += 1
-        
+
         if self.state == CircuitState.HALF_OPEN:
             if self.consecutive_successes >= self.config.success_threshold:
                 self.state = CircuitState.CLOSED
@@ -179,19 +179,19 @@ class CircuitBreaker:
                     f"Circuit {self.name} CLOSED",
                     extra={"correlation_id": correlation_id}
                 )
-    
+
     async def _record_failure(self, error: Exception, correlation_id: str):
         """Record failed execution."""
         self.consecutive_failures += 1
         self.consecutive_successes = 0
         self.stats["failures"] += 1
         self.last_failure_time = time.time()
-        
+
         logger.warning(
             f"Circuit {self.name} failure: {error}",
             extra={"correlation_id": correlation_id}
         )
-        
+
         if self.state == CircuitState.HALF_OPEN:
             self.state = CircuitState.OPEN
             self.stats["state_changes"] += 1
@@ -199,8 +199,8 @@ class CircuitBreaker:
                 f"Circuit {self.name} reopened",
                 extra={"correlation_id": correlation_id}
             )
-    
-    def get_stats(self) -> Dict[str, Any]:
+
+    def get_stats(self) -> dict[str, Any]:
         """Get circuit breaker statistics."""
         return {
             "name": self.name,

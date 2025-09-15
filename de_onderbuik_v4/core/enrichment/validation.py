@@ -21,13 +21,12 @@ Key Functions:
 
 from __future__ import annotations
 
-from typing import Dict, Any, List, Tuple
-import unicodedata
 import re
+import unicodedata
 from statistics import mean
+from typing import Any
 
-from ..contracts.enrichment import ValidationResult, ValidationItem, ValidationDecision
-
+from ..contracts.enrichment import ValidationDecision, ValidationItem, ValidationResult
 
 # =============================================================================
 # Utilities
@@ -41,7 +40,7 @@ def _ascii_fold(text: str) -> str:
     return "".join(c for c in normalized if not unicodedata.combining(c)).lower()
 
 
-def _tokenize(text: str) -> List[str]:
+def _tokenize(text: str) -> list[str]:
     """Safe tokenization into lowercase ASCII words."""
     text = _ascii_fold(text)
     return re.findall(r"[a-z0-9]+", text)
@@ -51,7 +50,7 @@ def _tokenize(text: str) -> List[str]:
 # Core API
 # =============================================================================
 
-def build_validation_context(extraction: Dict[str, Any], enrichment_item: Dict[str, Any]) -> Dict[str, Any]:
+def build_validation_context(extraction: dict[str, Any], enrichment_item: dict[str, Any]) -> dict[str, Any]:
     """
     Build canonical, normalized context for scoring.
 
@@ -81,7 +80,7 @@ def build_validation_context(extraction: Dict[str, Any], enrichment_item: Dict[s
     }
 
 
-def score_enrichment(context: Dict[str, Any], weights: Dict[str, float] | None = None) -> Tuple[float, List[str]]:
+def score_enrichment(context: dict[str, Any], weights: dict[str, float] | None = None) -> tuple[float, list[str]]:
     """
     Score enrichment relevance based on token overlap and type/location hints.
 
@@ -100,7 +99,7 @@ def score_enrichment(context: Dict[str, Any], weights: Dict[str, float] | None =
     if weights:
         w.update(weights)
 
-    reasons: List[str] = []
+    reasons: list[str] = []
     score = 0.0
 
     # Name match: overlap between item_name_tokens and title/venue tokens
@@ -147,7 +146,7 @@ def score_enrichment(context: Dict[str, Any], weights: Dict[str, float] | None =
     return score, reasons
 
 
-def prune_enrichment(enrichment_item: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+def prune_enrichment(enrichment_item: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
     """
     Prune enrichment to minimal, consistent structure.
 
@@ -168,9 +167,9 @@ def prune_enrichment(enrichment_item: Dict[str, Any], context: Dict[str, Any]) -
 
 
 def validate_enrichment(
-    extraction: Dict[str, Any],
-    enrichment_results: Dict[str, Any],
-    thresholds: Dict[str, float] | None = None
+    extraction: dict[str, Any],
+    enrichment_results: dict[str, Any],
+    thresholds: dict[str, float] | None = None
 ) -> ValidationResult:
     """
     Validate enrichment results and produce decisions.
@@ -181,9 +180,9 @@ def validate_enrichment(
     @return: ValidationResult
     """
     min_rel = (thresholds or {}).get("min_relevance", 0.6)
-    items: List[ValidationItem] = []
+    items: list[ValidationItem] = []
 
-    def _process(item: Dict[str, Any], provider: str) -> None:
+    def _process(item: dict[str, Any], provider: str) -> None:
         ctx = build_validation_context(extraction, item)
         score, reasons = score_enrichment(ctx)
         decision = ValidationDecision.KEEP if score >= min_rel else ValidationDecision.REMOVE
@@ -219,9 +218,9 @@ def validate_enrichment(
 
 
 def compile_final_event_metadata(
-    original_event: Dict[str, Any],
+    original_event: dict[str, Any],  # noqa: ARG001
     validation: ValidationResult,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Compile curated final metadata for ChromaDB `events` collection.
 
@@ -229,7 +228,7 @@ def compile_final_event_metadata(
     @param validation: ValidationResult from validate_enrichment
     @return: Metadata dict suitable for update()
     """
-    meta: Dict[str, Any] = {
+    meta: dict[str, Any] = {
         "enriched": True,
         "enrichment_sources": list({it.get("provider", "unknown") for it in validation.get("items", [])}),
         "validation_items_kept": validation.get("kept_count", 0),

@@ -42,9 +42,9 @@ Performance Notes:
     - Event list retrieval: <20ms
 """
 
-from typing import Optional, List, Dict, Any
-from datetime import datetime, date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any, Optional
 
 from ..database.chromadb_manager import ChromaDBManager
 from ..models.organizer_model import OrganizerModel
@@ -67,7 +67,7 @@ class OrganizersCollection:
     def __init__(self, db_manager: ChromaDBManager):
         """
         Initialize organizers collection.
-        
+
         @param db_manager: ChromaDB manager instance
         @type db_manager: ChromaDBManager
         """
@@ -78,7 +78,7 @@ class OrganizersCollection:
     async def initialize(self) -> None:
         """
         Initialize collection.
-        
+
         @raises ConnectionError: If database connection fails
         """
         self.collection = await self.db_manager.get_collection(self.collection_name)
@@ -109,7 +109,7 @@ class OrganizersCollection:
             "email": email,
             "organization": organization
         }
-        
+
         if monthly_budget is not None:
             organizer_data["monthly_budget"] = monthly_budget
 
@@ -136,7 +136,7 @@ class OrganizersCollection:
     async def get_organizer(self, organizer_id: str) -> Optional[OrganizerModel]:
         """
         Get organizer by ID.
-        
+
         @param organizer_id: Organizer ID
         @type organizer_id: str
         @return: Organizer model or None
@@ -152,7 +152,7 @@ class OrganizersCollection:
 
         # Reconstruct from metadata
         metadata = result.metadatas[0]
-        
+
         organizer_data = {
             "id": metadata.get("id"),
             "name": metadata.get("name"),
@@ -171,13 +171,13 @@ class OrganizersCollection:
 
         # Remove None values
         organizer_data = {k: v for k, v in organizer_data.items() if v is not None}
-        
+
         return OrganizerModel(**organizer_data)
 
     async def get_organizer_by_email(self, email: str) -> Optional[OrganizerModel]:
         """
         Get organizer by email address.
-        
+
         @param email: Email address
         @type email: str
         @return: Organizer model or None
@@ -196,7 +196,7 @@ class OrganizersCollection:
     async def update_organizer(self, organizer: OrganizerModel) -> bool:
         """
         Update existing organizer.
-        
+
         @param organizer: Updated organizer model
         @type organizer: OrganizerModel
         @return: Success status
@@ -262,7 +262,7 @@ class OrganizersCollection:
     async def get_remaining_budget(self, organizer_id: str) -> Optional[Decimal]:
         """
         Get remaining budget for organizer.
-        
+
         @param organizer_id: Organizer ID
         @type organizer_id: str
         @return: Remaining budget or None
@@ -279,7 +279,7 @@ class OrganizersCollection:
                        event_id: str) -> bool:
         """
         Link event to organizer.
-        
+
         @param organizer_id: Organizer ID
         @type organizer_id: str
         @param event_id: Event ID to link
@@ -295,7 +295,7 @@ class OrganizersCollection:
         await self.update_organizer(organizer)
 
         logger.info(
-            f"Event linked to organizer",
+            "Event linked to organizer",
             extra={
                 "organizer_id": organizer_id,
                 "event_id": event_id,
@@ -310,7 +310,7 @@ class OrganizersCollection:
                           event_id: str) -> bool:
         """
         Unlink event from organizer.
-        
+
         @param organizer_id: Organizer ID
         @type organizer_id: str
         @param event_id: Event ID to unlink
@@ -328,10 +328,10 @@ class OrganizersCollection:
         logger.info(f"Event unlinked from organizer: {organizer_id}")
         return True
 
-    async def get_organizer_events(self, organizer_id: str) -> List[str]:
+    async def get_organizer_events(self, organizer_id: str) -> list[str]:
         """
         Get list of event IDs for organizer.
-        
+
         @param organizer_id: Organizer ID
         @type organizer_id: str
         @return: List of event IDs
@@ -343,10 +343,10 @@ class OrganizersCollection:
 
         return organizer.event_ids
 
-    async def find_organizers_by_city(self, city: str, limit: int = 50) -> List[OrganizerModel]:
+    async def find_organizers_by_city(self, city: str, limit: int = 50) -> list[OrganizerModel]:
         """
         Find organizers with events in a city.
-        
+
         @param city: City name
         @type city: str
         @param limit: Maximum results
@@ -358,10 +358,10 @@ class OrganizersCollection:
         # For now, return empty list as placeholder
         return []
 
-    async def get_active_organizers(self, days: int = 30) -> List[OrganizerModel]:
+    async def get_active_organizers(self, days: int = 30) -> list[OrganizerModel]:
         """
         Get organizers active in the last N days.
-        
+
         @param days: Days to look back
         @type days: int
         @return: List of active organizers
@@ -382,20 +382,20 @@ class OrganizersCollection:
 
         return organizers
 
-    async def get_budget_summary(self) -> Dict[str, Any]:
+    async def get_budget_summary(self) -> dict[str, Any]:
         """
         Get budget usage summary across all organizers.
-        
+
         @return: Budget summary statistics
         @rtype: Dict[str, Any]
         """
         # Get all organizers
         result = await self.collection.get(include=["metadatas"])
-        
+
         total_budget = Decimal("0.00")
         total_spent = Decimal("0.00")
         organizer_count = len(result.ids)
-        
+
         for metadata in result.metadatas:
             total_budget += Decimal(str(metadata.get("monthly_budget", "0.00")))
             total_spent += Decimal(str(metadata.get("spent_this_month", "0.00")))
@@ -405,13 +405,13 @@ class OrganizersCollection:
             "total_monthly_budget": float(total_budget),
             "total_spent_this_month": float(total_spent),
             "remaining_budget": float(total_budget - total_spent),
-            "budget_utilization_percentage": float((total_spent / total_budget * 100)) if total_budget > 0 else 0
+            "budget_utilization_percentage": float(total_spent / total_budget * 100) if total_budget > 0 else 0
         }
 
-    async def get_stats(self) -> Dict[str, Any]:
+    async def get_stats(self) -> dict[str, Any]:
         """
         Get collection statistics.
-        
+
         @return: Statistics dictionary
         @rtype: Dict[str, Any]
         """

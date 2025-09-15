@@ -40,10 +40,10 @@ Performance Notes:
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List, Tuple
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
 from .tools import ToolResult
 
@@ -73,19 +73,19 @@ class AgentMetadata:
     requires_memory: bool = False
     confidence_threshold: float = 0.6
     version: str = "1.0.0"
-    dependencies: List[str] = field(default_factory=list)
+    dependencies: list[str] = field(default_factory=list)
 
 
 @dataclass
 class DecisionResult:
     """Result from decision-making agents."""
     next_node: str
-    state_updates: Dict[str, Any] = field(default_factory=dict)
+    state_updates: dict[str, Any] = field(default_factory=dict)
     confidence: float = 1.0
     reasoning: str = ""
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    
-    def to_tuple(self) -> Tuple[str, Dict[str, Any]]:
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_tuple(self) -> tuple[str, dict[str, Any]]:
         """Convert to tuple format expected by orchestrator."""
         return self.next_node, self.state_updates
 
@@ -94,13 +94,13 @@ class DecisionResult:
 class ExecutionResult:
     """Result from execution engines."""
     success: bool
-    results: List[ToolResult] = field(default_factory=list)
-    errors: List[Dict[str, Any]] = field(default_factory=list)
+    results: list[ToolResult] = field(default_factory=list)
+    errors: list[dict[str, Any]] = field(default_factory=list)
     processing_time_ms: int = 0
     parallel_count: int = 0
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    
-    def to_dict(self) -> Dict[str, Any]:
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dict format for state updates."""
         result = {
             "success": self.success,
@@ -111,59 +111,59 @@ class ExecutionResult:
                 "timestamp": datetime.now().isoformat()
             }
         }
-        
+
         if self.results:
             # Convert ToolResults to dicts
             result["tool_results"] = [
-                r.to_dict() if hasattr(r, 'to_dict') else r 
+                r.to_dict() if hasattr(r, 'to_dict') else r
                 for r in self.results
             ]
-        
+
         if self.errors:
             result["errors"] = self.errors
-            
+
         return result
 
 
 class DecisionAgent(ABC):
     """
     Abstract contract for decision-making agents in orchestration.
-    
+
     Decision agents analyze state and determine next actions,
     similar to QueryClassifier but for conversation flow.
     """
-    
+
     metadata: AgentMetadata
-    
+
     @abstractmethod
-    async def decide(self, state: Dict[str, Any]) -> DecisionResult:
+    async def decide(self, state: dict[str, Any]) -> DecisionResult:
         """
         Make routing decision based on conversation state.
-        
+
         @param state: Current conversation state
         @type state: Dict[str, Any]
         @return: Decision with next node and state updates
         @rtype: DecisionResult
-        
+
         Note: This method should NEVER raise exceptions.
               Always return a valid decision result.
         """
         pass
-    
+
     @abstractmethod
     def get_confidence_threshold(self) -> float:
         """
         Get the confidence threshold for this agent.
-        
+
         @return: Minimum confidence for decisions
         @rtype: float
         """
         pass
-    
+
     def is_healthy(self) -> bool:
         """
         Check if the agent is healthy and ready to make decisions.
-        
+
         @return: True if agent is operational
         @rtype: bool
         """
@@ -173,35 +173,35 @@ class DecisionAgent(ABC):
 class ExecutionEngine(ABC):
     """
     Abstract contract for execution engines in orchestration.
-    
+
     Execution engines handle tool execution with retry policies,
     similar to Worker but for orchestration tools.
     """
-    
+
     metadata: AgentMetadata
-    
+
     @abstractmethod
-    async def execute(self, state: Dict[str, Any]) -> ExecutionResult:
+    async def execute(self, state: dict[str, Any]) -> ExecutionResult:
         """
         Execute tools based on conversation state.
-        
+
         @param state: Current conversation state with tool selection
         @type state: Dict[str, Any]
         @return: Execution result with tool outputs
         @rtype: ExecutionResult
-        
+
         Note: This method should handle all errors gracefully.
               Failed executions should return ExecutionResult with success=False.
         """
         pass
-    
+
     @abstractmethod
-    async def execute_parallel(self, 
-                              state: Dict[str, Any], 
-                              entities: List[Dict]) -> ExecutionResult:
+    async def execute_parallel(self,
+                              state: dict[str, Any],
+                              entities: list[dict]) -> ExecutionResult:
         """
         Execute multiple tools in parallel.
-        
+
         @param state: Current conversation state
         @type state: Dict[str, Any]
         @param entities: List of entities to process
@@ -210,21 +210,21 @@ class ExecutionEngine(ABC):
         @rtype: ExecutionResult
         """
         pass
-    
+
     @abstractmethod
     def get_execution_strategy(self) -> ExecutionStrategy:
         """
         Get the execution strategy used by this engine.
-        
+
         @return: Execution strategy type
         @rtype: ExecutionStrategy
         """
         pass
-    
+
     def is_healthy(self) -> bool:
         """
         Check if the execution engine is healthy.
-        
+
         @return: True if engine is operational
         @rtype: bool
         """
@@ -234,28 +234,28 @@ class ExecutionEngine(ABC):
 class MemoryAgent(ABC):
     """
     Abstract contract for memory management agents.
-    
+
     Memory agents handle context building and memory operations,
     though with mem0 this becomes much simpler.
     """
-    
+
     @abstractmethod
-    async def build_context(self, state: Dict[str, Any]) -> Dict[str, Any]:
+    async def build_context(self, state: dict[str, Any]) -> dict[str, Any]:
         """
         Build context for conversation processing.
-        
+
         @param state: Current conversation state
         @type state: Dict[str, Any]
         @return: Context dictionary
         @rtype: Dict[str, Any]
         """
         pass
-    
+
     @abstractmethod
-    async def update_memory(self, state: Dict[str, Any]) -> None:
+    async def update_memory(self, state: dict[str, Any]) -> None:
         """
         Update memory with conversation results.
-        
+
         @param state: Conversation state with results
         @type state: Dict[str, Any]
         """
@@ -266,7 +266,7 @@ class MemoryAgent(ABC):
 def validate_decision_agent(agent: Any) -> bool:
     """
     Validate that an agent implements DecisionAgent contract.
-    
+
     @param agent: Agent instance to validate
     @type agent: Any
     @return: True if agent is contract-compliant
@@ -278,7 +278,7 @@ def validate_decision_agent(agent: Any) -> bool:
 def validate_execution_engine(engine: Any) -> bool:
     """
     Validate that an engine implements ExecutionEngine contract.
-    
+
     @param engine: Engine instance to validate
     @type engine: Any
     @return: True if engine is contract-compliant
@@ -295,7 +295,7 @@ def create_agent_metadata(
 ) -> AgentMetadata:
     """
     Create standardized agent metadata.
-    
+
     @param agent_type: Type of agent
     @type agent_type: AgentType
     @param avg_latency_ms: Average processing time

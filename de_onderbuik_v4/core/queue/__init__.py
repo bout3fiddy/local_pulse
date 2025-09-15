@@ -1,25 +1,25 @@
 """Queue system for asynchronous job processing."""
 
 from .job_models import (
-    Job,
-    ExtractionJob,
-    EnrichmentJob,
-    NotificationJob,
-    DatabaseUpdateJob,
     AnalyticsJob,
-    JobType,
-    JobStatus,
+    DatabaseUpdateJob,
+    EnrichmentJob,
+    ExtractionJob,
+    Job,
     JobPriority,
-    create_job_from_dict
+    JobStatus,
+    JobType,
+    NotificationJob,
+    create_job_from_dict,
 )
-from .queue_service import QueueService, QueueMonitor
 from .queue_manager import QueueManager
+from .queue_service import QueueMonitor, QueueService
 
 __all__ = [
     # Job models
     "Job",
     "ExtractionJob",
-    "EnrichmentJob", 
+    "EnrichmentJob",
     "NotificationJob",
     "DatabaseUpdateJob",
     "AnalyticsJob",
@@ -27,9 +27,9 @@ __all__ = [
     "JobStatus",
     "JobPriority",
     "create_job_from_dict",
-    
+
     # Queue services
     "QueueService",
-    "QueueManager", 
+    "QueueManager",
     "QueueMonitor"
 ]

@@ -7,10 +7,7 @@ Purpose:
 
 Critical Components:
     - EventsCollection: Event storage and retrieval
-    - UsersCollection: User profile management
     - OrganizersCollection: Organizer and budget tracking
-    - SessionsCollection: Active session management with TTL
-    - ConversationsCollection: Chat history with semantic search
     - CacheCollection: High-performance response caching
     - AnalyticsCollection: Usage tracking and insights
     - QueueTrackerCollection: Job status monitoring
@@ -21,22 +18,16 @@ Dependencies:
     - External: None
 """
 
-from .events_collection import EventsCollection
-from .users_collection import UsersCollection
-from .organizers_collection import OrganizersCollection
-from .sessions_collection import SessionsCollection
-from .conversations_collection import ConversationsCollection
-from .cache_collection import CacheCollection
 from .analytics_collection import AnalyticsCollection
+from .cache_collection import CacheCollection
+from .events_collection import EventsCollection
+from .organizers_collection import OrganizersCollection
 from .queue_tracker_collection import QueueTrackerCollection
 
 __all__ = [
     "EventsCollection",
-    "UsersCollection", 
     "OrganizersCollection",
-    "SessionsCollection",
-    "ConversationsCollection",
     "CacheCollection",
-    "AnalyticsCollection", 
+    "AnalyticsCollection",
     "QueueTrackerCollection"
 ]

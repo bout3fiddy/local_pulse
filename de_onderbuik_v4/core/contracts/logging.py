@@ -5,7 +5,7 @@ File: Structured Logging Contract
 Purpose: Define the logging interface that all components must implement
 Critical Components: LogEntry dataclass, StructuredLogger interface
 Navigation: Start with LogEntry schema, then Logger interface, then implementation
-Design Decisions: 
+Design Decisions:
   - JSON format for machine parsing
   - Correlation IDs for request tracing
   - Separate interface from implementation
@@ -15,9 +15,10 @@ Example Usage:
   logger.info("Processing query", correlation_id="abc-123", query_text="...")
 """
 
-from typing import Protocol, Dict, Any, Optional
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Dict, Optional, Protocol
+
 
 class LogLevel(Enum):
     """Log levels with consistent naming."""
@@ -39,22 +40,22 @@ class LogEntry:
     correlation_id: str
     component: str
     function: str
-    
+
     # Performance fields
     latency_ms: Optional[float] = None
     cost_usd: Optional[float] = None
-    
+
     # Context fields
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[dict[str, Any]] = None
 
 class LoggerInterface(Protocol):
     """
     CONTRACT: Logger interface that all loggers must implement.
     This defines what the system expects from any logger.
     """
-    
+
     def debug(self, message: str, correlation_id: Optional[str] = None, **kwargs): ...
     def info(self, message: str, correlation_id: Optional[str] = None, **kwargs): ...
     def warning(self, message: str, correlation_id: Optional[str] = None, **kwargs): ...
-    def error(self, message: str, error: Optional[Exception] = None, 
+    def error(self, message: str, error: Optional[Exception] = None,
               correlation_id: Optional[str] = None, **kwargs): ...

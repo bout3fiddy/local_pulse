@@ -27,7 +27,7 @@ Dependencies:
 
 Example Usage:
     from api.routes.organizer import router as organizer_router
-    
+
     app.include_router(organizer_router)
 
 Performance Notes:

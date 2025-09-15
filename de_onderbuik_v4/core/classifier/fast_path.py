@@ -26,11 +26,11 @@ Example Usage:
   # Returns: ClassificationResult(type=SIMPLE, confidence=0.95)
 """
 
-import re
-from enum import Enum
-from dataclasses import dataclass
-from typing import Optional, Dict, Any, List
 import logging
+import re
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class ClassificationResult:
     """Result of fast path classification."""
     query_type: QueryType
     confidence: float
-    extracted_params: Dict[str, Any]
+    extracted_params: dict[str, Any]
     instant_response: Optional[str] = None
     processing_time_ms: float = 0.0
 
@@ -176,7 +176,7 @@ class FastPathClassifier:
         else:
             return "Hello! What events are you looking for?"
 
-    def _extract_simple_params(self, query: str) -> Optional[Dict[str, Any]]:
+    def _extract_simple_params(self, query: str) -> Optional[dict[str, Any]]:
         """Extract parameters from simple queries."""
         params = {}
 

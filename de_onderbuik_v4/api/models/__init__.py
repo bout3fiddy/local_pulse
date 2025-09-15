@@ -27,7 +27,7 @@ Dependencies:
 
 Example Usage:
     from api.models.ingestion import IngestionRequest, IngestionResponse
-    
+
     request = IngestionRequest(
         content_type="image",
         content=base64_data
@@ -41,17 +41,17 @@ Performance Notes:
 
 # Re-export commonly used models for convenience
 from .ingestion import (
+    ContentType,
+    ExtractionMode,
+    IngestionError,
     IngestionRequest,
     IngestionResponse,
-    IngestionError,
     IngestionStatus,
-    ContentType,
-    ExtractionMode
 )
 
 __all__ = [
     "IngestionRequest",
-    "IngestionResponse", 
+    "IngestionResponse",
     "IngestionError",
     "IngestionStatus",
     "ContentType",

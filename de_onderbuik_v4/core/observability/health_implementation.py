@@ -14,11 +14,8 @@ Dependencies: health_contract.py, component dependencies
 
 import asyncio
 import time
-from typing import Dict, Any, Optional
 
-from ..contracts.health import (
-    HealthStatus, HealthCheckResult, HealthCheckerInterface
-)
+from ..contracts.health import HealthCheckResult, HealthStatus
 from .structured_logger import get_logger
 
 logger = get_logger("health_checks")
@@ -28,7 +25,7 @@ class HealthChecker:
     Comprehensive health checks for v4 architecture.
     Tests all components from ARCHITECTURE.md.
     """
-    
+
     async def check_chromadb(self) -> HealthCheckResult:
         """Check ChromaDB (unified storage) health."""
         start_time = time.time()
@@ -47,8 +44,8 @@ class HealthChecker:
                 response_time_ms=(time.time() - start_time) * 1000,
                 message=f"ChromaDB error: {str(e)}"
             )
-    
-    
+
+
     async def check_translation_service(self) -> HealthCheckResult:
         """Check translation shim health."""
         start_time = time.time()
@@ -67,7 +64,7 @@ class HealthChecker:
                 response_time_ms=(time.time() - start_time) * 1000,
                 message=f"Translation error: {str(e)}"
             )
-    
+
     async def check_llm_services(self) -> HealthCheckResult:
         """Check LLM services (OpenRouter/Gemini) health."""
         start_time = time.time()
@@ -86,7 +83,7 @@ class HealthChecker:
                 response_time_ms=(time.time() - start_time) * 1000,
                 message=f"LLM error: {str(e)}"
             )
-    
+
     async def check_enrichment_services(self) -> HealthCheckResult:
         """Check enrichment services (Google KG, Places, Tavily)."""
         start_time = time.time()
@@ -97,16 +94,16 @@ class HealthChecker:
                 "google_places": True,  # Paid
                 "tavily": False  # Might be down
             }
-            
+
             healthy_count = sum(services_status.values())
-            
+
             if healthy_count == 3:
                 status = HealthStatus.HEALTHY
             elif healthy_count >= 1:
                 status = HealthStatus.DEGRADED
             else:
                 status = HealthStatus.UNHEALTHY
-                
+
             return HealthCheckResult(
                 component="enrichment",
                 status=status,
@@ -121,12 +118,12 @@ class HealthChecker:
                 response_time_ms=(time.time() - start_time) * 1000,
                 message=f"Enrichment error: {str(e)}"
             )
-    
-    async def check_all(self, correlation_id: str = "") -> Dict[str, HealthCheckResult]:
+
+    async def check_all(self, correlation_id: str = "") -> dict[str, HealthCheckResult]:
         """Execute all health checks in parallel."""
-        logger.info("Starting comprehensive health checks", 
+        logger.info("Starting comprehensive health checks",
                    correlation_id=correlation_id)
-        
+
         # Execute all checks in parallel
         results = await asyncio.gather(
             self.check_chromadb(),
@@ -135,11 +132,11 @@ class HealthChecker:
             self.check_enrichment_services(),
             return_exceptions=True
         )
-        
+
         # Process results
         health_report = {}
         components = ["chromadb", "translation", "llm_services", "enrichment"]
-        
+
         for component, result in zip(components, results):
             if isinstance(result, Exception):
                 health_report[component] = HealthCheckResult(
@@ -150,19 +147,19 @@ class HealthChecker:
                 )
             else:
                 health_report[component] = result
-        
+
         # Log summary
-        healthy = sum(1 for r in health_report.values() 
+        healthy = sum(1 for r in health_report.values()
                      if r.status == HealthStatus.HEALTHY)
-        degraded = sum(1 for r in health_report.values() 
+        degraded = sum(1 for r in health_report.values()
                       if r.status == HealthStatus.DEGRADED)
-        unhealthy = sum(1 for r in health_report.values() 
+        unhealthy = sum(1 for r in health_report.values()
                        if r.status == HealthStatus.UNHEALTHY)
-        
+
         logger.info(f"Health checks complete: {healthy} healthy, "
                    f"{degraded} degraded, {unhealthy} unhealthy",
                    correlation_id=correlation_id)
-        
+
         return health_report
 
 # Global health checker instance

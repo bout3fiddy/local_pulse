@@ -18,13 +18,20 @@ Major Simplifications:
     - 45% code reduction overall
 """
 
-from .state import AppState, InputState, OutputState, IntentType, ChatState
-from .state import create_initial_state, extract_output_state
 from .conversation_orchestrator import ConversationOrchestrator
+from .state import (
+    AppState,
+    ChatState,
+    InputState,
+    IntentType,
+    OutputState,
+    create_initial_state,
+    extract_output_state,
+)
 
 __all__ = [
     "AppState",
-    "InputState", 
+    "InputState",
     "OutputState",
     "IntentType",
     "ChatState",

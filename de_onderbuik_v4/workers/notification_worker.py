@@ -38,14 +38,14 @@ Performance Notes:
     - Webhook: 50-200ms
 """
 
-from typing import Dict, Any
 from datetime import datetime
-import json
-import asyncio
+from typing import Any
+
+from de_onderbuik_v4.core.observability.structured_logger import get_logger
+from de_onderbuik_v4.core.queue.job_models import JobType, NotificationJob
 
 from .base_worker import BaseWorker, WorkerContext
-from de_onderbuik_v4.core.queue.job_models import NotificationJob, JobType
-from de_onderbuik_v4.core.observability.structured_logger import get_logger
+
 
 class NotificationWorker(BaseWorker):
     """Worker for processing notification jobs."""
@@ -58,13 +58,13 @@ class NotificationWorker(BaseWorker):
         """
         super().__init__(context, JobType.NOTIFICATION, max_concurrent=5)
         self.logger = get_logger(__name__)
-        
+
         # Initialize notification handlers
         self.websocket_notifier = WebSocketNotifier()
         self.email_notifier = EmailNotifier()
         self.webhook_notifier = WebhookNotifier()
 
-    async def process(self, job: NotificationJob) -> Dict[str, Any]:
+    async def process(self, job: NotificationJob) -> dict[str, Any]:
         """
         Process notification job.
 
@@ -109,7 +109,7 @@ class NotificationWorker(BaseWorker):
             )
             raise
 
-    async def _send_websocket(self, job: NotificationJob) -> Dict[str, Any]:
+    async def _send_websocket(self, job: NotificationJob) -> dict[str, Any]:
         """
         Send WebSocket notification to active session.
 
@@ -117,7 +117,7 @@ class NotificationWorker(BaseWorker):
         @return: Delivery result
         """
         start_time = datetime.now()
-        
+
         try:
             # Send to WebSocket session
             success = await self.websocket_notifier.send(
@@ -149,7 +149,7 @@ class NotificationWorker(BaseWorker):
                 "cost_usd": 0.0
             }
 
-    async def _send_email(self, job: NotificationJob) -> Dict[str, Any]:
+    async def _send_email(self, job: NotificationJob) -> dict[str, Any]:
         """
         Send email notification.
 
@@ -157,7 +157,7 @@ class NotificationWorker(BaseWorker):
         @return: Delivery result
         """
         start_time = datetime.now()
-        
+
         try:
             # Send email
             success = await self.email_notifier.send(
@@ -185,7 +185,7 @@ class NotificationWorker(BaseWorker):
                 "cost_usd": 0.0
             }
 
-    async def _send_webhook(self, job: NotificationJob) -> Dict[str, Any]:
+    async def _send_webhook(self, job: NotificationJob) -> dict[str, Any]:
         """
         Send webhook notification.
 
@@ -193,7 +193,7 @@ class NotificationWorker(BaseWorker):
         @return: Delivery result
         """
         start_time = datetime.now()
-        
+
         try:
             # Send webhook
             success = await self.webhook_notifier.send(
@@ -232,7 +232,7 @@ class NotificationWorker(BaseWorker):
 class WebSocketNotifier:
     """Handles WebSocket notifications to active sessions."""
 
-    async def send(self, session_id: str, message: Dict[str, Any]) -> bool:
+    async def send(self, session_id: str, message: dict[str, Any]) -> bool:
         """
         Send message to WebSocket session.
 
@@ -254,7 +254,7 @@ class WebSocketNotifier:
 class EmailNotifier:
     """Handles email notifications."""
 
-    async def send(self, to: str, subject: str, body: str, metadata: Dict[str, Any]) -> bool:
+    async def send(self, to: str, subject: str, body: str, metadata: dict[str, Any]) -> bool:
         """
         Send email notification.
 
@@ -282,7 +282,7 @@ class EmailNotifier:
 class WebhookNotifier:
     """Handles webhook notifications."""
 
-    async def send(self, url: str, payload: Dict[str, Any]) -> bool:
+    async def send(self, url: str, payload: dict[str, Any]) -> bool:
         """
         Send webhook notification.
 

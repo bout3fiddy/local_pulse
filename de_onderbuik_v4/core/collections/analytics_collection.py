@@ -45,13 +45,13 @@ Performance Notes:
     - Daily rollup: <500ms for 10K events
 """
 
-from typing import Optional, Dict, List, Any
-from datetime import datetime, timedelta, date
-from enum import Enum
-from dataclasses import dataclass
-from decimal import Decimal
 import json
 import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from enum import Enum
+from typing import Any, Optional
 
 from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
@@ -87,7 +87,7 @@ class AnalyticsEvent:
     session_id: Optional[str] = None
 
     # Event details
-    metadata: Dict[str, Any] = None
+    metadata: dict[str, Any] = None
 
     # Performance metrics
     duration_ms: Optional[float] = None
@@ -99,7 +99,7 @@ class AnalyticsEvent:
     error_type: Optional[str] = None
     error_message: Optional[str] = None
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """Convert to ChromaDB metadata."""
         return {
             "id": self.id,
@@ -131,7 +131,7 @@ class UserStats:
     total_sessions: int = 0
     total_cost: Decimal = Decimal("0.00")
     avg_session_duration_min: float = 0
-    favorite_categories: List[str] = None
+    favorite_categories: list[str] = None
     last_active: Optional[datetime] = None
 
 @dataclass
@@ -173,7 +173,7 @@ class AnalyticsCollection:
                           user_id: Optional[str] = None,
                           organizer_id: Optional[str] = None,
                           session_id: Optional[str] = None,
-                          metadata: Optional[Dict] = None,
+                          metadata: Optional[dict] = None,
                           duration_ms: Optional[float] = None,
                           cost: float = 0.0,
                           error: Optional[Exception] = None) -> str:
@@ -336,7 +336,7 @@ class AnalyticsCollection:
 
     async def get_cost_breakdown(self,
                                 organizer_id: Optional[str] = None,
-                                days: int = 30) -> Dict[str, Any]:
+                                days: int = 30) -> dict[str, Any]:
         """
         Get cost breakdown by operation type.
 

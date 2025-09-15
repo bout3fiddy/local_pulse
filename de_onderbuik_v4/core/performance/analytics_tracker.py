@@ -29,7 +29,7 @@ Dependencies:
 
 Example Usage:
     tracker = AnalyticsTracker(analytics_collection)
-    
+
     # Track with context
     async with tracker.track_operation("query") as ctx:
         ctx.set_user("usr_123")
@@ -45,12 +45,12 @@ Performance Notes:
     - Batch processing: 10x faster for bulk events
 """
 
-from typing import Optional, Dict, List, Any, AsyncContextManager
-from datetime import datetime
+import asyncio
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-import time
-import asyncio
+from datetime import datetime
+from typing import Any, AsyncContextManager, Optional
 
 from ..collections.analytics_collection import AnalyticsCollection, EventType
 from ..observability.structured_logger import get_logger
@@ -66,17 +66,17 @@ class EventContext:
     """Context for tracking analytics events."""
     event_type: EventType
     start_time: float = field(default_factory=time.time)
-    
+
     # Identifiers
     user_id: Optional[str] = None
     organizer_id: Optional[str] = None
     session_id: Optional[str] = None
-    
+
     # Event data
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     cost: float = 0.0
     error: Optional[Exception] = None
-    
+
     # Performance
     duration_ms: Optional[float] = None
 
@@ -92,7 +92,7 @@ class EventContext:
         """Set session context."""
         self.session_id = session_id
 
-    def set_metadata(self, metadata: Dict[str, Any]):
+    def set_metadata(self, metadata: dict[str, Any]):
         """Set event metadata."""
         self.metadata.update(metadata)
 
@@ -133,7 +133,7 @@ class AnalyticsTracker:
         self.default_context.update(context)
 
     @asynccontextmanager
-    async def track_operation(self, 
+    async def track_operation(self,
                             event_type: str,
                             auto_record: bool = True) -> AsyncContextManager[EventContext]:
         """
@@ -151,7 +151,7 @@ class AnalyticsTracker:
             event_enum = EventType.API_CALL
 
         context = EventContext(event_type=event_enum)
-        
+
         # Apply default context
         for key, value in self.default_context.items():
             if key == "user_id":
@@ -176,7 +176,7 @@ class AnalyticsTracker:
                          user_id: Optional[str] = None,
                          organizer_id: Optional[str] = None,
                          session_id: Optional[str] = None,
-                         metadata: Optional[Dict] = None,
+                         metadata: Optional[dict] = None,
                          duration_ms: Optional[float] = None,
                          cost: float = 0.0,
                          error: Optional[Exception] = None) -> str:
@@ -185,7 +185,7 @@ class AnalyticsTracker:
 
         @param event_type: Type of event
         @param user_id: User identifier
-        @param organizer_id: Organizer identifier  
+        @param organizer_id: Organizer identifier
         @param session_id: Session identifier
         @param metadata: Event metadata
         @param duration_ms: Operation duration
@@ -270,7 +270,7 @@ class AnalyticsTracker:
 
     async def track_error(self,
                          error: Exception,
-                         context: Optional[Dict] = None,
+                         context: Optional[dict] = None,
                          user_id: Optional[str] = None) -> str:
         """
         Track error event with context.
@@ -294,7 +294,7 @@ class AnalyticsTracker:
             error=error
         )
 
-    async def track_session_start(self, 
+    async def track_session_start(self,
                                  session_id: str,
                                  user_id: Optional[str] = None) -> str:
         """Track session start."""
@@ -334,7 +334,7 @@ class AnalyticsTracker:
             error=context.error
         )
 
-    async def batch_track_events(self, events: List[Dict[str, Any]]) -> List[str]:
+    async def batch_track_events(self, events: list[dict[str, Any]]) -> list[str]:
         """
         Track multiple events efficiently.
 
@@ -342,19 +342,19 @@ class AnalyticsTracker:
         @return: List of event IDs
         """
         event_ids = []
-        
+
         # Process in batches to avoid overwhelming the database
         for i in range(0, len(events), self.batch_size):
             batch = events[i:i + self.batch_size]
             batch_ids = []
-            
+
             # Record each event in the batch
             for event_data in batch:
                 event_id = await self.track_event(**event_data)
                 batch_ids.append(event_id)
-            
+
             event_ids.extend(batch_ids)
-            
+
             # Small delay between batches
             if i + self.batch_size < len(events):
                 await asyncio.sleep(0.01)  # 10ms delay
@@ -362,7 +362,7 @@ class AnalyticsTracker:
         logger.info(f"Batch tracked {len(events)} events")
         return event_ids
 
-    async def get_user_summary(self, user_id: str, days: int = 7) -> Dict[str, Any]:
+    async def get_user_summary(self, user_id: str, days: int = 7) -> dict[str, Any]:
         """
         Get user activity summary.
 
@@ -371,7 +371,7 @@ class AnalyticsTracker:
         @return: User activity summary
         """
         stats = await self.analytics.get_user_stats(user_id, days)
-        
+
         return {
             "user_id": user_id,
             "period_days": days,
@@ -382,10 +382,10 @@ class AnalyticsTracker:
             "avg_session_duration_min": stats.avg_session_duration_min
         }
 
-    async def get_system_health(self) -> Dict[str, Any]:
+    async def get_system_health(self) -> dict[str, Any]:
         """Get system health metrics."""
         metrics = await self.analytics.get_system_metrics(hours=1)
-        
+
         return {
             "total_events_1h": metrics.total_events,
             "unique_users_1h": metrics.unique_users,

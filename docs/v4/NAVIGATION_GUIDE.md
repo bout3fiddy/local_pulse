@@ -368,6 +368,39 @@ User Query → Orchestration → Intent Classification → Tool Selection → Ex
 5. **LangGraph Orchestration**: Centralized conversation management
 6. **Correlation ID**: Track requests across all components
 
+## 🧹 Code Quality & Maintenance
+
+### Static Analysis Tools (September 2025)
+
+- **Ruff**: Primary linter for unused imports, code style, and modernization
+- **Vulture**: Dead code detection for unused classes, methods, functions
+- **Autoflake**: Automated import cleanup
+
+### Recent Cleanup (September 14, 2025)
+
+- ✅ **Removed 147+ unused imports** across the codebase
+- ✅ **Fixed 1000+ style issues** with modern Python patterns
+- ✅ **Eliminated unused variables** and dead code
+- ✅ **Modernized type annotations** (Dict → dict, List → list)
+- ✅ **Cleaned import organization** and removed deprecated patterns
+- ⚠️ **260 remaining style issues** (mostly line length, non-critical)
+
+### Linting Commands
+
+```bash
+# Check for unused imports/variables
+poetry run ruff check de_onderbuik_v4/ --select F401,F841
+
+# Find dead code
+poetry run vulture de_onderbuik_v4/ --min-confidence 80
+
+# Auto-fix safe issues
+poetry run ruff check de_onderbuik_v4/ --fix
+
+# Full lint check
+poetry run ruff check de_onderbuik_v4/
+```
+
 ## ⚡ Agent Instructions
 
 1. **Check contracts** in `core/contracts/` before implementing
@@ -377,3 +410,4 @@ User Query → Orchestration → Intent Classification → Tool Selection → Ex
 5. **Use correlation_id** in all log statements
 6. **Generate dates** programmatically, never hardcode
 7. **Test with** `/api/v1/orchestrate` endpoints
+8. **Run linters** before committing: `poetry run ruff check de_onderbuik_v4/`

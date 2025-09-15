@@ -5,9 +5,10 @@ Translation contracts - multilingual support with fallbacks.
 """
 
 from abc import ABC, abstractmethod
-from typing import Optional, Dict
 from dataclasses import dataclass
 from enum import Enum
+from typing import Dict, Optional
+
 
 class TranslationStatus(Enum):
     """Translation operation status."""
@@ -55,7 +56,7 @@ class TranslationService(ABC):
     async def translate_response(
         self,
         text: str,
-        target_language: str,
+        target_language: str,  # noqa: ARG002
         correlation_id: str = ""
     ) -> TranslationResult:
         """
@@ -67,6 +68,6 @@ class TranslationService(ABC):
         pass
 
     @abstractmethod
-    async def health_check(self) -> Dict[str, str]:
+    async def health_check(self) -> dict[str, str]:
         """Check translation service health."""
         pass

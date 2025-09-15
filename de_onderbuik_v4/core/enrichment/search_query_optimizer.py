@@ -31,12 +31,12 @@ Example Usage:
 
 """
 
-from typing import Dict, List, Any
 import re
+from typing import Any
 
-GENERIC_WORDS = set([
+GENERIC_WORDS = {
     'event', 'show', 'concert', 'live', 'music', 'night', 'party', 'festival', 'the', 'a', 'an'
-])
+}
 
 def _normalize(text: str) -> str:
     text = (text or '').strip()
@@ -47,14 +47,14 @@ def _normalize(text: str) -> str:
 def _token_count(text: str) -> int:
     return len([t for t in text.split() if t])
 
-def generate_candidate_queries(extraction_result: Any) -> Dict[str, List[str]]:
+def generate_candidate_queries(extraction_result: Any) -> dict[str, list[str]]:
     """
     Generate normalized candidate queries from extraction output.
 
     @param extraction_result: ExtractionResult-like object with event_data and search_strings
     @return: Dict with keys 'entity', 'venue', 'event' mapping to candidate lists
     """
-    candidates: Dict[str, List[str]] = {"entity": [], "venue": [], "event": []}
+    candidates: dict[str, list[str]] = {"entity": [], "venue": [], "event": []}
 
     ss = getattr(extraction_result, 'search_strings', {}) or {}
     for key in ("entity", "venue", "event"):
@@ -109,9 +109,9 @@ def score_query(query: str, provider: str, max_tokens: int) -> float:
     score = base - length_penalty - generic_penalty
     return max(score, 0.0)
 
-def select_queries(candidates: Dict[str, List[str]],
+def select_queries(candidates: dict[str, list[str]],
                    provider: str,
-                   constraints: Dict[str, int] | None = None) -> Dict[str, str]:
+                   constraints: dict[str, int] | None = None) -> dict[str, str]:
     """
     Select best query per type for a provider.
 
@@ -124,7 +124,7 @@ def select_queries(candidates: Dict[str, List[str]],
     max_tokens = constraints.get(provider, 8 if provider == 'google_kg' else 12)
 
     # Strategy: prefer venue/entity over event for KG; allow richer for Tavily
-    search_pool: List[str] = []
+    search_pool: list[str] = []
     if provider == 'google_kg':
         search_pool.extend(candidates.get('venue', []))
         search_pool.extend(candidates.get('entity', []))

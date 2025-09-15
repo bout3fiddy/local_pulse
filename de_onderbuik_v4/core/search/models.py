@@ -7,7 +7,7 @@ Purpose:
 
 Critical Components:
     - SearchIntent: Query intent classification
-    - SearchFilters: Structured filter parameters  
+    - SearchFilters: Structured filter parameters
     - SearchRequest: Complete search request
     - SearchResult: Individual result with metadata
     - SearchResponse: Complete search response
@@ -41,12 +41,12 @@ Performance Notes:
     - Minimal memory overhead
 """
 
-from typing import Optional, List, Dict, Any
-from datetime import datetime
-from dataclasses import dataclass, field
-from enum import Enum
 import hashlib
 import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+from typing import Any, Optional
 
 # ============================================================================
 # SEARCH ENUMS
@@ -69,14 +69,14 @@ class SearchFilters:
     date_from: Optional[datetime] = None
     date_to: Optional[datetime] = None
     city: Optional[str] = None
-    categories: List[str] = field(default_factory=list)
+    categories: list[str] = field(default_factory=list)
     price_min: Optional[float] = None
     price_max: Optional[float] = None
     venue: Optional[str] = None
-    artists: List[str] = field(default_factory=list)
+    artists: list[str] = field(default_factory=list)
     capacity_min: Optional[int] = None
 
-    def to_where_clause(self) -> Dict[str, Any]:
+    def to_where_clause(self) -> dict[str, Any]:
         """Convert to ChromaDB where clause."""
         where = {}
 
@@ -155,7 +155,7 @@ class SearchResult:
 
     # Additional metadata
     category: Optional[str] = None
-    artists: List[str] = field(default_factory=list)
+    artists: list[str] = field(default_factory=list)
     distance_km: Optional[float] = None
 
     # Enrichment data
@@ -163,14 +163,14 @@ class SearchResult:
     tickets_available: Optional[int] = None
 
     # Explanation
-    match_reasons: List[str] = field(default_factory=list)
+    match_reasons: list[str] = field(default_factory=list)
 
 @dataclass
 class SearchResponse:
     """Complete search response."""
-    results: List[SearchResult]
+    results: list[SearchResult]
     total_count: int
     search_time_ms: float
     cache_hit: bool = False
     query_expansion: Optional[str] = None
-    filters_applied: Optional[Dict] = None
+    filters_applied: Optional[dict] = None

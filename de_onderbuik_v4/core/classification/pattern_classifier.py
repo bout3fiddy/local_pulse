@@ -34,15 +34,13 @@ Example Usage:
     # result.extracted_params == {'date': datetime.now().strftime('%Y-%m-%d'), 'city': 'Utrecht'}
 """
 
-import re
 import hashlib
 import logging
-from typing import Dict, Any, List
+import re
 from datetime import datetime, timedelta
+from typing import Any
 
-from ..contracts.classification import (
-    QueryClassifier, ClassificationResult, QueryComplexity
-)
+from ..contracts.classification import ClassificationResult, QueryClassifier, QueryComplexity
 
 # Structured logging setup
 logger = logging.getLogger(__name__)
@@ -135,7 +133,7 @@ class PatternClassifier(QueryClassifier):
         # Check greetings first (no database needed)
         for pattern in self._compiled_greetings:
             if pattern.match(query_clean):
-                logger.info(f"Classified as greeting", extra={"correlation_id": correlation_id})
+                logger.info("Classified as greeting", extra={"correlation_id": correlation_id})
                 return ClassificationResult(
                     complexity=QueryComplexity.GREETING,
                     extracted_params={},
@@ -177,7 +175,7 @@ class PatternClassifier(QueryClassifier):
 
         # Default to complex for unrecognized patterns
         logger.info(
-            f"Classified as complex_semantic (no pattern match)",
+            "Classified as complex_semantic (no pattern match)",
             extra={"correlation_id": correlation_id}
         )
 
@@ -191,7 +189,7 @@ class PatternClassifier(QueryClassifier):
             estimated_cost_usd=0.02  # Both databases + potential LLM
         )
 
-    def _extract_date_location(self, match) -> Dict[str, Any]:
+    def _extract_date_location(self, match) -> dict[str, Any]:
         """Extract date and location from pattern match."""
         date_str = match.group(1)
         location = match.group(2).capitalize()
@@ -203,7 +201,7 @@ class PatternClassifier(QueryClassifier):
             'date_desc': date_str  # For template formatting
         }
 
-    def _extract_price_filter(self, match) -> Dict[str, Any]:
+    def _extract_price_filter(self, match) -> dict[str, Any]:
         """Extract price filter from pattern match."""
         max_price = int(match.group(1))
 
@@ -212,14 +210,14 @@ class PatternClassifier(QueryClassifier):
             'search_type': 'price_filter'
         }
 
-    def _extract_free_events(self, match) -> Dict[str, Any]:
+    def _extract_free_events(self, match) -> dict[str, Any]:
         """Extract free events filter."""
         return {
             'price': 0,
             'search_type': 'free_events'
         }
 
-    def _extract_venue_search(self, match) -> Dict[str, Any]:
+    def _extract_venue_search(self, match) -> dict[str, Any]:
         """Extract venue search parameters."""
         venue = match.group(1).strip()
 
@@ -249,7 +247,7 @@ class PatternClassifier(QueryClassifier):
         target_date = date_mapping.get(date_str.lower(), today)
         return target_date.strftime('%Y-%m-%d')
 
-    def _generate_cache_key(self, params: Dict[str, Any]) -> str:
+    def _generate_cache_key(self, params: dict[str, Any]) -> str:
         """
         Generate deterministic cache key from parameters.
         Ensures same parameters always produce same key.

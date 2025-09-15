@@ -8,7 +8,7 @@ Purpose:
 
 Critical Components:
     - Classification contracts: Query classification interfaces
-    - Search contracts: Search query and result structures  
+    - Search contracts: Search query and result structures
     - Response contracts: Response generation interfaces
     - Cache contracts: Caching layer interfaces
     - Translation contracts: Multi-language support interfaces

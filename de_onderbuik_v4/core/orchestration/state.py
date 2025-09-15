@@ -43,16 +43,16 @@ Performance Notes:
     - No complex memory synthesis needed
 """
 
-from typing import Annotated, Optional, List, Dict, Any
-from typing_extensions import TypedDict
-from enum import Enum
 import operator
 import uuid
-from datetime import datetime
+from enum import Enum
+from typing import Annotated, Any, Optional
+
+from langchain_core.messages import AnyMessage
 
 # Import LangGraph components
 from langgraph.graph.message import add_messages
-from langchain_core.messages import AnyMessage, BaseMessage
+from typing_extensions import TypedDict
 
 
 class IntentType(Enum):
@@ -76,7 +76,7 @@ class InputState(TypedDict):
 class OutputState(TypedDict):
     """Schema for graph output - what clients receive."""
     response: str  # Response in user's preferred language
-    response_metadata: Dict[str, Any]
+    response_metadata: dict[str, Any]
     session_id: str
     detected_intent: str
     confidence_score: float
@@ -104,7 +104,7 @@ class AppState(TypedDict, total=False):
     user_language: Optional[str]  # User's preferred language
 
     # Messages with built-in reducer
-    messages: Annotated[List[AnyMessage], add_messages]
+    messages: Annotated[list[AnyMessage], add_messages]
 
     # Query information
     query: str  # User query in any language
@@ -114,25 +114,25 @@ class AppState(TypedDict, total=False):
     confidence_score: Optional[float]
 
     # Tool execution
-    tool_calls: Annotated[List[Dict[str, Any]], operator.add]
-    tool_results: Annotated[List[Any], operator.add]
+    tool_calls: Annotated[list[dict[str, Any]], operator.add]
+    tool_results: Annotated[list[Any], operator.add]
     selected_tool: Optional[str]
-    tool_params: Optional[Dict[str, Any]]
+    tool_params: Optional[dict[str, Any]]
 
     # Response
     response: Optional[str]
-    response_metadata: Optional[Dict[str, Any]]
+    response_metadata: Optional[dict[str, Any]]
     processing_time_ms: Optional[int]
 
     # Error handling
-    errors: Annotated[List[Dict[str, Any]], operator.add]
+    errors: Annotated[list[dict[str, Any]], operator.add]
     fallback_used: Optional[bool]
 
     # mem0 handles all context/memory - we just track current entities
-    active_entities: Annotated[List[str], operator.add]
+    active_entities: Annotated[list[str], operator.add]
 
     # User preferences from mem0
-    user_preferences: Optional[Dict[str, Any]]
+    user_preferences: Optional[dict[str, Any]]
 
 
 # Alternative: Minimal chat state for simpler applications
@@ -145,10 +145,10 @@ class ChatState(TypedDict, total=False):
     session_id: Optional[str]  # Maps to mem0 run_id
     user_language: Optional[str]  # From mem0 preferences
     detected_intent: Optional[IntentType]
-    tool_results: Annotated[List[Any], operator.add]
-    
+    tool_results: Annotated[list[Any], operator.add]
+
     # Messages handling
-    messages: Annotated[List[AnyMessage], add_messages]
+    messages: Annotated[list[AnyMessage], add_messages]
 
 
 # Helper functions for state management
@@ -160,7 +160,7 @@ def create_initial_state(
 ) -> AppState:
     """
     Create initial state from input parameters.
-    
+
     @param query: User query text
     @type query: str
     @param user_id: Optional user identifier
@@ -190,7 +190,7 @@ def create_initial_state(
 def extract_output_state(state: AppState) -> OutputState:
     """
     Extract output state from internal state.
-    
+
     @param state: Internal application state
     @type state: AppState
     @return: Output state for client
@@ -203,7 +203,7 @@ def extract_output_state(state: AppState) -> OutputState:
         intent_value = detected_intent
     else:
         intent_value = "unknown"
-    
+
     return OutputState(
         response=state.get("response", ""),
         response_metadata=state.get("response_metadata", {}),

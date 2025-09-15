@@ -30,7 +30,7 @@ Dependencies:
 
 Example Usage:
     analytics = SearchAnalytics(db_manager)
-    
+
     await analytics.track_search(
         query="jazz concerts",
         results_count=15,
@@ -44,14 +44,12 @@ Performance Notes:
     - Performance aggregation: <50ms
 """
 
-from typing import Optional, List, Dict, Any, Tuple
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from dataclasses import dataclass, field
-from enum import Enum
-import json
+from typing import Any, Optional
 
-from ..database.chromadb_manager import ChromaDBManager
 from ..collections.analytics_collection import AnalyticsCollection, EventType
+from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
 
 logger = get_logger(__name__)
@@ -68,7 +66,7 @@ class SearchMetrics:
     cache_hit_rate: float = 0.0
     zero_result_rate: float = 0.0
     avg_results_per_search: float = 0.0
-    
+
     # Query complexity distribution
     simple_queries: int = 0
     complex_queries: int = 0
@@ -99,7 +97,7 @@ class PerformanceAlert:
 class SearchAnalytics:
     """
     Search performance and behavior analytics.
-    
+
     Collects and analyzes search metrics to optimize
     performance and relevance.
     """
@@ -124,7 +122,7 @@ class SearchAnalytics:
                           user_id: Optional[str] = None,
                           session_id: Optional[str] = None,
                           cache_hit: bool = False,
-                          filters_used: Optional[Dict] = None,
+                          filters_used: Optional[dict] = None,
                           intent: Optional[str] = None) -> None:
         """
         Track a search event.
@@ -208,13 +206,13 @@ class SearchAnalytics:
         total_results = sum(e.metadata.get("results_count", 0) for e in events)
 
         # Query complexity analysis
-        simple_queries = sum(1 for e in events 
-                           if not e.metadata.get("has_filters") and 
+        simple_queries = sum(1 for e in events
+                           if not e.metadata.get("has_filters") and
                            e.metadata.get("query_length", 0) < 20)
-        
-        filtered_queries = sum(1 for e in events 
+
+        filtered_queries = sum(1 for e in events
                              if e.metadata.get("has_filters"))
-        
+
         complex_queries = total_searches - simple_queries - filtered_queries
 
         metrics = SearchMetrics(
@@ -232,7 +230,7 @@ class SearchAnalytics:
 
     async def get_popular_queries(self,
                                  limit: int = 10,
-                                 min_count: int = 2) -> List[PopularQuery]:
+                                 min_count: int = 2) -> list[PopularQuery]:
         """
         Get most popular search queries.
 
@@ -289,7 +287,7 @@ class SearchAnalytics:
         return popular_queries[:limit]
 
     async def get_performance_alerts(self,
-                                   hours_back: int = 24) -> List[PerformanceAlert]:
+                                   hours_back: int = 24) -> list[PerformanceAlert]:  # noqa: ARG002
         """
         Get recent performance alerts.
 
@@ -343,7 +341,7 @@ class SearchAnalytics:
             )
 
     async def analyze_query_patterns(self,
-                                   days_back: int = 30) -> Dict[str, Any]:
+                                   days_back: int = 30) -> dict[str, Any]:
         """
         Analyze query patterns and trends.
 
@@ -364,11 +362,11 @@ class SearchAnalytics:
         # Time-based analysis
         hourly_counts = {}
         daily_counts = {}
-        
+
         for event in events:
             hour = event.timestamp.hour
             day = event.timestamp.date()
-            
+
             hourly_counts[hour] = hourly_counts.get(hour, 0) + 1
             daily_counts[day] = daily_counts.get(day, 0) + 1
 

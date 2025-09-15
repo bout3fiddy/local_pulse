@@ -59,11 +59,11 @@ Requirements:
 - Write in English
 """
 
-from enum import Enum
-from dataclasses import dataclass
-from typing import Dict, Any, List
 import logging
 import time
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +100,8 @@ class ResponseOrchestrator:
     async def generate(
         self,
         query_type: str,
-        events: List[Dict],
-        context: Dict[str, Any],
+        events: list[dict],
+        context: dict[str, Any],
         correlation_id: str = ""
     ) -> ResponseResult:
         """Generate response using optimal strategy."""
@@ -110,21 +110,19 @@ class ResponseOrchestrator:
         self.stats['responses_total'] += 1
 
         # Choose strategy based on query type
-        if query_type == "greeting":
-            return await self._template_response(context, start)
-        elif query_type == "simple" and self._can_use_template(context):
+        if query_type == "greeting" or query_type == "simple" and self._can_use_template(context):
             return await self._template_response(context, start)
         elif query_type == "complex" and self.llm_service:
             return await self._llm_response(events, context, correlation_id, start)
         else:
             return await self._hybrid_response(events, context, correlation_id, start)
 
-    def _can_use_template(self, context: Dict) -> bool:
+    def _can_use_template(self, context: dict) -> bool:
         """Check if we can use a template for this query."""
         # Simple heuristic: if we have location and date, use template
         return 'location' in context or 'date' in context or 'venue' in context
 
-    async def _template_response(self, context: Dict, start_time: float) -> ResponseResult:
+    async def _template_response(self, context: dict, start_time: float) -> ResponseResult:
         """Generate zero-cost template response."""
         self.stats['template_responses'] += 1
 
@@ -152,7 +150,7 @@ class ResponseOrchestrator:
         )
 
     async def _hybrid_response(
-        self, events: List[Dict], context: Dict, correlation_id: str, start_time: float
+        self, events: list[dict], context: dict, correlation_id: str, start_time: float
     ) -> ResponseResult:
         """Generate template with light LLM enhancement."""
         self.stats['hybrid_responses'] += 1
@@ -194,7 +192,7 @@ class ResponseOrchestrator:
         )
 
     async def _llm_response(
-        self, events: List[Dict], context: Dict, correlation_id: str, start_time: float
+        self, events: list[dict], context: dict, correlation_id: str, start_time: float
     ) -> ResponseResult:
         """Generate full LLM response for complex queries."""
         self.stats['llm_responses'] += 1

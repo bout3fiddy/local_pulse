@@ -44,13 +44,12 @@ Performance Notes:
     - Date parsing: <10ms
 """
 
-from typing import Optional, Dict, List, Any, Tuple
-from datetime import datetime, timedelta, time
 import re
-from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Optional
 
-from .models import SearchIntent, SearchFilters
 from ..observability.structured_logger import get_logger
+from .models import SearchFilters, SearchIntent
 
 logger = get_logger(__name__)
 
@@ -183,7 +182,7 @@ class QueryBuilder:
 
         return filters
 
-    def _extract_dates(self, text: str) -> List[datetime]:
+    def _extract_dates(self, text: str) -> list[datetime]:
         """Extract date references from text."""
         dates = []
         now = datetime.now()
@@ -244,7 +243,7 @@ class QueryBuilder:
 
         return None
 
-    def _extract_categories(self, text: str) -> List[str]:
+    def _extract_categories(self, text: str) -> list[str]:
         """Extract event categories from text."""
         categories = []
 

@@ -38,7 +38,7 @@ Example Usage:
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
 
 class SearchStatus(Enum):
@@ -52,8 +52,8 @@ class SearchStatus(Enum):
 @dataclass
 class SearchQuery:
     """Search query with all parameters."""
-    filters: Dict[str, Any]      # Structured filters
-    embedding: Optional[List[float]] = None  # For semantic search
+    filters: dict[str, Any]      # Structured filters
+    embedding: Optional[list[float]] = None  # For semantic search
     top_k: int = 10
     timeout_seconds: float = 5.0
     correlation_id: str = ""
@@ -65,17 +65,17 @@ class SearchResult:
     id: str
     content: str
     score: float                  # Normalized 0.0 to 1.0
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
     source: str                   # Which database it came from
 
 
 @dataclass
 class SearchResponse:
     """Complete search response with metadata."""
-    results: List[SearchResult]
+    results: list[SearchResult]
     status: SearchStatus
-    sources_used: List[str]       # Successfully queried sources
-    sources_failed: List[str]     # Failed sources
+    sources_used: list[str]       # Successfully queried sources
+    sources_failed: list[str]     # Failed sources
     total_latency_ms: float
     correlation_id: str
 
@@ -100,6 +100,6 @@ class SearchEngine(ABC):
         pass
 
     @abstractmethod
-    async def health_check(self) -> Dict[str, str]:
+    async def health_check(self) -> dict[str, str]:
         """Check search engine health."""
         pass

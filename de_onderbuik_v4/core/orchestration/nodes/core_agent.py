@@ -39,16 +39,14 @@ Performance Notes:
     - Total decision time: <100ms
 """
 
-from typing import Literal, Tuple, Dict, Any, Optional, List
 from datetime import datetime
-import logging
+from typing import Any, Optional
+
+from ...contracts.orchestration import AgentMetadata, AgentType, DecisionAgent, DecisionResult
+from ...observability.structured_logger import get_logger
 
 # Required mem0 components
-from mem0 import Memory, MemoryClient
-
 from ..state import AppState, IntentType
-from ...contracts.orchestration import DecisionAgent, DecisionResult, AgentMetadata, AgentType
-from ...observability.structured_logger import get_logger
 
 
 class CoreAgent(DecisionAgent):
@@ -98,7 +96,7 @@ class CoreAgent(DecisionAgent):
         if not mem0_client:
             self.logger.warning("mem0 client not provided - running without memory")
 
-    async def decide(self, state: Dict[str, Any]) -> DecisionResult:
+    async def decide(self, state: dict[str, Any]) -> DecisionResult:
         """
         Make routing decision using mem0 for context.
 
@@ -195,7 +193,7 @@ class CoreAgent(DecisionAgent):
                 reasoning=f"Exception occurred: {str(e)}"
             )
 
-    async def _get_mem0_context(self, state: AppState) -> Dict[str, Any]:
+    async def _get_mem0_context(self, state: AppState) -> dict[str, Any]:
         """
         Get context from mem0 - replaces all context building.
 
@@ -243,7 +241,7 @@ class CoreAgent(DecisionAgent):
                     # Add more as needed
 
             self.logger.debug(
-                f"Retrieved mem0 context",
+                "Retrieved mem0 context",
                 extra={
                     "user_id": state['user_id'],
                     "memory_count": len(memories.get('results', [])),
@@ -267,11 +265,11 @@ class CoreAgent(DecisionAgent):
             )
             return {"user_language": "en", "has_history": False}
 
-    def _search_mem0(self, query: str, user_id: str, 
-                          run_id: Optional[str] = None, limit: int = 20) -> Dict:
+    def _search_mem0(self, query: str, user_id: str,
+                          run_id: Optional[str] = None, limit: int = 20) -> dict:
         """
         Search mem0 with proper error handling.
-        
+
         @param query: Search query
         @type query: str
         @param user_id: User identifier
@@ -302,15 +300,15 @@ class CoreAgent(DecisionAgent):
             else:
                 self.logger.warning("mem0 search method not available")
                 return {"results": []}
-                
+
         except Exception as e:
             self.logger.error(f"mem0 search failed: {e}", exc_info=True)
             return {"results": []}
 
-    def _extract_preferences_from_memories(self, memories: Dict) -> Dict[str, Any]:
+    def _extract_preferences_from_memories(self, memories: dict) -> dict[str, Any]:
         """
         Extract user preferences from mem0 memories.
-        
+
         @param memories: mem0 search results
         @type memories: Dict
         @return: Extracted preferences
@@ -319,7 +317,7 @@ class CoreAgent(DecisionAgent):
         preferences = {}
         for memory in memories.get('results', []):
             memory_text = memory.get('memory', '').lower()
-            
+
             # Extract common preferences
             if 'prefer' in memory_text or 'like' in memory_text:
                 # Simple preference extraction
@@ -329,20 +327,20 @@ class CoreAgent(DecisionAgent):
                     preferences.setdefault('music_genres', []).append('rock')
                 if 'classical' in memory_text:
                     preferences.setdefault('music_genres', []).append('classical')
-                    
+
             # Extract location preferences
             if 'live in' in memory_text or 'from' in memory_text:
                 # Simple location extraction
                 for city in ['amsterdam', 'rotterdam', 'utrecht', 'den haag']:
                     if city in memory_text:
                         preferences['city'] = city
-                        
+
         return preferences
 
-    def _extract_entities_from_memories(self, memories: Dict) -> List[str]:
+    def _extract_entities_from_memories(self, memories: dict) -> list[str]:
         """
         Extract active entities from mem0 memories.
-        
+
         @param memories: mem0 search results
         @type memories: Dict
         @return: List of entity names
@@ -355,10 +353,10 @@ class CoreAgent(DecisionAgent):
                 entities.extend(memory['metadata']['entities'])
         return list(set(entities))  # Unique entities
 
-    async def _classify_intent(self, query: str, context: Dict) -> Tuple[IntentType, float]:
+    async def _classify_intent(self, query: str, context: dict) -> tuple[IntentType, float]:
         """
         Classify intent with mem0 context.
-        
+
         @param query: User query
         @type query: str
         @param context: Context from mem0
@@ -378,10 +376,10 @@ class CoreAgent(DecisionAgent):
 
         return result.intent, result.confidence
 
-    async def _llm_classify_with_context(self, query: str, context: Dict):
+    async def _llm_classify_with_context(self, query: str, context: dict):
         """
         Use LLM for enhanced classification with context.
-        
+
         @param query: User query
         @type query: str
         @param context: mem0 context
@@ -395,10 +393,10 @@ class CoreAgent(DecisionAgent):
     async def _prepare_tool_execution(self,
                                      intent: IntentType,
                                      state: AppState,
-                                     context: Dict) -> Tuple[str, Dict]:
+                                     context: dict) -> tuple[str, dict]:
         """
         Prepare tool with mem0-enriched parameters.
-        
+
         @param intent: Classified user intent
         @type intent: IntentType
         @param state: Current conversation state
@@ -427,7 +425,7 @@ class CoreAgent(DecisionAgent):
         })
 
         self.logger.info(
-            f"Prepared tool execution",
+            "Prepared tool execution",
             extra={
                 "tool": tool_name,
                 "intent": intent.value,
@@ -438,10 +436,10 @@ class CoreAgent(DecisionAgent):
 
         return tool_name, params
 
-    async def _extract_query_parameters(self, query: str) -> Optional[Dict]:
+    async def _extract_query_parameters(self, query: str) -> Optional[dict]:
         """
         Extract structured parameters from query.
-        
+
         @param query: User query text
         @type query: str
         @return: Extracted parameters or None
@@ -457,10 +455,10 @@ class CoreAgent(DecisionAgent):
             self.logger.warning(f"Query parameter extraction failed: {e}")
             return {}
 
-    def _generate_personalized_greeting(self, context: Dict) -> str:
+    def _generate_personalized_greeting(self, context: dict) -> str:
         """
         Generate greeting using mem0 context.
-        
+
         @param context: Context from mem0
         @type context: Dict
         @return: Personalized greeting message
@@ -473,7 +471,7 @@ class CoreAgent(DecisionAgent):
     def get_confidence_threshold(self) -> float:
         """
         Get the confidence threshold for this agent.
-        
+
         @return: Minimum confidence for decisions
         @rtype: float
         """
@@ -482,7 +480,7 @@ class CoreAgent(DecisionAgent):
     def is_healthy(self) -> bool:
         """
         Check if the agent is healthy and ready to make decisions.
-        
+
         @return: True if agent is operational
         @rtype: bool
         """

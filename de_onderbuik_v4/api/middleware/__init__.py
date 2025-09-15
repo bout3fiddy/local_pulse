@@ -27,7 +27,7 @@ Dependencies:
 
 Example Usage:
     from api.middleware.upload_validator import UploadValidator
-    
+
     validator = UploadValidator()
     validated = await validator.validate_upload(file_bytes, mime_type)
 

@@ -22,27 +22,27 @@ Components:
 Example Usage:
     from .tool_registry import ToolRegistry
     from .discovery_tool import DiscoveryTool
-    
+
     registry = ToolRegistry()
     registry.register(DiscoveryTool(...))
     tool = registry.get("discovery_tool")
 """
 
-from .tool_registry import ToolRegistry
 from ...contracts.tools import ToolContract, ToolMetadata, ToolResult, ToolType
 from .discovery_tool import DiscoveryTool
 from .enrichment_tool import EnrichmentTool
-from .queue_tool import QueueTool
 from .organizer_tool import OrganizerTool
+from .queue_tool import QueueTool
+from .tool_registry import ToolRegistry
 
 __all__ = [
     "ToolRegistry",
     "ToolContract",
-    "ToolMetadata", 
+    "ToolMetadata",
     "ToolResult",
     "ToolType",
     "DiscoveryTool",
-    "EnrichmentTool", 
+    "EnrichmentTool",
     "QueueTool",
     "OrganizerTool"
 ]
@@ -75,13 +75,13 @@ def create_tool(tool_name: str, **kwargs):
 def create_default_registry(**service_kwargs) -> ToolRegistry:
     """
     Create a registry with all default tools.
-    
+
     @param service_kwargs: Service instances for tool initialization
     @return: Populated tool registry
     @rtype: ToolRegistry
     """
     registry = ToolRegistry()
-    
+
     # Create and register all tools
     for tool_name, tool_class in TOOL_CLASSES.items():
         try:
@@ -93,5 +93,5 @@ def create_default_registry(**service_kwargs) -> ToolRegistry:
             logging.getLogger(__name__).warning(
                 f"Failed to create {tool_name}: {e}"
             )
-    
+
     return registry

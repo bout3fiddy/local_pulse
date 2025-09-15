@@ -33,7 +33,7 @@ Example Usage:
 
     # Cache with automatic routing
     await cache_mgr.set("user:123", user_data, strategy="user")
-    
+
     # Get with fallback
     result = await cache_mgr.get("query:jazz", fallback_fn=search_fn)
 
@@ -44,13 +44,14 @@ Performance Notes:
     - Fallback execution: Variable
 """
 
-from typing import Optional, Any, Dict, Callable, Awaitable
+from collections.abc import Awaitable
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from dataclasses import dataclass
+from typing import Any, Callable, Optional
 
-from ..collections.cache_collection import CacheCollection
 from ..cache.memory_cache import MemoryCache
+from ..collections.cache_collection import CacheCollection
 from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
 
@@ -96,7 +97,7 @@ class CacheManager:
         self.db_manager = db_manager
         self.memory_cache = MemoryCache(max_size_mb=50)
         self.persistent_cache = None
-        
+
         # Strategy configurations
         self.strategies = {
             CacheStrategy.MEMORY_ONLY: CacheConfig(
@@ -147,11 +148,11 @@ class CacheManager:
         """Initialize all cache layers."""
         self.persistent_cache = CacheCollection(self.db_manager)
         await self.persistent_cache.initialize()
-        
+
         logger.info("Cache manager initialized with all strategies")
 
-    async def get(self, 
-                  key: str, 
+    async def get(self,
+                  key: str,
                   strategy: CacheStrategy = CacheStrategy.MULTI_LEVEL,
                   fallback_fn: Optional[Callable[[], Awaitable[Any]]] = None) -> Optional[Any]:
         """
@@ -184,7 +185,7 @@ class CacheManager:
                     # Store in memory for next time
                     if config.use_memory:
                         self.memory_cache.set(key, value, ttl=config.memory_ttl)
-                    
+
                     elapsed_ms = (datetime.now() - start_time).total_seconds() * 1000
                     logger.debug(
                         f"Cache hit (persistent): {key}",
@@ -196,11 +197,11 @@ class CacheManager:
             if fallback_fn:
                 logger.debug(f"Cache miss, executing fallback: {key}")
                 value = await fallback_fn()
-                
+
                 if value is not None:
                     # Cache the result
                     await self.set(key, value, strategy=strategy)
-                
+
                 return value
 
             # Complete miss
@@ -213,19 +214,19 @@ class CacheManager:
 
         except Exception as e:
             logger.error(f"Cache get error for {key}: {e}")
-            
+
             # Try fallback on error
             if fallback_fn:
                 try:
                     return await fallback_fn()
                 except Exception as fallback_error:
                     logger.error(f"Fallback failed for {key}: {fallback_error}")
-            
+
             return None
 
-    async def set(self, 
-                  key: str, 
-                  value: Any, 
+    async def set(self,
+                  key: str,
+                  value: Any,
                   strategy: CacheStrategy = CacheStrategy.MULTI_LEVEL,
                   ttl_override: Optional[int] = None) -> bool:
         """
@@ -239,7 +240,7 @@ class CacheManager:
         """
         config = self.strategies[strategy]
         ttl = ttl_override or config.ttl_seconds
-        
+
         success = True
 
         try:
@@ -276,7 +277,7 @@ class CacheManager:
         try:
             # Delete from memory
             self.memory_cache.delete(key)
-            
+
             # Delete from persistent
             if self.persistent_cache:
                 persistent_success = await self.persistent_cache.delete(key)
@@ -296,7 +297,7 @@ class CacheManager:
         try:
             # Clear memory
             self.memory_cache.clear()
-            
+
             # Clear persistent
             if self.persistent_cache:
                 persistent_success = await self.persistent_cache.clear()
@@ -309,7 +310,7 @@ class CacheManager:
             logger.error(f"Cache clear error: {e}")
             return False
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get comprehensive cache statistics."""
         stats = {
             "memory": self.memory_cache.get_stats(),
@@ -329,7 +330,7 @@ class CacheManager:
 
         return stats
 
-    async def warm_cache(self, keys_and_loaders: Dict[str, Callable]) -> int:
+    async def warm_cache(self, keys_and_loaders: dict[str, Callable]) -> int:
         """
         Warm cache with pre-loaded data.
 
@@ -337,7 +338,7 @@ class CacheManager:
         @return: Number of keys successfully warmed
         """
         warmed = 0
-        
+
         for key, loader_fn in keys_and_loaders.items():
             try:
                 value = await loader_fn()

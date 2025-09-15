@@ -45,16 +45,16 @@ Performance Notes:
 """
 
 import asyncio
-import aiohttp
-import json
 import re
-from typing import Dict, Any, List, Optional, Tuple
-from datetime import datetime, timedelta
 from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Optional
 
-from ..service_config import TavilyConfig, TavilySearchDepth, TavilyTopic
-from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+import aiohttp
+
 from ...observability.structured_logger import get_logger
+from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from ..service_config import TavilyConfig, TavilySearchDepth, TavilyTopic
 
 logger = get_logger(__name__)
 
@@ -72,18 +72,18 @@ class TavilySearchRequest:
     max_results: int = 5
     include_answer: bool = True
     include_raw_content: bool = False
-    include_domains: List[str] = field(default_factory=list)
-    exclude_domains: List[str] = field(default_factory=list)
+    include_domains: list[str] = field(default_factory=list)
+    exclude_domains: list[str] = field(default_factory=list)
     auto_parameters: bool = True
 
     def __post_init__(self):
         """Validate request parameters following Tavily best practices."""
         if len(self.query) > 400:
             raise ValueError(f"Query too long ({len(self.query)} chars). Max 400 chars per Tavily best practices.")
-        
+
         if self.max_results > 10:
             logger.warning("max_results > 10 may reduce relevance (Tavily best practice: ≤10)")
-        
+
         if len(self.include_domains) > 5:
             logger.warning("include_domains list is large (Tavily best practice: ≤5 domains)")
 
@@ -96,20 +96,20 @@ class TavilySearchResult:
     score: float
     published_date: Optional[str] = None
     raw_content: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 @dataclass
 class EventResearchResult:
     """Comprehensive event research result."""
     event_title: str
     research_summary: str
-    ticket_links: List[str] = field(default_factory=list)
-    reviews: List[Dict[str, str]] = field(default_factory=list)
-    artist_info: Dict[str, Any] = field(default_factory=dict)
-    venue_details: Dict[str, Any] = field(default_factory=dict)
-    similar_events: List[str] = field(default_factory=list)
+    ticket_links: list[str] = field(default_factory=list)
+    reviews: list[dict[str, str]] = field(default_factory=list)
+    artist_info: dict[str, Any] = field(default_factory=dict)
+    venue_details: dict[str, Any] = field(default_factory=dict)
+    similar_events: list[str] = field(default_factory=list)
     confidence: float = 0.0
-    sources: List[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
     cost_usd: float = 0.0
 
 # ============================================================================
@@ -119,7 +119,7 @@ class EventResearchResult:
 class TavilyProvider:
     """
     Tavily search provider implementing best practices.
-    
+
     Provides deep web research capabilities for event enrichment
     following Tavily's recommended patterns for optimal results.
     """
@@ -127,25 +127,25 @@ class TavilyProvider:
     def __init__(self, config: TavilyConfig):
         """
         Initialize Tavily provider.
-        
+
         @param config: Tavily configuration
         @type config: TavilyConfig
         """
         self.config = config
         self.api_url = "https://api.tavily.com"
-        
+
         # Circuit breaker for resilience
         cb_config = CircuitBreakerConfig(
             failure_threshold=3,
             recovery_timeout=60,
             timeout=config.timeout
         )
-        self.circuit_breaker = CircuitBreaker(f"tavily_provider", cb_config)
-        
+        self.circuit_breaker = CircuitBreaker("tavily_provider", cb_config)
+
         # Rate limiting
         self._last_request_time = 0.0
         self._request_interval = 1.0 / config.rate_limit
-        
+
         # Usage tracking
         self.usage_stats = {
             "requests_made": 0,
@@ -162,7 +162,7 @@ class TavilyProvider:
                            search_query: Optional[str] = None) -> EventResearchResult:
         """
         Deep research for event information.
-        
+
         @param event_title: Event title
         @type event_title: str
         @param date: Event date
@@ -180,7 +180,7 @@ class TavilyProvider:
 
         # Build optimized search query following best practices or use provided override
         query = (search_query or self.build_event_query(event_title, date, venue, location)).strip()
-        
+
         # Create search request
         request = TavilySearchRequest(
             query=query,
@@ -194,11 +194,11 @@ class TavilyProvider:
         try:
             # Execute search
             search_results = await self.search(request)
-            
+
             # Extract relevant information
             research_result = self.extract_event_information(search_results, event_title)
             research_result.cost_usd = self._calculate_request_cost(request)
-            
+
             # Update usage stats
             self.usage_stats["requests_made"] += 1
             self.usage_stats["total_cost"] += research_result.cost_usd
@@ -218,17 +218,17 @@ class TavilyProvider:
         except Exception as e:
             logger.error(f"Event research failed: {e}", exc_info=True)
             self.usage_stats["errors"] += 1
-            
+
             return EventResearchResult(
                 event_title=event_title,
                 research_summary=f"Research failed: {str(e)}",
                 confidence=0.0
             )
 
-    async def search(self, request: TavilySearchRequest) -> List[TavilySearchResult]:
+    async def search(self, request: TavilySearchRequest) -> list[TavilySearchResult]:
         """
         Execute Tavily search following best practices.
-        
+
         @param request: Search request parameters
         @type request: TavilySearchRequest
         @return: Search results
@@ -266,7 +266,7 @@ class TavilyProvider:
                     "Content-Type": "application/json",
                     "Authorization": f"Bearer {self.config.api_key}"
                 }
-                
+
                 async with session.post(
                     f"{self.api_url}/search",
                     json=payload,
@@ -282,14 +282,14 @@ class TavilyProvider:
 
         return await self.circuit_breaker.call(_make_request)
 
-    def build_event_query(self, 
-                         event_title: str, 
-                         date: str, 
-                         venue: str = "", 
+    def build_event_query(self,
+                         event_title: str,
+                         date: str,
+                         venue: str = "",
                          location: str = "") -> str:
         """
         Build optimized search query for events (≤400 chars).
-        
+
         @param event_title: Event title
         @type event_title: str
         @param date: Event date
@@ -303,11 +303,11 @@ class TavilyProvider:
         """
         # Start with event title
         query_parts = [event_title.strip()]
-        
+
         # Add venue if available and not too long
         if venue and len(venue) < 50:
             query_parts.append(venue.strip())
-        
+
         # Add date context
         if date:
             try:
@@ -319,16 +319,16 @@ class TavilyProvider:
                         query_parts.append(year_match.group())
                     else:
                         query_parts.append("2024")  # Default current year
-            except:
+            except Exception:
                 pass
-        
+
         # Add location if available and specific
         if location and location.lower() not in ['netherlands', 'holland']:
             query_parts.append(location.strip())
 
         # Join and ensure within 400 character limit
         query = " ".join(query_parts)
-        
+
         # Truncate if too long (Tavily best practice)
         if len(query) > 400:
             query = query[:397] + "..."
@@ -336,12 +336,12 @@ class TavilyProvider:
 
         return query
 
-    def extract_event_information(self, 
-                                search_results: List[TavilySearchResult],
+    def extract_event_information(self,
+                                search_results: list[TavilySearchResult],
                                 event_title: str) -> EventResearchResult:
         """
         Extract relevant information from search results.
-        
+
         @param search_results: Tavily search results
         @type search_results: List[TavilySearchResult]
         @param event_title: Original event title
@@ -358,7 +358,7 @@ class TavilyProvider:
         # Filter by score (Tavily best practice)
         min_score = 0.5  # Adjust based on use case
         relevant_results = [r for r in search_results if r.score >= min_score]
-        
+
         if not relevant_results:
             # Fallback to lower score threshold
             min_score = 0.3
@@ -369,17 +369,17 @@ class TavilyProvider:
         reviews = self._extract_reviews(relevant_results)
         artist_info = self._extract_artist_info(relevant_results, event_title)
         venue_details = self._extract_venue_details(relevant_results)
-        
+
         # Create research summary
         summary_parts = []
         for result in relevant_results[:3]:  # Top 3 results
             summary_parts.append(f"• {result.title}: {result.content[:100]}...")
-        
+
         research_summary = "\n".join(summary_parts) if summary_parts else "Limited information found"
-        
+
         # Calculate confidence based on result quality
         confidence = self._calculate_research_confidence(relevant_results)
-        
+
         return EventResearchResult(
             event_title=event_title,
             research_summary=research_summary,
@@ -394,10 +394,10 @@ class TavilyProvider:
             )
         )
 
-    async def search_with_extract(self, query: str, urls: List[str]) -> Dict[str, Any]:
+    async def search_with_extract(self, query: str, urls: list[str]) -> dict[str, Any]:
         """
         Two-step process: search then extract (Tavily best practice).
-        
+
         @param query: Search query
         @type query: str
         @param urls: URLs to extract content from
@@ -412,12 +412,12 @@ class TavilyProvider:
             max_results=self.config.max_results,
             include_raw_content=False  # Don't include raw content in search
         )
-        
+
         search_results = await self.search(search_request)
-        
+
         # Step 2: Extract content from specific URLs
         extracted_content = {}
-        
+
         for url in urls[:3]:  # Limit to 3 URLs to control costs
             try:
                 content = await self._extract_url_content(url)
@@ -439,17 +439,17 @@ class TavilyProvider:
         """Enforce rate limiting between requests."""
         current_time = asyncio.get_event_loop().time()
         time_since_last = current_time - self._last_request_time
-        
+
         if time_since_last < self._request_interval:
             sleep_time = self._request_interval - time_since_last
             await asyncio.sleep(sleep_time)
-        
+
         self._last_request_time = asyncio.get_event_loop().time()
 
-    def _parse_search_response(self, response_data: Dict[str, Any]) -> List[TavilySearchResult]:
+    def _parse_search_response(self, response_data: dict[str, Any]) -> list[TavilySearchResult]:
         """Parse Tavily API response into structured results."""
         results = []
-        
+
         for item in response_data.get("results", []):
             result = TavilySearchResult(
                 title=item.get("title", ""),
@@ -464,62 +464,62 @@ class TavilyProvider:
 
         # Sort by score (higher is better)
         results.sort(key=lambda x: x.score, reverse=True)
-        
+
         return results
 
-    def _extract_ticket_links(self, results: List[TavilySearchResult]) -> List[str]:
+    def _extract_ticket_links(self, results: list[TavilySearchResult]) -> list[str]:
         """Extract ticket purchase links using regex."""
         ticket_patterns = [
             r'https?://[^\s]*(?:ticket|book|buy|purchase)[^\s]*',
             r'https?://[^\s]*(?:eventbrite|ticketmaster|stubhub)[^\s]*',
             r'https?://[^\s]*(?:tickets|booking)[^\s]*'
         ]
-        
+
         ticket_links = []
-        
+
         for result in results:
             content = result.content + " " + (result.raw_content or "")
-            
+
             for pattern in ticket_patterns:
                 matches = re.findall(pattern, content, re.IGNORECASE)
                 ticket_links.extend(matches)
-        
+
         # Deduplicate and validate
         unique_links = list(set(ticket_links))
         valid_links = [link for link in unique_links if self._is_valid_url(link)]
-        
+
         return valid_links[:5]  # Limit to top 5
 
-    def _extract_reviews(self, results: List[TavilySearchResult]) -> List[Dict[str, str]]:
+    def _extract_reviews(self, results: list[TavilySearchResult]) -> list[dict[str, str]]:
         """Extract reviews and previews from results."""
         review_patterns = [
             r'(?:review|preview|rating):\s*(.{50,200})',
             r'(?:★|⭐|stars?).*?(\d+(?:\.\d+)?)',
             r'(?:critic|audience|user)\s+(?:says?|review):\s*(.{30,150})'
         ]
-        
+
         reviews = []
-        
+
         for result in results:
             content = result.content
-            
+
             for pattern in review_patterns:
                 matches = re.findall(pattern, content, re.IGNORECASE | re.DOTALL)
                 for match in matches:
                     if isinstance(match, tuple):
                         match = match[0]
-                    
+
                     reviews.append({
                         "text": match.strip(),
                         "source": result.url,
                         "score": result.score
                     })
-        
+
         # Return top reviews sorted by score
         reviews.sort(key=lambda x: x["score"], reverse=True)
         return reviews[:3]
 
-    def _extract_artist_info(self, results: List[TavilySearchResult], event_title: str) -> Dict[str, Any]:
+    def _extract_artist_info(self, results: list[TavilySearchResult], event_title: str) -> dict[str, Any]:
         """Extract entity information from results."""
         artist_info = {
             "name": "",
@@ -532,14 +532,14 @@ class TavilyProvider:
         # Simple entity name extraction from event title
         # This could be enhanced with NLP
         potential_artists = []
-        
+
         # Look for patterns like "Entity Name at Venue" or "Entity Name - Event"
         artist_patterns = [
             r'^([^-]+?)\s+(?:at|@)\s+',
             r'^([^-]+?)\s+-\s+',
             r'(?:featuring|with)\s+([^,\-]+)',
         ]
-        
+
         for pattern in artist_patterns:
             match = re.search(pattern, event_title, re.IGNORECASE)
             if match:
@@ -547,23 +547,23 @@ class TavilyProvider:
 
         if potential_artists:
             artist_info["name"] = potential_artists[0]
-            
+
             # Look for genre information in results
             for result in results:
                 content = result.content.lower()
                 genres = ["jazz", "rock", "pop", "classical", "electronic", "folk", "blues"]
-                
+
                 for genre in genres:
                     if genre in content:
                         artist_info["genre"] = genre
                         break
-                
+
                 if artist_info["genre"]:
                     break
 
         return artist_info
 
-    def _extract_venue_details(self, results: List[TavilySearchResult]) -> Dict[str, Any]:
+    def _extract_venue_details(self, results: list[TavilySearchResult]) -> dict[str, Any]:
         """Extract venue details from results."""
         venue_info = {
             "capacity": "",
@@ -575,10 +575,10 @@ class TavilyProvider:
 
         # Extract capacity information
         capacity_pattern = r'(?:capacity|seats?|holds?)\s*:?\s*(\d{2,5})'
-        
+
         for result in results:
             content = result.content
-            
+
             capacity_match = re.search(capacity_pattern, content, re.IGNORECASE)
             if capacity_match:
                 venue_info["capacity"] = capacity_match.group(1)
@@ -586,7 +586,7 @@ class TavilyProvider:
 
         return venue_info
 
-    def _calculate_research_confidence(self, results: List[TavilySearchResult]) -> float:
+    def _calculate_research_confidence(self, results: list[TavilySearchResult]) -> float:
         """Calculate confidence based on result quality."""
         if not results:
             return 0.0
@@ -594,7 +594,7 @@ class TavilyProvider:
         # Factors for confidence calculation
         avg_score = sum(r.score for r in results) / len(results)
         result_count_factor = min(len(results) / 5, 1.0)  # Max at 5 results
-        
+
         # Bonus for recent content
         recent_bonus = 0.0
         for result in results:
@@ -604,7 +604,7 @@ class TavilyProvider:
                     days_old = (datetime.now() - pub_date.replace(tzinfo=None)).days
                     if days_old < 30:  # Recent content
                         recent_bonus += 0.1
-                except:
+                except Exception:
                     pass
 
         confidence = (avg_score * 0.6) + (result_count_factor * 0.3) + min(recent_bonus, 0.1)
@@ -613,23 +613,23 @@ class TavilyProvider:
     def _calculate_request_cost(self, request: TavilySearchRequest) -> float:
         """Calculate cost for Tavily request."""
         base_cost = self.config.cost_per_request
-        
+
         # Advanced search costs 2 credits vs 1 for basic
         if request.search_depth == TavilySearchDepth.ADVANCED:
             return base_cost * 2
-        
+
         return base_cost
 
-    async def _extract_url_content(self, url: str) -> Dict[str, Any]:
+    async def _extract_url_content(self, url: str) -> dict[str, Any]:
         """Extract content from specific URL using Tavily Extract API."""
         async with aiohttp.ClientSession() as session:
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.config.api_key}"
             }
-            
+
             payload = {"urls": [url]}
-            
+
             async with session.post(
                 f"{self.api_url}/extract",
                 json=payload,
@@ -647,7 +647,7 @@ class TavilyProvider:
         url_pattern = r'^https?://[^\s<>"{}|\\^`\[\]]+$'
         return bool(re.match(url_pattern, url))
 
-    def _result_to_dict(self, result: TavilySearchResult) -> Dict[str, Any]:
+    def _result_to_dict(self, result: TavilySearchResult) -> dict[str, Any]:
         """Convert result to dictionary for serialization."""
         return {
             "title": result.title,
@@ -657,10 +657,10 @@ class TavilyProvider:
             "published_date": result.published_date
         }
 
-    def get_usage_stats(self) -> Dict[str, Any]:
+    def get_usage_stats(self) -> dict[str, Any]:
         """
         Get provider usage statistics.
-        
+
         @return: Usage statistics
         @rtype: Dict[str, Any]
         """

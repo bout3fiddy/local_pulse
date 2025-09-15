@@ -23,23 +23,25 @@ Dependencies:
     - Depends on: pydantic-settings for validation
 """
 
-from pydantic_settings import BaseSettings
-from pydantic import Field
 from typing import Optional
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
+
 
 class ChromaDBConfig(BaseSettings):
     """ChromaDB configuration - unified storage for everything."""
 
     # Local ChromaDB (default)
     persist_directory: str = Field(default="./chromadb_data")
-    
+
     # Cloud ChromaDB (optional)
     host: Optional[str] = Field(None, env="CHROMADB_HOST")
     port: Optional[int] = Field(None, env="CHROMADB_PORT")
-    
+
     # Timeouts
     timeout: float = Field(default=5.0, gt=0)
-    
+
     # Collection settings
     max_batch_size: int = Field(default=100, gt=0)
 
@@ -48,18 +50,18 @@ class ModelConfig(BaseSettings):
 
     # Required API key (with fallback for testing)
     openrouter_api_key: str = Field(default="missing-openrouter-key", env="OPENROUTER_API_KEY")
-    
+
     # V4 Model Strategy: Single multimodal model
     multimodal_model: str = Field(default="google/gemma-3-27b-it:free", env="MULTIMODAL_MODEL")  # For all text and image processing
-    
+
     # Model settings
     model_timeout: float = Field(default=30.0, gt=0)
     max_tokens: int = Field(default=4000, gt=0)
     temperature: float = Field(default=0.1, ge=0.0, le=2.0)
-    
+
     # Rate limiting
     requests_per_minute: int = Field(default=60, gt=0)
-    
+
     # Cost estimates (for monitoring)
     cost_per_request: float = Field(default=0.002)  # ~$2 per 1000 requests (multimodal)
 

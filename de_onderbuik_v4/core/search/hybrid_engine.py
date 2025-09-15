@@ -13,19 +13,14 @@ EXAMPLE USAGE:
     response = await engine.search(query)
 """
 
-import asyncio
-import time
 import logging
-from typing import List, Dict, Any, Optional
+import time
 from dataclasses import dataclass
+from typing import Optional
 
-from ..contracts.search import (
-    SearchEngine, SearchQuery, SearchResult, SearchResponse, SearchStatus
-)
-from ..contracts.vector_store import VectorStore
-from ..contracts.embeddings import EmbeddingService
+from ..contracts.search import SearchEngine, SearchQuery, SearchResponse, SearchResult, SearchStatus
+from .models import SearchFilters, SearchRequest
 from .unified_search import UnifiedSearchEngine
-from .models import SearchRequest, SearchFilters
 
 logger = logging.getLogger(__name__)
 
@@ -40,19 +35,19 @@ class FusionConfig:
 class HybridSearchEngine(SearchEngine):
     """
     Production hybrid search with semantic enhancement.
-    
+
     ARCHITECTURE:
     - ChromaDB: Single query for both vector and metadata search
     - Native hybrid search without separate queries
     - Unified results without fusion complexity
     - English-only processing for cross-language search
-    
+
     TRADE-OFFS:
     - Parallel search adds complexity (performance vs simplicity)
     - Result fusion may miss nuances (speed vs accuracy)
     - English normalization adds latency (universality vs speed)
     """
-    
+
     def __init__(
         self,
         unified_engine: UnifiedSearchEngine,
@@ -60,32 +55,32 @@ class HybridSearchEngine(SearchEngine):
     ):
         self.unified_engine = unified_engine
         self.fusion_config = fusion_config or FusionConfig()
-        
+
         # Search statistics
         self.stats = {
             'searches_total': 0,
             'unified_searches': 0,
             'cache_hits': 0
         }
-    
+
     async def search(self, query: SearchQuery) -> SearchResponse:
         """
         Execute ChromaDB unified search (V4 simplified architecture).
-        
+
         Delegates to UnifiedSearchEngine which handles both semantic
         and structured search in a single ChromaDB operation.
         """
-        
+
         start_time = time.time()
         self.stats['searches_total'] += 1
-        
+
         try:
             # Convert SearchQuery to SearchRequest for UnifiedSearchEngine
             search_request = self._convert_query_to_request(query)
-            
+
             # Execute unified search
             unified_response = await self.unified_engine.search(search_request)
-            
+
             # Convert response to match SearchEngine contract
             contract_results = []
             for result in unified_response.results:
@@ -103,20 +98,20 @@ class HybridSearchEngine(SearchEngine):
                     },
                     source="chromadb"
                 ))
-            
+
             # Update statistics
             self.stats['unified_searches'] += 1
             if unified_response.cache_hit:
                 self.stats['cache_hits'] += 1
-            
+
             latency_ms = (time.time() - start_time) * 1000
-            
+
             logger.info(
                 f"Unified search complete: {len(contract_results)} results, "
                 f"cache_hit={unified_response.cache_hit}, latency={latency_ms:.1f}ms",
                 extra={"correlation_id": query.correlation_id}
             )
-            
+
             return SearchResponse(
                 results=contract_results,
                 status=SearchStatus.SUCCESS,
@@ -125,15 +120,15 @@ class HybridSearchEngine(SearchEngine):
                 total_latency_ms=latency_ms,
                 correlation_id=query.correlation_id
             )
-            
+
         except Exception as e:
             logger.error(
                 f"Unified search failed: {e}",
                 extra={"correlation_id": query.correlation_id}
             )
-            
+
             latency_ms = (time.time() - start_time) * 1000
-            
+
             return SearchResponse(
                 results=[],
                 status=SearchStatus.TOTAL_FAILURE,
@@ -142,13 +137,13 @@ class HybridSearchEngine(SearchEngine):
                 total_latency_ms=latency_ms,
                 correlation_id=query.correlation_id
             )
-    
+
     def _convert_query_to_request(self, query: SearchQuery) -> SearchRequest:
         """Convert SearchQuery to SearchRequest for UnifiedSearchEngine."""
-        
+
         # Create search filters from query filters
         filters = SearchFilters()
-        
+
         # Extract common filter fields from query.filters dict
         if query.filters:
             if 'city' in query.filters:
@@ -159,7 +154,7 @@ class HybridSearchEngine(SearchEngine):
                 filters.price_max = query.filters['price_max']
             if 'venue' in query.filters:
                 filters.venue = query.filters['venue']
-        
+
         # Create SearchRequest
         return SearchRequest(
             query=getattr(query, 'text', None),  # SearchQuery might have 'text' field
@@ -167,8 +162,8 @@ class HybridSearchEngine(SearchEngine):
             limit=query.top_k,
             use_cache=True
         )
-    
-    async def health_check(self) -> Dict[str, str]:
+
+    async def health_check(self) -> dict[str, str]:
         """Check search engine health."""
         try:
             # Check if unified engine is available
@@ -176,5 +171,5 @@ class HybridSearchEngine(SearchEngine):
             return {"status": "healthy", "engine": "chromadb_unified"}
         except Exception as e:
             return {"status": "unhealthy", "error": str(e)}
-    
+
     # End of HybridSearchEngine - all old methods removed for V4 simplification

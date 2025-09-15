@@ -5,10 +5,11 @@ Queue and worker contracts - reliable async processing.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, List, Callable
 from dataclasses import dataclass, field
-from enum import Enum
 from datetime import datetime
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional
+
 
 class JobStatus(Enum):
     """Job processing status."""
@@ -31,7 +32,7 @@ class Job:
     """Queued job with metadata."""
     id: str
     type: str  # "poster_ingestion", "enrichment", etc.
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
     status: JobStatus
     priority: JobPriority
     correlation_id: str
@@ -64,7 +65,7 @@ class QueueService(ABC):
     async def enqueue(
         self,
         job_type: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         priority: JobPriority = JobPriority.NORMAL,
         correlation_id: str = ""
     ) -> Job:
@@ -81,7 +82,7 @@ class QueueService(ABC):
     async def dequeue(
         self,
         worker_id: str,
-        job_types: List[str]
+        job_types: list[str]
     ) -> Optional[Job]:
         """
         Get next job for processing.
@@ -135,6 +136,6 @@ class Worker(ABC):
         pass
 
     @abstractmethod
-    async def health_check(self) -> Dict[str, str]:
+    async def health_check(self) -> dict[str, str]:
         """Check worker health and capacity."""
         pass

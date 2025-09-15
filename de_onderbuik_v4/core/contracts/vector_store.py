@@ -2,7 +2,7 @@
 PURPOSE: Contract for vector storage operations
 CRITICAL COMPONENTS: VectorStore abstract class, VectorDocument dataclass
 NAVIGATION: Defines interface for all vector databases (Pinecone, Weaviate, etc.)
-DESIGN DECISIONS: 
+DESIGN DECISIONS:
     - Async-first for performance
     - Metadata support for filtering
     - Batch operations for efficiency
@@ -14,8 +14,9 @@ EXAMPLE USAGE:
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import List, Dict, Any, Optional
 from enum import Enum
+from typing import Any, Dict, List, Optional
+
 
 class VectorStoreStatus(Enum):
     """Vector store operational status."""
@@ -27,59 +28,59 @@ class VectorStoreStatus(Enum):
 class VectorDocument:
     """Document for vector storage."""
     id: str
-    vector: List[float]
+    vector: list[float]
     content: str  # Original text in English
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
-@dataclass 
+@dataclass
 class VectorSearchResult:
     """Result from vector search."""
     id: str
     content: str
     score: float
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
 class VectorStore(ABC):
     """
     Abstract interface for vector storage systems.
-    
+
     CONTRACT:
     - Must store and retrieve vectors with metadata
     - Must support filtered search
     - Must handle failures gracefully
     - Must work with English content only
     """
-    
+
     @abstractmethod
     async def upsert(
         self,
-        documents: List[VectorDocument],
+        documents: list[VectorDocument],
         correlation_id: str = ""
     ) -> bool:
         """Store or update documents. Returns success status."""
         pass
-    
+
     @abstractmethod
     async def search(
         self,
-        vector: List[float],
+        vector: list[float],  # noqa: ARG002
         top_k: int = 10,
-        filters: Optional[Dict[str, Any]] = None,
+        filters: Optional[dict[str, Any]] = None,
         correlation_id: str = ""
-    ) -> List[VectorSearchResult]:
+    ) -> list[VectorSearchResult]:
         """Search for similar vectors. Returns empty list on failure."""
         pass
-    
+
     @abstractmethod
     async def delete(
         self,
-        ids: List[str],
+        ids: list[str],
         correlation_id: str = ""
     ) -> bool:
         """Delete documents by ID. Returns success status."""
         pass
-    
+
     @abstractmethod
-    async def health_check(self) -> Dict[str, Any]:
+    async def health_check(self) -> dict[str, Any]:
         """Check store health and connectivity."""
         pass

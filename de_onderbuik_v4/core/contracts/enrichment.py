@@ -5,10 +5,10 @@ Enrichment contracts - dual-path cost-optimized enhancement.
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TypedDict, Literal
+from typing import Any, Dict, List, Literal, Optional, TypedDict
+
 
 class EnrichmentSource(Enum):
     """Enrichment data sources by cost."""
@@ -35,7 +35,7 @@ class EnrichmentRequest:
     entity_type: str  # "venue", "entity", "genre"
     context: Optional[str] = None  # Additional context
     max_cost_usd: float = 0.05  # Cost limit
-    required_fields: List[str] = field(default_factory=list)
+    required_fields: list[str] = field(default_factory=list)
     correlation_id: str = ""
 
 @dataclass
@@ -43,7 +43,7 @@ class EnrichmentResult:
     """Enriched entity data."""
     entity_name: str
     entity_type: str
-    enriched_data: Dict[str, Any]
+    enriched_data: dict[str, Any]
     source: EnrichmentSource
     confidence: float
     cost_usd: float
@@ -128,8 +128,8 @@ class ValidationResult(TypedDict, total=False):
     @abstractmethod
     async def batch_enrich(
         self,
-        requests: List[EnrichmentRequest]
-    ) -> List[EnrichmentResult]:
+        requests: list[EnrichmentRequest]
+    ) -> list[EnrichmentResult]:
         """
         Batch enrichment for efficiency.
 
@@ -142,8 +142,8 @@ class ValidationResult(TypedDict, total=False):
     @abstractmethod
     async def get_cost_report(
         self,
-        time_window_hours: int = 24
-    ) -> Dict[str, Any]:
+        time_window_hours: int = 24  # noqa: ARG002
+    ) -> dict[str, Any]:
         """
         Get enrichment cost report.
 

@@ -44,15 +44,15 @@ Performance Notes:
     - Query expansion: +20ms
 """
 
-from typing import Optional, List, Dict, Any, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime
+from typing import Any, Optional
 
-from ..database.chromadb_manager import ChromaDBManager
-from ..collections.events_collection import EventsCollection
-from ..collections.cache_collection import CacheCollection
 from ..collections.analytics_collection import AnalyticsCollection, EventType
+from ..collections.cache_collection import CacheCollection
+from ..collections.events_collection import EventsCollection
+from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
-from .models import SearchIntent, SearchFilters, SearchRequest, SearchResult, SearchResponse
+from .models import SearchIntent, SearchRequest, SearchResponse, SearchResult
 from .query_builder import QueryBuilder
 from .result_ranker import ResultRanker
 
@@ -221,7 +221,7 @@ class UnifiedSearchEngine:
 
     def _build_chromadb_query(self,
                              request: SearchRequest,
-                             expanded_query: Optional[str]) -> Dict[str, Any]:
+                             expanded_query: Optional[str]) -> dict[str, Any]:
         """
         Build ChromaDB query parameters.
 
@@ -253,7 +253,7 @@ class UnifiedSearchEngine:
 
     def _process_results(self,
                         raw_results: Any,
-                        request: SearchRequest) -> List[SearchResult]:
+                        request: SearchRequest) -> list[SearchResult]:
         """
         Process raw ChromaDB results into SearchResults.
 
@@ -311,7 +311,7 @@ class UnifiedSearchEngine:
 
     def _get_match_reasons(self,
                           result: SearchResult,
-                          request: SearchRequest) -> List[str]:
+                          request: SearchRequest) -> list[str]:
         """
         Generate human-readable match reasons.
 

@@ -47,12 +47,12 @@ Performance Notes:
     - Cleanup sweep: <100ms per 1000 entries
 """
 
-from typing import Optional, Any, Dict, List
-from datetime import datetime, timedelta
-from dataclasses import dataclass, field
-import json
-import hashlib
 import asyncio
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Optional
 
 from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
@@ -81,7 +81,7 @@ class CacheEntry:
             return False
         return datetime.now() > self.expires_at
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """Convert to ChromaDB metadata."""
         return {
             "key": self.key,
@@ -264,10 +264,7 @@ class CacheCollection:
             expires_at = datetime.now() + timedelta(seconds=ttl) if ttl > 0 else None
 
             # Serialize value
-            if isinstance(value, str):
-                document = value
-            else:
-                document = json.dumps(value, default=str)
+            document = value if isinstance(value, str) else json.dumps(value, default=str)
 
             size_bytes = len(document.encode())
 
@@ -401,7 +398,7 @@ class CacheCollection:
             except Exception as e:
                 logger.error(f"Cache cleanup error: {e}")
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """Get cache statistics."""
         return {
             "total_entries": self.stats.total_entries,

@@ -40,28 +40,32 @@ Performance Notes:
 """
 
 import asyncio
-from typing import Dict, Any, Optional, List, Tuple
 from datetime import datetime
-import logging
+from typing import Any
 
-from ..state import AppState
-from ...contracts.orchestration import ExecutionEngine, ExecutionResult, AgentMetadata, AgentType, ExecutionStrategy
+from ...contracts.orchestration import (
+    AgentMetadata,
+    AgentType,
+    ExecutionEngine,
+    ExecutionResult,
+    ExecutionStrategy,
+)
 from ...contracts.tools import ToolResult
 from ...observability.structured_logger import get_logger
 
 
 class RetryPolicy:
     """Configurable retry policy for tool execution."""
-    
+
     def __init__(self,
                  max_attempts: int = 3,
                  initial_interval: float = 1.0,
                  backoff_factor: float = 2.0,
                  max_interval: float = 10.0,
-                 retry_on: Tuple[type, ...] = (ConnectionError, TimeoutError)):
+                 retry_on: tuple[type, ...] = (ConnectionError, TimeoutError)):
         """
         Initialize retry policy.
-        
+
         @param max_attempts: Maximum number of retry attempts
         @type max_attempts: int
         @param initial_interval: Initial retry delay in seconds
@@ -82,7 +86,7 @@ class RetryPolicy:
     def should_retry(self, exception: Exception, attempt: int) -> bool:
         """
         Determine if we should retry on this exception.
-        
+
         @param exception: The exception that occurred
         @type exception: Exception
         @param attempt: Current attempt number (1-based)
@@ -97,7 +101,7 @@ class RetryPolicy:
     def get_delay(self, attempt: int) -> float:
         """
         Calculate delay before next retry.
-        
+
         @param attempt: Current attempt number (1-based)
         @type attempt: int
         @return: Delay in seconds
@@ -123,7 +127,7 @@ class ToolExecutor(ExecutionEngine):
     def __init__(self, tool_registry):
         """
         Initialize with registry and retry configuration.
-        
+
         @param tool_registry: Registry of available tools
         @type tool_registry: ToolRegistry
         """
@@ -146,12 +150,12 @@ class ToolExecutor(ExecutionEngine):
             retry_on=(ValueError, RuntimeError)  # API errors
         )
 
-    async def execute(self, state: Dict[str, Any]) -> ExecutionResult:
+    async def execute(self, state: dict[str, Any]) -> ExecutionResult:
         """
         Execute single tool with retry policy.
 
         Automatically retries on configured errors.
-        
+
         @param state: Current conversation state
         @type state: Dict[str, Any]
         @return: Execution result with metadata
@@ -176,22 +180,22 @@ class ToolExecutor(ExecutionEngine):
             return ExecutionResult(
                 success=False,
                 errors=[{
-                    "type": "tool_not_found", 
+                    "type": "tool_not_found",
                     "message": f"Tool '{tool_name}' not found in registry",
                     "timestamp": datetime.now().isoformat()
                 }]
             )
 
         start_time = datetime.now()
-        
+
         try:
             # Execute with retry policy
             result = await self._execute_with_retry(tool, params)
 
             processing_time = int((datetime.now() - start_time).total_seconds() * 1000)
-            
+
             self.logger.info(
-                f"Tool execution completed",
+                "Tool execution completed",
                 extra={
                     "tool": tool_name,
                     "processing_time_ms": processing_time,
@@ -205,7 +209,7 @@ class ToolExecutor(ExecutionEngine):
                 data=result,
                 processing_time_ms=processing_time
             )
-            
+
             return ExecutionResult(
                 success=True,
                 results=[tool_result],
@@ -215,9 +219,9 @@ class ToolExecutor(ExecutionEngine):
 
         except Exception as e:
             processing_time = int((datetime.now() - start_time).total_seconds() * 1000)
-            
+
             self.logger.error(
-                f"Tool execution failed",
+                "Tool execution failed",
                 extra={
                     "tool": tool_name,
                     "error": str(e),
@@ -226,7 +230,7 @@ class ToolExecutor(ExecutionEngine):
                 },
                 exc_info=True
             )
-            
+
             return ExecutionResult(
                 success=False,
                 errors=[{
@@ -240,10 +244,10 @@ class ToolExecutor(ExecutionEngine):
                 metadata={"fallback_used": True}
             )
 
-    async def _execute_with_retry(self, tool, params: Dict) -> Dict:
+    async def _execute_with_retry(self, tool, params: dict) -> dict:
         """
         Execute tool with retry logic.
-        
+
         @param tool: Tool instance to execute
         @type tool: Any
         @param params: Tool parameters
@@ -253,38 +257,38 @@ class ToolExecutor(ExecutionEngine):
         """
         # Choose retry policy based on tool type
         retry_policy = self.network_retry  # Default to network retry
-        
+
         # Could customize retry policy based on tool characteristics
         if hasattr(tool, 'metadata') and tool.metadata.get('requires_auth'):
             retry_policy = self.api_retry
 
         last_exception = None
-        
+
         for attempt in range(1, retry_policy.max_attempts + 1):
             try:
                 self.logger.debug(
                     f"Tool execution attempt {attempt}",
                     extra={"tool": getattr(tool, 'name', 'unknown'), "attempt": attempt}
                 )
-                
+
                 result = await self._execute_tool(tool, params)
-                
+
                 if attempt > 1:
                     self.logger.info(
-                        f"Tool execution succeeded on retry",
+                        "Tool execution succeeded on retry",
                         extra={"tool": getattr(tool, 'name', 'unknown'), "attempt": attempt}
                     )
-                
+
                 return result
-                
+
             except Exception as e:
                 last_exception = e
-                
+
                 if not retry_policy.should_retry(e, attempt):
                     break
-                    
+
                 delay = retry_policy.get_delay(attempt)
-                
+
                 self.logger.warning(
                     f"Tool execution failed, retrying in {delay}s",
                     extra={
@@ -294,16 +298,16 @@ class ToolExecutor(ExecutionEngine):
                         "delay": delay
                     }
                 )
-                
+
                 await asyncio.sleep(delay)
-        
+
         # All retries exhausted
         raise last_exception
 
-    async def _execute_tool(self, tool, params: Dict) -> Dict:
+    async def _execute_tool(self, tool, params: dict) -> dict:
         """
         Execute tool with timeout.
-        
+
         @param tool: Tool instance to execute
         @type tool: Any
         @param params: Tool parameters
@@ -321,14 +325,14 @@ class ToolExecutor(ExecutionEngine):
                 timeout=timeout
             )
             return result
-            
+
         except asyncio.TimeoutError:
             raise TimeoutError(f"Tool execution exceeded {timeout}s timeout")
 
-    async def _call_tool(self, tool, params: Dict) -> Dict:
+    async def _call_tool(self, tool, params: dict) -> dict:
         """
         Call tool with proper parameter handling.
-        
+
         @param tool: Tool instance to execute
         @type tool: Any
         @param params: Tool parameters
@@ -348,7 +352,7 @@ class ToolExecutor(ExecutionEngine):
         else:
             raise AttributeError(f"Tool {getattr(tool, 'name', 'unknown')} has no 'run' method")
 
-    async def execute_parallel(self, state: Dict[str, Any], entities: List[Dict]) -> ExecutionResult:
+    async def execute_parallel(self, state: dict[str, Any], entities: list[dict]) -> ExecutionResult:
         """
         Execute multiple tools in parallel for entity processing.
 
@@ -383,13 +387,13 @@ class ToolExecutor(ExecutionEngine):
                     "budget_usd": 0.01  # Per-entity budget
                 }
             })
-            
+
             tasks.append(self.execute(entity_state))
 
         # Execute all tasks in parallel
         try:
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            
+
             # Process results and handle exceptions
             processed_results = []
             for i, result in enumerate(results):
@@ -409,11 +413,11 @@ class ToolExecutor(ExecutionEngine):
                     })
                 else:
                     processed_results.append(result)
-            
+
             # Convert results to ToolResults and create ExecutionResult
             tool_results = []
             all_errors = []
-            
+
             for result in processed_results:
                 if isinstance(result, dict):
                     if result.get("success", True) and "tool_results" in result:
@@ -425,7 +429,7 @@ class ToolExecutor(ExecutionEngine):
                                 tool_results.append(ToolResult(success=True, data=tr))
                     elif "errors" in result:
                         all_errors.extend(result["errors"])
-            
+
             return ExecutionResult(
                 success=len(all_errors) == 0,
                 results=tool_results,
@@ -433,7 +437,7 @@ class ToolExecutor(ExecutionEngine):
                 parallel_count=len(entities),
                 metadata={"entities_processed": len(entities)}
             )
-            
+
         except Exception as e:
             self.logger.error(
                 f"Parallel execution coordination failed: {e}",
@@ -453,7 +457,7 @@ class ToolExecutor(ExecutionEngine):
     def get_execution_strategy(self) -> ExecutionStrategy:
         """
         Get the execution strategy used by this engine.
-        
+
         @return: Execution strategy type
         @rtype: ExecutionStrategy
         """
@@ -462,7 +466,7 @@ class ToolExecutor(ExecutionEngine):
     def is_healthy(self) -> bool:
         """
         Check if the execution engine is healthy.
-        
+
         @return: True if engine is operational
         @rtype: bool
         """

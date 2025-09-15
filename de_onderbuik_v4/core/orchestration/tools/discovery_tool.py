@@ -42,12 +42,12 @@ Performance Notes:
     - Memory usage: <5MB per search
 """
 
-from typing import Dict, Any, Optional, List
-from datetime import datetime
 import hashlib
 import json
+from datetime import datetime
+from typing import Any, Optional
 
-from ...contracts.tools import ToolContract, ToolMetadata, ToolResult, ToolType, DiscoveryToolInterface
+from ...contracts.tools import DiscoveryToolInterface, ToolMetadata, ToolResult, ToolType
 from ...observability.structured_logger import get_logger
 
 
@@ -85,8 +85,8 @@ class DiscoveryTool(DiscoveryToolInterface):
         self.cache = cache_manager
         self.logger = get_logger(f"{__name__}.{self.__class__.__name__}")
 
-    async def run(self, query: str, filters: Dict = None,
-                  user_preferences: Dict = None,
+    async def run(self, query: str, filters: dict = None,
+                  user_preferences: dict = None,
                   user_language: str = "en",
                   **kwargs) -> ToolResult:
         """
@@ -135,7 +135,7 @@ class DiscoveryTool(DiscoveryToolInterface):
 
             # Format for LangGraph state
             processing_time = int((datetime.now() - start_time).total_seconds() * 1000)
-            
+
             return ToolResult(
                 success=True,
                 data={"results": ranked_results},
@@ -151,7 +151,7 @@ class DiscoveryTool(DiscoveryToolInterface):
         except Exception as e:
             self.logger.error(f"Discovery tool failed: {e}", exc_info=True)
             processing_time = int((datetime.now() - start_time).total_seconds() * 1000)
-            
+
             return ToolResult(
                 success=False,
                 error=str(e),
@@ -161,14 +161,14 @@ class DiscoveryTool(DiscoveryToolInterface):
                 processing_time_ms=processing_time
             )
 
-    async def search(self, 
+    async def search(self,
                     query: str,
-                    filters: Optional[Dict] = None,
-                    user_preferences: Optional[Dict] = None,
+                    filters: Optional[dict] = None,
+                    user_preferences: Optional[dict] = None,
                     **kwargs) -> ToolResult:
         """
         Search for events based on criteria - Contract implementation.
-        
+
         @param query: Search query text
         @type query: str
         @param filters: Optional search filters
@@ -186,7 +186,7 @@ class DiscoveryTool(DiscoveryToolInterface):
             **kwargs
         )
 
-    def get_schema(self) -> Dict[str, Any]:
+    def get_schema(self) -> dict[str, Any]:
         """Get the parameter schema for this tool."""
         return {
             "type": "object",
@@ -218,7 +218,7 @@ class DiscoveryTool(DiscoveryToolInterface):
             "required": ["query"]
         }
 
-    def _generate_cache_key(self, query: str, filters: Dict, preferences: Dict) -> str:
+    def _generate_cache_key(self, query: str, filters: dict, preferences: dict) -> str:
         """Generate deterministic cache key."""
         key_data = {
             "query": query.lower().strip(),
@@ -231,7 +231,7 @@ class DiscoveryTool(DiscoveryToolInterface):
         key_string = json.dumps(key_data, sort_keys=True)
         return f"discovery:{hashlib.sha256(key_string.encode()).hexdigest()}"
 
-    async def _get_cached_result(self, cache_key: str) -> Optional[List[Dict]]:
+    async def _get_cached_result(self, cache_key: str) -> Optional[list[dict]]:
         """Get cached search results."""
         try:
             if hasattr(self.cache, 'get'):
@@ -242,7 +242,7 @@ class DiscoveryTool(DiscoveryToolInterface):
             self.logger.warning(f"Cache retrieval failed: {e}")
             return None
 
-    async def _cache_results(self, cache_key: str, results: List[Dict]) -> None:
+    async def _cache_results(self, cache_key: str, results: list[dict]) -> None:
         """Cache search results."""
         try:
             if hasattr(self.cache, 'set'):
@@ -254,7 +254,7 @@ class DiscoveryTool(DiscoveryToolInterface):
         except Exception as e:
             self.logger.warning(f"Cache storage failed: {e}")
 
-    def _build_search_request(self, query: str, filters: Dict, preferences: Dict) -> Dict:
+    def _build_search_request(self, query: str, filters: dict, preferences: dict) -> dict:
         """Build search request from parameters."""
         # Merge filters with user preferences
         merged_filters = filters or {}
@@ -272,7 +272,7 @@ class DiscoveryTool(DiscoveryToolInterface):
             "include_past_events": merged_filters.get("include_past", False)
         }
 
-    async def _execute_search(self, search_request: Dict) -> List[Dict]:
+    async def _execute_search(self, search_request: dict) -> list[dict]:
         """Execute the actual search."""
         if not self.search:
             self.logger.warning("No search engine configured")
@@ -289,14 +289,14 @@ class DiscoveryTool(DiscoveryToolInterface):
             else:
                 self.logger.warning("Search engine has no 'search' method")
                 return []
-                
+
         except Exception as e:
             self.logger.error(f"Search execution failed: {e}", exc_info=True)
             return []
 
-    async def _apply_ranking(self, results: List[Dict],
-                            preferences: Dict,
-                            language: str) -> List[Dict]:
+    async def _apply_ranking(self, results: list[dict],
+                            preferences: dict,
+                            language: str) -> list[dict]:
         """Apply ranking with user preferences."""
         if not results:
             return []
@@ -314,17 +314,17 @@ class DiscoveryTool(DiscoveryToolInterface):
                 return ranked[:10]  # Top 10 results
             else:
                 # Simple fallback ranking by relevance score
-                return sorted(results, 
-                             key=lambda x: x.get('relevance_score', 0), 
+                return sorted(results,
+                             key=lambda x: x.get('relevance_score', 0),
                              reverse=True)[:10]
-                
+
         except Exception as e:
             self.logger.warning(f"Ranking failed, using original order: {e}")
             return results[:10]
 
-    def _format_for_state(self, results: List[Dict],
+    def _format_for_state(self, results: list[dict],
                          cached: bool = False,
-                         processing_time_ms: int = 0) -> Dict[str, Any]:
+                         processing_time_ms: int = 0) -> dict[str, Any]:
         """Format results for LangGraph state update."""
         return {
             "success": True,

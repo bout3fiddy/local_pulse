@@ -38,15 +38,16 @@ Performance Notes:
     - Memory: 3x file size during processing
 """
 
-import io
 import base64
 import hashlib
-from typing import Optional, BinaryIO, Dict, Any
+import io
+from typing import Any
 
-from PIL import Image
 import magic
+from PIL import Image
 
 from ...core.observability.structured_logger import get_logger
+
 
 class UploadValidator:
     """Validates and processes file uploads."""
@@ -67,7 +68,7 @@ class UploadValidator:
 
     def __init__(self):
         self.logger = get_logger(__name__)
-        
+
         # Initialize MIME detector if available
         if magic:
             try:
@@ -81,7 +82,7 @@ class UploadValidator:
 
     async def validate_upload(self,
                              file_content: bytes,
-                             claimed_type: str) -> Dict[str, Any]:
+                             claimed_type: str) -> dict[str, Any]:
         """
         Validate uploaded file.
 
@@ -138,7 +139,7 @@ class UploadValidator:
     def _basic_mime_detection(self, content: bytes) -> str:
         """
         Basic MIME type detection using file signatures.
-        
+
         @param content: File bytes
         @return: Detected MIME type
         """
@@ -163,7 +164,7 @@ class UploadValidator:
 
     async def _process_image(self,
                            content: bytes,
-                           mime_type: str) -> Dict[str, Any]:
+                           mime_type: str) -> dict[str, Any]:
         """
         Process and validate image upload.
 
@@ -213,7 +214,7 @@ class UploadValidator:
         except Exception as e:
             raise ValidationError(f"Image processing failed: {e}")
 
-    async def _process_text(self, content: bytes) -> Dict[str, Any]:
+    async def _process_text(self, content: bytes) -> dict[str, Any]:
         """
         Process text upload.
 

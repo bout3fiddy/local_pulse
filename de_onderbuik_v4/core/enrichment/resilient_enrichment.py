@@ -37,7 +37,7 @@ Dependencies:
 Example Usage:
     ```python
     enricher = ResilientEnrichmentPipeline(project_id="my-project")
-    
+
     enriched_venue = await enricher.enrich_entity(
         entity_type="venue",
         entity_name="Paradiso Amsterdam",
@@ -47,10 +47,10 @@ Example Usage:
 """
 
 import asyncio
-from typing import Dict, Any, Optional, List
-from enum import Enum
 import hashlib
 import logging
+from enum import Enum
+from typing import Any, Optional
 
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 
@@ -73,17 +73,17 @@ class EnrichmentSource(Enum):
 class ResilientEnrichmentPipeline:
     """
     Cost-optimized enrichment pipeline with resilience.
-    
+
     Implements the tiered strategy from ARCHITECTURE.md:
     1. Cache check (free)
     2. Google Knowledge Graph (free)
     3. Google Places (cheap)
     4. Tavily (expensive)
     """
-    
+
     def __init__(self, project_id: str):
         self.project_id = project_id
-        
+
         # Circuit breakers for each service
         self.kg_circuit = CircuitBreaker(
             "google_kg",
@@ -93,7 +93,7 @@ class ResilientEnrichmentPipeline:
                 timeout=2.0
             )
         )
-        
+
         self.places_circuit = CircuitBreaker(
             "google_places",
             CircuitBreakerConfig(
@@ -102,7 +102,7 @@ class ResilientEnrichmentPipeline:
                 timeout=3.0
             )
         )
-        
+
         self.tavily_circuit = CircuitBreaker(
             "tavily",
             CircuitBreakerConfig(
@@ -111,7 +111,7 @@ class ResilientEnrichmentPipeline:
                 timeout=5.0
             )
         )
-        
+
         # Statistics for cost tracking
         self.stats = {
             "total_enrichments": 0,
@@ -122,27 +122,27 @@ class ResilientEnrichmentPipeline:
             "failures": 0,
             "estimated_cost_usd": 0.0
         }
-    
+
     async def enrich_entity(
         self,
         entity_type: str,
         entity_name: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: Optional[dict[str, Any]] = None,
         correlation_id: str = ""
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Enrich entity with tiered approach.
-        
+
         Always returns enrichment data, even if degraded.
         """
-        
+
         self.stats["total_enrichments"] += 1
-        
+
         logger.info(
             f"Enriching {entity_type}: {entity_name}",
             extra={"correlation_id": correlation_id}
         )
-        
+
         # Step 1: Check cache (free)
         cache_key = self._get_cache_key(entity_type, entity_name)
         cached = await self._check_cache(cache_key, correlation_id)
@@ -153,7 +153,7 @@ class ResilientEnrichmentPipeline:
                 extra={"correlation_id": correlation_id}
             )
             return cached
-        
+
         # Step 2: Try Google Knowledge Graph (free)
         if entity_type in ["entity", "venue", "genre"]:
             kg_result = await self._try_google_kg(
@@ -164,7 +164,7 @@ class ResilientEnrichmentPipeline:
             if kg_result and kg_result.get("confidence", 0) > 0.7:
                 await self._cache_enrichment(cache_key, kg_result, correlation_id)
                 return kg_result
-        
+
         # Step 3: Try Google Places for venues (cheap)
         if entity_type == "venue":
             places_result = await self._try_google_places(
@@ -175,7 +175,7 @@ class ResilientEnrichmentPipeline:
             if places_result:
                 await self._cache_enrichment(cache_key, places_result, correlation_id)
                 return places_result
-        
+
         # Step 4: Fall back to Tavily (expensive)
         tavily_result = await self._try_tavily(
             entity_name,
@@ -186,7 +186,7 @@ class ResilientEnrichmentPipeline:
         if tavily_result:
             await self._cache_enrichment(cache_key, tavily_result, correlation_id)
             return tavily_result
-        
+
         # Step 5: Return minimal enrichment if all failed
         self.stats["failures"] += 1
         minimal_result = {
@@ -196,71 +196,71 @@ class ResilientEnrichmentPipeline:
             "enriched": False,
             "reason": "all_services_unavailable"
         }
-        
+
         # Still cache even minimal results to avoid repeated failures
         await self._cache_enrichment(cache_key, minimal_result, correlation_id)
         return minimal_result
-    
+
     async def _check_cache(
         self,
         cache_key: str,
         correlation_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[dict[str, Any]]:
         """Check Firestore cache for existing enrichment."""
-        
+
         # Simulated cache check (replace with actual Firestore)
         await asyncio.sleep(0.01)  # Simulate 10ms latency
-        
+
         # TODO: Implement actual Firestore cache check
         # For now, return None to force real enrichment calls
         # This ensures we test actual API integration, not fake cached data
         return None
-    
+
     async def _try_google_kg(
         self,
         entity_name: str,
         entity_type: str,
         correlation_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[dict[str, Any]]:
         """Try Google Knowledge Graph (free tier) using real provider."""
-        
+
         try:
             # Use real Google KG provider instead of simulation
-            from ..services.service_config import ServiceConfiguration
             from ..services.providers.google_kg_provider import GoogleKGProvider
-            
+            from ..services.service_config import ServiceConfiguration
+
             config = ServiceConfiguration.load_from_env()
-            
+
             if not config.google_kg.enabled:
-                logger.warning(f"Google KG disabled", extra={"correlation_id": correlation_id})
+                logger.warning("Google KG disabled", extra={"correlation_id": correlation_id})
                 return None
-            
+
             kg_provider = GoogleKGProvider(config.google_kg)
-            
+
             self.stats["google_kg_calls"] += 1
-            
+
             # Make real API call with context-aware search
             # Add minimal context to get the right entity (2-4 words max)
             search_name = entity_name
-            
+
             if entity_type == "venue":
                 # Add location context for venue searches
                 if "utrecht" not in entity_name.lower():
                     search_name = f"{entity_name} Utrecht"
                     logger.info(f"Enhanced venue search with location: {search_name}")
-            
+
             elif entity_type == "entity":
                 # Add genre context for entity searches to get music artists, not general terms
                 if len(entity_name.split()) == 1:  # Single word entity names need context
                     search_name = f"{entity_name} musician"
                     logger.info(f"Enhanced entity search with context: {search_name}")
-            
+
             kg_result = await kg_provider.enrich_entity(
                 entity_name=search_name,
                 entity_type=entity_type,
                 language="en"
             )
-            
+
             if kg_result and kg_result.confidence > 0:
                 # Convert dataclass to dict and extract rich data
                 result = {
@@ -270,7 +270,7 @@ class ResilientEnrichmentPipeline:
                     "type": kg_result.entity_type,
                     "cost_usd": kg_result.cost_usd
                 }
-                
+
                 # Add rich data from primary entity if available
                 if kg_result.primary_entity:
                     entity = kg_result.primary_entity
@@ -291,7 +291,7 @@ class ResilientEnrichmentPipeline:
                         "searched_for": entity_name,
                         "entity_type": entity_type
                     }
-                
+
                 # Add related entities if available
                 if kg_result.related_entities:
                     result["related_entities"] = [
@@ -303,7 +303,7 @@ class ResilientEnrichmentPipeline:
                         }
                         for e in kg_result.related_entities
                     ]
-                
+
                 logger.info(
                     f"Google KG enrichment successful for {entity_name}",
                     extra={
@@ -313,7 +313,7 @@ class ResilientEnrichmentPipeline:
                         "related_entities_count": len(kg_result.related_entities)
                     }
                 )
-                
+
                 return result
             else:
                 logger.info(
@@ -321,48 +321,48 @@ class ResilientEnrichmentPipeline:
                     extra={"correlation_id": correlation_id}
                 )
                 return None
-            
+
         except Exception as e:
             logger.warning(
                 f"Google KG enrichment failed: {e}",
                 extra={"correlation_id": correlation_id}
             )
             return None
-    
+
     async def _try_google_places(
         self,
         venue_name: str,
-        context: Optional[Dict[str, Any]],
+        context: Optional[dict[str, Any]],
         correlation_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[dict[str, Any]]:
         """Try Google Places API for venue enrichment using real provider."""
-        
+
         try:
             # Use real Google Places provider instead of simulation
-            from ..services.service_config import ServiceConfiguration
             from ..services.providers.google_places_provider import GooglePlacesProvider
-            
+            from ..services.service_config import ServiceConfiguration
+
             config = ServiceConfiguration.load_from_env()
-            
+
             if not config.google_places.enabled:
-                logger.warning(f"Google Places disabled", extra={"correlation_id": correlation_id})
+                logger.warning("Google Places disabled", extra={"correlation_id": correlation_id})
                 return None
-            
+
             places_provider = GooglePlacesProvider(config.google_places)
-            
+
             self.stats["google_places_calls"] += 1
-            
+
             # Extract location context
             location = "Utrecht"  # Default for this test
             if context and 'city' in context:
                 location = context['city']
-            
+
             # Make real API call
             places_result = await places_provider.enrich_venue(
                 venue_name=venue_name,
                 location=location
             )
-            
+
             if places_result and places_result.confidence > 0:
                 # Convert dataclass to dict with rich venue data
                 result = {
@@ -372,7 +372,7 @@ class ResilientEnrichmentPipeline:
                     "cost_usd": places_result.cost_usd,
                     "data": {}
                 }
-                
+
                 # Add rich place details if available
                 if places_result.place_details:
                     details = places_result.place_details
@@ -394,9 +394,9 @@ class ResilientEnrichmentPipeline:
                         "search_query": places_result.search_query,
                         "venue_name": venue_name
                     }
-                
+
                 self.stats["estimated_cost_usd"] += places_result.cost_usd
-                
+
                 logger.info(
                     f"Google Places enrichment successful for {venue_name}",
                     extra={
@@ -405,7 +405,7 @@ class ResilientEnrichmentPipeline:
                         "has_place_details": places_result.place_details is not None
                     }
                 )
-                
+
                 return result
             else:
                 logger.info(
@@ -413,38 +413,38 @@ class ResilientEnrichmentPipeline:
                     extra={"correlation_id": correlation_id}
                 )
                 return None
-            
+
         except Exception as e:
             logger.warning(
                 f"Google Places enrichment failed: {e}",
                 extra={"correlation_id": correlation_id}
             )
             return None
-    
+
     async def _try_tavily(
         self,
         entity_name: str,
         entity_type: str,
-        context: Optional[Dict[str, Any]],
+        context: Optional[dict[str, Any]],
         correlation_id: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> Optional[dict[str, Any]]:
         """Try Tavily for deep research (expensive) using real provider."""
-        
+
         try:
             # Use real Tavily provider instead of simulation
-            from ..services.service_config import ServiceConfiguration
             from ..services.providers.tavily_provider import TavilyProvider
-            
+            from ..services.service_config import ServiceConfiguration
+
             config = ServiceConfiguration.load_from_env()
-            
+
             if not config.tavily.enabled:
-                logger.warning(f"Tavily disabled", extra={"correlation_id": correlation_id})
+                logger.warning("Tavily disabled", extra={"correlation_id": correlation_id})
                 return None
-            
+
             tavily_provider = TavilyProvider(config.tavily)
-            
+
             self.stats["tavily_calls"] += 1
-            
+
             # Make real API call - different call based on entity type
             if entity_type == "venue":
                 # Research venue information using event research (most comprehensive)
@@ -468,7 +468,7 @@ class ResilientEnrichmentPipeline:
                     venue="",
                     date=""
                 )
-            
+
             if tavily_result and tavily_result.confidence > 0:
                 # Convert dataclass to dict with rich research data
                 result = {
@@ -487,9 +487,9 @@ class ResilientEnrichmentPipeline:
                         "similar_events": getattr(tavily_result, 'similar_events', [])
                     }
                 }
-                
+
                 self.stats["estimated_cost_usd"] += tavily_result.cost_usd
-                
+
                 logger.info(
                     f"Tavily enrichment successful for {entity_name}",
                     extra={
@@ -499,7 +499,7 @@ class ResilientEnrichmentPipeline:
                         "sources_count": len(getattr(tavily_result, 'sources', []))
                     }
                 )
-                
+
                 return result
             else:
                 logger.info(
@@ -507,26 +507,26 @@ class ResilientEnrichmentPipeline:
                     extra={"correlation_id": correlation_id}
                 )
                 return None
-            
+
         except Exception as e:
             logger.warning(
                 f"Tavily enrichment failed: {e}",
                 extra={"correlation_id": correlation_id}
             )
             return None
-    
+
     async def _cache_enrichment(
         self,
         cache_key: str,
-        enrichment: Dict[str, Any],
+        enrichment: dict[str, Any],
         correlation_id: str
     ):
         """Cache enrichment result in Firestore."""
-        
+
         try:
             # Simulated Firestore write
             await asyncio.sleep(0.05)
-            
+
             logger.debug(
                 f"Cached enrichment for {cache_key}",
                 extra={"correlation_id": correlation_id}
@@ -536,23 +536,23 @@ class ResilientEnrichmentPipeline:
                 f"Failed to cache enrichment: {e}",
                 extra={"correlation_id": correlation_id}
             )
-    
+
     def _get_cache_key(self, entity_type: str, entity_name: str) -> str:
         """Generate cache key for entity."""
         key_str = f"{entity_type}:{entity_name.lower()}"
         return hashlib.md5(key_str.encode()).hexdigest()
-    
+
     async def enrich_batch(
         self,
-        entities: List[Dict[str, str]],
+        entities: list[dict[str, str]],
         correlation_id: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Enrich multiple entities in parallel.
-        
+
         Optimizes by batching similar entity types.
         """
-        
+
         tasks = []
         for entity in entities:
             task = self.enrich_entity(
@@ -562,10 +562,10 @@ class ResilientEnrichmentPipeline:
                 correlation_id=correlation_id
             )
             tasks.append(task)
-        
+
         # Execute all enrichments in parallel
         results = await asyncio.gather(*tasks, return_exceptions=True)
-        
+
         # Process results
         enriched_results = []
         for i, result in enumerate(results):
@@ -582,16 +582,16 @@ class ResilientEnrichmentPipeline:
                 })
             else:
                 enriched_results.append(result)
-        
+
         return enriched_results
-    
-    def get_stats(self) -> Dict[str, Any]:
+
+    def get_stats(self) -> dict[str, Any]:
         """Get enrichment pipeline statistics."""
-        
+
         cache_hit_rate = 0
         if self.stats["total_enrichments"] > 0:
             cache_hit_rate = self.stats["cache_hits"] / self.stats["total_enrichments"]
-        
+
         return {
             **self.stats,
             "cache_hit_rate": cache_hit_rate,

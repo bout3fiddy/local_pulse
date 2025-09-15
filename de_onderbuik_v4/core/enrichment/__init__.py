@@ -6,11 +6,11 @@ free APIs first, then progressively more expensive options.
 """
 
 from .dual_path import DualPathEnricher, EnrichedEntity, EnrichmentSource
-from .resilient_enrichment import ResilientEnrichmentPipeline, EntityType
+from .resilient_enrichment import EntityType, ResilientEnrichmentPipeline
 
 __all__ = [
-    'DualPathEnricher', 
-    'EnrichedEntity', 
+    'DualPathEnricher',
+    'EnrichedEntity',
     'EnrichmentSource',
     'ResilientEnrichmentPipeline',
     'EntityType'
