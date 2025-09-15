@@ -7,7 +7,7 @@ Purpose:
     architecture for simplicity and unified storage.
 
 Critical Components:
-    - main_app.py: Complete application with ChromaDB for everything
+    - main_app.py: Complete application with ChromaDB for application data
     - critical_path.py: Minimal viable system without LLMs (for testing)
     - observability_middleware.py: Request tracking and metrics
     - ingestion_endpoint.py: Event data ingestion with queue
@@ -20,7 +20,7 @@ Navigation Guide:
 Design Decisions:
     - FastAPI for async support and automatic OpenAPI docs
     - Correlation IDs on every request for tracing
-    - ChromaDB for everything (queue, storage, cache) - NO Redis, NO Firestore
+    - ChromaDB for application data (queue, storage, cache) + LangGraph SQLite for conversation state
     - Health endpoints for orchestrator integration
     - Simple architecture without unnecessary abstraction layers
 
@@ -34,7 +34,7 @@ Example Usage:
     from de_onderbuik_v4.api.critical_path import app
     uvicorn.run(app, host="0.0.0.0", port=8000)
 
-    # Production - full features with ChromaDB
+    # Production - full features with ChromaDB + LangGraph
     from de_onderbuik_v4.api.main_app import create_app
     app = create_app()
     uvicorn.run(app, host="0.0.0.0", port=8000)

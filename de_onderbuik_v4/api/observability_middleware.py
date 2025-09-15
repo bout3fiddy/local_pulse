@@ -50,17 +50,17 @@ Performance Notes:
 import logging
 import time
 import uuid
+from datetime import datetime
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 
-# Use simple logging instead of structured logger for now
-def get_logger(name):
-    return logging.getLogger(name)
+# Use rich logging system
+from ..core.observability.rich_logger import get_rich_logger, set_correlation_id, ComprehensiveLogger
 
-def set_correlation_id(correlation_id):
-    pass  # Placeholder for correlation ID setting
+def get_logger(name):
+    return get_rich_logger(name)
 
 # Mock metrics and health checker
 class MockMetrics:
@@ -92,19 +92,36 @@ async def observability_middleware(request: Request, call_next):
     # Store in request state
     request.state.correlation_id = correlation_id
     request.state.start_time = start_time
+    
+    # Extract request details for comprehensive logging
+    request_details = {
+        "method": request.method,
+        "url": str(request.url),
+        "path": request.url.path,
+        "query_params": dict(request.query_params),
+        "headers": dict(request.headers),
+        "client_ip": request.client.host if request.client else "unknown",
+        "correlation_id": correlation_id
+    }
+    
+    # Sanitize sensitive headers
+    if "authorization" in request_details["headers"]:
+        auth_header = request_details["headers"]["authorization"]
+        request_details["headers"]["authorization"] = f"Bearer ***{auth_header[-4:] if len(auth_header) > 4 else '***'}"
 
-    # Log request
+    # Log comprehensive request start
     logger.info(
-        f"Request started: {request.method} {request.url.path} "
-        f"[correlation_id={correlation_id}] [user_agent={request.headers.get('user-agent')}]"
+        f"🌐 Request started: {request.method} {request.url.path}",
+        extra=request_details
     )
 
     try:
         # Process request
         response = await call_next(request)
+        duration = time.time() - start_time
+        duration_ms = duration * 1000
 
         # Record metrics
-        duration = time.time() - start_time
         metrics.record_request(
             method=request.method,
             endpoint=request.url.path,
@@ -113,10 +130,25 @@ async def observability_middleware(request: Request, call_next):
             correlation_id=correlation_id
         )
 
-        # Log response
-        logger.info(
-            f"Request completed: {response.status_code} in {duration * 1000:.1f}ms "
-            f"[correlation_id={correlation_id}]"
+        # Log comprehensive response
+        success = 200 <= response.status_code < 300
+        level = "info" if success else "warning" if response.status_code < 500 else "error"
+        emoji = "✅" if success else "⚠️" if response.status_code < 500 else "❌"
+        
+        response_details = {
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": duration_ms,
+            "success": success,
+            "correlation_id": correlation_id,
+            "response_headers": dict(response.headers),
+            "content_length": response.headers.get("content-length", "unknown")
+        }
+        
+        getattr(logger, level)(
+            f"{emoji} Request completed: {request.method} {request.url.path} -> {response.status_code}",
+            extra=response_details
         )
 
         # Add correlation ID to response
@@ -126,6 +158,8 @@ async def observability_middleware(request: Request, call_next):
     except Exception as e:
         # Record error metrics
         duration = time.time() - start_time
+        duration_ms = duration * 1000
+        
         metrics.record_request(
             method=request.method,
             endpoint=request.url.path,
@@ -134,10 +168,19 @@ async def observability_middleware(request: Request, call_next):
             correlation_id=correlation_id
         )
 
-        # Log error
+        # Log comprehensive error
         logger.error(
-            f"Request failed: {str(e)} in {duration * 1000:.1f}ms "
-            f"[correlation_id={correlation_id}]"
+            f"❌ Request failed: {request.method} {request.url.path}",
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "error": str(e),
+                "error_type": type(e).__name__,
+                "duration_ms": duration_ms,
+                "correlation_id": correlation_id,
+                "request_details": request_details
+            },
+            exc_info=True
         )
 
         # Return error response
@@ -145,6 +188,7 @@ async def observability_middleware(request: Request, call_next):
             status_code=500,
             content={
                 "error": "internal_error",
-                "correlation_id": correlation_id
+                "correlation_id": correlation_id,
+                "timestamp": datetime.now().isoformat()
             }
         )

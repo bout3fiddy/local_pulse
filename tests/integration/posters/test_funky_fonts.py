@@ -75,11 +75,13 @@ class TestFunkyFontTypography(BasePosterTest):
                 data={
                     "organizer_id": "org_funky_font",
                     "extraction_mode": "auto"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
         assert response.status_code == 200
-        job_id = response.json()["job_id"]
+        response_data = response.json()
+        job_id = response_data["job_id"]
         event_id = self.wait_for_job(job_id)
 
         assert event_id is not None, "Extraction failed or timed out"
@@ -105,7 +107,8 @@ class TestFunkyFontTypography(BasePosterTest):
                 data={
                     "organizer_id": "org_low_confidence",
                     "extraction_mode": "auto"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
         assert response.status_code == 200
@@ -145,7 +148,8 @@ class TestFunkyFontTypography(BasePosterTest):
                 data={
                     "organizer_id": "org_mixed_fonts",
                     "extraction_mode": "auto"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
         assert response.status_code == 200
@@ -208,11 +212,12 @@ class TestFunkyFontTypography(BasePosterTest):
 
         for scenario in scenarios:
             response = self.client.post(
-                "/api/v1/orchestrate",
+                "/api/v1/chat",
                 json={
                     "message": scenario["query"],
                     "session_id": f"typography_test_{hash(scenario['query'])}"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
             assert response.status_code == 200
@@ -251,7 +256,8 @@ class TestFunkyFontTypography(BasePosterTest):
                 data={
                     "organizer_id": "org_confidence_thresholds",
                     "extraction_mode": "auto"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
         assert response.status_code == 200
@@ -300,7 +306,8 @@ class TestFunkyFontTypography(BasePosterTest):
                 data={
                     "organizer_id": "org_graceful_degradation",
                     "extraction_mode": "auto"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
         assert response.status_code == 200

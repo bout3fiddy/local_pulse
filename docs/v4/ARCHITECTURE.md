@@ -10,11 +10,11 @@
 
 ## Executive Summary
 
-De Onderbuik v4 is a complete architectural redesign that eliminates the over-engineering of v3 while preserving its innovative context-first philosophy. By adopting a **unified database model** with ChromaDB Cloud and **fast-path routing**, we achieve sub-2-second response times with 90% cost reduction.
+De Onderbuik v4 is a complete architectural redesign that eliminates the over-engineering of v3 while preserving its innovative context-first philosophy. By adopting a **unified database model** with ChromaDB and **fast-path routing**, we achieve sub-2-second response times with 90% cost reduction.
 
 Based on critical analysis, this refined architecture addresses key issues:
 
-- **Single unified database** (ChromaDB for all data storage)
+- **Unified database layer** (ChromaDB for all application data, plus LangGraph SQLite for conversation state)
 - **No result fusion needed** (native hybrid search)
 - **Unified extraction pipeline** (no redundancy)
 - **True fast-path that bypasses extraction**
@@ -31,13 +31,14 @@ Based on critical analysis, this refined architecture addresses key issues:
 - **Higher costs**: $120/month for multiple services
 - **Multiple failure points**: Any database going down causes problems
 
-### Our Approach: Unified ChromaDB Cloud from Start
+### Our Approach: Unified Database Layer with ChromaDB
 
-- **Single database**: One API, one auth, one billing
-- **Atomic operations**: Vectors and metadata always together
+- **Primary database**: ChromaDB for all application data (one API, one auth, one billing)
+- **Conversation state**: LangGraph SQLite for workflow checkpoints (framework requirement)
+- **Atomic operations**: Vectors and metadata always together in ChromaDB
 - **Native hybrid search**: No fusion needed, results already unified
-- **66% cost reduction**: Only $40/month for everything
-- **Simpler disaster recovery**: One backup, one restore
+- **66% cost reduction**: Only $40/month for ChromaDB
+- **Simple disaster recovery**: File-based backups for both SQLite databases
 
 ### The Result
 
@@ -45,7 +46,7 @@ Based on critical analysis, this refined architecture addresses key issues:
 - **Same performance**: Sub-2-second response times maintained
 - **Better reliability**: Fewer components = fewer failure points
 - **Easier development**: Single query interface for all operations
-- **Lower operational burden**: One database to monitor and maintain
+- **Lower operational burden**: Minimal databases to monitor (ChromaDB + LangGraph SQLite)
 
 ## Core Principles (Following "Build Pyramids, Not Jenga Towers")
 

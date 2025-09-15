@@ -817,21 +817,29 @@ GET /status   # System performance
 
 ## Architectural Decisions
 
-### Unified Database (ChromaDB)
+### Unified Database Layer
 
-**Decision**: Use ChromaDB Cloud as the single database for all data
+**Decision**: Use ChromaDB for all application data + LangGraph SQLite for conversation state
+
+**Architecture**:
+
+- **Primary Database**: ChromaDB (events, users, queue, cache, analytics)
+- **Conversation State**: LangGraph SQLite (workflow checkpoints, conversation memory)
+- **Both use SQLite backend**: File-based, reliable, no network dependencies
 
 **Benefits**:
 
-- No synchronization issues between vector and metadata stores
+- No synchronization issues between vector and metadata stores in ChromaDB
 - Native hybrid search without result fusion
-- Atomic operations guarantee consistency
-- Single point of backup and recovery
+- Atomic operations guarantee consistency within each database
+- Simple file-based backups for both databases
 - 66% cost reduction vs multi-database approach
+- LangGraph handles conversation state automatically
 
 **Alternatives considered**:
 
 - Separate vector DB + PostgreSQL (complex sync, higher cost)
+- Single database for everything (would require custom conversation state management)
 - Weaviate (less mature, fewer features)
 - Qdrant (limited metadata capabilities)
 

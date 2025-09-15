@@ -4,17 +4,18 @@
 Configuration contracts - V4 Clean Architecture
 
 Purpose:
-    Clean configuration that matches V4's actual ChromaDB-only architecture.
-    No Redis, no Firestore, no Pinecone - just ChromaDB + OpenRouter.
+    Clean configuration that matches V4's actual database architecture.
+    ChromaDB for application data + LangGraph SQLite for conversation state.
+    No Redis, no Firestore, no Pinecone - just ChromaDB + OpenRouter + LangGraph.
 
 Critical Components:
     - ChromaDBConfig: Local/cloud ChromaDB settings
-    - ModelConfig: Gemini 2.5 Flash models via OpenRouter
+    - ModelConfig: Models via OpenRouter
     - PerformanceConfig: Rate limits and cost controls
 
 Design Decisions:
-    - ChromaDB for everything (vectors, structured data, cache, queue)
-    - Two Gemini models: Flash Image Preview for images, Flash Lite for text
+    - ChromaDB for application data (vectors, structured data, cache, queue)
+    - LangGraph SQLite for conversation workflow state (framework requirement)
     - ChromaDB's default embedding model (no OpenAI embeddings)
     - Direct environment variable access with sensible defaults
 
@@ -46,7 +47,7 @@ class ChromaDBConfig(BaseSettings):
     max_batch_size: int = Field(default=100, gt=0)
 
 class ModelConfig(BaseSettings):
-    """AI model configuration - Gemini models via OpenRouter."""
+    """AI model configuration - OpenRouter."""
 
     # Required API key (with fallback for testing)
     openrouter_api_key: str = Field(default="missing-openrouter-key", env="OPENROUTER_API_KEY")

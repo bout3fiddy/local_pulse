@@ -203,11 +203,12 @@ class TestVixelEntityAmbiguity(BasePosterTest):
 
         for scenario in scenarios:
             response = self.client.post(
-                "/api/v1/orchestrate",
+                "/api/v1/chat",
                 json={
                     "message": scenario["query"],
                     "session_id": f"disambiguation_test_{hash(scenario['query'])}"
-                }
+                },
+                headers={"X-Test-Client": "true"}
             )
 
             assert response.status_code == 200
