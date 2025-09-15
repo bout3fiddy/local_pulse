@@ -38,7 +38,7 @@ Example Usage:
     @app.get("/query")
     async def query(request: Request):
         correlation_id = request.state.correlation_id
-        logger.info("Processing query", correlation_id=correlation_id)
+        logger.info(f"Processing query [correlation_id={correlation_id}]")
 
 Performance Notes:
     - Middleware overhead: <1ms
@@ -95,10 +95,8 @@ async def observability_middleware(request: Request, call_next):
 
     # Log request
     logger.info(
-        f"Request started: {request.method} {request.url.path}",
-        correlation_id=correlation_id,
-        request_path=str(request.url.path),
-        user_agent=request.headers.get('user-agent')
+        f"Request started: {request.method} {request.url.path} "
+        f"[correlation_id={correlation_id}] [user_agent={request.headers.get('user-agent')}]"
     )
 
     try:
@@ -117,10 +115,8 @@ async def observability_middleware(request: Request, call_next):
 
         # Log response
         logger.info(
-            f"Request completed: {response.status_code}",
-            correlation_id=correlation_id,
-            latency_ms=duration * 1000,
-            status_code=response.status_code
+            f"Request completed: {response.status_code} in {duration * 1000:.1f}ms "
+            f"[correlation_id={correlation_id}]"
         )
 
         # Add correlation ID to response
@@ -140,10 +136,8 @@ async def observability_middleware(request: Request, call_next):
 
         # Log error
         logger.error(
-            f"Request failed: {str(e)}",
-            error=e,
-            correlation_id=correlation_id,
-            latency_ms=duration * 1000
+            f"Request failed: {str(e)} in {duration * 1000:.1f}ms "
+            f"[correlation_id={correlation_id}]"
         )
 
         # Return error response

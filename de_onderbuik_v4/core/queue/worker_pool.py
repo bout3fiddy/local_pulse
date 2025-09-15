@@ -358,7 +358,10 @@ class EnrichmentWorker(BaseWorker):
             chromadb_client
         )
 
-        self.enricher = ResilientEnrichmentPipeline()
+        # Get project ID from environment or use default
+        import os
+        project_id = os.getenv("GOOGLE_CLOUD_PROJECT", "local-pulse-dev")
+        self.enricher = ResilientEnrichmentPipeline(project_id=project_id)
         self.events_collection = chromadb_client.get_or_create_collection(
             name="events"
         )

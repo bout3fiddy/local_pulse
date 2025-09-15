@@ -118,3 +118,6 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+
+# ruff
+.ruff_cache/
