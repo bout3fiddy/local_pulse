@@ -46,17 +46,18 @@ Performance Notes:
 
 import asyncio
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional
 
 import aiohttp
 
-from ...observability.structured_logger import get_logger
+from ...observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from ..service_config import TavilyConfig, TavilySearchDepth, TavilyTopic
 
-logger = get_logger(__name__)
+logger = get_rich_logger(__name__)
 
 # ============================================================================
 # DATA MODELS
@@ -174,12 +175,39 @@ class TavilyProvider:
         @return: Comprehensive event research
         @rtype: EventResearchResult
         """
+        research_start = time.time()
+        
+        logger.info(
+            "🔍 Starting Tavily event research",
+            extra={
+                "event_title": event_title,
+                "date": date,
+                "venue": venue,
+                "location": location,
+                "custom_query": search_query is not None,
+                "search_depth": self.config.search_depth.value,
+                "max_results": self.config.max_results
+            }
+        )
+        
         if not self.config.enabled:
-            logger.warning("Tavily provider disabled")
+            logger.warning("⚠️ Tavily provider disabled", 
+                          extra={"event_title": event_title})
             return EventResearchResult(event_title=event_title, research_summary="Service disabled")
 
         # Build optimized search query following best practices or use provided override
+        query_start = time.time()
         query = (search_query or self.build_event_query(event_title, date, venue, location)).strip()
+        query_duration = (time.time() - query_start) * 1000
+        
+        logger.info("🎯 Search query built", 
+                   extra={
+                       "event_title": event_title,
+                       "original_query": search_query,
+                       "optimized_query": query,
+                       "query_length": len(query),
+                       "query_build_duration_ms": query_duration
+                   })
 
         # Create search request
         request = TavilySearchRequest(
@@ -190,33 +218,99 @@ class TavilyProvider:
             auto_parameters=self.config.auto_parameters,
             exclude_domains=self.config.exclude_domains
         )
+        
+        logger.info("📋 Tavily search request prepared", 
+                   extra={
+                       "event_title": event_title,
+                       "search_request": {
+                           "query": request.query,
+                           "search_depth": request.search_depth.value,
+                           "max_results": request.max_results,
+                           "include_answer": request.include_answer,
+                           "auto_parameters": request.auto_parameters,
+                           "exclude_domains": request.exclude_domains
+                       },
+                       "estimated_cost": self._calculate_request_cost(request)
+                   })
 
         try:
-            # Execute search
+            # Execute search with comprehensive logging
+            search_start = time.time()
+            
+            # Log the API request
+            ComprehensiveLogger.log_api_request(
+                logger, "POST", "https://api.tavily.com/search",
+                headers={"Authorization": "Bearer ***"},
+                payload=request.__dict__
+            )
+            
             search_results = await self.search(request)
+            search_duration = (time.time() - search_start) * 1000
+            
+            logger.log_performance("tavily_search", search_duration)
+            logger.info("📥 Tavily search results received", 
+                       extra={
+                           "event_title": event_title,
+                           "results_count": len(search_results),
+                           "search_duration_ms": search_duration,
+                           "raw_results": [{"title": r.title, "url": r.url, "score": r.score} for r in search_results]
+                       })
 
             # Extract relevant information
+            extraction_start = time.time()
             research_result = self.extract_event_information(search_results, event_title)
+            extraction_duration = (time.time() - extraction_start) * 1000
+            
+            logger.log_performance("tavily_extraction", extraction_duration)
+            
             research_result.cost_usd = self._calculate_request_cost(request)
 
             # Update usage stats
             self.usage_stats["requests_made"] += 1
             self.usage_stats["total_cost"] += research_result.cost_usd
 
+            total_duration = (time.time() - research_start) * 1000
+            logger.log_performance("tavily_total_research", total_duration)
+            
+            # Log comprehensive research results
             logger.info(
-                f"Event research completed: {event_title}",
+                "🎉 Tavily event research completed",
                 extra={
                     "event_title": event_title,
                     "results_count": len(search_results),
                     "confidence": research_result.confidence,
-                    "cost_usd": research_result.cost_usd
+                    "cost_usd": research_result.cost_usd,
+                    "total_duration_ms": total_duration,
+                    "research_summary": research_result.research_summary,
+                    "ticket_links": research_result.ticket_links,
+                    "reviews_count": len(research_result.reviews),
+                    "artist_info": research_result.artist_info,
+                    "venue_details": research_result.venue_details,
+                    "similar_events": research_result.similar_events,
+                    "sources": research_result.sources
                 }
             )
+            
+            logger.log_cost("tavily_research", research_result.cost_usd)
 
             return research_result
 
         except Exception as e:
-            logger.error(f"Event research failed: {e}", exc_info=True)
+            total_duration = (time.time() - research_start) * 1000
+            logger.error(
+                f"❌ Tavily event research failed: {e}",
+                extra={
+                    "event_title": event_title,
+                    "date": date,
+                    "venue": venue,
+                    "location": location,
+                    "query": query,
+                    "error": str(e),
+                    "error_type": type(e).__name__,
+                    "total_duration_ms": total_duration
+                },
+                exc_info=True
+            )
             self.usage_stats["errors"] += 1
 
             return EventResearchResult(

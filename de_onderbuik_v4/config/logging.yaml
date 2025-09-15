@@ -1,0 +1,169 @@
+# Comprehensive Logging Configuration for De Onderbuik v4
+#
+# Purpose: Centralized logging configuration supporting multiple environments
+# Usage: Set LOGGING_CONFIG_PATH environment variable to this file path
+
+# Environment-specific configurations
+environments:
+  development:
+    log_level: DEBUG
+    enable_rich_console: true
+    enable_json_file: true
+    log_file_path: "./logs/de_onderbuik_v4_dev.log"
+    rich_console_width: 120
+    rich_show_time: true
+    rich_show_path: true
+    rich_markup: true
+    track_performance: true
+    track_costs: true
+    log_slow_operations_ms: 500 # Lower threshold for development
+    log_expensive_operations_usd: 0.005 # Lower threshold for development
+
+  production:
+    log_level: INFO
+    enable_rich_console: false # Disable rich in production
+    enable_json_file: true
+    log_file_path: "/var/log/de_onderbuik_v4/app.log"
+    track_performance: true
+    track_costs: true
+    log_slow_operations_ms: 1000
+    log_expensive_operations_usd: 0.01
+    max_log_file_mb: 500
+    log_retention_days: 90
+
+  testing:
+    log_level: WARNING
+    enable_rich_console: true
+    enable_json_file: false # No file logging in tests
+    track_performance: false
+    track_costs: false
+
+# Component-specific log levels
+component_levels:
+  # Core application components
+  de_onderbuik_v4.api: INFO
+  de_onderbuik_v4.core: INFO
+  de_onderbuik_v4.workers: INFO
+  de_onderbuik_v4.interfaces: INFO
+
+  # Detailed logging for critical components
+  de_onderbuik_v4.core.providers: DEBUG # API calls need detailed logging
+  de_onderbuik_v4.core.queue: DEBUG # Job processing details
+  de_onderbuik_v4.core.enrichment: DEBUG # Enrichment before/after data
+  de_onderbuik_v4.workers.extraction_worker: DEBUG # Extraction details
+  de_onderbuik_v4.workers.enrichment_worker: DEBUG # Enrichment processing
+
+  # External libraries (reduce noise)
+  chromadb: WARNING
+  aiohttp: WARNING
+  uvicorn: INFO
+  fastapi: INFO
+  rich: WARNING
+  asyncio: WARNING
+
+# Rich console configuration
+rich_console:
+  force_terminal: true
+  width: 120
+  color_system: auto
+  legacy_windows: false
+
+# Emoji indicators for log levels
+emoji_indicators:
+  DEBUG: "🔍"
+  INFO: "ℹ️"
+  WARNING: "⚠️"
+  ERROR: "❌"
+  CRITICAL: "🚨"
+
+# Operation-specific emojis
+operation_emojis:
+  api_request: "📤"
+  api_response: "📥"
+  database_query: "🗄️"
+  queue_operation: "📋"
+  worker_activity: "⚙️"
+  enrichment: "🔍"
+  extraction: "📄"
+  cache_hit: "⚡"
+  cache_miss: "🔍"
+  cache_set: "💾"
+  cost_tracking: "💰"
+  performance: "⏱️"
+  user_activity: "👤"
+  system_event: "🎯"
+  health_check: "🏥"
+  startup: "🚀"
+  shutdown: "👋"
+
+# Performance thresholds (milliseconds)
+performance_thresholds:
+  fast_operation: 100
+  normal_operation: 500
+  slow_operation: 1000
+  very_slow_operation: 5000
+
+# Cost thresholds (USD)
+cost_thresholds:
+  free_operation: 0.0
+  cheap_operation: 0.001
+  moderate_operation: 0.01
+  expensive_operation: 0.05
+  very_expensive_operation: 0.10
+
+# Log formatting
+json_format:
+  timestamp_format: "iso"
+  include_correlation_id: true
+  include_session_id: true
+  include_user_id: true
+  include_cost_context: true
+  include_performance_metrics: true
+  pretty_print: false # Set to true for debugging
+
+# File rotation
+file_rotation:
+  max_file_size_mb: 100
+  backup_count: 30
+  rotation_strategy: "time" # time or size
+  rotation_interval: "daily" # daily, weekly, monthly
+
+# Filtering and sampling
+filtering:
+  # Sample high-frequency debug logs
+  debug_sampling_rate: 0.1 # Log 10% of debug messages
+
+  # Exclude patterns (regex)
+  exclude_patterns:
+    - "health check.*healthy" # Reduce health check noise
+    - "cache hit.*small_data" # Reduce cache hit noise for small data
+
+  # Include patterns (always log these even if filtered)
+  include_patterns:
+    - ".*error.*"
+    - ".*failed.*"
+    - ".*timeout.*"
+    - ".*expensive.*operation.*"
+
+# Monitoring and alerting
+monitoring:
+  enable_log_metrics: true
+  error_rate_threshold: 0.05 # 5% error rate triggers alert
+  slow_request_threshold_ms: 2000
+  high_cost_threshold_usd: 1.0 # Per hour
+
+# Security
+security:
+  sanitize_sensitive_data: true
+  sensitive_fields:
+    - "password"
+    - "api_key"
+    - "token"
+    - "authorization"
+    - "secret"
+    - "private_key"
+
+  # Truncation limits
+  max_payload_log_size: 2000 # characters
+  max_response_log_size: 3000 # characters
+  max_error_message_size: 1000 # characters

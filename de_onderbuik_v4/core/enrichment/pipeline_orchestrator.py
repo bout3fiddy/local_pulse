@@ -40,10 +40,11 @@ Performance Notes:
 """
 
 import asyncio
+import time
 from datetime import datetime
 from typing import Any, Optional
 
-from ..observability.structured_logger import get_logger
+from ..observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from ..services.service_registry import RegistryFactory
 from .cache_manager import EnrichmentCache
@@ -93,7 +94,7 @@ class EnrichmentOrchestrator:
         self.chromadb = chromadb_client
         self.max_cost = max_cost
 
-        self.logger = get_logger(__name__)
+        self.logger = get_rich_logger(__name__)
 
         # Initialize services
         self.dual_path = DualPathEnricher()
@@ -131,18 +132,34 @@ class EnrichmentOrchestrator:
 
         try:
             self.logger.info(
-                "Starting enrichment",
+                "🔍 Starting enrichment process",
                 extra={
                     "event_id": event_id,
-                    "force_refresh": force_refresh
+                    "force_refresh": force_refresh,
+                    "max_cost": self.max_cost
                 }
             )
 
             # Load event from database
+            load_start = time.time()
             event_data = await self._load_event(event_id)
+            load_duration = (time.time() - load_start) * 1000
+            
+            self.logger.log_performance("event_load", load_duration)
 
             if not event_data:
+                self.logger.error("❌ Event not found for enrichment", 
+                                 extra={"event_id": event_id})
                 raise ValueError(f"Event not found: {event_id}")
+
+            # Log the original event data (BEFORE enrichment)
+            self.logger.info("📊 Original event data (BEFORE enrichment)", 
+                           extra={
+                               "event_id": event_id,
+                               "original_data": event_data,
+                               "data_fields": list(event_data.keys()),
+                               "data_completeness": len([v for v in event_data.values() if v]) / len(event_data)
+                           })
 
             # Extract enrichment targets
             venue_name = event_data.get("venue_name")
@@ -159,25 +176,54 @@ class EnrichmentOrchestrator:
             if event_data.get("entity") and event_data["entity"] not in artist_names:
                 artist_names.append(event_data["entity"])
 
+            self.logger.info("🎯 Enrichment targets identified", 
+                           extra={
+                               "event_id": event_id,
+                               "venue_name": venue_name,
+                               "artist_names": artist_names,
+                               "total_targets": (1 if venue_name else 0) + len(artist_names)
+                           })
+
             # Parallel enrichment tasks
             tasks = []
+            task_descriptions = []
 
             if venue_name:
-                tasks.append(
-                    self._enrich_venue(venue_name, force_refresh)
-                )
+                tasks.append(self._enrich_venue(venue_name, force_refresh))
+                task_descriptions.append(f"venue:{venue_name}")
 
             for entity in artist_names:
                 if entity.strip():
-                    tasks.append(
-                        self._enrich_artist(entity.strip(), force_refresh)
-                    )
+                    tasks.append(self._enrich_artist(entity.strip(), force_refresh))
+                    task_descriptions.append(f"artist:{entity.strip()}")
+
+            self.logger.info("🚀 Starting parallel enrichment tasks", 
+                           extra={
+                               "event_id": event_id,
+                               "task_count": len(tasks),
+                               "task_descriptions": task_descriptions,
+                               "force_refresh": force_refresh
+                           })
 
             # Execute parallel enrichment
             if tasks:
+                parallel_start = time.time()
                 results = await asyncio.gather(*tasks, return_exceptions=True)
+                parallel_duration = (time.time() - parallel_start) * 1000
+                
+                self.logger.log_performance("parallel_enrichment", parallel_duration)
+                self.logger.info("⚡ Parallel enrichment completed", 
+                               extra={
+                                   "event_id": event_id,
+                                   "tasks_completed": len(results),
+                                   "parallel_duration_ms": parallel_duration,
+                                   "success_count": len([r for r in results if not isinstance(r, Exception)]),
+                                   "error_count": len([r for r in results if isinstance(r, Exception)])
+                               })
             else:
                 results = []
+                self.logger.warning("⚠️ No enrichment tasks to execute", 
+                                   extra={"event_id": event_id})
 
             # Aggregate results
             enrichment = {
@@ -188,43 +234,127 @@ class EnrichmentOrchestrator:
                 "enriched_at": datetime.now().isoformat()
             }
 
-            # Process results
+            # Process results with detailed logging
+            enrichment_summary = {"successful_enrichments": [], "failed_enrichments": []}
+            
             for i, result in enumerate(results):
+                task_desc = task_descriptions[i] if i < len(task_descriptions) else f"task_{i}"
+                
                 if isinstance(result, Exception):
-                    self.logger.warning(f"Enrichment failed: {result}")
+                    self.logger.error(f"❌ Enrichment task failed: {task_desc}", 
+                                     extra={
+                                         "event_id": event_id,
+                                         "task_description": task_desc,
+                                         "error": str(result),
+                                         "error_type": type(result).__name__
+                                     })
+                    enrichment_summary["failed_enrichments"].append({
+                        "task": task_desc,
+                        "error": str(result)
+                    })
                     continue
 
                 if i == 0 and venue_name:  # First result is venue
                     enrichment["venue_details"] = result["data"]
                     total_cost += result["cost"]
+                    
+                    self.logger.info("🏢 Venue enrichment completed", 
+                                   extra={
+                                       "event_id": event_id,
+                                       "venue_name": venue_name,
+                                       "enriched_data": result["data"],
+                                       "source": result.get("source", "unknown"),
+                                       "cost": result["cost"],
+                                       "data_fields_added": list(result["data"].keys()) if result["data"] else []
+                                   })
+                    enrichment_summary["successful_enrichments"].append({
+                        "type": "venue",
+                        "name": venue_name,
+                        "source": result.get("source"),
+                        "cost": result["cost"]
+                    })
                 else:  # Entity results
+                    artist_name = artist_names[i-1] if venue_name else artist_names[i]
                     enrichment["artist_details"].append(result["data"])
                     total_cost += result["cost"]
+                    
+                    self.logger.info("🎤 Artist enrichment completed", 
+                                   extra={
+                                       "event_id": event_id,
+                                       "artist_name": artist_name,
+                                       "enriched_data": result["data"],
+                                       "source": result.get("source", "unknown"),
+                                       "cost": result["cost"],
+                                       "data_fields_added": list(result["data"].keys()) if result["data"] else []
+                                   })
+                    enrichment_summary["successful_enrichments"].append({
+                        "type": "artist",
+                        "name": artist_name,
+                        "source": result.get("source"),
+                        "cost": result["cost"]
+                    })
 
             # Validate enrichment and compile curated metadata
+            validation_start = time.time()
             validation = validate_enrichment(
                 extraction=event_data,
                 enrichment_results=enrichment,
                 thresholds={"min_relevance": 0.6}
             )
+            validation_duration = (time.time() - validation_start) * 1000
+            
+            self.logger.log_performance("enrichment_validation", validation_duration)
+            self.logger.info("✅ Enrichment validation completed", 
+                           extra={
+                               "event_id": event_id,
+                               "validation_results": validation,
+                               "validation_duration_ms": validation_duration
+                           })
 
             final_metadata = compile_final_event_metadata(
                 original_event=event_data,
                 validation=validation
             )
 
-            # Update event in database with curated metadata
-            await self._update_event(event_id, final_metadata)
+            # Log the comprehensive enrichment results (AFTER enrichment)
+            self.logger.info("📊 Final enriched event data (AFTER enrichment)", 
+                           extra={
+                               "event_id": event_id,
+                               "original_data": event_data,
+                               "enriched_data": enrichment,
+                               "final_metadata": final_metadata,
+                               "enrichment_summary": enrichment_summary,
+                               "total_cost": total_cost,
+                               "data_quality_improvement": len(final_metadata) - len(event_data)
+                           })
 
-            # Log completion
+            # Update event in database with curated metadata
+            update_start = time.time()
+            await self._update_event(event_id, final_metadata)
+            update_duration = (time.time() - update_start) * 1000
+            
+            self.logger.log_performance("event_update", update_duration)
+
+            # Log completion with comprehensive summary
             duration = (datetime.now() - start_time).total_seconds()
+            
+            ComprehensiveLogger.log_enrichment_process(
+                self.logger, event_id, "event", event_data, 
+                {**event_data, **final_metadata}, "pipeline", 
+                validation.get("relevance_mean", 0.0), total_cost
+            )
+            
             self.logger.info(
-                "Enrichment completed",
+                "🎉 Enrichment process completed",
                 extra={
                     "event_id": event_id,
                     "duration_seconds": duration,
                     "total_cost": total_cost,
-                    "sources_used": len([r for r in results if not isinstance(r, Exception)])
+                    "sources_used": len([r for r in results if not isinstance(r, Exception)]),
+                    "successful_enrichments": len(enrichment_summary["successful_enrichments"]),
+                    "failed_enrichments": len(enrichment_summary["failed_enrichments"]),
+                    "cost_per_second": total_cost / duration if duration > 0 else 0,
+                    "enrichment_efficiency": len(enrichment_summary["successful_enrichments"]) / len(tasks) if tasks else 0
                 }
             )
 
@@ -236,9 +366,17 @@ class EnrichmentOrchestrator:
             }
 
         except Exception as e:
+            duration = (datetime.now() - start_time).total_seconds()
             self.logger.error(
-                f"Enrichment failed: {e}",
-                extra={"event_id": event_id}
+                f"❌ Enrichment process failed: {e}",
+                extra={
+                    "event_id": event_id,
+                    "duration_seconds": duration,
+                    "total_cost": total_cost,
+                    "error": str(e),
+                    "error_type": type(e).__name__
+                },
+                exc_info=True
             )
             raise
 

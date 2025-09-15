@@ -44,16 +44,17 @@ Performance Notes:
 
 import asyncio
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
 import aiohttp
 
-from ...observability.structured_logger import get_logger
+from ...observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from ..service_config import GoogleKGConfig
 
-logger = get_logger(__name__)
+logger = get_rich_logger(__name__)
 
 # ============================================================================
 # DATA MODELS

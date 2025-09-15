@@ -113,9 +113,7 @@ async def trigger_enrichment(
         job_id = await queue_service.submit_enrichment(
             event_id=event_id,
             targets=["venue", "entity"],
-            force_refresh=force_refresh,
-            organizer_id=organizer_id,
-            session_id=session_id
+            force_refresh=force_refresh
         )
 
         return {

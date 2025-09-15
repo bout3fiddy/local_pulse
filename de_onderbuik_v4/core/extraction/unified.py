@@ -27,7 +27,7 @@ Design Decisions:
 Dependencies:
     - aiohttp: For OpenRouter API calls
     - pydantic: Schema validation and type safety
-    - External: OpenRouter API (Gemini 2.0 Flash preferred)
+    - External: OpenRouter API
 
 Example Usage:
     extractor = UnifiedExtractor()
@@ -44,7 +44,7 @@ Example Usage:
 
 Performance Notes:
     - Pattern extraction: <10ms (FREE)
-    - OpenRouter with Gemini: 200-500ms ($0.001/call avg)
+    - OpenRouter: 200-500ms ($0.001/call avg estimated)
     - Full extraction with narrative: 500-1000ms ($0.005/call avg)
 """
 
@@ -347,7 +347,7 @@ class UnifiedExtractor(ContentExtractor):
             self.model_url = "http://localhost:11434"
             logger.info("Using Ollama local model (FREE)")
         else:
-            # Use single Gemini multimodal model via OpenRouter API
+            # Use single multimodal model via OpenRouter API
             self.multimodal_model_id = os.environ.get('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')
             logger.info(f"Using multimodal model: {self.multimodal_model_id}")
 
@@ -550,7 +550,7 @@ class UnifiedExtractor(ContentExtractor):
                 result.event_data = {}
 
             result.model_used = self.multimodal_model_id
-            result.estimated_cost_usd = 0.001  # OpenRouter with Gemini 2.0 Flash
+            result.estimated_cost_usd = 0.001  # OpenRouter (guesstimate)
 
             # Populate candidate search strings for downstream enrichment
             try:

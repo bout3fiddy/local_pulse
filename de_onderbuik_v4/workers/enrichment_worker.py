@@ -42,7 +42,7 @@ from typing import Any
 
 from de_onderbuik_v4.core.enrichment.cache_manager import EnrichmentCache
 from de_onderbuik_v4.core.enrichment.pipeline_orchestrator import EnrichmentOrchestrator
-from de_onderbuik_v4.core.observability.structured_logger import get_logger
+from de_onderbuik_v4.core.observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from de_onderbuik_v4.core.queue.job_models import EnrichmentJob, JobType, NotificationJob
 
 from .base_worker import BaseWorker, WorkerContext
@@ -59,7 +59,7 @@ class EnrichmentWorker(BaseWorker):
         """
         super().__init__(context, JobType.ENRICHMENT, max_concurrent=3)
 
-        self.logger = get_logger(__name__)
+        self.logger = get_rich_logger(__name__)
 
         # Initialize enrichment components
         self.cache = EnrichmentCache(context.chromadb)
@@ -190,7 +190,7 @@ class CostTracker:
 
     def __init__(self, chromadb_client):
         self.chromadb = chromadb_client
-        self.logger = get_logger(__name__)
+        self.logger = get_rich_logger(__name__)
 
         # Cost tracking collection
         self.costs = chromadb_client.get_or_create_collection(

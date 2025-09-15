@@ -40,15 +40,16 @@ Performance Notes:
     - Preview generation: 10ms (patterns only)
 """
 
+import time
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from ...core.extraction.unified import UnifiedExtractor
+from ...core.extraction.event_extractor import EventExtractor
 from ...core.observability.metrics_implementation import MetricsCollector
-from ...core.observability.structured_logger import get_logger
+from ...core.observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id, set_session_id
 from ...core.queue.queue_service import QueueService
 from ..middleware.upload_validator import UploadValidator, ValidationError
 from ..models.ingestion import (
@@ -64,8 +65,9 @@ from ..models.ingestion import (
 # ============================================================================
 
 router = APIRouter(prefix="/organizer", tags=["organizer"])
-logger = get_logger(__name__)
+logger = get_rich_logger(__name__)
 metrics = MetricsCollector()
+
 
 # ============================================================================
 # DEPENDENCIES
@@ -85,8 +87,8 @@ async def get_validator():
     return UploadValidator()
 
 async def get_extractor():
-    """Dependency to get unified extractor."""
-    return UnifiedExtractor()
+    """Dependency to get event extractor."""
+    return EventExtractor()
 
 # ============================================================================
 # INGESTION ENDPOINT
@@ -94,6 +96,8 @@ async def get_extractor():
 
 @router.post("/ingest", response_model=IngestionResponse)
 async def ingest_content(
+    request: Request,
+    
     # File upload option
     file: Optional[UploadFile] = File(None),
 
@@ -111,7 +115,7 @@ async def ingest_content(
     # Dependencies
     queue_service: QueueService = Depends(get_queue_service),
     validator: UploadValidator = Depends(get_validator),
-    extractor: UnifiedExtractor = Depends(get_extractor)
+    extractor: EventExtractor = Depends(get_extractor)
 ):
     """
     Ingest poster or text content for event extraction.
@@ -129,17 +133,44 @@ async def ingest_content(
     @return: Job tracking information
     """
     try:
-        # Track request
+        # Track request with comprehensive details
+        request_start = time.time()
         correlation_id = f"ing_{datetime.now().timestamp()}"
+        
+        # Set correlation and session context
+        set_correlation_id(correlation_id)
+        if session_id:
+            set_session_id(session_id)
+        
+        # Log comprehensive request details
+        request_details = {
+            "correlation_id": correlation_id,
+            "has_file": file is not None,
+            "has_text": text is not None,
+            "extraction_mode": extraction_mode.value if hasattr(extraction_mode, 'value') else str(extraction_mode),
+            "priority": priority,
+            "session_id": session_id,
+            "organizer_id": organizer_id,
+            "request_headers": dict(request.headers),
+            "client_ip": request.client.host if request.client else "unknown"
+        }
+        
+        if file:
+            request_details.update({
+                "uploaded_filename": file.filename,  # Avoid 'filename' conflict
+                "file_content_type": file.content_type,
+                "file_size_estimate": "unknown"  # Will be updated after reading
+            })
+        
+        if text:
+            request_details.update({
+                "text_length": len(text),
+                "text_preview": text[:100] + "..." if len(text) > 100 else text
+            })
+        
         logger.info(
-            "Ingestion request received",
-            extra={
-                "correlation_id": correlation_id,
-                "has_file": file is not None,
-                "has_text": text is not None,
-                "mode": extraction_mode,
-                "session_id": session_id
-            }
+            "🌐 Organizer ingestion request received",
+            extra=request_details
         )
 
         # Validate input (must have file OR text)
@@ -157,34 +188,69 @@ async def ingest_content(
 
         # Process based on input type
         if file:
-            # Handle file upload
+            # Handle file upload with comprehensive logging
+            file_read_start = time.time()
             content_bytes = await file.read()
+            file_read_duration = (time.time() - file_read_start) * 1000
+            
+            logger.log_performance("file_read", file_read_duration)
+            logger.info("📁 File content read", 
+                       extra={
+                           "uploaded_filename": file.filename,
+                           "file_size_bytes": len(content_bytes),
+                           "content_type": file.content_type,
+                           "read_duration_ms": file_read_duration
+                       })
 
             # Validate and process
+            validation_start = time.time()
             validated = await validator.validate_upload(
                 content_bytes,
                 file.content_type
             )
+            validation_duration = (time.time() - validation_start) * 1000
+            
+            logger.log_performance("file_validation", validation_duration)
 
             content = validated["content"]
             content_type = ContentType.IMAGE
 
             logger.info(
-                "File validated",
+                "✅ File validated and processed",
                 extra={
-                    "filename": file.filename,
-                    "size": validated["size_bytes"],
+                    "uploaded_filename": file.filename,
+                    "original_size_bytes": len(content_bytes),
+                    "processed_size_bytes": validated["size_bytes"],
                     "dimensions": validated.get("dimensions"),
-                    "hash": validated["content_hash"]
+                    "content_hash": validated["content_hash"],
+                    "optimized": validated.get("optimized", False),
+                    "validation_duration_ms": validation_duration,
+                    "compression_ratio": len(content_bytes) / validated["size_bytes"] if validated["size_bytes"] > 0 else 1
                 }
             )
 
         else:
-            # Handle text input
+            # Handle text input with logging
+            text_process_start = time.time()
             content = text.strip()
             content_type = ContentType.TEXT
+            text_process_duration = (time.time() - text_process_start) * 1000
+            
+            logger.log_performance("text_processing", text_process_duration)
+            logger.info("📝 Text content processed", 
+                       extra={
+                           "text_length": len(content),
+                           "text_preview": content[:200] + "..." if len(content) > 200 else content,
+                           "processing_duration_ms": text_process_duration
+                       })
 
             if len(content) < 10:
+                logger.warning("❌ Text content too short", 
+                              extra={
+                                  "text_length": len(content),
+                                  "minimum_required": 10,
+                                  "text_content": content
+                              })
                 raise HTTPException(
                     status_code=400,
                     detail="Text too short (min 10 characters)"
@@ -193,18 +259,67 @@ async def ingest_content(
         # Try pattern extraction for instant preview
         preview = None
         if content_type == ContentType.TEXT:
+            preview_start = time.time()
             try:
-                # Quick pattern extraction (< 10ms)
+                from ...core.contracts.extraction import ExtractionMode as CoreExtractionMode
+                
+                logger.info("🔍 Attempting preview extraction", 
+                           extra={
+                               "content_type": content_type.value,
+                               "content_preview": content[:100] + "..." if len(content) > 100 else content
+                           })
+                
                 preview_result = await extractor.extract(
                     content=content,
-                    mode="pattern"
+                    mode=CoreExtractionMode.TEXT_SEMANTIC,
+                    correlation_id=correlation_id
                 )
+                preview_duration = (time.time() - preview_start) * 1000
+                
+                logger.log_performance("preview_extraction", preview_duration)
+                
                 if preview_result.confidence > 0.5:
-                    preview = preview_result.dict()
+                    preview = {
+                        "event_name": preview_result.event_name,
+                        "venue_name": preview_result.venue_name,
+                        "date": preview_result.date,
+                        "confidence": preview_result.confidence
+                    }
+                    
+                    logger.info("✅ Preview extraction successful", 
+                               extra={
+                                   "preview_data": preview,
+                                   "confidence": preview_result.confidence,
+                                   "duration_ms": preview_duration
+                               })
+                else:
+                    logger.info("⚠️ Preview extraction low confidence", 
+                               extra={
+                                   "confidence": preview_result.confidence,
+                                   "threshold": 0.5,
+                                   "duration_ms": preview_duration
+                               })
+                    
             except Exception as e:
-                logger.warning(f"Preview extraction failed: {e}")
+                preview_duration = (time.time() - preview_start) * 1000
+                logger.warning(f"⚠️ Preview extraction failed: {e}", 
+                              extra={
+                                  "error": str(e),
+                                  "error_type": type(e).__name__,
+                                  "duration_ms": preview_duration
+                              })
 
         # Submit to queue for full processing
+        queue_start = time.time()
+        logger.info("📋 Submitting to extraction queue", 
+                   extra={
+                       "content_type": content_type.value,
+                       "extraction_mode": extraction_mode.value,
+                       "session_id": session_id,
+                       "organizer_id": organizer_id,
+                       "content_size": len(content)
+                   })
+        
         job_id = await queue_service.submit_extraction(
             content=content,
             content_type=content_type.value,
@@ -212,10 +327,24 @@ async def ingest_content(
             session_id=session_id,
             organizer_id=organizer_id
         )
+        queue_duration = (time.time() - queue_start) * 1000
+        
+        logger.log_performance("queue_submission", queue_duration)
 
-        # Get queue position
+
+        # Get queue position with timing
+        stats_start = time.time()
         stats = await queue_service.get_queue_stats()
+        stats_duration = (time.time() - stats_start) * 1000
         queue_position = stats.get("pending", 0)
+        
+        logger.log_performance("queue_stats", stats_duration)
+        logger.info("📊 Queue statistics retrieved", 
+                   extra={
+                       "queue_stats": stats,
+                       "queue_position": queue_position,
+                       "stats_duration_ms": stats_duration
+                   })
 
         # Estimate processing time
         estimated_time = 30  # Base estimate
@@ -223,8 +352,16 @@ async def ingest_content(
             estimated_time = 60
         elif extraction_mode == ExtractionMode.PATTERN:
             estimated_time = 10
+            
+        logger.info("⏱️ Processing time estimated", 
+                   extra={
+                       "extraction_mode": extraction_mode.value,
+                       "estimated_time_seconds": estimated_time,
+                       "queue_position": queue_position
+                   })
 
         # Build response
+        response_build_start = time.time()
         response = IngestionResponse(
             job_id=job_id,
             status="queued",
@@ -235,6 +372,9 @@ async def ingest_content(
             preview=preview,
             message="Content queued for processing. You'll be notified when complete."
         )
+        response_build_duration = (time.time() - response_build_start) * 1000
+        
+        logger.log_performance("response_build", response_build_duration)
 
         # Track metrics (compat with MetricsCollector interface)
         try:
@@ -250,12 +390,19 @@ async def ingest_content(
             # Non-fatal in tests
             pass
 
+        total_duration = (time.time() - request_start) * 1000
+        logger.log_performance("total_ingestion_request", total_duration)
+        
         logger.info(
-            "Ingestion successful",
+            "🎉 Ingestion request completed successfully",
             extra={
                 "job_id": job_id,
                 "correlation_id": correlation_id,
-                "queue_position": queue_position
+                "queue_position": queue_position,
+                "total_duration_ms": total_duration,
+                "estimated_processing_time": estimated_time,
+                "has_preview": preview is not None,
+                "response_data": response.dict()
             }
         )
 

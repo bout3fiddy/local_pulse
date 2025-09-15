@@ -19,14 +19,14 @@ Navigation Guide:
     4. Study api/main_app.py for full production implementation
 
 Design Decisions:
-    - ChromaDB for everything (queue, storage, cache) - NO Redis/Firestore
+    - ChromaDB for application data (queue, storage, cache) + LangGraph SQLite for conversation state
     - Simplified architecture without unnecessary layers
     - Circuit breakers on all external dependencies
     - English as internal lingua franca with translation layer
     - Pattern-first classification to minimize LLM costs
 
 Dependencies:
-    - External: ChromaDB (unified storage), OpenRouter (for LLM only)
+    - External: ChromaDB (application data), OpenRouter (LLM), LangGraph (conversations)
     - Python: FastAPI, asyncio, prometheus-client
     - Deployment: Railway (current), GKE (future)
 
@@ -35,7 +35,7 @@ Example Usage:
     from de_onderbuik_v4.api.critical_path import app
     # uvicorn de_onderbuik_v4.api.critical_path:app --reload
 
-    # Production server with ChromaDB for everything
+    # Production server with ChromaDB + LangGraph
     from de_onderbuik_v4.api.main_app import create_app
     app = create_app()
 

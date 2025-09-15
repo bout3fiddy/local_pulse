@@ -43,13 +43,15 @@ Performance Notes:
 """
 
 import asyncio
+import json
+import time
 from typing import Any, Optional
 
 import chromadb
 
 from ..contracts.queue import QueueService as QueueServiceInterface
 from ..observability.metrics_implementation import MetricsCollector
-from ..observability.structured_logger import get_logger
+from ..observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from .job_models import EnrichmentJob, ExtractionJob, Job, JobPriority, JobType, NotificationJob
 from .queue_manager import QueueManager
 
@@ -67,8 +69,15 @@ class QueueService(QueueServiceInterface):
         @param chromadb_client: ChromaDB client instance
         """
         self.queue_manager = QueueManager(chromadb_client)
-        self.logger = get_logger(__name__)
+        self.logger = get_rich_logger(__name__)
         self.metrics = MetricsCollector()
+        
+        self.logger.info("📋 Queue service initialized", 
+                        extra={
+                            "queue_manager": type(self.queue_manager).__name__,
+                            "metrics_collector": type(self.metrics).__name__,
+                            "chromadb_client": type(chromadb_client).__name__
+                        })
 
     async def enqueue(
         self,
@@ -86,7 +95,23 @@ class QueueService(QueueServiceInterface):
         @param correlation_id: Request correlation ID
         @return: Created job
         """
-        # Create job based on type
+        enqueue_start = time.time()
+        
+        # Set correlation ID for this operation
+        if correlation_id:
+            set_correlation_id(correlation_id)
+        
+        self.logger.info("📋 Enqueueing job", 
+                        extra={
+                            "job_type": job_type,
+                            "priority": priority.value if hasattr(priority, 'value') else str(priority),
+                            "payload_keys": list(payload.keys()) if payload else [],
+                            "payload_size": len(str(payload)) if payload else 0,
+                            "correlation_id": correlation_id
+                        })
+        
+        # Create job based on type with detailed logging
+        job_creation_start = time.time()
         if job_type == "extraction":
             job = ExtractionJob(
                 content=payload.get("content", ""),
@@ -96,6 +121,13 @@ class QueueService(QueueServiceInterface):
                 priority=priority,
                 correlation_id=correlation_id
             )
+            self.logger.info("📄 Extraction job created", 
+                           extra={
+                               "content_type": job.content_type,
+                               "extraction_mode": job.extraction_mode,
+                               "content_size": len(job.content),
+                               "source_url": job.source_url
+                           })
         elif job_type == "enrichment":
             job = EnrichmentJob(
                 event_id=payload.get("event_id", ""),
@@ -106,6 +138,14 @@ class QueueService(QueueServiceInterface):
                 priority=priority,
                 correlation_id=correlation_id
             )
+            self.logger.info("🔍 Enrichment job created", 
+                           extra={
+                               "event_id": job.event_id,
+                               "enrichment_targets": job.enrichment_targets,
+                               "force_refresh": job.force_refresh,
+                               "preferred_sources": job.preferred_sources,
+                               "budget_limit": job.budget_limit
+                           })
         elif job_type == "notification":
             job = NotificationJob(
                 notification_type=payload.get("notification_type", "websocket"),
@@ -116,6 +156,14 @@ class QueueService(QueueServiceInterface):
                 priority=priority,
                 correlation_id=correlation_id
             )
+            self.logger.info("🔔 Notification job created", 
+                           extra={
+                               "notification_type": job.notification_type,
+                               "recipient": job.recipient,
+                               "subject": job.subject,
+                               "message_length": len(job.message),
+                               "metadata": job.metadata
+                           })
         else:
             # Generic job
             job = Job(
@@ -124,9 +172,22 @@ class QueueService(QueueServiceInterface):
                 priority=priority,
                 correlation_id=correlation_id
             )
+            self.logger.info("📦 Generic job created", 
+                           extra={"job_type": job_type, "payload": payload})
+        
+        job_creation_duration = (time.time() - job_creation_start) * 1000
+        self.logger.log_performance("job_creation", job_creation_duration)
 
-        # Enqueue through manager
+        # Enqueue through manager with detailed logging
+        manager_start = time.time()
+        ComprehensiveLogger.log_job_processing(
+            self.logger, job.id, job_type, payload, None, 0, True
+        )
+        
         await self.queue_manager.enqueue(job)
+        manager_duration = (time.time() - manager_start) * 1000
+        
+        self.logger.log_performance("queue_manager_enqueue", manager_duration)
 
         # Track metrics (using existing metric methods)
         # Note: MetricsCollector doesn't have generic increment, using specific method
@@ -141,9 +202,35 @@ class QueueService(QueueServiceInterface):
 
         # Send immediate notification if session active
         if hasattr(job, 'session_id') and job.session_id:
+            notification_start = time.time()
             await self._notify_job_submitted(job.session_id, job.id)
+            notification_duration = (time.time() - notification_start) * 1000
+            self.logger.log_performance("session_notification", notification_duration)
+
+        total_enqueue_duration = (time.time() - enqueue_start) * 1000
+        self.logger.log_performance("total_enqueue", total_enqueue_duration)
+        
+        self.logger.info("✅ Job successfully enqueued", 
+                        extra={
+                            "job_id": job.id,
+                            "job_type": job_type,
+                            "priority": priority.value if hasattr(priority, 'value') else str(priority),
+                            "total_duration_ms": total_enqueue_duration,
+                            "expires_at": job.expires_at.isoformat(),
+                            "estimated_processing_time": self._estimate_processing_time(job_type)
+                        })
 
         return job
+
+    def _estimate_processing_time(self, job_type: str) -> int:
+        """Estimate processing time in seconds for different job types."""
+        estimates = {
+            "extraction": 30,
+            "enrichment": 60,
+            "notification": 5,
+            "analytics": 10
+        }
+        return estimates.get(job_type, 30)
 
     async def dequeue(
         self,
@@ -157,29 +244,72 @@ class QueueService(QueueServiceInterface):
         @param job_types: Types of jobs this worker can handle
         @return: Next job to process or None
         """
+        dequeue_start = time.time()
+        
+        self.logger.info("🔍 Worker requesting job", 
+                        extra={
+                            "worker_id": worker_id,
+                            "job_types_requested": job_types,
+                            "job_types_count": len(job_types)
+                        })
+        
         # Get jobs from manager - it handles one job at a time for simplicity
         for job_type_str in job_types:
             try:
+                job_type_start = time.time()
                 job_type = JobType(job_type_str)
+                
+                self.logger.debug(f"🔍 Checking queue for {job_type_str} jobs", 
+                                 extra={"worker_id": worker_id, "job_type": job_type_str})
+                
                 jobs = await self.queue_manager.dequeue(job_type=job_type, count=1)
+                job_type_duration = (time.time() - job_type_start) * 1000
+                
                 if jobs:
                     job = jobs[0]
                     # Set worker context
                     job.worker_id = worker_id
 
                     self.logger.info(
-                        f"Job dequeued by worker: {job.id}",
+                        "✅ Job dequeued by worker",
                         extra={
                             "job_id": job.id,
                             "worker_id": worker_id,
-                            "job_type": str(job.type)
+                            "job_type": str(job.type),
+                            "job_priority": job.priority.value if hasattr(job.priority, 'value') else str(job.priority),
+                            "job_created_at": job.created_at.isoformat(),
+                            "job_correlation_id": job.correlation_id,
+                            "dequeue_duration_ms": job_type_duration,
+                            "queue_wait_time_ms": (time.time() - job.created_at.timestamp()) * 1000
                         }
                     )
+                    
+                    total_dequeue_duration = (time.time() - dequeue_start) * 1000
+                    self.logger.log_performance("job_dequeue", total_dequeue_duration)
+                    
                     return job
+                else:
+                    self.logger.debug(f"🔍 No {job_type_str} jobs available", 
+                                     extra={
+                                         "worker_id": worker_id, 
+                                         "job_type": job_type_str,
+                                         "check_duration_ms": job_type_duration
+                                     })
+                    
             except ValueError:
                 # Skip invalid job types
+                self.logger.warning(f"⚠️ Invalid job type requested: {job_type_str}", 
+                                   extra={"worker_id": worker_id, "invalid_job_type": job_type_str})
                 continue
 
+        total_dequeue_duration = (time.time() - dequeue_start) * 1000
+        self.logger.info("🔍 No jobs available for worker", 
+                        extra={
+                            "worker_id": worker_id,
+                            "job_types_checked": job_types,
+                            "total_check_duration_ms": total_dequeue_duration
+                        })
+        
         return None
 
     async def complete(
@@ -418,7 +548,7 @@ class QueueMonitor:
 
     def __init__(self, queue_service: QueueService):
         self.queue_service = queue_service
-        self.logger = get_logger(__name__)
+        self.logger = get_rich_logger(__name__)
 
     async def monitor_loop(self):
         """Background monitoring task."""

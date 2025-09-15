@@ -53,12 +53,12 @@ from ..contracts.extraction import ExtractionMode
 from ..contracts.queue import Job
 from ..enrichment.resilient_enrichment import ResilientEnrichmentPipeline
 from ..extraction.unified import UnifiedExtractor
-from ..observability.structured_logger import get_logger
+from ..observability.rich_logger import get_rich_logger, ComprehensiveLogger, set_correlation_id
 from .queue_service import QueueService
 
 # ChromaDBQueueService is now replaced by the layered architecture
 
-logger = get_logger(__name__)
+logger = get_rich_logger(__name__)
 
 
 class JobType(Enum):
@@ -125,56 +125,110 @@ class BaseWorker(ABC):
         Main worker loop - poll queue and process jobs.
         """
         self.running = True
+        worker_start_time = time.time()
+        
         self.logger.info(
-            f"Worker {self.worker_id} started",
-            extra={"worker_id": self.worker_id, "job_types": self.job_types}
+            f"⚙️ Worker {self.worker_id} started",
+            extra={
+                "worker_id": self.worker_id,
+                "job_types": self.job_types,
+                "max_concurrent": getattr(self, 'max_concurrent', 1),
+                "startup_time": datetime.now().isoformat()
+            }
         )
+
+        poll_count = 0
+        idle_time = 0
 
         while self.running:
             try:
-                # Poll for next job
+                # Poll for jobs with timing
+                poll_start = time.time()
+                poll_count += 1
+                
+                self.logger.debug(f"🔍 Polling for jobs (poll #{poll_count})", 
+                                 extra={
+                                     "worker_id": self.worker_id,
+                                     "poll_count": poll_count,
+                                     "job_types": self.job_types
+                                 })
+                
                 job = await self.queue.dequeue(self.worker_id, self.job_types)
+                poll_duration = (time.time() - poll_start) * 1000
 
                 if job:
+                    # Reset idle time
+                    if idle_time > 0:
+                        self.logger.info(f"⚙️ Worker {self.worker_id} resuming after {idle_time:.1f}s idle", 
+                                       extra={"worker_id": self.worker_id, "idle_time_seconds": idle_time})
+                        idle_time = 0
+                    
                     self.current_job = job
-                    start_time = time.time()
+                    job_start_time = time.time()
+                    
+                    # Set correlation ID for job processing
+                    if hasattr(job, 'correlation_id') and job.correlation_id:
+                        set_correlation_id(job.correlation_id)
+
+                    self.logger.info(
+                        f"🎯 Worker {self.worker_id} processing job {job.id}",
+                        extra={
+                            "worker_id": self.worker_id,
+                            "job_id": job.id,
+                            "job_type": str(job.type),
+                            "job_priority": str(job.priority),
+                            "poll_duration_ms": poll_duration,
+                            "queue_wait_time_ms": (time.time() - job.created_at.timestamp()) * 1000 if hasattr(job, 'created_at') else 0
+                        }
+                    )
 
                     try:
-                        # Process the job
+                        # Process the job with comprehensive logging
                         result = await self.process_job(job)
+                        processing_time = time.time() - job_start_time
 
                         # Mark as complete
                         cost = result.get('cost_usd', 0.0)
                         await self.queue.complete(job.id, result, cost)
 
                         # Update stats
-                        processing_time = time.time() - start_time
                         self.stats['jobs_processed'] += 1
                         self.stats['total_processing_time'] += processing_time
                         self.stats['total_cost_usd'] += cost
 
                         self.logger.info(
-                            f"Job processed successfully: {job.id}",
+                            f"✅ Job completed successfully: {job.id}",
                             extra={
-                                "job_id": job.id,
                                 "worker_id": self.worker_id,
-                                "processing_time": processing_time,
-                                "cost_usd": cost
+                                "job_id": job.id,
+                                "job_type": str(job.type),
+                                "processing_time_seconds": processing_time,
+                                "cost_usd": cost,
+                                "result_summary": {k: len(str(v)) for k, v in result.items()},
+                                "worker_stats": self.stats
                             }
                         )
 
                     except Exception as e:
+                        processing_time = time.time() - job_start_time
+                        
                         # Job processing failed
                         self.stats['jobs_failed'] += 1
                         error_msg = str(e)
 
                         self.logger.error(
-                            f"Job processing failed: {job.id}",
+                            f"❌ Job processing failed: {job.id}",
                             extra={
-                                "job_id": job.id,
                                 "worker_id": self.worker_id,
-                                "error": error_msg
-                            }
+                                "job_id": job.id,
+                                "job_type": str(job.type),
+                                "error": error_msg,
+                                "error_type": type(e).__name__,
+                                "processing_time_seconds": processing_time,
+                                "retry_count": getattr(job, 'retry_count', 0),
+                                "worker_stats": self.stats
+                            },
+                            exc_info=True
                         )
 
                         await self.queue.fail(job.id, error_msg, retry=True)
@@ -182,36 +236,93 @@ class BaseWorker(ABC):
                     finally:
                         self.current_job = None
                 else:
-                    # No jobs available, wait before polling again
+                    # No jobs available, wait and track idle time
+                    idle_start = time.time()
                     await asyncio.sleep(1)
+                    idle_time += time.time() - idle_start
+                    
+                    # Log idle status periodically
+                    if poll_count % 30 == 0:  # Every 30 polls (roughly 30 seconds)
+                        self.logger.debug(f"💤 Worker {self.worker_id} idle", 
+                                        extra={
+                                            "worker_id": self.worker_id,
+                                            "idle_time_seconds": idle_time,
+                                            "polls_since_last_job": poll_count,
+                                            "worker_stats": self.stats
+                                        })
 
             except Exception as e:
+                error_time = time.time() - worker_start_time
                 self.logger.error(
-                    f"Worker error: {e}",
-                    extra={"worker_id": self.worker_id, "error": str(e)}
+                    f"❌ Worker {self.worker_id} error: {e}",
+                    extra={
+                        "worker_id": self.worker_id,
+                        "error": str(e),
+                        "error_type": type(e).__name__,
+                        "uptime_seconds": error_time,
+                        "worker_stats": self.stats
+                    },
+                    exc_info=True
                 )
                 await asyncio.sleep(5)  # Back off on errors
 
     async def stop(self) -> None:
         """Stop worker gracefully."""
+        stop_start = time.time()
         self.running = False
+        
+        self.logger.info(f"👋 Worker {self.worker_id} stopping", 
+                        extra={
+                            "worker_id": self.worker_id,
+                            "has_current_job": self.current_job is not None,
+                            "current_job_id": self.current_job.id if self.current_job else None
+                        })
 
         # Wait for current job to complete
         if self.current_job:
+            wait_start = time.time()
             self.logger.info(
-                f"Worker {self.worker_id} waiting for current job to complete",
-                extra={"job_id": self.current_job.id}
+                f"⏳ Worker {self.worker_id} waiting for current job to complete",
+                extra={
+                    "job_id": self.current_job.id,
+                    "job_type": str(self.current_job.type),
+                    "max_wait_seconds": 30
+                }
             )
 
             # Wait max 30 seconds for job to complete
-            for _ in range(30):
+            for wait_seconds in range(30):
                 if not self.current_job:
+                    wait_duration = time.time() - wait_start
+                    self.logger.info(f"✅ Current job completed during shutdown", 
+                                   extra={
+                                       "worker_id": self.worker_id,
+                                       "wait_duration_seconds": wait_duration
+                                   })
                     break
                 await asyncio.sleep(1)
+            else:
+                # Timeout waiting for job
+                self.logger.warning(f"⚠️ Worker {self.worker_id} shutdown timeout - job may be interrupted", 
+                                   extra={
+                                       "worker_id": self.worker_id,
+                                       "job_id": self.current_job.id if self.current_job else None,
+                                       "timeout_seconds": 30
+                                   })
 
+        stop_duration = time.time() - stop_start
+        worker_uptime = time.time() - worker_start_time if 'worker_start_time' in locals() else 0
+        
         self.logger.info(
-            f"Worker {self.worker_id} stopped",
-            extra={"stats": self.stats}
+            f"👋 Worker {self.worker_id} stopped",
+            extra={
+                "worker_id": self.worker_id,
+                "stop_duration_seconds": stop_duration,
+                "uptime_seconds": worker_uptime,
+                "final_stats": self.stats,
+                "jobs_per_second": self.stats['jobs_processed'] / worker_uptime if worker_uptime > 0 else 0,
+                "average_job_time": self.stats['total_processing_time'] / self.stats['jobs_processed'] if self.stats['jobs_processed'] > 0 else 0
+            }
         )
 
     async def health_check(self) -> dict[str, Any]:
