@@ -39,18 +39,20 @@ Performance Notes:
     - Health check overhead: <1% CPU
 """
 
-from typing import Dict, List, Optional, Any
 import asyncio
-from datetime import datetime
+import contextlib
+from typing import Any
+
 import psutil
 
-from .queue_service import QueueService
 from de_onderbuik_v4.workers.base_worker import WorkerContext
-from de_onderbuik_v4.workers.extraction_worker import ExtractionWorker
 from de_onderbuik_v4.workers.enrichment_worker import EnrichmentWorker
+from de_onderbuik_v4.workers.extraction_worker import ExtractionWorker
 from de_onderbuik_v4.workers.notification_worker import NotificationWorker
-from ..observability.structured_logger import get_logger
+
 from ..observability.metrics_implementation import MetricsCollector
+from ..observability.structured_logger import get_logger
+from .queue_service import QueueService
 
 # ============================================================================
 # WORKER POOL CONFIGURATION
@@ -95,7 +97,7 @@ class WorkerPool:
         self.logger = get_logger(__name__)
         self.metrics = MetricsCollector()
 
-        self.workers: Dict[str, List[asyncio.Task]] = {
+        self.workers: dict[str, list[asyncio.Task]] = {
             "extraction": [],
             "enrichment": [],
             "notification": []
@@ -114,7 +116,7 @@ class WorkerPool:
 
         # Start minimum workers for each type
         for worker_type, config in POOL_CONFIG.items():
-            for i in range(config["min_workers"]):
+            for _i in range(config["min_workers"]):
                 await self._spawn_worker(worker_type)
 
         # Start auto-scaler
@@ -138,7 +140,7 @@ class WorkerPool:
         self.running = False
 
         # Cancel all worker tasks
-        for worker_type, tasks in self.workers.items():
+        for _worker_type, tasks in self.workers.items():
             for task in tasks:
                 task.cancel()
 
@@ -151,7 +153,7 @@ class WorkerPool:
 
         self.logger.info("Worker pool stopped")
 
-    async def get_health(self) -> Dict[str, Any]:
+    async def get_health(self) -> dict[str, Any]:
         """Get health status of all workers."""
         return {
             "total_workers": sum(len(tasks) for tasks in self.workers.values()),
@@ -183,7 +185,7 @@ class WorkerPool:
         self.workers[worker_type].append(task)
 
         self.logger.info(
-            f"Spawned worker",
+            "Spawned worker",
             extra={"worker_id": worker_id, "type": worker_type}
         )
 
@@ -204,13 +206,11 @@ class WorkerPool:
         task = self.workers[worker_type].pop()
         task.cancel()
 
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         self.logger.info(
-            f"Terminated worker",
+            "Terminated worker",
             extra={"type": worker_type}
         )
 

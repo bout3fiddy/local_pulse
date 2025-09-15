@@ -16,10 +16,10 @@ Architecture:
 
 Usage:
     from de_onderbuik_v4.core.services import ServiceRegistry
-    
+
     # Get configured registry
     registry = ServiceRegistry.get_instance()
-    
+
     # Execute enrichment with fallback
     result = await registry.execute_enrichment_with_fallback(
         enrichment_type="venue_enrichment",
@@ -27,59 +27,51 @@ Usage:
     )
 """
 
-from .service_config import (
-    ServiceConfiguration,
-    GoogleKGConfig,
-    GooglePlacesConfig,
-    TavilyConfig,
-    OpenRouterConfig,
-    OpenAIConfig,
-    ConfigurationFactory,
-    TavilySearchDepth,
-    TavilyTopic
-)
-
-from .service_registry import (
-    ServiceRegistry,
-    ServiceHealth,
-    ServiceStatus,
-    RegistryStats,
-    RegistryFactory,
-    ENRICHMENT_FALLBACK_CHAINS
-)
-
-from .cost_manager import (
-    CostManager,
-    CostRecord,
-    ServiceBudget,
-    CostSummary
-)
-
+from .cost_manager import CostManager, CostRecord, CostSummary, ServiceBudget
 from .providers import (
-    TavilyProvider,
+    EntityEnrichmentResult,
+    EventResearchResult,
     GoogleKGProvider,
     GooglePlacesProvider,
+    KGEntity,
+    PlaceDetails,
+    TavilyProvider,
     TavilySearchRequest,
     TavilySearchResult,
-    EventResearchResult,
-    KGEntity,
-    EntityEnrichmentResult,
-    PlaceDetails,
-    VenueEnrichmentResult
+    VenueEnrichmentResult,
+)
+from .service_config import (
+    ConfigurationFactory,
+    GoogleKGConfig,
+    GooglePlacesConfig,
+    OpenAIConfig,
+    OpenRouterConfig,
+    ServiceConfiguration,
+    TavilyConfig,
+    TavilySearchDepth,
+    TavilyTopic,
+)
+from .service_registry import (
+    ENRICHMENT_FALLBACK_CHAINS,
+    RegistryFactory,
+    RegistryStats,
+    ServiceHealth,
+    ServiceRegistry,
+    ServiceStatus,
 )
 
 __all__ = [
     # Configuration
     'ServiceConfiguration',
     'GoogleKGConfig',
-    'GooglePlacesConfig', 
+    'GooglePlacesConfig',
     'TavilyConfig',
     'OpenRouterConfig',
     'OpenAIConfig',
     'ConfigurationFactory',
     'TavilySearchDepth',
     'TavilyTopic',
-    
+
     # Registry and management
     'ServiceRegistry',
     'ServiceHealth',
@@ -87,18 +79,18 @@ __all__ = [
     'RegistryStats',
     'RegistryFactory',
     'ENRICHMENT_FALLBACK_CHAINS',
-    
+
     # Cost management
     'CostManager',
     'CostRecord',
     'ServiceBudget',
     'CostSummary',
-    
+
     # Providers
     'TavilyProvider',
     'GoogleKGProvider',
     'GooglePlacesProvider',
-    
+
     # Data models
     'TavilySearchRequest',
     'TavilySearchResult',

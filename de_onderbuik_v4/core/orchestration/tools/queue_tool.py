@@ -42,11 +42,9 @@ Performance Notes:
     - Memory usage: <1MB per operation
 """
 
-from typing import Dict, Any, Optional
-from datetime import datetime
 
 from ...observability.structured_logger import get_logger
-from ...queue.job_models import JobType, JobPriority
+from ...queue.job_models import JobPriority, JobType
 
 
 class QueueTool:
@@ -65,7 +63,7 @@ class QueueTool:
     def __init__(self, queue_service=None):
         """
         Initialize queue tool.
-        
+
         @param queue_service: Queue service for job management
         @type queue_service: Optional[QueueService]
         """
@@ -73,8 +71,8 @@ class QueueTool:
         self.logger = get_logger(f"{__name__}.{self.__class__.__name__}")
 
     async def run(self, action: str, job_type: str = None,
-                  job_data: Dict = None, job_id: str = None, 
-                  priority: str = "NORMAL", **kwargs) -> Dict:
+                  job_data: dict = None, job_id: str = None,
+                  priority: str = "NORMAL", **kwargs) -> dict:
         """
         Execute queue operations.
 
@@ -116,7 +114,7 @@ class QueueTool:
 
         except Exception as e:
             self.logger.error(
-                f"Queue operation failed",
+                "Queue operation failed",
                 extra={"action": action, "error": str(e)},
                 exc_info=True
             )
@@ -127,7 +125,7 @@ class QueueTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _submit_job(self, job_type: str, job_data: Dict, priority: str) -> Dict:
+    async def _submit_job(self, job_type: str, job_data: dict, priority: str) -> dict:
         """Submit a new job to the queue."""
         if not job_type or not job_data:
             return {
@@ -148,7 +146,7 @@ class QueueTool:
                     payload=job_data,
                     priority=priority_enum
                 )
-                
+
                 return {
                     "success": True,
                     "job_id": job.id if hasattr(job, 'id') else str(job),
@@ -172,7 +170,7 @@ class QueueTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _get_job_status(self, job_id: str) -> Dict:
+    async def _get_job_status(self, job_id: str) -> dict:
         """Get status of a specific job."""
         if not job_id:
             return {
@@ -184,7 +182,7 @@ class QueueTool:
         try:
             if hasattr(self.queue, 'get_job_status'):
                 status = await self.queue.get_job_status(job_id)
-                
+
                 return {
                     "success": True,
                     "job_id": job_id,
@@ -206,7 +204,7 @@ class QueueTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _cancel_job(self, job_id: str) -> Dict:
+    async def _cancel_job(self, job_id: str) -> dict:
         """Cancel a specific job."""
         if not job_id:
             return {
@@ -218,7 +216,7 @@ class QueueTool:
         try:
             if hasattr(self.queue, 'cancel_job'):
                 cancelled = await self.queue.cancel_job(job_id)
-                
+
                 return {
                     "success": cancelled,
                     "job_id": job_id,
@@ -240,12 +238,12 @@ class QueueTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _list_jobs(self, limit: int) -> Dict:
+    async def _list_jobs(self, limit: int) -> dict:
         """List recent jobs."""
         try:
             if hasattr(self.queue, 'list_jobs'):
                 jobs = await self.queue.list_jobs(limit=limit)
-                
+
                 return {
                     "success": True,
                     "jobs": [self._format_job_info(job) for job in jobs],
@@ -282,7 +280,7 @@ class QueueTool:
             # Fallback to string if enum value not found
             return priority.upper()
 
-    def _format_job_info(self, job) -> Dict:
+    def _format_job_info(self, job) -> dict:
         """Format job information for response."""
         if hasattr(job, 'model_dump'):
             return job.model_dump()

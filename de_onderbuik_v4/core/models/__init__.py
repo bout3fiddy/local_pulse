@@ -16,15 +16,15 @@ Dependencies:
     - External: None
 """
 
+from .event_model import EventCategory, EventModel, EventStatus, PriceTier, PriceType
 from .events import EventModel as LegacyEventModel  # Keep for backward compatibility
-from .event_model import EventModel, EventStatus, EventCategory, PriceType, PriceTier
-from .user_model import UserModel, UserPreferences
 from .organizer_model import OrganizerModel
+from .user_model import UserModel, UserPreferences
 
 __all__ = [
     # New models (Recipe 007)
     "EventModel", "EventStatus", "EventCategory", "PriceType", "PriceTier",
-    "UserModel", "UserPreferences", 
+    "UserModel", "UserPreferences",
     "OrganizerModel",
     # Legacy models
     "LegacyEventModel"

@@ -13,15 +13,15 @@ Dependencies: logging_contract.py
 Example Usage: See logging_contract.py
 """
 
-import logging
 import json
-import time
+import logging
 import sys
+import time
 import traceback
 from contextvars import ContextVar
 from typing import Optional
 
-from ..contracts.logging import LogEntry, LogLevel, LoggerInterface
+from ..contracts.logging import LogEntry, LogLevel
 
 # Context variable for correlation ID tracking
 correlation_context: ContextVar[str] = ContextVar('correlation_id', default='')
@@ -36,11 +36,11 @@ class StructuredLogger:
         self.component = component
         self.logger = logging.getLogger(component)
         self.logger.setLevel(logging.DEBUG)
-        
+
         # Clear existing handlers
         for handler in self.logger.handlers[:]:
             self.logger.removeHandler(handler)
-        
+
         # Add structured JSON handler
         handler = logging.StreamHandler(sys.stdout)
         handler.setFormatter(StructuredFormatter())
@@ -67,15 +67,15 @@ class StructuredLogger:
             })
         self._log(LogLevel.ERROR, message, correlation_id, **error_context, **kwargs)
 
-    def _log(self, level: LogLevel, message: str, 
+    def _log(self, level: LogLevel, message: str,
              correlation_id: Optional[str] = None, **kwargs):
         """Internal logging method with structured entry creation."""
         if not correlation_id:
             correlation_id = correlation_context.get('')
-        
+
         frame = sys._getframe(2)
         function_name = frame.f_code.co_name
-        
+
         entry = LogEntry(
             timestamp=time.time(),
             level=level.value,
@@ -85,17 +85,17 @@ class StructuredLogger:
             function=function_name,
             metadata=kwargs if kwargs else None
         )
-        
+
         log_method = getattr(self.logger, level.value.lower())
         log_method(entry)
 
 class StructuredFormatter(logging.Formatter):
     """Custom formatter that outputs structured JSON logs."""
-    
+
     def format(self, record) -> str:
         if isinstance(record.msg, LogEntry):
             log_dict = {
-                'timestamp': time.strftime('%Y-%m-%dT%H:%M:%S.%fZ', 
+                'timestamp': time.strftime('%Y-%m-%dT%H:%M:%S.%fZ',
                                          time.gmtime(record.msg.timestamp)),
                 'level': record.msg.level,
                 'message': record.msg.message,
@@ -103,14 +103,14 @@ class StructuredFormatter(logging.Formatter):
                 'component': record.msg.component,
                 'function': record.msg.function
             }
-            
+
             if record.msg.latency_ms is not None:
                 log_dict['latency_ms'] = record.msg.latency_ms
             if record.msg.cost_usd is not None:
                 log_dict['cost_usd'] = record.msg.cost_usd
             if record.msg.metadata:
                 log_dict.update(record.msg.metadata)
-                
+
             return json.dumps(log_dict, default=str)
         else:
             return json.dumps({

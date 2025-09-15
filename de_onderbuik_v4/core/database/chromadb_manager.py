@@ -42,21 +42,18 @@ Performance Notes:
 
 import asyncio
 import os
-from typing import Optional, Dict, List, Any
-from datetime import datetime, timedelta
+from typing import Any, Optional
+
 import chromadb
 from chromadb.config import Settings
 from chromadb.utils import embedding_functions
 
-from ..contracts.database import (
-    DatabaseManager, Collection, QueryResult,
-    CollectionConfig, CollectionType, DatabaseError,
-    ConnectionError as DBConnectionError
-)
+from ..contracts.database import ConnectionError as DBConnectionError
+from ..contracts.database import DatabaseError, QueryResult
 from ..observability.structured_logger import get_logger
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
-from .connection_pool import ChromaConnectionPool
 from .collection_factory import CollectionFactory
+from .connection_pool import ChromaConnectionPool
 
 logger = get_logger(__name__)
 
@@ -87,7 +84,7 @@ class ChromaDBManager:
         self.api_key = api_key
         self.client = None
         self.connection_pool = ChromaConnectionPool(size=CONNECTION_POOL_SIZE)
-        self.collections_cache: Dict[str, ChromaCollection] = {}
+        self.collections_cache: dict[str, ChromaCollection] = {}
         self.embedding_function = None
         self.collection_factory = None
         self.circuit_breaker = CircuitBreaker(
@@ -177,7 +174,7 @@ class ChromaDBManager:
             logger.error(f"Failed to get collection {name}: {e}")
             raise DatabaseError(f"Collection access failed: {e}")
 
-    async def list_collections(self) -> List[str]:
+    async def list_collections(self) -> list[str]:
         """List all collection names."""
         try:
             collections = await asyncio.get_event_loop().run_in_executor(
@@ -208,7 +205,7 @@ class ChromaDBManager:
             logger.error(f"Failed to delete collection {name}: {e}")
             raise DatabaseError(f"Delete collection failed: {e}")
 
-    async def health_check(self) -> Dict[str, Any]:
+    async def health_check(self) -> dict[str, Any]:
         """Check database health and return stats."""
         try:
             # Get basic stats
@@ -249,10 +246,10 @@ class ChromaCollection:
         self.manager = manager
 
     async def add(self,
-                  ids: List[str],
-                  documents: Optional[List[Dict]] = None,
-                  metadatas: Optional[List[Dict]] = None,
-                  embeddings: Optional[List[List[float]]] = None) -> None:
+                  ids: list[str],
+                  documents: Optional[list[dict]] = None,
+                  metadatas: Optional[list[dict]] = None,
+                  embeddings: Optional[list[list[float]]] = None) -> None:
         """Add items to collection."""
         try:
             await asyncio.get_event_loop().run_in_executor(
@@ -269,11 +266,11 @@ class ChromaCollection:
             raise DatabaseError(f"Add operation failed: {e}")
 
     async def query(self,
-                    query_texts: Optional[List[str]] = None,
-                    query_embeddings: Optional[List[List[float]]] = None,
+                    query_texts: Optional[list[str]] = None,
+                    query_embeddings: Optional[list[list[float]]] = None,
                     n_results: int = 10,
-                    where: Optional[Dict] = None,
-                    include: Optional[List[str]] = None) -> QueryResult:
+                    where: Optional[dict] = None,
+                    include: Optional[list[str]] = None) -> QueryResult:
         """Query collection with semantic or metadata filters."""
         try:
             # Set default includes
@@ -304,8 +301,8 @@ class ChromaCollection:
             raise DatabaseError(f"Query operation failed: {e}")
 
     async def get(self,
-                  ids: Optional[List[str]] = None,
-                  where: Optional[Dict] = None,
+                  ids: Optional[list[str]] = None,
+                  where: Optional[dict] = None,
                   limit: Optional[int] = None) -> QueryResult:
         """Get items by ID or metadata filter."""
         try:
@@ -332,10 +329,10 @@ class ChromaCollection:
             raise DatabaseError(f"Get operation failed: {e}")
 
     async def update(self,
-                     ids: List[str],
-                     documents: Optional[List[Dict]] = None,
-                     metadatas: Optional[List[Dict]] = None,
-                     embeddings: Optional[List[List[float]]] = None) -> None:
+                     ids: list[str],
+                     documents: Optional[list[dict]] = None,
+                     metadatas: Optional[list[dict]] = None,
+                     embeddings: Optional[list[list[float]]] = None) -> None:
         """Update existing items."""
         try:
             await asyncio.get_event_loop().run_in_executor(
@@ -352,8 +349,8 @@ class ChromaCollection:
             raise DatabaseError(f"Update operation failed: {e}")
 
     async def delete(self,
-                     ids: Optional[List[str]] = None,
-                     where: Optional[Dict] = None) -> None:
+                     ids: Optional[list[str]] = None,
+                     where: Optional[dict] = None) -> None:
         """Delete items by ID or metadata filter."""
         try:
             await asyncio.get_event_loop().run_in_executor(

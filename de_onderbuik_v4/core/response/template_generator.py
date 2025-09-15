@@ -39,13 +39,16 @@ Example Usage:
     response = await generator.generate(context)
 """
 
-import random
 import logging
-from typing import Dict, Any, List
+import random
 from datetime import datetime, timedelta
+from typing import Any
 
 from de_onderbuik_v4.core.contracts.response import (
-    ResponseGenerator, ResponseContext, GeneratedResponse, ResponseMode
+    GeneratedResponse,
+    ResponseContext,
+    ResponseGenerator,
+    ResponseMode,
 )
 from de_onderbuik_v4.core.contracts.search import SearchResult
 
@@ -119,7 +122,7 @@ class TemplateResponseGenerator(ResponseGenerator):
         correlation_id = context.correlation_id
 
         logger.debug(
-            f"Generating template response",
+            "Generating template response",
             extra={
                 "correlation_id": correlation_id,
                 "complexity": context.classification.complexity.value
@@ -132,7 +135,7 @@ class TemplateResponseGenerator(ResponseGenerator):
                 response_text = self._get_greeting_response()
 
                 logger.info(
-                    f"Generated greeting response",
+                    "Generated greeting response",
                     extra={"correlation_id": correlation_id}
                 )
 
@@ -159,7 +162,7 @@ class TemplateResponseGenerator(ResponseGenerator):
                 response_text = self._generate_fallback_response(context.search_results)
 
             logger.info(
-                f"Generated structured response",
+                "Generated structured response",
                 extra={
                     "correlation_id": correlation_id,
                     "search_type": search_type,
@@ -202,8 +205,8 @@ class TemplateResponseGenerator(ResponseGenerator):
     def _generate_structured_response(
         self,
         search_type: str,
-        results: List[SearchResult],
-        params: Dict[str, Any]
+        results: list[SearchResult],
+        params: dict[str, Any]
     ) -> str:
         """
         Generate response for structured search.
@@ -233,7 +236,7 @@ class TemplateResponseGenerator(ResponseGenerator):
             no_results_template = template_set['none']
             return no_results_template.format(**params)
 
-    def _generate_fallback_response(self, results: List[SearchResult]) -> str:
+    def _generate_fallback_response(self, results: list[SearchResult]) -> str:
         """Generate fallback response for unknown search types."""
 
         if results:
@@ -316,7 +319,7 @@ class TemplateResponseGenerator(ResponseGenerator):
                 return date_obj.strftime('%A')  # Day name
             else:
                 return date_obj.strftime('%B %d')  # Month Day
-        except:
+        except Exception:
             return date_str
 
     def _format_price(self, price_data: Any) -> str:

@@ -42,12 +42,11 @@ Performance Notes:
     - TTL: 30 minutes default
 """
 
-from typing import Optional, Dict, Any, Literal, List
-from datetime import datetime, timedelta
-from enum import Enum
-from dataclasses import dataclass, field, asdict
 import json
 import uuid
+from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -111,7 +110,7 @@ class Job(BaseModel):
     organizer_id: Optional[str] = None
 
     # Results
-    result: Optional[Dict[str, Any]] = None
+    result: Optional[dict[str, Any]] = None
     error: Optional[str] = None
 
     @field_validator('idempotency_key', mode='before')
@@ -170,11 +169,11 @@ class EnrichmentJob(Job):
 
     # Enrichment specific
     event_id: str
-    enrichment_targets: List[str] = ["venue", "entity", "related"]
+    enrichment_targets: list[str] = ["venue", "entity", "related"]
     force_refresh: bool = False
 
     # API preferences
-    preferred_sources: List[str] = ["google_kg", "places", "tavily"]
+    preferred_sources: list[str] = ["google_kg", "places", "tavily"]
     budget_limit: float = 0.10  # Max cost per enrichment
 
 class NotificationJob(Job):
@@ -187,7 +186,7 @@ class NotificationJob(Job):
     recipient: str  # Email, URL, or session_id
     subject: str
     message: str
-    metadata: Dict[str, Any] = {}
+    metadata: dict[str, Any] = {}
 
 class DatabaseUpdateJob(Job):
     """Database update job."""
@@ -198,7 +197,7 @@ class DatabaseUpdateJob(Job):
     collection: str
     document_id: str
     operation: Literal["create", "update", "delete"] = "update"
-    data: Dict[str, Any]
+    data: dict[str, Any]
     merge: bool = True  # Merge with existing data
 
 class AnalyticsJob(Job):
@@ -208,23 +207,23 @@ class AnalyticsJob(Job):
 
     # Analytics specific
     metric_type: str  # e.g., "event_views", "search_queries"
-    time_range: Dict[str, datetime]  # {"start": ..., "end": ...}
+    time_range: dict[str, datetime]  # {"start": ..., "end": ...}
     aggregation: Literal["hourly", "daily", "weekly", "monthly"] = "daily"
-    filters: Dict[str, Any] = {}
+    filters: dict[str, Any] = {}
 
 # ============================================================================
 # UTILITY FUNCTIONS
 # ============================================================================
 
-def create_job_from_dict(data: Dict[str, Any]) -> Job:
+def create_job_from_dict(data: dict[str, Any]) -> Job:
     """
     Factory function to create appropriate job type from dictionary.
-    
+
     @param data: Job data dictionary
     @return: Appropriate Job subclass instance
     """
     job_type = data.get('type')
-    
+
     if job_type == JobType.EXTRACTION:
         return ExtractionJob(**data)
     elif job_type == JobType.ENRICHMENT:

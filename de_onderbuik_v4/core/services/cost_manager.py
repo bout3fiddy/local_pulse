@@ -41,12 +41,10 @@ Performance Notes:
     - Memory usage: ~100KB per day of tracking
 """
 
-import asyncio
-from typing import Dict, Any, Optional, List
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass, field
 from collections import defaultdict
-import json
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
 from ..collections.analytics_collection import AnalyticsCollection
 from ..database.chromadb_manager import ChromaDBManager
@@ -66,7 +64,7 @@ class CostRecord:
     operation_type: str
     cost_usd: float
     timestamp: datetime
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 @dataclass
 class ServiceBudget:
@@ -82,9 +80,9 @@ class ServiceBudget:
 class CostSummary:
     """Cost summary for analytics."""
     total_cost_today: float
-    cost_by_service: Dict[str, float]
-    request_count_by_service: Dict[str, int]
-    average_cost_per_request: Dict[str, float]
+    cost_by_service: dict[str, float]
+    request_count_by_service: dict[str, int]
+    average_cost_per_request: dict[str, float]
     budget_utilization: float
     projected_monthly_cost: float
 
@@ -95,17 +93,17 @@ class CostSummary:
 class CostManager:
     """
     Manages API usage costs and budget enforcement.
-    
+
     Provides real-time cost tracking, budget enforcement,
     and cost analytics for external service optimization.
     """
 
-    def __init__(self, 
+    def __init__(self,
                  daily_limit: float,
                  db_manager: Optional[ChromaDBManager] = None):
         """
         Initialize cost manager.
-        
+
         @param daily_limit: Daily spending limit in USD
         @type daily_limit: float
         @param db_manager: Optional ChromaDB manager for persistence
@@ -114,32 +112,32 @@ class CostManager:
         self.daily_limit = daily_limit
         self.db_manager = db_manager
         self.analytics = AnalyticsCollection(db_manager) if db_manager else None
-        
+
         # In-memory tracking
-        self.service_budgets: Dict[str, ServiceBudget] = {}
-        self.cost_records: List[CostRecord] = []
+        self.service_budgets: dict[str, ServiceBudget] = {}
+        self.cost_records: list[CostRecord] = []
         self.current_spend = 0.0
         self.last_reset = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        
+
         # Alert thresholds
         self.warning_thresholds = [0.5, 0.8, 0.95]  # 50%, 80%, 95% of budget
         self.warnings_sent = set()
-        
+
         self.initialized = False
 
     async def initialize(self) -> None:
         """
         Initialize cost manager.
-        
+
         @raises ConnectionError: If analytics initialization fails
         """
         if not self.initialized:
             if self.analytics:
                 await self.analytics.initialize()
-            
+
             # Check if we need to reset budget (new day)
             await self._check_daily_reset()
-            
+
             self.initialized = True
             logger.info(
                 "Cost manager initialized",
@@ -153,7 +151,7 @@ class CostManager:
     async def check_budget(self, service_name: str, estimated_cost: float) -> bool:
         """
         Check if operation is within budget.
-        
+
         @param service_name: Name of the service
         @type service_name: str
         @param estimated_cost: Estimated cost of operation
@@ -162,7 +160,7 @@ class CostManager:
         @rtype: bool
         """
         await self.initialize()
-        
+
         # Check daily reset
         await self._check_daily_reset()
 
@@ -199,14 +197,14 @@ class CostManager:
 
         return True
 
-    async def record_usage(self, 
-                         service_name: str, 
+    async def record_usage(self,
+                         service_name: str,
                          actual_cost: float,
                          operation_type: str = "enrichment",
-                         metadata: Dict[str, Any] = None) -> str:
+                         metadata: dict[str, Any] = None) -> str:
         """
         Record actual API usage cost.
-        
+
         @param service_name: Name of the service
         @type service_name: str
         @param actual_cost: Actual cost incurred
@@ -241,7 +239,7 @@ class CostManager:
                 service_name=service_name,
                 daily_limit=self.daily_limit * 0.5  # 50% of global limit per service
             )
-        
+
         service_budget = self.service_budgets[service_name]
         service_budget.current_spend += actual_cost
         service_budget.request_count += 1
@@ -278,7 +276,7 @@ class CostManager:
     async def get_remaining_budget(self) -> float:
         """
         Get remaining daily budget.
-        
+
         @return: Remaining budget in USD
         @rtype: float
         """
@@ -289,7 +287,7 @@ class CostManager:
     async def get_total_cost_today(self) -> float:
         """
         Get total cost spent today.
-        
+
         @return: Total cost in USD
         @rtype: float
         """
@@ -300,7 +298,7 @@ class CostManager:
     async def get_cost_breakdown(self) -> CostSummary:
         """
         Get comprehensive cost breakdown.
-        
+
         @return: Cost summary and analytics
         @rtype: CostSummary
         """
@@ -310,7 +308,7 @@ class CostManager:
         # Calculate cost by service
         cost_by_service = {}
         request_count_by_service = {}
-        
+
         for service_name, budget in self.service_budgets.items():
             cost_by_service[service_name] = budget.current_spend
             request_count_by_service[service_name] = budget.request_count
@@ -339,7 +337,7 @@ class CostManager:
     async def set_service_budget(self, service_name: str, daily_limit: float) -> None:
         """
         Set budget limit for specific service.
-        
+
         @param service_name: Service name
         @type service_name: str
         @param daily_limit: Daily limit in USD
@@ -361,7 +359,7 @@ class CostManager:
     async def reset_daily_budget(self) -> None:
         """
         Reset budget at midnight UTC.
-        
+
         @return: None
         """
         logger.info(
@@ -382,7 +380,7 @@ class CostManager:
                     "budget_limit": self.daily_limit,
                     "utilization": self.current_spend / self.daily_limit,
                     "service_breakdown": {
-                        service: budget.current_spend 
+                        service: budget.current_spend
                         for service, budget in self.service_budgets.items()
                     }
                 }
@@ -393,7 +391,7 @@ class CostManager:
         self.cost_records.clear()
         self.warnings_sent.clear()
         self.last_reset = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        
+
         # Reset service budgets
         for budget in self.service_budgets.values():
             budget.current_spend = 0.0
@@ -409,7 +407,7 @@ class CostManager:
         """Check if daily budget should be reset."""
         now = datetime.now(timezone.utc)
         current_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        
+
         if current_day > self.last_reset:
             await self.reset_daily_budget()
 
@@ -426,7 +424,7 @@ class CostManager:
     async def _send_budget_warning(self, threshold: float, projected_spend: float) -> None:
         """Send budget warning notification."""
         warning_level = "WARNING" if threshold < 0.9 else "CRITICAL"
-        
+
         logger.warning(
             f"Budget {warning_level}: {threshold*100:.0f}% of daily limit",
             extra={
@@ -451,10 +449,10 @@ class CostManager:
                 }
             )
 
-    def get_service_stats(self, service_name: str) -> Dict[str, Any]:
+    def get_service_stats(self, service_name: str) -> dict[str, Any]:
         """
         Get statistics for specific service.
-        
+
         @param service_name: Service name
         @type service_name: str
         @return: Service statistics
@@ -474,15 +472,15 @@ class CostManager:
             "remaining_budget": budget.daily_limit - budget.current_spend
         }
 
-    async def get_cost_optimization_suggestions(self) -> List[Dict[str, Any]]:
+    async def get_cost_optimization_suggestions(self) -> list[dict[str, Any]]:
         """
         Generate cost optimization suggestions.
-        
+
         @return: List of optimization suggestions
         @rtype: List[Dict[str, Any]]
         """
         suggestions = []
-        
+
         # Analyze service usage patterns
         for service_name, budget in self.service_budgets.items():
             if budget.request_count == 0:
@@ -534,12 +532,12 @@ class CostManager:
 
         return suggestions
 
-    async def export_cost_data(self, 
+    async def export_cost_data(self,
                              start_date: Optional[datetime] = None,
-                             end_date: Optional[datetime] = None) -> Dict[str, Any]:
+                             end_date: Optional[datetime] = None) -> dict[str, Any]:
         """
         Export cost data for analysis.
-        
+
         @param start_date: Start date for export
         @type start_date: Optional[datetime]
         @param end_date: End date for export
@@ -561,7 +559,7 @@ class CostManager:
         # Group by service and day
         daily_costs = defaultdict(lambda: defaultdict(float))
         service_totals = defaultdict(float)
-        
+
         for record in filtered_records:
             day_key = record.timestamp.date().isoformat()
             daily_costs[day_key][record.service_name] += record.cost_usd

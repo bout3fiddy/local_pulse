@@ -42,12 +42,12 @@ Performance Notes:
     - Embedding generation: 10-50ms
 """
 
-from typing import Optional, List, Dict, Any
+import hashlib
 from datetime import datetime
 from enum import Enum
+from typing import Any, Optional
+
 from pydantic import BaseModel, Field, field_validator
-import hashlib
-import json
 
 # ============================================================================
 # ENUMS AND CONSTANTS
@@ -108,7 +108,7 @@ class EventModel(BaseModel):
     # Details (optional but important)
     description: Optional[str] = Field(None, max_length=2000)
     category: EventCategory = EventCategory.OTHER
-    artists: List[str] = Field(default_factory=list)
+    artists: list[str] = Field(default_factory=list)
 
     # Location
     venue_address: Optional[str] = None
@@ -119,7 +119,7 @@ class EventModel(BaseModel):
     # Pricing
     price_type: PriceType = PriceType.FIXED
     price: Optional[float] = Field(None, ge=0)
-    price_tiers: List[PriceTier] = Field(default_factory=list)
+    price_tiers: list[PriceTier] = Field(default_factory=list)
     currency: str = Field(default="EUR")
 
     # Capacity and availability
@@ -139,7 +139,7 @@ class EventModel(BaseModel):
     artist_popularity: Optional[int] = Field(None, ge=0, le=100)
 
     # Search optimization
-    tags: List[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
     search_text: Optional[str] = None  # Concatenated searchable text
     embedding_version: Optional[str] = None
 
@@ -166,7 +166,7 @@ class EventModel(BaseModel):
             raise ValueError("Tiered pricing requires at least one price tier")
         return v
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """
         Convert to ChromaDB metadata format.
 
@@ -225,7 +225,7 @@ class EventModel(BaseModel):
     def to_json(self) -> str:
         """
         Serialize to JSON string.
-        
+
         @return: JSON representation of the event
         @rtype: str
         """
@@ -235,7 +235,7 @@ class EventModel(BaseModel):
     def from_json(cls, json_str: str) -> "EventModel":
         """
         Deserialize from JSON string.
-        
+
         @param json_str: JSON string representation
         @type json_str: str
         @return: EventModel instance

@@ -33,7 +33,7 @@ Example Usage:
     # Development - minimal testing path
     from de_onderbuik_v4.api.critical_path import app
     uvicorn.run(app, host="0.0.0.0", port=8000)
-    
+
     # Production - full features with ChromaDB
     from de_onderbuik_v4.api.main_app import create_app
     app = create_app()

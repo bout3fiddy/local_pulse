@@ -5,10 +5,11 @@ Multi-level cache contracts - speed without sacrificing consistency.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional, Dict, List
 from dataclasses import dataclass
-from enum import Enum
 from datetime import timedelta
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
 
 class CacheLevel(Enum):
     """Cache hierarchy levels - V4 ChromaDB-only."""
@@ -81,7 +82,7 @@ class CacheStrategy(ABC):
         pass
 
     @abstractmethod
-    async def get_stats(self) -> Dict[str, Any]:
+    async def get_stats(self) -> dict[str, Any]:
         """
         Get cache statistics for monitoring.
 

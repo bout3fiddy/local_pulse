@@ -52,26 +52,25 @@ Performance Notes:
 """
 
 import os
-import asyncio
 import uuid
-from typing import AsyncIterator, Optional, Dict, Any, List
+from collections.abc import AsyncIterator
 from datetime import datetime
+from typing import Any, Optional
+
+from langgraph.checkpoint.memory import MemorySaver
 
 # Required LangGraph components
-from langgraph.graph import StateGraph, END, START
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.checkpoint.sqlite import SqliteSaver
-from langgraph.types import Command
+from langgraph.graph import END, START, StateGraph
 
 # Required mem0 components
 from mem0 import Memory, MemoryClient
 
-from .state import AppState, InputState, OutputState, create_initial_state, extract_output_state
-from .nodes import CoreAgent
-from .nodes.tool_executor import ToolExecutor
-from .tools import ToolRegistry, create_default_registry
 from ..observability.structured_logger import get_logger
 from ..response.orchestrator import ResponseOrchestrator
+from .nodes import CoreAgent
+from .nodes.tool_executor import ToolExecutor
+from .state import AppState, create_initial_state, extract_output_state
+from .tools import ToolRegistry, create_default_registry
 
 
 class ConversationOrchestrator:
@@ -127,7 +126,7 @@ class ConversationOrchestrator:
         # Create graph
         self.graph = self._create_graph()
 
-    def _initialize_mem0(self, config: Optional[Dict] = None) -> Memory:
+    def _initialize_mem0(self, config: Optional[dict] = None) -> Memory:
         """Initialize mem0 client."""
 
         try:
@@ -160,7 +159,7 @@ class ConversationOrchestrator:
                 # Cloud API - load environment variables first
                 from dotenv import load_dotenv
                 load_dotenv()
-                
+
                 api_key = os.getenv('MEM0_API_KEY')
                 if api_key:
                     self.logger.info(f"Initializing mem0 with API key (length: {len(api_key)})")
@@ -177,25 +176,25 @@ class ConversationOrchestrator:
         """Initialize non-memory services that are still needed."""
         try:
             # Services that still handle non-memory operations
-            from ..extraction.unified import UnifiedExtractor
-            from ..queue.queue_service import QueueService
             from ..enrichment.pipeline_orchestrator import EnrichmentOrchestrator
-            from ..services.service_registry import ServiceRegistry
+            from ..extraction.unified import UnifiedExtractor
             from ..ingestion.semantic_ingestion import SemanticIngestionPipeline
+            from ..queue.queue_service import QueueService
+            from ..services.service_registry import ServiceRegistry
 
             self.unified_extractor = UnifiedExtractor()
             self.queue_service = QueueService(self.db_manager)
             self.service_registry = ServiceRegistry.get_instance()
-            
+
             # Initialize enrichment orchestrator
             self.enrichment_orchestrator = EnrichmentOrchestrator(
                 cache=self.db_manager.get_collection('enrichment_cache'),
                 chromadb=self.db_manager
             )
-            
+
             # Initialize ingestion pipeline
             self.ingestion_pipeline = SemanticIngestionPipeline(self.db_manager)
-            
+
         except Exception as e:
             self.logger.error(f"Failed to initialize services: {e}", exc_info=True)
             # Set fallback None values
@@ -281,17 +280,17 @@ class ConversationOrchestrator:
 
             # Compile with checkpointing and modern features
             compile_kwargs = {"checkpointer": self.checkpointer}
-            
+
             # Add interrupts for human-in-the-loop
             compile_kwargs["interrupt_before"] = ["clarify"]
-            
+
             return graph.compile(**compile_kwargs)
 
         except Exception as e:
             self.logger.error(f"Failed to create graph: {e}", exc_info=True)
             return None
 
-    async def _analyze_node(self, state: AppState) -> Dict[str, Any]:
+    async def _analyze_node(self, state: AppState) -> dict[str, Any]:
         """Analyze node using core agent."""
         try:
             decision_result = await self.core_agent.decide(state)
@@ -314,7 +313,7 @@ class ConversationOrchestrator:
         """Route from analyze node based on decision."""
         return state.get("_next_node", "handle_error")
 
-    async def _execute_tool_node(self, state: AppState) -> Dict[str, Any]:
+    async def _execute_tool_node(self, state: AppState) -> dict[str, Any]:
         """Execute selected tool."""
         try:
             execution_result = await self.tool_executor.execute(state)
@@ -329,30 +328,30 @@ class ConversationOrchestrator:
                 }]
             }
 
-    async def _clarification_node(self, state: AppState) -> Dict[str, Any]:
+    async def _clarification_node(self, state: AppState) -> dict[str, Any]:
         """Handle clarification requests."""
         return {
             "response": state.get("response", "Could you please provide more details?")
         }
 
-    async def _direct_response_node(self, state: AppState) -> Dict[str, Any]:
+    async def _direct_response_node(self, state: AppState) -> dict[str, Any]:
         """Handle direct responses (like greetings)."""
         return {}  # Response already set by core agent
 
-    async def _error_handler_node(self, state: AppState) -> Dict[str, Any]:
+    async def _error_handler_node(self, state: AppState) -> dict[str, Any]:
         """Handle errors gracefully."""
         errors = state.get("errors", [])
         error_msg = "I encountered an issue processing your request. Please try again."
-        
+
         if errors:
             self.logger.error(f"Handling {len(errors)} errors in conversation")
-        
+
         return {
             "response": error_msg,
             "fallback_used": True
         }
 
-    async def _generate_response_node(self, state: AppState) -> Dict[str, Any]:
+    async def _generate_response_node(self, state: AppState) -> dict[str, Any]:
         """Generate response using ResponseOrchestrator."""
         try:
             # Get user's language preference
@@ -361,14 +360,14 @@ class ConversationOrchestrator:
             # Determine query complexity for response strategy
             query_type = "simple"
             detected_intent = state.get('detected_intent')
-            
+
             # Handle both IntentType enum and string values
             intent_value = None
             if hasattr(detected_intent, 'value'):
                 intent_value = detected_intent.value
             elif isinstance(detected_intent, str):
                 intent_value = detected_intent
-            
+
             if intent_value == "greeting":
                 query_type = "greeting"
             elif state.get('errors') or state.get('fallback_used'):
@@ -424,7 +423,7 @@ class ConversationOrchestrator:
                 "response_metadata": {"error": str(e)}
             }
 
-    async def _update_memory_node(self, state: AppState) -> Dict[str, Any]:
+    async def _update_memory_node(self, state: AppState) -> dict[str, Any]:
         """Simplified memory update with mem0."""
         if not self.mem0:
             return {}
@@ -444,7 +443,7 @@ class ConversationOrchestrator:
                     intent_value = detected_intent.value
                 elif isinstance(detected_intent, str):
                     intent_value = detected_intent
-                
+
                 self.mem0.add(
                     messages=messages,
                     user_id=state.get('user_id'),
@@ -463,7 +462,7 @@ class ConversationOrchestrator:
             self.logger.warning(f"Memory update failed: {e}", exc_info=True)
             return {}
 
-    async def invoke(self, initial_state: Dict) -> Dict:
+    async def invoke(self, initial_state: dict) -> dict:
         """
         Invoke without persistence (stateless).
 
@@ -494,28 +493,28 @@ class ConversationOrchestrator:
             # Fallback orchestration
             return await self._fallback_orchestration(app_state)
 
-    async def _fallback_orchestration(self, state: AppState) -> Dict:
+    async def _fallback_orchestration(self, state: AppState) -> dict:
         """Fallback orchestration when LangGraph is not available."""
         try:
             # Simple sequential processing
             # 1. Analyze
             decision_result = await self.core_agent.decide(state)
             state.update(decision_result.state_updates)
-            
+
             # 2. Execute based on decision
             if decision_result.next_node == "execute_tool":
                 execution_result = await self.tool_executor.execute(state)
                 state.update(execution_result.to_dict())
-            
+
             # 3. Generate response
             response_updates = await self._generate_response_node(state)
             state.update(response_updates)
-            
+
             # 4. Update memory
             await self._update_memory_node(state)
-            
+
             return extract_output_state(state)
-            
+
         except Exception as e:
             self.logger.error(f"Fallback orchestration failed: {e}", exc_info=True)
             return {
@@ -527,7 +526,7 @@ class ConversationOrchestrator:
                 "language_used": "en"
             }
 
-    async def stream(self, initial_state: Dict) -> AsyncIterator[Dict]:
+    async def stream(self, initial_state: dict) -> AsyncIterator[dict]:
         """
         Stream results as nodes complete.
 
@@ -551,7 +550,7 @@ class ConversationOrchestrator:
             # Always provide thread_id for modern LangGraph
             thread_id = f"stream_{app_state.get('user_id', 'unknown')}_{uuid.uuid4()}"
             config = {"configurable": {"thread_id": thread_id}}
-            
+
             async for chunk in self.graph.astream(app_state, config):
                 # Each chunk is {node_name: node_output}
                 yield chunk
@@ -560,8 +559,8 @@ class ConversationOrchestrator:
             yield {"error": str(e)}
 
     async def invoke_with_history(self,
-                                 initial_state: Dict,
-                                 thread_id: str) -> Dict:
+                                 initial_state: dict,
+                                 thread_id: str) -> dict:
         """
         Invoke with conversation history (stateful).
 
@@ -598,8 +597,8 @@ class ConversationOrchestrator:
             return await self._fallback_orchestration(app_state)
 
     async def stream_with_history(self,
-                                 initial_state: Dict,
-                                 thread_id: str) -> AsyncIterator[Dict]:
+                                 initial_state: dict,
+                                 thread_id: str) -> AsyncIterator[dict]:
         """
         Stream results with conversation history.
 
@@ -630,7 +629,7 @@ class ConversationOrchestrator:
             result = await self._fallback_orchestration(app_state)
             yield {"final": result}
 
-    async def get_conversation_state(self, thread_id: str) -> Optional[Dict]:
+    async def get_conversation_state(self, thread_id: str) -> Optional[dict]:
         """
         Get current conversation state for a thread.
 
@@ -652,7 +651,7 @@ class ConversationOrchestrator:
 
     async def update_conversation_state(self,
                                        thread_id: str,
-                                       updates: Dict) -> bool:
+                                       updates: dict) -> bool:
         """
         Update conversation state directly.
 

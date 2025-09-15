@@ -43,17 +43,15 @@ Performance Notes:
 """
 
 import asyncio
-import aiohttp
-import json
-import re
 import os
-from typing import Dict, Any, List, Optional
-from datetime import datetime
 from dataclasses import dataclass, field
+from typing import Any, Optional
 
-from ..service_config import GoogleKGConfig
-from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+import aiohttp
+
 from ...observability.structured_logger import get_logger
+from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from ..service_config import GoogleKGConfig
 
 logger = get_logger(__name__)
 
@@ -67,11 +65,11 @@ class KGEntity:
     kg_id: str
     name: str
     description: str
-    types: List[str] = field(default_factory=list)
+    types: list[str] = field(default_factory=list)
     image_url: Optional[str] = None
     website: Optional[str] = None
     wikipedia_url: Optional[str] = None
-    social_media: Dict[str, str] = field(default_factory=dict)
+    social_media: dict[str, str] = field(default_factory=dict)
     detailed_description: Optional[str] = None
     result_score: float = 0.0
 
@@ -81,7 +79,7 @@ class EntityEnrichmentResult:
     entity_name: str
     entity_type: str
     primary_entity: Optional[KGEntity] = None
-    related_entities: List[KGEntity] = field(default_factory=list)
+    related_entities: list[KGEntity] = field(default_factory=list)
     confidence: float = 0.0
     source: str = "google_kg"
     cost_usd: float = 0.0
@@ -94,7 +92,7 @@ class EntityEnrichmentResult:
 class GoogleKGProvider:
     """
     Google Knowledge Graph API provider.
-    
+
     Provides free entity enrichment using Google's Knowledge Graph
     with intelligent caching and error handling.
     """
@@ -102,25 +100,25 @@ class GoogleKGProvider:
     def __init__(self, config: GoogleKGConfig):
         """
         Initialize Google KG provider.
-        
+
         @param config: Google KG configuration
         @type config: GoogleKGConfig
         """
         self.config = config
         self.api_url = "https://kgsearch.googleapis.com/v1/entities:search"
-        
+
         # Circuit breaker for resilience
         cb_config = CircuitBreakerConfig(
             failure_threshold=5,
             recovery_timeout=60,
             timeout=config.timeout
         )
-        self.circuit_breaker = CircuitBreaker(f"google_kg_provider", cb_config)
-        
+        self.circuit_breaker = CircuitBreaker("google_kg_provider", cb_config)
+
         # Rate limiting
         self._last_request_time = 0.0
         self._request_interval = 1.0 / config.rate_limit
-        
+
         # Usage tracking
         self.usage_stats = {
             "requests_made": 0,
@@ -129,13 +127,13 @@ class GoogleKGProvider:
             "errors": 0
         }
 
-    async def enrich_entity(self, 
-                          entity_name: str, 
+    async def enrich_entity(self,
+                          entity_name: str,
                           entity_type: Optional[str] = None,
                           language: str = "en") -> EntityEnrichmentResult:
         """
         Enrich entity with Knowledge Graph data.
-        
+
         @param entity_name: Name of entity to enrich
         @type entity_name: str
         @param entity_type: Type hint for better results
@@ -155,7 +153,7 @@ class GoogleKGProvider:
         try:
             # Search for entities
             entities = await self.search_entity(entity_name, entity_type, language)
-            
+
             if not entities:
                 logger.info(f"No Knowledge Graph entities found for: {entity_name}")
                 return EntityEnrichmentResult(
@@ -167,7 +165,7 @@ class GoogleKGProvider:
             # Select primary entity (highest score)
             primary_entity = max(entities, key=lambda e: e.result_score)
             related_entities = [e for e in entities if e.kg_id != primary_entity.kg_id][:3]
-            
+
             # Calculate confidence based on result score and match quality
             confidence = self._calculate_confidence(primary_entity, entity_name)
 
@@ -198,20 +196,20 @@ class GoogleKGProvider:
         except Exception as e:
             logger.error(f"Knowledge Graph enrichment failed: {e}", exc_info=True)
             self.usage_stats["errors"] += 1
-            
+
             return EntityEnrichmentResult(
                 entity_name=entity_name,
                 entity_type=entity_type or "unknown",
                 confidence=0.0
             )
 
-    async def search_entity(self, 
-                          query: str, 
-                          entity_types: Optional[List[str]] = None,
-                          language: str = "en") -> List[KGEntity]:
+    async def search_entity(self,
+                          query: str,
+                          entity_types: Optional[list[str]] = None,
+                          language: str = "en") -> list[KGEntity]:
         """
         Search for entities matching query.
-        
+
         @param query: Search query
         @type query: str
         @param entity_types: Optional entity type filters
@@ -256,7 +254,7 @@ class GoogleKGProvider:
     async def get_entity_by_id(self, kg_id: str) -> Optional[KGEntity]:
         """
         Get entity by Knowledge Graph ID.
-        
+
         @param kg_id: Knowledge Graph entity ID
         @type kg_id: str
         @return: Entity details or None
@@ -271,45 +269,44 @@ class GoogleKGProvider:
         }
 
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    self.api_url,
-                    params=params,
-                    timeout=aiohttp.ClientTimeout(total=self.config.timeout)
-                ) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        entities = self._parse_kg_response(data)
-                        return entities[0] if entities else None
-                    else:
-                        logger.warning(f"Failed to get entity by ID {kg_id}: {response.status}")
-                        return None
+            async with aiohttp.ClientSession() as session, session.get(
+                self.api_url,
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=self.config.timeout)
+            ) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    entities = self._parse_kg_response(data)
+                    return entities[0] if entities else None
+                else:
+                    logger.warning(f"Failed to get entity by ID {kg_id}: {response.status}")
+                    return None
 
         except Exception as e:
             logger.error(f"Error getting entity by ID {kg_id}: {e}")
             return None
 
-    def _parse_kg_response(self, response: Dict[str, Any]) -> List[KGEntity]:
+    def _parse_kg_response(self, response: dict[str, Any]) -> list[KGEntity]:
         """
         Extract relevant information from KG response.
-        
+
         @param response: Raw KG API response
         @type response: Dict[str, Any]
         @return: Parsed entities
         @rtype: List[KGEntity]
         """
         entities = []
-        
+
         for item in response.get('itemListElement', []):
             try:
                 result = item.get('result', {})
-                
+
                 # Extract basic information
                 kg_id = result.get('@id', '')
                 name = result.get('name', '')
                 description = result.get('description', '')
                 types = result.get('@type', [])
-                
+
                 if isinstance(types, str):
                     types = [types]
 
@@ -329,7 +326,7 @@ class GoogleKGProvider:
 
                 # Extract URLs
                 website = result.get('url')
-                
+
                 # Look for Wikipedia URL in detailed description
                 wikipedia_url = None
                 if detailed_description:
@@ -361,7 +358,7 @@ class GoogleKGProvider:
                     detailed_description=description,
                     result_score=item.get('resultScore', 0.0)
                 )
-                
+
                 entities.append(entity)
 
             except Exception as e:
@@ -373,7 +370,7 @@ class GoogleKGProvider:
     def _calculate_confidence(self, entity: KGEntity, original_query: str) -> float:
         """
         Calculate confidence based on entity match quality.
-        
+
         @param entity: KG entity
         @type entity: KGEntity
         @param original_query: Original search query
@@ -383,13 +380,13 @@ class GoogleKGProvider:
         """
         # Base confidence from result score (normalized)
         base_confidence = min(entity.result_score / 1000, 1.0)
-        
+
         # Name similarity bonus
         name_similarity = self._calculate_name_similarity(entity.name, original_query)
-        
+
         # Description quality bonus
         description_bonus = 0.1 if len(entity.description) > 50 else 0.0
-        
+
         # Additional data bonus
         data_bonus = 0.0
         if entity.image_url:
@@ -408,25 +405,25 @@ class GoogleKGProvider:
         """Calculate name similarity for confidence scoring."""
         entity_words = set(entity_name.lower().split())
         query_words = set(query.lower().split())
-        
+
         if not query_words:
             return 0.0
-        
+
         # Jaccard similarity
         intersection = len(entity_words & query_words)
         union = len(entity_words | query_words)
-        
+
         return intersection / union if union > 0 else 0.0
 
     async def _enforce_rate_limit(self) -> None:
         """Enforce rate limiting between requests."""
         current_time = asyncio.get_event_loop().time()
         time_since_last = current_time - self._last_request_time
-        
+
         if time_since_last < self._request_interval:
             sleep_time = self._request_interval - time_since_last
             await asyncio.sleep(sleep_time)
-        
+
         self._last_request_time = asyncio.get_event_loop().time()
 
     def _get_api_key(self) -> str:
@@ -436,13 +433,13 @@ class GoogleKGProvider:
             # For now, we'll use a project-based approach
             # This would typically require setting up the Google Cloud client
             return os.getenv('GOOGLE_API_KEY', '')
-        
+
         return self.config.api_key or ''
 
-    def get_usage_stats(self) -> Dict[str, Any]:
+    def get_usage_stats(self) -> dict[str, Any]:
         """
         Get provider usage statistics.
-        
+
         @return: Usage statistics
         @rtype: Dict[str, Any]
         """

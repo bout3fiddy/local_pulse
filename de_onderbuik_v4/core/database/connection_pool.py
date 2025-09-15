@@ -39,10 +39,9 @@ Performance Notes:
 """
 
 import asyncio
-from typing import Optional, Any, Dict
-from datetime import datetime, timedelta
-from contextlib import asynccontextmanager
 import queue
+from contextlib import asynccontextmanager
+from typing import Any
 
 from ..observability.structured_logger import get_logger
 
@@ -129,7 +128,7 @@ class ChromaConnectionPool:
             await self.pool.put(connection)
             self.stats["releases"] += 1
 
-    def get_stats(self) -> Dict[str, int]:
+    def get_stats(self) -> dict[str, int]:
         """
         Get pool usage statistics.
 

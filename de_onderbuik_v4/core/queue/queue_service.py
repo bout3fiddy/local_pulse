@@ -42,19 +42,16 @@ Performance Notes:
     - Queue depth query: 10ms
 """
 
-from typing import Optional, Dict, Any, List
-from datetime import datetime, timedelta
 import asyncio
+from typing import Any, Optional
 
-from .queue_manager import QueueManager
-from .job_models import (
-    Job, ExtractionJob, EnrichmentJob,
-    NotificationJob, JobStatus, JobType, JobPriority
-)
-from ..contracts.queue import QueueService as QueueServiceInterface
-from ..observability.structured_logger import get_logger
-from ..observability.metrics_implementation import MetricsCollector
 import chromadb
+
+from ..contracts.queue import QueueService as QueueServiceInterface
+from ..observability.metrics_implementation import MetricsCollector
+from ..observability.structured_logger import get_logger
+from .job_models import EnrichmentJob, ExtractionJob, Job, JobPriority, JobType, NotificationJob
+from .queue_manager import QueueManager
 
 # ============================================================================
 # QUEUE SERVICE IMPLEMENTATION
@@ -76,7 +73,7 @@ class QueueService(QueueServiceInterface):
     async def enqueue(
         self,
         job_type: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         priority: JobPriority = JobPriority.NORMAL,
         correlation_id: str = ""
     ) -> Job:
@@ -134,7 +131,6 @@ class QueueService(QueueServiceInterface):
         # Track metrics (using existing metric methods)
         # Note: MetricsCollector doesn't have generic increment, using specific method
         if hasattr(self.metrics, 'ingestion_events'):
-            status = "success"
             self.metrics.record_ingestion(
                 source=f"queue_{job_type}",
                 event_count=1,
@@ -152,7 +148,7 @@ class QueueService(QueueServiceInterface):
     async def dequeue(
         self,
         worker_id: str,
-        job_types: List[str]
+        job_types: list[str]
     ) -> Optional[Job]:
         """
         Get next job for processing (implements QueueService interface).
@@ -170,7 +166,7 @@ class QueueService(QueueServiceInterface):
                     job = jobs[0]
                     # Set worker context
                     job.worker_id = worker_id
-                    
+
                     self.logger.info(
                         f"Job dequeued by worker: {job.id}",
                         extra={
@@ -280,7 +276,7 @@ class QueueService(QueueServiceInterface):
 
     async def submit_enrichment(self,
                                event_id: str,
-                               targets: List[str] = ["venue", "entity"],
+                               targets: list[str] = None,
                                force_refresh: bool = False) -> str:
         """
         Submit enrichment job to queue.
@@ -290,6 +286,8 @@ class QueueService(QueueServiceInterface):
         @param force_refresh: Bypass cache
         @return: Job ID
         """
+        if targets is None:
+            targets = ["venue", "entity"]
         job = await self.enqueue(
             job_type="enrichment",
             payload={
@@ -302,7 +300,7 @@ class QueueService(QueueServiceInterface):
 
         return job.id
 
-    async def get_job_status(self, job_id: str) -> Dict[str, Any]:
+    async def get_job_status(self, job_id: str) -> dict[str, Any]:
         """
         Get current job status.
 
@@ -326,7 +324,7 @@ class QueueService(QueueServiceInterface):
 
             # Normalize result payload to dict
             raw_result = metadata.get("result")
-            parsed_result: Dict[str, Any] = {}
+            parsed_result: dict[str, Any] = {}
             if isinstance(raw_result, dict):
                 parsed_result = raw_result
             elif isinstance(raw_result, str) and raw_result:
@@ -378,7 +376,7 @@ class QueueService(QueueServiceInterface):
             self.logger.error(f"Failed to cancel job: {e}")
             return False
 
-    async def get_queue_stats(self) -> Dict[str, Any]:
+    async def get_queue_stats(self) -> dict[str, Any]:
         """
         Get queue statistics.
 
@@ -388,7 +386,7 @@ class QueueService(QueueServiceInterface):
 
     async def _notify_job_submitted(self, session_id: str, job_id: str):
         """Send notification that job was queued."""
-        notification = await self.enqueue(
+        await self.enqueue(
             job_type="notification",
             payload={
                 "notification_type": "websocket",

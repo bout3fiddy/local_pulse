@@ -43,15 +43,14 @@ Performance Notes:
 """
 
 import asyncio
-import aiohttp
-import json
-from typing import Dict, Any, List, Optional
-from datetime import datetime
 from dataclasses import dataclass, field
+from typing import Any, Optional
 
-from ..service_config import GooglePlacesConfig
-from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+import aiohttp
+
 from ...observability.structured_logger import get_logger
+from ...resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
+from ..service_config import GooglePlacesConfig
 
 logger = get_logger(__name__)
 
@@ -65,15 +64,15 @@ class PlaceDetails:
     place_id: str
     name: str
     formatted_address: str
-    location: Dict[str, float] = field(default_factory=dict)  # lat, lng
+    location: dict[str, float] = field(default_factory=dict)  # lat, lng
     rating: Optional[float] = None
     user_ratings_total: Optional[int] = None
     price_level: Optional[int] = None  # 0-4 scale
-    opening_hours: Dict[str, Any] = field(default_factory=dict)
+    opening_hours: dict[str, Any] = field(default_factory=dict)
     website: Optional[str] = None
     phone: Optional[str] = None
-    photos: List[str] = field(default_factory=list)
-    types: List[str] = field(default_factory=list)
+    photos: list[str] = field(default_factory=list)
+    types: list[str] = field(default_factory=list)
     wheelchair_accessible: Optional[bool] = None
 
 @dataclass
@@ -99,24 +98,24 @@ FIELD_COSTS = {
     'formatted_address': 0.0,
     'geometry': 0.0,
     'types': 0.0,
-    
+
     # Contact fields
     'formatted_phone_number': 0.003,
     'international_phone_number': 0.003,
     'website': 0.003,
-    
+
     # Atmosphere fields
     'rating': 0.003,
     'user_ratings_total': 0.003,
     'price_level': 0.003,
-    
+
     # Hours fields
     'opening_hours': 0.003,
     'current_opening_hours': 0.003,
-    
+
     # Photos
     'photos': 0.007,
-    
+
     # Reviews (expensive)
     'reviews': 0.017
 }
@@ -128,7 +127,7 @@ FIELD_COSTS = {
 class GooglePlacesProvider:
     """
     Google Places API provider for venue enrichment.
-    
+
     Provides detailed venue information with cost optimization
     and intelligent field selection.
     """
@@ -136,26 +135,26 @@ class GooglePlacesProvider:
     def __init__(self, config: GooglePlacesConfig):
         """
         Initialize Google Places provider.
-        
+
         @param config: Google Places configuration
         @type config: GooglePlacesConfig
         """
         self.config = config
         self.find_place_url = "https://maps.googleapis.com/maps/api/place/findplacefromtext/json"
         self.details_url = "https://maps.googleapis.com/maps/api/place/details/json"
-        
+
         # Circuit breaker for resilience
         cb_config = CircuitBreakerConfig(
             failure_threshold=3,
             recovery_timeout=60,
             timeout=config.timeout
         )
-        self.circuit_breaker = CircuitBreaker(f"google_places_provider", cb_config)
-        
+        self.circuit_breaker = CircuitBreaker("google_places_provider", cb_config)
+
         # Rate limiting
         self._last_request_time = 0.0
         self._request_interval = 1.0 / config.rate_limit
-        
+
         # Usage tracking
         self.usage_stats = {
             "requests_made": 0,
@@ -165,12 +164,12 @@ class GooglePlacesProvider:
             "errors": 0
         }
 
-    async def enrich_venue(self, 
-                         venue_name: str, 
+    async def enrich_venue(self,
+                         venue_name: str,
                          location: Optional[str] = None) -> VenueEnrichmentResult:
         """
         Enrich venue with Places data.
-        
+
         @param venue_name: Venue name
         @type venue_name: str
         @param location: Location hint for search
@@ -190,7 +189,7 @@ class GooglePlacesProvider:
         try:
             # Step 1: Find place ID
             place_id = await self.find_place(search_query)
-            
+
             if not place_id:
                 logger.info(f"No place found for: {search_query}")
                 return VenueEnrichmentResult(
@@ -201,7 +200,7 @@ class GooglePlacesProvider:
 
             # Step 2: Get detailed information
             place_details = await self.get_place_details(place_id, self.config.fields)
-            
+
             if not place_details:
                 logger.warning(f"No details found for place ID: {place_id}")
                 return VenueEnrichmentResult(
@@ -212,7 +211,7 @@ class GooglePlacesProvider:
 
             # Calculate confidence based on name match
             confidence = self._calculate_venue_confidence(place_details, venue_name)
-            
+
             # Calculate cost
             cost = self.calculate_request_cost(self.config.fields)
 
@@ -244,7 +243,7 @@ class GooglePlacesProvider:
         except Exception as e:
             logger.error(f"Google Places enrichment failed: {e}", exc_info=True)
             self.usage_stats["errors"] += 1
-            
+
             return VenueEnrichmentResult(
                 venue_name=venue_name,
                 search_query=search_query,
@@ -254,7 +253,7 @@ class GooglePlacesProvider:
     async def find_place(self, query: str) -> Optional[str]:
         """
         Find place ID from name/address.
-        
+
         @param query: Search query
         @type query: str
         @return: Place ID or None
@@ -290,10 +289,10 @@ class GooglePlacesProvider:
 
         return await self.circuit_breaker.call(_make_request)
 
-    async def get_place_details(self, place_id: str, fields: List[str]) -> Optional[PlaceDetails]:
+    async def get_place_details(self, place_id: str, fields: list[str]) -> Optional[PlaceDetails]:
         """
         Get detailed place information.
-        
+
         @param place_id: Google Places place ID
         @type place_id: str
         @param fields: Fields to retrieve
@@ -330,10 +329,10 @@ class GooglePlacesProvider:
 
         return await self.circuit_breaker.call(_make_request)
 
-    def calculate_request_cost(self, fields: List[str]) -> float:
+    def calculate_request_cost(self, fields: list[str]) -> float:
         """
         Calculate cost based on requested fields.
-        
+
         @param fields: List of requested fields
         @type fields: List[str]
         @return: Total cost in USD
@@ -343,7 +342,7 @@ class GooglePlacesProvider:
         field_cost = sum(FIELD_COSTS.get(field, 0.003) for field in fields)
         return base_cost + field_cost
 
-    def _parse_place_details(self, result: Dict[str, Any], place_id: str) -> PlaceDetails:
+    def _parse_place_details(self, result: dict[str, Any], place_id: str) -> PlaceDetails:
         """Parse Google Places details response."""
         # Extract location
         location = {}
@@ -393,7 +392,7 @@ class GooglePlacesProvider:
         """Calculate confidence based on venue match quality."""
         # Name similarity
         name_similarity = self._calculate_name_similarity(place_details.name, original_name)
-        
+
         # Data completeness bonus
         completeness = 0.0
         if place_details.rating:
@@ -414,25 +413,25 @@ class GooglePlacesProvider:
         """Calculate name similarity for confidence scoring."""
         place_words = set(place_name.lower().split())
         query_words = set(query_name.lower().split())
-        
+
         if not query_words:
             return 0.0
-        
+
         # Jaccard similarity
         intersection = len(place_words & query_words)
         union = len(place_words | query_words)
-        
+
         return intersection / union if union > 0 else 0.0
 
     async def _enforce_rate_limit(self) -> None:
         """Enforce rate limiting between requests."""
         current_time = asyncio.get_event_loop().time()
         time_since_last = current_time - self._last_request_time
-        
+
         if time_since_last < self._request_interval:
             sleep_time = self._request_interval - time_since_last
             await asyncio.sleep(sleep_time)
-        
+
         self._last_request_time = asyncio.get_event_loop().time()
 
     def _get_api_key(self) -> str:
@@ -442,13 +441,13 @@ class GooglePlacesProvider:
             # For now, we'll use environment variable
             import os
             return os.getenv('GOOGLE_PLACES_API_KEY', '')
-        
+
         return self.config.api_key or ''
 
-    def get_usage_stats(self) -> Dict[str, Any]:
+    def get_usage_stats(self) -> dict[str, Any]:
         """
         Get provider usage statistics.
-        
+
         @return: Usage statistics
         @rtype: Dict[str, Any]
         """

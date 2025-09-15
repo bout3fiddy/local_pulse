@@ -36,7 +36,7 @@ Example Usage:
         "mode": "async",
         "enrichment": "basic"
     }
-    
+
     Response:
     {
         "job_id": "uuid",
@@ -50,23 +50,22 @@ Performance Notes:
     - Supports 100+ ingestions/second
 """
 
-import time
-import json
-import uuid
 import base64
-from typing import Optional, Dict, Any
+import time
+import uuid
 from datetime import datetime
+from typing import Any, Optional
 
-from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ..core.queue.chromadb_queue import ChromaDBQueueService
-from ..core.queue.worker_pool import JobType
-from ..core.contracts.queue import JobPriority
 from ..core.contracts.extraction import ExtractionMode
+from ..core.contracts.queue import JobPriority
 from ..core.extraction.unified import UnifiedExtractor
 from ..core.observability.structured_logger import get_logger
+from ..core.queue.chromadb_queue import ChromaDBQueueService
+from ..core.queue.worker_pool import JobType
 
 logger = get_logger(__name__)
 
@@ -77,7 +76,7 @@ class IngestionRequest(BaseModel):
     source: str = Field(default="api", description="Source of content")
     mode: str = Field(default="async", description="Processing mode: sync or async")
     enrichment_level: str = Field(default="basic", description="Enrichment level: none, basic, full")
-    metadata: Optional[Dict[str, Any]] = Field(default={}, description="Additional metadata")
+    metadata: Optional[dict[str, Any]] = Field(default={}, description="Additional metadata")
 
 
 class IngestionResponse(BaseModel):
@@ -92,24 +91,24 @@ class IngestionResponse(BaseModel):
 def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
     """
     Setup ingestion routes on the FastAPI app.
-    
+
     @param app: FastAPI application instance
     @param queue: Queue service for job management
     """
-    
+
     # Initialize extractor for sync mode
     extractor = UnifiedExtractor()
-    
+
     @app.post("/ingest", response_model=IngestionResponse)
     async def ingest_content(request: IngestionRequest) -> IngestionResponse:
         """
         Ingest content for event extraction and storage.
-        
+
         Supports both synchronous and asynchronous processing modes.
         """
         start_time = time.time()
         correlation_id = str(uuid.uuid4())
-        
+
         logger.info(
             "Content ingestion request received",
             extra={
@@ -119,15 +118,13 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                 "content_length": len(request.content)
             }
         )
-        
+
         # Determine extraction mode based on content
         if request.content.startswith('data:image'):
             extraction_mode = ExtractionMode.POSTER_VISION
-            content_type = "image"
         else:
             extraction_mode = ExtractionMode.TEXT_SEMANTIC
-            content_type = "text"
-        
+
         if request.mode == "sync":
             # Synchronous processing - wait for result
             try:
@@ -137,16 +134,16 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                     mode=extraction_mode,
                     correlation_id=correlation_id
                 )
-                
+
                 if result.event_data:
                     # Store directly in ChromaDB
                     import chromadb
                     client = chromadb.PersistentClient(path="./chromadb_data")
                     events_collection = client.get_or_create_collection(name="events")
-                    
+
                     event_id = f"evt_sync_{int(time.time())}"
                     narrative = _create_narrative(result.event_data)
-                    
+
                     events_collection.add(
                         ids=[event_id],
                         documents=[narrative],
@@ -157,7 +154,7 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                             "correlation_id": correlation_id
                         }
                     )
-                    
+
                     # Optional enrichment
                     if request.enrichment_level != "none":
                         enrichment_job = await queue.enqueue(
@@ -169,14 +166,14 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                             priority=JobPriority.NORMAL,
                             correlation_id=correlation_id
                         )
-                        
+
                         logger.info(
                             f"Enrichment job queued: {enrichment_job.id}",
                             extra={"event_id": event_id}
                         )
-                    
+
                     processing_time = time.time() - start_time
-                    
+
                     return IngestionResponse(
                         event_id=event_id,
                         status="completed",
@@ -187,14 +184,14 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                         status="failed",
                         message="No event data could be extracted from content"
                     )
-                    
+
             except Exception as e:
                 logger.error(
                     f"Sync ingestion failed: {e}",
                     extra={"correlation_id": correlation_id, "error": str(e)}
                 )
                 raise HTTPException(status_code=500, detail=str(e))
-        
+
         else:  # async mode
             # Queue for background processing
             try:
@@ -211,14 +208,14 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                     priority=JobPriority.NORMAL,
                     correlation_id=correlation_id
                 )
-                
+
                 # Estimate processing time
                 estimated_time = 5  # Base extraction time
                 if request.enrichment_level == "basic":
                     estimated_time += 2
                 elif request.enrichment_level == "full":
                     estimated_time += 10
-                
+
                 logger.info(
                     f"Ingestion job queued: {extraction_job.id}",
                     extra={
@@ -226,21 +223,21 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                         "correlation_id": correlation_id
                     }
                 )
-                
+
                 return IngestionResponse(
                     job_id=extraction_job.id,
                     status="queued",
                     estimated_time_seconds=estimated_time,
                     message=f"Content queued for processing. Track with job_id: {extraction_job.id}"
                 )
-                
+
             except Exception as e:
                 logger.error(
                     f"Failed to queue ingestion job: {e}",
                     extra={"correlation_id": correlation_id, "error": str(e)}
                 )
                 raise HTTPException(status_code=500, detail=str(e))
-    
+
     @app.post("/ingest/poster", response_model=IngestionResponse)
     async def ingest_poster(
         file: UploadFile = File(...),
@@ -249,11 +246,11 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
     ) -> IngestionResponse:
         """
         Ingest event poster image.
-        
+
         Converts image to base64 and queues for extraction.
         """
         correlation_id = str(uuid.uuid4())
-        
+
         logger.info(
             "Poster ingestion request received",
             extra={
@@ -262,13 +259,13 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                 "correlation_id": correlation_id
             }
         )
-        
+
         try:
             # Read and encode image
             image_data = await file.read()
             base64_image = base64.b64encode(image_data).decode('utf-8')
             data_uri = f"data:{file.content_type};base64,{base64_image}"
-            
+
             # Queue extraction job
             extraction_job = await queue.enqueue(
                 job_type=JobType.EXTRACTION.value,
@@ -281,7 +278,7 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                 priority=JobPriority.HIGH,  # Higher priority for manual uploads
                 correlation_id=correlation_id
             )
-            
+
             logger.info(
                 f"Poster extraction job queued: {extraction_job.id}",
                 extra={
@@ -289,26 +286,26 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                     "filename": file.filename
                 }
             )
-            
+
             return IngestionResponse(
                 job_id=extraction_job.id,
                 status="queued",
                 estimated_time_seconds=10,
                 message=f"Poster queued for extraction. Job ID: {extraction_job.id}"
             )
-            
+
         except Exception as e:
             logger.error(
                 f"Poster ingestion failed: {e}",
                 extra={"correlation_id": correlation_id, "error": str(e)}
             )
             raise HTTPException(status_code=500, detail=str(e))
-    
+
     @app.get("/ingest/job/{job_id}")
     async def get_job_status(job_id: str) -> JSONResponse:
         """
         Get status of an ingestion job.
-        
+
         @param job_id: Job ID to check
         @return: Job status and results if completed
         """
@@ -317,54 +314,54 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
             import chromadb
             client = chromadb.PersistentClient(path="./chromadb_data")
             queue_collection = client.get_collection("job_queue")
-            
+
             job_data = queue_collection.get(
                 ids=[job_id],
                 include=["metadatas"]
             )
-            
+
             if not job_data['ids']:
                 raise HTTPException(status_code=404, detail="Job not found")
-            
+
             metadata = job_data['metadatas'][0]
-            
+
             response = {
                 "job_id": job_id,
                 "status": metadata['status'],
                 "created_at": metadata['created_at'],
                 "correlation_id": metadata['correlation_id']
             }
-            
+
             if metadata['status'] == 'completed':
                 response['completed_at'] = metadata.get('completed_at')
                 response['cost_usd'] = metadata.get('actual_cost_usd', 0)
             elif metadata['status'] == 'failed':
                 response['error'] = metadata.get('error_message')
-            
+
             return JSONResponse(content=response)
-            
+
         except HTTPException:
             raise
         except Exception as e:
             logger.error(f"Failed to get job status: {e}")
             raise HTTPException(status_code=500, detail=str(e))
-    
+
     @app.post("/ingest/batch")
     async def ingest_batch(contents: list[IngestionRequest]) -> JSONResponse:
         """
         Batch ingestion of multiple contents.
-        
+
         @param contents: List of contents to ingest
         @return: List of job IDs
         """
         correlation_id = str(uuid.uuid4())
         job_ids = []
-        
+
         logger.info(
             f"Batch ingestion request for {len(contents)} items",
             extra={"count": len(contents), "correlation_id": correlation_id}
         )
-        
+
         for content_request in contents:
             try:
                 # Determine extraction mode
@@ -372,7 +369,7 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                     extraction_mode = ExtractionMode.POSTER_VISION
                 else:
                     extraction_mode = ExtractionMode.TEXT_SEMANTIC
-                
+
                 # Queue each job
                 job = await queue.enqueue(
                     job_type=JobType.EXTRACTION.value,
@@ -387,47 +384,47 @@ def setup_ingestion_routes(app: FastAPI, queue: ChromaDBQueueService):
                     correlation_id=correlation_id
                 )
                 job_ids.append(job.id)
-                
+
             except Exception as e:
                 logger.error(
                     f"Failed to queue batch item: {e}",
                     extra={"error": str(e)}
                 )
-        
+
         return JSONResponse(content={
             "job_ids": job_ids,
             "total": len(job_ids),
             "correlation_id": correlation_id,
             "message": f"Queued {len(job_ids)} items for processing"
         })
-    
+
     logger.info("Ingestion routes configured")
 
 
-def _create_narrative(event_data: Dict) -> str:
+def _create_narrative(event_data: dict) -> str:
     """Create searchable narrative from event data."""
     parts = []
-    
+
     if event_data.get('event_name'):
         parts.append(event_data['event_name'])
-    
+
     if event_data.get('venue_name'):
         parts.append(f"at {event_data['venue_name']}")
-    
+
     if event_data.get('date'):
         parts.append(f"on {event_data['date']}")
-    
+
     if event_data.get('time'):
         parts.append(f"at {event_data['time']}")
-    
+
     if event_data.get('artists'):
         if isinstance(event_data['artists'], list):
             artists_str = ", ".join(event_data['artists'])
         else:
             artists_str = event_data['artists']
         parts.append(f"featuring {artists_str}")
-    
+
     if event_data.get('price'):
         parts.append(f"Tickets: {event_data['price']}")
-    
+
     return " ".join(parts)

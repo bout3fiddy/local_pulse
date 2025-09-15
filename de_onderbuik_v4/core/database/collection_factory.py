@@ -37,15 +37,14 @@ Performance Notes:
     - Embedding generation: 10-50ms per document
 """
 
-from typing import Optional, Dict, Any, Callable
-from datetime import datetime, timedelta
-from dataclasses import dataclass
-import asyncio
 import os
+from datetime import datetime, timedelta
+from typing import Optional
 
 from chromadb.utils import embedding_functions
 from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
-from ..contracts.database import CollectionConfig, CollectionType
+
+from ..contracts.database import CollectionType
 from ..observability.structured_logger import get_logger
 
 logger = get_logger(__name__)
@@ -127,7 +126,7 @@ class CollectionFactory:
         self.client = client
         self.embedding_functions_cache = {}
 
-    def create_collection(self, name: str, custom_config: Optional[Dict] = None):
+    def create_collection(self, name: str, custom_config: Optional[dict] = None):
         """
         Create or get collection with configuration.
 

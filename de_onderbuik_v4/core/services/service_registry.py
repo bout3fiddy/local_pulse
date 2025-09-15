@@ -41,20 +41,17 @@ Performance Notes:
     - Memory usage: ~1MB for all services
 """
 
-import asyncio
-from typing import Dict, Any, Optional, Callable, List
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from dataclasses import dataclass, field
 from enum import Enum
-import json
+from typing import Any, Callable, Optional
 
-from .service_config import ServiceConfiguration, ConfigurationFactory
-from .providers.tavily_provider import TavilyProvider
-from .providers.google_kg_provider import GoogleKGProvider  
-from .providers.google_places_provider import GooglePlacesProvider
-from .cost_manager import CostManager
-from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
 from ..observability.structured_logger import get_logger
+from .cost_manager import CostManager
+from .providers.google_kg_provider import GoogleKGProvider
+from .providers.google_places_provider import GooglePlacesProvider
+from .providers.tavily_provider import TavilyProvider
+from .service_config import ConfigurationFactory, ServiceConfiguration
 
 logger = get_logger(__name__)
 
@@ -98,28 +95,28 @@ class RegistryStats:
 class ServiceRegistry:
     """
     Central service registry and coordinator.
-    
+
     Manages all external service providers with unified
     health monitoring, cost tracking, and fallback coordination.
     """
-    
+
     _instance: Optional['ServiceRegistry'] = None
 
     def __init__(self, config: ServiceConfiguration):
         """
         Initialize service registry.
-        
+
         @param config: Service configuration
         @type config: ServiceConfiguration
         """
         self.config = config
-        self.providers: Dict[str, Any] = {}
-        self.health_status: Dict[str, ServiceStatus] = {}
+        self.providers: dict[str, Any] = {}
+        self.health_status: dict[str, ServiceStatus] = {}
         self.cost_manager = CostManager(config.total_cost_limit_per_day)
-        
+
         # Rate limiting per service
-        self._rate_limiters: Dict[str, Dict[str, Any]] = {}
-        
+        self._rate_limiters: dict[str, dict[str, Any]] = {}
+
         # Usage tracking
         self.usage_stats = {
             "total_requests": 0,
@@ -128,14 +125,14 @@ class ServiceRegistry:
             "fallback_used": 0,
             "cache_hits": 0
         }
-        
+
         self.initialized = False
 
     @classmethod
     def get_instance(cls, config: Optional[ServiceConfiguration] = None) -> 'ServiceRegistry':
         """
         Get singleton service registry instance.
-        
+
         @param config: Optional configuration (loads from env if not provided)
         @type config: Optional[ServiceConfiguration]
         @return: Service registry instance
@@ -145,7 +142,7 @@ class ServiceRegistry:
             if config is None:
                 config = ConfigurationFactory.get_config()
             cls._instance = cls(config)
-        
+
         return cls._instance
 
     @classmethod
@@ -156,7 +153,7 @@ class ServiceRegistry:
     async def initialize(self) -> None:
         """
         Initialize service registry and all providers.
-        
+
         @raises ConnectionError: If critical services fail to initialize
         """
         if self.initialized:
@@ -169,12 +166,12 @@ class ServiceRegistry:
 
         # Register and initialize providers
         await self._register_providers()
-        
+
         # Initial health check
         await self._check_all_services_health()
-        
+
         self.initialized = True
-        
+
         logger.info(
             "Service registry initialized",
             extra={
@@ -187,7 +184,7 @@ class ServiceRegistry:
     async def get_provider(self, service_name: str) -> Optional[Any]:
         """
         Get provider if healthy and within limits.
-        
+
         @param service_name: Name of the service
         @type service_name: str
         @return: Service provider or None
@@ -222,14 +219,14 @@ class ServiceRegistry:
 
         return self.providers[service_name]
 
-    async def execute_with_fallback(self, 
+    async def execute_with_fallback(self,
                                   primary_service: str,
-                                  fallback_services: List[str],
+                                  fallback_services: list[str],
                                   operation: Callable,
                                   *args, **kwargs) -> Any:
         """
         Execute operation with fallback services.
-        
+
         @param primary_service: Primary service name
         @type primary_service: str
         @param fallback_services: List of fallback service names
@@ -248,19 +245,19 @@ class ServiceRegistry:
                 if provider:
                     # Execute operation
                     result = await operation(provider, *args, **kwargs)
-                    
+
                     # Track successful usage
                     if service_name != primary_service:
                         self.usage_stats["fallback_used"] += 1
                         logger.info(f"Used fallback service: {service_name}")
-                    
+
                     self.usage_stats["successful_requests"] += 1
                     return result
-                    
+
             except Exception as e:
                 logger.warning(f"Service {service_name} failed: {e}")
                 last_exception = e
-                
+
                 # Update service health
                 await self._record_service_failure(service_name)
                 continue
@@ -268,43 +265,43 @@ class ServiceRegistry:
         # All services failed
         self.usage_stats["failed_requests"] += 1
         logger.error(f"All services failed for operation. Last error: {last_exception}")
-        
+
         if last_exception:
             raise last_exception
         else:
             raise RuntimeError("All services unavailable")
 
-    async def get_service_status(self) -> Dict[str, ServiceStatus]:
+    async def get_service_status(self) -> dict[str, ServiceStatus]:
         """
         Get status of all services.
-        
+
         @return: Service status information
         @rtype: Dict[str, ServiceStatus]
         """
         await self.initialize()
-        
+
         # Update health checks
         await self._check_all_services_health()
-        
+
         return dict(self.health_status)
 
     async def get_registry_stats(self) -> RegistryStats:
         """
         Get comprehensive registry statistics.
-        
+
         @return: Registry statistics
         @rtype: RegistryStats
         """
         await self.initialize()
 
         healthy_count = len([
-            s for s in self.health_status.values() 
+            s for s in self.health_status.values()
             if s.health == ServiceHealth.HEALTHY
         ])
 
         # Calculate average response time
         response_times = [
-            s.response_time_ms for s in self.health_status.values() 
+            s.response_time_ms for s in self.health_status.values()
             if s.response_time_ms is not None
         ]
         avg_response_time = sum(response_times) / len(response_times) if response_times else 0.0
@@ -335,7 +332,7 @@ class ServiceRegistry:
             tavily_provider = TavilyProvider(self.config.tavily)
             self.providers["tavily"] = tavily_provider
             self._init_rate_limiter("tavily", self.config.tavily.rate_limit)
-            
+
             self.health_status["tavily"] = ServiceStatus(
                 name="tavily",
                 health=ServiceHealth.HEALTHY,
@@ -347,7 +344,7 @@ class ServiceRegistry:
             google_kg_provider = GoogleKGProvider(self.config.google_kg)
             self.providers["google_kg"] = google_kg_provider
             self._init_rate_limiter("google_kg", self.config.google_kg.rate_limit)
-            
+
             self.health_status["google_kg"] = ServiceStatus(
                 name="google_kg",
                 health=ServiceHealth.HEALTHY,
@@ -359,7 +356,7 @@ class ServiceRegistry:
             google_places_provider = GooglePlacesProvider(self.config.google_places)
             self.providers["google_places"] = google_places_provider
             self._init_rate_limiter("google_places", self.config.google_places.rate_limit)
-            
+
             self.health_status["google_places"] = ServiceStatus(
                 name="google_places",
                 health=ServiceHealth.HEALTHY,
@@ -383,11 +380,11 @@ class ServiceRegistry:
 
         limiter = self._rate_limiters[service_name]
         now = datetime.now()
-        
+
         # Clean old requests (older than 1 second)
         cutoff = now - timedelta(seconds=1)
         limiter["requests"] = [req_time for req_time in limiter["requests"] if req_time > cutoff]
-        
+
         # Check if under limit
         current_rate = len(limiter["requests"])
         if current_rate >= limiter["rate_limit"]:
@@ -405,18 +402,18 @@ class ServiceRegistry:
     async def _check_service_health(self, service_name: str, provider: Any) -> None:
         """Check health of a specific service."""
         start_time = datetime.now()
-        
+
         try:
             # Simple health check - get usage stats (lightweight operation)
             if hasattr(provider, 'get_usage_stats'):
                 stats = provider.get_usage_stats()
-                
+
                 # Calculate response time
                 response_time = (datetime.now() - start_time).total_seconds() * 1000
-                
+
                 # Determine health based on circuit breaker state
                 cb_state = stats.get('circuit_breaker_state', 'closed')
-                
+
                 if cb_state == 'open':
                     health = ServiceHealth.UNHEALTHY
                 elif cb_state == 'half_open':
@@ -442,17 +439,17 @@ class ServiceRegistry:
         if service_name in self.health_status:
             status = self.health_status[service_name]
             status.error_rate = min(status.error_rate + 0.1, 1.0)
-            
+
             # Mark as degraded if error rate is high
             if status.error_rate > 0.3:
                 status.health = ServiceHealth.DEGRADED
             if status.error_rate > 0.7:
                 status.health = ServiceHealth.UNHEALTHY
 
-    def get_fallback_chain(self, enrichment_type: str) -> List[str]:
+    def get_fallback_chain(self, enrichment_type: str) -> list[str]:
         """
         Get fallback chain for enrichment type.
-        
+
         @param enrichment_type: Type of enrichment
         @type enrichment_type: str
         @return: Ordered list of service names
@@ -473,25 +470,25 @@ class ServiceRegistry:
                 'google_kg',      # Fallback: If event is notable
             ]
         }
-        
+
         # All enrichment is now generic entity enrichment
         chain = fallback_chains.get('entity_enrichment', ['google_kg', 'tavily'])
-        
+
         # Filter to only include available services
         available_chain = [
-            service for service in chain 
-            if service in self.providers and 
+            service for service in chain
+            if service in self.providers and
             self.health_status.get(service, {}).health != ServiceHealth.DISABLED
         ]
-        
+
         return available_chain
 
     async def execute_entity_enrichment(self,
                                       entity_name: str,
-                                      **kwargs) -> Dict[str, Any]:
+                                      **kwargs) -> dict[str, Any]:
         """
         Execute entity enrichment with automatic fallback.
-        
+
         @param entity_name: Entity to enrich (agnostic to type)
         @type entity_name: str
         @param kwargs: Additional parameters (date, venue, location, etc.)
@@ -499,7 +496,7 @@ class ServiceRegistry:
         @rtype: Dict[str, Any]
         """
         fallback_chain = self.get_fallback_chain('entity_enrichment')
-        
+
         if not fallback_chain:
             logger.warning("No services available for entity enrichment")
             return {
@@ -509,7 +506,7 @@ class ServiceRegistry:
             }
 
         last_exception = None
-        
+
         for service_name in fallback_chain:
             try:
                 provider = await self.get_provider(service_name)
@@ -539,12 +536,11 @@ class ServiceRegistry:
                     self.usage_stats["fallback_used"] += 1
 
                 self.usage_stats["successful_requests"] += 1
-                
+
                 logger.info(
                     f"Enrichment successful with {service_name}",
                     extra={
                         "service": service_name,
-                        "enrichment_type": enrichment_type,
                         "entity": entity_name,
                         "fallback_used": service_name != fallback_chain[0]
                     }
@@ -561,7 +557,7 @@ class ServiceRegistry:
         # All services failed
         self.usage_stats["failed_requests"] += 1
         logger.error(f"All enrichment services failed for {entity_name}")
-        
+
         return {
             "entity_name": entity_name,
             "error": f"All services failed: {last_exception}",
@@ -569,12 +565,9 @@ class ServiceRegistry:
             "confidence": 0.0
         }
 
-    def _normalize_enrichment_result(self, result: Any, source: str) -> Dict[str, Any]:
+    def _normalize_enrichment_result(self, result: Any, source: str) -> dict[str, Any]:
         """Normalize enrichment result to common format."""
-        if hasattr(result, '__dict__'):
-            normalized = result.__dict__.copy()
-        else:
-            normalized = result
+        normalized = result.__dict__.copy() if hasattr(result, '__dict__') else result
 
         # Ensure common fields
         normalized.update({
@@ -603,12 +596,12 @@ ENRICHMENT_FALLBACK_CHAINS = {
 
 class RegistryFactory:
     """Factory for creating and configuring service registry."""
-    
+
     @staticmethod
     async def create_configured_registry() -> ServiceRegistry:
         """
         Create fully configured service registry.
-        
+
         @return: Initialized service registry
         @rtype: ServiceRegistry
         """
@@ -618,10 +611,10 @@ class RegistryFactory:
         return registry
 
     @staticmethod
-    async def create_test_registry(enabled_services: List[str] = None) -> ServiceRegistry:
+    async def create_test_registry(enabled_services: list[str] = None) -> ServiceRegistry:
         """
         Create registry for testing with limited services.
-        
+
         @param enabled_services: List of services to enable
         @type enabled_services: List[str]
         @return: Test registry
@@ -629,7 +622,7 @@ class RegistryFactory:
         """
         # Create minimal config for testing
         config = ServiceConfiguration()
-        
+
         # Enable only specified services
         if enabled_services:
             if 'tavily' in enabled_services:

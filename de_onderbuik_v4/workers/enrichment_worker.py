@@ -37,18 +37,16 @@ Performance Notes:
     - Cache hit rate: 80% after warm-up
 """
 
-from typing import Dict, Any
 from datetime import datetime
+from typing import Any
+
+from de_onderbuik_v4.core.enrichment.cache_manager import EnrichmentCache
+from de_onderbuik_v4.core.enrichment.pipeline_orchestrator import EnrichmentOrchestrator
+from de_onderbuik_v4.core.observability.structured_logger import get_logger
+from de_onderbuik_v4.core.queue.job_models import EnrichmentJob, JobType, NotificationJob
 
 from .base_worker import BaseWorker, WorkerContext
-from de_onderbuik_v4.core.queue.job_models import (
-    EnrichmentJob,
-    JobType,
-    NotificationJob
-)
-from de_onderbuik_v4.core.enrichment.pipeline_orchestrator import EnrichmentOrchestrator
-from de_onderbuik_v4.core.enrichment.cache_manager import EnrichmentCache
-from de_onderbuik_v4.core.observability.structured_logger import get_logger
+
 
 class EnrichmentWorker(BaseWorker):
     """Worker for processing enrichment jobs."""
@@ -74,7 +72,7 @@ class EnrichmentWorker(BaseWorker):
         # Cost tracking
         self.cost_tracker = CostTracker(context.chromadb)
 
-    async def process(self, job: EnrichmentJob) -> Dict[str, Any]:
+    async def process(self, job: EnrichmentJob) -> dict[str, Any]:
         """
         Process enrichment job.
 
@@ -160,7 +158,7 @@ class EnrichmentWorker(BaseWorker):
     async def _notify_completion(self,
                                 session_id: str,
                                 event_id: str,
-                                enrichment: Dict[str, Any]):
+                                enrichment: dict[str, Any]):
         """
         Notify session of enrichment completion.
 
@@ -183,7 +181,7 @@ class EnrichmentWorker(BaseWorker):
             )
 
             await self.context.queue_service.queue_manager.enqueue(notification)
-            
+
         except Exception as e:
             self.logger.error(f"Failed to send notification: {e}")
 
@@ -218,9 +216,9 @@ class CostTracker:
                     "timestamp": datetime.now().isoformat()
                 }]
             )
-            
+
             self.logger.debug(
-                f"Recorded cost",
+                "Recorded cost",
                 extra={
                     "organizer_id": organizer_id,
                     "event_id": event_id,
@@ -228,7 +226,7 @@ class CostTracker:
                     "source": source
                 }
             )
-            
+
         except Exception as e:
             self.logger.error(f"Failed to record cost: {e}")
 
@@ -251,12 +249,12 @@ class CostTracker:
             monthly_budget = 10.00
 
             return max(0, monthly_budget - total_spent)
-            
+
         except Exception as e:
             self.logger.error(f"Failed to get budget: {e}")
             return 0.0
 
-    async def get_cost_summary(self, organizer_id: str) -> Dict[str, Any]:
+    async def get_cost_summary(self, organizer_id: str) -> dict[str, Any]:
         """Get cost summary for organizer."""
         try:
             results = self.costs.get(
@@ -266,13 +264,13 @@ class CostTracker:
 
             total_spent = 0.0
             costs_by_source = {}
-            
+
             if results['metadatas']:
                 for metadata in results['metadatas']:
                     if "cost" in metadata:
                         cost = metadata["cost"]
                         source = metadata.get("source", "unknown")
-                        
+
                         total_spent += cost
                         costs_by_source[source] = costs_by_source.get(source, 0) + cost
 
@@ -283,7 +281,7 @@ class CostTracker:
                 "available_budget": max(0, 10.00 - total_spent),
                 "costs_by_source": costs_by_source
             }
-            
+
         except Exception as e:
             self.logger.error(f"Failed to get cost summary: {e}")
             return {

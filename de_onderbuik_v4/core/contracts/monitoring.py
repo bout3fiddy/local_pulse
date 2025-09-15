@@ -5,10 +5,11 @@ Monitoring contracts - operational clarity as a feature.
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
-from enum import Enum
 from datetime import datetime
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
 
 class MetricType(Enum):
     """Types of metrics to track."""
@@ -23,7 +24,7 @@ class Metric:
     name: str
     type: MetricType
     value: float
-    labels: Dict[str, str]  # e.g., {"service": "search", "status": "success"}
+    labels: dict[str, str]  # e.g., {"service": "search", "status": "success"}
     timestamp: datetime = field(default_factory=datetime.now)
 
 @dataclass
@@ -33,7 +34,7 @@ class HealthStatus:
     status: str  # "healthy", "degraded", "unhealthy"
     latency_ms: float
     error_rate: float
-    details: Dict[str, Any]
+    details: dict[str, Any]
     checked_at: datetime = field(default_factory=datetime.now)
 
     @property
@@ -46,7 +47,7 @@ class MetricsCollector(ABC):
     @abstractmethod
     def record(
         self,
-        metric: Metric
+        metric: Metric  # noqa: ARG002
     ) -> None:
         """
         Record a metric.
@@ -61,7 +62,7 @@ class MetricsCollector(ABC):
     def increment(
         self,
         name: str,
-        labels: Dict[str, str] = None,
+        labels: dict[str, str] = None,
         value: float = 1.0
     ) -> None:
         """Increment a counter metric."""
@@ -72,7 +73,7 @@ class MetricsCollector(ABC):
         self,
         name: str,
         value: float,
-        labels: Dict[str, str] = None
+        labels: dict[str, str] = None
     ) -> None:
         """Observe a value for histogram/summary."""
         pass
@@ -86,7 +87,7 @@ class CostTracker(ABC):
         operation: str,
         cost_usd: float,
         correlation_id: str = "",
-        metadata: Dict[str, Any] = None
+        metadata: dict[str, Any] = None
     ) -> None:
         """
         Track cost of an operation.
@@ -100,8 +101,8 @@ class CostTracker(ABC):
     @abstractmethod
     async def get_cost_summary(
         self,
-        time_window_hours: int = 24
-    ) -> Dict[str, Any]:
+        time_window_hours: int = 24  # noqa: ARG002
+    ) -> dict[str, Any]:
         """
         Get cost summary.
 

@@ -32,7 +32,7 @@ Example Usage:
         email="organizer@jazzclub.nl",
         monthly_budget=Decimal("25.00")
     )
-    
+
     if organizer.has_budget(0.05):
         organizer.use_budget(0.05)
 
@@ -42,11 +42,12 @@ Performance Notes:
     - Serialization: <0.5ms
 """
 
-from typing import Optional, List, Dict, Any
-from datetime import datetime, date
-from decimal import Decimal
-from pydantic import BaseModel, Field, field_validator
 import hashlib
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field, field_validator
 
 # ============================================================================
 # DATA MODELS
@@ -75,7 +76,7 @@ class OrganizerModel(BaseModel):
     verified: bool = Field(default=False)
 
     # Event tracking
-    event_ids: List[str] = Field(default_factory=list)
+    event_ids: list[str] = Field(default_factory=list)
 
     def __init__(self, **data):
         """Initialize with auto-generated ID if not provided."""
@@ -108,10 +109,10 @@ class OrganizerModel(BaseModel):
         """Limit event IDs list to prevent excessive memory usage."""
         return v[-1000:] if len(v) > 1000 else v
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """
         Convert to ChromaDB metadata.
-        
+
         @return: Flattened metadata dictionary
         @rtype: Dict[str, Any]
         """
@@ -135,7 +136,7 @@ class OrganizerModel(BaseModel):
     def to_document(self) -> str:
         """
         Generate searchable document text.
-        
+
         @return: Concatenated searchable content
         @rtype: str
         """
@@ -147,13 +148,13 @@ class OrganizerModel(BaseModel):
             f"budget €{self.monthly_budget}",
             "verified" if self.verified else "unverified"
         ]
-        
+
         return " ".join(filter(None, parts))
 
     def has_budget(self, amount: float) -> bool:
         """
         Check if organizer has sufficient budget.
-        
+
         @param amount: Amount to check
         @type amount: float
         @return: True if budget is available
@@ -164,7 +165,7 @@ class OrganizerModel(BaseModel):
     def use_budget(self, amount: float) -> bool:
         """
         Deduct from budget if available.
-        
+
         @param amount: Amount to deduct
         @type amount: float
         @return: True if budget was deducted
@@ -185,7 +186,7 @@ class OrganizerModel(BaseModel):
     def check_budget_reset(self) -> bool:
         """
         Check if budget should be reset for new month.
-        
+
         @return: True if budget was reset
         @rtype: bool
         """
@@ -198,7 +199,7 @@ class OrganizerModel(BaseModel):
     def add_event(self, event_id: str) -> None:
         """
         Add event to organizer's events.
-        
+
         @param event_id: Event ID to add
         @type event_id: str
         """
@@ -212,7 +213,7 @@ class OrganizerModel(BaseModel):
     def remove_event(self, event_id: str) -> None:
         """
         Remove event from organizer's events.
-        
+
         @param event_id: Event ID to remove
         @type event_id: str
         """
@@ -224,7 +225,7 @@ class OrganizerModel(BaseModel):
     def get_remaining_budget(self) -> Decimal:
         """
         Get remaining budget for this month.
-        
+
         @return: Remaining budget amount
         @rtype: Decimal
         """
@@ -234,7 +235,7 @@ class OrganizerModel(BaseModel):
     def get_budget_percentage_used(self) -> float:
         """
         Get percentage of monthly budget used.
-        
+
         @return: Percentage used (0-100)
         @rtype: float
         """
@@ -245,7 +246,7 @@ class OrganizerModel(BaseModel):
     def to_json(self) -> str:
         """
         Serialize to JSON string.
-        
+
         @return: JSON representation of the organizer
         @rtype: str
         """
@@ -255,7 +256,7 @@ class OrganizerModel(BaseModel):
     def from_json(cls, json_str: str) -> "OrganizerModel":
         """
         Deserialize from JSON string.
-        
+
         @param json_str: JSON string representation
         @type json_str: str
         @return: OrganizerModel instance

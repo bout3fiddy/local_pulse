@@ -37,14 +37,15 @@ Performance Notes:
     - Cost lookup: 10-50ms
 """
 
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
 from datetime import datetime
+from typing import Optional
 
-from ...core.queue.queue_service import QueueService
+from fastapi import APIRouter, Depends, HTTPException, Query
+
 from ...core.enrichment.cache_manager import EnrichmentCache
-from ...workers.enrichment_worker import CostTracker
 from ...core.observability.structured_logger import get_logger
+from ...core.queue.queue_service import QueueService
+from ...workers.enrichment_worker import CostTracker
 
 # ============================================================================
 # ROUTER SETUP
@@ -61,8 +62,7 @@ async def get_queue_service():
     """Dependency to get queue service."""
     # This would be initialized at app startup
     import chromadb
-    from ...core.queue.queue_manager import QueueManager
-    
+
     client = chromadb.PersistentClient(path="./chromadb_data")
     return QueueService(client)
 
@@ -137,26 +137,26 @@ async def get_cache_stats(
 ):
     """
     Get enrichment cache statistics.
-    
+
     @return: Cache metrics and performance data
     """
     try:
         stats = await cache.get_stats()
-        
+
         # Add additional runtime stats
         stats["cache_collections"] = {
             "enrichment_cache": "Active cache storage",
             "enrichment_costs": "Cost tracking data"
         }
-        
+
         stats["recommendations"] = []
-        
+
         # Add recommendations based on stats
         if stats["cache_hit_rate"] < 0.6:
             stats["recommendations"].append(
                 "Consider warming cache for popular venues/artists"
             )
-            
+
         if stats["estimated_savings"]["total"] > 5.0:
             stats["recommendations"].append(
                 f"Cache saving ${stats['estimated_savings']['total']:.2f} in API costs"
@@ -175,7 +175,7 @@ async def get_enrichment_costs(
 ):
     """
     Get enrichment cost information.
-    
+
     @param organizer_id: Specific organizer to query
     @return: Cost summary and budget information
     """
@@ -203,12 +203,12 @@ async def cleanup_cache(
 ):
     """
     Clean up expired cache entries.
-    
+
     @return: Cleanup results
     """
     try:
         removed_count = await cache.cleanup_expired()
-        
+
         return {
             "removed_entries": removed_count,
             "message": f"Cleaned up {removed_count} expired cache entries",
@@ -226,16 +226,16 @@ async def enrichment_health(
 ):
     """
     Check enrichment system health.
-    
+
     @return: Health status and metrics
     """
     try:
         # Check cache health
         cache_stats = await cache.get_stats()
-        
+
         # Check cost tracking health
         budget_info = await cost_tracker.get_available_budget("default")
-        
+
         health = {
             "status": "healthy",
             "cache": {
@@ -250,12 +250,12 @@ async def enrichment_health(
             },
             "checked_at": datetime.now().isoformat()
         }
-        
+
         # Determine overall health
         if cache_stats["cache_hit_rate"] < 0.3:
             health["status"] = "degraded"
             health["issues"] = ["Low cache hit rate"]
-            
+
         if budget_info < 1.0:
             health["status"] = "degraded" if health["status"] == "healthy" else "critical"
             health["issues"] = health.get("issues", []) + ["Low budget remaining"]

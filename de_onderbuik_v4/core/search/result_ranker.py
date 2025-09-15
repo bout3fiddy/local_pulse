@@ -45,15 +45,14 @@ Performance Notes:
     - Sorting: <5ms for 100 results
 """
 
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timedelta
 from dataclasses import dataclass
-import math
+from datetime import datetime
+from typing import Any, Optional
 
-from .models import SearchResult, SearchRequest
 from ..collections.users_collection import UsersCollection
 from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
+from .models import SearchRequest, SearchResult
 
 logger = get_logger(__name__)
 
@@ -154,9 +153,9 @@ class ResultRanker:
         return min(score, 1.0)  # Cap at 1.0
 
     async def personalize_results(self,
-                                 results: List[SearchResult],
+                                 results: list[SearchResult],
                                  user_id: str,
-                                 db_manager: Optional[ChromaDBManager] = None) -> List[SearchResult]:
+                                 db_manager: Optional[ChromaDBManager] = None) -> list[SearchResult]:
         """
         Apply user-specific personalization to results.
 
@@ -260,8 +259,8 @@ class ResultRanker:
             return 0.2
 
     def boost_diverse_results(self,
-                             results: List[SearchResult],
-                             diversity_factor: float = 0.2) -> List[SearchResult]:
+                             results: list[SearchResult],
+                             diversity_factor: float = 0.2) -> list[SearchResult]:
         """
         Boost diversity in top results.
 

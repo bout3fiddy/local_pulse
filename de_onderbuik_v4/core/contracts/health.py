@@ -12,9 +12,10 @@ Design Decisions:
 Dependencies: None (pure interface)
 """
 
-from typing import Protocol, Dict, Any, Optional
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any, Dict, Optional, Protocol
+
 
 class HealthStatus(Enum):
     """Health status levels."""
@@ -29,13 +30,13 @@ class HealthCheckResult:
     status: HealthStatus
     response_time_ms: float
     message: str
-    details: Optional[Dict[str, Any]] = None
+    details: Optional[dict[str, Any]] = None
 
 class HealthCheckerInterface(Protocol):
     """CONTRACT: Health checker interface."""
-    
+
     async def check_chromadb(self) -> HealthCheckResult: ...
     async def check_translation_service(self) -> HealthCheckResult: ...
     async def check_llm_services(self) -> HealthCheckResult: ...
     async def check_enrichment_services(self) -> HealthCheckResult: ...
-    async def check_all(self) -> Dict[str, HealthCheckResult]: ...
+    async def check_all(self) -> dict[str, HealthCheckResult]: ...

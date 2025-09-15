@@ -37,20 +37,22 @@ Performance Notes:
     - Rate limits: None (internal use)
 """
 
-from fastapi import APIRouter, Request, Query, HTTPException
-from fastapi.responses import StreamingResponse
-from typing import AsyncGenerator, Optional
-import json
 import asyncio
+import json
 import logging
+from collections.abc import AsyncGenerator
 from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
 
 # Mock QueueService for frontend interface
 class MockQueueService:
     """Mock queue service for frontend interface."""
-    
+
     async def get_job_status(self, job_id: str):
         """Mock job status retrieval."""
         # For demo purposes, return a completed job
@@ -70,7 +72,7 @@ router = APIRouter(prefix="/api/v1/sse", tags=["sse"])
 def format_sse_message(data: dict, event: str = None) -> str:
     """
     Format data as SSE message.
-    
+
     @param data: Data to send in SSE format
     @type data: dict
     @param event: Event type name (optional)
@@ -114,7 +116,7 @@ async def stream_chat(
 
     async def event_generator() -> AsyncGenerator[str, None]:
         """Generate SSE events for chat streaming."""
-        
+
         start_time = datetime.now()
         logger.info(
             "Starting SSE chat stream",
@@ -237,7 +239,7 @@ async def stream_chat(
                         f"Job failed: {error_message}",
                         extra={"job_id": job_id, "correlation_id": correlation_id}
                     )
-                    
+
                     yield format_sse_message(
                         {"type": "error", "content": error_message},
                         "error"
@@ -248,7 +250,7 @@ async def stream_chat(
                 elif job.get("progress", 0) > last_progress:
                     progress = job.get("progress", 0)
                     last_progress = progress
-                    
+
                     yield format_sse_message(
                         {
                             "progress": progress,
@@ -334,7 +336,7 @@ async def stream_event_updates(
 
     async def event_generator() -> AsyncGenerator[str, None]:
         """Generate SSE events for event updates."""
-        
+
         logger.info(
             "Starting SSE event updates stream",
             extra={
@@ -370,7 +372,7 @@ async def stream_event_updates(
 
                 # TODO: Implement actual event watching logic
                 # This would integrate with the event collection to monitor changes
-                
+
                 await asyncio.sleep(5)  # Check every 5 seconds
 
         except asyncio.CancelledError:
@@ -421,7 +423,7 @@ async def stream_system_status(
 
     async def status_generator() -> AsyncGenerator[str, None]:
         """Generate SSE events for system status."""
-        
+
         logger.info(
             "Starting SSE system status stream",
             extra={"correlation_id": correlation_id}

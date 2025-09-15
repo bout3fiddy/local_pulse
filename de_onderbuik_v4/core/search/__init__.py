@@ -9,17 +9,17 @@ Exports:
 """
 
 from .hybrid_engine import HybridSearchEngine
-from .unified_search import UnifiedSearchEngine
-from .models import SearchRequest, SearchResponse, SearchResult, SearchFilters, SearchIntent
+from .models import SearchFilters, SearchIntent, SearchRequest, SearchResponse, SearchResult
 from .query_builder import QueryBuilder
 from .result_ranker import ResultRanker
 from .search_analytics import SearchAnalytics
+from .unified_search import UnifiedSearchEngine
 
 __all__ = [
     'HybridSearchEngine',
     'UnifiedSearchEngine',
     'SearchRequest',
-    'SearchResponse', 
+    'SearchResponse',
     'SearchResult',
     'SearchFilters',
     'SearchIntent',

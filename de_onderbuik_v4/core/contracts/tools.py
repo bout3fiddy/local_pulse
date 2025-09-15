@@ -33,7 +33,7 @@ Example Usage:
         name = "my_tool"
         description = "My custom tool"
         metadata = ToolMetadata(...)
-        
+
         async def run(self, **kwargs) -> ToolResult:
             return ToolResult(success=True, data={"result": "value"})
 
@@ -43,10 +43,10 @@ Performance Notes:
     - Runtime: no performance impact
 """
 
-from typing import Protocol, Dict, Any, Optional, List, runtime_checkable
-from datetime import datetime
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
+from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 
 
 class ToolType(Enum):
@@ -70,7 +70,7 @@ class ToolMetadata:
     tool_type: ToolType = ToolType.UTILITY
     version: str = "1.0.0"
     description: str = ""
-    dependencies: List[str] = field(default_factory=list)
+    dependencies: list[str] = field(default_factory=list)
     rate_limit_per_minute: Optional[int] = None
     max_concurrent: Optional[int] = None
 
@@ -79,15 +79,15 @@ class ToolMetadata:
 class ToolResult:
     """Standard result format for all tools."""
     success: bool
-    data: Dict[str, Any] = field(default_factory=dict)
+    data: dict[str, Any] = field(default_factory=dict)
     error: Optional[str] = None
     error_type: Optional[str] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     processing_time_ms: int = 0
     cost_usd: float = 0.0
     cached: bool = False
-    
-    def to_dict(self) -> Dict[str, Any]:
+
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for state updates."""
         result = {
             "success": self.success,
@@ -100,11 +100,11 @@ class ToolResult:
                 "timestamp": datetime.now().isoformat()
             }
         }
-        
+
         if self.error:
             result["error"] = self.error
             result["error_type"] = self.error_type
-            
+
         return result
 
 
@@ -112,38 +112,38 @@ class ToolResult:
 class ToolContract(Protocol):
     """
     Base contract for all orchestration tools.
-    
+
     All tools must implement this interface to be compatible
     with the orchestration system.
     """
-    
+
     name: str
     description: str
     metadata: ToolMetadata
-    
+
     async def run(self, **kwargs) -> ToolResult:
         """
         Execute the tool with given parameters.
-        
+
         @param kwargs: Tool-specific parameters
         @return: Standardized tool result
         @rtype: ToolResult
         """
         ...
-    
+
     def is_healthy(self) -> bool:
         """
         Check if the tool is healthy and ready to use.
-        
+
         @return: True if tool is operational
         @rtype: bool
         """
         ...
-    
-    def get_schema(self) -> Dict[str, Any]:
+
+    def get_schema(self) -> dict[str, Any]:
         """
         Get the parameter schema for this tool.
-        
+
         @return: JSON schema describing expected parameters
         @rtype: Dict[str, Any]
         """
@@ -153,51 +153,51 @@ class ToolContract(Protocol):
 @runtime_checkable
 class ToolRegistryContract(Protocol):
     """Contract for tool registry implementations."""
-    
+
     def register(self, tool: ToolContract) -> None:
         """
         Register a tool in the registry.
-        
+
         @param tool: Tool to register
         @type tool: ToolContract
         """
         ...
-    
+
     def get(self, tool_name: str) -> Optional[ToolContract]:
         """
         Get a tool by name.
-        
+
         @param tool_name: Name of the tool
         @type tool_name: str
         @return: Tool instance or None
         @rtype: Optional[ToolContract]
         """
         ...
-    
-    def get_available_tools(self) -> List[str]:
+
+    def get_available_tools(self) -> list[str]:
         """
         Get list of all registered tool names.
-        
+
         @return: List of tool names
         @rtype: List[str]
         """
         ...
-    
+
     def get_tool_metadata(self, tool_name: str) -> Optional[ToolMetadata]:
         """
         Get metadata for a specific tool.
-        
+
         @param tool_name: Name of the tool
         @type tool_name: str
         @return: Tool metadata or None
         @rtype: Optional[ToolMetadata]
         """
         ...
-    
-    async def check_tool_health(self, tool_name: str) -> Dict[str, Any]:
+
+    async def check_tool_health(self, tool_name: str) -> dict[str, Any]:
         """
         Check health of a specific tool.
-        
+
         @param tool_name: Name of the tool
         @type tool_name: str
         @return: Health check result
@@ -209,11 +209,11 @@ class ToolRegistryContract(Protocol):
 # Tool-specific interfaces (not extending Protocol)
 class DiscoveryToolInterface:
     """Interface specification for discovery/search tools."""
-    
-    async def search(self, 
+
+    async def search(self,
                     query: str,
-                    filters: Optional[Dict] = None,
-                    user_preferences: Optional[Dict] = None,
+                    filters: Optional[dict] = None,
+                    user_preferences: Optional[dict] = None,
                     **kwargs) -> ToolResult:
         """Search for events based on criteria."""
         raise NotImplementedError
@@ -221,10 +221,10 @@ class DiscoveryToolInterface:
 
 class EnrichmentToolInterface:
     """Interface specification for enrichment tools."""
-    
+
     async def enrich(self,
                     entity_type: str,
-                    entity_data: Dict,
+                    entity_data: dict,
                     budget_usd: float = 0.01,
                     **kwargs) -> ToolResult:
         """Enrich entity with external data."""
@@ -233,15 +233,15 @@ class EnrichmentToolInterface:
 
 class QueueToolInterface:
     """Interface specification for queue management tools."""
-    
+
     async def submit_job(self,
                         job_type: str,
-                        job_data: Dict,
+                        job_data: dict,
                         priority: str = "NORMAL",
                         **kwargs) -> ToolResult:
         """Submit a job to the queue."""
         raise NotImplementedError
-    
+
     async def get_job_status(self, job_id: str, **kwargs) -> ToolResult:
         """Get status of a specific job."""
         raise NotImplementedError
@@ -249,7 +249,7 @@ class QueueToolInterface:
 
 class OrganizerToolInterface:
     """Interface specification for organizer/ingestion tools."""
-    
+
     async def ingest_content(self,
                            content: str,
                            content_type: str = "text",
@@ -257,7 +257,7 @@ class OrganizerToolInterface:
                            **kwargs) -> ToolResult:
         """Ingest content for processing."""
         raise NotImplementedError
-    
+
     async def preview_content(self,
                             content: str,
                             content_type: str = "text",
@@ -270,7 +270,7 @@ class OrganizerToolInterface:
 def validate_tool_contract(tool: Any) -> bool:
     """
     Validate that a tool implements the ToolContract.
-    
+
     @param tool: Tool instance to validate
     @type tool: Any
     @return: True if tool is contract-compliant
@@ -288,7 +288,7 @@ def create_tool_metadata(
 ) -> ToolMetadata:
     """
     Create standardized tool metadata.
-    
+
     @param tool_type: Type of tool
     @type tool_type: ToolType
     @param cost_per_call: Cost per tool execution

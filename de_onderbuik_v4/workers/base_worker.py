@@ -39,17 +39,16 @@ Performance Notes:
     - Heartbeat interval: 30s
 """
 
-from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any, TypeVar
-from datetime import datetime, timedelta
 import asyncio
 import signal
-import sys
+from abc import ABC, abstractmethod
+from datetime import datetime, timedelta
+from typing import Any, Optional, TypeVar
 
+from de_onderbuik_v4.core.observability.metrics_implementation import MetricsCollector
+from de_onderbuik_v4.core.observability.structured_logger import get_logger
 from de_onderbuik_v4.core.queue.job_models import Job, JobStatus, JobType
 from de_onderbuik_v4.core.queue.queue_service import QueueService
-from de_onderbuik_v4.core.observability.structured_logger import get_logger
-from de_onderbuik_v4.core.observability.metrics_implementation import MetricsCollector
 
 # ============================================================================
 # WORKER CONTEXT
@@ -100,7 +99,7 @@ class BaseWorker(ABC):
         self.context = context
         self.job_type = job_type
         self.max_concurrent = max_concurrent
-        self.active_jobs: Dict[str, Job] = {}
+        self.active_jobs: dict[str, Job] = {}
         self._setup_signal_handlers()
 
     def _setup_signal_handlers(self):
@@ -123,7 +122,7 @@ class BaseWorker(ABC):
         Continuously processes jobs until shutdown.
         """
         self.context.logger.info(
-            f"Worker started",
+            "Worker started",
             extra={
                 "worker_id": self.context.worker_id,
                 "job_type": self.job_type.value,
@@ -175,8 +174,6 @@ class BaseWorker(ABC):
 
         @param job: Job to process
         """
-        job_start = datetime.now()
-
         try:
             # Track active job
             self.active_jobs[job.id] = job
@@ -198,7 +195,6 @@ class BaseWorker(ABC):
             await self._complete_job(job, result)
 
             # Record metrics
-            duration = (datetime.now() - job_start).total_seconds()
             # Note: Using simplified metrics for now
             # self.context.metrics.observe would need proper implementation
 
@@ -211,7 +207,7 @@ class BaseWorker(ABC):
             self.context.current_job = None
 
     @abstractmethod
-    async def process(self, job: JobT) -> Dict[str, Any]:
+    async def process(self, job: JobT) -> dict[str, Any]:
         """
         Process job - must be implemented by subclass.
 
@@ -220,7 +216,7 @@ class BaseWorker(ABC):
         """
         pass
 
-    async def _complete_job(self, job: Job, result: Dict[str, Any]):
+    async def _complete_job(self, job: Job, result: dict[str, Any]):
         """
         Mark job as completed.
 
@@ -239,7 +235,7 @@ class BaseWorker(ABC):
                 "completed_at": datetime.now().isoformat(),
                 "result": str(result)  # Convert to string for ChromaDB
             })
-            
+
             self.context.queue_service.queue_manager.job_queue.update(
                 ids=[job.id],
                 metadatas=[updated_metadata]
@@ -303,7 +299,7 @@ class BaseWorker(ABC):
                     ).isoformat(),
                     "last_error": str(error)
                 })
-                
+
                 self.context.queue_service.queue_manager.job_queue.update(
                     ids=[job.id],
                     metadatas=[updated_metadata]
@@ -337,7 +333,7 @@ class BaseWorker(ABC):
                 if current_data['ids']:
                     updated_metadata = current_data['metadatas'][0].copy()
                     updated_metadata["status"] = JobStatus.PENDING.value
-                    
+
                     self.context.queue_service.queue_manager.job_queue.update(
                         ids=[job_id],
                         metadatas=[updated_metadata]

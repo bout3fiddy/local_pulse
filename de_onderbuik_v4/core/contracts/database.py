@@ -38,10 +38,10 @@ Performance Notes:
     - Query caching saves 80% on repeated searches
 """
 
-from typing import Protocol, Optional, Dict, List, Any, TypeVar
-from datetime import datetime
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
+from typing import Any, Dict, List, Optional, Protocol, TypeVar
 
 T = TypeVar('T')
 
@@ -52,18 +52,18 @@ T = TypeVar('T')
 @dataclass
 class QueryResult:
     """Standardized query result structure."""
-    ids: List[str]
-    documents: List[Dict[str, Any]]
-    metadatas: List[Dict[str, Any]]
-    distances: Optional[List[float]] = None
-    embeddings: Optional[List[List[float]]] = None
+    ids: list[str]
+    documents: list[dict[str, Any]]
+    metadatas: list[dict[str, Any]]
+    distances: Optional[list[float]] = None
+    embeddings: Optional[list[list[float]]] = None
 
     @property
     def count(self) -> int:
         """Number of results returned."""
         return len(self.ids)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for serialization."""
         return {
             "ids": self.ids,
@@ -86,7 +86,7 @@ class CollectionConfig:
     name: str
     type: CollectionType
     embedding_function: Optional[Any] = None
-    metadata: Dict[str, Any] = None
+    metadata: dict[str, Any] = None
     ttl_seconds: Optional[int] = None
 
     def __post_init__(self):
@@ -101,40 +101,40 @@ class Collection(Protocol):
     """Contract for collection operations."""
 
     async def add(self,
-                  ids: List[str],
-                  documents: Optional[List[Dict]] = None,
-                  metadatas: Optional[List[Dict]] = None,
-                  embeddings: Optional[List[List[float]]] = None) -> None:
+                  ids: list[str],
+                  documents: Optional[list[dict]] = None,
+                  metadatas: Optional[list[dict]] = None,
+                  embeddings: Optional[list[list[float]]] = None) -> None:
         """Add items to collection."""
         ...
 
     async def query(self,
-                    query_texts: Optional[List[str]] = None,
-                    query_embeddings: Optional[List[List[float]]] = None,
+                    query_texts: Optional[list[str]] = None,
+                    query_embeddings: Optional[list[list[float]]] = None,
                     n_results: int = 10,
-                    where: Optional[Dict] = None,
-                    include: Optional[List[str]] = None) -> QueryResult:
+                    where: Optional[dict] = None,
+                    include: Optional[list[str]] = None) -> QueryResult:
         """Query collection with semantic or metadata filters."""
         ...
 
     async def get(self,
-                  ids: Optional[List[str]] = None,
-                  where: Optional[Dict] = None,
+                  ids: Optional[list[str]] = None,
+                  where: Optional[dict] = None,
                   limit: Optional[int] = None) -> QueryResult:
         """Get items by ID or metadata filter."""
         ...
 
     async def update(self,
-                     ids: List[str],
-                     documents: Optional[List[Dict]] = None,
-                     metadatas: Optional[List[Dict]] = None,
-                     embeddings: Optional[List[List[float]]] = None) -> None:
+                     ids: list[str],
+                     documents: Optional[list[dict]] = None,
+                     metadatas: Optional[list[dict]] = None,
+                     embeddings: Optional[list[list[float]]] = None) -> None:
         """Update existing items."""
         ...
 
     async def delete(self,
-                     ids: Optional[List[str]] = None,
-                     where: Optional[Dict] = None) -> None:
+                     ids: Optional[list[str]] = None,
+                     where: Optional[dict] = None) -> None:
         """Delete items by ID or metadata filter."""
         ...
 
@@ -157,7 +157,7 @@ class DatabaseManager(Protocol):
         """Get or create a collection."""
         ...
 
-    async def list_collections(self) -> List[str]:
+    async def list_collections(self) -> list[str]:
         """List all collection names."""
         ...
 
@@ -165,7 +165,7 @@ class DatabaseManager(Protocol):
         """Delete a collection."""
         ...
 
-    async def health_check(self) -> Dict[str, Any]:
+    async def health_check(self) -> dict[str, Any]:
         """Check database health."""
         ...
 
@@ -180,7 +180,7 @@ class ConnectionPool(Protocol):
         """Release connection back to pool."""
         ...
 
-    def get_stats(self) -> Dict[str, int]:
+    def get_stats(self) -> dict[str, int]:
         """Get pool statistics."""
         ...
 

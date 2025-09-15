@@ -38,14 +38,14 @@ Performance Notes:
     - Rate limits: None (internal serving)
 """
 
-from fastapi import APIRouter, Request, HTTPException, Depends
+import logging
+import secrets
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from fastapi.staticfiles import StaticFiles
-from pathlib import Path
-import secrets
-import logging
-from typing import Dict, Any
 
 logger = logging.getLogger(__name__)
 
@@ -63,16 +63,16 @@ router = APIRouter(tags=["ui"])
 def generate_csrf_token() -> str:
     """
     Generate a secure CSRF token.
-    
+
     @return: Random CSRF token string
     @rtype: str
     """
     return secrets.token_urlsafe(32)
 
-def get_security_context(request: Request) -> Dict[str, Any]:
+def get_security_context(request: Request) -> dict[str, Any]:
     """
     Generate security context for templates.
-    
+
     @param request: FastAPI request object
     @type request: Request
     @return: Security context with CSRF token and nonce
@@ -81,28 +81,28 @@ def get_security_context(request: Request) -> Dict[str, Any]:
     # Generate CSRF token if not exists
     if not hasattr(request.state, "csrf_token"):
         request.state.csrf_token = generate_csrf_token()
-    
+
     # Generate CSP nonce if not exists
     if not hasattr(request.state, "csp_nonce"):
         request.state.csp_nonce = secrets.token_urlsafe(16)
-    
+
     return {
         "csrf_token": request.state.csrf_token,
         "csp_nonce": request.state.csp_nonce,
         "request": request
     }
 
-def get_base_context(request: Request) -> Dict[str, Any]:
+def get_base_context(request: Request) -> dict[str, Any]:
     """
     Get base template context with common variables.
-    
+
     @param request: FastAPI request object
     @type request: Request
     @return: Base context dictionary
     @rtype: Dict[str, Any]
     """
     context = get_security_context(request)
-    
+
     # Add common template variables
     context.update({
         "app_name": "De Onderbuik",
@@ -113,14 +113,14 @@ def get_base_context(request: Request) -> Dict[str, Any]:
         "supported_languages": ["en", "nl"],
         "default_language": "en"
     })
-    
+
     return context
 
 @router.get("/", response_class=HTMLResponse)
 async def render_chat(request: Request):
     """
     Render the main chat interface.
-    
+
     @param request: FastAPI request object
     @type request: Request
     @return: HTML response with chat interface
@@ -136,7 +136,7 @@ async def render_chat(request: Request):
                 "client_ip": request.client.host if request.client else "unknown"
             }
         )
-        
+
         context = get_base_context(request)
         context.update({
             "page_title": "Chat - De Onderbuik",
@@ -144,9 +144,9 @@ async def render_chat(request: Request):
             "canonical_url": str(request.url),
             "show_welcome": True
         })
-        
+
         return templates.TemplateResponse("pages/chat.html", context)
-        
+
     except Exception as e:
         logger.exception(
             f"Error rendering chat interface: {e}",
@@ -158,7 +158,7 @@ async def render_chat(request: Request):
 async def render_dashboard(request: Request):
     """
     Render the event dashboard interface.
-    
+
     @param request: FastAPI request object
     @type request: Request
     @return: HTML response with dashboard interface
@@ -170,7 +170,7 @@ async def render_dashboard(request: Request):
             "Rendering dashboard interface",
             extra={"path": request.url.path}
         )
-        
+
         context = get_base_context(request)
         context.update({
             "page_title": "Dashboard - De Onderbuik",
@@ -179,9 +179,9 @@ async def render_dashboard(request: Request):
             "show_filters": True,
             "featured_events": []  # TODO: Get from event service
         })
-        
+
         return templates.TemplateResponse("pages/dashboard.html", context)
-        
+
     except Exception as e:
         logger.exception(
             f"Error rendering dashboard: {e}",
@@ -193,7 +193,7 @@ async def render_dashboard(request: Request):
 async def render_health_page(request: Request):
     """
     Render system health monitoring page.
-    
+
     @param request: FastAPI request object
     @type request: Request
     @return: HTML response with health monitoring interface
@@ -207,19 +207,19 @@ async def render_health_page(request: Request):
             "canonical_url": str(request.url),
             "show_metrics": True
         })
-        
+
         # TODO: Create health.html template
         return templates.TemplateResponse("pages/health.html", context)
-        
+
     except Exception as e:
         logger.exception(f"Error rendering health page: {e}")
         raise HTTPException(status_code=500, detail="Template rendering failed")
 
 # Error handler functions (to be registered with the main app)
-async def not_found_handler(request: Request, exc: HTTPException):
+async def not_found_handler(request: Request, exc: HTTPException):  # noqa: ARG001
     """
     Custom 404 error page.
-    
+
     @param request: FastAPI request object
     @param exc: HTTP exception
     @return: HTML response with 404 page
@@ -232,13 +232,13 @@ async def not_found_handler(request: Request, exc: HTTPException):
             "error_message": "The page you're looking for doesn't exist.",
             "show_back_button": True
         })
-        
+
         return templates.TemplateResponse(
-            "errors/404.html", 
+            "errors/404.html",
             context,
             status_code=404
         )
-        
+
     except Exception as e:
         logger.exception(f"Error rendering 404 page: {e}")
         # Fallback to simple HTML
@@ -256,10 +256,10 @@ async def not_found_handler(request: Request, exc: HTTPException):
             status_code=404
         )
 
-async def server_error_handler(request: Request, exc: HTTPException):
+async def server_error_handler(request: Request, exc: HTTPException):  # noqa: ARG001
     """
     Custom 500 error page.
-    
+
     @param request: FastAPI request object
     @param exc: HTTP exception
     @return: HTML response with 500 page
@@ -272,13 +272,13 @@ async def server_error_handler(request: Request, exc: HTTPException):
             "error_message": "Something went wrong on our end. Please try again later.",
             "show_retry_button": True
         })
-        
+
         return templates.TemplateResponse(
             "errors/500.html",
             context,
             status_code=500
         )
-        
+
     except Exception as e:
         logger.exception(f"Error rendering 500 page: {e}")
         # Fallback to simple HTML
@@ -300,32 +300,32 @@ async def server_error_handler(request: Request, exc: HTTPException):
 def setup_template_filters(templates: Jinja2Templates):
     """
     Setup custom Jinja2 filters and global functions.
-    
+
     @param templates: Jinja2Templates instance
     @type templates: Jinja2Templates
     """
-    
+
     def format_date(date_obj, format_str="%Y-%m-%d"):
         """Format date object to string."""
         if hasattr(date_obj, 'strftime'):
             return date_obj.strftime(format_str)
         return str(date_obj)
-    
+
     def truncate(text, length=100, suffix="..."):
         """Truncate text to specified length."""
         if len(text) <= length:
             return text
         return text[:length].rstrip() + suffix
-    
+
     def format_currency(amount, currency="EUR"):
         """Format currency amount."""
         return f"{currency} {amount:.2f}"
-    
+
     # Add filters to template environment
     templates.env.filters["format_date"] = format_date
     templates.env.filters["truncate"] = truncate
     templates.env.filters["format_currency"] = format_currency
-    
+
     # Add global functions
     templates.env.globals["now"] = lambda: __import__('datetime').datetime.now()
     templates.env.globals["len"] = len

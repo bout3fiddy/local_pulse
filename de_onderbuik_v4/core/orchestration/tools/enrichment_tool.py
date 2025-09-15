@@ -43,8 +43,8 @@ Performance Notes:
     - Memory usage: <10MB per enrichment
 """
 
-from typing import Dict, Any, Optional, List
 from datetime import datetime
+from typing import Any, Optional
 
 from ...observability.structured_logger import get_logger
 
@@ -88,11 +88,11 @@ class EnrichmentTool:
         self.cost_manager = cost_manager
         self.logger = get_logger(f"{__name__}.{self.__class__.__name__}")
 
-    async def run(self, entity_type: str, entity_data: Dict,
+    async def run(self, entity_type: str, entity_data: dict,
                   budget_usd: float = 0.01,
                   use_tavily: bool = None,
                   search_query: Optional[str] = None,
-                  **kwargs) -> Dict[str, Any]:
+                  **kwargs) -> dict[str, Any]:
         """
         Execute entity enrichment - LangGraph compatible interface.
 
@@ -144,7 +144,7 @@ class EnrichmentTool:
         """Check if budget allows for enrichment."""
         if not self.cost_manager:
             return True  # No budget enforcement if no cost manager
-            
+
         try:
             if hasattr(self.cost_manager, 'check_budget'):
                 return await self.cost_manager.check_budget(budget_usd)
@@ -154,7 +154,7 @@ class EnrichmentTool:
             return True  # Allow on error
 
     def _select_services(self, budget: float, use_tavily: Optional[bool],
-                        entity_type: str) -> List[str]:
+                        entity_type: str) -> list[str]:
         """Select services based on budget and requirements."""
         services = []
         remaining_budget = budget
@@ -175,9 +175,9 @@ class EnrichmentTool:
 
         return services
 
-    def _build_enrichment_request(self, entity_type: str, entity_data: Dict,
-                                 services: List[str], budget_usd: float,
-                                 search_query: Optional[str]) -> Dict:
+    def _build_enrichment_request(self, entity_type: str, entity_data: dict,
+                                 services: list[str], budget_usd: float,
+                                 search_query: Optional[str]) -> dict:
         """Build enrichment request."""
         return {
             "entity_type": entity_type,
@@ -188,7 +188,7 @@ class EnrichmentTool:
             "search_query": search_query
         }
 
-    async def _execute_enrichment(self, request: Dict) -> Dict:
+    async def _execute_enrichment(self, request: dict) -> dict:
         """Execute the enrichment request."""
         if not self.orchestrator:
             self.logger.warning("No enrichment orchestrator configured")
@@ -223,7 +223,7 @@ class EnrichmentTool:
                 "error": str(e)
             }
 
-    async def _track_usage(self, result: Dict, entity_type: str, services: List[str]) -> None:
+    async def _track_usage(self, result: dict, entity_type: str, services: list[str]) -> None:
         """Track enrichment usage and costs."""
         if not self.cost_manager:
             return
@@ -242,7 +242,7 @@ class EnrichmentTool:
         except Exception as e:
             self.logger.warning(f"Usage tracking failed: {e}")
 
-    def _format_enrichment(self, result: Dict, processing_time_ms: int = 0) -> Dict[str, Any]:
+    def _format_enrichment(self, result: dict, processing_time_ms: int = 0) -> dict[str, Any]:
         """Format enrichment result for LangGraph state."""
         enriched_data = result.get("enriched_data", {})
 
@@ -272,7 +272,7 @@ class EnrichmentTool:
             }
         }
 
-    def _format_error(self, error: str, entity_data: Dict) -> Dict[str, Any]:
+    def _format_error(self, error: str, entity_data: dict) -> dict[str, Any]:
         """Format error response."""
         return {
             "success": False,

@@ -26,14 +26,14 @@ Example Usage:
     uvicorn de_onderbuik_v4.api.frontend_app:app --host 127.0.0.1 --port 8000
 """
 
+import logging
 import time
 import uuid
-import logging
-from pathlib import Path
-from typing import Dict, Any, Optional
 from datetime import datetime
+from pathlib import Path
+from typing import Optional
 
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -46,12 +46,11 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Import frontend components
-from ..interfaces.web.routes.ui import router as ui_router
-from ..interfaces.api.routes.sse import router as sse_router
-from ..interfaces.web.middleware.security import SecurityMiddleware
-
 # Import ChromaDB for data
 from ..core.vector.chromadb_store import ChromaDBVectorStore
+from ..interfaces.api.routes.sse import router as sse_router
+from ..interfaces.web.middleware.security import SecurityMiddleware
+from ..interfaces.web.routes.ui import router as ui_router
 
 # Global vector store
 vector_store: Optional[ChromaDBVectorStore] = None
@@ -59,7 +58,7 @@ vector_store: Optional[ChromaDBVectorStore] = None
 def create_app() -> FastAPI:
     """
     Create minimal FastAPI application with frontend.
-    
+
     @return: Configured FastAPI app
     """
     app = FastAPI(
@@ -67,7 +66,7 @@ def create_app() -> FastAPI:
         description="AI-powered event discovery with chat interface",
         version="4.0.0"
     )
-    
+
     # Add CORS middleware
     app.add_middleware(
         CORSMiddleware,
@@ -76,7 +75,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    
+
     # Add security middleware
     app.add_middleware(
         SecurityMiddleware,
@@ -85,11 +84,11 @@ def create_app() -> FastAPI:
         rate_limit_window=60,
         enable_rate_limiting=True
     )
-    
+
     # Include frontend routers
     app.include_router(ui_router)
     app.include_router(sse_router)
-    
+
     # Mount static files
     static_dir = Path(__file__).parent.parent / "interfaces" / "web" / "static"
     if static_dir.exists():
@@ -97,7 +96,7 @@ def create_app() -> FastAPI:
         logger.info(f"Static files mounted from {static_dir}")
     else:
         logger.warning(f"Static directory not found: {static_dir}")
-    
+
     # Initialize ChromaDB
     global vector_store
     try:
@@ -106,7 +105,7 @@ def create_app() -> FastAPI:
     except Exception as e:
         logger.error(f"Failed to initialize ChromaDB: {e}")
         vector_store = None
-    
+
     @app.get("/health")
     async def health_check():
         """Health check endpoint."""
@@ -122,7 +121,7 @@ def create_app() -> FastAPI:
             },
             "timestamp": datetime.now().isoformat()
         }
-    
+
     @app.get("/api/info")
     async def api_info():
         """API information endpoint."""
@@ -141,7 +140,7 @@ def create_app() -> FastAPI:
                 "frontend": "GET / - Chat interface"
             }
         }
-    
+
     @app.post("/api/v1/chat")
     async def chat_endpoint(request: Request) -> JSONResponse:
         """
@@ -149,7 +148,7 @@ def create_app() -> FastAPI:
         """
         start_time = time.time()
         correlation_id = str(uuid.uuid4())
-        
+
         try:
             # Handle form data or JSON
             if request.headers.get("content-type", "").startswith("multipart/form-data"):
@@ -162,15 +161,15 @@ def create_app() -> FastAPI:
                 message = body.get("message", "")
                 context_id = body.get("context_id")
                 language = body.get("language", "en")
-            
+
             if not message:
                 raise HTTPException(status_code=400, detail="Message is required")
-            
+
             logger.info(f"Processing chat message: {message[:50]}...")
-            
+
             # Simple response generation
             response_text = generate_simple_response(message)
-            
+
             # Return chat response
             chat_response = {
                 "response": response_text,
@@ -181,9 +180,9 @@ def create_app() -> FastAPI:
                 "language": language,
                 "mode": "simple_template"
             }
-            
+
             return JSONResponse(content=chat_response)
-            
+
         except HTTPException:
             raise
         except Exception as e:
@@ -195,20 +194,20 @@ def create_app() -> FastAPI:
                     "correlation_id": correlation_id
                 }
             )
-    
-    
+
+
     logger.info("Application created successfully")
     return app
 
 def generate_simple_response(message: str) -> str:
     """
     Generate simple response based on message content.
-    
+
     @param message: User message
     @return: Response text
     """
     message_lower = message.lower()
-    
+
     # Event search responses (check first, more specific)
     if any(word in message_lower for word in ["event", "concert", "music", "show", "performance", "weekend", "tonight", "happening"]):
         if vector_store:
@@ -223,7 +222,7 @@ def generate_simple_response(message: str) -> str:
                         venue = metadata.get('venue', 'Unknown Venue')
                         date = metadata.get('date', 'TBD')
                         price = metadata.get('price', 0)
-                        
+
                         event_info = f"• **{title}** at {venue}"
                         if date != 'TBD':
                             event_info += f" on {date}"
@@ -231,10 +230,10 @@ def generate_simple_response(message: str) -> str:
                             event_info += " (Free!)"
                         elif price > 0:
                             event_info += f" (€{price})"
-                        
+
                         event_list.append(event_info)
-                    
-                    return f"I found these events for you:\n\n" + "\n".join(event_list) + "\n\nWould you like more details about any of these?"
+
+                    return "I found these events for you:\n\n" + "\n".join(event_list) + "\n\nWould you like more details about any of these?"
                 else:
                     return "I couldn't find specific events matching your request, but Amsterdam has lots of great venues like Paradiso, Melkweg, and Concertgebouw. Try asking about specific types of music or dates!"
             except Exception as e:
@@ -242,15 +241,15 @@ def generate_simple_response(message: str) -> str:
                 return "I'm having trouble searching events right now, but Amsterdam has amazing venues like Paradiso, Melkweg, and Concertgebouw. What type of music or events interest you?"
         else:
             return "I'd love to help you find events! Amsterdam has fantastic venues like Paradiso, Melkweg, Concertgebouw, and many more. What type of events are you interested in?"
-    
+
     # Location/venue responses
     if any(word in message_lower for word in ["where", "venue", "location", "paradiso", "melkweg"]):
         return "Amsterdam has incredible venues! Some favorites include:\n\n• **Paradiso** - Historic church turned concert hall\n• **Melkweg** - Multi-stage venue for all genres\n• **Concertgebouw** - World-famous classical music hall\n• **AFAS Live** - Large arena for major acts\n\nWhat type of venue or music are you looking for?"
-    
+
     # Greeting responses (only for simple greetings without event keywords)
     if any(word in message_lower for word in ["hello", "hi", "hey", "hallo"]) and not any(word in message_lower for word in ["event", "music", "concert", "show"]):
         return "Hello! I'm De Onderbuik, your AI assistant for discovering events in Amsterdam. What kind of events are you looking for?"
-    
+
     # Default helpful response
     return "I'm here to help you discover amazing events in Amsterdam! You can ask me about:\n\n• Concerts and live music\n• Specific venues like Paradiso or Melkweg\n• Events happening tonight, this weekend, or specific dates\n• Free events or events in your price range\n\nWhat sounds interesting to you?"
 

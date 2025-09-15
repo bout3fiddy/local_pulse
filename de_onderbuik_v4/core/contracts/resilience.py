@@ -5,10 +5,11 @@ Resilience contracts - circuit breakers and fallback strategies.
 """
 
 from abc import ABC, abstractmethod
-from typing import Callable, Any, Optional, Dict, TypeVar, Awaitable
+from collections.abc import Awaitable
 from dataclasses import dataclass
-from enum import Enum
 from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, Callable, Dict, Optional, TypeVar
 
 T = TypeVar('T')
 
@@ -100,7 +101,7 @@ class RateLimiter(ABC):
     async def get_remaining(
         self,
         key: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get remaining quota.
 

@@ -40,19 +40,17 @@ Performance Notes:
 """
 
 import asyncio
-import json
-from typing import Dict, Any, List, Optional
 from datetime import datetime
+from typing import Any, Optional
 
-from .dual_path import DualPathEnricher
-from .resilient_enrichment import ResilientEnrichmentPipeline
-from .cache_manager import EnrichmentCache
-from ..services.service_registry import ServiceRegistry, RegistryFactory
-from ..services.cost_manager import CostManager
 from ..observability.structured_logger import get_logger
 from ..resilience.circuit_breaker import CircuitBreaker, CircuitBreakerConfig
-from .search_query_optimizer import generate_candidate_queries, select_queries
-from .validation import validate_enrichment, compile_final_event_metadata
+from ..services.service_registry import RegistryFactory
+from .cache_manager import EnrichmentCache
+from .dual_path import DualPathEnricher
+from .resilient_enrichment import ResilientEnrichmentPipeline
+from .search_query_optimizer import select_queries
+from .validation import compile_final_event_metadata, validate_enrichment
 
 # ============================================================================
 # ENRICHMENT SOURCES CONFIGURATION
@@ -100,7 +98,7 @@ class EnrichmentOrchestrator:
         # Initialize services
         self.dual_path = DualPathEnricher()
         self.resilient = ResilientEnrichmentPipeline(project_id="local-pulse-test")
-        
+
         # Initialize service registry for external APIs
         self.service_registry = None  # Will be initialized lazily
 
@@ -108,7 +106,7 @@ class EnrichmentOrchestrator:
         kg_config = CircuitBreakerConfig(failure_threshold=5, recovery_timeout=60)
         places_config = CircuitBreakerConfig(failure_threshold=3, recovery_timeout=60)
         tavily_config = CircuitBreakerConfig(failure_threshold=5, recovery_timeout=60)
-        
+
         self.circuits = {
             "google_kg": CircuitBreaker("google_kg", kg_config),
             "places_api": CircuitBreaker("places_api", places_config),
@@ -120,7 +118,7 @@ class EnrichmentOrchestrator:
 
     async def enrich_event(self,
                           event_id: str,
-                          force_refresh: bool = False) -> Dict[str, Any]:
+                          force_refresh: bool = False) -> dict[str, Any]:
         """
         Enrich event with external data.
 
@@ -133,7 +131,7 @@ class EnrichmentOrchestrator:
 
         try:
             self.logger.info(
-                f"Starting enrichment",
+                "Starting enrichment",
                 extra={
                     "event_id": event_id,
                     "force_refresh": force_refresh
@@ -149,14 +147,14 @@ class EnrichmentOrchestrator:
             # Extract enrichment targets
             venue_name = event_data.get("venue_name")
             artist_names = []
-            
+
             # Parse artists from various possible fields
             if event_data.get("artists"):
                 if isinstance(event_data["artists"], str):
                     artist_names = [a.strip() for a in event_data["artists"].split(",")]
                 elif isinstance(event_data["artists"], list):
                     artist_names = event_data["artists"]
-            
+
             # Also check for entity field (singular)
             if event_data.get("entity") and event_data["entity"] not in artist_names:
                 artist_names.append(event_data["entity"])
@@ -246,7 +244,7 @@ class EnrichmentOrchestrator:
 
     async def _enrich_venue(self,
                            venue_name: str,
-                           force_refresh: bool) -> Dict[str, Any]:
+                           force_refresh: bool) -> dict[str, Any]:
         """
         Enrich venue data.
 
@@ -308,7 +306,7 @@ class EnrichmentOrchestrator:
                     f"Source failed: {source['name']}",
                     extra={"error": str(e), "venue": venue_name}
                 )
-                
+
                 # Record failure for circuit breaker
                 if source["name"] in self.circuits:
                     self.circuits[source["name"]].record_failure()
@@ -319,10 +317,10 @@ class EnrichmentOrchestrator:
 
     async def _enrich_artist(self,
                             artist_name: str,
-                            force_refresh: bool) -> Dict[str, Any]:
+                            force_refresh: bool) -> dict[str, Any]:
         """
         Enrich entity data.
-        
+
         @param artist_name: Entity to enrich
         @param force_refresh: Bypass cache
         @return: Entity data with cost
@@ -376,7 +374,7 @@ class EnrichmentOrchestrator:
                     f"Source failed: {source['name']}",
                     extra={"error": str(e), "entity": artist_name}
                 )
-                
+
                 # Record failure for circuit breaker
                 if source["name"] in self.circuits:
                     self.circuits[source["name"]].record_failure()
@@ -385,7 +383,7 @@ class EnrichmentOrchestrator:
         # No data found
         return {"data": {}, "cost": 0, "source": "none"}
 
-    async def _load_event(self, event_id: str) -> Optional[Dict[str, Any]]:
+    async def _load_event(self, event_id: str) -> Optional[dict[str, Any]]:
         """Load event from database."""
         try:
             result = self.events.get(ids=[event_id], include=["metadatas"])
@@ -394,12 +392,12 @@ class EnrichmentOrchestrator:
                 return None
 
             return result['metadatas'][0]
-            
+
         except Exception as e:
             self.logger.error(f"Failed to load event {event_id}: {e}")
             return None
 
-    async def _update_event(self, event_id: str, final_metadata: Dict[str, Any]):
+    async def _update_event(self, event_id: str, final_metadata: dict[str, Any]):
         """Update event with curated metadata post-validation."""
         try:
             # Ensure update includes timestamp
@@ -409,14 +407,14 @@ class EnrichmentOrchestrator:
                 ids=[event_id],
                 metadatas=[metadata_update]
             )
-            
+
             self.logger.debug(f"Updated event {event_id} with curated metadata")
-            
+
         except Exception as e:
             self.logger.error(f"Failed to update event {event_id}: {e}")
 
     # API call methods - these would integrate with the actual services
-    async def _call_google_kg(self, query: str) -> Optional[Dict[str, Any]]:
+    async def _call_google_kg(self, query: str) -> Optional[dict[str, Any]]:
         """Call Google Knowledge Graph API."""
         try:
             # This would call the actual Google KG API
@@ -432,7 +430,7 @@ class EnrichmentOrchestrator:
             self.logger.error(f"Google KG API failed: {e}")
             return None
 
-    async def _call_places_api(self, venue: str) -> Optional[Dict[str, Any]]:
+    async def _call_places_api(self, venue: str) -> Optional[dict[str, Any]]:
         """Call Google Places API."""
         try:
             # This would call the actual Places API
@@ -449,7 +447,7 @@ class EnrichmentOrchestrator:
             self.logger.error(f"Places API failed: {e}")
             return None
 
-    async def _call_tavily(self, query: str) -> Optional[Dict[str, Any]]:
+    async def _call_tavily(self, query: str) -> Optional[dict[str, Any]]:
         """Call Tavily research API."""
         try:
             # This would call the actual Tavily API
@@ -465,7 +463,7 @@ class EnrichmentOrchestrator:
             self.logger.error(f"Tavily API failed: {e}")
             return None
 
-    async def _call_musicbrainz(self, entity: str) -> Optional[Dict[str, Any]]:
+    async def _call_musicbrainz(self, entity: str) -> Optional[dict[str, Any]]:
         """Call MusicBrainz API."""
         try:
             # This would call the actual MusicBrainz API
@@ -481,7 +479,7 @@ class EnrichmentOrchestrator:
             self.logger.error(f"MusicBrainz API failed: {e}")
             return None
 
-    async def _call_spotify(self, entity: str) -> Optional[Dict[str, Any]]:
+    async def _call_spotify(self, entity: str) -> Optional[dict[str, Any]]:
         """Call Spotify API."""
         try:
             # This would call the actual Spotify API
@@ -499,10 +497,10 @@ class EnrichmentOrchestrator:
 
     async def enrich_with_external_services(self,
                                            event_id: str,
-                                           entity_names: List[str] = None) -> Dict[str, Any]:
+                                           entity_names: list[str] = None) -> dict[str, Any]:
         """
         Enrich event entities using external service registry.
-        
+
         @param event_id: Event to enrich
         @type event_id: str
         @param entity_names: Specific entity names to enrich (auto-extracted if None)
@@ -547,12 +545,12 @@ class EnrichmentOrchestrator:
                 )
 
                 enrichment_results["entities"][entity_name] = result
-                
+
                 # Track costs and sources
                 if isinstance(result, dict):
                     cost = result.get('cost_usd', 0.0)
                     source = result.get('source', 'unknown')
-                    
+
                     enrichment_results["total_cost"] += cost
                     if source not in enrichment_results["sources_used"]:
                         enrichment_results["sources_used"].append(source)
@@ -577,18 +575,18 @@ class EnrichmentOrchestrator:
         # Get registry stats for reporting
         registry_stats = await self.service_registry.get_registry_stats()
         enrichment_results["fallbacks_used"] = max(0, registry_stats.total_requests - len(entity_names))
-        
+
         return enrichment_results
 
-    def _extract_all_entities(self, event_data: Dict[str, Any]) -> List[str]:
+    def _extract_all_entities(self, event_data: dict[str, Any]) -> list[str]:
         """Extract all possible entities from event data."""
         entities = []
-        
+
         # Primary entity: event title
         title = event_data.get('title', '')
         if title:
             entities.append(title)
-            
+
             # Try to extract specific entities from title patterns
             if ' at ' in title:
                 # "Performer at Venue" -> extract both
@@ -605,23 +603,23 @@ class EnrichmentOrchestrator:
                 entities.append(parts[0].strip())  # Event
                 if len(parts) > 1:
                     entities.append(parts[1].strip())  # Organizer
-        
+
         # Secondary entity: venue (if not already in title)
         venue = event_data.get('venue', event_data.get('venue_name', ''))
         if venue and venue not in entities:
             entities.append(venue)
-        
+
         # Tertiary entities: categories/tags as entities
         categories = event_data.get('categories', [])
         for category in categories:
             if category and category not in entities:
                 entities.append(category)
-        
+
         # Clean and deduplicate entities
         clean_entities = []
         for entity in entities:
             entity = entity.strip()
             if len(entity) >= 3 and entity not in clean_entities:
                 clean_entities.append(entity)
-        
+
         return clean_entities[:5]  # Limit to 5 entities to control costs

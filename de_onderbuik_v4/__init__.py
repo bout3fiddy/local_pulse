@@ -34,7 +34,7 @@ Example Usage:
     # Development/testing server
     from de_onderbuik_v4.api.critical_path import app
     # uvicorn de_onderbuik_v4.api.critical_path:app --reload
-    
+
     # Production server with ChromaDB for everything
     from de_onderbuik_v4.api.main_app import create_app
     app = create_app()

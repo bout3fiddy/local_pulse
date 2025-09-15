@@ -31,12 +31,12 @@ Dependencies:
 
 Example Usage:
     extractor = UnifiedExtractor()
-    
+
     # For Event Organizer (poster upload)
     event_result = await extractor.extract_event(
         "Jazz Night at Paradiso, March 22, 21:00, €25"
     )
-    
+
     # For Event Seeker (search query)
     query_result = await extractor.extract_query(
         "Looking for jazz concerts this weekend under 30 euros"
@@ -48,24 +48,21 @@ Performance Notes:
     - Full extraction with narrative: 500-1000ms ($0.005/call avg)
 """
 
+import json
 import os
 import re
 import time
-import asyncio
-from typing import Optional, Dict, List, Any, Union
-from datetime import datetime, timedelta
-from dataclasses import dataclass, field
-from enum import Enum
+from dataclasses import dataclass
+from typing import Any, Optional, Union
 
 import aiohttp
-import json
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field
 
 from ..contracts.extraction import (
-    ExtractionResult,
+    ContentExtractor,
     ExtractionMode,
+    ExtractionResult,
     ExtractionStatus,
-    ContentExtractor
 )
 from ..observability.structured_logger import get_logger
 
@@ -105,67 +102,67 @@ class EventSchema(BaseModel):
     Schema for event data extraction from posters/text.
     Used by Event Organizers uploading content.
     """
-    
+
     event_name: str = Field(
         ...,
         description="Name or title of the event"
     )
-    
+
     venue_name: Optional[str] = Field(
         None,
         description="Venue or location name where event takes place"
     )
-    
+
     venue_address: Optional[str] = Field(
         None,
         description="Street address of the venue"
     )
-    
+
     date: Optional[str] = Field(
         None,
         description="Date of the event (YYYY-MM-DD format)"
     )
-    
+
     time: Optional[str] = Field(
         None,
         description="Start time of the event (HH:MM format)"
     )
-    
+
     end_time: Optional[str] = Field(
         None,
         description="End time of the event (HH:MM format)"
     )
-    
+
     price: Optional[float] = Field(
         None,
         description="Ticket price in euros"
     )
-    
+
     price_range: Optional[str] = Field(
         None,
         description="Price range if multiple tiers (e.g., '15-25')"
     )
-    
-    artists: Optional[List[str]] = Field(
+
+    artists: Optional[list[str]] = Field(
         default_factory=list,
         description="List of performing artists or speakers"
     )
-    
+
     genre: Optional[str] = Field(
         None,
         description="Genre or category of event (jazz, techno, theatre, etc.)"
     )
-    
+
     description: Optional[str] = Field(
         None,
         description="Brief description of the event"
     )
-    
+
     age_restriction: Optional[str] = Field(
         None,
         description="Age restrictions (e.g., '18+', 'all ages')"
     )
-    
+
     ticket_url: Optional[str] = Field(
         None,
         description="URL for ticket purchase"
@@ -177,52 +174,52 @@ class SearchQuerySchema(BaseModel):
     Schema for understanding Event Seeker search queries.
     Extracts intent, filters, and preferences.
     """
-    
+
     intent: str = Field(
         ...,
         description="What the user is looking for (e.g., 'find events', 'get details')"
     )
-    
+
     event_type: Optional[str] = Field(
         None,
         description="Type of event sought (concert, theatre, exhibition, etc.)"
     )
-    
+
     genre_preference: Optional[str] = Field(
         None,
         description="Music genre or event category preference"
     )
-    
+
     date_filter: Optional[str] = Field(
         None,
         description="Date constraint (tonight, tomorrow, this weekend, specific date)"
     )
-    
+
     location_filter: Optional[str] = Field(
         None,
         description="Location or venue preference"
     )
-    
+
     price_limit: Optional[float] = Field(
         None,
         description="Maximum price willing to pay"
     )
-    
+
     time_preference: Optional[str] = Field(
         None,
         description="Preferred time (evening, afternoon, late night)"
     )
-    
+
     group_size: Optional[int] = Field(
         None,
         description="Number of people attending"
     )
-    
+
     accessibility_needs: Optional[bool] = Field(
         None,
         description="Whether accessibility is required"
     )
-    
+
     mood: Optional[str] = Field(
         None,
         description="Mood or vibe sought (relaxed, energetic, romantic, etc.)"
@@ -235,7 +232,7 @@ class SearchQuerySchema(BaseModel):
 
 class PatternExtractor:
     """High-performance regex-based extraction as fallback."""
-    
+
     def __init__(self):
         self.date_patterns = [
             r'(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{2,4}))?',
@@ -243,21 +240,21 @@ class PatternExtractor:
             r'(\d{4})[\-/](\d{1,2})[\-/](\d{1,2})',
             r'(tonight|tomorrow|today|this\s+weekend|morgen|vanavond)',
         ]
-        
+
         self.price_patterns = [
             r'[€$£]\s?(\d+(?:[.,]\d{2})?)',
             r'(\d+(?:[.,]\d{2})?)\s?(?:euro|euros|dollar|dollars|gbp)',
         ]
-        
+
         self.time_patterns = [
             r'(\d{1,2}):(\d{2})',
             r'(\d{1,2})\s?(am|pm|uur)',
         ]
-    
-    def extract(self, text: str) -> Dict[str, Any]:
+
+    def extract(self, text: str) -> dict[str, Any]:
         """Quick pattern extraction for common fields."""
         start_time = time.time()
-        
+
         results = {
             'dates': [],
             'times': [],
@@ -266,38 +263,38 @@ class PatternExtractor:
             'confidence': 0.0,
             'extraction_time_ms': 0.0
         }
-        
+
         if not text:
             return results
-        
+
         # Extract dates
         for pattern in self.date_patterns:
             matches = re.finditer(pattern, text, re.IGNORECASE)
             for match in matches:
                 date_info = {
                     'raw': match.group(),
-                    'type': 'relative' if any(rel in match.group().lower() 
-                                            for rel in ['tonight', 'tomorrow', 'morgen', 'vanavond']) 
+                    'type': 'relative' if any(rel in match.group().lower()
+                                            for rel in ['tonight', 'tomorrow', 'morgen', 'vanavond'])
                                           else 'explicit'
                 }
                 results['dates'].append(date_info)
-        
+
         # Extract prices
         for pattern in self.price_patterns:
             matches = re.finditer(pattern, text, re.IGNORECASE)
             for match in matches:
                 results['prices'].append(match.group())
-        
+
         # Also check for "free" events
         if re.search(r'\bfree\b', text, re.IGNORECASE):
             results['prices'].append('free')
-        
+
         # Extract times
         for pattern in self.time_patterns:
             matches = re.finditer(pattern, text, re.IGNORECASE)
             for match in matches:
                 results['times'].append(match.group())
-        
+
         # Extract venues (simple pattern)
         venue_patterns = [
             r'(?:at|@|in)\s+([A-Z][A-Za-z\s&\',-]+?)(?:[,\.\n]|$)',
@@ -308,14 +305,14 @@ class PatternExtractor:
                 venue = match.group(1).strip()
                 if len(venue) > 2:  # Filter out too short matches
                     results['venues'].append(venue)
-        
+
         # Calculate confidence
-        fields_found = sum(1 for v in [results['dates'], results['times'], 
+        fields_found = sum(1 for v in [results['dates'], results['times'],
                                        results['prices'], results['venues']] if v)
         results['confidence'] = min(fields_found / 4.0, 1.0)
-        
+
         results['extraction_time_ms'] = (time.time() - start_time) * 1000
-        
+
         return results
 
 
@@ -328,21 +325,21 @@ class UnifiedExtractor(ContentExtractor):
     Unified extraction using Google's LangExtract library.
     Handles both Event Organizer uploads and Event Seeker queries.
     """
-    
+
     def __init__(self, use_local_model: bool = False):
         """
         Initialize extractor with LangExtract.
-        
+
         @param use_local_model: Use Ollama for local inference (FREE)
         """
         self.logger = logger
         self.pattern_extractor = PatternExtractor()
         self.use_local_model = use_local_model
-        
+
         # Set up API configuration
         self.api_key = os.environ.get('OPENROUTER_API_KEY', '')
         self.base_url = "https://openrouter.ai/api/v1/chat/completions"
-        
+
         # Configure models based on preference
         if use_local_model:
             # Use Ollama for FREE local inference
@@ -353,12 +350,12 @@ class UnifiedExtractor(ContentExtractor):
             # Use single Gemini multimodal model via OpenRouter API
             self.multimodal_model_id = os.environ.get('MULTIMODAL_MODEL', 'google/gemma-3-27b-it:free')
             logger.info(f"Using multimodal model: {self.multimodal_model_id}")
-        
+
         # Cache for extraction examples (improves quality)
         self.event_examples = self._load_event_examples()
         self.query_examples = self._load_query_examples()
-    
-    def _load_event_examples(self) -> List[ExampleData]:
+
+    def _load_event_examples(self) -> list[ExampleData]:
         """Load examples for event extraction."""
         return [
             ExampleData(
@@ -387,8 +384,8 @@ class UnifiedExtractor(ContentExtractor):
                 )
             )
         ]
-    
-    def _load_query_examples(self) -> List[ExampleData]:
+
+    def _load_query_examples(self) -> list[ExampleData]:
         """Load examples for query understanding."""
         return [
             ExampleData(
@@ -413,7 +410,7 @@ class UnifiedExtractor(ContentExtractor):
                 )
             )
         ]
-    
+
     async def extract(
         self,
         content: Union[str, bytes],
@@ -422,18 +419,18 @@ class UnifiedExtractor(ContentExtractor):
     ) -> ExtractionResult:
         """
         Main extraction method routing to appropriate handler.
-        
+
         @param content: Content to extract from
         @param mode: Extraction mode
         @param correlation_id: Request correlation ID
         @return: Extraction result
         """
         start_time = time.time()
-        
+
         # Convert bytes to string if needed
         if isinstance(content, bytes):
             content = content.decode('utf-8')
-        
+
         try:
             # Route based on mode
             if mode == ExtractionMode.TEXT_SEMANTIC:
@@ -442,29 +439,29 @@ class UnifiedExtractor(ContentExtractor):
                     result = await self.extract_event(content)
                 else:
                     result = await self.extract_query(content)
-            
+
             elif mode == ExtractionMode.POSTER_VISION:
                 # Event organizer uploading poster
                 result = await self.extract_event(content)
-            
+
             else:  # CHAT_CONTEXT
                 # Conversation context - understand intent
                 result = await self.extract_query(content)
-            
+
             result.processing_time_ms = (time.time() - start_time) * 1000
             result.status = ExtractionStatus.SUCCESS
-            
+
             return result
-            
+
         except Exception as e:
             self.logger.error(
                 f"Extraction failed: {e}",
                 extra={"correlation_id": correlation_id}
             )
-            
+
             # Fallback to pattern extraction
             pattern_results = self.pattern_extractor.extract(content)
-            
+
             result = ExtractionResult()
             # Map pattern results to event_data
             result.event_data = {
@@ -476,38 +473,38 @@ class UnifiedExtractor(ContentExtractor):
             result.confidence = pattern_results.get('confidence', 0.3)
             result.status = ExtractionStatus.PARTIAL_SUCCESS
             result.processing_time_ms = (time.time() - start_time) * 1000
-            
+
             return result
-    
-    async def health_check(self) -> Dict[str, str]:
+
+    async def health_check(self) -> dict[str, str]:
         """
         Check if the extractor service is healthy.
-        
+
         @return: Health status of components
         """
         health = {}
-        
+
         # Check pattern extractor
         try:
             test_text = "Test event on 2024-03-22"
-            result = self.pattern_extractor.extract(test_text)
+            self.pattern_extractor.extract(test_text)
             health['pattern_extractor'] = 'healthy'
         except Exception as e:
             health['pattern_extractor'] = f'unhealthy: {e}'
-        
+
         # Check API availability (circuit breaker)
         health['circuit_breaker'] = 'closed'  # Default to closed (healthy)
-        
+
         # Cache status
         health['cache_size'] = '0'  # No cache implemented yet
-        
+
         return health
-    
+
     async def extract_event(self, content: str) -> ExtractionResult:
         """
         Extract event information from organizer content.
         Uses OpenRouter API with EventSchema.
-        
+
         @param content: Event description or poster text
         @return: Extracted event data
         """
@@ -518,12 +515,12 @@ class UnifiedExtractor(ContentExtractor):
                 schema=EventSchema,
                 examples=self.event_examples
             )
-            
+
             # Convert to our result format
             result = ExtractionResult()
-            
+
             if event_data:
-                
+
                 result.event_data = {
                     'event_name': event_data.get('event_name'),
                     'venue_name': event_data.get('venue_name'),
@@ -539,22 +536,22 @@ class UnifiedExtractor(ContentExtractor):
                     'age_restriction': event_data.get('age_restriction'),
                     'ticket_url': event_data.get('ticket_url')
                 }
-                
+
                 # Calculate confidence based on how many fields were extracted
                 filled_fields = sum(1 for v in result.event_data.values() if v)
                 total_fields = len(result.event_data)
                 result.confidence = filled_fields / total_fields
-                
+
                 # Generate narrative
                 result.narrative = self._create_event_narrative(result.event_data)
-            
+
             else:
                 result.confidence = 0.0
                 result.event_data = {}
-            
+
             result.model_used = self.multimodal_model_id
             result.estimated_cost_usd = 0.001  # OpenRouter with Gemini 2.0 Flash
-            
+
             # Populate candidate search strings for downstream enrichment
             try:
                 event_name = (result.event_data or {}).get('event_name') or ''
@@ -580,18 +577,18 @@ class UnifiedExtractor(ContentExtractor):
             except Exception:
                 # Non-blocking; leave search_strings empty on failure
                 result.search_strings = result.search_strings or {}
-            
+
             return result
-            
+
         except Exception as e:
             self.logger.error(f"Event extraction failed: {e}")
             raise
-    
+
     async def extract_query(self, content: str) -> ExtractionResult:
         """
         Extract search intent from Event Seeker queries.
         Uses OpenRouter API with SearchQuerySchema.
-        
+
         @param content: User's search query
         @return: Extracted query parameters
         """
@@ -602,11 +599,11 @@ class UnifiedExtractor(ContentExtractor):
                 schema=SearchQuerySchema,
                 examples=self.query_examples
             )
-            
+
             result = ExtractionResult()
-            
+
             if query_data:
-                
+
                 # Store as search filters
                 result.search_filters = {
                     'intent': query_data.get('intent'),
@@ -620,32 +617,32 @@ class UnifiedExtractor(ContentExtractor):
                     'accessible': query_data.get('accessibility_needs'),
                     'mood': query_data.get('mood')
                 }
-                
+
                 # Remove None values
                 result.search_filters = {k: v for k, v in result.search_filters.items() if v is not None}
-                
+
                 result.confidence = 0.9  # High confidence for structured extraction
-                
+
                 # Create semantic query for vector search
                 result.semantic_query = self._build_semantic_query(result.search_filters)
-            
+
             else:
                 result.search_filters = {}
                 result.confidence = 0.0
-            
+
             result.model_used = self.multimodal_model_id
             result.estimated_cost_usd = 0.0005  # OpenRouter query extraction
-            
+
             return result
-            
+
         except Exception as e:
             self.logger.error(f"Query extraction failed: {e}")
             raise
-    
-    async def _extract_with_schema(self, content: str, schema: type[BaseModel], examples: List[Dict] = None) -> Dict[str, Any]:
+
+    async def _extract_with_schema(self, content: str, schema: type[BaseModel], examples: list[dict] = None) -> dict[str, Any]:
         """
         Extract structured data using OpenRouter API directly.
-        
+
         @param content: Text content to extract from
         @param schema: Pydantic schema to extract data into
         @param examples: Optional examples for few-shot learning
@@ -655,10 +652,10 @@ class UnifiedExtractor(ContentExtractor):
         system_prompt = f"""
         Extract information from the text according to this schema:
         {json.dumps(schema.model_json_schema(), indent=2)}
-        
+
         Return ONLY valid JSON matching the schema.
         """
-        
+
         # Add examples if provided
         if examples:
             system_prompt += "\n\nExamples:\n"
@@ -666,14 +663,14 @@ class UnifiedExtractor(ContentExtractor):
                 if isinstance(ex, dict) and 'input' in ex and 'output' in ex:
                     system_prompt += f"Input: {ex['input']}\n"
                     system_prompt += f"Output: {json.dumps(ex['output'])}\n\n"
-        
+
         # Make API call
         async with aiohttp.ClientSession() as session:
             headers = {
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json"
             }
-            
+
             payload = {
                 "model": self.multimodal_model_id,
                 "messages": [
@@ -683,7 +680,7 @@ class UnifiedExtractor(ContentExtractor):
                 "temperature": 0.1,  # Low temperature for consistency
                 "response_format": {"type": "json_object"}  # Force JSON output
             }
-            
+
             try:
                 async with session.post(
                     self.base_url,
@@ -692,25 +689,25 @@ class UnifiedExtractor(ContentExtractor):
                     timeout=aiohttp.ClientTimeout(total=30)
                 ) as response:
                     result = await response.json()
-                    
+
                     if 'error' in result:
                         raise LLMExtractionError(f"OpenRouter API error: {result['error']}")
-                    
+
                     # Extract JSON from response
                     json_str = result['choices'][0]['message']['content']
                     extracted_data = json.loads(json_str)
-                    
+
                     # Validate with Pydantic
                     validated = schema(**extracted_data)
                     return validated.model_dump()
-                    
+
             except aiohttp.ClientError as e:
                 raise LLMExtractionError(f"Network error calling OpenRouter: {e}")
             except json.JSONDecodeError as e:
                 raise LLMExtractionError(f"Invalid JSON response from OpenRouter: {e}")
             except Exception as e:
                 raise LLMExtractionError(f"Extraction failed: {e}")
-    
+
     def _is_event_description(self, text: str) -> bool:
         """
         Determine if text describes an event (organizer) or searches for one (seeker).
@@ -724,7 +721,7 @@ class UnifiedExtractor(ContentExtractor):
             r'featuring',  # Entity listings
             r'presents',  # Presentation format
         ]
-        
+
         # Search queries tend to have questions or preferences
         search_indicators = [
             r'\?',  # Questions
@@ -735,60 +732,60 @@ class UnifiedExtractor(ContentExtractor):
             r'under\s+[€$]?\d+',  # Price limits
             r'around\s+\d+',  # Approximate times
         ]
-        
+
         event_score = sum(1 for pattern in event_indicators if re.search(pattern, text, re.I))
         search_score = sum(1 for pattern in search_indicators if re.search(pattern, text, re.I))
-        
+
         return event_score > search_score
-    
-    def _create_event_narrative(self, event_data: Dict) -> str:
+
+    def _create_event_narrative(self, event_data: dict) -> str:
         """Create searchable narrative from event data."""
         parts = []
-        
+
         if event_data.get('event_name'):
             parts.append(event_data['event_name'])
-        
+
         if event_data.get('description'):
             parts.append(event_data['description'])
-        
+
         if event_data.get('venue_name'):
             parts.append(f"at {event_data['venue_name']}")
-        
+
         if event_data.get('date'):
             parts.append(f"on {event_data['date']}")
-        
+
         if event_data.get('time'):
             parts.append(f"starting at {event_data['time']}")
-        
+
         if event_data.get('artists'):
             artists_str = ", ".join(event_data['artists'])
             parts.append(f"featuring {artists_str}")
-        
+
         if event_data.get('genre'):
             parts.append(f"Genre: {event_data['genre']}")
-        
+
         if event_data.get('price'):
             parts.append(f"Tickets from €{event_data['price']}")
-        
+
         return " ".join(parts)
-    
-    def _build_semantic_query(self, filters: Dict) -> str:
+
+    def _build_semantic_query(self, filters: dict) -> str:
         """Build semantic search query from extracted filters."""
         parts = []
-        
+
         if filters.get('event_type'):
             parts.append(filters['event_type'])
-        
+
         if filters.get('genre'):
             parts.append(filters['genre'])
-        
+
         if filters.get('date'):
             parts.append(filters['date'])
-        
+
         if filters.get('location'):
             parts.append(f"in {filters['location']}")
-        
+
         if filters.get('mood'):
             parts.append(filters['mood'])
-        
+
         return " ".join(parts) if parts else "events"

@@ -4,7 +4,7 @@ Service Configuration - External API Configuration Management
 Purpose:
     Centralizes configuration for all ACTIVE external services with
     environment-based settings, credential management, and limits.
-    
+
     ACTIVE SERVICES: Tavily, Google KG, Google Places, OpenRouter, OpenAI
 
 Critical Components:
@@ -44,11 +44,11 @@ Performance Notes:
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Optional
 from enum import Enum
-import json
+from typing import Any, Optional
 
 from dotenv import load_dotenv
+
 load_dotenv()  # Load .env file automatically
 
 from ..observability.structured_logger import get_logger
@@ -90,7 +90,7 @@ class GoogleKGConfig:
     cache_ttl: int = 86400  # 24 hours (stable data)
     cost_per_request: float = 0.0  # Free tier
     max_entities_per_request: int = 20
-    languages: List[str] = field(default_factory=lambda: ['en', 'nl'])
+    languages: list[str] = field(default_factory=lambda: ['en', 'nl'])
 
 @dataclass
 class GooglePlacesConfig:
@@ -101,7 +101,7 @@ class GooglePlacesConfig:
     timeout: float = 5.0
     cache_ttl: int = 604800  # 7 days (venue details rarely change)
     cost_per_request: float = 0.017  # Basic data fields
-    fields: List[str] = field(default_factory=lambda: [
+    fields: list[str] = field(default_factory=lambda: [
         'name', 'formatted_address', 'rating', 'user_ratings_total',
         'opening_hours', 'website', 'formatted_phone_number', 'price_level'
     ])
@@ -116,7 +116,7 @@ class TavilyConfig:
     timeout: float = 10.0
     cache_ttl: int = 86400  # 24 hours (web data changes)
     cost_per_request: float = 0.008  # Per credit
-    
+
     # Tavily best practices settings
     search_depth: TavilySearchDepth = TavilySearchDepth.BASIC
     max_results: int = 5  # Keep under 10 for relevance
@@ -125,16 +125,16 @@ class TavilyConfig:
     include_raw_content: bool = False  # Use two-step process instead
     include_answer: bool = True
     topic: TavilyTopic = TavilyTopic.GENERAL
-    
+
     # Date filtering
     days_back: int = 30  # For news topics
-    
+
     # Domain filtering (keep minimal per best practices)
-    include_domains: List[str] = field(default_factory=list)
-    exclude_domains: List[str] = field(default_factory=lambda: [
+    include_domains: list[str] = field(default_factory=list)
+    exclude_domains: list[str] = field(default_factory=lambda: [
         'pinterest.com', 'instagram.com', 'facebook.com'  # Social media
     ])
-    
+
     # Auto-optimization
     auto_parameters: bool = True
 
@@ -143,10 +143,10 @@ class OpenRouterConfig:
     """OpenRouter API configuration for LLM synthesis."""
     api_key: Optional[str] = None
     enabled: bool = False
-    
+
     # Single multimodal model for all use cases
     multimodal_model: str = 'google/gemma-3-27b-it:free'  # For text and image processing, extraction, synthesis
-    
+
     rate_limit: int = 10  # requests per second
     timeout: float = 30.0
     max_tokens: int = 500
@@ -170,14 +170,14 @@ class OpenAIConfig:
 @dataclass
 class ServiceConfiguration:
     """Complete external service configuration."""
-    
+
     # Service configurations
     google_kg: GoogleKGConfig = field(default_factory=GoogleKGConfig)
     google_places: GooglePlacesConfig = field(default_factory=GooglePlacesConfig)
     tavily: TavilyConfig = field(default_factory=TavilyConfig)
     openrouter: OpenRouterConfig = field(default_factory=OpenRouterConfig)
     openai: OpenAIConfig = field(default_factory=OpenAIConfig)
-    
+
     # Global settings
     total_cost_limit_per_day: float = 10.0
     per_request_cost_limit: float = 0.10
@@ -188,12 +188,12 @@ class ServiceConfiguration:
     enable_query_optimizer: bool = True
     kg_max_query_tokens: int = 8
     tavily_max_query_tokens: int = 12
-    
+
     # Validation settings (Sprint 2)
     enable_enrichment_validation: bool = True
     validation_min_relevance: float = 0.6
     validation_low_confidence_fallback: bool = False
-    
+
     # Environment
     environment: str = "development"
     debug_mode: bool = False
@@ -202,7 +202,7 @@ class ServiceConfiguration:
     def load_from_env(cls) -> 'ServiceConfiguration':
         """
         Load configuration from environment variables.
-        
+
         @return: Configured service configuration
         @rtype: ServiceConfiguration
         """
@@ -288,10 +288,10 @@ class ServiceConfiguration:
 
         return config
 
-    def validate_config(self) -> Dict[str, Any]:
+    def validate_config(self) -> dict[str, Any]:
         """
         Validate configuration and return status.
-        
+
         @return: Validation results
         @rtype: Dict[str, Any]
         """
@@ -319,7 +319,7 @@ class ServiceConfiguration:
                     validation["valid"] = False
                 else:
                     validation["enabled_services"].append(service_name)
-                    
+
                     # Estimate daily cost (rough calculation)
                     if hasattr(service_config, 'cost_per_request'):
                         estimated_requests = 100  # Conservative estimate
@@ -339,7 +339,7 @@ class ServiceConfiguration:
                 validation["warnings"].append(
                     "Tavily max_results > 10 may reduce relevance (best practice: ≤10)"
                 )
-            
+
             if len(self.tavily.include_domains) > 5:
                 validation["warnings"].append(
                     "Tavily include_domains list is large (best practice: ≤5 domains)"
@@ -357,10 +357,10 @@ class ServiceConfiguration:
 
         return validation
 
-    def get_enabled_services(self) -> List[str]:
+    def get_enabled_services(self) -> list[str]:
         """
         Get list of enabled service names.
-        
+
         @return: List of enabled service names
         @rtype: List[str]
         """
@@ -377,10 +377,10 @@ class ServiceConfiguration:
             enabled.append("openai")
         return enabled
 
-    def get_rate_limits(self) -> Dict[str, int]:
+    def get_rate_limits(self) -> dict[str, int]:
         """
         Get rate limits for all services.
-        
+
         @return: Service rate limits
         @rtype: Dict[str, int]
         """
@@ -392,10 +392,10 @@ class ServiceConfiguration:
             "openai": self.openai.rate_limit
         }
 
-    def get_cost_limits(self) -> Dict[str, float]:
+    def get_cost_limits(self) -> dict[str, float]:
         """
         Get cost limits and estimates.
-        
+
         @return: Cost information
         @rtype: Dict[str, float]
         """
@@ -409,10 +409,10 @@ class ServiceConfiguration:
             "openai_cost": self.openai.cost_per_1k_tokens / 1000  # Per token
         }
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """
         Convert configuration to dictionary (for serialization).
-        
+
         @return: Configuration as dictionary
         @rtype: Dict[str, Any]
         """
@@ -462,14 +462,14 @@ class ServiceConfiguration:
 
 class ConfigurationFactory:
     """Factory for creating service configurations."""
-    
+
     _instance: Optional[ServiceConfiguration] = None
-    
+
     @classmethod
     def get_config(cls, reload: bool = False) -> ServiceConfiguration:
         """
         Get singleton service configuration.
-        
+
         @param reload: Force reload from environment
         @type reload: bool
         @return: Service configuration
@@ -477,7 +477,7 @@ class ConfigurationFactory:
         """
         if cls._instance is None or reload:
             cls._instance = ServiceConfiguration.load_from_env()
-            
+
             # Validate configuration
             validation = cls._instance.validate_config()
             if not validation["valid"]:
@@ -486,13 +486,13 @@ class ConfigurationFactory:
                     extra={"errors": validation["errors"]}
                 )
                 raise ValueError(f"Configuration errors: {validation['errors']}")
-            
+
             if validation["warnings"]:
                 logger.warning(
                     "Service configuration warnings",
                     extra={"warnings": validation["warnings"]}
                 )
-        
+
         return cls._instance
 
     @classmethod

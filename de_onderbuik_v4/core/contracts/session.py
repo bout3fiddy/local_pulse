@@ -5,10 +5,11 @@ Session management contracts - stateful user interactions.
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from typing import Any, Dict, List, Optional
+
 
 class SessionState(Enum):
     """Session lifecycle states."""
@@ -30,7 +31,7 @@ class SessionContext:
 
     # Conversation history
     message_count: int = 0
-    query_history: List[str] = field(default_factory=list)
+    query_history: list[str] = field(default_factory=list)
 
     # Cost tracking
     total_cost_usd: float = 0.0
@@ -63,7 +64,7 @@ class SessionManager(ABC):
     async def create_session(
         self,
         user_id: Optional[str] = None,
-        detected_language: str = "en"
+        detected_language: str = "en"  # noqa: ARG002
     ) -> SessionContext:
         """
         Create new session.
@@ -92,7 +93,7 @@ class SessionManager(ABC):
     async def update_session(
         self,
         session_id: str,
-        updates: Dict[str, Any]
+        updates: dict[str, Any]
     ) -> SessionContext:
         """
         Update session state.

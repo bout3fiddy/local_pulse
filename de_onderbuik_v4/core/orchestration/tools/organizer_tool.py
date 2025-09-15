@@ -43,7 +43,6 @@ Performance Notes:
     - Queue submission: <50ms
 """
 
-from typing import Dict, Any, Optional
 from datetime import datetime
 
 from ...observability.structured_logger import get_logger
@@ -65,7 +64,7 @@ class OrganizerTool:
     def __init__(self, ingestion_pipeline=None, unified_extractor=None, queue_service=None):
         """
         Initialize organizer tool.
-        
+
         @param ingestion_pipeline: Semantic ingestion pipeline
         @type ingestion_pipeline: Optional[SemanticIngestionPipeline]
         @param unified_extractor: Content extraction service
@@ -80,7 +79,7 @@ class OrganizerTool:
 
     async def run(self, action: str, content: str = None,
                   content_type: str = "text", organizer_id: str = None,
-                  **kwargs) -> Dict:
+                  **kwargs) -> dict:
         """
         Execute organizer operations.
 
@@ -111,7 +110,7 @@ class OrganizerTool:
 
         except Exception as e:
             self.logger.error(
-                f"Organizer operation failed",
+                "Organizer operation failed",
                 extra={"action": action, "error": str(e)},
                 exc_info=True
             )
@@ -122,8 +121,8 @@ class OrganizerTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _ingest_content(self, content: str, content_type: str, 
-                             organizer_id: str) -> Dict:
+    async def _ingest_content(self, content: str, content_type: str,
+                             organizer_id: str) -> dict:
         """Ingest content and schedule enrichment."""
         if not content:
             return {
@@ -175,7 +174,7 @@ class OrganizerTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _preview_content(self, content: str, content_type: str) -> Dict:
+    async def _preview_content(self, content: str, content_type: str) -> dict:
         """Preview content extraction without ingesting."""
         if not content:
             return {
@@ -212,7 +211,7 @@ class OrganizerTool:
                 "metadata": {"tool": self.name}
             }
 
-    async def _get_ingestion_status(self, job_id: str) -> Dict:
+    async def _get_ingestion_status(self, job_id: str) -> dict:
         """Get status of ingestion job."""
         if not job_id:
             return {
@@ -296,7 +295,7 @@ class OrganizerTool:
         try:
             event_id = getattr(event, 'id', str(event))
             event_data = getattr(event, 'model_dump', lambda: {})()
-            
+
             if hasattr(self.queue, 'submit_enrichment'):
                 return await self.queue.submit_enrichment(
                     entity_id=event_id,
@@ -322,7 +321,7 @@ class OrganizerTool:
             self.logger.warning(f"Enrichment queueing failed: {e}")
             return None
 
-    def _format_extracted_data(self, extracted_data) -> Dict:
+    def _format_extracted_data(self, extracted_data) -> dict:
         """Format extracted data for response."""
         if hasattr(extracted_data, 'model_dump'):
             return extracted_data.model_dump()

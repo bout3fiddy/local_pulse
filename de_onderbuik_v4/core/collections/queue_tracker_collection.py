@@ -43,11 +43,11 @@ Performance Notes:
     - History retrieval: <50ms
 """
 
-from typing import Optional, Dict, List, Any
+import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from dataclasses import dataclass
-import json
+from typing import Any, Optional
 
 from ..database.chromadb_manager import ChromaDBManager
 from ..observability.structured_logger import get_logger
@@ -80,8 +80,8 @@ class JobTracking:
     completed_at: Optional[datetime] = None
 
     # Job details
-    input_data: Dict[str, Any] = None
-    output_data: Dict[str, Any] = None
+    input_data: dict[str, Any] = None
+    output_data: dict[str, Any] = None
     error: Optional[str] = None
 
     # Performance
@@ -95,7 +95,7 @@ class JobTracking:
     organizer_id: Optional[str] = None
     event_id: Optional[str] = None
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """Convert to ChromaDB metadata."""
         return {
             "job_id": self.job_id,
@@ -165,8 +165,8 @@ class QueueTrackerCollection:
                        job_id: str,
                        job_type: str,
                        status: JobStatusEnum,
-                       input_data: Optional[Dict] = None,
-                       output_data: Optional[Dict] = None,
+                       input_data: Optional[dict] = None,
+                       output_data: Optional[dict] = None,
                        error: Optional[str] = None,
                        cost: float = 0.0,
                        organizer_id: Optional[str] = None,
@@ -325,7 +325,6 @@ class QueueTrackerCollection:
             metrics.total_jobs = len(results.ids)
 
             processing_times = []
-            queue_times = []
             retry_count = 0
 
             for metadata in results.metadatas:
@@ -361,9 +360,9 @@ class QueueTrackerCollection:
 
         return metrics
 
-    async def get_jobs_by_organizer(self, 
-                                   organizer_id: str, 
-                                   limit: int = 50) -> List[JobTracking]:
+    async def get_jobs_by_organizer(self,
+                                   organizer_id: str,
+                                   limit: int = 50) -> list[JobTracking]:
         """
         Get recent jobs for an organizer.
 
@@ -381,7 +380,7 @@ class QueueTrackerCollection:
         if results.ids:
             for i, metadata in enumerate(results.metadatas):
                 doc_data = json.loads(results.documents[i])
-                
+
                 job = JobTracking(
                     job_id=metadata["job_id"],
                     job_type=metadata["job_type"],

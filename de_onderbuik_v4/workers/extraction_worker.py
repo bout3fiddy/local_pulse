@@ -36,15 +36,16 @@ Performance Notes:
     - Notification: 10ms
 """
 
-from typing import Dict, Any
-import base64
 from datetime import datetime
+from typing import Any
+
+from de_onderbuik_v4.core.contracts.extraction import ExtractionMode
+from de_onderbuik_v4.core.extraction.unified import UnifiedExtractor
+from de_onderbuik_v4.core.observability.structured_logger import get_logger
+from de_onderbuik_v4.core.queue.job_models import ExtractionJob, JobType, NotificationJob
 
 from .base_worker import BaseWorker, WorkerContext
-from de_onderbuik_v4.core.queue.job_models import ExtractionJob, JobType, NotificationJob
-from de_onderbuik_v4.core.extraction.unified import UnifiedExtractor
-from de_onderbuik_v4.core.contracts.extraction import ExtractionMode
-from de_onderbuik_v4.core.observability.structured_logger import get_logger
+
 # Optional: Only import if using OpenAI embeddings for higher quality
 # from chromadb.utils import embedding_functions
 # from de_onderbuik_v4.core.contracts.config import V4Config
@@ -84,7 +85,7 @@ class ExtractionWorker(BaseWorker):
         #         embedding_function=openai_ef
         #     )
 
-    async def process(self, job: ExtractionJob) -> Dict[str, Any]:
+    async def process(self, job: ExtractionJob) -> dict[str, Any]:
         """
         Process extraction job.
 
@@ -128,7 +129,7 @@ class ExtractionWorker(BaseWorker):
 
             # ChromaDB will automatically generate embeddings from documents
             document_text = extracted.narrative or extracted.description or "Event information extracted"
-            
+
             self.events_collection.add(
                 ids=[event_id],
                 documents=[document_text],
@@ -197,6 +198,7 @@ class ExtractionWorker(BaseWorker):
         """
         # Use OpenRouter with Gemini multimodal model for poster analysis
         import aiohttp
+
         from de_onderbuik_v4.core.contracts.config import V4Config
 
         config = V4Config()
@@ -227,28 +229,27 @@ class ExtractionWorker(BaseWorker):
             "temperature": 0.3  # Lower temperature for more consistent extraction
         }
 
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers=headers,
-                json=payload
-            ) as response:
-                if response.status == 200:
-                    result = await response.json()
-                    return result["choices"][0]["message"]["content"]
-                else:
-                    # Fall back to same model (no separate fallback needed for multimodal)
-                    payload["model"] = config.models.multimodal_model
-                    async with session.post(
-                        "https://openrouter.ai/api/v1/chat/completions",
-                        headers=headers,
-                        json=payload
-                    ) as fallback_response:
-                        if fallback_response.status == 200:
-                            result = await fallback_response.json()
-                            return result["choices"][0]["message"]["content"]
-                        else:
-                            raise Exception(f"Vision model failed: {fallback_response.status}")
+        async with aiohttp.ClientSession() as session, session.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers=headers,
+            json=payload
+        ) as response:
+            if response.status == 200:
+                result = await response.json()
+                return result["choices"][0]["message"]["content"]
+            else:
+                # Fall back to same model (no separate fallback needed for multimodal)
+                payload["model"] = config.models.multimodal_model
+                async with session.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    json=payload
+                ) as fallback_response:
+                    if fallback_response.status == 200:
+                        result = await fallback_response.json()
+                        return result["choices"][0]["message"]["content"]
+                    else:
+                        raise Exception(f"Vision model failed: {fallback_response.status}")
 
     async def _notify_session(self,
                             session_id: str,

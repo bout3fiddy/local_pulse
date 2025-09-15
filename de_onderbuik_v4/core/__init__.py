@@ -39,12 +39,12 @@ Example Usage:
     from de_onderbuik_v4.core.classification import PatternClassifier
     from de_onderbuik_v4.core.search import HybridSearchEngine
     from de_onderbuik_v4.core.response import ResponseOrchestrator
-    
+
     # Build pipeline
     classifier = PatternClassifier()
     search = ChromaDBSearchEngine(chromadb_client)  # Unified search with ChromaDB
     response_gen = ResponseOrchestrator()
-    
+
     # Process query
     classification = classifier.classify(query)
     results = await search.search(classification)

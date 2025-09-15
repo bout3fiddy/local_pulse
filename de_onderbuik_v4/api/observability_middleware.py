@@ -33,7 +33,7 @@ Dependencies:
 Example Usage:
     app = FastAPI()
     app.middleware("http")(observability_middleware)
-    
+
     # In route handler, access correlation ID:
     @app.get("/query")
     async def query(request: Request):
@@ -47,12 +47,13 @@ Performance Notes:
     - No impact on request latency
 """
 
-from fastapi import Request, HTTPException
-from fastapi.responses import JSONResponse
+import logging
 import time
 import uuid
 
-import logging
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
 
 # Use simple logging instead of structured logger for now
 def get_logger(name):
@@ -83,15 +84,15 @@ logger = get_logger("api")
 async def observability_middleware(request: Request, call_next):
     """Middleware that adds observability to every request."""
     start_time = time.time()
-    
+
     # Generate correlation ID
     correlation_id = request.headers.get("X-Correlation-ID", str(uuid.uuid4()))
     set_correlation_id(correlation_id)
-    
+
     # Store in request state
     request.state.correlation_id = correlation_id
     request.state.start_time = start_time
-    
+
     # Log request
     logger.info(
         f"Request started: {request.method} {request.url.path}",
@@ -99,11 +100,11 @@ async def observability_middleware(request: Request, call_next):
         request_path=str(request.url.path),
         user_agent=request.headers.get('user-agent')
     )
-    
+
     try:
         # Process request
         response = await call_next(request)
-        
+
         # Record metrics
         duration = time.time() - start_time
         metrics.record_request(
@@ -113,7 +114,7 @@ async def observability_middleware(request: Request, call_next):
             duration_seconds=duration,
             correlation_id=correlation_id
         )
-        
+
         # Log response
         logger.info(
             f"Request completed: {response.status_code}",
@@ -121,11 +122,11 @@ async def observability_middleware(request: Request, call_next):
             latency_ms=duration * 1000,
             status_code=response.status_code
         )
-        
+
         # Add correlation ID to response
         response.headers["X-Correlation-ID"] = correlation_id
         return response
-        
+
     except Exception as e:
         # Record error metrics
         duration = time.time() - start_time
@@ -136,7 +137,7 @@ async def observability_middleware(request: Request, call_next):
             duration_seconds=duration,
             correlation_id=correlation_id
         )
-        
+
         # Log error
         logger.error(
             f"Request failed: {str(e)}",
@@ -144,7 +145,7 @@ async def observability_middleware(request: Request, call_next):
             correlation_id=correlation_id,
             latency_ms=duration * 1000
         )
-        
+
         # Return error response
         return JSONResponse(
             status_code=500,

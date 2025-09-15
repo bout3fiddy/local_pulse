@@ -39,11 +39,12 @@ Performance Notes:
     - Timeout: 30s for upload
 """
 
-from typing import Optional, Dict, Any, Literal
+import base64
 from datetime import datetime
 from enum import Enum
+from typing import Any, Literal, Optional
+
 from pydantic import BaseModel, Field, field_validator
-import base64
 
 # ============================================================================
 # INGESTION MODELS
@@ -84,7 +85,7 @@ class IngestionRequest(BaseModel):
     # Metadata
     source: Optional[str] = None  # "whatsapp", "web", "api"
     source_url: Optional[str] = None
-    metadata: Dict[str, Any] = {}
+    metadata: dict[str, Any] = {}
 
     @field_validator('content')
     @classmethod
@@ -95,11 +96,11 @@ class IngestionRequest(BaseModel):
                 # Check base64 size (roughly 1.33x original)
                 max_base64_size = 10 * 1024 * 1024 * 1.33  # ~13.3MB
                 if len(v) > max_base64_size:
-                    raise ValueError(f"Image too large. Max 10MB.")
+                    raise ValueError("Image too large. Max 10MB.")
             elif info.data['content_type'] == ContentType.TEXT:
                 # Limit text to 50KB
                 if len(v) > 50 * 1024:
-                    raise ValueError(f"Text too long. Max 50KB.")
+                    raise ValueError("Text too long. Max 50KB.")
         return v
 
     @field_validator('content')
@@ -132,7 +133,7 @@ class IngestionResponse(BaseModel):
     websocket_url: Optional[str] = None  # For real-time updates
 
     # Initial extraction (if pattern matching found something)
-    preview: Optional[Dict[str, Any]] = None
+    preview: Optional[dict[str, Any]] = None
 
     # Metadata
     submitted_at: datetime = Field(default_factory=datetime.now)
@@ -144,7 +145,7 @@ class IngestionError(BaseModel):
     """
     error: str
     error_code: str
-    details: Optional[Dict[str, Any]] = None
+    details: Optional[dict[str, Any]] = None
     timestamp: datetime = Field(default_factory=datetime.now)
 
 class IngestionStatus(BaseModel):
@@ -157,7 +158,7 @@ class IngestionStatus(BaseModel):
 
     # Results
     event_id: Optional[str] = None
-    extracted_data: Optional[Dict[str, Any]] = None
+    extracted_data: Optional[dict[str, Any]] = None
     enrichment_status: Optional[str] = None
 
     # Timing

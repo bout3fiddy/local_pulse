@@ -25,8 +25,8 @@ Dependencies:
 """
 
 from .base_worker import BaseWorker, WorkerContext
-from .extraction_worker import ExtractionWorker
 from .enrichment_worker import EnrichmentWorker
+from .extraction_worker import ExtractionWorker
 from .notification_worker import NotificationWorker
 
 __all__ = [

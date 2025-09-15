@@ -39,10 +39,11 @@ Performance Notes:
     - Profile retrieval: <10ms
 """
 
-from typing import Optional, List, Dict, Any
-from datetime import datetime
-from pydantic import BaseModel, Field, field_validator
 import hashlib
+from datetime import datetime
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field, field_validator
 
 # ============================================================================
 # DATA MODELS
@@ -53,7 +54,7 @@ class UserPreferences(BaseModel):
     language: str = Field(default="en")
     city: Optional[str] = None
     max_distance_km: int = Field(default=10)
-    categories: List[str] = Field(default_factory=list)
+    categories: list[str] = Field(default_factory=list)
     price_range_min: float = Field(default=0)
     price_range_max: float = Field(default=100)
     notification_enabled: bool = Field(default=False)
@@ -83,9 +84,9 @@ class UserModel(BaseModel):
     email: Optional[str] = Field(None, pattern=r'^[^@]+@[^@]+\.[^@]+$')
     display_name: Optional[str] = None
     preferences: UserPreferences = Field(default_factory=UserPreferences)
-    search_history: List[str] = Field(default_factory=list)
-    favorite_events: List[str] = Field(default_factory=list)
-    favorite_venues: List[str] = Field(default_factory=list)
+    search_history: list[str] = Field(default_factory=list)
+    favorite_events: list[str] = Field(default_factory=list)
+    favorite_venues: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.now)
     last_active: datetime = Field(default_factory=datetime.now)
     total_searches: int = Field(default=0)
@@ -117,10 +118,10 @@ class UserModel(BaseModel):
         """Limit favorite venues to 20."""
         return v[-20:] if len(v) > 20 else v
 
-    def to_metadata(self) -> Dict[str, Any]:
+    def to_metadata(self) -> dict[str, Any]:
         """
         Convert to ChromaDB metadata.
-        
+
         @return: Flattened metadata dictionary
         @rtype: Dict[str, Any]
         """
@@ -147,7 +148,7 @@ class UserModel(BaseModel):
     def to_document(self) -> str:
         """
         Generate searchable document text.
-        
+
         @return: Concatenated searchable content
         @rtype: str
         """
@@ -158,13 +159,13 @@ class UserModel(BaseModel):
             f"speaks {self.preferences.language}",
             f"searches: {self.total_searches}"
         ]
-        
+
         return " ".join(filter(None, parts))
 
     def add_search_query(self, query: str) -> None:
         """
         Add search query to history.
-        
+
         @param query: Search query to add
         @type query: str
         """
@@ -176,7 +177,7 @@ class UserModel(BaseModel):
     def add_favorite_event(self, event_id: str) -> None:
         """
         Add event to favorites.
-        
+
         @param event_id: Event ID to add
         @type event_id: str
         """
@@ -187,7 +188,7 @@ class UserModel(BaseModel):
     def add_favorite_venue(self, venue_name: str) -> None:
         """
         Add venue to favorites.
-        
+
         @param venue_name: Venue name to add
         @type venue_name: str
         """
@@ -195,10 +196,10 @@ class UserModel(BaseModel):
             self.favorite_venues.append(venue_name)
             self.favorite_venues = self.favorite_venues[-20:]  # Keep last 20
 
-    def update_preferences(self, preferences: Dict[str, Any]) -> None:
+    def update_preferences(self, preferences: dict[str, Any]) -> None:
         """
         Update user preferences.
-        
+
         @param preferences: Preferences to update
         @type preferences: Dict[str, Any]
         """
@@ -210,7 +211,7 @@ class UserModel(BaseModel):
     def to_json(self) -> str:
         """
         Serialize to JSON string.
-        
+
         @return: JSON representation of the user
         @rtype: str
         """
@@ -220,7 +221,7 @@ class UserModel(BaseModel):
     def from_json(cls, json_str: str) -> "UserModel":
         """
         Deserialize from JSON string.
-        
+
         @param json_str: JSON string representation
         @type json_str: str
         @return: UserModel instance
