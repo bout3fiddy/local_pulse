@@ -1,0 +1,604 @@
+"""
+Tests for Google Places API Extractor
+
+Test Coverage:
+    - Happy path place search with various query types
+    - Edge cases (empty queries, malformed responses)
+    - Error conditions (missing API key, network failures, API errors)
+    - Response parsing with different place data structures
+    - Configuration parameters (field masks, result limits)
+    - Performance boundaries and timeout handling
+"""
+
+import pytest
+from unittest.mock import Mock, patch, MagicMock
+import json
+import requests
+from datetime import datetime
+
+# Import the module under test
+import sys
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'de_onderbuik'))
+
+from google_places_extractor import (
+    GooglePlacesExtractor, 
+    GooglePlacesExtractorError,
+    APIKeyMissingError,
+    APIRequestError,
+    display_places_rich
+)
+
+
+@pytest.fixture
+def mock_api_key():
+    """Provide a mock API key for testing."""
+    return "test_google_places_api_key_12345"
+
+
+@pytest.fixture
+def extractor_with_mock_key(mock_api_key):
+    """Create extractor instance with mock API key."""
+    return GooglePlacesExtractor(api_key=mock_api_key)
+
+
+@pytest.fixture
+def sample_places_response():
+    """Sample comprehensive Google Places API response for testing."""
+    return {
+        "places": [
+            {
+                "id": "ChIJN1t_tDeuEmsRUsoyG83frY4",
+                "displayName": {"text": "Blue Bottle Coffee"},
+                "formattedAddress": "1 Ferry Building, San Francisco, CA 94111, USA",
+                "shortFormattedAddress": "1 Ferry Building",
+                "primaryType": "cafe",
+                "rating": 4.2,
+                "userRatingCount": 1205,
+                "types": ["cafe", "food", "point_of_interest"],
+                "businessStatus": "OPERATIONAL",
+                "websiteUri": "https://bluebottlecoffee.com",
+                "internationalPhoneNumber": "+1 415-394-7601",
+                "nationalPhoneNumber": "(415) 394-7601",
+                "googleMapsUri": "https://maps.google.com/?cid=12345",
+                "location": {
+                    "latitude": 37.7956,
+                    "longitude": -122.3936
+                },
+                "plusCode": {
+                    "globalCode": "849VQWVM+R2",
+                    "compoundCode": "QWVM+R2 San Francisco, CA, USA"
+                },
+                "currentOpeningHours": {
+                    "openNow": True,
+                    "periods": [
+                        {
+                            "open": {"day": 0, "hour": 6, "minute": 0},
+                            "close": {"day": 0, "hour": 20, "minute": 0}
+                        }
+                    ]
+                },
+                "priceLevel": "PRICE_LEVEL_MODERATE",
+                "editorialSummary": {"text": "Specialty coffee roaster with artisanal brewing methods"},
+                "photos": [
+                    {"name": "photo1", "widthPx": 400, "heightPx": 300},
+                    {"name": "photo2", "widthPx": 400, "heightPx": 300}
+                ],
+                "reviews": [
+                    {"text": "Great coffee!", "rating": 5},
+                    {"text": "Nice atmosphere", "rating": 4}
+                ],
+                "paymentOptions": {
+                    "acceptsCreditCards": True,
+                    "acceptsNfc": True
+                },
+                "accessibilityOptions": {
+                    "wheelchairAccessibleEntrance": True,
+                    "wheelchairAccessibleParking": False
+                }
+            },
+            {
+                "id": "ChIJN1t_tDeuEmsRUsoyG83frY5",
+                "displayName": {"text": "Ritual Coffee Roasters"},
+                "formattedAddress": "1026 Valencia St, San Francisco, CA 94110, USA",
+                "shortFormattedAddress": "1026 Valencia St",
+                "primaryType": "cafe",
+                "rating": 4.1,
+                "userRatingCount": 892,
+                "types": ["cafe", "food"],
+                "businessStatus": "OPERATIONAL",
+                "websiteUri": "https://ritualcoffee.com",
+                "internationalPhoneNumber": "+1 415-641-1024",
+                "location": {
+                    "latitude": 37.7567,
+                    "longitude": -122.4211
+                }
+            }
+        ]
+    }
+
+
+class TestGooglePlacesExtractorInit:
+    """Test GooglePlacesExtractor initialization."""
+
+    def test_init_with_api_key_parameter(self, mock_api_key):
+        """Test initialization with API key parameter."""
+        extractor = GooglePlacesExtractor(api_key=mock_api_key)
+        assert extractor.api_key == mock_api_key
+        assert extractor.timeout == 15.0  # Default timeout
+
+    def test_init_with_custom_timeout(self, mock_api_key):
+        """Test initialization with custom timeout."""
+        custom_timeout = 30.0
+        extractor = GooglePlacesExtractor(api_key=mock_api_key, timeout=custom_timeout)
+        assert extractor.timeout == custom_timeout
+
+    @patch.dict(os.environ, {'GOOGLE_PLACES_API_KEY': 'env_api_key_123'})
+    def test_init_with_env_var_api_key(self):
+        """Test initialization using environment variable API key."""
+        extractor = GooglePlacesExtractor()
+        assert extractor.api_key == 'env_api_key_123'
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_init_missing_api_key_raises_error(self):
+        """Test that missing API key raises APIKeyMissingError."""
+        with pytest.raises(APIKeyMissingError) as exc_info:
+            GooglePlacesExtractor()
+        
+        assert "Google Places API key required" in str(exc_info.value)
+
+    def test_init_creates_session(self, extractor_with_mock_key):
+        """Test that initialization creates requests session."""
+        assert hasattr(extractor_with_mock_key, 'session')
+        assert extractor_with_mock_key.session is not None
+
+
+class TestSearchPlaces:
+    """Test search_places method functionality."""
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_success(self, mock_post, extractor_with_mock_key, sample_places_response):
+        """Test successful place search."""
+        # Arrange
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = sample_places_response
+        mock_post.return_value = mock_response
+
+        # Act
+        result = extractor_with_mock_key.search_places("coffee shops in San Francisco")
+
+        # Assert
+        assert len(result) == 2
+        assert result[0]["name"] == "Blue Bottle Coffee"
+        assert result[0]["address"] == "1 Ferry Building, San Francisco, CA 94111, USA"
+        assert result[0]["rating"] == 4.2
+        assert result[0]["user_rating_count"] == 1205
+        assert result[0]["location"]["latitude"] == 37.7956
+        assert result[0]["location"]["longitude"] == -122.3936
+        assert "cafe" in result[0]["types"]
+        
+        # Test new comprehensive fields
+        assert result[0]["id"] == "ChIJN1t_tDeuEmsRUsoyG83frY4"
+        assert result[0]["website"] == "https://bluebottlecoffee.com"
+        assert result[0]["phone_international"] == "+1 415-394-7601"
+        assert result[0]["phone_national"] == "(415) 394-7601"
+        assert result[0]["google_maps_uri"] == "https://maps.google.com/?cid=12345"
+        assert result[0]["primary_type"] == "cafe"
+        assert result[0]["short_address"] == "1 Ferry Building"
+        assert result[0]["editorial_summary"] == "Specialty coffee roaster with artisanal brewing methods"
+        assert result[0]["price_level"] == "PRICE_LEVEL_MODERATE"
+        assert len(result[0]["photos"]) == 2
+        assert len(result[0]["reviews"]) == 2
+        assert result[0]["payment_options"]["acceptsCreditCards"] == True
+        assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"] == True
+
+    def test_search_places_empty_query_returns_empty_list(self, extractor_with_mock_key):
+        """Test that empty query returns empty results."""
+        result = extractor_with_mock_key.search_places("")
+        assert result == []
+
+        result = extractor_with_mock_key.search_places("   ")
+        assert result == []
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_api_error_raises_exception(self, mock_post, extractor_with_mock_key):
+        """Test that API errors raise APIRequestError."""
+        # Arrange
+        mock_response = Mock()
+        mock_response.status_code = 400
+        mock_response.text = "Bad Request: Invalid query"
+        mock_post.return_value = mock_response
+
+        # Act & Assert
+        with pytest.raises(APIRequestError) as exc_info:
+            extractor_with_mock_key.search_places("invalid query")
+        
+        assert "API request failed with status 400" in str(exc_info.value)
+        assert "Bad Request: Invalid query" in str(exc_info.value)
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_timeout_raises_exception(self, mock_post, extractor_with_mock_key):
+        """Test that request timeout raises APIRequestError."""
+        # Arrange
+        mock_post.side_effect = requests.exceptions.Timeout("Request timed out")
+
+        # Act & Assert
+        with pytest.raises(APIRequestError) as exc_info:
+            extractor_with_mock_key.search_places("coffee shops")
+        
+        assert "API request timeout" in str(exc_info.value)
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_network_error_raises_exception(self, mock_post, extractor_with_mock_key):
+        """Test that network errors raise APIRequestError."""
+        # Arrange
+        mock_post.side_effect = requests.exceptions.ConnectionError("Network unreachable")
+
+        # Act & Assert
+        with pytest.raises(APIRequestError) as exc_info:
+            extractor_with_mock_key.search_places("coffee shops")
+        
+        assert "API request failed for query" in str(exc_info.value)
+        assert "Network unreachable" in str(exc_info.value)
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_with_custom_parameters(self, mock_post, extractor_with_mock_key):
+        """Test search with custom parameters."""
+        # Arrange
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"places": []}
+        mock_post.return_value = mock_response
+
+        # Act
+        extractor_with_mock_key.search_places(
+            "restaurants",
+            max_results=10,
+            field_mask="places.displayName,places.rating",
+            include_only_open=True
+        )
+
+        # Assert
+        mock_post.assert_called_once()
+        call_args = mock_post.call_args
+        
+        # Check headers
+        headers = call_args[1]['headers']
+        assert headers['X-Goog-FieldMask'] == "places.displayName,places.rating"
+        
+        # Check payload
+        payload = call_args[1]['json']
+        assert payload['textQuery'] == "restaurants"
+        assert payload['maxResultCount'] == 10
+        assert payload['openNow'] is True
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_max_results_capped_at_api_limit(self, mock_post, extractor_with_mock_key):
+        """Test that max_results is capped at API maximum."""
+        # Arrange
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"places": []}
+        mock_post.return_value = mock_response
+
+        # Act
+        extractor_with_mock_key.search_places("restaurants", max_results=50)
+
+        # Assert
+        payload = mock_post.call_args[1]['json']
+        assert payload['maxResultCount'] == 20  # API maximum
+
+
+class TestResponseParsing:
+    """Test response parsing functionality."""
+
+    def test_parse_response_complete_data(self, extractor_with_mock_key, sample_places_response):
+        """Test parsing response with complete place data."""
+        result = extractor_with_mock_key._parse_response(sample_places_response)
+        
+        assert len(result) == 2
+        place = result[0]
+        assert place["name"] == "Blue Bottle Coffee"
+        assert place["address"] == "1 Ferry Building, San Francisco, CA 94111, USA"
+        assert place["rating"] == 4.2
+        assert place["user_rating_count"] == 1205
+        assert place["types"] == ["cafe", "food", "point_of_interest"]
+        assert place["business_status"] == "OPERATIONAL"
+        assert place["location"]["latitude"] == 37.7956
+        assert place["location"]["longitude"] == -122.3936
+
+    def test_parse_response_missing_optional_fields(self, extractor_with_mock_key):
+        """Test parsing response with missing optional fields."""
+        response_data = {
+            "places": [
+                {
+                    "displayName": {"text": "Simple Cafe"},
+                    "formattedAddress": "123 Main St, City, State"
+                    # Missing rating, userRatingCount, types, etc.
+                }
+            ]
+        }
+        
+        result = extractor_with_mock_key._parse_response(response_data)
+        
+        assert len(result) == 1
+        place = result[0]
+        assert place["name"] == "Simple Cafe"
+        assert place["address"] == "123 Main St, City, State"
+        assert place["rating"] == 0.0  # Default value
+        assert place["user_rating_count"] == 0  # Default value
+        assert place["types"] == []  # Default value
+        assert place["business_status"] == ""  # Default value
+        assert place["location"]["latitude"] == 0.0
+        assert place["location"]["longitude"] == 0.0
+
+    def test_parse_response_empty_places_array(self, extractor_with_mock_key):
+        """Test parsing response with empty places array."""
+        response_data = {"places": []}
+        
+        result = extractor_with_mock_key._parse_response(response_data)
+        
+        assert result == []
+
+    def test_parse_response_malformed_place_data_skipped(self, extractor_with_mock_key):
+        """Test that malformed place data is handled gracefully."""
+        response_data = {
+            "places": [
+                {
+                    "displayName": {"text": "Good Cafe"},
+                    "formattedAddress": "123 Good St"
+                },
+                {
+                    # Malformed data - missing displayName structure
+                    "formattedAddress": "456 Bad St"
+                },
+                {
+                    "displayName": {"text": "Another Good Cafe"},
+                    "formattedAddress": "789 Another St"
+                }
+            ]
+        }
+        
+        with patch('google_places_extractor.logger') as mock_logger:
+            result = extractor_with_mock_key._parse_response(response_data)
+        
+        # Should process all entries, with empty name for malformed data
+        assert len(result) == 3
+        assert result[0]["name"] == "Good Cafe"
+        assert result[1]["name"] == ""  # Empty name for malformed entry
+        assert result[1]["address"] == "456 Bad St"
+        assert result[2]["name"] == "Another Good Cafe"
+
+
+class TestHelperMethods:
+    """Test helper methods."""
+
+    def test_build_request_headers(self, extractor_with_mock_key, mock_api_key):
+        """Test request headers construction."""
+        field_mask = "places.displayName,places.rating"
+        
+        headers = extractor_with_mock_key._build_request_headers(field_mask)
+        
+        expected_headers = {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": mock_api_key,
+            "X-Goog-FieldMask": field_mask
+        }
+        assert headers == expected_headers
+
+    def test_build_request_payload_basic(self, extractor_with_mock_key):
+        """Test basic request payload construction."""
+        payload = extractor_with_mock_key._build_request_payload(
+            "coffee shops", 
+            10, 
+            False
+        )
+        
+        expected_payload = {
+            "textQuery": "coffee shops",
+            "maxResultCount": 10
+        }
+        assert payload == expected_payload
+
+    def test_build_request_payload_with_open_now(self, extractor_with_mock_key):
+        """Test request payload with openNow filter."""
+        payload = extractor_with_mock_key._build_request_payload(
+            "restaurants", 
+            15, 
+            True
+        )
+        
+        expected_payload = {
+            "textQuery": "restaurants",
+            "maxResultCount": 15,
+            "openNow": True
+        }
+        assert payload == expected_payload
+
+    def test_build_request_payload_max_results_capped(self, extractor_with_mock_key):
+        """Test that max results is capped at API limit."""
+        payload = extractor_with_mock_key._build_request_payload(
+            "places", 
+            100,  # Above API limit
+            False
+        )
+        
+        assert payload["maxResultCount"] == 20  # API maximum
+
+
+class TestRichDisplayFunctionality:
+    """Test Rich display functionality."""
+
+    @patch('google_places_extractor.Console')
+    def test_display_places_rich_with_places(self, mock_console_class, sample_places_response):
+        """Test Rich display with places data."""
+        mock_console = Mock()
+        mock_console_class.return_value = mock_console
+        
+        # Extract places data like the real parser would
+        places = [
+            {
+                "id": "test_id",
+                "name": "Test Place",
+                "address": "123 Test St",
+                "rating": 4.5,
+                "user_rating_count": 100,
+                "website": "https://test.com",
+                "phone_international": "+1 234-567-8900",
+                "google_maps_uri": "https://maps.google.com/test",
+                "location": {"latitude": 37.7749, "longitude": -122.4194},
+                "primary_type": "restaurant",
+                "business_status": "OPERATIONAL",
+                "types": ["restaurant", "food"],
+                "editorial_summary": "Great test restaurant",
+                "photos": [{"name": "photo1"}],
+                "reviews": [{"text": "Great!", "rating": 5}],
+                "accessibility_options": {"wheelchairAccessibleEntrance": True},
+                "payment_options": {"acceptsCreditCards": True, "acceptsNfc": True}
+            }
+        ]
+        
+        # Act
+        display_places_rich(places, "test query")
+        
+        # Assert
+        mock_console.print.assert_called()
+        # Verify that console.print was called multiple times (for panels, tables, etc.)
+        assert mock_console.print.call_count >= 3
+
+    @patch('google_places_extractor.Console')
+    def test_display_places_rich_empty_results(self, mock_console_class):
+        """Test Rich display with empty results."""
+        mock_console = Mock()
+        mock_console_class.return_value = mock_console
+        
+        # Act
+        display_places_rich([], "empty query")
+        
+        # Assert
+        mock_console.print.assert_called_once()
+
+
+class TestPerformanceAndEdgeCases:
+    """Test performance boundaries and edge cases."""
+
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_large_response_handling(self, mock_post, extractor_with_mock_key):
+        """Test handling of large API responses."""
+        # Create response with maximum number of places
+        large_response = {
+            "places": [
+                {
+                    "displayName": {"text": f"Place {i}"},
+                    "formattedAddress": f"{i} Test Street",
+                    "rating": 4.0 + (i % 10) / 10,
+                    "userRatingCount": i * 10,
+                    "types": ["establishment"],
+                    "businessStatus": "OPERATIONAL",
+                    "location": {"latitude": 37.7 + i/1000, "longitude": -122.4 + i/1000}
+                }
+                for i in range(20)  # API maximum
+            ]
+        }
+        
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = large_response
+        mock_post.return_value = mock_response
+
+        # Act
+        result = extractor_with_mock_key.search_places("test query")
+
+        # Assert
+        assert len(result) == 20
+        assert all(place["name"].startswith("Place") for place in result)
+
+    @pytest.mark.parametrize("query_length,expected_success", [
+        ("a", True),  # Very short query
+        ("a" * 100, True),  # Long query
+        ("coffee shops in San Francisco with outdoor seating and wifi", True),  # Descriptive query
+    ])
+    @patch('google_places_extractor.requests.Session.post')
+    def test_search_places_various_query_lengths(
+        self, 
+        mock_post, 
+        extractor_with_mock_key, 
+        query_length, 
+        expected_success
+    ):
+        """Test search with various query lengths."""
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"places": []}
+        mock_post.return_value = mock_response
+
+        if expected_success:
+            result = extractor_with_mock_key.search_places(query_length)
+            assert isinstance(result, list)
+        else:
+            with pytest.raises(APIRequestError):
+                extractor_with_mock_key.search_places(query_length)
+
+
+def test_main_function_with_valid_query():
+    """Test main function CLI interface with valid query."""
+    test_args = ["google_places_extractor.py", "test coffee shop"]
+    
+    with patch.object(sys, 'argv', test_args):
+        with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
+            mock_extractor = Mock()
+            mock_extractor.search_places.return_value = [
+                {
+                    "name": "Test Coffee Shop",
+                    "address": "123 Test St",
+                    "rating": 4.5,
+                    "user_rating_count": 100,
+                    "types": ["cafe", "food"],
+                    "business_status": "OPERATIONAL",
+                    "location": {"latitude": 37.7749, "longitude": -122.4194}
+                }
+            ]
+            mock_extractor_class.return_value = mock_extractor
+            
+            with patch('builtins.print') as mock_print:
+                from google_places_extractor import main
+                main()
+                
+                # Verify print was called with expected output
+                mock_print.assert_called()
+                print_calls = [call[0][0] for call in mock_print.call_args_list]
+                assert any("Found 1 places for query" in call for call in print_calls)
+                assert any("Test Coffee Shop" in call for call in print_calls)
+
+
+def test_main_function_with_invalid_args():
+    """Test main function with invalid arguments."""
+    test_args = ["google_places_extractor.py"]  # Missing query argument
+    
+    with patch.object(sys, 'argv', test_args):
+        with pytest.raises(SystemExit) as exc_info:
+            from google_places_extractor import main
+            main()
+        
+        assert exc_info.value.code == 1
+
+
+def test_main_function_with_api_error():
+    """Test main function handling API errors."""
+    test_args = ["google_places_extractor.py", "test query"]
+    
+    with patch.object(sys, 'argv', test_args):
+        with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
+            mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
+            
+            with pytest.raises(SystemExit) as exc_info:
+                with patch('builtins.print') as mock_print:
+                    from google_places_extractor import main
+                    main()
+            
+            assert exc_info.value.code == 1
+
+
+if __name__ == "__main__":
+    pytest.main([__file__])

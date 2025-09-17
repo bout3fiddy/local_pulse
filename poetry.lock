@@ -7429,14 +7429,14 @@ dev = ["hypothesis (>=6.70.0)", "pytest (>=7.1.0)"]
 
 [[package]]
 name = "tavily-python"
-version = "0.3.9"
+version = "0.7.12"
 description = "Python wrapper for the Tavily API"
 optional = false
 python-versions = ">=3.6"
 groups = ["main"]
 files = [
-    {file = "tavily_python-0.3.9-py3-none-any.whl", hash = "sha256:8cfdb20bae88625fc31f5576a0b119c00b09cb31d4b149c991740266d31d1f3a"},
-    {file = "tavily_python-0.3.9.tar.gz", hash = "sha256:753516a737dafa62104261ded925d4d543af6246423586e2a305c77124473514"},
+    {file = "tavily_python-0.7.12-py3-none-any.whl", hash = "sha256:00d09b9de3ca02ef9a994cf4e7ae43d4ec9d199f0566ba6e52cbfcbd07349bd1"},
+    {file = "tavily_python-0.7.12.tar.gz", hash = "sha256:661945bbc9284cdfbe70fb50de3951fd656bfd72e38e352481d333a36ae91f5a"},
 ]
 
 [package.dependencies]
@@ -8651,4 +8651,4 @@ cffi = ["cffi (>=1.17) ; python_version >= \"3.13\" and platform_python_implemen
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.9"
-content-hash = "9b844aa99beed0b04bc30aa4842aaa8c1ea357cf1cb799fc50340c0cff0a6e61"
+content-hash = "2198216ae4929b847370170b465f078981263362684309c2a1e4bb23fc21c0e3"
