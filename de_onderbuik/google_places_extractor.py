@@ -25,7 +25,7 @@ Design Decisions:
     - Comprehensive error handling with graceful degradation
     - Structured response format for consistent downstream usage
     - Configurable field masks to optimize API usage and costs
-    - Trade-off: Blocking calls accepted for standalone utility simplicity
+    - Lightweight core with optional Rich display via utilities
 
 Dependencies:
     - Used by: Venue enrichment services, location discovery pipelines
@@ -47,20 +47,24 @@ Performance Notes:
 
 import os
 import logging
+import time
 from typing import List, Dict, Optional, Any
 import json
 
 import requests
 from dotenv import load_dotenv
-from rich.console import Console
-from rich.table import Table
-from rich.panel import Panel
-from rich.text import Text
-from rich.columns import Columns
-from rich import box
+
+from de_onderbuik.cost_calculator import (
+    get_global_cost_tracker, 
+    APIProvider, 
+    CostCalculationError
+)
 
 # Load environment variables
 load_dotenv()
+
+# Configure logging
+logger = logging.getLogger(__name__)
 
 # Constants
 GOOGLE_PLACES_BASE_URL = "https://places.googleapis.com/v1/places:searchText"
@@ -94,8 +98,6 @@ DEFAULT_FIELD_MASK = (
     "places.addressComponents"
 )
 DEFAULT_MAX_RESULTS = 20
-
-logger = logging.getLogger(__name__)
 
 
 class GooglePlacesExtractorError(Exception):
@@ -140,6 +142,9 @@ class GooglePlacesExtractor:
         
         self.timeout = timeout
         self.session = requests.Session()
+        
+        # Initialize cost tracking
+        self.cost_tracker = get_global_cost_tracker()
         
         logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
 
@@ -190,7 +195,34 @@ class GooglePlacesExtractor:
             data = response.json()
             places = self._parse_response(data)
             
-            logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")
+            # Calculate and track cost
+            try:
+                cost = self.cost_tracker.calculate_google_places_cost(
+                    operation="text_search",
+                    requests=1
+                )
+                
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.GOOGLE_PLACES,
+                    cost=cost,
+                    metadata={
+                        "operation": "text_search",
+                        "query": query[:100],  # Truncate for privacy
+                        "max_results": max_results,
+                        "field_mask": field_mask,
+                        "include_only_open": include_only_open,
+                        "places_found": len(places)
+                    },
+                    success=True
+                )
+                
+                logger.info(f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})")
+                
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate Google Places cost: {e}")
+                logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")
+                
             return places
             
         except requests.exceptions.Timeout:
@@ -320,21 +352,32 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
     @param query: Original search query
     @type query: str
     """
-    console = Console()
+    from de_onderbuik.rich_utils import get_console, print_panel
     
-    if not places:
-        console.print(Panel(
-            Text(f"No places found for query: '{query}'", style="yellow"),
-            title="Search Results",
-            box=box.ROUNDED
-        ))
+    console = get_console()
+    if not console:
+        # Fallback to simple display
+        print(f"\nFound {len(places)} places for: '{query}'")
+        for i, place in enumerate(places, 1):
+            print(f"\n{i}. {place.get('name', 'Unknown Place')}")
+            print(f"   Address: {place.get('address', 'N/A')}")
+            print(f"   Rating: {place.get('rating', 0):.1f} ({place.get('user_rating_count', 0)} reviews)")
+            if place.get('website'):
+                print(f"   Website: {place.get('website')}")
         return
     
-    console.print(Panel(
-        Text(f"Found {len(places)} places for: '{query}'", style="bold green"),
-        title="🔍 Google Places Search Results",
-        box=box.ROUNDED
-    ))
+    # Rich display
+    from rich.table import Table
+    from rich.text import Text
+    from rich.columns import Columns
+    from rich.panel import Panel
+    from rich import box
+    
+    if not places:
+        print_panel(f"No places found for query: '{query}'", title="Search Results", style="yellow")
+        return
+    
+    print_panel(f"Found {len(places)} places for: '{query}'", title="🔍 Google Places Search Results", style="green")
     
     for i, place in enumerate(places, 1):
         # Create main info table
@@ -385,6 +428,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
         
         # Types
         if place.get("types"):
+            from rich.panel import Panel
             types_text = ", ".join([t.replace("_", " ").title() for t in place.get("types", [])])
             additional_info.append(Panel(
                 Text(types_text, style="dim"),
@@ -466,27 +510,24 @@ def main():
     Usage: python google_places_extractor.py "query string"
     """
     import sys
+    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
     
-    console = Console()
+    # Setup Rich logging for CLI
+    setup_rich_logging()
     
     if len(sys.argv) != 2:
-        console.print(Panel(
-            Text("Usage: python google_places_extractor.py 'query string'\n"
-                 "Example: python google_places_extractor.py 'coffee shops in Amsterdam'",
-                 style="yellow"),
+        print_panel(
+            "Usage: python google_places_extractor.py 'query string'\n"
+            "Example: python google_places_extractor.py 'coffee shops in Amsterdam'",
             title="📋 Usage Instructions",
-            box=box.ROUNDED
-        ))
+            style="blue"
+        )
         sys.exit(1)
     
     query = sys.argv[1]
     
     try:
-        console.print(Panel(
-            Text(f"Searching for: '{query}'", style="bold blue"),
-            title="🔍 Google Places Search",
-            box=box.ROUNDED
-        ))
+        print_panel(f"Searching for: '{query}'", title="🔍 Google Places Search", style="blue")
         
         extractor = GooglePlacesExtractor()
         places = extractor.search_places(query)
@@ -494,25 +535,13 @@ def main():
         display_places_rich(places, query)
                 
     except APIKeyMissingError as e:
-        console.print(Panel(
-            Text(f"❌ {e}\n\nPlease set GOOGLE_PLACES_API_KEY in your .env file.", style="red"),
-            title="🔑 API Key Error",
-            box=box.ROUNDED
-        ))
+        print_error(f"{e}\n\nPlease set GOOGLE_PLACES_API_KEY in your .env file.")
         sys.exit(1)
     except APIRequestError as e:
-        console.print(Panel(
-            Text(f"❌ {e}", style="red"),
-            title="🌐 API Request Error",
-            box=box.ROUNDED
-        ))
+        print_error(str(e))
         sys.exit(1)
     except Exception as e:
-        console.print(Panel(
-            Text(f"❌ Unexpected error: {e}", style="red"),
-            title="⚠️ Error",
-            box=box.ROUNDED
-        ))
+        print_error(f"Unexpected error: {e}")
         sys.exit(1)
 
 

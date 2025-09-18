@@ -24,6 +24,7 @@ Design Decisions:
     - Comprehensive logging for debugging and monitoring
     - Graceful error handling with informative error messages
     - Environment-based configuration for security
+    - Lightweight core with optional Rich display via utilities
 
 Dependencies:
     - Used by: Research agents, information gathering workflows
@@ -46,22 +47,22 @@ Performance Notes:
 import logging
 import os
 import json
+import time
 from typing import Dict, List, Optional, Any, Union
 from dotenv import load_dotenv
-from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
 
 from tavily import TavilyClient
+from de_onderbuik.cost_calculator import (
+    get_global_cost_tracker, 
+    APIProvider, 
+    CostCalculationError
+)
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
 logger = logging.getLogger(__name__)
-
-# Rich console for beautiful output
-console = Console()
 
 # Constants
 DEFAULT_MAX_RESULTS = 20  # Maximum allowed by Tavily
@@ -106,6 +107,10 @@ class TavilyExtractor:
         
         try:
             self.client = TavilyClient(api_key=self.api_key)
+            
+            # Initialize cost tracking
+            self.cost_tracker = get_global_cost_tracker()
+            
             logger.info("Tavily client initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize Tavily client: {e}")
@@ -124,8 +129,7 @@ class TavilyExtractor:
         days: Optional[int] = None,
         time_range: Optional[str] = None,
         start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        display_results: bool = True
+        end_date: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Extract MAXIMUM information from web using ALL Tavily API parameters.
@@ -154,24 +158,12 @@ class TavilyExtractor:
         @type start_date: Optional[str]
         @param end_date: End date (YYYY-MM-DD)
         @type end_date: Optional[str]
-        @param display_results: Whether to display rich formatted results
-        @type display_results: bool
         @return: Comprehensive structured search results with ALL available data
         @rtype: Dict[str, Any]
         @raises: TavilyAPIError for API-related failures
         """
         if not query or not query.strip():
             raise TavilyAPIError("Query cannot be empty")
-        
-        if display_results:
-            console.print(Panel.fit(
-                f"🔍 [bold blue]Extracting Maximum Information[/bold blue]\n"
-                f"Query: [yellow]{query}[/yellow]\n"
-                f"Search Depth: [green]{search_depth}[/green] | "
-                f"Max Results: [cyan]{max_results}[/cyan] | "
-                f"Topic: [magenta]{topic}[/magenta]",
-                title="Tavily Search Configuration"
-            ))
         
         logger.info(
             f"Executing comprehensive Tavily search",
@@ -225,19 +217,39 @@ class TavilyExtractor:
                     search_params["end_date"] = end_date
             
             # Execute comprehensive search
-            if display_results:
-                with console.status("[bold green]Searching with Tavily API..."):
-                    response = self.client.search(**search_params)
-            else:
-                response = self.client.search(**search_params)
-            
+            response = self.client.search(**search_params)
             response_time = time.time() - start_time
+            
+            # Calculate and track cost for search operation
+            try:
+                cost = self.cost_tracker.calculate_tavily_cost(
+                    operation="search",
+                    search_depth=search_depth,
+                    plan="researcher_plan"  # Default plan
+                )
+                
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.TAVILY,
+                    cost=cost,
+                    metadata={
+                        "operation": "search",
+                        "query": query[:100],  # Truncate for privacy
+                        "search_depth": search_depth,
+                        "max_results": max_results,
+                        "topic": topic
+                    },
+                    duration_ms=response_time * 1000,
+                    success=True
+                )
+                
+                logger.info(f"Tavily search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
+                
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate Tavily search cost: {e}")
             
             # Enhance response with metadata and consolidation
             consolidated_data = self._consolidate_information(response, query, response_time)
-            
-            if display_results:
-                self._display_rich_results(consolidated_data)
             
             logger.info(
                 f"Comprehensive Tavily search completed",
@@ -433,91 +445,6 @@ class TavilyExtractor:
         from datetime import datetime
         return datetime.now().isoformat()
 
-    def _display_rich_results(self, consolidated_data: Dict[str, Any]) -> None:
-        """
-        Display comprehensive results using rich formatting.
-        
-        @param consolidated_data: Consolidated information dictionary
-        """
-        query = consolidated_data.get("query", "")
-        stats = consolidated_data.get("consolidated_data", {}).get("statistics", {})
-        
-        # Main summary panel
-        summary_text = (
-            f"🎯 [bold]Query:[/bold] {query}\n"
-            f"⚡ [bold]Response Time:[/bold] {consolidated_data.get('response_time', 0):.2f}s\n"
-            f"📊 [bold]Results:[/bold] {stats.get('unique_urls', 0)} URLs, "
-            f"{stats.get('unique_images', 0)} Images, {stats.get('unique_domains', 0)} Domains\n"
-            f"📝 [bold]Content:[/bold] {stats.get('total_words', 0):,} words, "
-            f"{stats.get('content_sources_with_raw', 0)} with full content\n"
-            f"🎯 [bold]Avg Score:[/bold] {stats.get('avg_score', 0):.3f}"
-        )
-        
-        console.print(Panel(summary_text, title="📋 Search Summary", border_style="green"))
-        
-        # AI Answer
-        if consolidated_data.get("ai_answer"):
-            ai_answer = consolidated_data["ai_answer"]
-            console.print(Panel(
-                f"[bold blue]{ai_answer['content']}[/bold blue]\n\n"
-                f"[dim]Type: {ai_answer['type']} | Words: {ai_answer['word_count']}[/dim]",
-                title="🤖 AI Generated Answer",
-                border_style="blue"
-            ))
-        
-        # Search Results Table
-        if consolidated_data.get("search_results"):
-            table = Table(title="🔍 Search Results", show_header=True, header_style="bold magenta")
-            table.add_column("#", style="dim", width=3)
-            table.add_column("Title", style="bold", min_width=20)
-            table.add_column("Domain", style="cyan", width=20)
-            table.add_column("Score", justify="right", width=6)
-            table.add_column("Content", width=15)
-            table.add_column("Raw", justify="center", width=4)
-            
-            for i, result in enumerate(consolidated_data["search_results"][:10], 1):  # Show top 10
-                title = result.get("title", "")[:50] + "..." if len(result.get("title", "")) > 50 else result.get("title", "")
-                domain = result.get("metadata", {}).get("domain", "")[:18]
-                score = f"{result.get('score', 0):.3f}"
-                content_len = f"{result.get('metadata', {}).get('content_length', 0)}"
-                has_raw = "✓" if result.get("metadata", {}).get("has_raw_content") else "✗"
-                
-                table.add_row(str(i), title, domain, score, content_len, has_raw)
-            
-            console.print(table)
-        
-        # Images
-        if consolidated_data.get("images"):
-            images_text = "\n".join([
-                f"• [link={img.get('url', '')}]{img.get('url', '')}[/link]" + 
-                (f"\n  [dim]{img.get('description', '')}[/dim]" if img.get('description') else "")
-                for img in consolidated_data["images"][:5]  # Show first 5
-            ])
-            
-            if len(consolidated_data["images"]) > 5:
-                images_text += f"\n[dim]... and {len(consolidated_data['images']) - 5} more images[/dim]"
-            
-            console.print(Panel(images_text, title="🖼️  Related Images", border_style="yellow"))
-        
-        # Follow-up Questions
-        if consolidated_data.get("follow_up_questions"):
-            questions_text = "\n".join([
-                f"❓ {q}" for q in consolidated_data["follow_up_questions"]
-            ])
-            console.print(Panel(questions_text, title="🤔 Follow-up Questions", border_style="magenta"))
-        
-        # Statistics Panel
-        stats_text = (
-            f"📈 [bold]Unique URLs:[/bold] {stats.get('unique_urls', 0)}\n"
-            f"🌐 [bold]Unique Domains:[/bold] {stats.get('unique_domains', 0)}\n"
-            f"🖼️  [bold]Unique Images:[/bold] {stats.get('unique_images', 0)}\n"
-            f"📝 [bold]Total Words:[/bold] {stats.get('total_words', 0):,}\n"
-            f"📄 [bold]Full Content Sources:[/bold] {stats.get('content_sources_with_raw', 0)}\n"
-            f"📊 [bold]Average Relevance:[/bold] {stats.get('avg_score', 0):.3f}"
-        )
-        
-        console.print(Panel(stats_text, title="📊 Detailed Statistics", border_style="cyan"))
-
     def extract_information(
         self,
         query: str,
@@ -532,9 +459,351 @@ class TavilyExtractor:
         return self.extract_maximum_information(
             query=query,
             max_results=max_results,
-            search_depth=search_depth,
-            display_results=False
+            search_depth=search_depth
         )
+    
+    def extract_url_content(
+        self,
+        urls: Union[str, List[str]],
+        extract_depth: str = "advanced",
+        format_type: str = "markdown",
+        include_images: bool = False,
+        include_favicon: bool = True,
+        timeout: Optional[float] = None
+    ) -> Dict[str, Any]:
+        """
+        Extract content from specific URLs using Tavily Extract API.
+        
+        Perfect for extracting detailed content from event websites found in posters.
+        
+        @param urls: Single URL string or list of URLs to extract content from
+        @type urls: Union[str, List[str]]
+        @param extract_depth: Extraction depth ("basic" or "advanced")
+        @type extract_depth: str
+        @param format_type: Content format ("markdown" or "text")
+        @type format_type: str
+        @param include_images: Whether to include extracted images
+        @type include_images: bool
+        @param include_favicon: Whether to include favicon URLs
+        @type include_favicon: bool
+        @param timeout: Timeout in seconds (1-60, defaults based on depth)
+        @type timeout: Optional[float]
+        @return: Extracted content with success/failure results
+        @rtype: Dict[str, Any]
+        @raises: TavilyAPIError for API-related failures
+        """
+        # Normalize input to list
+        if isinstance(urls, str):
+            url_list = [urls]
+        else:
+            url_list = urls
+        
+        if not url_list:
+            raise TavilyAPIError("No URLs provided for extraction")
+        
+        logger.info(f"Extracting content from {len(url_list)} URLs using Tavily Extract API")
+        
+        try:
+            import time
+            start_time = time.time()
+            
+            # Build extraction parameters
+            extract_params = {
+                "urls": url_list,
+                "extract_depth": extract_depth,
+                "format": format_type,
+                "include_images": include_images,
+                "include_favicon": include_favicon
+            }
+            
+            # Add timeout if specified
+            if timeout is not None:
+                if not (1.0 <= timeout <= 60.0):
+                    raise TavilyAPIError("Timeout must be between 1.0 and 60.0 seconds")
+                extract_params["timeout"] = timeout
+            
+            # Make API call
+            response = self.client.extract(**extract_params)
+            
+            end_time = time.time()
+            processing_time = end_time - start_time
+            
+            # Process and validate response
+            if not isinstance(response, dict):
+                raise TavilyAPIError(f"Invalid API response format: {type(response)}")
+            
+            results = response.get("results", [])
+            failed_results = response.get("failed_results", [])
+            
+            # Calculate and track cost
+            try:
+                cost = self.cost_tracker.calculate_tavily_cost(
+                    operation="extract",
+                    search_depth=extract_depth,
+                    url_count=len(results),  # Use successful extractions
+                    plan="researcher_plan"
+                )
+                
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.TAVILY,
+                    cost=cost,
+                    metadata={
+                        "operation": "extract",
+                        "extract_depth": extract_depth,
+                        "url_count": len(url_list),
+                        "successful_extractions": len(results),
+                        "failed_extractions": len(failed_results),
+                        "format": format_type
+                    },
+                    duration_ms=processing_time * 1000,
+                    success=True
+                )
+                
+                logger.info(
+                    f"URL extraction completed (cost: ${cost:.6f})",
+                    extra={
+                        "successful_extractions": len(results),
+                        "failed_extractions": len(failed_results),
+                        "processing_time_seconds": processing_time,
+                        "total_content_chars": sum(len(r.get("raw_content", "")) for r in results),
+                        "cost": cost
+                    }
+                )
+                
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate Tavily cost: {e}")
+                
+                logger.info(
+                    f"URL extraction completed",
+                    extra={
+                        "successful_extractions": len(results),
+                        "failed_extractions": len(failed_results),
+                        "processing_time_seconds": processing_time,
+                        "total_content_chars": sum(len(r.get("raw_content", "")) for r in results)
+                    }
+                )
+            
+            return {
+                "results": results,
+                "failed_results": failed_results,
+                "successful_count": len(results),
+                "failed_count": len(failed_results),
+                "processing_time": processing_time,
+                "request_id": response.get("request_id"),
+                "response_time": response.get("response_time", processing_time)
+            }
+            
+        except Exception as e:
+            error_msg = f"Failed to extract URL content: {e}"
+            logger.error(error_msg)
+            raise TavilyAPIError(error_msg) from e
+    
+    def crawl_website(
+        self,
+        base_url: str,
+        instructions: Optional[str] = None,
+        max_depth: int = 1,
+        max_breadth: int = 10,
+        limit: int = 20,
+        extract_depth: str = "advanced",
+        format_type: str = "markdown",
+        include_images: bool = False,
+        include_favicon: bool = True,
+        select_paths: Optional[List[str]] = None,
+        exclude_paths: Optional[List[str]] = None
+    ) -> Dict[str, Any]:
+        """
+        Crawl a website comprehensively using Tavily Crawl API.
+        
+        Perfect for exploring event websites to find all relevant pages and content.
+        
+        @param base_url: Root URL to begin crawling
+        @type base_url: str
+        @param instructions: Natural language instructions for focused crawling
+        @type instructions: Optional[str]
+        @param max_depth: Maximum crawl depth from base URL
+        @type max_depth: int
+        @param max_breadth: Maximum links to follow per page
+        @type max_breadth: int
+        @param limit: Total number of pages to process
+        @type limit: int
+        @param extract_depth: Extraction depth ("basic" or "advanced")
+        @type extract_depth: str
+        @param format_type: Content format ("markdown" or "text")
+        @type format_type: str
+        @param include_images: Whether to include images in results
+        @type include_images: bool
+        @param include_favicon: Whether to include favicon URLs
+        @type include_favicon: bool
+        @param select_paths: Regex patterns for path inclusion
+        @type select_paths: Optional[List[str]]
+        @param exclude_paths: Regex patterns for path exclusion
+        @type exclude_paths: Optional[List[str]]
+        @return: Comprehensive crawl results with all discovered content
+        @rtype: Dict[str, Any]
+        @raises: TavilyAPIError for API-related failures
+        """
+        if not base_url or not base_url.strip():
+            raise TavilyAPIError("Base URL is required for crawling")
+        
+        logger.info(f"Crawling website: {base_url} with instructions: {instructions}")
+        
+        try:
+            import time
+            start_time = time.time()
+            
+            # Build crawl parameters
+            crawl_params = {
+                "url": base_url,
+                "max_depth": max_depth,
+                "max_breadth": max_breadth,
+                "limit": limit,
+                "extract_depth": extract_depth,
+                "format": format_type,
+                "include_images": include_images,
+                "include_favicon": include_favicon,
+                "allow_external": False  # Focus on the target website
+            }
+            
+            # Add optional parameters
+            if instructions:
+                crawl_params["instructions"] = instructions
+            if select_paths:
+                crawl_params["select_paths"] = select_paths
+            if exclude_paths:
+                crawl_params["exclude_paths"] = exclude_paths
+            
+            # Make API call
+            response = self.client.crawl(**crawl_params)
+            
+            end_time = time.time()
+            processing_time = end_time - start_time
+            
+            # Process and validate response
+            if not isinstance(response, dict):
+                raise TavilyAPIError(f"Invalid API response format: {type(response)}")
+            
+            results = response.get("results", [])
+            base_url_result = response.get("base_url", base_url)
+            
+            logger.info(
+                f"Website crawl completed",
+                extra={
+                    "pages_crawled": len(results),
+                    "processing_time_seconds": processing_time,
+                    "total_content_chars": sum(len(r.get("raw_content", "")) for r in results),
+                    "base_url": base_url_result
+                }
+            )
+            
+            return {
+                "base_url": base_url_result,
+                "results": results,
+                "pages_crawled": len(results),
+                "processing_time": processing_time,
+                "request_id": response.get("request_id"),
+                "response_time": response.get("response_time", processing_time),
+                "instructions_used": instructions
+            }
+            
+        except Exception as e:
+            error_msg = f"Failed to crawl website: {e}"
+            logger.error(error_msg)
+            raise TavilyAPIError(error_msg) from e
+
+
+def display_rich_results(consolidated_data: Dict[str, Any]) -> None:
+    """
+    Display comprehensive results using rich formatting.
+    
+    @param consolidated_data: Consolidated information dictionary
+    """
+    from de_onderbuik.rich_utils import get_console, print_panel, print_table
+    
+    console = get_console()
+    if not console:
+        # Fallback to simple display
+        query = consolidated_data.get("query", "")
+        stats = consolidated_data.get("consolidated_data", {}).get("statistics", {})
+        print(f"\nSearch Results for: '{query}'")
+        print(f"Response Time: {consolidated_data.get('response_time', 0):.2f}s")
+        print(f"Results: {stats.get('unique_urls', 0)} URLs, {stats.get('unique_images', 0)} Images")
+        
+        if consolidated_data.get("ai_answer"):
+            print(f"\nAI Answer:\n{consolidated_data['ai_answer']['content']}")
+        
+        return
+    
+    # Rich display
+    from rich.table import Table
+    from rich.panel import Panel
+    
+    query = consolidated_data.get("query", "")
+    stats = consolidated_data.get("consolidated_data", {}).get("statistics", {})
+    
+    # Main summary panel
+    summary_text = (
+        f"🎯 [bold]Query:[/bold] {query}\n"
+        f"⚡ [bold]Response Time:[/bold] {consolidated_data.get('response_time', 0):.2f}s\n"
+        f"📊 [bold]Results:[/bold] {stats.get('unique_urls', 0)} URLs, "
+        f"{stats.get('unique_images', 0)} Images, {stats.get('unique_domains', 0)} Domains\n"
+        f"📝 [bold]Content:[/bold] {stats.get('total_words', 0):,} words, "
+        f"{stats.get('content_sources_with_raw', 0)} with full content\n"
+        f"🎯 [bold]Avg Score:[/bold] {stats.get('avg_score', 0):.3f}"
+    )
+    
+    console.print(Panel(summary_text, title="📋 Search Summary", border_style="green"))
+    
+    # AI Answer
+    if consolidated_data.get("ai_answer"):
+        ai_answer = consolidated_data["ai_answer"]
+        console.print(Panel(
+            f"[bold blue]{ai_answer['content']}[/bold blue]\n\n"
+            f"[dim]Type: {ai_answer['type']} | Words: {ai_answer['word_count']}[/dim]",
+            title="🤖 AI Generated Answer",
+            border_style="blue"
+        ))
+    
+    # Search Results Table
+    if consolidated_data.get("search_results"):
+        table = Table(title="🔍 Search Results", show_header=True, header_style="bold magenta")
+        table.add_column("#", style="dim", width=3)
+        table.add_column("Title", style="bold", min_width=20)
+        table.add_column("Domain", style="cyan", width=20)
+        table.add_column("Score", justify="right", width=6)
+        table.add_column("Content", width=15)
+        table.add_column("Raw", justify="center", width=4)
+        
+        for i, result in enumerate(consolidated_data["search_results"][:10], 1):  # Show top 10
+            title = result.get("title", "")[:50] + "..." if len(result.get("title", "")) > 50 else result.get("title", "")
+            domain = result.get("metadata", {}).get("domain", "")[:18]
+            score = f"{result.get('score', 0):.3f}"
+            content_len = f"{result.get('metadata', {}).get('content_length', 0)}"
+            has_raw = "✓" if result.get("metadata", {}).get("has_raw_content") else "✗"
+            
+            table.add_row(str(i), title, domain, score, content_len, has_raw)
+        
+        console.print(table)
+    
+    # Follow-up Questions
+    if consolidated_data.get("follow_up_questions"):
+        questions_text = "\n".join([
+            f"❓ {q}" for q in consolidated_data["follow_up_questions"]
+        ])
+        console.print(Panel(questions_text, title="🤔 Follow-up Questions", border_style="magenta"))
+    
+    # Statistics Panel
+    stats_text = (
+        f"📈 [bold]Unique URLs:[/bold] {stats.get('unique_urls', 0)}\n"
+        f"🌐 [bold]Unique Domains:[/bold] {stats.get('unique_domains', 0)}\n"
+        f"🖼️  [bold]Unique Images:[/bold] {stats.get('unique_images', 0)}\n"
+        f"📝 [bold]Total Words:[/bold] {stats.get('total_words', 0):,}\n"
+        f"📄 [bold]Full Content Sources:[/bold] {stats.get('content_sources_with_raw', 0)}\n"
+        f"📊 [bold]Average Relevance:[/bold] {stats.get('avg_score', 0):.3f}"
+    )
+    
+    console.print(Panel(stats_text, title="📊 Detailed Statistics", border_style="cyan"))
 
 
 def main():
@@ -545,12 +814,10 @@ def main():
            python tavily_extractor.py --json [query]  # JSON output only
     """
     import sys
+    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
     
     # Configure logging for CLI usage
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-    )
+    setup_rich_logging()
     
     try:
         extractor = TavilyExtractor()
@@ -565,30 +832,32 @@ def main():
             query = " ".join(sys.argv[1:])
         else:
             if not json_only:
-                console.print(Panel.fit(
+                print_panel(
                     "🔍 [bold blue]Enhanced Tavily Information Extractor[/bold blue]\n"
                     "Extract maximum information from web searches with beautiful formatting",
                     title="Welcome to Tavily Extractor"
-                ))
+                )
             query = input("Enter your search query: ").strip() if not json_only else ""
         
         if not query:
             if not json_only:
-                console.print("[red]No query provided. Exiting.[/red]")
+                print_error("No query provided. Exiting.")
             return
         
-        # Execute comprehensive search with rich display
+        # Execute comprehensive search
         results = extractor.extract_maximum_information(
             query=query,
             max_results=20,  # Maximum information
-            search_depth="advanced",  # Most comprehensive
-            display_results=not json_only
+            search_depth="advanced"  # Most comprehensive
         )
         
         # JSON output for programmatic use
         if json_only:
             print(json.dumps(results, indent=2, ensure_ascii=False))
         else:
+            # Display rich results
+            display_rich_results(results)
+            
             # Also save JSON to file
             import tempfile
             import os
@@ -599,7 +868,7 @@ def main():
             with open(json_path, 'w', encoding='utf-8') as f:
                 json.dump(results, f, indent=2, ensure_ascii=False)
             
-            console.print(Panel.fit(
+            print_panel(
                 f"💾 [bold green]Complete JSON saved to:[/bold green]\n"
                 f"[cyan]{json_path}[/cyan]\n\n"
                 f"📊 [bold]Total Data Points:[/bold]\n"
@@ -608,31 +877,31 @@ def main():
                 f"• Words: {results.get('consolidated_data', {}).get('statistics', {}).get('total_words', 0):,}\n"
                 f"• Raw Content Sources: {results.get('consolidated_data', {}).get('statistics', {}).get('content_sources_with_raw', 0)}",
                 title="🎯 Extraction Complete",
-                border_style="green"
-            ))
+                style="green"
+            )
         
     except TavilyConfigurationError as e:
         if json_only:
             print(json.dumps({"error": "configuration", "message": str(e)}, indent=2))
         else:
-            console.print(f"[red]Configuration Error: {e}[/red]")
-            console.print("[yellow]Please ensure TAVILY_API_KEY is set in your .env file[/yellow]")
+            print_error(f"Configuration Error: {e}")
+            print_error("Please ensure TAVILY_API_KEY is set in your .env file")
         sys.exit(1)
     except TavilyAPIError as e:
         if json_only:
             print(json.dumps({"error": "api", "message": str(e)}, indent=2))
         else:
-            console.print(f"[red]API Error: {e}[/red]")
+            print_error(f"API Error: {e}")
         sys.exit(1)
     except KeyboardInterrupt:
         if not json_only:
-            console.print("\n[yellow]Search cancelled by user[/yellow]")
+            print_error("Search cancelled by user")
         sys.exit(0)
     except Exception as e:
         if json_only:
             print(json.dumps({"error": "unexpected", "message": str(e)}, indent=2))
         else:
-            console.print(f"[red]Unexpected error: {e}[/red]")
+            print_error(f"Unexpected error: {e}")
         sys.exit(1)
 
 

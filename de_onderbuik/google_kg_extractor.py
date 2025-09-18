@@ -23,7 +23,7 @@ Design Decisions:
     - Comprehensive error handling with graceful degradation
     - Structured response format for consistent downstream usage
     - Configurable result limits and language preferences
-    - Trade-off: Blocking calls accepted for standalone utility simplicity
+    - Lightweight core with optional Rich display via utilities
 
 Dependencies:
     - Used by: Entity enrichment services, knowledge augmentation pipelines
@@ -44,28 +44,30 @@ Performance Notes:
 
 import os
 import logging
+import time
 from typing import List, Dict, Optional, Any
 from urllib.parse import urlencode, quote_plus
 
 import requests
 from dotenv import load_dotenv
-from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
-from rich.text import Text
-from rich.columns import Columns
-from rich import box
+
+from de_onderbuik.cost_calculator import (
+    get_global_cost_tracker, 
+    APIProvider, 
+    CostCalculationError
+)
 
 # Load environment variables
 load_dotenv()
+
+# Configure logging
+logger = logging.getLogger(__name__)
 
 # Constants
 GOOGLE_KG_BASE_URL = "https://kgsearch.googleapis.com/v1/entities:search"
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_RESULT_LIMIT = 20
 DEFAULT_LANGUAGES = ["en"]
-
-logger = logging.getLogger(__name__)
 
 
 class GoogleKGExtractorError(Exception):
@@ -111,6 +113,9 @@ class GoogleKGExtractor:
         self.timeout = timeout
         self.session = requests.Session()
         
+        # Initialize cost tracking
+        self.cost_tracker = get_global_cost_tracker()
+        
         logger.info(f"Initialized Google KG extractor with timeout: {timeout}s")
 
     def extract_entities(
@@ -151,7 +156,29 @@ class GoogleKGExtractor:
             data = response.json()
             entities = self._parse_response(data)
             
-            logger.info(f"Successfully extracted {len(entities)} entities for query: {query[:30]}...")
+            # Calculate and track cost (Google KG is free within quota)
+            try:
+                cost = self.cost_tracker.calculate_google_kg_cost(queries=1)
+                
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.GOOGLE_KG,
+                    cost=cost,
+                    metadata={
+                        "query": query[:100],  # Truncate for privacy
+                        "limit": limit,
+                        "languages": languages,
+                        "entities_found": len(entities)
+                    },
+                    success=True
+                )
+                
+                logger.info(f"Successfully extracted {len(entities)} entities for query: {query[:30]}... (cost: ${cost:.6f})")
+                
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate Google KG cost: {e}")
+                logger.info(f"Successfully extracted {len(entities)} entities for query: {query[:30]}...")
+                
             return entities
             
         except requests.exceptions.Timeout:
@@ -293,7 +320,22 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
     @param query: Original search query
     @param total_found: Total number of entities found
     """
-    console = Console()
+    from de_onderbuik.rich_utils import get_console, print_panel, print_key_value_pairs
+    
+    console = get_console()
+    if not console:
+        # Fallback to simple display
+        print(f"\n🔍 Knowledge Graph Result")
+        print(f"Query: '{query}' • Found: {total_found} entities • Showing: Top Result")
+        print(f"🏆 {entity['name']} (Score: {entity['score']:.2f})")
+        print(f"📝 Description: {entity['description']}")
+        return
+    
+    # Rich display
+    from rich.text import Text
+    from rich.table import Table
+    from rich.panel import Panel
+    from rich import box
     
     # Create main title
     title = Text(f"🔍 Knowledge Graph Result", style="bold magenta")
@@ -371,30 +413,39 @@ def main():
     Usage: python google_kg_extractor.py "query string"
     """
     import sys
+    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
     
-    console = Console()
+    # Setup Rich logging for CLI
+    setup_rich_logging()
     
     if len(sys.argv) != 2:
-        console.print("❌ [bold red]Usage:[/bold red] python google_kg_extractor.py 'query string'")
+        print_error("Usage: python google_kg_extractor.py 'query string'")
         sys.exit(1)
     
     query = sys.argv[1]
     
     try:
-        with console.status("[bold green]Querying Google Knowledge Graph API...", spinner="dots"):
-            extractor = GoogleKGExtractor()
-            entities = extractor.extract_entities(query)
+        print_panel(f"Searching for: '{query}'", title="🔍 Google Knowledge Graph Search", style="blue")
+        
+        extractor = GoogleKGExtractor()
+        entities = extractor.extract_entities(query)
         
         if not entities:
-            console.print(f"❌ [bold red]No entities found for query:[/bold red] '{query}'")
+            print_error(f"No entities found for query: '{query}'")
             sys.exit(1)
         
         # Show only the top entity with Rich formatting
         top_entity = entities[0]
         display_entity_rich(top_entity, query, len(entities))
                 
+    except APIKeyMissingError as e:
+        print_error(f"{e}\n\nPlease set GOOGLE_KG_API_KEY in your .env file.")
+        sys.exit(1)
+    except APIRequestError as e:
+        print_error(str(e))
+        sys.exit(1)
     except Exception as e:
-        console.print(f"❌ [bold red]Error:[/bold red] {e}")
+        print_error(f"Unexpected error: {e}")
         sys.exit(1)
 
 
