@@ -47,10 +47,17 @@ Performance Notes:
 
 import os
 import logging
-from typing import Optional, Dict, Any
+import time
+from typing import Optional, Dict, Any, Tuple
 from dotenv import load_dotenv
 import requests
 import json
+
+from de_onderbuik.cost_calculator import (
+    get_global_cost_tracker, 
+    APIProvider, 
+    CostCalculationError
+)
 
 # Load environment variables
 load_dotenv()
@@ -121,6 +128,10 @@ class OpenRouterClient:
             )
         
         self.session = requests.Session()
+        
+        # Initialize cost tracking
+        self.cost_tracker = get_global_cost_tracker()
+        
         logger.info(f"OpenRouter client initialized with model: {self.model}, timeout: {timeout}s")
     
     def generate_text(
@@ -168,7 +179,37 @@ class OpenRouterClient:
             data = response.json()
             generated_text = self._parse_response(data)
             
-            logger.info(f"Successfully generated {len(generated_text)} characters of text")
+            # Calculate and track cost
+            try:
+                input_tokens = len(query.split()) * 1.3  # Rough estimation
+                output_tokens = len(generated_text.split()) * 1.3  # Rough estimation
+                
+                cost = self.cost_tracker.calculate_openrouter_cost(
+                    model=self.model,
+                    input_tokens=int(input_tokens),
+                    output_tokens=int(output_tokens),
+                    images=0
+                )
+                
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.OPENROUTER,
+                    cost=cost,
+                    metadata={
+                        "model": self.model,
+                        "input_tokens": int(input_tokens),
+                        "output_tokens": int(output_tokens),
+                        "max_tokens": max_tokens,
+                        "temperature": temperature
+                    },
+                    success=True
+                )
+                
+                logger.info(f"Successfully generated {len(generated_text)} characters of text (cost: ${cost:.6f})")
+                
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate cost: {e}")
+            
             return generated_text
         
         except requests.exceptions.Timeout:
