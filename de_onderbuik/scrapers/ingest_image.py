@@ -62,8 +62,8 @@ from PIL import Image
 import requests
 from dotenv import load_dotenv
 
-from de_onderbuik.openrouter import OpenRouterClient, OpenRouterAPIError, OpenRouterConfigurationError
-from de_onderbuik.rich_utils import (
+from de_onderbuik.core.openrouter import OpenRouterClient, OpenRouterAPIError, OpenRouterConfigurationError
+from de_onderbuik.utils.rich_utils import (
     setup_rich_logging, print_panel, print_key_value_pairs, print_extraction_summary,
     print_error, print_warning, progress_context, format_file_size
 )
@@ -87,10 +87,12 @@ Look at this image and identify the main, central poster. Extract ONLY text from
 Rules:
 - Find the largest, most prominent poster in the image
 - Extract text ONLY from that main poster - ignore all other text
-- Do not include text from: background posters, venue information, other overlapping materials
+- Do not include text from: background posters, venue information, other overlapping materials, or content outside poster boundaries
+- Focus exclusively on the main poster content within its borders/frame
 - Remove visual symbols: +, +++, bullets, decorative elements
 - Clean format: one piece of text per line
 - Focus on: event title, performer names, date, time, main venue, website
+- Ignore environmental context or surrounding areas outside the poster
 
 Extract only the core poster content, nothing else.
 """

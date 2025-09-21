@@ -57,7 +57,7 @@ def get_console() -> 'Console':
     """Get or create the global Rich console instance."""
     global _console
     if _console is None and RICH_AVAILABLE:
-        _console = Console()
+        _console = Console(width=None)  # No width limit to prevent truncation
     return _console
 
 def setup_rich_logging(level: int = logging.INFO) -> None:
@@ -84,7 +84,7 @@ def setup_rich_logging(level: int = logging.INFO) -> None:
 def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = False) -> None:
     """
     Print content in a Rich panel or fallback to simple print.
-    
+
     @param content: Content to display
     @param title: Panel title
     @param style: Panel border style
@@ -95,7 +95,7 @@ def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = 
         if fit:
             console.print(Panel.fit(content, title=title, style=style))
         else:
-            console.print(Panel(content, title=title, style=style))
+            console.print(Panel(content, title=title, style=style, width=None))
     else:
         if title:
             print(f"\n=== {title} ===")

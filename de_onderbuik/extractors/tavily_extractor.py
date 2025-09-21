@@ -52,7 +52,7 @@ from typing import Dict, List, Optional, Any, Union
 from dotenv import load_dotenv
 
 from tavily import TavilyClient
-from de_onderbuik.cost_calculator import (
+from de_onderbuik.utils.cost_calculator import (
     get_global_cost_tracker, 
     APIProvider, 
     CostCalculationError
@@ -113,7 +113,7 @@ class TavilyExtractor:
             
             logger.info("Tavily client initialized successfully")
         except Exception as e:
-            logger.error(f"Failed to initialize Tavily client: {e}")
+            logger.exception(f"Failed to initialize Tavily client: {e}")
             raise TavilyConfigurationError(f"Failed to initialize Tavily client: {e}") from e
     
     def extract_maximum_information(
@@ -719,7 +719,7 @@ def display_rich_results(consolidated_data: Dict[str, Any]) -> None:
     
     @param consolidated_data: Consolidated information dictionary
     """
-    from de_onderbuik.rich_utils import get_console, print_panel, print_table
+    from de_onderbuik.utils.rich_utils import get_console, print_panel, print_table
     
     console = get_console()
     if not console:
@@ -814,7 +814,7 @@ def main():
            python tavily_extractor.py --json [query]  # JSON output only
     """
     import sys
-    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
+    from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_error
     
     # Configure logging for CLI usage
     setup_rich_logging()
