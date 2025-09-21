@@ -41,7 +41,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from de_onderbuik.enrich_text import (
+from de_onderbuik.core.enrich_text import (
     TextEnricher,
     TextEnrichmentError,
     EntityExtractionError,

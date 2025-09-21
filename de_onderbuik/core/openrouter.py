@@ -53,7 +53,7 @@ from dotenv import load_dotenv
 import requests
 import json
 
-from de_onderbuik.cost_calculator import (
+from de_onderbuik.utils.cost_calculator import (
     get_global_cost_tracker, 
     APIProvider, 
     CostCalculationError

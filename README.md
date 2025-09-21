@@ -14,6 +14,17 @@ The platform includes a powerful Tavily API integration for web search and infor
 - **Error Handling**: Robust error handling with detailed logging
 - **Performance Tracking**: Built-in response time measurement and monitoring
 
+### Wikipedia Entity Extraction
+
+A comprehensive Wikipedia API integration for entity, venue, and place information extraction:
+
+- **Free API Usage**: No API key required - uses Wikipedia's free MediaWiki API
+- **Entity Search**: Search for entities by name with detailed metadata
+- **Content Extraction**: Extract full page content including text, images, categories, and links
+- **Geographic Search**: Find nearby places using coordinate-based search
+- **Comprehensive Data**: Structured entity information with coordinates, categories, and relationships
+- **Multiple Languages**: Support for different Wikipedia language editions
+
 ## Quick Start
 
 ### Prerequisites
@@ -49,7 +60,25 @@ poetry run python de_onderbuik/tavily_extractor.py
 poetry run python de_onderbuik/tavily_extractor.py "Python web scraping best practices"
 ```
 
-#### Programmatic Usage
+### Using Wikipedia Extractor
+
+#### Command Line Interface
+
+```bash
+# Interactive mode
+poetry run python -m de_onderbuik.wikipedia_extractor
+
+# Entity information extraction
+poetry run python -m de_onderbuik.wikipedia_extractor "Concertgebouw"
+
+# Search for entities
+poetry run python -m de_onderbuik.wikipedia_extractor --search "Amsterdam venues"
+
+# Comprehensive extraction (includes nearby places if coordinates available)
+poetry run python -m de_onderbuik.wikipedia_extractor --comprehensive "Rijksmuseum"
+```
+
+#### Programmatic Usage - Tavily
 
 ```python
 from de_onderbuik.tavily_extractor import TavilyExtractor
@@ -72,6 +101,39 @@ for result in results['results']:
 # Get concise context for a topic
 context = extractor.get_search_context("artificial intelligence ethics")
 print(f"Context: {context}")
+```
+
+#### Programmatic Usage - Wikipedia
+
+```python
+from de_onderbuik.wikipedia_extractor import WikipediaExtractor
+
+# Initialize extractor (no API key required)
+extractor = WikipediaExtractor()
+
+# Search for entities
+search_results = extractor.search_entities("Amsterdam concert halls")
+print(f"Found {search_results['results_count']} results")
+
+# Extract entity information
+entity_info = extractor.extract_entity_info("Concertgebouw")
+if entity_info['found']:
+    print(f"Title: {entity_info['wikipedia_data']['title']}")
+    print(f"Extract: {entity_info['wikipedia_data']['extract'][:200]}...")
+    if 'coordinates' in entity_info:
+        coords = entity_info['coordinates']
+        print(f"Location: {coords['lat']}, {coords['lon']}")
+
+# Get comprehensive data (includes nearby places if coordinates available)
+comprehensive = extractor.extract_comprehensive_entity_data("Rijksmuseum")
+if 'nearby_places' in comprehensive:
+    places = comprehensive['nearby_places']['places']
+    print(f"Found {len(places)} nearby places")
+
+# Find places near coordinates
+nearby = extractor.get_nearby_places(52.3676, 4.9041, radius_km=2.0)
+for place in nearby['places'][:5]:
+    print(f"- {place['title']} ({place['dist']}m away)")
 ```
 
 #### Response Structure

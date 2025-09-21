@@ -51,7 +51,7 @@ from urllib.parse import urlencode, quote_plus
 import requests
 from dotenv import load_dotenv
 
-from de_onderbuik.cost_calculator import (
+from de_onderbuik.utils.cost_calculator import (
     get_global_cost_tracker, 
     APIProvider, 
     CostCalculationError
@@ -320,7 +320,7 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
     @param query: Original search query
     @param total_found: Total number of entities found
     """
-    from de_onderbuik.rich_utils import get_console, print_panel, print_key_value_pairs
+    from de_onderbuik.utils.rich_utils import get_console, print_panel, print_key_value_pairs
     
     console = get_console()
     if not console:
@@ -413,7 +413,7 @@ def main():
     Usage: python google_kg_extractor.py "query string"
     """
     import sys
-    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
+    from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_error
     
     # Setup Rich logging for CLI
     setup_rich_logging()

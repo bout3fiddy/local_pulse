@@ -54,7 +54,7 @@ import json
 import requests
 from dotenv import load_dotenv
 
-from de_onderbuik.cost_calculator import (
+from de_onderbuik.utils.cost_calculator import (
     get_global_cost_tracker, 
     APIProvider, 
     CostCalculationError
@@ -314,6 +314,7 @@ class GooglePlacesExtractor:
                     },
                     "plus_code": place_data.get("plusCode", {}),
                     "google_maps_uri": place_data.get("googleMapsUri", ""),
+                    "embed_urls": self._generate_location_embed_urls(place_data),
                     
                     # Rating and reviews
                     "rating": place_data.get("rating", 0.0),
@@ -342,6 +343,49 @@ class GooglePlacesExtractor:
                 
         return places
 
+    def _generate_location_embed_urls(self, place_data: Dict[str, Any]) -> Dict[str, str]:
+        """
+        Generate embeddable URLs for location-based content.
+
+        @param place_data: Raw place data from Google Places API
+        @type place_data: Dict[str, Any]
+        @return: Dictionary of embed URLs for location content
+        @rtype: Dict[str, str]
+        """
+        embed_urls = {}
+
+        # Google Maps embed URL (without API key - uses public embedding)
+        location = place_data.get("location", {})
+        if location.get("latitude") and location.get("longitude"):
+            lat = location["latitude"]
+            lng = location["longitude"]
+            # Public embed URL without API key
+            embed_urls["google_maps_embed"] = f"https://maps.google.com/maps?q={lat},{lng}&output=embed"
+
+            # Static map embed (without API key - limited functionality)
+            embed_urls["google_maps_static_embed"] = f"https://maps.googleapis.com/maps/api/staticmap?center={lat},{lng}&zoom=15&size=400x300&markers=color:red%7C{lat},{lng}"
+
+        # Google Places embed (if place ID available)
+        place_id = place_data.get("id")
+        if place_id:
+            # Public embed URL using place ID
+            embed_urls["google_places_embed"] = f"https://maps.google.com/maps?cid={place_id}&output=embed"
+
+        # Street view embed (basic version without API key)
+        if location.get("latitude") and location.get("longitude"):
+            lat = location["latitude"]
+            lng = location["longitude"]
+            embed_urls["google_street_view_embed"] = f"https://maps.google.com/maps?q=&layer=c&cbll={lat},{lng}&output=embed"
+
+        # Directions and search URLs for webpage integration
+        name = place_data.get("displayName", {}).get("text", "")
+        address = place_data.get("formattedAddress", "")
+        if name and address:
+            embed_urls["google_directions_url"] = f"https://www.google.com/maps/dir/?api=1&destination={name.replace(' ', '+')}"
+            embed_urls["google_search_url"] = f"https://www.google.com/maps/search/{name.replace(' ', '+')}"
+
+        return embed_urls
+
 
 def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
     """
@@ -352,7 +396,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
     @param query: Original search query
     @type query: str
     """
-    from de_onderbuik.rich_utils import get_console, print_panel
+    from de_onderbuik.utils.rich_utils import get_console, print_panel
     
     console = get_console()
     if not console:
@@ -399,6 +443,17 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
             main_table.add_row("📞 Phone", place.get("phone_international"))
         if place.get("google_maps_uri"):
             main_table.add_row("🗺️ Google Maps", place.get("google_maps_uri"))
+
+        # Embed URLs for webpage integration
+        embed_urls = place.get("embed_urls", {})
+        if embed_urls.get("google_maps_embed"):
+            main_table.add_row("🗺️ Maps Embed", embed_urls["google_maps_embed"][:50] + "...")
+        if embed_urls.get("google_street_view_embed"):
+            main_table.add_row("🏘️ Street View", "Available for webpage integration")
+        if embed_urls.get("google_directions_url"):
+            main_table.add_row("🚗 Directions", "Available for webpage integration")
+        if embed_urls.get("google_search_url"):
+            main_table.add_row("🔍 Search", "Available for webpage integration")
         
         # Location details
         location = place.get("location", {})
@@ -510,7 +565,7 @@ def main():
     Usage: python google_places_extractor.py "query string"
     """
     import sys
-    from de_onderbuik.rich_utils import setup_rich_logging, print_panel, print_error
+    from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_error
     
     # Setup Rich logging for CLI
     setup_rich_logging()

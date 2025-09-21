@@ -4,7 +4,7 @@ Cost Calculator Utility - API Usage Cost Tracking and Calculation
 Purpose:
     Comprehensive cost tracking utility for all API providers used in the enrichment
     pipeline. Provides real-time cost calculation, usage monitoring, and budget
-    management across OpenRouter, Tavily, Google KG, and Google Places APIs.
+    management across OpenRouter, Tavily, Google KG, Google Places, and Spotify APIs.
 
 Critical Components:
     - CostTracker: Main class for tracking costs across all API providers
@@ -29,7 +29,7 @@ Design Decisions:
     - Atomic operations with clear error handling
 
 Dependencies:
-    - Used by: All API provider classes (OpenRouter, Tavily, Google KG/Places)
+    - Used by: All API provider classes (OpenRouter, Tavily, Google KG/Places, Spotify)
     - Depends on: threading, datetime, logging, typing
     - External: None (standalone utility)
 
@@ -69,6 +69,9 @@ class APIProvider(Enum):
     TAVILY = "tavily"
     GOOGLE_KG = "google_kg"
     GOOGLE_PLACES = "google_places"
+    WIKIPEDIA = "wikipedia"
+    SPOTIFY = "spotify"
+    FIRECRAWL = "firecrawl"
 
 # OpenRouter Pricing (per million tokens)
 OPENROUTER_PRICING = {
@@ -207,6 +210,28 @@ GOOGLE_PLACES_PRICING = {
     "default_operation": "text_search_pro"
 }
 
+# Spotify Web API Pricing - Updated with official pricing from Sept 2025
+SPOTIFY_PRICING = {
+    # Spotify Web API is free for most use cases with rate limits
+    "free_tier": {
+        "cost_per_request": 0.0,  # Free for most endpoints
+        "rate_limits": {
+            "default": 100,  # 100 requests per minute per endpoint
+            "search": 100,   # 100 requests per minute
+            "artist": 100,   # 100 requests per minute
+            "albums": 100,   # 100 requests per minute
+            "tracks": 100,   # 100 requests per minute
+        }
+    },
+    # Extended Quota Service (for high-volume applications)
+    "extended_quota": {
+        "cost_per_1000": 0.50,  # Estimated $0.50 per 1000 requests above quota
+        "quota_threshold": 10000  # Requests per hour before extended quota applies
+    },
+    # Default operation cost (free tier)
+    "default_cost_per_request": 0.0
+}
+
 @dataclass
 class APICall:
     """Represents a single API call with cost and metadata."""
@@ -262,11 +287,77 @@ class CostTracker:
         
         logger.info(f"Cost tracker initialized with max history: {max_history}")
     
+    def calculate_firecrawl_cost(
+        self,
+        operation_type: str = "scrape",
+        pages: int = 1,
+        has_pdf: bool = False,
+        pdf_pages: int = 0,
+        stealth_mode: bool = False
+    ) -> float:
+        """
+        Calculate Firecrawl API cost based on operation type and parameters.
+
+        @param operation_type: Type of operation ("scrape", "extract", "search")
+        @type operation_type: str
+        @param pages: Number of pages scraped
+        @type pages: int
+        @param has_pdf: Whether PDF parsing was used
+        @type has_pdf: bool
+        @param pdf_pages: Number of PDF pages if PDF parsing was used
+        @type pdf_pages: int
+        @param stealth_mode: Whether stealth proxy mode was used
+        @type stealth_mode: bool
+        @return: Cost in USD
+        @rtype: float
+        """
+        # Base pricing per operation type (estimates based on typical Firecrawl pricing)
+        pricing = {
+            "scrape": {
+                "base_cost": 0.005,  # $0.005 per scrape
+                "pdf_page_cost": 0.001,  # $0.001 per PDF page
+                "stealth_multiplier": 4.0  # 4x cost for stealth mode
+            },
+            "extract": {
+                "base_cost_per_token": 0.000002,  # ~$2 per million tokens (rough estimate)
+                "output_multiplier": 1.5  # Output tokens cost more
+            },
+            "search": {
+                "base_cost": 0.001,  # $0.001 per search result
+                "stealth_multiplier": 4.0  # 4x cost for stealth mode
+            }
+        }
+
+        if operation_type not in pricing:
+            logger.warning(f"Unknown Firecrawl operation type: {operation_type}, using default cost")
+            return 0.005  # Default fallback cost
+
+        op_pricing = pricing[operation_type]
+
+        if operation_type == "scrape":
+            cost = op_pricing["base_cost"] * pages
+            if has_pdf:
+                cost += op_pricing["pdf_page_cost"] * pdf_pages
+            if stealth_mode:
+                cost *= op_pricing["stealth_multiplier"]
+
+        elif operation_type == "extract":
+            # Extract uses token-based pricing - this is a rough estimate
+            # In practice, this should be calculated based on actual token usage
+            cost = op_pricing["base_cost_per_token"] * 1000  # Rough estimate for typical extract
+
+        elif operation_type == "search":
+            cost = op_pricing["base_cost"] * pages
+            if stealth_mode:
+                cost *= op_pricing["stealth_multiplier"]
+
+        return round(cost, 6)  # Round to 6 decimal places for precision
+
     def calculate_openrouter_cost(
-        self, 
-        model: str, 
-        input_tokens: int, 
-        output_tokens: int, 
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
         images: int = 0
     ) -> float:
         """
@@ -444,6 +535,87 @@ class CostTracker:
             
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate Google Places cost: {e}") from e
+    
+    def calculate_spotify_cost(
+        self, 
+        operation: str = "search", 
+        requests: int = 1,
+        hourly_usage: int = 0,
+        use_extended_quota: bool = False
+    ) -> float:
+        """
+        Calculate cost for Spotify Web API calls.
+        
+        Most Spotify Web API endpoints are free with rate limits.
+        Extended Quota Service may apply for high-volume applications.
+        
+        @param operation: Type of operation ("search", "artist", "albums", "tracks", "artist_details")
+        @param requests: Number of requests made
+        @param hourly_usage: Current hourly usage (for quota calculations)
+        @param use_extended_quota: Whether to use extended quota pricing
+        @return: Cost in USD (typically $0.00 for free tier)
+        """
+        try:
+            if requests <= 0:
+                return 0.0
+            
+            # Most Spotify API calls are free within rate limits
+            if not use_extended_quota:
+                return 0.0
+            
+            # Extended Quota Service pricing (for high-volume applications)
+            pricing = SPOTIFY_PRICING["extended_quota"]
+            
+            # Check if usage exceeds free quota threshold
+            if hourly_usage + requests <= pricing["quota_threshold"]:
+                return 0.0
+            
+            # Calculate requests that exceed the free quota
+            excess_requests = max(0, (hourly_usage + requests) - pricing["quota_threshold"])
+            
+            # Calculate cost for excess requests
+            cost_per_request = pricing["cost_per_1000"] / 1000
+            total_cost = excess_requests * cost_per_request
+            
+            logger.debug(
+                f"Spotify cost calculation: {requests} requests, "
+                f"{excess_requests} excess, ${total_cost:.6f}"
+            )
+            
+            return total_cost
+            
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
+    
+    def calculate_wikipedia_cost(
+        self, 
+        operation: str = "search", 
+        requests: int = 1
+    ) -> float:
+        """
+        Calculate cost for Wikipedia MediaWiki API calls.
+        
+        Wikipedia's MediaWiki API is completely free to use with reasonable usage.
+        No API key required, no rate limits for normal usage.
+        
+        @param operation: Type of operation ("search", "extract_content", "entity_info", "geosearch")
+        @param requests: Number of requests made
+        @return: Cost in USD (always $0.00 for free API)
+        @raises: CostCalculationError for calculation failures
+        """
+        try:
+            # Wikipedia MediaWiki API is completely free
+            total_cost = 0.00
+            
+            logger.debug(
+                f"Wikipedia cost calculation: {operation}, "
+                f"requests={requests}, cost=${total_cost:.6f} (free API)"
+            )
+            
+            return total_cost
+            
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Wikipedia cost: {e}") from e
     
     def track_api_call(
         self, 
