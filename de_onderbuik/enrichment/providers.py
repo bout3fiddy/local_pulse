@@ -150,7 +150,7 @@ class SpotifyEnrichmentProvider:
                         match_confidence = data.get('match_confidence', 'unknown')
                         popularity = summary.get('popularity', 0)
                         followers = summary.get('followers', 0)
-                        genres = ', '.join(summary.get('genres', [])[:3])
+                        genres = ', '.join(summary.get('genres', []))  # Show all genres
                         top_track = summary.get('top_track', 'N/A')
                         
                         # Color based on match confidence
@@ -165,7 +165,8 @@ class SpotifyEnrichmentProvider:
                             f"[{color}]🎤 {entity_name} → {summary.get('name', 'Unknown')}[/{color}]\n"
                             f"[white]   Match: {match_confidence.title()} | Popularity: {popularity}/100 | Followers: {followers:,}[/white]\n"
                             f"[cyan]   Genres: {genres}[/cyan]\n"
-                            f"[white]   Top Track: {top_track}[/white]"
+                            f"[white]   Top Track: {top_track}[/white]\n"
+                            f"[green]   🔗 {summary.get('spotify_url', 'N/A')}[/green]"
                         )
                     
                     spotify_text = "\n\n".join(spotify_results)
@@ -225,13 +226,15 @@ class SpotifyEnrichmentProvider:
             if not best_match:
                 return None
             
-            # Get comprehensive artist details
+            # Get comprehensive artist details (limited to top 3 albums and tracks)
             artist_details = self.extractor.get_artist_details(
                 best_match['id'],
                 include_albums=True,
                 include_top_tracks=True,
-                include_related_artists=True,
-                market="US"
+                include_related_artists=False,  # Skip related artists to reduce noise
+                market="US",
+                max_albums=3,
+                max_tracks=3
             )
             
             return {
@@ -248,7 +251,9 @@ class SpotifyEnrichmentProvider:
                     'genres': artist_details['genres'],
                     'top_track': artist_details.get('top_tracks', {}).get('tracks', [{}])[0].get('name', 'N/A') if artist_details.get('top_tracks', {}).get('tracks') else 'N/A',
                     'album_count': len(artist_details.get('albums', {}).get('items', [])),
-                    'related_artists_count': len(artist_details.get('related_artists', {}).get('artists', []))
+                    'spotify_url': best_match.get('external_urls', {}).get('spotify', ''),
+                    'albums': artist_details.get('albums', {}).get('items', [])[:3],  # Top 3 albums
+                    'top_tracks': artist_details.get('top_tracks', {}).get('tracks', [])[:3]  # Top 3 tracks
                 }
             }
             
@@ -419,37 +424,82 @@ class GooglePlacesEnrichmentProvider:
             location_context = f"Poster context: {poster_text}"
 
         validated_places = []
-        for place in places:
-            try:
-                place_name = place.get('name', '')
 
-                # Validate venue relevance
-                validation_result = self.venue_validator.validate_venue_relevance(
-                    place_name,
-                    poster_text,
-                    vision_context,
-                    location_context
-                )
+        if not places:
+            return validated_places
 
-                if validation_result.is_relevant and validation_result.confidence > 0.4:  # Confidence threshold
-                    # Add validation info to place data
-                    place_with_validation = place.copy()
-                    place_with_validation['_validation'] = {
-                        'is_relevant': validation_result.is_relevant,
-                        'confidence': validation_result.confidence,
-                        'reasoning': validation_result.reasoning,
-                        'validation_method': validation_result.validation_method
-                    }
-                    validated_places.append(place_with_validation)
+        try:
+            # Extract place names for batch validation
+            place_names = [place.get('name', '') for place in places]
 
-                    self.logger.debug(f"Validated place '{place_name}' as relevant: {validation_result.reasoning}")
+            # Use batch venue validation instead of individual calls
+            validation_batch = self.venue_validator.validate_multiple_venues(
+                place_names,
+                poster_text,
+                vision_context,
+                location_context
+            )
+
+            # Process batch validation results
+            for i, place in enumerate(places):
+                if i < len(validation_batch.results):
+                    validation_result = validation_batch.results[i]
+
+                    if validation_result.is_relevant and validation_result.confidence > 0.4:  # Confidence threshold
+                        # Add validation info to place data
+                        place_with_validation = place.copy()
+                        place_with_validation['_validation'] = {
+                            'is_relevant': validation_result.is_relevant,
+                            'confidence': validation_result.confidence,
+                            'reasoning': validation_result.reasoning,
+                            'validation_method': validation_result.validation_method
+                        }
+                        validated_places.append(place_with_validation)
+
+                        self.logger.debug(f"Validated place '{place.get('name', '')}' as relevant: {validation_result.reasoning}")
+                    else:
+                        self.logger.debug(f"Filtered out place '{place.get('name', '')}': confidence={validation_result.confidence:.2f}, reason: {validation_result.reasoning}")
                 else:
-                    self.logger.debug(f"Filtered out place '{place_name}': confidence={validation_result.confidence:.2f}, reason: {validation_result.reasoning}")
+                    # Fallback: include place if validation didn't return enough results
+                    self.logger.warning(f"No validation result for place {place.get('name', 'unknown')}, including by default")
+                    validated_places.append(place)
 
-            except Exception as e:
-                self.logger.warning(f"Validation failed for place {place.get('name', 'unknown')}: {e}")
-                # Include place if validation fails (better to include potentially relevant data)
-                validated_places.append(place)
+            self.logger.info(f"Batch validation complete: {len(validated_places)}/{len(places)} places validated as relevant")
+
+        except Exception as e:
+            self.logger.warning(f"Batch validation failed, falling back to individual validation: {e}")
+            # Fallback to individual validation if batch fails
+            for place in places:
+                try:
+                    place_name = place.get('name', '')
+
+                    # Validate venue relevance
+                    validation_result = self.venue_validator.validate_venue_relevance(
+                        place_name,
+                        poster_text,
+                        vision_context,
+                        location_context
+                    )
+
+                    if validation_result.is_relevant and validation_result.confidence > 0.4:  # Confidence threshold
+                        # Add validation info to place data
+                        place_with_validation = place.copy()
+                        place_with_validation['_validation'] = {
+                            'is_relevant': validation_result.is_relevant,
+                            'confidence': validation_result.confidence,
+                            'reasoning': validation_result.reasoning,
+                            'validation_method': validation_result.validation_method
+                        }
+                        validated_places.append(place_with_validation)
+
+                        self.logger.debug(f"Validated place '{place_name}' as relevant: {validation_result.reasoning}")
+                    else:
+                        self.logger.debug(f"Filtered out place '{place_name}': confidence={validation_result.confidence:.2f}, reason: {validation_result.reasoning}")
+
+                except Exception as e:
+                    self.logger.warning(f"Validation failed for place {place.get('name', 'unknown')}: {e}")
+                    # Include place if validation fails (better to include potentially relevant data)
+                    validated_places.append(place)
 
         return validated_places
 
@@ -543,11 +593,26 @@ class FirecrawlWebEnrichmentProvider:
                 return None
             
             # Extract URLs from search results for scraping
-            urls_to_scrape = []
+            all_urls = []
             for result in search_results['search_results'][:3]:  # Top 3 results
                 if result.get('url'):
-                    urls_to_scrape.append(result['url'])
-            
+                    all_urls.append(result['url'])
+
+            # Filter URLs to only those supported by Firecrawl
+            urls_to_scrape = []
+            unsupported_urls = []
+            for url in all_urls:
+                if self.scraper.is_url_supported(url):
+                    urls_to_scrape.append(url)
+                    self.logger.info(f"URL supported by Firecrawl: {url}")
+                else:
+                    unsupported_urls.append(url)
+                    self.logger.info(f"URL not supported by Firecrawl: {url}")
+
+            # Log summary of URL filtering
+            if unsupported_urls:
+                self.logger.info(f"Filtered out {len(unsupported_urls)} unsupported URLs: {', '.join(unsupported_urls[:3])}")
+
             # Use Firecrawl to scrape the pages
             scraped_content = ""
             scraped_results = []
@@ -557,11 +622,31 @@ class FirecrawlWebEnrichmentProvider:
                     query=search_query,
                     max_urls=2  # Limit to 2 URLs for efficiency
                 )
-                
+
                 for result in scrape_results:
                     if result['success'] and result['content']:
                         scraped_content += result['content'] + "\n\n"
                         scraped_results.append(result)
+
+            # Use fallback scraper for unsupported URLs
+            if unsupported_urls and self.fallback_scraper:
+                self.logger.info(f"Using fallback scraper for {len(unsupported_urls)} unsupported URLs")
+                try:
+                    fallback_results = self.fallback_scraper.scrape_multiple_urls(
+                        urls=unsupported_urls,
+                        query=search_query,
+                        max_urls=2  # Limit to 2 URLs for efficiency
+                    )
+
+                    for result in fallback_results:
+                        if result['success'] and result['content']:
+                            scraped_content += result['content'] + "\n\n"
+                            result['extraction_method'] = 'fallback_scraper'  # Mark as fallback result
+                            scraped_results.append(result)
+
+                    self.logger.info(f"Fallback scraper successfully processed {len(fallback_results)} URLs")
+                except Exception as e:
+                    self.logger.warning(f"Fallback scraper failed: {e}")
             
             return {
                 'entity_info': entity.__dict__,
@@ -570,7 +655,15 @@ class FirecrawlWebEnrichmentProvider:
                 'scraped_results': scraped_results,
                 'content_length': len(scraped_content),
                 'summary': search_results.get('ai_answer', {}).get('content', ''),
-                'method': 'firecrawl_scraping'
+                'method': 'firecrawl_scraping_with_fallback' if self.fallback_scraper else 'firecrawl_scraping',
+                'url_filtering': {
+                    'total_urls_found': len(all_urls),
+                    'supported_urls': len(urls_to_scrape),
+                    'unsupported_urls': len(unsupported_urls),
+                    'unsupported_urls_list': unsupported_urls,
+                    'fallback_scraper_available': self.fallback_scraper is not None,
+                    'fallback_scraper_used': len(unsupported_urls) > 0 and self.fallback_scraper is not None
+                }
             }
             
         except Exception as e:
@@ -607,10 +700,10 @@ class URLContentProvider:
     """
     
     def __init__(self, tavily_extractor: Optional[TavilyExtractor]):
-        """Initialize URL content provider with Firecrawl capabilities."""
+        """Initialize URL content provider with Firecrawl and fallback capabilities."""
         self.extractor = tavily_extractor
         # Removed crawler - now using scraper
-        
+
         # Initialize Firecrawl scraper if available
         try:
             from de_onderbuik.scrapers.firecrawl_scraper import FirecrawlScraper
@@ -622,10 +715,24 @@ class URLContentProvider:
             self.logger = logging.getLogger(f"{__name__}.URLContentProvider")
             self.logger.warning(f"Firecrawl initialization failed: {e}")
             self.scraper = None
-    
+
+        # Initialize fallback scraper if available
+        try:
+            from de_onderbuik.scrapers.fallback_scraper import FallbackScraper
+            from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
+            self.fallback_scraper = FallbackScraper(cost_calculator=get_global_cost_tracker())
+            self.logger.info("URL content provider initialized with fallback scraper")
+        except Exception as e:
+            self.fallback_scraper = None
+            if self.scraper is None:
+                self.logger = logging.getLogger(f"{__name__}.URLContentProvider")
+                self.logger.warning(f"Fallback scraper initialization failed: {e}")
+            else:
+                self.logger.debug(f"Fallback scraper initialization failed: {e}")
+
     def is_available(self) -> bool:
         """Check if URL content provider is available."""
-        return self.scraper is not None and self.scraper.is_available()
+        return (self.scraper is not None and self.scraper.is_available()) or (self.fallback_scraper is not None)
     
     def extract_content_from_urls(self, urls: List[str], query: str = "", poster_text: str = "", vision_context: str = "") -> str:
         """
@@ -723,3 +830,393 @@ class URLContentProvider:
             error_msg = f"CRITICAL: Firecrawl URL content extraction failed: {e}. This is a bug and the program must exit."
             self.logger.error(error_msg)
             raise SystemExit(error_msg) from e
+
+
+# ============================================================================
+# SOCIAL MEDIA ENRICHMENT PROVIDER
+# ============================================================================
+
+class SocialMediaEnrichmentProvider:
+    """
+    Social media enrichment provider using Tavily web search.
+
+    Finds Instagram, Facebook, Twitter, TikTok, and other social media
+    profiles and handles for performers, venues, and events through
+    intelligent web search and content analysis.
+    """
+
+    def __init__(self, tavily_extractor: Optional[TavilyExtractor]):
+        """
+        Initialize social media enrichment provider.
+
+        @param tavily_extractor: Configured Tavily extractor instance
+        """
+        self.extractor = tavily_extractor
+        self.logger = logging.getLogger(f"{__name__}.SocialMediaProvider")
+
+    def is_available(self) -> bool:
+        """Check if social media provider is available and configured."""
+        return self.extractor is not None
+
+    def get_provider_name(self) -> str:
+        """Get the name of this enrichment provider."""
+        return "social_media"
+
+    def enrich_entities(
+        self,
+        entities: List[EntityData],
+        config: EnrichmentConfig
+    ) -> Dict[str, Any]:
+        """
+        Enrich entities with social media information.
+
+        @param entities: List of entities to enrich
+        @param config: Enrichment configuration
+        @return: Dictionary of social media enrichment data
+        """
+        if not self.is_available():
+            self.logger.warning("Tavily extractor not available - skipping social media enrichment")
+            return {}
+
+        # Filter entities that could have social media presence
+        relevant_entities = self._filter_social_media_entities(entities)
+
+        if not relevant_entities:
+            self.logger.info("No entities found suitable for social media enrichment")
+            return {}
+
+        self.logger.info(f"Enriching {len(relevant_entities)} entities with social media data")
+
+        social_media_data = {}
+
+        # Limit to configured number of searches
+        priority_entities = relevant_entities[:config.max_web_results]
+
+        for entity in priority_entities:
+            try:
+                enrichment = self._enrich_single_entity(entity)
+                if enrichment:
+                    social_media_data[entity.name] = enrichment
+                    self.logger.info(f"Successfully enriched {entity.name} with social media data")
+
+            except Exception as e:
+                self.logger.warning(f"Social media search failed for {entity.name}: {e}")
+
+        # Display social media results panel
+        if social_media_data:
+            try:
+                from de_onderbuik.utils.rich_utils import get_console
+                console = get_console()
+                if console:
+                    from rich.panel import Panel
+
+                    console.print("\n")
+                    social_results = []
+                    for entity_name, data in social_media_data.items():
+                        platforms = data.get('platforms', {})
+
+                        # Build platform info
+                        platform_info = []
+                        for platform, info in platforms.items():
+                            if info.get('found'):
+                                platform_info.append(f"[{platform}]✓[/]")
+
+                        platform_text = " | ".join(platform_info) if platform_info else "[red]✗ None found[/]"
+
+                        social_results.append(
+                            f"[cyan]📱 {entity_name}[/cyan]\n"
+                            f"[white]   {platform_text}[/white]"
+                        )
+
+                    social_text = "\n\n".join(social_results)
+                    console.print(Panel(
+                        social_text,
+                        title=f"[bold magenta]📱 SOCIAL MEDIA ENRICHMENT ({len(social_media_data)} entities)[/bold magenta]",
+                        border_style="magenta",
+                        padding=(1, 2)
+                    ))
+            except Exception as e:
+                logger.warning(f"Failed to display social media results panel: {e}")
+
+        logger.info(f"Social media enrichment completed: {len(social_media_data)} entities enriched")
+        return social_media_data
+
+    def _filter_social_media_entities(self, entities: List[EntityData]) -> List[EntityData]:
+        """Filter entities to focus on those likely to have social media presence."""
+        social_entities = []
+
+        for entity in entities:
+            entity_name = entity.name.lower()
+            entity_type = entity.entity_type.lower()
+
+            # Include performers, venues, events, and organizers
+            if entity_type in ['performer', 'venue', 'event', 'organizer']:
+                social_entities.append(entity)
+            # Include entities with social media indicators in name
+            elif any(social_indicator in entity_name for social_indicator in [
+                '@', 'instagram', 'facebook', 'twitter', 'tiktok', 'social'
+            ]):
+                social_entities.append(entity)
+
+        return social_entities
+
+    def _enrich_single_entity(self, entity: EntityData) -> Optional[Dict[str, Any]]:
+        """Enrich a single entity with social media data."""
+        try:
+            # Build targeted search query for social media
+            search_query = self._build_social_media_query(entity)
+
+            # Search with Tavily for social media content
+            search_results = self.extractor.extract_maximum_information(
+                search_query,
+                max_results=10,  # Get more results for social media
+                search_depth="advanced",
+                topic="general"
+            )
+
+            if not search_results:
+                return None
+
+            # Extract and analyze social media links
+            social_media_info = self._extract_social_media_info(search_results, entity)
+
+            if social_media_info:
+                return {
+                    'entity_info': entity.__dict__,
+                    'search_query': search_query,
+                    'search_results': search_results,
+                    'platforms': social_media_info,
+                    'summary': self._build_social_summary(social_media_info)
+                }
+
+            return None
+
+        except Exception as e:
+            self.logger.exception(f"Failed to enrich {entity.name} with social media: {e}")
+            return None
+
+    def _build_social_media_query(self, entity: EntityData) -> str:
+        """Build targeted search query for finding social media profiles."""
+        entity_name = entity.name
+        entity_type = entity.entity_type
+
+        # Build context-aware search query
+        if entity_type == 'performer':
+            return f'"{entity_name}" instagram facebook twitter tiktok official social media music artist band'
+        elif entity_type == 'venue':
+            return f'"{entity_name}" instagram facebook twitter official social media venue location'
+        elif entity_type == 'event':
+            return f'"{entity_name}" instagram facebook twitter tiktok official event festival'
+        elif entity_type == 'organizer':
+            return f'"{entity_name}" instagram facebook twitter official promoter organizer'
+        else:
+            return f'"{entity_name}" instagram facebook twitter tiktok official social media'
+
+    def _extract_social_media_info(self, search_results: Dict[str, Any], entity: EntityData) -> Dict[str, Any]:
+        """Extract social media information from search results."""
+        platforms = {
+            'instagram': {'found': False, 'url': None, 'handle': None, 'confidence': 0.0},
+            'facebook': {'found': False, 'url': None, 'handle': None, 'confidence': 0.0},
+            'twitter': {'found': False, 'url': None, 'handle': None, 'confidence': 0.0},
+            'tiktok': {'found': False, 'url': None, 'handle': None, 'confidence': 0.0},
+            'youtube': {'found': False, 'url': None, 'handle': None, 'confidence': 0.0},
+            'other': {'found': False, 'url': None, 'platform': None, 'confidence': 0.0}
+        }
+
+        # Extract URLs from search results
+        all_urls = []
+        for result in search_results.get('search_results', []):
+            url = result.get('url', '')
+            if url:
+                all_urls.append(url)
+            # Also check content for social media mentions
+            content = result.get('content', '') + result.get('raw_content', '')
+            if content:
+                all_urls.extend(self._extract_social_urls_from_text(content))
+
+        # Process URLs to identify social media platforms
+        for url in all_urls:
+            self._categorize_social_url(url, platforms, entity)
+
+        return platforms
+
+    def _extract_social_urls_from_text(self, text: str) -> List[str]:
+        """Extract social media URLs from text content."""
+        import re
+
+        social_patterns = [
+            r'https?://(?:www\.)?instagram\.com/[^\s\n\r]+',
+            r'https?://(?:www\.)?facebook\.com/[^\s\n\r]+',
+            r'https?://(?:www\.)?twitter\.com/[^\s\n\r]+',
+            r'https?://(?:www\.)?tiktok\.com/[^\s\n\r]+',
+            r'https?://(?:www\.)?youtube\.com/[^\s\n\r]+',
+            r'https?://[^\s\n\r]+\.instagram\.com/[^\s\n\r]*',
+            r'https?://[^\s\n\r]+\.facebook\.com/[^\s\n\r]*',
+            r'https?://[^\s\n\r]+\.twitter\.com/[^\s\n\r]*',
+            r'https?://[^\s\n\r]+\.tiktok\.com/[^\s\n\r]*',
+            r'https?://[^\s\n\r]+\.youtube\.com/[^\s\n\r]*',
+            # Handle patterns
+            r'@[a-zA-Z0-9_]{1,15}',
+            # Instagram web URLs
+            r'instagram\.com/[^\s\n\r]+',
+            r'fb\.com/[^\s\n\r]+',
+            r'twitter\.com/[^\s\n\r]+',
+            r'linkedin\.com/[^\s\n\r]+'
+        ]
+
+        found_urls = []
+        text_lower = text.lower()
+
+        for pattern in social_patterns:
+            matches = re.findall(pattern, text_lower)
+            for match in matches:
+                # Normalize the URL
+                normalized_url = self._normalize_social_url(match)
+                if normalized_url:
+                    found_urls.append(normalized_url)
+
+        return list(set(found_urls))  # Remove duplicates
+
+    def _categorize_social_url(self, url: str, platforms: Dict[str, Any], entity: EntityData) -> None:
+        """Categorize a URL by social media platform."""
+        url_lower = url.lower()
+
+        # Instagram detection
+        if 'instagram.com' in url_lower or 'instagr.am' in url_lower:
+            if not platforms['instagram']['found']:
+                platforms['instagram']['found'] = True
+                platforms['instagram']['url'] = url
+                platforms['instagram']['handle'] = self._extract_instagram_handle(url)
+                platforms['instagram']['confidence'] = 0.9
+
+        # Facebook detection
+        elif 'facebook.com' in url_lower or 'fb.com' in url_lower:
+            if not platforms['facebook']['found']:
+                platforms['facebook']['found'] = True
+                platforms['facebook']['url'] = url
+                platforms['facebook']['handle'] = self._extract_facebook_handle(url)
+                platforms['facebook']['confidence'] = 0.9
+
+        # Twitter detection
+        elif 'twitter.com' in url_lower or 'x.com' in url_lower:
+            if not platforms['twitter']['found']:
+                platforms['twitter']['found'] = True
+                platforms['twitter']['url'] = url
+                platforms['twitter']['handle'] = self._extract_twitter_handle(url)
+                platforms['twitter']['confidence'] = 0.9
+
+        # TikTok detection
+        elif 'tiktok.com' in url_lower:
+            if not platforms['tiktok']['found']:
+                platforms['tiktok']['found'] = True
+                platforms['tiktok']['url'] = url
+                platforms['tiktok']['handle'] = self._extract_tiktok_handle(url)
+                platforms['tiktok']['confidence'] = 0.9
+
+        # YouTube detection
+        elif 'youtube.com' in url_lower:
+            if not platforms['youtube']['found']:
+                platforms['youtube']['found'] = True
+                platforms['youtube']['url'] = url
+                platforms['youtube']['handle'] = self._extract_youtube_handle(url)
+                platforms['youtube']['confidence'] = 0.8
+
+        # Other social media platforms
+        elif any(platform in url_lower for platform in [
+            'linkedin.com', 'snapchat.com', 'pinterest.com', 'reddit.com',
+            'discord.gg', 'twitch.tv', 'soundcloud.com', 'spotify.com'
+        ]):
+            if not platforms['other']['found']:
+                platforms['other']['found'] = True
+                platforms['other']['url'] = url
+                platforms['other']['platform'] = self._identify_social_platform(url)
+                platforms['other']['confidence'] = 0.7
+
+    def _extract_instagram_handle(self, url: str) -> Optional[str]:
+        """Extract Instagram handle from URL."""
+        import re
+        match = re.search(r'instagram\.com/([^/?]+)', url.lower())
+        return match.group(1) if match else None
+
+    def _extract_facebook_handle(self, url: str) -> Optional[str]:
+        """Extract Facebook handle from URL."""
+        import re
+        match = re.search(r'facebook\.com/([^/?]+)', url.lower())
+        return match.group(1) if match else None
+
+    def _extract_twitter_handle(self, url: str) -> Optional[str]:
+        """Extract Twitter handle from URL."""
+        import re
+        match = re.search(r'twitter\.com/([^/?]+)', url.lower())
+        return match.group(1) if match else None
+
+    def _extract_tiktok_handle(self, url: str) -> Optional[str]:
+        """Extract TikTok handle from URL."""
+        import re
+        match = re.search(r'tiktok\.com/@([^/?]+)', url.lower())
+        return match.group(1) if match else None
+
+    def _extract_youtube_handle(self, url: str) -> Optional[str]:
+        """Extract YouTube handle from URL."""
+        import re
+        match = re.search(r'youtube\.com/(?:c|channel|user)/([^/?]+)', url.lower())
+        return match.group(1) if match else None
+
+    def _identify_social_platform(self, url: str) -> str:
+        """Identify the social media platform from URL."""
+        url_lower = url.lower()
+        if 'linkedin.com' in url_lower:
+            return 'LinkedIn'
+        elif 'snapchat.com' in url_lower:
+            return 'Snapchat'
+        elif 'pinterest.com' in url_lower:
+            return 'Pinterest'
+        elif 'reddit.com' in url_lower:
+            return 'Reddit'
+        elif 'discord.gg' in url_lower:
+            return 'Discord'
+        elif 'twitch.tv' in url_lower:
+            return 'Twitch'
+        elif 'soundcloud.com' in url_lower:
+            return 'SoundCloud'
+        elif 'spotify.com' in url_lower:
+            return 'Spotify'
+        else:
+            return 'Other'
+
+    def _normalize_social_url(self, url: str) -> str:
+        """Normalize social media URL format."""
+        url = url.strip()
+
+        # Add protocol if missing
+        if not url.startswith('http'):
+            if url.startswith('www.'):
+                url = 'https://' + url
+            elif url.startswith('@'):
+                url = 'https://instagram.com/' + url[1:]
+            elif any(platform in url for platform in ['instagram.com', 'facebook.com', 'twitter.com', 'tiktok.com']):
+                url = 'https://' + url
+            else:
+                url = 'https://' + url
+
+        # Remove trailing punctuation
+        url = url.rstrip('.,;:!?')
+
+        return url
+
+    def _build_social_summary(self, platforms: Dict[str, Any]) -> str:
+        """Build a summary of found social media platforms."""
+        found_platforms = []
+        for platform, info in platforms.items():
+            if info.get('found'):
+                if info.get('handle'):
+                    found_platforms.append(f"{platform.title()} (@{info['handle']})")
+                elif info.get('platform'):
+                    found_platforms.append(f"{info['platform']}")
+                else:
+                    found_platforms.append(f"{platform.title()}")
+
+        if found_platforms:
+            return f"Found social media: {', '.join(found_platforms)}"
+        else:
+            return "No social media profiles found"

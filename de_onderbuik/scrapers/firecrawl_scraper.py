@@ -145,7 +145,8 @@ class FirecrawlScraper:
         """
         Check if a URL is supported by Firecrawl before attempting to scrape.
 
-        Uses crawl_params_preview to test URL compatibility without actually scraping.
+        Attempts a minimal scrape to test URL compatibility. This is the only reliable
+        way to detect unsupported websites like Facebook, LinkedIn, etc.
 
         @param url: URL to check for support
         @return: True if URL is supported, False otherwise
@@ -154,17 +155,31 @@ class FirecrawlScraper:
             return False
 
         try:
-            # Use crawl_params_preview with a minimal prompt to test URL support
-            result = self.client.crawl_params_preview(
+            # Attempt a minimal scrape to test if URL is supported
+            # Use minimal parameters to make it fast
+            result = self.client.scrape(
                 url=url,
-                prompt="Check if this URL can be processed"
+                formats=['markdown'],
+                only_main_content=False,  # Minimal processing
+                include_tags=[],
+                exclude_tags=['script', 'style', 'nav', 'footer', 'aside'],
+                wait_for=500,  # Short wait time
+                timeout=5000   # Short timeout
             )
-            # If we get a successful response, the URL is likely supported
-            return result is not None
+
+            # If we get here without exception, URL is supported
+            return True
+
         except Exception as e:
-            # Log the specific error for debugging
-            logger.debug(f"URL {url} not supported by Firecrawl: {e}")
-            return False
+            error_msg = str(e).lower()
+            # Check for "Website Not Supported" error specifically
+            if "website not supported" in error_msg or "no longer supported" in error_msg:
+                logger.debug(f"URL {url} not supported by Firecrawl: {e}")
+                return False
+            else:
+                # Some other error - URL might still be supported, but API call failed
+                logger.debug(f"URL {url} error (but might be supported): {e}")
+                return True  # Assume supported unless we get the specific "not supported" error
     
     def scrape_url(
         self,
@@ -621,3 +636,194 @@ Provide clean, structured event information:
             cleaned = cleaned[:50000] + "... [content truncated]"
 
         return cleaned
+
+    def filter_multiple_contents_with_llm(
+        self,
+        contents_data: List[Dict[str, str]],
+        poster_text: str = "",
+        vision_context: str = ""
+    ) -> List[Dict[str, Any]]:
+        """
+        Filter multiple website contents using a single LLM call for batch processing.
+
+        @param contents_data: List of dictionaries with 'content' and 'url' keys
+        @param poster_text: Original poster text for context
+        @param vision_context: Vision context from poster analysis
+        @return: List of filtered content results
+        """
+        if not contents_data:
+            return []
+
+        if not self.openrouter_client:
+            error_msg = "CRITICAL: OpenRouter client not available for batch content filtering. This is a bug and the program must exit."
+            self.logger.error(error_msg)
+            raise SystemExit(error_msg)
+
+        try:
+            self.logger.info(f"Batch filtering {len(contents_data)} website contents with single LLM call")
+
+            # Build context sections
+            context_parts = []
+            if poster_text:
+                context_parts.append(f"POSTER CONTEXT:\n{poster_text}")
+            if vision_context:
+                context_parts.append(f"VISUAL CONTEXT:\n{vision_context}")
+
+            context_section = "\n\n".join(context_parts) if context_parts else ""
+
+            # Create batch prompt
+            contents_list = []
+            for i, item in enumerate(contents_data):
+                url = item.get('url', f'Content {i+1}')
+                content = item.get('content', '')
+                # Truncate content for prompt
+                truncated_content = content[:4000] + "..." if len(content) > 4000 else content
+                contents_list.append(f"CONTENT {i+1} FROM {url}:\n{truncated_content}")
+
+            contents_section = "\n\n".join(contents_list)
+
+            batch_prompt = f"""
+Extract ONLY the relevant event information from each of these website contents.
+Focus on actual event details and avoid UI/navigation/promotional content.
+
+{context_section}
+
+WEBSITE CONTENTS TO ANALYZE:
+{contents_section}
+
+EXTRACTION TASK:
+For each content, extract text that contains actual event information such as:
+- Event descriptions and details
+- Artist/band lineups and performer information
+- Venue information and location details
+- Event dates, times, and scheduling
+- Ticket information and pricing
+- Event-specific content and announcements
+
+EXCLUDE:
+- Navigation menus and headers
+- Footer content and social media links
+- Payment methods and shopping cart elements
+- General website promotional content
+- UI elements and boilerplate text
+- Unrelated articles or blog posts
+- Cookie notices and privacy policies
+- Advertisements and sponsored content
+
+RESPONSE FORMAT:
+Return a JSON object with this exact structure:
+{{
+    "filtered_contents": [
+        {{
+            "content_id": "Content 1",
+            "filtered_content": "Extracted event information...",
+            "extraction_method": "llm_batch_context_aware",
+            "content_relevance_score": 0.0-1.0,
+            "sections_extracted": ["event_details", "lineup", "venue_info"]
+        }},
+        ...
+    ]
+}}
+
+Provide clean, structured event information for each content:
+"""
+
+            response = self.openrouter_client.generate_text(
+                batch_prompt,
+                max_tokens=4096,
+                temperature=0.1
+            )
+
+            # Parse batch response
+            results = []
+            try:
+                import json
+                import re
+
+                # Try to extract JSON from response
+                json_match = re.search(r'\{.*\}', response, re.DOTALL)
+                if json_match:
+                    json_str = json_match.group()
+                    result_data = json.loads(json_str)
+
+                    if 'filtered_contents' in result_data:
+                        for item in result_data['filtered_contents']:
+                            content_id = item.get('content_id', '')
+                            filtered_content = item.get('filtered_content', '')
+
+                            # Find the original content item
+                            original_item = None
+                            for content_item in contents_data:
+                                if content_item.get('url', '').endswith(content_id.replace('Content ', '')):
+                                    original_item = content_item
+                                    break
+
+                            if original_item:
+                                original_length = len(original_item.get('content', ''))
+                                filtered_length = len(filtered_content)
+
+                                result = {
+                                    "filtered_content": filtered_content,
+                                    "removed_sections": [],
+                                    "kept_sections": [filtered_content] if filtered_content else [],
+                                    "filter_stats": {
+                                        "original_length": original_length,
+                                        "filtered_length": filtered_length,
+                                        "noise_removed": original_length - filtered_length,
+                                        "sections_kept": 1 if filtered_content else 0,
+                                        "sections_removed": 0,
+                                        "compression_ratio": filtered_length / original_length if original_length > 0 else 0,
+                                        "extraction_method": item.get('extraction_method', 'batch_llm_context_aware')
+                                    }
+                                }
+                                results.append(result)
+
+                # If parsing failed, create fallback results
+                if not results:
+                    for item in contents_data:
+                        content = item.get('content', '')
+                        original_length = len(content)
+                        # Basic fallback - just return the content as-is
+                        results.append({
+                            "filtered_content": content,
+                            "removed_sections": [],
+                            "kept_sections": [content] if content else [],
+                            "filter_stats": {
+                                "original_length": original_length,
+                                "filtered_length": original_length,
+                                "noise_removed": 0,
+                                "sections_kept": 1 if content else 0,
+                                "sections_removed": 0,
+                                "compression_ratio": 1.0,
+                                "extraction_method": "fallback_no_filtering"
+                            }
+                        })
+
+            except Exception as e:
+                self.logger.warning(f"Failed to parse batch content filtering response: {e}")
+                # Create fallback results
+                for item in contents_data:
+                    content = item.get('content', '')
+                    original_length = len(content)
+                    results.append({
+                        "filtered_content": content,
+                        "removed_sections": [],
+                        "kept_sections": [content] if content else [],
+                        "filter_stats": {
+                            "original_length": original_length,
+                            "filtered_length": original_length,
+                            "noise_removed": 0,
+                            "sections_kept": 1 if content else 0,
+                            "sections_removed": 0,
+                            "compression_ratio": 1.0,
+                            "extraction_method": "fallback_parsing_failed"
+                        }
+                    })
+
+            self.logger.info(f"Batch content filtering complete: {len(results)} contents processed")
+            return results
+
+        except Exception as e:
+            error_msg = f"CRITICAL: Batch content filtering failed: {e}. This is a bug and the program must exit."
+            self.logger.error(error_msg)
+            raise SystemExit(error_msg) from e
