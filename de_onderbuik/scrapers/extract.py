@@ -47,6 +47,7 @@ Performance Notes:
 """
 
 import logging
+import time
 from typing import Optional, Dict, Any
 from datetime import datetime
 
@@ -54,7 +55,7 @@ from de_onderbuik.scrapers.ingest_image import (
     ImageIngestor, ImageIngestionError, ImageLoadError, ImageProcessingError
 )
 from de_onderbuik.core.enrich_text import TextEnricher, TextEnrichmentError
-from de_onderbuik.enrichment.orchestrator import TextEnrichmentOrchestrator
+from de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
 from de_onderbuik.enrichment.contracts import EnrichmentConfig
 from de_onderbuik.utils.rich_utils import (
     setup_rich_logging, print_panel, print_success, print_error, print_warning
@@ -125,7 +126,8 @@ class Extractor:
         self,
         vision_model: Optional[str] = None,
         enrichment_timeout: float = 60.0,
-        max_vision_tokens: int = 4096
+        max_vision_tokens: int = 4096,
+        max_workers: int = 4
     ):
         """
         Initialize combined extractor with vision and enrichment capabilities.
@@ -136,19 +138,23 @@ class Extractor:
         @type enrichment_timeout: float
         @param max_vision_tokens: Maximum tokens for vision analysis
         @type max_vision_tokens: int
+        @param max_workers: Maximum concurrent workers for parallel processing
+        @type max_workers: int
         """
         # Initialize vision ingestor with heavy model for comprehensive analysis
         self.vision_model = vision_model or "google/gemini-2.5-pro"
         self.vision_ingestor = ImageIngestor(model=self.vision_model)
 
-        # Initialize enrichment orchestrator
+        # Initialize parallelized enrichment orchestrator
         self.text_enricher = TextEnricher(timeout=enrichment_timeout)
+        self.parallel_orchestrator = None  # Will be initialized when needed
 
         # Configuration
         self.max_vision_tokens = max_vision_tokens
         self.enrichment_timeout = enrichment_timeout
+        self.max_workers = max_workers
 
-        logger.info(f"Extractor initialized with vision model: {self.vision_model}")
+        logger.info(f"Extractor initialized with vision model: {self.vision_model}, max_workers: {max_workers}")
 
     def extract_and_enrich(
         self,
@@ -157,7 +163,7 @@ class Extractor:
         display_progress: bool = False
     ) -> str:
         """
-        Complete workflow: vision analysis → context-aware enrichment.
+        Complete workflow: vision analysis → context-aware enrichment with optimized processing.
 
         @param image_source: Image URL or file path
         @type image_source: str
@@ -172,76 +178,111 @@ class Extractor:
             print_warning("Empty image source provided")
             return ""
 
+        # Initialize timing tracker
+        phase_times = {}
+        total_start_time = time.time()
+
         if display_progress:
             print_panel(
-                f"🎯 [bold blue]Complete Poster Analysis Workflow[/bold blue]\n"
+                f"🚀 [bold blue]Complete Optimized Poster Analysis Workflow[/bold blue]\n"
                 f"Vision Model: {self.vision_model}\n"
+                f"Max Workers: {self.max_workers}\n"
                 f"Processing: {image_source}",
-                title="Extraction Started"
+                title="🔥 Extraction Started"
             )
 
         try:
             # Phase 1: Vision analysis for general context
+            phase_start = time.time()
             if display_progress:
                 print_panel("🔮 [bold magenta]Phase 1: Vision Analysis[/bold magenta]", style="magenta")
 
             vision_context = self._analyze_poster_with_vision(
                 image_source, display_progress
             )
+            phase_times['vision_analysis'] = time.time() - phase_start
 
             if display_progress:
                 print_panel(
-                    f"📋 Vision Context Extracted:\n{vision_context}",
+                    f"📋 Vision Context Extracted:\n{vision_context}\n"
+                    f"⏱️ Time: {phase_times['vision_analysis']:.2f}s",
                     title="📊 General Context",
                     style="cyan"
                 )
 
             # Phase 2: Context-aware text extraction (OCR)
+            phase_start = time.time()
             if display_progress:
                 print_panel("📝 [bold magenta]Phase 2: OCR with Context[/bold magenta]", style="magenta")
 
             poster_text = self._extract_text_with_context(
                 image_source, vision_context, display_progress
             )
+            phase_times['ocr_extraction'] = time.time() - phase_start
 
             if not poster_text or not poster_text.strip():
                 print_warning("No text extracted from poster")
-                return f"Vision Context Analysis:\n{vision_context}"
+                return f"Vision Context Analysis:\n{vision_context}\n\n⏱️ Total Time: {time.time() - total_start_time:.2f}s"
 
             if display_progress:
                 print_panel(
-                    f"📄 OCR Result:\n{poster_text}",
+                    f"📄 OCR Result:\n{poster_text}\n"
+                    f"⏱️ Time: {phase_times['ocr_extraction']:.2f}s",
                     title="📝 Extracted Text",
                     style="green"
                 )
 
-            # Phase 3: Context-aware enrichment
+            # Phase 3: Optimized context-aware enrichment
+            phase_start = time.time()
             if display_progress:
-                print_panel("🌟 [bold magenta]Phase 3: Context-Aware Enrichment[/bold magenta]", style="magenta")
+                print_panel("🚀 [bold magenta]Phase 3: Optimized Context-Aware Enrichment[/bold magenta]", style="magenta")
 
-            enriched_text = self._enrich_with_context(
+            enriched_text = self._enrich_with_context_parallel(
                 poster_text, vision_context, max_entities, display_progress
             )
+            phase_times['optimized_enrichment'] = time.time() - phase_start
 
-            # Display cost summary
+            # Calculate total time
+            total_time = time.time() - total_start_time
+            phase_times['total'] = total_time
+
+            # Display comprehensive timing analysis
             if display_progress:
+                timing_summary = self._format_timing_summary(phase_times)
+                print_panel(
+                    timing_summary,
+                    title="⏱️ Workflow Timing Analysis",
+                    style="cyan"
+                )
+
+                # Display cost summary with timing info
                 cost_tracker = get_global_cost_tracker()
                 cost_summary = cost_tracker.get_cost_summary()
 
-                print_success("Complete poster analysis workflow finished successfully")
+                print_success(f"Complete optimized poster analysis workflow finished in {total_time:.2f}s")
                 print_panel(
-                    format_cost_summary(cost_summary),
-                    title="💰 Total Workflow Cost",
+                    f"{format_cost_summary(cost_summary)}\n\n⏱️ Total Processing Time: {total_time:.2f}s",
+                    title="💰 Total Workflow Cost & Performance",
                     style="yellow"
                 )
+
+            # Log detailed timing analysis
+            logger.info(f"Workflow timing breakdown: {phase_times}")
 
             return enriched_text
 
         except Exception as e:
-            error_msg = f"Extraction workflow failed: {e}"
+            total_time = time.time() - total_start_time
+            error_msg = f"Optimized extraction workflow failed after {total_time:.2f}s: {e}"
             logger.exception(error_msg)
             if display_progress:
                 print_error(str(e))
+                print_panel(
+                    f"⏱️ Failed after: {total_time:.2f}s\n"
+                    f"Phase times: {phase_times}",
+                    title="❌ Workflow Failed",
+                    style="red"
+                )
             raise ExtractionError(error_msg) from e
 
     def _analyze_poster_with_vision(
@@ -380,6 +421,120 @@ class Extractor:
             error_msg = f"Context-aware enrichment failed: {e}"
             logger.error(error_msg)
             raise EnrichmentWorkflowError(error_msg) from e
+
+    def _enrich_with_context_parallel(
+        self,
+        poster_text: str,
+        vision_context: str,
+        max_entities: int,
+        display_progress: bool
+    ) -> str:
+        """
+        Enrich text using parallelized context-aware enrichment.
+
+        @param poster_text: Text extracted from poster
+        @param vision_context: General context from vision analysis
+        @param max_entities: Maximum entities to process
+        @param display_progress: Whether to show progress
+        @return: Enriched text with comprehensive context
+        @raises: EnrichmentWorkflowError if enrichment fails
+        """
+        try:
+            # Initialize parallelized orchestrator if not already done
+            if self.parallel_orchestrator is None:
+                # Import here to avoid circular imports
+                from de_onderbuik.enrichment.entity_extraction import ParallelizedEntityExtractor
+                from de_onderbuik.enrichment.providers import (
+                    SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
+                    GooglePlacesEnrichmentProvider, FirecrawlWebEnrichmentProvider,
+                    SocialMediaEnrichmentProvider
+                )
+                from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
+                from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
+                from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+                from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
+                from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
+                from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
+                from de_onderbuik.core.openrouter import OpenRouterClient
+
+                # Initialize components
+                openrouter_client = OpenRouterClient()
+                parallel_extractor = ParallelizedEntityExtractor(openrouter_client)
+
+                spotify_extractor = SpotifyExtractor()
+                kg_extractor = GoogleKGExtractor()
+                places_extractor = GooglePlacesExtractor()
+                tavily_extractor = TavilyExtractor()
+
+                # Initialize providers
+                providers = [
+                    SpotifyEnrichmentProvider(spotify_extractor),
+                    GoogleKGEnrichmentProvider(kg_extractor),
+                    GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
+                    FirecrawlWebEnrichmentProvider(tavily_extractor),
+                    SocialMediaEnrichmentProvider(tavily_extractor)
+                ]
+
+                # Initialize orchestrator with parallel processing
+                self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
+                    entity_extractor=parallel_extractor,
+                    enrichment_providers=providers,
+                    enrichment_filter=RuleBasedEnrichmentFilter(),
+                    enrichment_formatter=ComprehensiveEnrichmentFormatter(),
+                    max_workers=self.max_workers
+                )
+
+            # Create context-aware enrichment configuration
+            config = EnrichmentConfig(
+                max_entities=max_entities,
+                enable_progress=display_progress
+            )
+
+            # Store vision context for use in enrichment prompts
+            if not hasattr(config, 'vision_context'):
+                config.vision_context = vision_context
+
+            # Use parallelized enrichment
+            enriched_text = self.parallel_orchestrator.enrich_text(
+                poster_text,
+                vision_context=vision_context
+            )
+
+            logger.info("Parallelized context-aware enrichment complete")
+            return enriched_text
+
+        except Exception as e:
+            error_msg = f"Parallelized context-aware enrichment failed: {e}"
+            logger.error(error_msg)
+            raise EnrichmentWorkflowError(error_msg) from e
+
+    def _format_timing_summary(self, phase_times: Dict[str, float]) -> str:
+        """
+        Format timing analysis for display.
+
+        @param phase_times: Dictionary of phase names to execution times
+        @return: Formatted timing summary string
+        """
+        summary_lines = ["📊 Workflow Phase Timing Breakdown:", ""]
+
+        # Sort phases by time (descending)
+        sorted_phases = sorted(phase_times.items(), key=lambda x: x[1], reverse=True)
+
+        for phase_name, phase_time in sorted_phases:
+            if phase_name == 'total':
+                summary_lines.append(f"🔥 Total Workflow Time: {phase_time:.2f}s")
+            else:
+                percentage = (phase_time / phase_times.get('total', phase_time)) * 100
+                summary_lines.append(f"⏱️  {phase_name.replace('_', ' ').title()}: {phase_time:.2f}s ({percentage:.1f}%)")
+
+        summary_lines.append("")
+        summary_lines.append("🚀 Performance Optimizations Applied:")
+        summary_lines.append("  • Optimized entity extraction and classification")
+        summary_lines.append("  • Sequential provider enrichment processing")
+        summary_lines.append("  • Reduced API overhead through sequential processing")
+        summary_lines.append("  • Efficient resource utilization")
+
+        return "\n".join(summary_lines)
 
 
 # ============================================================================

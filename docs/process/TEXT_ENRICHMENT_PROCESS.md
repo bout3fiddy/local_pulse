@@ -227,6 +227,10 @@ The enrichment system consists of five main layers:
     - **Web Search Filtering**:
       - **Location**: `de_onderbuik/enrichment/filtering.py:202-207`
       - Generally keeps all results (pre-filtered by search terms)
+    - **Social Media Filtering**:
+      - **Location**: `de_onderbuik/enrichment/providers.py:1015-1041`
+      - Filters occur during extraction (URL detection and platform categorization)
+      - No additional filtering needed in main filter (already curated)
 
 ### Phase 5: Output Formatting and Presentation
 
@@ -234,6 +238,8 @@ The enrichment system consists of five main layers:
     - **Location**: `de_onderbuik/enrichment/formatting.py:75-137`
     - **Cost Tracking**: `de_onderbuik/utils/cost_calculator.py`
     - **Header Section**: Processing timestamp and methodology
+    - **Social Media Section**: `de_onderbuik/enrichment/formatting.py:464-516`
+    - **Formatted Sections**: Original text, website content, location, venues, entities, Spotify, KG, web search, social media, and summary
     - **Original Text**: Raw poster input for reference
     - **Website Content**: Filtered web content with metadata
     - **Location Information**: Structured venue and address data
@@ -313,7 +319,7 @@ The final output is a comprehensive, structured text document containing:
 1. **Metadata**: Processing timestamp, methodology, cost summary
 2. **Source Material**: Original text, discovered URLs, filtered content
 3. **Entity Information**: Grouped and classified entities
-4. **Enrichment Data**: Detailed information from each provider
+4. **Enrichment Data**: Detailed information from each provider (Spotify, Knowledge Graph, Places, Web Search, Social Media)
 5. **Statistics**: Processing metrics and data quality indicators
 6. **Cost Breakdown**: API usage and pricing information
 
@@ -342,6 +348,25 @@ This modular design ensures the system can be easily extended with new providers
 - **Google KG Provider**: `de_onderbuik/enrichment/providers.py:281-331`
 - **Google Places Provider**: `de_onderbuik/enrichment/providers.py:337-387`
 - **Web Search Provider**: `de_onderbuik/enrichment/providers.py:393-526`
+- **Social Media Provider**: `de_onderbuik/enrichment/providers.py:839-1223`
+
+11. **Social Media Link Discovery**
+
+    - **Location**: `de_onderbuik/enrichment/providers.py:839-1223`
+    - **Search Client**: `de_onderbuik/extractors/tavily_extractor.py`
+    - **Platform Detection**:
+      - **Instagram**: Profile URLs and handles (@username)
+      - **Facebook**: Page URLs and profile links
+      - **Twitter/X**: Profile URLs and handles (@username)
+      - **TikTok**: Profile URLs and handles (@username)
+      - **YouTube**: Channel and user profile URLs
+      - **Other Platforms**: LinkedIn, Discord, Twitch, SoundCloud, etc.
+    - **Features**:
+      - Context-aware search queries based on entity type
+      - URL extraction from web search results and content
+      - Handle normalization (converts @username to full profile URLs)
+      - Platform categorization with confidence scoring
+      - Comprehensive social media presence detection
 
 ### Data Filtering (Phase 4)
 

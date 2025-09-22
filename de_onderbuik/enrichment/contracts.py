@@ -87,7 +87,7 @@ class LocationData:
 class EnrichmentData:
     """
     Comprehensive enrichment data from all sources.
-    
+
     Contains all enrichment information organized by source type,
     with metadata about the enrichment process.
     """
@@ -96,8 +96,9 @@ class EnrichmentData:
     places: Dict[str, Any] = field(default_factory=dict)
     web_search: Dict[str, Any] = field(default_factory=dict)
     website_content: Dict[str, Any] = field(default_factory=dict)
+    social_media: Dict[str, Any] = field(default_factory=dict)
     location: Optional[LocationData] = None
-    
+
     # Processing metadata
     processing_time: float = 0.0
     total_api_calls: int = 0
@@ -114,11 +115,11 @@ class EnrichmentConfig:
     timeout_seconds: float = 30.0
     enable_progress: bool = False
     
-    # API-specific limits
-    spotify_search_limit: int = 5
-    kg_search_limit: int = 5
-    web_search_limit: int = 3
-    places_search_limit: int = 3
+    # API-specific limits (increased to show all data)
+    spotify_search_limit: int = 20  # Increased to show all artists
+    kg_search_limit: int = 20       # Increased to show all entities
+    web_search_limit: int = 10      # Increased to show more results
+    places_search_limit: int = 10   # Increased to show more venues
     
     def validate(self) -> None:
         """Validate configuration values."""

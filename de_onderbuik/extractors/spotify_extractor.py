@@ -312,11 +312,13 @@ class SpotifyExtractor:
         include_albums: bool = True,
         include_top_tracks: bool = True,
         include_related_artists: bool = True,
-        market: str = DEFAULT_MARKET
+        market: str = DEFAULT_MARKET,
+        max_albums: int = 3,
+        max_tracks: int = 32
     ) -> Dict[str, Any]:
         """
         Get comprehensive details for a specific artist.
-        
+
         @param artist_id: Spotify artist ID
         @type artist_id: str
         @param include_albums: Include artist's albums in response
@@ -327,6 +329,10 @@ class SpotifyExtractor:
         @type include_related_artists: bool
         @param market: Market/country code for market-specific data
         @type market: str
+        @param max_albums: Maximum number of albums to return
+        @type max_albums: int
+        @param max_tracks: Maximum number of tracks to return
+        @type max_tracks: int
         @return: Comprehensive artist information dictionary
         @rtype: Dict[str, Any]
         @raises: SpotifyAPIError for API-related failures
@@ -340,7 +346,9 @@ class SpotifyExtractor:
                 "artist_id": artist_id,
                 "include_albums": include_albums,
                 "include_top_tracks": include_top_tracks,
-                "include_related_artists": include_related_artists
+                "include_related_artists": include_related_artists,
+                "max_albums": max_albums,
+                "max_tracks": max_tracks
             }
         )
         
@@ -362,14 +370,16 @@ class SpotifyExtractor:
                     "market": market,
                     "include_albums": include_albums,
                     "include_top_tracks": include_top_tracks,
-                    "include_related_artists": include_related_artists
+                    "include_related_artists": include_related_artists,
+                    "max_albums": max_albums,
+                    "max_tracks": max_tracks
                 }
             })
             
             # Get albums if requested
             if include_albums:
                 try:
-                    albums_data = self.get_artist_albums(artist_id, market=market)
+                    albums_data = self.get_artist_albums(artist_id, market=market, limit=max_albums)
                     artist_details["albums"] = albums_data
                     api_calls += 1
                 except Exception as e:
@@ -379,7 +389,7 @@ class SpotifyExtractor:
             # Get top tracks if requested
             if include_top_tracks:
                 try:
-                    top_tracks = self.get_artist_top_tracks(artist_id, market=market)
+                    top_tracks = self.get_artist_top_tracks(artist_id, market=market, limit=max_tracks)
                     artist_details["top_tracks"] = top_tracks
                     api_calls += 1
                 except Exception as e:
@@ -550,15 +560,18 @@ class SpotifyExtractor:
     def get_artist_top_tracks(
         self,
         artist_id: str,
-        market: str = DEFAULT_MARKET
+        market: str = DEFAULT_MARKET,
+        limit: int = 10
     ) -> Dict[str, Any]:
         """
         Get top tracks for a specific artist.
-        
+
         @param artist_id: Spotify artist ID
         @type artist_id: str
         @param market: Market/country code
         @type market: str
+        @param limit: Maximum number of tracks to return
+        @type limit: int
         @return: Top tracks data with metadata
         @rtype: Dict[str, Any]
         @raises: SpotifyAPIError for API-related failures
@@ -568,7 +581,8 @@ class SpotifyExtractor:
             
             top_tracks_response = self.client.artist_top_tracks(
                 artist_id=artist_id,
-                country=market
+                country=market,
+                limit=limit
             )
             
             # Process tracks data

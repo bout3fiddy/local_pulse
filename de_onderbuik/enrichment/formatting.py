@@ -128,7 +128,11 @@ class ComprehensiveEnrichmentFormatter:
         # Web search information
         if enrichment_data.web_search:
             sections.extend(self._format_web_search_section(enrichment_data.web_search))
-        
+
+        # Social media information
+        if enrichment_data.social_media:
+            sections.extend(self._format_social_media_section(enrichment_data.social_media))
+
         # Summary and cost information
         sections.extend(self._format_summary_section(
             original_text, entities, enrichment_data, config
@@ -155,12 +159,11 @@ class ComprehensiveEnrichmentFormatter:
                 sections.append(f"Original Content: {original_length} characters")
                 sections.append(f"Filtered Content: {filtered_length} characters ({compression_ratio:.1%} retained)")
                 
-                # Show preview of filtered content (not raw)
-                content_preview = filtered_content[:500]
+                # Show full filtered content (no truncation)
                 if content_preview:
-                    sections.append(f"Filtered Preview: {content_preview}...")
-                    if len(filtered_content) > 500:
-                        sections.append("[Content truncated for display]")
+                    sections.append(f"Full Filtered Content ({filtered_length} characters):")
+                    sections.append(filtered_content)
+                    sections.append("")
             else:
                 sections.append(f"Content Length: {original_length} characters")
                 sections.append("Note: Content was filtered out due to noise (cookies, navigation, etc.)")
@@ -199,16 +202,31 @@ class ComprehensiveEnrichmentFormatter:
                 sections.append(f"**{search_term}**")
                 sections.append(f"Name: {top_place.get('name', 'N/A')}")
                 sections.append(f"Address: {top_place.get('address', 'N/A')}")
-                
+
                 rating = top_place.get('rating', 0)
                 review_count = top_place.get('user_rating_count', 0)
                 sections.append(f"Rating: {rating:.1f}/5.0 ({review_count} reviews)")
-                
+
+                # Add Google Maps URL if available
+                google_maps_uri = top_place.get('google_maps_uri', '')
+                if google_maps_uri:
+                    sections.append(f"🔗 Google Maps: {google_maps_uri}")
+
                 if top_place.get('website'):
-                    sections.append(f"Website: {top_place['website']}")
+                    sections.append(f"🌐 Website: {top_place['website']}")
                 if top_place.get('phone_international'):
-                    sections.append(f"Phone: {top_place['phone_international']}")
-                
+                    sections.append(f"📞 Phone: {top_place['phone_international']}")
+
+                # Add embed URLs for location
+                embed_urls = top_place.get('embed_urls', {})
+                if embed_urls:
+                    if embed_urls.get('google_maps_embed'):
+                        sections.append(f"🗺️ Google Maps Embed: {embed_urls['google_maps_embed']}")
+                    if embed_urls.get('google_directions_url'):
+                        sections.append(f"🚗 Directions URL: {embed_urls['google_directions_url']}")
+                    if embed_urls.get('google_search_url'):
+                        sections.append(f"🔍 Search URL: {embed_urls['google_search_url']}")
+
                 sections.append("")
         
         return sections
@@ -256,27 +274,44 @@ class ComprehensiveEnrichmentFormatter:
             sections.append(f"Top Track: {summary.get('top_track', 'N/A')}")
             sections.append(f"Total Albums: {summary.get('album_count', 0)}")
             
+            # Add all available URLs and embed links
             if data.get('spotify_url'):
                 sections.append(f"Spotify URL: {data['spotify_url']}")
+
+            if data.get('spotify_embed_url'):
+                sections.append(f"Spotify Embed URL: {data['spotify_embed_url']}")
+
+            if data.get('spotify_uri'):
+                sections.append(f"Spotify URI: {data['spotify_uri']}")
             
-            # Add recent albums
+            # Add top 3 albums
             if detailed_info.get('albums') and detailed_info['albums'].get('items'):
-                top_albums = detailed_info['albums']['items'][:3]
-                sections.append("Recent Albums:")
-                for album in top_albums:
+                all_albums = detailed_info['albums']['items'][:3]  # Limit to top 3
+                sections.append("Top Albums:")
+                for album in all_albums:
                     album_info = f"  - {album.get('name', 'Unknown')} ({album.get('release_date', 'Unknown date')})"
                     if album.get('total_tracks'):
                         album_info += f" - {album['total_tracks']} tracks"
+
+                    # Add embed URLs for albums
+                    if album.get('embed_urls') and album['embed_urls'].get('spotify_embed'):
+                        album_info += f" | Embed: {album['embed_urls']['spotify_embed']}"
+
                     sections.append(album_info)
-            
-            # Add top tracks
+
+            # Add top 3 tracks
             if detailed_info.get('top_tracks') and detailed_info['top_tracks'].get('tracks'):
-                top_tracks = detailed_info['top_tracks']['tracks'][:3]
+                all_tracks = detailed_info['top_tracks']['tracks'][:3]  # Limit to top 3
                 sections.append("Top Tracks:")
-                for track in top_tracks:
+                for track in all_tracks:
                     track_info = f"  - {track.get('name', 'Unknown')} (Popularity: {track.get('popularity', 0)}/100)"
                     if track.get('album') and track['album'].get('name'):
                         track_info += f" from '{track['album']['name']}'"
+
+                    # Add embed URLs for tracks
+                    if track.get('embed_urls') and track['embed_urls'].get('spotify_embed'):
+                        track_info += f" | Embed: {track['embed_urls']['spotify_embed']}"
+
                     sections.append(track_info)
             
             # Add related artists
@@ -332,21 +367,23 @@ class ComprehensiveEnrichmentFormatter:
                 content_length = data.get('content_length', len(crawled_content))
                 sections.append(f"Filtered Content ({content_length} chars):")
                 
-                # Show preview of filtered content
-                content_preview = crawled_content[:300]
-                if len(crawled_content) > 300:
-                    content_preview += "..."
-                sections.append(f"   {content_preview}")
-            
-            # Display search results (for both methods)
+                # Show full crawled content (no truncation)
+                sections.append(f"   {crawled_content}")
+
+            # Display all search results (no truncation)
             search_results = data.get('search_results', {})
             if isinstance(search_results, dict) and search_results.get('search_results'):
                 results_list = search_results['search_results']
-                sections.append("Source URLs:")
-                for i, result in enumerate(results_list[:2], 1):
+                sections.append("All Source URLs:")
+                for i, result in enumerate(results_list, 1):
                     sections.append(f"{i}. {result.get('title', 'N/A')}")
                     if result.get('url'):
                         sections.append(f"   URL: {result['url']}")
+                    if result.get('content'):
+                        content_preview = result.get('content', '')[:200]
+                        if len(result.get('content', '')) > 200:
+                            content_preview += "..."
+                        sections.append(f"   Content: {content_preview}")
             
             # Display basic web results (fallback method)
             elif data.get('web_results', {}).get('search_results'):
@@ -421,5 +458,59 @@ class ComprehensiveEnrichmentFormatter:
         except Exception as e:
             self.logger.warning(f"Failed to get cost breakdown: {e}")
             sections.append("Cost information unavailable")
-        
+
+        return sections
+
+    def _format_social_media_section(self, social_data: Dict[str, Any]) -> List[str]:
+        """Format social media information section."""
+        sections = []
+
+        sections.append("=== SOCIAL MEDIA PRESENCE ===")
+
+        # Count total entities with social media
+        entities_with_social = len(social_data)
+        sections.append(f"Entities with social media: {entities_with_social}")
+
+        if entities_with_social == 0:
+            sections.append("No social media profiles found.")
+            return sections
+
+        sections.append("")
+
+        # Process each entity with social media
+        for entity_name, entity_data in social_data.items():
+            sections.append(f"📱 {entity_name.upper()}")
+
+            platforms = entity_data.get('platforms', {})
+
+            # Track found platforms for this entity
+            found_platforms = []
+            not_found_platforms = []
+
+            for platform, info in platforms.items():
+                if info.get('found'):
+                    found_platforms.append(platform)
+                    url = info.get('url', '')
+                    handle = info.get('handle', '')
+
+                    if url:
+                        sections.append(f"  ✅ {platform.title()}: {url}")
+                    elif handle:
+                        sections.append(f"  ✅ {platform.title()}: @{handle}")
+                    else:
+                        sections.append(f"  ✅ {platform.title()}: Found")
+                else:
+                    not_found_platforms.append(platform)
+
+            # Show platforms that weren't found
+            if not_found_platforms:
+                sections.append(f"  ❌ Not found: {', '.join([p.title() for p in not_found_platforms])}")
+
+            # Show summary if available
+            summary = entity_data.get('summary', '')
+            if summary:
+                sections.append(f"  📝 {summary}")
+
+            sections.append("")
+
         return sections

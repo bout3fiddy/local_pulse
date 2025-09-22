@@ -25,6 +25,19 @@ A comprehensive Wikipedia API integration for entity, venue, and place informati
 - **Comprehensive Data**: Structured entity information with coordinates, categories, and relationships
 - **Multiple Languages**: Support for different Wikipedia language editions
 
+### Multi-Source Enrichment Pipeline
+
+Advanced event poster analysis with comprehensive data enrichment from multiple sources:
+
+- **Entity Extraction**: AI-powered identification of performers, venues, events, and organizers from poster text
+- **Spotify Integration**: Rich music metadata for artists including popularity, followers, genres, and discography
+- **Google Knowledge Graph**: Structured entity information with relationships and context
+- **Google Places**: Venue details including ratings, reviews, and location data
+- **Tavily Web Research**: Intelligent web search for additional context and information
+- **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok, and other social media profiles
+- **Content Filtering**: Smart filtering to remove noise and focus on relevant information
+- **Comprehensive Formatting**: Structured output with cost tracking and performance metrics
+
 ## Quick Start
 
 ### Prerequisites

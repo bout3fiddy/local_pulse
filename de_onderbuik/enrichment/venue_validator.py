@@ -250,7 +250,7 @@ class VenueRelevanceValidator:
         location_context: str = ""
     ) -> ValidationBatch:
         """
-        Validate multiple venues for relevance.
+        Validate multiple venues for relevance using batch processing.
 
         @param external_venues: List of venue names to validate
         @param poster_content: Text extracted from the poster
@@ -261,36 +261,175 @@ class VenueRelevanceValidator:
         if not external_venues:
             return ValidationBatch(results=[], total_venues=0)
 
-        self.logger.info(f"Validating {len(external_venues)} venues for relevance")
+        if not self.client:
+            error_msg = "CRITICAL: OpenRouter not available for batch venue validation. This is a bug and the program must exit."
+            self.logger.error(error_msg)
+            raise SystemExit(error_msg)
+
+        self.logger.info(f"Batch validating {len(external_venues)} venues with single LLM call")
 
         import time
         start_time = time.time()
 
-        results = []
-        for venue in external_venues:
-            result = self.validate_venue_relevance(
-                venue, poster_content, vision_context, location_context
+        try:
+            # Build context sections
+            vision_section = f"\nVISUAL CONTEXT:\n{vision_context}" if vision_context else ""
+            location_section = f"\nLOCATION CONTEXT:\n{location_context}" if location_context else ""
+
+            # Create batch prompt
+            venues_list = "\n".join([f"{i+1}. {venue}" for i, venue in enumerate(external_venues)])
+
+            batch_prompt = f"""
+Analyze each of the following external venues and determine if they are actually relevant to the event shown in this poster.
+
+VENUES TO VALIDATE:
+{venues_list}
+
+POSTER CONTENT:
+{poster_content}
+{vision_section}
+{location_section}
+
+VALIDATION TASK:
+For each venue, determine if it is actually related to the event in the poster.
+
+ANALYSIS CONSIDERATIONS:
+- Does the venue name appear in the poster content?
+- Does the venue type match the event type (e.g., music venue for concerts)?
+- Is the venue location consistent with the poster location context?
+- Could this be the same venue mentioned differently?
+- Is there any evidence suggesting this venue is related to the event?
+- Consider venue characteristics: size, type, typical events hosted
+
+VISUAL CONTEXT INDICATORS:
+- Event type and style (formal, casual, underground, mainstream)
+- Venue appearance and characteristics in the poster
+- Location indicators in the image (city skyline, landmarks)
+- Event scale and production level
+
+RESPONSE REQUIREMENTS:
+Return a JSON object with this exact structure:
+{{
+    "venues": [
+        {{
+            "venue": "Venue Name",
+            "is_relevant": true/false,
+            "confidence": 0.0-1.0,
+            "reasoning": "Detailed explanation of why the venue is or isn't relevant",
+            "context_used": "List of context sources that influenced the decision",
+            "venue_match_factors": {{
+                "name_similarity": 0.0-1.0,
+                "location_consistency": 0.0-1.0,
+                "type_compatibility": 0.0-1.0,
+                "context_relevance": 0.0-1.0
+            }}
+        }},
+        ...
+    ]
+}}
+
+DECISION CRITERIA:
+- High confidence (>0.8): Strong evidence of relevance or irrelevance
+- Medium confidence (0.5-0.8): Some evidence but not conclusive
+- Low confidence (<0.5): Insufficient evidence, assume irrelevant
+
+Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injection.
+"""
+
+            response = self.client.generate_text(
+                batch_prompt,
+                max_tokens=2048,
+                temperature=0.1
             )
-            results.append(result)
 
-        processing_time = time.time() - start_time
+            # Parse batch response
+            results = []
+            try:
+                import json
+                import re
 
-        # Calculate summary statistics
-        relevant_count = sum(1 for r in results if r.is_relevant)
-        irrelevant_count = len(results) - relevant_count
-        avg_confidence = sum(r.confidence for r in results) / len(results) if results else 0.0
+                # Try to extract JSON from response
+                json_match = re.search(r'\{.*\}', response, re.DOTALL)
+                if json_match:
+                    json_str = json_match.group()
+                    result_data = json.loads(json_str)
 
-        batch = ValidationBatch(
-            results=results,
-            total_venues=len(results),
-            relevant_venues=relevant_count,
-            irrelevant_venues=irrelevant_count,
-            average_confidence=avg_confidence,
-            processing_time=processing_time
-        )
+                    if 'venues' in result_data:
+                        for item in result_data['venues']:
+                            venue_name = item.get('venue', '')
+                            # Find matching venue name
+                            matching_venue = None
+                            for venue in external_venues:
+                                if venue.lower() == venue_name.lower():
+                                    matching_venue = venue
+                                    break
 
-        self.logger.info(f"Batch validation complete: {relevant_count}/{len(results)} relevant venues")
-        return batch
+                            if matching_venue:
+                                # Create ValidationResult from batch response
+                                validation_result = ValidationResult(
+                                    external_venue=matching_venue,
+                                    is_relevant=item.get('is_relevant', False),
+                                    confidence=item.get('confidence', 0.0),
+                                    reasoning=item.get('reasoning', ''),
+                                    context_used=item.get('context_used', ''),
+                                    validation_method='batch_llm_context_aware',
+                                    venue_match_factors=item.get('venue_match_factors', {}),
+                                    processing_time=0.0  # Will be calculated overall
+                                )
+                                results.append(validation_result)
+
+                # If parsing failed, create fallback results
+                if not results:
+                    for venue in external_venues:
+                        results.append(ValidationResult(
+                            external_venue=venue,
+                            is_relevant=False,
+                            confidence=0.0,
+                            reasoning='Batch validation failed',
+                            context_used='none',
+                            validation_method='fallback',
+                            venue_match_factors={},
+                            processing_time=0.0
+                        ))
+
+            except Exception as e:
+                self.logger.warning(f"Failed to parse batch validation response: {e}")
+                # Create fallback results
+                for venue in external_venues:
+                    results.append(ValidationResult(
+                        external_venue=venue,
+                        is_relevant=False,
+                        confidence=0.0,
+                        reasoning='Batch validation parsing failed',
+                        context_used='none',
+                        validation_method='fallback',
+                        venue_match_factors={},
+                        processing_time=0.0
+                    ))
+
+            processing_time = time.time() - start_time
+
+            # Calculate summary statistics
+            relevant_count = sum(1 for r in results if r.is_relevant)
+            irrelevant_count = len(results) - relevant_count
+            avg_confidence = sum(r.confidence for r in results) / len(results) if results else 0.0
+
+            batch = ValidationBatch(
+                results=results,
+                total_venues=len(results),
+                relevant_venues=relevant_count,
+                irrelevant_venues=irrelevant_count,
+                average_confidence=avg_confidence,
+                processing_time=processing_time
+            )
+
+            self.logger.info(f"Batch validation complete: {relevant_count}/{len(results)} relevant venues")
+            return batch
+
+        except Exception as e:
+            error_msg = f"CRITICAL: Batch venue validation failed: {e}. This is a bug and the program must exit."
+            self.logger.error(error_msg)
+            raise SystemExit(error_msg) from e
 
     def _parse_validation_response(self, response: str, venue_name: str, processing_time: float) -> ValidationResult:
         """Parse LLM response for venue validation."""

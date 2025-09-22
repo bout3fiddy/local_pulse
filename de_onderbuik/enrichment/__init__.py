@@ -67,7 +67,7 @@ from de_onderbuik.enrichment.entity_extraction import OpenRouterEntityExtractor
 from de_onderbuik.enrichment.providers import (
     SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
     GooglePlacesEnrichmentProvider,
-    URLContentProvider
+    URLContentProvider, SocialMediaEnrichmentProvider
 )
 from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
 from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
@@ -172,12 +172,16 @@ def create_text_enricher(
     
     if places_extractor:
         providers.append(GooglePlacesEnrichmentProvider(places_extractor, openrouter_client))
-    
+
+    # Add social media enrichment provider using Tavily
+    if tavily_extractor:
+        providers.append(SocialMediaEnrichmentProvider(tavily_extractor))
+
     # Disabled FirecrawlWebEnrichmentProvider to avoid scraping unsupported sites like LinkedIn
     # from web search results. URLContentProvider handles poster URLs separately.
     # if tavily_extractor:
     #     providers.append(FirecrawlWebEnrichmentProvider(tavily_extractor))
-    
+
     # Create URL content provider
     url_provider = URLContentProvider(tavily_extractor) if tavily_extractor else None
     
