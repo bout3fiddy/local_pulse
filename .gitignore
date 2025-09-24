@@ -59,6 +59,7 @@ parsed_events/
 segmented_posters/
 e2e_pipeline_results/
 htmlcov/
+outputs/
 *.json
 !example/*.json
 batch_results.json
@@ -69,6 +70,19 @@ debug_*.py
 /test_*.py
 /export_*.py
 /clean_*.py
+
+# Test databases and temporary test directories
+test_*/
+chromadb_data/
+chromadb_*/
+*.sqlite3
+*.db
+tests/data/chromadb/*.sqlite3
+tests/data/chromadb/*/*.bin
+tests/data/chromadb/*/
+tests/outputs/
+test_results/
+test_*.disabled
 
 # Logs
 *.log
@@ -105,3 +119,7 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+
+# ruff
+.ruff_cache/
+.cache
