@@ -157,7 +157,8 @@ class ImageIngestor:
         custom_prompt: Optional[str] = None,
         max_tokens: int = 2048,
         temperature: float = 0.1,
-        display_progress: bool = False
+        display_progress: bool = False,
+        return_structured: bool = False
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
@@ -210,13 +211,15 @@ class ImageIngestor:
             if display_progress:
                 with progress_context("🤖 Extracting text with AI model...") as (progress, task):
                     extracted_text = self._extract_text_with_multimodal(
-                        base64_image, prompt, max_tokens, temperature
+                        base64_image, prompt, max_tokens, temperature,
+                        return_structured=return_structured
                     )
                     if progress and task:
                         progress.update(task, description="✅ Text extraction complete")
             else:
                 extracted_text = self._extract_text_with_multimodal(
-                    base64_image, prompt, max_tokens, temperature
+                    base64_image, prompt, max_tokens, temperature,
+                    return_structured=return_structured
                 )
             
             # Display results if requested
@@ -402,7 +405,8 @@ class ImageIngestor:
         base64_image: str,
         prompt: str,
         max_tokens: int,
-        temperature: float
+        temperature: float,
+        return_structured: bool = False
     ) -> str:
         """
         Extract text using multimodal model with image input.
@@ -439,7 +443,9 @@ class ImageIngestor:
             
             data = response.json()
             extracted_text = self.openrouter_client._parse_response(data)
-            
+            if return_structured:
+                return data
+
             return extracted_text
             
         except Exception as e:

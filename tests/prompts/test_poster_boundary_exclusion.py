@@ -17,8 +17,8 @@ Design Decisions:
     - Simple, focused test with clear pass/fail criteria
 """
 
+import json
 import pytest
-from typing import List
 
 
 class TestPosterBoundaryExclusion:
@@ -89,12 +89,12 @@ class TestPosterBoundaryExclusion:
         test_image = "images/6ED769E0-13AC-4886-A597-6F79995BD05E.JPG"
         extractor = Extractor()
 
-        # Get just the vision context
-        vision_context = extractor._analyze_poster_with_vision(
-            test_image, display_progress=False
+        combined = extractor._combined_vision_ocr(
+            test_image,
+            display_progress=False
         )
 
-        context_lower = vision_context.lower()
+        context_lower = json.dumps(combined.vision_context).lower()
 
         # External terms that should not appear in vision context
         external_terms = [
@@ -121,13 +121,12 @@ class TestPosterBoundaryExclusion:
         extractor = Extractor()
 
         # Get OCR result with context awareness
-        vision_context = extractor._analyze_poster_with_vision(
-            test_image, display_progress=False
+        combined = extractor._combined_vision_ocr(
+            test_image,
+            display_progress=False
         )
 
-        ocr_result = extractor._extract_text_with_context(
-            test_image, vision_context, display_progress=False
-        )
+        ocr_result = combined.poster_text
 
         ocr_lower = ocr_result.lower()
 

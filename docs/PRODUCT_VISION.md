@@ -1,588 +1,165 @@
-# De Onderbuik v3 — Product Requirements Document
+# De Onderbuik v2 — Product Vision Document (with v1 Retrospective)
 
 ## Executive Summary
 
-De Onderbuik is a conversational AI platform that transforms how people discover and organize cultural events. Using natural language understanding and a context-first architecture, it serves two primary users: **Event Seekers** who want to discover what's happening in their city, and **Event Organizers** who want to promote their events and manage ticketing—all through natural conversation.
+De Onderbuik helps people feel their city is alive and waiting for them. The system turns poster images into enriched, readable event pages and presents them in a fast, legible “teletext-style” events board. Users browse choices with a simple UI. A minimal chat agent only answers a single question: what’s happening from now until the upcoming Sunday night (local time).
 
-## Product Vision
+This document summarizes v1, explains what we learned, and defines the v2 product vision: posters-first ingestion, a synchronous and observable enrichment pipeline, context documents as the canonical source of truth, and a deterministic UI that prioritizes clarity, speed, and low cost.
 
-**"Every cultural event, accessible through conversation."**
+## V1 Retrospective (Short)
 
-We believe that discovering events shouldn't require navigating complex websites or apps. De Onderbuik makes event discovery as simple as asking a friend: "What's happening tonight in Utrecht?"
+### What worked
 
-## Core Philosophy: Context-First
+- Context-first approach: storing knowledge as narrative documents made enrichment flexible and expressive.
+- Poster understanding: multimodal poster extraction provided strong starting data.
+- Enrichment: combining web research and provider lookups produced useful context about entities and venues.
 
-Unlike traditional event platforms with rigid forms and categories, De Onderbuik stores all information as rich, natural language contexts. This means:
+### What didn’t work
 
-- No dropdown menus to select "event type"
-- No forms to fill out
-- No structured databases to query
-- Just natural conversation that understands intent
+- Agentic complexity: an open-ended conversational flow made the product harder to use and to build. Users wanted choices, not back-and-forth.
+- Operational complexity: too many asynchronous steps and tool chains, making behavior, costs, and performance harder to observe and control.
+- UI mismatch: conversation as the primary interface limited scannability and choice-making; a simple board of events fits the task better.
+
+### What we’re keeping vs changing
+
+- Keeping: posters-first ingestion; context documents; pragmatic enrichment; careful cost tracking; strong logging and observability.
+- Changing: primary UI from conversation to a teletext-like board; agent limited to weekend-only Q&A; pipeline simplified to synchronous with bounded parallelism; dedup first, enrich once, reuse everywhere.
+
+## Product Vision (v2)
+
+“**A lively city at a glance.**” De Onderbuik v2 shows what’s on, clearly and fast. It transforms posters into enriched event pages and lists them in a teletext-style interface. People can immediately see times, places, and vibes—and choose. A minimal chat assists only with what’s on from now until the upcoming Sunday night, nothing more. The result is confidence and connection: a city that feels welcoming, legible, and ready.
+
+## Core Principles
+
+- Posters-first: posters are the primary source of truth for discovery.
+- Context documents: every enriched result becomes a compact narrative document about the entity/event.
+- Synchronous pipeline: predictable, observable, and testable, with bounded parallelization (~1 minute typical per poster).
+- Cheap dedup: hash and compare before enrichment; enrich once, reuse many times.
+- Deterministic UI: choices over conversation. Fast scannability beats open-ended chat.
+- Minimal chat: a single bounded task—answer what’s happening between now and the upcoming Sunday 23:59 (local time).
+- Cost-aware: aggressive logging and cost tracking per step to stay affordable.
+- Respect and privacy: public event info in, respectful presentation out.
 
 ## User Personas
 
-### 1. Event Seeker — "Lisa"
+### 1. Event Seeker — “Wants to go out tonight”
 
-- **Age**: 28, digital nomad
-- **Need**: Discover interesting events in new cities
-- **Pain**: Doesn't know local venues, overwhelmed by options
-- **Goal**: Find events that match her vibe without extensive research
+- Needs: a quick, trustworthy overview of what’s on.
+- Pain: scattered information, hard to compare choices.
+- Goal: pick something that fits mood, time, and location.
 
-### 2. Event Organizer — "Marcus"
+### 2. Poster Uploader / Organizer — “Runs events”
 
-- **Age**: 35, jazz venue owner
-- **Need**: Promote events and sell tickets efficiently
-- **Pain**: Managing multiple platforms, updating information
-- **Goal**: Reach audience through simple poster upload and conversation
+- Needs: upload posters; have them appear quickly and accurately.
+- Pain: repetitive data entry; changing details; cost.
+- Goal: a fast path from poster to a discoverable event page.
 
-### 3. Entity/Performer — "Asha"
+### 3. Curious Resident — “What’s up this week?”
 
-- **Age**: 31, electronic music producer
-- **Need**: Promote upcoming shows, connect with fans
-- **Pain**: Updating multiple platforms with tour dates
-- **Goal**: Ensure fans know about performances
+- Needs: a concise from-now-to-Sunday summary.
+- Pain: too much noise; too many steps.
+- Goal: a one-shot answer covering now → Sunday night.
 
-## Core Features
+## Core Features (v2)
 
-### Authentication & Onboarding
+1. Poster upload + cheap dedup
 
-- Google OAuth login (required for all users)
-- Profile automatically created from Google account
-- Preferences learned through conversation, not forms
+   - Compute perceptual hashes; avoid duplicate enrichment.
+   - Cache and reuse enriched results across sightings.
+   - For photographed posters: run fast OCR to create a text fingerprint (e.g., normalized tokens + n-gram MinHash/SimHash) and deduplicate by content; only enrich if content is novel.
 
-### Event Discovery (Seekers)
+2. Synchronous enrichment pipeline (with bounded parallelism)
 
-- Natural language queries: "What's happening tonight?"
-- Semantic understanding: "cozy jazz bars" finds intimate venues
-- Context-aware follow-ups: "Tell me more about the DJ"
-- Direct ticket purchasing through conversation
-- Media previews: Spotify tracks, YouTube videos inline
+   - OCR → entity extraction → multi-source enrichment → formatting.
+   - Typical end-to-end time ≈ 1 minute per poster.
 
-### Event Management (Organizers)
+3. Context document output
 
-- Poster upload → automatic context extraction
-- Conversational event setup: "Tickets are €25 early bird, €30 at door"
-- Automatic enrichment of venue/entity information
-- Ticketing integration through natural language
-- Real-time updates: "We're sold out for Saturday"
+   - A single narrative artifact describing the entity/event, ready to render and reuse.
 
-### Intelligent Context System
+4. Auto-generated event pages
 
-- Every piece of information stored as narrative text
-- Automatic enrichment via web research (Tavily)
-- Semantic deduplication (same event, different posters)
-- Progressive enhancement over time
+   - New context documents trigger creation/update of an event UI.
+   - Pages show time, location, vibe, and related entities.
 
-## User Experience: Terminal UI
+5. Teletext-style events board (web)
 
-The entire experience happens in a rich terminal interface that feels like chatting with a knowledgeable friend:
+   - Clean, high-contrast, glanceable list of events with times and locations.
+   - Click through to event pages driven by the context document.
 
-```
-╭─────────────────────────────────────────────────────────╮
-│ De Onderbuik v3 — Your Cultural Concierge              │
-│ Logged in as: lisa@gmail.com                           │
-╰─────────────────────────────────────────────────────────╯
-```
+6. Minimal chat agent (now → Sunday night)
 
-## Real-World Scenarios
+   - Time window: from current local time until the upcoming Sunday 23:59 (inclusive).
+   - No multi-turn planning; no scope creep.
 
-### Scenario 1: Event Discovery in Utrecht
+7. Observability and costs
+   - Rich logs for each stage with timing and cost.
+   - Deterministic retries; clear error surfaces.
 
-```terminal
-🧑 Lisa: What's happening tonight in Utrecht?
+## User Experience
 
-🤖 De Onderbuik: I found 3 interesting events tonight in Utrecht:
+- Events Board (teletext-style):
+  - Sorted by date/time; high legibility; consistent layout.
+  - Filters for day and neighborhood (non-modal, instant).
+- Event Page:
+  - Title, time window, location, short narrative, links.
+  - Related entities derived from the context document.
+- Minimal Chat:
+  - Input: a “what’s on” query returns events from now until the upcoming Sunday night (local time).
+  - Output: a single concise list for that window, with links to event pages.
 
-📍 **Electronic Night at TivoliVredenburg**
-   22:00 - 04:00 | Electronic/Techno
+## Technical Architecture (Overview)
 
-   Berlin-based DJ Palms Trax brings his eclectic mix of
-   house, disco, and techno. Known for euphoric sets that
-   blend vintage Chicago house with modern production.
+- Input: Poster images from users.
+- Dedup: Perceptual hashing of posters/segments plus fast OCR text fingerprinting to detect content-level duplicates from photographed posters; enrich only on novelty.
+- OCR and Extraction:
+  - OCR provider via OpenRouter-configured models (abstracted naming).
+  - Structured extraction of times, locations, names, hints.
+  - Two-tier OCR: lightweight OCR to fingerprint for dedup, then full OCR only if content is new.
+- Enrichment:
+  - Multi-source strategy using existing providers in the codebase (e.g., Tavily, Google Knowledge Graph/Places, Spotify) where relevant.
+  - Synchronous orchestration with bounded parallel calls; strong error handling.
+- Formatting:
+  - Produce a compact, human-readable context document per entity/event.
+- Storage and Serving:
+  - Persist context documents; index them for the events board.
+  - Event pages are generated from these documents.
+- Observability and Costing:
+  - Rich, structured logs including timings, result sizes, and per-call cost estimates.
 
-   💶 Tickets: €18 (few remaining)
-   🎵 Listen: "Equation" on Spotify [▶️ Play preview]
+## User Journeys (v2)
 
-📍 **Jazz Café at Jazzcafé Alto**
-   21:00 - 01:00 | Live Jazz
+1. Organizer uploads a poster
 
-   Local saxophone quartet performs bebop classics.
-   Intimate venue (capacity 80) with exceptional acoustics.
-   Historic jazz bar operating since 1952.
+   - System deduplicates cheaply → enriches once → publishes an event page.
 
-   💶 Free entry, donations welcome
+2. Seeker opens the events board
 
-📍 **Comedy Night at The Basket**
-   20:30 - 22:30 | Stand-up (English)
+   - Sees a clear list for today and the upcoming days → clicks event → reads enriched page.
 
-   International comedians trying new material. Previous
-   performers include Edinburgh Fringe winners. Bar food
-   available.
-
-   💶 Tickets: €12
-
-🧑 Lisa: Tell me more about Palms Trax. What's his style like?
-
-🤖 De Onderbuik: Palms Trax (Jay Donaldson) is fascinating! He's a
-British producer who moved to Berlin and became integral to the
-Dekmantel scene. His style is hard to pin down—he seamlessly
-blends:
-
-• **Vintage Chicago house** with modern production techniques
-• **UK rave nostalgia** from the early 90s
-• **Ambient textures** that create emotional depth
-
-He has 142K monthly Spotify listeners and his track "Equation"
-(2.8M plays) perfectly captures his sound—euphoric but never
-cheesy, nostalgic but fresh.
-
-🎵 Here's his essential tracks:
-- "Equation" [▶️ Play] — Ethereal house journey
-- "Sumo Acid Crew" [▶️ Play] — Raw acid techno
-- "John Everyday" [▶️ Play] — Melancholic disco
-
-His DJ sets are known for taking dancers on a journey—starting
-deep and dubby, building to euphoric peaks around 2am.
-
-Previous TivoliVredenburg shows sold out. Tonight's event has
-about 30 tickets left.
-
-🧑 Lisa: Perfect! Can I get 2 tickets?
-
-🤖 De Onderbuik: Excellent choice! Let me set up 2 tickets for
-Palms Trax at TivoliVredenburg tonight.
-
-📋 **Order Summary**
-Event: Palms Trax at TivoliVredenburg
-Date: Tonight (March 15), 22:00
-Tickets: 2 × €18 = €36
-Payment: Google Pay linked to lisa@gmail.com
-
-Shall I complete this purchase? [Yes/No]
-
-🧑 Lisa: Yes
-
-🤖 De Onderbuik: ✅ **Tickets confirmed!**
-
-Your tickets have been sent to lisa@gmail.com and added to your
-Google Wallet. QR codes are ready for scanning at the door.
-
-📍 **Getting there**: TivoliVredenburg is 5 min walk from
-Utrecht Centraal. Enter via Vredenburgkade 11.
-
-🍺 **Tip**: The venue bar gets busy after midnight. There's a
-quieter bar on the 2nd floor balcony with the same prices.
-
-See you on the dancefloor! 🎵
-
-🧑 Lisa: Any good places for dinner nearby before the show?
-
-🤖 De Onderbuik: Great thinking! Here are my top picks within
-5 minutes of TivoliVredenburg:
-
-🍜 **Meneer Smakers** (2 min walk)
-   Modern European | €€ | Closes 22:00
-   Local favorite for pre-concert dining. Their sharing plates
-   menu (€35 pp) is perfect for 20:00 reservation. Known for
-   natural wines and vegetarian options.
-
-🍕 **Il Pozzo** (3 min walk)
-   Italian | €€ | Closes 23:00
-   Authentic Neapolitan pizza in a cozy cellar. Quick service
-   means you can eat at 21:00 and still make the show. The
-   burrata is exceptional.
-
-🌮 **Taqu** (1 min walk)
-   Mexican Street Food | € | Closes 22:00
-   Quick tacos and cocktails. Perfect if you want something
-   fast and casual. Their fish tacos are legendary among
-   TivoliVredenburg regulars.
-
-Since doors open at 22:00 and Palms Trax likely starts around
-23:00, you have flexibility. Want me to check availability at
-any of these?
-```
-
-### Scenario 2: Event Organizer Posting an Event
-
-```terminal
-🧑 Marcus: I want to add our jazz night poster for next Saturday
-
-🤖 De Onderbuik: Perfect! I'll help you set up your jazz night.
-Please upload the poster image and I'll extract the details.
-
-🧑 Marcus: [Uploads poster image]
-
-🤖 De Onderbuik: Beautiful poster! I can see this is for
-**"Late Night Jazz Sessions"** at Jazzcafé de Spieghel on
-March 22. Let me extract what I found:
-
-📍 **Event Details Extracted:**
-- Title: Late Night Jazz Sessions
-- Venue: Jazzcafé de Spieghel, Amsterdam
-- Date: Saturday, March 22, 2024
-- Time: 21:30 - 02:00
-- Features: The Artvark Saxophone Quartet
-
-I'm now enriching this information. Meanwhile, tell me about
-ticketing for this event.
-
-🧑 Marcus: Tickets are €22 in advance, €27 at the door. We have
-a capacity of 120. Early bird special is €18 until March 18.
-
-🤖 De Onderbuik: Excellent! I've set up your ticketing:
-
-💶 **Ticket Tiers:**
-- Early Bird: €18 (until March 18)
-- Advance: €22 (March 19-21)
-- Door: €27 (if available)
-- Capacity: 120
-
-Now enriching your event with additional context...
-
-✨ **Enrichment Complete!**
-
-I've discovered that Artvark Saxophone Quartet:
-- Won the BMW Welt Jazz Award in 2019
-- Known for explosive free jazz and funk fusion
-- 4 saxophones, no rhythm section needed
-- Their album "Homelands" praised by DownBeat Magazine
-
-Your venue Jazzcafé de Spieghel:
-- Operating since 1996 in a 17th-century building
-- Known for intimate atmosphere (that 120 capacity!)
-- Previous notable performances: Cory Henry, Snarky Puppy members
-
-Would you like to add any special notes? Table reservations?
-Dinner packages?
-
-🧑 Marcus: Yes, we offer a dinner + show package for €55 which
-includes a 3-course meal at 19:00
-
-🤖 De Onderbuik: Perfect! I've added the dinner package:
-
-🍽️ **Dinner + Show Package**
-- 3-course meal at 19:00
-- Reserved table for the show
-- €55 total (save €12)
-- Limited to 40 packages
-
-Your event is now live and discoverable! People searching for:
-- "Jazz in Amsterdam"
-- "Saturday night music"
-- "Saxophone performances"
-- "Dinner and show experiences"
-
-...will all find your event through our semantic search.
-
-📊 **Your Dashboard Access:**
-- Track ticket sales in real-time
-- Update availability
-- Message attendees
-- Total cost: €2.50 + 3% of ticket sales
-
-Shall I show you how to track sales?
-
-🧑 Marcus: What's the total cost for using your platform?
-
-🤖 De Onderbuik: Here's our transparent pricing for your event:
-
-💰 **Platform Costs:**
-
-**Setup Fee:** €2.50 (one-time)
-- Poster processing & context extraction
-- Venue/entity enrichment
-- Listing activation
-
-**Transaction Fee:** 3% of ticket sales
-- Example: If you sell all 120 tickets at average €23 = €82.80
-  in fees
-
-**What's Included:**
-✅ Ticketing system with QR codes
-✅ Google Pay/Apple Pay integration
-✅ Real-time sales dashboard
-✅ Attendee messaging system
-✅ Automatic social media snippets
-✅ Context enrichment (entity bios, venue history)
-✅ Semantic discovery (found through natural language)
-✅ Refund management
-
-**No charges for:**
-- Event updates/changes
-- Cancelled events (full refund of setup fee)
-- Messaging attendees
-- Sales reports
-
-For your event selling 120 tickets, total platform cost would
-be approximately €85.30 (3.1% of gross). Compare that to
-traditional platforms charging 5-7% + payment processing!
-
-Want to see a projection of your revenue after fees?
-```
-
-### Scenario 3: Discovering Entity Information
-
-```terminal
-🧑 Lisa: I keep seeing posters for "Joris Voorn" around Amsterdam.
-Who is he?
-
-🤖 De Onderbuik: Joris Voorn is a Dutch electronic music legend!
-Let me paint you a picture:
-
-🎧 **The Entity**
-Born in Tilburg, now Amsterdam-based, Joris Voorn has been
-shaping electronic music since 1997. He started as an architect
-(yes, designing buildings!) before music took over. That
-architectural precision shows in his productions—every element
-perfectly placed.
-
-🎵 **The Sound**
-His style bridges Detroit techno, deep house, and progressive
-sounds. Think:
-- Melodic but never cheesy
-- Deep but always danceable
-- Technical but emotional
-
-**Essential Tracks:**
-🎵 "Ringo" [▶️ Play] — His breakthrough, dark and hypnotic
-🎵 "The Matrix" [▶️ Play] — Peak-time techno perfection
-🎵 "Looks Good" [▶️ Play] — Collaboration with Dante Thomas
-
-📊 **The Numbers**
-- 310K monthly Spotify listeners
-- Residencies: Fabric (London), DC10 (Ibiza)
-- Labels: Green, Rejected, his own Spectrum
-
-🎪 **Upcoming Shows in Amsterdam:**
-- **March 28**: Warehouse Elementenstraat (6-hour set!)
-- **April 15**: Loveland Festival (closing main stage)
-- **May 3**: Pleinvrees Festival
-
-His extended sets are legendary—he builds a narrative over
-hours, not just dropping bangers. Warehouse Elementenstraat
-is special: raw space, Funktion-One sound, 500 capacity.
-
-Want to hear what makes him special? I can play you his
-essential mix from BBC Radio 1.
-
-🧑 Lisa: Yes! And tell me about that warehouse party
-
-🤖 De Onderbuik: 🎵 [▶️ Now Playing: Joris Voorn - BBC Essential Mix]
-
-While that plays, let me tell you about this warehouse party—
-it's going to be special:
-
-📍 **Joris Voorn All Night Long**
-Warehouse Elementenstraat | March 28 | 23:00 - 06:00
-
-**The Venue:**
-This isn't a regular club—it's a raw industrial space in
-Amsterdam Noord. Former shipping warehouse, now underground
-venue. Concrete floors, steel beams, minimal decoration.
-The focus is purely on sound and space.
-
-**The Setup:**
-- Funktion-One soundsystem (same as Berghain!)
-- No VIP, no tables, just one dancefloor
-- Minimal lighting—mostly strobes and spots
-- 500 capacity (intimate for Joris)
-
-**The Experience:**
-When Joris plays "all night long," he means it. Expect:
-- 23:00-01:00: Deep, dubby warmup
-- 01:00-03:00: Building energy, classic Joris
-- 03:00-05:00: Peak techno madness
-- 05:00-06:00: Emotional sunrise closure
-
-💶 **Tickets:** €38 + booking fee
-⚠️ **Status:** 70% sold (〜150 tickets left)
-
-**Insider Tips:**
-🚲 Bike there—no good public transport after 01:00
-🧥 No cloakroom—dress light or use lockers (€4)
-💊 Zero tolerance policy—they check properly
-🚬 Smoking area is legendary for sunrise views
-
-The last time Joris played here (October 2023), people still
-talk about his closing with an unreleased remix of "Sandstorm"
-at 05:45am. Yes, THAT Sandstorm. It worked.
-
-Want me to grab you a ticket? At this rate, it'll sell out by
-Monday.
-```
-
-## Technical Architecture
-
-### Context Storage System
-
-All information stored as natural language narratives:
-
-```text
-[Context Document Example]
-"Shelter Amsterdam is an underground electronic music club
-located in the basement of A'DAM Tower. Originally built as
-a WW2 air raid shelter, it maintains the raw concrete
-aesthetic. 700 capacity, Funktion-One soundsystem. Known
-for 24-hour licenses and Sunday morning sessions. Regular
-residents include Job Jobse and Elias Mazian. Tickets
-typically €12-20. Under 21 not admitted."
-```
-
-### Semantic Search
-
-Instead of SQL queries:
-
-```sql
-SELECT * FROM venues WHERE type='club' AND city='Amsterdam'
-```
-
-We use semantic understanding:
-
-```text
-"underground techno clubs" → finds Shelter, De School, Warehouse
-"intimate jazz venues" → finds Alto, Bourbon Street, Spieghel
-"sunday morning parties" → finds relevant events
-```
-
-### Progressive Enhancement
-
-Contexts grow richer over time:
-
-```text
-Initial: "DJ at Paradiso on March 15"
-     ↓
-After enrichment: "DJ Palms Trax performs at Paradiso Amsterdam
-on March 15. British entity based in Berlin, known for blending
-Chicago house with UK rave nostalgia. 142K Spotify listeners..."
-     ↓
-After event: "...Previous show sold out, crowd peaked at 2:30am
-with unreleased tracks. Excellent sound in main room..."
-```
-
-## User Journey Maps
-
-### New User Onboarding
-
-```
-1. Google Login → Profile created
-2. "Welcome! What kind of events do you love?"
-3. Natural conversation learns preferences
-4. First recommendation based on chat
-5. Successful event → preference refined
-```
-
-### Event Discovery Flow
-
-```
-Query → Semantic Search → Context Assembly → Natural Response
-   ↓                           ↓                    ↓
-"Jazz tonight"          Finds jazz contexts    Formatted results
-                        Ranks by relevance     With rich details
-```
-
-### Organizer Publishing Flow
-
-```
-Poster Upload → Context Extraction → Enrichment → Live Listing
-      ↓               ↓                  ↓            ↓
-   Image AI      Natural language    Web research   Searchable
-```
+3. Week-window check-in via chat
+   - Asks what’s on → receives a concise list for now → upcoming Sunday night, with links to pages.
 
 ## Success Metrics
 
-### User Engagement
-
-- Daily active seekers
-- Events discovered per session
-- Tickets purchased through platform
-- Context enrichment quality score
-
-### Organizer Success
-
-- Time from poster to live listing (<2 min)
-- Ticket sales conversion rate
-- Repeat organizer rate
-- Revenue per event
-
-### System Performance
-
-- Query to response time (<1s)
-- Context retrieval relevance (>0.75)
-- Enrichment completeness (>80%)
-- Zero schema change downtime
+- Time from poster upload to live page: ≈ 1 minute median.
+- Dedup hit rate: proportion of posters served from cache.
+- Cost per new poster: tightly bounded and tracked.
+- Events board latency: fast render under typical load.
+- Click-through from board to event pages.
+- User satisfaction signals: dwell time on event pages, return visits.
 
 ## Security & Privacy
 
-- Google OAuth for authentication
-- No password management needed
-- Event data is public
-- User preferences stored as context
-- Payment via Google Pay (PCI compliant)
-- GDPR compliant with right to deletion
+- Public data in; respectful presentation out.
+- Minimal user data collection; GDPR-aligned deletion on request.
+- API keys and provider access managed via environment config (not stored in code).
 
-## Revenue Model
+## Revenue Considerations
 
-### For Seekers
-
-- **Free**: Event discovery and information
-- **Premium** (€4.99/mo): Early access to tickets, personalized recommendations, group planning tools
-
-### For Organizers
-
-- **Setup**: €2.50 per event
-- **Transaction**: 3% of ticket sales
-- **Premium** (€49/mo): Analytics, audience insights, priority support
-
-## Platform Requirements
-
-### Technical Stack
-
-- **Backend**: FastAPI + LangGraph
-- **AI**: OpenRouter (configurable models) + Tavily enrichment
-- **Storage**: ChromaDB (unified vectors + metadata + cache + sessions)
-- **Auth**: Firebase Authentication
-- **Payments**: Stripe Connect
-
-### Interface
-
-- **Primary**: Terminal UI (rich text)
-- **Web**: HTMX for minimal interactivity
-- **Mobile**: Progressive Web App
-- **API**: REST for third-party integration
-
-## Future Expansions
-
-### Phase 1 (Core)
-
-- Event discovery via chat
-- Poster upload → context
-- Basic ticketing
-- User memory
-
-### Phase 2 (Enhancement)
-
-- Multi-city support
-- Entity pages with auto-updates
-- Social features (share events)
-- Recommendation engine
-
-### Phase 3 (Platform)
-
-- API for venues
-- White-label for festivals
-- Corporate event packages
-- Advanced analytics
+- Advertising on the events board and/or event pages to offset enrichment costs.
+- Keep UX clean; ads remain lightweight and respectful.
 
 ## Conclusion
 
-De Onderbuik v3 represents a paradigm shift in event platforms. By treating all information as context rather than structured data, we create infinite flexibility while maintaining semantic understanding. Users experience this as natural conversation with a knowledgeable friend who happens to know everything happening in the city.
-
-The context-first architecture means:
-
-- No forms to fill
-- No categories to choose
-- No schemas to maintain
-- Just natural conversation
-
-This is the future of event discovery: **Human-like understanding at digital scale.**
+De Onderbuik v2 focuses on what matters: show people what’s on, fast—and make it feel like the city is inviting them out. Posters flow through a predictable pipeline into readable, reusable context documents. The interface is a simple, legible events board with event pages that tell a short, meaningful story. A minimal weekend chat rounds it out. The outcome is confidence and connection: fewer steps, more nights out, and a city that feels alive.

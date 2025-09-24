@@ -111,6 +111,13 @@ class SpotifyEnrichmentProvider:
         
         # Filter entities to focus on likely musical performers
         music_entities = self._filter_music_entities(entities)
+        if seed_entities:
+            seeded_names = {item.get('name', '').lower() for item in seed_entities if item.get('name')}
+            if seeded_names:
+                music_entities = [
+                    entity for entity in music_entities
+                    if entity.name.lower() in seeded_names or entity.entity_type in ['performer', 'artist']
+                ]
         
         if not music_entities:
             self.logger.info("No musical entities found for Spotify enrichment")
@@ -362,7 +369,9 @@ class GooglePlacesEnrichmentProvider:
         entities: List[EntityData],
         config: EnrichmentConfig,
         poster_text: str = "",
-        vision_context: str = ""
+        vision_context: str = "",
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Enrich venue entities with Google Places data and validation."""
         if not self.is_available():
@@ -865,7 +874,9 @@ class SocialMediaEnrichmentProvider:
     def enrich_entities(
         self,
         entities: List[EntityData],
-        config: EnrichmentConfig
+        config: EnrichmentConfig,
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         Enrich entities with social media information.
