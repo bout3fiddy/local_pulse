@@ -96,97 +96,91 @@ class SpotifyEnrichmentProvider:
     def enrich_entities(
         self, 
         entities: List[EntityData], 
-        config: EnrichmentConfig
+        config: EnrichmentConfig,
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
-        Enrich musical performers with Spotify metadata.
+        Enrich musical performers with targeted Spotify metadata.
         
-        @param entities: List of entities to enrich
+        Only processes entities that are marked as is_musical=true in the vision model output.
+        Returns minimal data: URL and top 3 songs for each entity.
+        
+        @param entities: List of entities to enrich (pre-filtered for musical entities)
         @param config: Enrichment configuration
-        @return: Dictionary of Spotify enrichment data
+        @param seed_entities: Seed entities from vision model (contains is_musical flag)
+        @param event_context: Event context information
+        @return: Dictionary of Spotify enrichment data with URL and top tracks
         """
         if not self.is_available():
             self.logger.warning("Spotify extractor not available - skipping enrichment")
             return {}
         
-        # Filter entities to focus on likely musical performers
-        music_entities = self._filter_music_entities(entities)
-        if seed_entities:
-            seeded_names = {item.get('name', '').lower() for item in seed_entities if item.get('name')}
-            if seeded_names:
-                music_entities = [
-                    entity for entity in music_entities
-                    if entity.name.lower() in seeded_names or entity.entity_type in ['performer', 'artist']
-                ]
-        
-        if not music_entities:
-            self.logger.info("No musical entities found for Spotify enrichment")
+        # Entities should already be pre-filtered by orchestrator for is_musical=true
+        if not entities:
+            self.logger.info("No musical entities provided for Spotify enrichment")
             return {}
         
-        self.logger.info(f"Enriching {len(music_entities)} entities with Spotify data")
+        self.logger.info(f"🎵 Enriching {len(entities)} musical entities with targeted Spotify data")
         
         spotify_data = {}
         
-        # Limit to configured number of searches
-        priority_entities = music_entities[:config.spotify_search_limit]
-        
-        for entity in priority_entities:
+        # Process entities in parallel for better performance
+        import concurrent.futures
+        from concurrent.futures import ThreadPoolExecutor
+
+        def enrich_spotify_entity_wrapper(entity):
+            """Wrapper function for parallel Spotify processing."""
             try:
-                enrichment = self._enrich_single_entity(entity)
+                enrichment = self._enrich_single_entity_minimal(entity)
                 if enrichment:
-                    spotify_data[entity.name] = enrichment
-                    self.logger.info(f"Successfully enriched {entity.name} with Spotify data")
-                
+                    return entity.name, enrichment
+                return entity.name, None
             except SpotifyAPIError as e:
                 self.logger.warning(f"Spotify API error for {entity.name}: {e}")
+                return entity.name, None
             except Exception as e:
                 self.logger.exception(f"Unexpected error enriching {entity.name}: {e}")
+                return entity.name, None
+
+        # Use parallel processing with limited workers to respect Spotify rate limits
+        max_workers = min(3, len(entities))  # Limit to 3 concurrent Spotify calls
         
-        # Display Spotify results panel
-        if spotify_data:
-            try:
-                from de_onderbuik.utils.rich_utils import get_console
-                console = get_console()
-                if console:
-                    from rich.panel import Panel
-                    
-                    console.print("\n")
-                    spotify_results = []
-                    for entity_name, data in spotify_data.items():
-                        summary = data.get('summary', {})
-                        match_confidence = data.get('match_confidence', 'unknown')
-                        popularity = summary.get('popularity', 0)
-                        followers = summary.get('followers', 0)
-                        genres = ', '.join(summary.get('genres', []))  # Show all genres
-                        top_track = summary.get('top_track', 'N/A')
+        try:
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                self.logger.info(f"Starting Spotify enrichment for {len(entities)} musical entities")
+                
+                # Submit all tasks
+                future_to_entity = {
+                    executor.submit(enrich_spotify_entity_wrapper, entity): entity
+                    for entity in entities
+                }
+                
+                # Process completed tasks
+                for future in concurrent.futures.as_completed(future_to_entity):
+                    entity = future_to_entity[future]
+                    try:
+                        entity_name, enrichment = future.result()
+                        if enrichment:
+                            spotify_data[entity_name] = enrichment
+                    except Exception as e:
+                        self.logger.warning(f"❌ Parallel Spotify processing failed for {entity.name}: {e}")
                         
-                        # Color based on match confidence
-                        if match_confidence == 'exact':
-                            color = 'bright_green'
-                        elif popularity > 50:
-                            color = 'bright_yellow'
-                        else:
-                            color = 'bright_red'
-                        
-                        spotify_results.append(
-                            f"[{color}]🎤 {entity_name} → {summary.get('name', 'Unknown')}[/{color}]\n"
-                            f"[white]   Match: {match_confidence.title()} | Popularity: {popularity}/100 | Followers: {followers:,}[/white]\n"
-                            f"[cyan]   Genres: {genres}[/cyan]\n"
-                            f"[white]   Top Track: {top_track}[/white]\n"
-                            f"[green]   🔗 {summary.get('spotify_url', 'N/A')}[/green]"
-                        )
-                    
-                    spotify_text = "\n\n".join(spotify_results)
-                    console.print(Panel(
-                        spotify_text,
-                        title=f"[bold blue]🎵 SPOTIFY ENRICHMENT ({len(spotify_data)} artists)[/bold blue]",
-                        border_style="blue",
-                        padding=(1, 2)
-                    ))
-            except Exception as e:
-                logger.warning(f"Failed to display Spotify results panel: {e}")
+        except Exception as e:
+            self.logger.error(f"Spotify parallel execution failed, falling back to sequential processing: {e}")
+            # Fallback to sequential processing
+            for entity in entities:
+                try:
+                    enrichment = self._enrich_single_entity_minimal(entity)
+                    if enrichment:
+                        spotify_data[entity.name] = enrichment
+                        self.logger.info(f"✅ Successfully enriched {entity.name} with Spotify data")
+                except SpotifyAPIError as e:
+                    self.logger.warning(f"❌ Spotify API error for {entity.name}: {e}")
+                except Exception as e:
+                    self.logger.exception(f"❌ Unexpected error enriching {entity.name}: {e}")
         
-        logger.info(f"Spotify enrichment completed: {len(spotify_data)} entities enriched")
+        self.logger.info(f"Spotify enrichment completed: {len(spotify_data)} entities")
         return spotify_data
     
     def _filter_music_entities(self, entities: List[EntityData]) -> List[EntityData]:
@@ -215,6 +209,63 @@ class SpotifyEnrichmentProvider:
         
         return music_entities
     
+    def _enrich_single_entity_minimal(self, entity: EntityData) -> Optional[Dict[str, Any]]:
+        """
+        Enrich a single entity with minimal Spotify data: URL and top 3 songs only.
+        
+        @param entity: Entity to enrich
+        @return: Minimal Spotify data with URL and top tracks
+        """
+        try:
+            # Search for the artist on Spotify
+            artists = self.extractor.search_artists(
+                query=entity.name,
+                limit=3,
+                market="US"
+            )
+            
+            if not artists:
+                self.logger.debug(f"No Spotify artists found for: {entity.name}")
+                return None
+            
+            # Get the best match
+            best_match = self._find_best_match(entity.name, artists)
+            if not best_match:
+                self.logger.debug(f"No good Spotify match found for: {entity.name}")
+                return None
+            
+            # Get only top tracks (minimal API call)
+            artist_details = self.extractor.get_artist_details(
+                best_match['id'],
+                include_albums=False,
+                include_top_tracks=True,
+                include_related_artists=False,
+                market="US",
+                max_albums=0,
+                max_tracks=3
+            )
+            
+            # Extract top 3 track names
+            top_tracks = []
+            if artist_details.get('top_tracks', {}).get('tracks'):
+                for track in artist_details['top_tracks']['tracks'][:3]:
+                    track_name = track.get('name', '')
+                    if track_name:
+                        top_tracks.append(track_name)
+            
+            # Return minimal data structure
+            spotify_url = best_match.get('external_urls', {}).get('spotify', '')
+            return {
+                'spotify_url': spotify_url,
+                'top_tracks': top_tracks,
+                'match_confidence': 'exact' if best_match['name'].lower() == entity.name.lower() else 'fuzzy',
+                'artist_name': best_match.get('name', entity.name)
+            }
+            
+        except Exception as e:
+            self.logger.exception(f"Failed to enrich {entity.name} with minimal Spotify data: {e}")
+            return None
+
     def _enrich_single_entity(self, entity: EntityData) -> Optional[Dict[str, Any]]:
         """Enrich a single entity with Spotify data."""
         try:
@@ -879,77 +930,83 @@ class SocialMediaEnrichmentProvider:
         event_context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
-        Enrich entities with social media information.
+        Enrich entities with social media and high-level information for ALL entities.
 
-        @param entities: List of entities to enrich
+        This provider now handles general entity enrichment to get:
+        - Social media profiles and handles
+        - High-level information about each entity
+        - General context and background
+
+        @param entities: List of entities to enrich (all entities)
         @param config: Enrichment configuration
-        @return: Dictionary of social media enrichment data
+        @param seed_entities: Seed entities from vision model
+        @param event_context: Event context information
+        @return: Dictionary of social media and general enrichment data
         """
         if not self.is_available():
             self.logger.warning("Tavily extractor not available - skipping social media enrichment")
             return {}
 
-        # Filter entities that could have social media presence
-        relevant_entities = self._filter_social_media_entities(entities)
-
-        if not relevant_entities:
-            self.logger.info("No entities found suitable for social media enrichment")
+        if not entities:
+            self.logger.info("No entities provided for social media enrichment")
             return {}
 
-        self.logger.info(f"Enriching {len(relevant_entities)} entities with social media data")
+        self.logger.info(f"📱 Enriching {len(entities)} entities with social media and high-level info")
 
         social_media_data = {}
 
-        # Limit to configured number of searches
-        priority_entities = relevant_entities[:config.max_web_results]
+        # Process entities in parallel for better performance
+        import concurrent.futures
+        from concurrent.futures import ThreadPoolExecutor
 
-        for entity in priority_entities:
+        def enrich_single_entity_wrapper(entity):
+            """Wrapper function for parallel processing."""
             try:
-                enrichment = self._enrich_single_entity(entity)
+                enrichment = self._enrich_single_entity_comprehensive(entity)
                 if enrichment:
-                    social_media_data[entity.name] = enrichment
-                    self.logger.info(f"Successfully enriched {entity.name} with social media data")
-
+                    return entity.name, enrichment
+                return entity.name, None
             except Exception as e:
                 self.logger.warning(f"Social media search failed for {entity.name}: {e}")
+                return entity.name, None
 
-        # Display social media results panel
-        if social_media_data:
-            try:
-                from de_onderbuik.utils.rich_utils import get_console
-                console = get_console()
-                if console:
-                    from rich.panel import Panel
+        # Use parallel processing with optimized worker count
+        max_workers = min(6, len(entities))  # Increase to 6 concurrent Tavily calls for better throughput
+        
+        try:
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                self.logger.info(f"Starting parallel social media enrichment for {len(entities)} entities")
+                
+                # Submit all tasks
+                future_to_entity = {
+                    executor.submit(enrich_single_entity_wrapper, entity): entity
+                    for entity in entities
+                }
+                
+                # Process completed tasks
+                for future in concurrent.futures.as_completed(future_to_entity):
+                    entity = future_to_entity[future]
+                    try:
+                        entity_name, enrichment = future.result()
+                        if enrichment:
+                            social_media_data[entity_name] = enrichment
+                    except Exception as e:
+                        self.logger.warning(f"❌ Parallel processing failed for {entity.name}: {e}")
+                        
+        except Exception as e:
+            self.logger.error(f"Parallel execution failed, falling back to sequential processing: {e}")
+            # Fallback to sequential processing
+            for entity in entities:
+                try:
+                    enrichment = self._enrich_single_entity_comprehensive(entity)
+                    if enrichment:
+                        social_media_data[entity.name] = enrichment
+                        self.logger.info(f"✅ Successfully enriched {entity.name} with social media and general data")
+                except Exception as e:
+                    self.logger.warning(f"❌ Social media search failed for {entity.name}: {e}")
 
-                    console.print("\n")
-                    social_results = []
-                    for entity_name, data in social_media_data.items():
-                        platforms = data.get('platforms', {})
 
-                        # Build platform info
-                        platform_info = []
-                        for platform, info in platforms.items():
-                            if info.get('found'):
-                                platform_info.append(f"[{platform}]✓[/]")
-
-                        platform_text = " | ".join(platform_info) if platform_info else "[red]✗ None found[/]"
-
-                        social_results.append(
-                            f"[cyan]📱 {entity_name}[/cyan]\n"
-                            f"[white]   {platform_text}[/white]"
-                        )
-
-                    social_text = "\n\n".join(social_results)
-                    console.print(Panel(
-                        social_text,
-                        title=f"[bold magenta]📱 SOCIAL MEDIA ENRICHMENT ({len(social_media_data)} entities)[/bold magenta]",
-                        border_style="magenta",
-                        padding=(1, 2)
-                    ))
-            except Exception as e:
-                logger.warning(f"Failed to display social media results panel: {e}")
-
-        logger.info(f"Social media enrichment completed: {len(social_media_data)} entities enriched")
+        self.logger.info(f"Social media enrichment completed: {len(social_media_data)} entities")
         return social_media_data
 
     def _filter_social_media_entities(self, entities: List[EntityData]) -> List[EntityData]:
@@ -970,6 +1027,94 @@ class SocialMediaEnrichmentProvider:
                 social_entities.append(entity)
 
         return social_entities
+
+    def _enrich_single_entity_comprehensive(self, entity: EntityData) -> Optional[Dict[str, Any]]:
+        """
+        Enrich a single entity with comprehensive social media and high-level information.
+        
+        @param entity: Entity to enrich
+        @return: Comprehensive data including social media and general information
+        """
+        try:
+            # Build comprehensive search query for both social media and general info
+            search_query = self._build_comprehensive_query(entity)
+
+            # Search with Tavily for comprehensive content
+            search_results = self.extractor.extract_maximum_information(
+                search_query,
+                max_results=8,  # Get good coverage for comprehensive info
+                search_depth="advanced",
+                topic="general"
+            )
+
+            if not search_results:
+                self.logger.debug(f"No search results found for: {entity.name}")
+                return None
+
+            # Extract social media information
+            social_media_info = self._extract_social_media_info(search_results, entity)
+            
+            # Extract high-level information from AI answer and search results
+            high_level_info = self._extract_high_level_info(search_results, entity)
+
+            return {
+                'entity_name': entity.name,
+                'entity_type': entity.entity_type,
+                'social_platforms': social_media_info,
+                'high_level_info': high_level_info,
+                'search_query': search_query,
+                'data_sources': len(search_results.get('search_results', []))
+            }
+
+        except Exception as e:
+            self.logger.exception(f"Failed to enrich {entity.name} with comprehensive data: {e}")
+            return None
+
+    def _build_comprehensive_query(self, entity: EntityData) -> str:
+        """Build comprehensive search query for both social media and general information."""
+        entity_name = entity.name
+        entity_type = entity.entity_type
+        
+        # Build context-aware search query that covers both social media and general info
+        if entity_type == 'performer':
+            return f'"{entity_name}" artist musician band instagram facebook twitter official website biography'
+        elif entity_type == 'venue':
+            return f'"{entity_name}" venue location instagram facebook twitter official website information'
+        elif entity_type == 'event':
+            return f'"{entity_name}" event festival instagram facebook twitter official website details'
+        elif entity_type == 'organizer':
+            return f'"{entity_name}" organizer promoter instagram facebook twitter official website company'
+        else:
+            return f'"{entity_name}" official instagram facebook twitter website information'
+
+    def _extract_high_level_info(self, search_results: Dict[str, Any], entity: EntityData) -> str:
+        """Extract high-level information about the entity from search results."""
+        high_level_info = ""
+        
+        # First, try to get info from AI answer
+        ai_answer = search_results.get('ai_answer', {})
+        if ai_answer and ai_answer.get('content'):
+            high_level_info = ai_answer['content']
+        
+        # If no AI answer, extract from search result snippets
+        if not high_level_info:
+            info_snippets = []
+            for result in search_results.get('search_results', [])[:3]:  # Top 3 results
+                content = result.get('content', '')
+                if content and len(content) > 50:  # Only meaningful content
+                    info_snippets.append(content[:200])  # Limit snippet length
+            
+            if info_snippets:
+                high_level_info = " | ".join(info_snippets)
+        
+        # Clean up and limit the info
+        if high_level_info:
+            # Remove excessive whitespace and limit length
+            high_level_info = " ".join(high_level_info.split())
+            if len(high_level_info) > 500:
+                high_level_info = high_level_info[:500] + "..."
+        
+        return high_level_info or f"No detailed information found for {entity.name}"
 
     def _enrich_single_entity(self, entity: EntityData) -> Optional[Dict[str, Any]]:
         """Enrich a single entity with social media data."""
@@ -1041,7 +1186,7 @@ class SocialMediaEnrichmentProvider:
             if url:
                 all_urls.append(url)
             # Also check content for social media mentions
-            content = result.get('content', '') + result.get('raw_content', '')
+            content = (result.get('content') or '') + (result.get('raw_content') or '')
             if content:
                 all_urls.extend(self._extract_social_urls_from_text(content))
 

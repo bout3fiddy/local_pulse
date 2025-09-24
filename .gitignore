@@ -59,6 +59,7 @@ parsed_events/
 segmented_posters/
 e2e_pipeline_results/
 htmlcov/
+outputs/
 *.json
 !example/*.json
 batch_results.json

@@ -114,6 +114,7 @@ class EnrichmentConfig:
     max_web_results: int = 3
     timeout_seconds: float = 30.0
     enable_progress: bool = False
+    store_enrichment_data: bool = False  # Flag to capture enrichment data
     
     # API-specific limits (increased to show all data)
     spotify_search_limit: int = 20  # Increased to show all artists

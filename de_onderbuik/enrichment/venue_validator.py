@@ -119,13 +119,7 @@ Return a JSON object with this exact structure:
     "is_relevant": true/false,
     "confidence": 0.0-1.0,
     "reasoning": "Detailed explanation of why the venue is or isn't relevant",
-    "context_used": "List of context sources that influenced the decision",
-    "venue_match_factors": {{
-        "name_similarity": 0.0-1.0,
-        "location_consistency": 0.0-1.0,
-        "type_compatibility": 0.0-1.0,
-        "context_relevance": 0.0-1.0
-    }}
+    "context_used": "List of context sources that influenced the decision"
 }}
 
 DECISION CRITERIA:
@@ -316,13 +310,7 @@ Return a JSON object with this exact structure:
             "is_relevant": true/false,
             "confidence": 0.0-1.0,
             "reasoning": "Detailed explanation of why the venue is or isn't relevant",
-            "context_used": "List of context sources that influenced the decision",
-            "venue_match_factors": {{
-                "name_similarity": 0.0-1.0,
-                "location_consistency": 0.0-1.0,
-                "type_compatibility": 0.0-1.0,
-                "context_relevance": 0.0-1.0
-            }}
+            "context_used": "List of context sources that influenced the decision"
         }},
         ...
     ]
@@ -367,13 +355,12 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
                             if matching_venue:
                                 # Create ValidationResult from batch response
                                 validation_result = ValidationResult(
-                                    external_venue=matching_venue,
+                                    venue_name=matching_venue,
                                     is_relevant=item.get('is_relevant', False),
                                     confidence=item.get('confidence', 0.0),
                                     reasoning=item.get('reasoning', ''),
                                     context_used=item.get('context_used', ''),
                                     validation_method='batch_llm_context_aware',
-                                    venue_match_factors=item.get('venue_match_factors', {}),
                                     processing_time=0.0  # Will be calculated overall
                                 )
                                 results.append(validation_result)
@@ -382,13 +369,12 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
                 if not results:
                     for venue in external_venues:
                         results.append(ValidationResult(
-                            external_venue=venue,
+                            venue_name=venue,
                             is_relevant=False,
                             confidence=0.0,
                             reasoning='Batch validation failed',
                             context_used='none',
                             validation_method='fallback',
-                            venue_match_factors={},
                             processing_time=0.0
                         ))
 
@@ -397,13 +383,12 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
                 # Create fallback results
                 for venue in external_venues:
                     results.append(ValidationResult(
-                        external_venue=venue,
+                        venue_name=venue,
                         is_relevant=False,
                         confidence=0.0,
                         reasoning='Batch validation parsing failed',
                         context_used='none',
                         validation_method='fallback',
-                        venue_match_factors={},
                         processing_time=0.0
                     ))
 
