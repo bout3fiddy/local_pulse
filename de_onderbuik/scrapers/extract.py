@@ -324,14 +324,28 @@ class Extractor:
             # Save to outputs directory
             output_file = self._save_comprehensive_json(comprehensive_json, image_source)
             
-            # Display only the final comprehensive JSON
+            # Get cost summary for display
+            cost_tracker = get_global_cost_tracker()
+            cost_summary = cost_tracker.get_cost_summary()
+            
             if display_progress:
+                # Display comprehensive JSON and cost summary
                 print_panel(
                     json.dumps(comprehensive_json, indent=2, ensure_ascii=False),
                     title="🎯 COMPREHENSIVE ANALYSIS RESULT",
                     style="bold green"
                 )
                 print_success(f"Analysis complete in {total_time:.2f}s | Saved to: {output_file}")
+                print_panel(
+                    format_cost_summary(cost_summary),
+                    title="💰 Cost Summary",
+                    style="yellow"
+                )
+            else:
+                # In quiet mode, just print the JSON and cost summary
+                print(json.dumps(comprehensive_json, indent=2, ensure_ascii=False))
+                print(f"\n# Cost Summary: {format_cost_summary(cost_summary)}")
+                print(f"# Analysis saved to: {output_file}")
 
             # Log detailed timing analysis
             logger.info(f"Workflow timing breakdown: {phase_times}")
@@ -497,16 +511,8 @@ class Extractor:
     def _extract_qr_url(self, image_source: str) -> Optional[str]:
         """Extract URL from QR code using the QR extractor utility."""
         try:
-            # Import QR extractor from the project root
-            import sys
-            import os
-            
-            # Add project root to path (go up 3 levels from de_onderbuik/scrapers/extract.py)
-            project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-            if project_root not in sys.path:
-                sys.path.insert(0, project_root)
-            
-            from qr_extractor import QRExtractor  # pyright: ignore[reportMissingImports]
+            # Import QR extractor from the extractors module
+            from de_onderbuik.extractors.qr_extractor import QRExtractor
             
             qr_extractor = QRExtractor()
             results = qr_extractor.extract_qr_codes(image_source)
@@ -717,12 +723,9 @@ class Extractor:
                     if social_urls:
                         enriched_entity['social_media'] = social_urls
                     
-                    # Add brief description (max 200 chars)
+                    # Add full description (no truncation)
                     if high_level_info:
-                        description = high_level_info[:200].strip()
-                        if len(high_level_info) > 200:
-                            description += "..."
-                        enriched_entity['description'] = description
+                        enriched_entity['description'] = high_level_info.strip()
                 
                 # Add minimal venue data if available
                 if enrichment_data.get('google_places', {}).get(entity_name):
