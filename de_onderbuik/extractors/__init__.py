@@ -10,6 +10,7 @@ Components:
     - GooglePlacesExtractor: Google Places API for venue information  
     - SpotifyExtractor: Spotify API for music and artist data
     - TavilyExtractor: Tavily API for web search and content
+    - QRExtractor: QR code extraction from images using OpenCV and LLM vision
 
 Design Principles:
     - Single responsibility: One extractor per API service
@@ -19,17 +20,19 @@ Design Principles:
     - Comprehensive logging for debugging
 
 Usage:
-    from de_onderbuik.extractors import GoogleKGExtractor, SpotifyExtractor
+    from de_onderbuik.extractors import GoogleKGExtractor, SpotifyExtractor, QRExtractor
 """
 
 from .google_kg_extractor import GoogleKGExtractor
 from .google_places_extractor import GooglePlacesExtractor  
+from .qr_extractor import QRExtractor
 from .spotify_extractor import SpotifyExtractor
 from .tavily_extractor import TavilyExtractor
 
 __all__ = [
     'GoogleKGExtractor',
-    'GooglePlacesExtractor', 
+    'GooglePlacesExtractor',
+    'QRExtractor', 
     'SpotifyExtractor',
     'TavilyExtractor'
 ]

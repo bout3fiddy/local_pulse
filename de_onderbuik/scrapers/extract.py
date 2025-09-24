@@ -213,8 +213,24 @@ class Extractor:
         self.max_vision_tokens = max_vision_tokens
         self.enrichment_timeout = enrichment_timeout
         self.max_workers = max_workers
+        self.logger = logging.getLogger(__name__)
+        
+        # Reduce verbosity of modules to minimize log noise
+        logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.extractors.tavily_extractor').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.extractors.google_kg_extractor').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.enrichment.filtering').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.enrichment.formatting').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.enrichment.providers').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.enrichment.orchestrator').setLevel(logging.WARNING)
+        logging.getLogger('urllib3.connectionpool').setLevel(logging.CRITICAL)
+        logging.getLogger('spotipy.client').setLevel(logging.CRITICAL)
 
-        logger.info(f"Extractor initialized with vision model: {self.vision_model}, max_workers: {max_workers}")
+        self.logger.info(f"Extractor initialized with vision model: {self.vision_model}, max_workers: {max_workers}")
 
     def extract_and_enrich(
         self,
@@ -266,32 +282,6 @@ class Extractor:
             )
             phase_times['combined_vision_ocr'] = time.time() - phase_start
 
-            if display_progress:
-                vision_context_payload = combined_result.vision_context
-                if not isinstance(vision_context_payload, dict):
-                    logger.warning("Vision context returned non-dict payload: %s", type(vision_context_payload))
-                    vision_context_payload = {"raw": vision_context_payload}
-                print_panel(
-                    json.dumps(vision_context_payload, indent=2),
-                    title="📊 Vision-Derived Context",
-                    style="cyan"
-                )
-                print_panel(
-                    combined_result.poster_text,
-                    title="📝 Contextual OCR Lines",
-                    style="green"
-                )
-                print_panel(
-                    json.dumps(
-                        {
-                            "event_context": combined_result.event_context,
-                            "entities": combined_result.entities
-                        },
-                        indent=2
-                    ),
-                    title="🧾 Structured Entities & Event Details",
-                    style="yellow"
-                )
 
             poster_text = combined_result.poster_text
             vision_context = json.dumps(combined_result.vision_context, indent=2)
@@ -305,28 +295,22 @@ class Extractor:
                     f"⏱️ Total Time: {time.time() - total_start_time:.2f}s"
                 )
 
-            if display_progress:
-                print_panel(
-                    poster_text,
-                    title="📄 Contextual OCR Result",
-                    style="green"
-                )
-
             # Phase 2: Optimized context-aware enrichment
             phase_start = time.time()
-            if display_progress:
-                print_panel(
-                    "🚀 [bold magenta]Phase 2: Optimized Context-Aware Enrichment[/bold magenta]",
-                    style="magenta"
-                )
 
+            # Create proper event context structure for enrichment
+            event_context = {
+                'events': combined_result.events,
+                'website': combined_result.website
+            }
+            
             enriched_text = self._enrich_with_context_parallel(
                 poster_text,
                 vision_context,
                 max_entities,
                 display_progress,
                 combined_entities=combined_result.entities,
-                event_context=combined_result.event_context
+                event_context=event_context
             )
             phase_times['optimized_enrichment'] = time.time() - phase_start
 
@@ -334,30 +318,25 @@ class Extractor:
             total_time = time.time() - total_start_time
             phase_times['total'] = total_time
 
-            # Display comprehensive timing analysis
+            # Create comprehensive JSON output and save to file
+            comprehensive_json = self._create_comprehensive_output(combined_result, enriched_text, total_time)
+            
+            # Save to outputs directory
+            output_file = self._save_comprehensive_json(comprehensive_json, image_source)
+            
+            # Display only the final comprehensive JSON
             if display_progress:
-                timing_summary = self._format_timing_summary(phase_times)
                 print_panel(
-                    timing_summary,
-                    title="⏱️ Workflow Timing Analysis",
-                    style="cyan"
+                    json.dumps(comprehensive_json, indent=2, ensure_ascii=False),
+                    title="🎯 COMPREHENSIVE ANALYSIS RESULT",
+                    style="bold green"
                 )
-
-                # Display cost summary with timing info
-                cost_tracker = get_global_cost_tracker()
-                cost_summary = cost_tracker.get_cost_summary()
-
-                print_success(f"Complete optimized poster analysis workflow finished in {total_time:.2f}s")
-                print_panel(
-                    f"{format_cost_summary(cost_summary)}\n\n⏱️ Total Processing Time: {total_time:.2f}s",
-                    title="💰 Total Workflow Cost & Performance",
-                    style="yellow"
-                )
+                print_success(f"Analysis complete in {total_time:.2f}s | Saved to: {output_file}")
 
             # Log detailed timing analysis
             logger.info(f"Workflow timing breakdown: {phase_times}")
 
-            return enriched_text
+            return json.dumps(comprehensive_json, indent=2)
 
         except Exception as e:
             total_time = time.time() - total_start_time
@@ -404,7 +383,7 @@ class Extractor:
             max_entities,
             display_progress,
                 combined_entities=combined.entities,
-                event_context=combined.events
+                event_context={'events': combined.events, 'website': combined.website}
         )
 
         return {
@@ -518,11 +497,16 @@ class Extractor:
     def _extract_qr_url(self, image_source: str) -> Optional[str]:
         """Extract URL from QR code using the QR extractor utility."""
         try:
-            # Import QR extractor from the standalone module
+            # Import QR extractor from the project root
             import sys
             import os
-            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
-            from qr_extractor import QRExtractor
+            
+            # Add project root to path (go up 3 levels from de_onderbuik/scrapers/extract.py)
+            project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+            if project_root not in sys.path:
+                sys.path.insert(0, project_root)
+            
+            from qr_extractor import QRExtractor  # pyright: ignore[reportMissingImports]
             
             qr_extractor = QRExtractor()
             results = qr_extractor.extract_qr_codes(image_source)
@@ -537,6 +521,9 @@ class Extractor:
             logger.info("No valid URLs found in QR codes")
             return None
 
+        except ImportError as e:
+            logger.warning(f"QR extractor import failed: {e}")
+            return None
         except Exception as e:
             logger.warning(f"QR extraction failed: {e}")
             return None
@@ -633,6 +620,9 @@ class Extractor:
                 max_entities=max_entities,
                 enable_progress=display_progress
             )
+            
+            # Enable enrichment data capture
+            config.store_enrichment_data = True
 
             if not hasattr(config, 'vision_context'):
                 config.vision_context = vision_context
@@ -641,7 +631,8 @@ class Extractor:
             if event_context is not None and not hasattr(config, 'event_context'):
                 config.event_context = event_context
 
-            enriched_text = self.parallel_orchestrator.enrich_text(
+            # Orchestrator now always returns tuple (enriched_text, enrichment_data)
+            enriched_text, self.enrichment_data = self.parallel_orchestrator.enrich_text(
                 poster_text,
                 vision_context=vision_context,
                 seed_entities=combined_entities,
@@ -655,6 +646,182 @@ class Extractor:
             error_msg = f"Parallelized context-aware enrichment failed: {e}"
             logger.error(error_msg)
             raise EnrichmentWorkflowError(error_msg) from e
+
+    def _create_comprehensive_output(self, combined_result: 'CombinedVisionOCRResult', enriched_text: str, total_time: float) -> Dict[str, Any]:
+        """
+        Create comprehensive JSON output merging vision analysis with enrichment data.
+        
+        @param combined_result: Results from vision + OCR analysis
+        @param enriched_text: Enriched text output (contains enrichment data)
+        @param total_time: Total processing time
+        @return: Comprehensive JSON with merged enrichment data
+        """
+        try:
+            # Parse enriched text to extract enrichment data
+            enrichment_data = self._extract_enrichment_data_from_text(enriched_text)
+            
+            # Create base structure from vision analysis
+            comprehensive_output = {
+                "metadata": {
+                    "processing_date": datetime.now().isoformat(),
+                    "total_processing_time": f"{total_time:.2f}s",
+                    "vision_model": self.vision_model,
+                    "enrichment_providers": list(enrichment_data.keys()) if enrichment_data else []
+                },
+                "vision_analysis": combined_result.vision_context,
+                "poster_text": combined_result.poster_text,
+                "events": combined_result.events,
+                "website": combined_result.website,
+                "entities": []
+            }
+            
+            # Merge enrichment data into entities (minimal, clean data only)
+            for entity in combined_result.entities:
+                enriched_entity = entity.copy()
+                entity_name = entity.get('name', '')
+                
+                # Add minimal Spotify data if available
+                if enrichment_data.get('spotify', {}).get(entity_name):
+                    spotify_data = enrichment_data['spotify'][entity_name]
+                    spotify_url = spotify_data.get('spotify_url', '')
+                    top_tracks = spotify_data.get('top_tracks', [])
+                    
+                    if spotify_url or top_tracks:
+                        enriched_entity['spotify'] = {
+                            "url": spotify_url,
+                            "top_tracks": top_tracks[:3]  # Only top 3 tracks
+                        }
+                
+                # Add minimal social media data if available
+                if enrichment_data.get('social_media', {}).get(entity_name):
+                    social_data = enrichment_data['social_media'][entity_name]
+                    social_platforms = social_data.get('social_platforms', {})
+                    high_level_info = social_data.get('high_level_info', '')
+                    
+                    # Extract only clean URLs from social platforms
+                    social_urls = {}
+                    for platform, info in social_platforms.items():
+                        if info.get('found') and info.get('url'):
+                            url = info['url']
+                            # Clean up malformed URLs
+                            if url and 'http' in url:
+                                # Extract the first valid URL
+                                if not url.startswith('http'):
+                                    url = 'https://' + url.split('https://')[-1]
+                                # Remove trailing junk
+                                url = url.split(')')[0].split('][')[0].split('?')[0]
+                                # Only keep if it's a valid social media URL
+                                if any(domain in url.lower() for domain in ['instagram.com', 'facebook.com', 'twitter.com', 'x.com', 'tiktok.com', 'youtube.com', 'linkedin.com']):
+                                    social_urls[platform] = url
+                    
+                    if social_urls:
+                        enriched_entity['social_media'] = social_urls
+                    
+                    # Add brief description (max 200 chars)
+                    if high_level_info:
+                        description = high_level_info[:200].strip()
+                        if len(high_level_info) > 200:
+                            description += "..."
+                        enriched_entity['description'] = description
+                
+                # Add minimal venue data if available
+                if enrichment_data.get('google_places', {}).get(entity_name):
+                    places_data = enrichment_data['google_places'][entity_name]
+                    top_result = places_data.get('top_result', {})
+                    if top_result:
+                        enriched_entity['venue_info'] = {
+                            "name": top_result.get('name', ''),
+                            "address": top_result.get('formatted_address', ''),
+                            "rating": top_result.get('rating', ''),
+                            "website": top_result.get('website', '')
+                        }
+                
+                comprehensive_output['entities'].append(enriched_entity)
+            
+            return comprehensive_output
+            
+        except Exception as e:
+            self.logger.exception(f"Failed to create comprehensive output: {e}")
+            # Return basic structure on error
+            return {
+                "metadata": {
+                    "processing_date": datetime.now().isoformat(),
+                    "total_processing_time": f"{total_time:.2f}s",
+                    "error": str(e)
+                },
+                "vision_analysis": combined_result.vision_context,
+                "poster_text": combined_result.poster_text,
+                "events": combined_result.events,
+                "entities": combined_result.entities,
+                "website": combined_result.website
+            }
+
+    def _extract_enrichment_data_from_text(self, enriched_text: str) -> Dict[str, Any]:
+        """
+        Extract enrichment data from the captured enrichment data.
+        
+        @param enriched_text: Enriched text (not used, data comes from self.enrichment_data)
+        @return: Dictionary of enrichment data by provider
+        """
+        if hasattr(self, 'enrichment_data') and self.enrichment_data:
+            # Convert EnrichmentData object to dictionary
+            enrichment_dict = {}
+            
+            # Extract Spotify data
+            if hasattr(self.enrichment_data, 'spotify'):
+                enrichment_dict['spotify'] = self.enrichment_data.spotify
+            
+            # Extract social media data  
+            if hasattr(self.enrichment_data, 'social_media'):
+                enrichment_dict['social_media'] = self.enrichment_data.social_media
+            
+            # Extract Google Places data
+            if hasattr(self.enrichment_data, 'google_places'):
+                enrichment_dict['google_places'] = self.enrichment_data.google_places
+            
+            # Extract other provider data
+            for attr_name in dir(self.enrichment_data):
+                if not attr_name.startswith('_') and attr_name not in ['spotify', 'social_media', 'google_places', 'location', 'website_content']:
+                    attr_value = getattr(self.enrichment_data, attr_name)
+                    if attr_value:
+                        enrichment_dict[attr_name] = attr_value
+            
+            return enrichment_dict
+        
+        return {}
+
+    def _save_comprehensive_json(self, comprehensive_json: Dict[str, Any], image_source: str) -> str:
+        """
+        Save comprehensive JSON to outputs directory.
+        
+        @param comprehensive_json: Complete analysis results
+        @param image_source: Original image source for filename generation
+        @return: Path to saved file
+        """
+        try:
+            import os
+            from pathlib import Path
+            
+            # Create outputs directory if it doesn't exist
+            outputs_dir = Path("outputs")
+            outputs_dir.mkdir(exist_ok=True)
+            
+            # Generate filename from image source
+            image_name = Path(image_source).stem
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"{image_name}_{timestamp}_analysis.json"
+            output_path = outputs_dir / filename
+            
+            # Write JSON file
+            with open(output_path, 'w', encoding='utf-8') as f:
+                json.dump(comprehensive_json, f, indent=2, ensure_ascii=False)
+            
+            self.logger.info(f"Comprehensive analysis saved to: {output_path}")
+            return str(output_path)
+            
+        except Exception as e:
+            self.logger.exception(f"Failed to save comprehensive JSON: {e}")
+            return "outputs/analysis_save_failed.json"
 
     def _format_timing_summary(self, phase_times: Dict[str, float]) -> str:
         """

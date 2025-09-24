@@ -581,13 +581,12 @@ class SpotifyExtractor:
             
             top_tracks_response = self.client.artist_top_tracks(
                 artist_id=artist_id,
-                country=market,
-                limit=limit
+                country=market
             )
             
-            # Process tracks data
+            # Process tracks data (limit to specified number)
             tracks = []
-            for track in top_tracks_response.get("tracks", []):
+            for track in top_tracks_response.get("tracks", [])[:limit]:
                 track_id = track.get("id")
                 track_external_urls = track.get("external_urls", {})
                 track_web_url = track_external_urls.get("spotify", "")

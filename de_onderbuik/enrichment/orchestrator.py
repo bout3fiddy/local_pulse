@@ -720,11 +720,9 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
             total_time = time.time() - start_time
 
-            if config.enable_progress:
-                print_success(f"Optimized multi-source enrichment complete: {len(enriched_text)} characters")
-
-            self.logger.info(f"Complete optimized enrichment workflow finished in {total_time:.2f}s")
-            return enriched_text
+            # Always return enrichment data as tuple for caller access
+            self.logger.info(f"Enrichment workflow finished in {total_time:.2f}s")
+            return enriched_text, enrichment_data
 
         except Exception as e:
             error_msg = f"Optimized enrichment workflow failed: {e}"
@@ -843,21 +841,26 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         event_context: Optional[Dict[str, Any]] = None
     ) -> EnrichmentData:
         """
-        Enrich entities using all available providers with true parallel processing.
+        Enrich entities using targeted providers based on vision model's structured JSON.
+
+        Uses intelligent provider selection:
+        - Spotify: Only for entities with is_musical=true
+        - Tavily: For all entities to get socials and high-level info
+        - Firecrawl: Only if website detected
+        - Google Places: Only for venue-type entities
 
         @param entities: Extracted entities to enrich
         @param location_data: Location information
         @param website_content: Website content
         @param config: Enrichment configuration
-        @return: Comprehensive enrichment data
+        @return: Comprehensive enrichment data with targeted enrichment
         """
-        import asyncio
         import concurrent.futures
         from concurrent.futures import ThreadPoolExecutor
 
         enrichment_data = EnrichmentData(location=location_data)
 
-        # Add website content metadata
+        # Add website content metadata if available
         if website_content:
             from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
             content_filter = ContentFilter(scraper=None)
@@ -879,102 +882,169 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 'raw_content': website_content[:1000]
             }
 
-        # Get available providers
-        available_providers = [provider for provider in self.providers if provider.is_available()]
+        # Get provider instances for targeted enrichment
+        spotify_provider = None
+        tavily_provider = None
+        firecrawl_provider = None
+        places_provider = None
 
-        if not available_providers:
-            self.logger.info("No available providers for enrichment")
+        for provider in self.providers:
+            if provider.is_available():
+                provider_name = provider.get_provider_name()
+                if provider_name == 'spotify':
+                    spotify_provider = provider
+                elif provider_name == 'social_media':
+                    tavily_provider = provider
+                elif provider_name == 'firecrawl_web':
+                    firecrawl_provider = provider
+                elif provider_name == 'google_places':
+                    places_provider = provider
+
+        # Categorize entities based on seed_entities (vision model output)
+        musical_entities = []
+        venue_entities = []
+        all_entities_for_social = []
+
+        if seed_entities:
+            # Use vision model's structured analysis for targeted enrichment
+            for seed_entity in seed_entities:
+                entity_name = seed_entity.get('name', '')
+                is_musical = seed_entity.get('is_musical', False)
+                entity_type = seed_entity.get('entity_type', 'entity')
+                
+                # Find corresponding EntityData object
+                matching_entity = None
+                for entity in entities:
+                    if entity.name.lower() == entity_name.lower():
+                        matching_entity = entity
+                        break
+                
+                if matching_entity:
+                    # Add to appropriate categories
+                    all_entities_for_social.append(matching_entity)
+                    
+                    if is_musical:
+                        musical_entities.append(matching_entity)
+                    
+                    if entity_type in ['venue', 'location']:
+                        venue_entities.append(matching_entity)
+        else:
+            # Fallback: use all entities for social media, filter by type for others
+            all_entities_for_social = entities
+            musical_entities = [e for e in entities if e.entity_type in ['performer', 'artist']]
+            venue_entities = [e for e in entities if e.entity_type in ['venue', 'location']]
+
+        # Prepare enrichment tasks
+        enrichment_tasks = []
+
+        # 1. Spotify enrichment - ONLY for musical entities
+        if spotify_provider and musical_entities:
+            enrichment_tasks.append(('spotify', spotify_provider, musical_entities))
+
+        # 2. Social media enrichment - for ALL entities to get socials and high-level info
+        if tavily_provider and all_entities_for_social:
+            enrichment_tasks.append(('social_media', tavily_provider, all_entities_for_social))
+
+        # 3. Google Places - ONLY for venue entities
+        if places_provider and venue_entities:
+            enrichment_tasks.append(('google_places', places_provider, venue_entities))
+
+        # 4. Website enrichment - ONLY if website detected
+        if firecrawl_provider and website_content and event_context and event_context.get('website', {}).get('url'):
+            website_url = event_context['website']['url']
+            if website_url:
+                enrichment_tasks.append(('firecrawl_web', firecrawl_provider, entities[:1]))  # Use first entity as context
+
+        if not enrichment_tasks:
+            self.logger.info("No targeted enrichment tasks scheduled")
             return enrichment_data
 
-        self.logger.info(f"Running {len(available_providers)} providers in parallel with {self.max_workers} workers")
-
-        # Define a function to enrich with a single provider
-        def enrich_with_provider(provider):
+        # Define targeted enrichment function
+        def enrich_with_targeted_provider(task_info):
+            provider_name, provider, target_entities = task_info
             try:
-                provider_name = provider.get_provider_name()
-                # Pass context parameters to providers that support them
-                try:
-                    if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
-                        provider_data = provider.enrich_entities(
-                            entities,
-                            config,
-                            raw_text,
-                            vision_context,
-                            seed_entities=seed_entities,
-                            event_context=event_context
-                        )
-                    else:
-                        provider_data = provider.enrich_entities(
-                            entities,
-                            config,
-                            seed_entities=seed_entities,
-                            event_context=event_context
-                        )
-                except TypeError:
-                    # Fallback for providers that don't support additional parameters
-                    provider_data = provider.enrich_entities(entities, config)
+                self.logger.info(f"🚀 Starting {provider_name} enrichment for {len(target_entities)} entities")
+                
+                # Call provider with appropriate parameters
+                if provider_name == 'google_places':
+                    provider_data = provider.enrich_entities(
+                        target_entities,
+                        config,
+                        raw_text,
+                        vision_context,
+                        seed_entities=seed_entities,
+                        event_context=event_context
+                    )
+                else:
+                    provider_data = provider.enrich_entities(
+                        target_entities,
+                        config,
+                        seed_entities=seed_entities,
+                        event_context=event_context
+                    )
 
+                self.logger.info(f"✅ {provider_name} enrichment completed: {len(provider_data)} results")
                 return provider_name, provider_data
+                
             except Exception as e:
-                provider_name = provider.get_provider_name()
-                self.logger.warning(f"Provider {provider_name} failed: {e}")
+                self.logger.warning(f"❌ {provider_name} enrichment failed: {e}")
                 return provider_name, None
 
-        # Run providers in parallel
+        # Execute targeted enrichment in parallel
         try:
-            with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+            with ThreadPoolExecutor(max_workers=min(self.max_workers, len(enrichment_tasks))) as executor:
                 if config.enable_progress:
-                    with progress_context("🚀 Parallel multi-source enrichment...") as (progress, task):
-                        # Submit all tasks
-                        future_to_provider = {
-                            executor.submit(enrich_with_provider, provider): provider
-                            for provider in available_providers
+                    with progress_context("🎯 Targeted multi-source enrichment...") as (progress, task):
+                        # Submit targeted tasks
+                        future_to_task = {
+                            executor.submit(enrich_with_targeted_provider, task_info): task_info
+                            for task_info in enrichment_tasks
                         }
 
                         # Process completed tasks
                         completed_count = 0
-                        for future in concurrent.futures.as_completed(future_to_provider):
-                            provider = future_to_provider[future]
+                        for future in concurrent.futures.as_completed(future_to_task):
+                            task_info = future_to_task[future]
+                            provider_name = task_info[0]
                             try:
-                                provider_name, provider_data = future.result()
+                                result_name, provider_data = future.result()
                                 if provider_data is not None:
-                                    setattr(enrichment_data, provider_name, provider_data)
+                                    setattr(enrichment_data, result_name, provider_data)
 
                                 completed_count += 1
                                 if progress and task:
-                                    progress.update(task, description=f"✅ {completed_count}/{len(available_providers)} providers complete")
+                                    progress.update(task, description=f"✅ {completed_count}/{len(enrichment_tasks)} targeted providers complete")
 
                             except Exception as e:
-                                provider_name = provider.get_provider_name()
-                                self.logger.warning(f"Provider {provider_name} failed during parallel execution: {e}")
+                                self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
                 else:
                     # Run without progress display
-                    future_to_provider = {
-                        executor.submit(enrich_with_provider, provider): provider
-                        for provider in available_providers
+                    future_to_task = {
+                        executor.submit(enrich_with_targeted_provider, task_info): task_info
+                        for task_info in enrichment_tasks
                     }
 
-                    for future in concurrent.futures.as_completed(future_to_provider):
+                    for future in concurrent.futures.as_completed(future_to_task):
                         try:
-                            provider_name, provider_data = future.result()
+                            result_name, provider_data = future.result()
                             if provider_data is not None:
-                                setattr(enrichment_data, provider_name, provider_data)
+                                setattr(enrichment_data, result_name, provider_data)
                         except Exception as e:
-                            provider = future_to_provider[future]
-                            provider_name = provider.get_provider_name()
-                            self.logger.warning(f"Provider {provider_name} failed during parallel execution: {e}")
+                            task_info = future_to_task[future]
+                            provider_name = task_info[0]
+                            self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
 
         except Exception as e:
-            self.logger.error(f"Parallel execution failed, falling back to sequential: {e}")
+            self.logger.error(f"Parallel targeted enrichment failed, falling back to sequential: {e}")
             # Fallback to sequential execution
-            for provider in available_providers:
+            for task_info in enrichment_tasks:
                 try:
-                    provider_name, provider_data = enrich_with_provider(provider)
+                    result_name, provider_data = enrich_with_targeted_provider(task_info)
                     if provider_data is not None:
-                        setattr(enrichment_data, provider_name, provider_data)
+                        setattr(enrichment_data, result_name, provider_data)
                 except Exception as fallback_error:
-                    provider_name = provider.get_provider_name()
-                    self.logger.warning(f"Provider {provider_name} failed in fallback execution: {fallback_error}")
+                    provider_name = task_info[0]
+                    self.logger.warning(f"❌ {provider_name} failed in fallback execution: {fallback_error}")
 
-        self.logger.info("Multi-source enrichment phase complete")
+        self.logger.info("🎯 Targeted multi-source enrichment phase complete")
         return enrichment_data
