@@ -219,7 +219,7 @@ class Extractor:
         logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.CRITICAL)
         logging.getLogger('de_onderbuik.extractors.tavily_extractor').setLevel(logging.CRITICAL)
         logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.CRITICAL)
+        logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.INFO)
         logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.CRITICAL)
         logging.getLogger('de_onderbuik.extractors.google_kg_extractor').setLevel(logging.CRITICAL)
         logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.CRITICAL)
@@ -328,24 +328,25 @@ class Extractor:
             cost_tracker = get_global_cost_tracker()
             cost_summary = cost_tracker.get_cost_summary()
             
+            # Always display cost summary in its own panel
+            print_panel(
+                format_cost_summary(cost_summary),
+                title="💰 Complete Cost Breakdown",
+                style="yellow"
+            )
+            
             if display_progress:
-                # Display comprehensive JSON and cost summary
+                # Display comprehensive JSON in progress mode
                 print_panel(
                     json.dumps(comprehensive_json, indent=2, ensure_ascii=False),
                     title="🎯 COMPREHENSIVE ANALYSIS RESULT",
                     style="bold green"
                 )
                 print_success(f"Analysis complete in {total_time:.2f}s | Saved to: {output_file}")
-                print_panel(
-                    format_cost_summary(cost_summary),
-                    title="💰 Cost Summary",
-                    style="yellow"
-                )
             else:
-                # In quiet mode, just print the JSON and cost summary
-                print(json.dumps(comprehensive_json, indent=2, ensure_ascii=False))
-                print(f"\n# Cost Summary: {format_cost_summary(cost_summary)}")
-                print(f"# Analysis saved to: {output_file}")
+                # In quiet mode, just show the file location
+                print(f"Analysis complete in {total_time:.2f}s")
+                print(f"Results saved to: {output_file}")
 
             # Log detailed timing analysis
             logger.info(f"Workflow timing breakdown: {phase_times}")
