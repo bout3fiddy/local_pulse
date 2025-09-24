@@ -1102,17 +1102,15 @@ class SocialMediaEnrichmentProvider:
             for result in search_results.get('search_results', [])[:3]:  # Top 3 results
                 content = result.get('content', '')
                 if content and len(content) > 50:  # Only meaningful content
-                    info_snippets.append(content[:200])  # Limit snippet length
+                    info_snippets.append(content)  # No truncation of snippets
             
             if info_snippets:
                 high_level_info = " | ".join(info_snippets)
         
-        # Clean up and limit the info
+        # Clean up whitespace but don't limit length
         if high_level_info:
-            # Remove excessive whitespace and limit length
+            # Remove excessive whitespace but keep full content
             high_level_info = " ".join(high_level_info.split())
-            if len(high_level_info) > 500:
-                high_level_info = high_level_info[:500] + "..."
         
         return high_level_info or f"No detailed information found for {entity.name}"
 
