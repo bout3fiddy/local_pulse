@@ -23,6 +23,7 @@ Design Decisions:
     - Test backward compatibility with existing usage patterns
 """
 
+import json
 import pytest
 import os
 from unittest.mock import Mock, patch, MagicMock
@@ -111,6 +112,32 @@ class TestModularTextEnricherInterface:
             config = call_args[0][1]  # Second argument is config
             assert config.max_entities == 5
             assert config.enable_progress is True
+
+    def test_textenricher_passes_seed_context(self, mock_api_credentials):
+        """Test TextEnricher forwards seed entities and event context to orchestrator."""
+        with patch('de_onderbuik.enrichment.create_text_enricher') as mock_create:
+            mock_orchestrator = Mock()
+            mock_orchestrator.get_available_providers.return_value = ['spotify']
+            mock_orchestrator.enrich_text.return_value = json.dumps({"status": "ok"})
+            mock_create.return_value = mock_orchestrator
+
+            enricher = TextEnricher(**mock_api_credentials)
+            seed_entities = [{"name": "Test", "entity_type": "performer", "confidence": 0.8}]
+            event_context = {"title": "Test Event"}
+            result = enricher.enrich_text(
+                "test text",
+                max_entities=3,
+                display_progress=False,
+                seed_entities=seed_entities,
+                event_context=event_context
+            )
+
+            assert json.loads(result) == {"status": "ok"}
+            mock_orchestrator.enrich_text.assert_called_once()
+            _, call_config, _, _, call_seed_entities, call_event_context = mock_orchestrator.enrich_text.call_args[0]
+            assert call_seed_entities == seed_entities
+            assert call_event_context == event_context
+            assert call_config.max_entities == 3
     
     def test_textenricher_error_handling(self, mock_api_credentials):
         """Test error handling in TextEnricher facade."""

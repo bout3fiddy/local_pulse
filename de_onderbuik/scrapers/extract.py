@@ -15,7 +15,7 @@ Critical Components:
 
 Navigation Guide:
     1. Start with Extractor.extract_and_enrich() for complete workflow
-    2. Vision analysis in _analyze_poster_with_vision() using Gemini 2.5 Pro
+    2. Unified vision+OCR handled via _combined_vision_ocr()
     3. Context injection into enrichment prompts in _create_context_aware_prompts()
     4. Enrichment workflow delegation to existing orchestrator
     5. CLI interface for direct usage
@@ -48,7 +48,9 @@ Performance Notes:
 
 import logging
 import time
-from typing import Optional, Dict, Any
+import json
+from dataclasses import dataclass, field
+from typing import Optional, Dict, Any, List
 from datetime import datetime
 
 from de_onderbuik.scrapers.ingest_image import (
@@ -66,36 +68,94 @@ from de_onderbuik.utils.cost_calculator import get_global_cost_tracker, format_c
 logger = logging.getLogger(__name__)
 
 # ============================================================================
-# VISION ANALYSIS PROMPTS - Heavyweight poster understanding
+# PROMPTS - Unified vision + OCR instruction set
 # ============================================================================
 
-VISION_POSTER_ANALYSIS_PROMPT = """
-Analyze ONLY the content within the poster boundaries in this image. Ignore any text, elements, or content that appears outside the poster.
+CONTEXTUAL_VISION_OCR_PROMPT = """
+You are an expert poster analyst combining computer vision, OCR, and entity reasoning.
 
-IMPORTANT: Focus exclusively on the main poster area. Do not consider:
-- Text or elements outside the poster border/frame
-- Background elements not part of the poster
-- Other posters, flyers, or promotional materials in the image
-- Environmental context or surrounding areas
+Focus STRICTLY on the main poster content and produce a rich, structured JSON object with the following keys:
 
-Your task is to understand the poster's overall purpose, theme, and context to help subsequent
-entity extraction and enrichment processes work more effectively.
+{
+  "vision_context": {
+    "overall_theme": str,
+    "visual_style": str,
+    "target_audience": str,
+    "atmosphere": str,
+    "notable_clues": [str]
+  },
+  "poster_text": str,
+  "events": [
+    {
+      "title": str,
+      "description": str,
+      "schedule": [str],
+      "location": str,
+      "performers": [str],
+      "pricing": [str]
+    }
+  ],
+  "entities": [
+    {
+      "name": str,
+      "entity_type": str,
+      "confidence": float,
+      "insights": str,
+      "is_musical": bool
+    }
+  ],
+  "website": {
+    "url": str,
+    "source": str
+  }
+}
 
-Provide a structured analysis covering:
-
-1. **OVERALL CONTEXT**: What type of event/promotion is this? What's the general theme/genre?
-2. **VISUAL THEME**: Describe the overall visual style, colors, and design aesthetic
-3. **TARGET AUDIENCE**: Who seems to be the intended audience for this poster?
-4. **CULTURAL CONTEXT**: Any cultural, social, or community context evident?
-5. **ATMOSPHERE/VIBE**: What's the overall mood or atmosphere the poster conveys?
-6. **EVENT TYPE HINTS**: Any clues about whether this is a concert, festival, exhibition, etc.?
-7. **ADDITIONAL CONTEXT**: Any other relevant context that could help understand this poster
-
-Focus on providing general, high-level context that will help other AI models better understand
-and extract specific entities from the poster text. Be comprehensive but concise.
-
-Poster context analysis (ONLY content within poster boundaries):
+Rules:
+- NEVER include text, entities, or context from outside the main poster.
+- Keep JSON strictly valid (double quotes, lowercase true/false).
+- Provide empty strings or empty lists when data is missing.
+- Poster text must be concise and faithful to the poster typography (one logical segment per line).
+- Use entity insights to infer roles using poster context (not external knowledge).
+- Ensure "confidence" is a numeric value between 0 and 1.
+- Set "is_musical" to true for performers/artists in music events, false for art markets, exhibitions, etc.
+- For website: if explicit URL found in poster text, use it; if QR code present but no URL, set source to "qr_code" and url to empty string for later extraction; if neither, set both to empty string.
+- Do NOT include website URLs as entities - handle them separately in the website section.
+- For events: create separate event objects for different time slots, dates, or distinct events on the same poster.
+- Respond with ONLY the JSON payload, no prose.
 """
+
+
+@dataclass(frozen=True)
+class CombinedVisionOCRResult:
+    """Structured result produced by the combined vision + OCR stage.
+
+    @summary: Container for unified vision context, OCR text, inferred entities, and quality metadata.
+    @ivar raw_json: Raw JSON payload returned by the multimodal LLM call.
+    @ivar vision_context: High-level structured context about the poster visuals.
+    @ivar poster_text: Cleaned OCR output with contextual enhancements.
+    @ivar events: List of structured event objects for multi-event posters.
+    @ivar entities: Named entities with inferred roles and insights.
+    """
+
+    raw_json: Dict[str, Any]
+    vision_context: Dict[str, Any] = field(default_factory=dict)
+    poster_text: str = ""
+    events: List[Dict[str, Any]] = field(default_factory=list)
+    entities: List[Dict[str, Any]] = field(default_factory=list)
+    website: Dict[str, str] = field(default_factory=dict)
+
+    @staticmethod
+    def from_payload(payload: Dict[str, Any]) -> "CombinedVisionOCRResult":
+        """Create result from raw payload with safe defaults."""
+
+        return CombinedVisionOCRResult(
+            raw_json=payload,
+            vision_context=payload.get("vision_context", {}),
+            poster_text=payload.get("poster_text", ""),
+            events=payload.get("events", []),
+            entities=payload.get("entities", []),
+            website=payload.get("website", {}),
+        )
 
 # ============================================================================
 # IMPLEMENTATION
@@ -192,53 +252,81 @@ class Extractor:
             )
 
         try:
-            # Phase 1: Vision analysis for general context
+            # Combined Phase: Vision context + contextual OCR + entity inference
             phase_start = time.time()
-            if display_progress:
-                print_panel("🔮 [bold magenta]Phase 1: Vision Analysis[/bold magenta]", style="magenta")
-
-            vision_context = self._analyze_poster_with_vision(
-                image_source, display_progress
-            )
-            phase_times['vision_analysis'] = time.time() - phase_start
-
             if display_progress:
                 print_panel(
-                    f"📋 Vision Context Extracted:\n{vision_context}\n"
-                    f"⏱️ Time: {phase_times['vision_analysis']:.2f}s",
-                    title="📊 General Context",
-                    style="cyan"
+                    "🧠 [bold magenta]Unified Vision, OCR, and Entity Extraction[/bold magenta]",
+                    style="magenta"
                 )
 
-            # Phase 2: Context-aware text extraction (OCR)
-            phase_start = time.time()
-            if display_progress:
-                print_panel("📝 [bold magenta]Phase 2: OCR with Context[/bold magenta]", style="magenta")
-
-            poster_text = self._extract_text_with_context(
-                image_source, vision_context, display_progress
+            combined_result = self._combined_vision_ocr(
+                image_source,
+                display_progress=display_progress
             )
-            phase_times['ocr_extraction'] = time.time() - phase_start
+            phase_times['combined_vision_ocr'] = time.time() - phase_start
+
+            if display_progress:
+                vision_context_payload = combined_result.vision_context
+                if not isinstance(vision_context_payload, dict):
+                    logger.warning("Vision context returned non-dict payload: %s", type(vision_context_payload))
+                    vision_context_payload = {"raw": vision_context_payload}
+                print_panel(
+                    json.dumps(vision_context_payload, indent=2),
+                    title="📊 Vision-Derived Context",
+                    style="cyan"
+                )
+                print_panel(
+                    combined_result.poster_text,
+                    title="📝 Contextual OCR Lines",
+                    style="green"
+                )
+                print_panel(
+                    json.dumps(
+                        {
+                            "event_context": combined_result.event_context,
+                            "entities": combined_result.entities
+                        },
+                        indent=2
+                    ),
+                    title="🧾 Structured Entities & Event Details",
+                    style="yellow"
+                )
+
+            poster_text = combined_result.poster_text
+            vision_context = json.dumps(combined_result.vision_context, indent=2)
 
             if not poster_text or not poster_text.strip():
                 print_warning("No text extracted from poster")
-                return f"Vision Context Analysis:\n{vision_context}\n\n⏱️ Total Time: {time.time() - total_start_time:.2f}s"
+                return (
+                    "Vision & Entity Insight:\n"
+                    f"{json.dumps(combined_result.vision_context, indent=2)}\n\n"
+                    f"Entities:\n{json.dumps(combined_result.entities, indent=2)}\n\n"
+                    f"⏱️ Total Time: {time.time() - total_start_time:.2f}s"
+                )
 
             if display_progress:
                 print_panel(
-                    f"📄 OCR Result:\n{poster_text}\n"
-                    f"⏱️ Time: {phase_times['ocr_extraction']:.2f}s",
-                    title="📝 Extracted Text",
+                    poster_text,
+                    title="📄 Contextual OCR Result",
                     style="green"
                 )
 
-            # Phase 3: Optimized context-aware enrichment
+            # Phase 2: Optimized context-aware enrichment
             phase_start = time.time()
             if display_progress:
-                print_panel("🚀 [bold magenta]Phase 3: Optimized Context-Aware Enrichment[/bold magenta]", style="magenta")
+                print_panel(
+                    "🚀 [bold magenta]Phase 2: Optimized Context-Aware Enrichment[/bold magenta]",
+                    style="magenta"
+                )
 
             enriched_text = self._enrich_with_context_parallel(
-                poster_text, vision_context, max_entities, display_progress
+                poster_text,
+                vision_context,
+                max_entities,
+                display_progress,
+                combined_entities=combined_result.entities,
+                event_context=combined_result.event_context
             )
             phase_times['optimized_enrichment'] = time.time() - phase_start
 
@@ -285,100 +373,173 @@ class Extractor:
                 )
             raise ExtractionError(error_msg) from e
 
-    def _analyze_poster_with_vision(
+    def analyze_poster(
         self,
         image_source: str,
-        display_progress: bool
-    ) -> str:
-        """
-        Use heavyweight vision model to extract general poster context.
+        max_entities: int = 10,
+        display_progress: bool = False
+    ) -> Dict[str, Any]:
+        """Run combined vision+OCR and enrichment, returning structured data.
 
-        @param image_source: Image source for analysis
-        @param display_progress: Whether to show progress
-        @return: General context about the poster
-        @raises: VisionAnalysisError if analysis fails
+        @summary: Convenience wrapper delivering both raw combined analysis and enrichment output.
+        @param image_source: Image URL or local path to analyse.
+        @type image_source: str
+        @param max_entities: Maximum number of entities to enrich.
+        @type max_entities: int
+        @param display_progress: Whether to emit Rich progress panels.
+        @type display_progress: bool
+        @return: Dictionary containing combined JSON, poster text, and enriched narrative.
+        @rtype: Dict[str, Any]
+        """
+        combined = self._combined_vision_ocr(
+            image_source,
+            display_progress=display_progress
+        )
+
+        vision_context_payload = combined.vision_context if isinstance(combined.vision_context, dict) else {"raw": combined.vision_context}
+        vision_context = json.dumps(vision_context_payload, indent=2)
+        enriched_text = self._enrich_with_context_parallel(
+            combined.poster_text,
+            vision_context,
+            max_entities,
+            display_progress,
+                combined_entities=combined.entities,
+                event_context=combined.events
+        )
+
+        return {
+            "combined": combined.raw_json,
+            "poster_text": combined.poster_text,
+            "enriched_text": enriched_text
+        }
+
+    @staticmethod
+    def _sanitize_json_response(raw_response: str) -> str:
+        """Strip Markdown code fences and surrounding whitespace from model output."""
+
+        if not raw_response:
+            return ""
+
+        sanitized = raw_response.strip()
+
+        if sanitized.startswith("```"):
+            # Remove opening fence (e.g., ```json or ```)
+            first_newline = sanitized.find("\n")
+            if first_newline != -1:
+                sanitized = sanitized[first_newline + 1 :]
+            else:
+                sanitized = ""
+
+        if sanitized.endswith("```"):
+            sanitized = sanitized[:-3]
+
+        return sanitized.strip()
+
+    def _combined_vision_ocr(
+        self,
+        image_source: str,
+        display_progress: bool = False
+    ) -> CombinedVisionOCRResult:
+        """Run unified vision, OCR, and entity inference prompt.
+
+        @summary: Execute a single multimodal prompt that delivers contextual OCR output.
+        @param image_source: Image URL or local path for the poster.
+        @type image_source: str
+        @param display_progress: Whether to show Rich progress panels.
+        @type display_progress: bool
+        @return: Structured combined analysis output.
+        @rtype: CombinedVisionOCRResult
+        @raises VisionAnalysisError: Raised when the multimodal analysis fails or returns invalid JSON.
         """
         try:
             if display_progress:
-                print_panel("🤖 Analyzing poster with heavyweight vision model...", style="bold blue")
+                print_panel(
+                    "🤖 Running combined multimodal extraction...",
+                    style="bold blue"
+                )
 
-            # Use vision model for comprehensive poster understanding
-            vision_context = self.vision_ingestor.ingest_and_extract(
+            raw_response = self.vision_ingestor.ingest_and_extract(
                 image_source=image_source,
-                custom_prompt=VISION_POSTER_ANALYSIS_PROMPT,
+                custom_prompt=CONTEXTUAL_VISION_OCR_PROMPT,
                 max_tokens=self.max_vision_tokens,
-                temperature=0.3,  # Lower temperature for analytical tasks
-                display_progress=False  # We handle our own progress
-            )
-
-            if not vision_context or not vision_context.strip():
-                logger.warning("Empty vision context received")
-                return "General poster analysis - context extraction failed"
-
-            logger.info(f"Vision analysis complete: {len(vision_context)} characters")
-            return vision_context
-
-        except Exception as e:
-            error_msg = f"Vision analysis failed for '{image_source}': {e}"
-            logger.error(error_msg)
-            raise VisionAnalysisError(error_msg) from e
-
-    def _extract_text_with_context(
-        self,
-        image_source: str,
-        vision_context: str,
-        display_progress: bool
-    ) -> str:
-        """
-        Extract text from poster with vision context awareness.
-
-        @param image_source: Image source for OCR
-        @param vision_context: General context from vision analysis
-        @param display_progress: Whether to show progress
-        @return: Extracted text from poster
-        """
-        # Enhanced OCR prompt using vision context
-        context_aware_ocr_prompt = f"""
-        {VISION_POSTER_ANALYSIS_PROMPT}
-
-        Based on the poster context analysis above, extract ALL text from this poster image.
-        Use the context information to better understand and extract text elements:
-
-        CONTEXT FROM VISION ANALYSIS:
-        {vision_context}
-
-        OCR RULES:
-        - Extract text ONLY from the main poster - ignore background elements and text outside poster
-        - Do not extract text from other posters, flyers, or promotional materials in the image
-        - Focus exclusively on the main poster content within its boundaries
-        - Use the context above to identify which text elements are most important
-        - Focus on: event titles, performer names, dates, venues, contact info
-        - Clean format: one piece of text per line
-        - Remove decorative symbols but keep essential formatting
-        - Consider the context when interpreting ambiguous text
-
-        Extract poster text (ONLY from main poster):
-        """
-
-        try:
-            if display_progress:
-                print_panel("🔍 Extracting text with context awareness...", style="bold blue")
-
-            extracted_text = self.vision_ingestor.ingest_and_extract(
-                image_source=image_source,
-                custom_prompt=context_aware_ocr_prompt,
-                max_tokens=2048,
-                temperature=0.1,  # Low temperature for accurate OCR
+                temperature=0.2,
                 display_progress=False
             )
 
-            logger.info(f"Context-aware OCR complete: {len(extracted_text)} characters")
-            return extracted_text
+            if not raw_response:
+                raise VisionAnalysisError(
+                    "Combined vision-OCR response was empty"
+                )
+
+            try:
+                sanitized_response = self._sanitize_json_response(raw_response)
+                parsed_payload = json.loads(sanitized_response)
+            except json.JSONDecodeError as json_err:
+                logger.error(
+                    "Failed to parse combined vision-OCR JSON: %s", raw_response
+                )
+                raise VisionAnalysisError(
+                    f"Combined output not valid JSON: {json_err}"
+                ) from json_err
+
+            result = CombinedVisionOCRResult.from_payload(parsed_payload)
+            
+            # Handle QR code extraction if needed
+            if result.website.get("source") == "qr_code" and not result.website.get("url"):
+                qr_url = self._extract_qr_url(image_source)
+                if qr_url:
+                    # Update the website info with extracted URL
+                    updated_website = {"url": qr_url, "source": "qr_code"}
+                    result = CombinedVisionOCRResult(
+                        raw_json=result.raw_json,
+                        vision_context=result.vision_context,
+                        poster_text=result.poster_text,
+                        events=result.events,
+                        entities=result.entities,
+                        website=updated_website
+                    )
+
+            # Basic validation
+            if not result.poster_text.strip():
+                logger.warning("Combined OCR returned empty poster text")
+            if result.entities:
+                logger.info(
+                    "Combined OCR identified %d entities",
+                    len(result.entities)
+                )
+
+            return result
+
+        except Exception as exc:
+            error_msg = f"Unified vision/OCR pipeline failed: {exc}"
+            logger.exception(error_msg)
+            raise VisionAnalysisError(error_msg) from exc
+
+    def _extract_qr_url(self, image_source: str) -> Optional[str]:
+        """Extract URL from QR code using the QR extractor utility."""
+        try:
+            # Import QR extractor from the standalone module
+            import sys
+            import os
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+            from qr_extractor import QRExtractor
+            
+            qr_extractor = QRExtractor()
+            results = qr_extractor.extract_qr_codes(image_source)
+            
+            if results['success'] and results['qr_codes']:
+                # Find the first valid URL
+                for qr in results['qr_codes']:
+                    if qr.get('is_url', False):
+                        logger.info(f"Extracted QR URL: {qr['data']}")
+                        return qr['data']
+            
+            logger.info("No valid URLs found in QR codes")
+            return None
 
         except Exception as e:
-            error_msg = f"CRITICAL: Context-aware OCR failed: {e}. This is a bug and the program must exit."
-            logger.error(error_msg)
-            raise SystemExit(error_msg) from e
+            logger.warning(f"QR extraction failed: {e}")
+            return None
 
     def _enrich_with_context(
         self,
@@ -391,31 +552,24 @@ class Extractor:
         Enrich text using vision context throughout the process.
 
         @param poster_text: Text extracted from poster
+        @type poster_text: str
         @param vision_context: General context from vision analysis
+        @type vision_context: str
         @param max_entities: Maximum entities to process
+        @type max_entities: int
         @param display_progress: Whether to show progress
+        @type display_progress: bool
         @return: Enriched text with comprehensive context
-        @raises: EnrichmentWorkflowError if enrichment fails
+        @rtype: str
+        @raises: EnrichmentWorkflowError: if enrichment fails
         """
         try:
-            # Create context-aware enrichment configuration
-            config = EnrichmentConfig(
-                max_entities=max_entities,
-                enable_progress=display_progress
-            )
-
-            # Store vision context for use in enrichment prompts
-            if not hasattr(config, 'vision_context'):
-                config.vision_context = vision_context
-
-            # Use context-aware enrichment
-            enriched_text = self.text_enricher.orchestrator.enrich_text(
+            return self._enrich_with_context_parallel(
                 poster_text,
-                vision_context=vision_context
+                vision_context,
+                max_entities,
+                display_progress
             )
-
-            logger.info("Context-aware enrichment complete")
-            return enriched_text
 
         except Exception as e:
             error_msg = f"Context-aware enrichment failed: {e}"
@@ -427,22 +581,16 @@ class Extractor:
         poster_text: str,
         vision_context: str,
         max_entities: int,
-        display_progress: bool
+        display_progress: bool,
+        combined_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> str:
         """
         Enrich text using parallelized context-aware enrichment.
-
-        @param poster_text: Text extracted from poster
-        @param vision_context: General context from vision analysis
-        @param max_entities: Maximum entities to process
-        @param display_progress: Whether to show progress
-        @return: Enriched text with comprehensive context
-        @raises: EnrichmentWorkflowError if enrichment fails
         """
         try:
             # Initialize parallelized orchestrator if not already done
             if self.parallel_orchestrator is None:
-                # Import here to avoid circular imports
                 from de_onderbuik.enrichment.entity_extraction import ParallelizedEntityExtractor
                 from de_onderbuik.enrichment.providers import (
                     SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
@@ -457,7 +605,6 @@ class Extractor:
                 from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
                 from de_onderbuik.core.openrouter import OpenRouterClient
 
-                # Initialize components
                 openrouter_client = OpenRouterClient()
                 parallel_extractor = ParallelizedEntityExtractor(openrouter_client)
 
@@ -466,7 +613,6 @@ class Extractor:
                 places_extractor = GooglePlacesExtractor()
                 tavily_extractor = TavilyExtractor()
 
-                # Initialize providers
                 providers = [
                     SpotifyEnrichmentProvider(spotify_extractor),
                     GoogleKGEnrichmentProvider(kg_extractor),
@@ -475,7 +621,6 @@ class Extractor:
                     SocialMediaEnrichmentProvider(tavily_extractor)
                 ]
 
-                # Initialize orchestrator with parallel processing
                 self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
                     entity_extractor=parallel_extractor,
                     enrichment_providers=providers,
@@ -484,20 +629,23 @@ class Extractor:
                     max_workers=self.max_workers
                 )
 
-            # Create context-aware enrichment configuration
             config = EnrichmentConfig(
                 max_entities=max_entities,
                 enable_progress=display_progress
             )
 
-            # Store vision context for use in enrichment prompts
             if not hasattr(config, 'vision_context'):
                 config.vision_context = vision_context
+            if combined_entities is not None and not hasattr(config, 'seed_entities'):
+                config.seed_entities = combined_entities
+            if event_context is not None and not hasattr(config, 'event_context'):
+                config.event_context = event_context
 
-            # Use parallelized enrichment
             enriched_text = self.parallel_orchestrator.enrich_text(
                 poster_text,
-                vision_context=vision_context
+                vision_context=vision_context,
+                seed_entities=combined_entities,
+                event_context=event_context
             )
 
             logger.info("Parallelized context-aware enrichment complete")
@@ -542,55 +690,166 @@ class Extractor:
 # ============================================================================
 
 def main():
-    """Main CLI function for combined poster extraction and enrichment."""
+    """Enhanced CLI function with flexible analysis modes."""
     import sys
     import os
+    import argparse
 
     # Setup Rich logging for CLI
     setup_rich_logging()
 
-    if len(sys.argv) < 2:
+    parser = argparse.ArgumentParser(
+        description="Combined poster analysis with vision, OCR, and enrichment",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Combined vision+OCR only (fast)
+  python -m de_onderbuik.scrapers.extract --mode combined poster.jpg
+  
+  # Full enrichment pipeline (comprehensive)
+  python -m de_onderbuik.scrapers.extract --mode full poster.jpg
+  
+  # Quick analysis with custom entity limit
+  python -m de_onderbuik.scrapers.extract --mode full --max-entities 5 poster.jpg
+  
+  # Silent mode for scripting
+  python -m de_onderbuik.scrapers.extract --mode combined --quiet poster.jpg
+        """
+    )
+    
+    parser.add_argument(
+        "image_source",
+        help="Image URL or file path to analyze"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["combined", "full"],
+        default="combined",
+        help="Analysis mode: 'combined' for vision+OCR only, 'full' for complete enrichment (default: combined)"
+    )
+    parser.add_argument(
+        "--max-entities",
+        type=int,
+        default=10,
+        help="Maximum entities to enrich (only used in full mode, default: 10)"
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress progress display and show only results"
+    )
+    
+    try:
+        args = parser.parse_args()
+    except SystemExit:
         print_panel(
-            "[cyan]Usage:[/cyan] python -m de_onderbuik.scrapers.extract <image_source> [max_entities]\n\n"
-            "[yellow]Examples:[/yellow]\n"
-            "  python -m de_onderbuik.scrapers.extract poster.jpg\n"
-            "  python -m de_onderbuik.scrapers.extract https://example.com/poster.png\n"
-            "  python -m de_onderbuik.scrapers.extract poster.jpg 15\n\n"
-            "[yellow]Or via main CLI:[/yellow]\n"
-            "  python -m de_onderbuik extract poster.jpg",
-            title="🎯 Combined Poster Analysis Tool",
+            "[red]Invalid arguments provided.[/red]\n\n"
+            "[cyan]Quick Start:[/cyan]\n"
+            "  python -m de_onderbuik.scrapers.extract --mode combined poster.jpg\n"
+            "  python -m de_onderbuik.scrapers.extract --mode full poster.jpg",
+            title="🎯 Enhanced Poster Analysis CLI",
             style="blue"
         )
         sys.exit(1)
 
-    image_source = sys.argv[1]
-    max_entities = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+    display_progress = not args.quiet
 
     try:
-        # Display welcome header
-        print_panel("🎯 [bold]Combined Poster Analysis Tool[/bold]", style="bold magenta")
+        if not args.quiet:
+            mode_desc = "Vision + OCR Analysis" if args.mode == "combined" else "Complete Enrichment Pipeline"
+            print_panel(f"🎯 [bold]{mode_desc}[/bold]", style="bold magenta")
 
-        # Process with progress display
         extractor = Extractor()
-        enriched_text = extractor.extract_and_enrich(
-            image_source,
-            max_entities=max_entities,
-            display_progress=True
-        )
-
-        # Display final result
-        print_panel(
-            enriched_text,
-            title="📋 Complete Analysis Result",
-            style="green"
-        )
+        
+        if args.mode == "combined":
+            # Just run combined vision+OCR analysis
+            combined = extractor._combined_vision_ocr(
+                args.image_source,
+                display_progress=display_progress
+            )
+            
+            if args.quiet:
+                # Output structured JSON for scripting
+                print(json.dumps(combined.raw_json, indent=2))
+            else:
+                # Rich display for interactive use
+                print_panel(
+                    json.dumps(combined.vision_context, indent=2),
+                    title="📊 Vision Context",
+                    style="cyan"
+                )
+                print_panel(
+                    combined.poster_text,
+                    title="📝 Poster Text",
+                    style="green"
+                )
+                print_panel(
+                    json.dumps({
+                        "events": combined.events,
+                        "entities": combined.entities,
+                        "website": combined.website
+                    }, indent=2),
+                    title="🧾 Entity & Event Insight",
+                    style="yellow"
+                )
+                
+        elif args.mode == "full":
+            # Run complete enrichment pipeline
+            enriched_text = extractor.extract_and_enrich(
+                args.image_source,
+                max_entities=args.max_entities,
+                display_progress=display_progress
+            )
+            
+            if args.quiet:
+                print(enriched_text)
+            else:
+                print_panel(
+                    enriched_text,
+                    title="📋 Complete Enrichment Result",
+                    style="green"
+                )
 
     except KeyboardInterrupt:
         print_warning("Operation cancelled by user")
         sys.exit(1)
     except Exception as e:
-        print_error(f"Fatal Error: {str(e)}")
+        if args.quiet:
+            print(f"ERROR: {str(e)}", file=sys.stderr)
+        else:
+            print_error(f"Fatal Error: {str(e)}")
         sys.exit(1)
+
+
+def run_combined_analysis_cli(image_source: str, display_progress: bool = True) -> None:
+    """Utility CLI runner for combined vision and OCR analysis.
+
+    @summary: Execute the unified vision + OCR pipeline and print structured insights.
+    @param image_source: Poster image URL or file path.
+    @type image_source: str
+    @param display_progress: Whether to show progress panels during analysis.
+    @type display_progress: bool
+    """
+    setup_rich_logging()
+    print_panel("🎯 [bold]Combined Vision + OCR Analyzer[/bold]", style="bold magenta")
+
+    extractor = Extractor()
+    combined = extractor._combined_vision_ocr(image_source, display_progress=display_progress)
+
+    print_panel(json.dumps(combined.vision_context, indent=2), title="📊 Vision Context", style="cyan")
+    print_panel(combined.poster_text, title="📝 Poster Text", style="green")
+    print_panel(
+        json.dumps(
+            {
+                "events": combined.events,
+                "entities": combined.entities,
+                "website": combined.website
+            },
+            indent=2
+        ),
+        title="🧾 Entity & Event Insight",
+        style="yellow"
+    )
 
 
 # CLI interface for direct usage

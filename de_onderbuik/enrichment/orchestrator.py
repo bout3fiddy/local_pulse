@@ -123,15 +123,24 @@ class TextEnrichmentOrchestrator:
         self,
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
-        vision_context: str = ""
+        vision_context: str = "",
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> str:
-        """
-        Orchestrate complete text enrichment workflow with context passing.
+        """Orchestrate complete text enrichment workflow with context passing.
 
         @param raw_text: Raw text to enrich
+        @type raw_text: str
         @param config: Optional configuration (uses defaults if None)
+        @type config: Optional[EnrichmentConfig]
         @param vision_context: Optional vision context from poster analysis
+        @type vision_context: str
+        @param seed_entities: Optional pre-extracted entities to skip initial extraction
+        @type seed_entities: Optional[List[Dict[str, Any]]]
+        @param event_context: Optional event metadata extracted during combined OCR
+        @type event_context: Optional[Dict[str, Any]]
         @return: Enriched text with comprehensive context
+        @rtype: str
         @raises: EnrichmentError if workflow fails
         """
         if not raw_text or not raw_text.strip():
@@ -154,10 +163,29 @@ class TextEnrichmentOrchestrator:
             self.context_builder.add_vision_context(vision_context)
             self.context_builder.add_poster_text(raw_text)
 
-            # Phase 1: Entity and location extraction with context passing
-            entities, location_data, website_content = self._extract_entities_and_location(
-                raw_text, config, vision_context
-            )
+            if seed_entities:
+                entities = [
+                    EntityData(
+                        name=item.get("name", ""),
+                        entity_type=item.get("entity_type", "entity"),
+                        context=item.get("source_text", ""),
+                        confidence=float(item.get("confidence", 0.5)),
+                        metadata={"insights": item.get("insights", "")}
+                    )
+                    for item in seed_entities
+                    if item.get("name")
+                ]
+                location_data = None
+                website_content = ""
+                if config.enable_progress:
+                    print_panel(
+                        f"⚡ Using {len(entities)} seeded entities from combined OCR context",
+                        style="cyan"
+                    )
+            else:
+                entities, location_data, website_content = self._extract_entities_and_location(
+                    raw_text, config, vision_context
+                )
 
             # Update context with extracted entities and location
             self.context_builder.add_entity_context(entities)
@@ -177,7 +205,15 @@ class TextEnrichmentOrchestrator:
 
             # Phase 2: Multi-source enrichment with context
             enrichment_data = self._enrich_with_all_providers(
-                entities, location_data, website_content, config, raw_text, enrichment_context, vision_context
+                entities,
+                location_data,
+                website_content,
+                config,
+                raw_text,
+                enrichment_context,
+                vision_context,
+                seed_entities=seed_entities,
+                event_context=event_context
             )
 
             # Phase 3: Filter and format results
@@ -247,14 +283,12 @@ class TextEnrichmentOrchestrator:
 
                         # Display filtered content panel with LLM-based extraction
                         if website_content and console:
-                            # Apply LLM-based content extraction for display preview
-                            from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
-                            from de_onderbuik.core.openrouter import OpenRouterClient
-
-                            # Try to use LLM-based extraction if OpenRouter is available
+                            # Apply LLM-based extraction if OpenRouter is available
                             try:
+                                from de_onderbuik.core.openrouter import OpenRouterClient
                                 openrouter_client = OpenRouterClient()
                                 # OpenRouterClient will raise exceptions if not properly configured
+                                from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
                                 display_filter = ContentFilter(scraper=None, openrouter_client=openrouter_client)
                                 filtered_result = display_filter.filter_content_with_llm(
                                     website_content,
@@ -404,7 +438,9 @@ class TextEnrichmentOrchestrator:
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
-        vision_context: str = ""
+        vision_context: str = "",
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using all available providers.
@@ -591,7 +627,9 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         self,
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
-        vision_context: str = ""
+        vision_context: str = "",
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> str:
         """
         Orchestrate complete text enrichment workflow with parallelized processing.
@@ -622,10 +660,29 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             self.context_builder.add_vision_context(vision_context)
             self.context_builder.add_poster_text(raw_text)
 
-            # Phase 1: Entity and location extraction with context passing
-            entities, location_data, website_content = self._extract_entities_and_location_parallel(
-                raw_text, config, vision_context
-            )
+            if seed_entities:
+                entities = [
+                    EntityData(
+                        name=item.get("name", ""),
+                        entity_type=item.get("entity_type", "entity"),
+                        context=item.get("source_text", ""),
+                        confidence=float(item.get("confidence", 0.5)),
+                        metadata={"insights": item.get("insights", "")}
+                    )
+                    for item in seed_entities
+                    if item.get("name")
+                ]
+                location_data = None
+                website_content = ""
+                if config.enable_progress:
+                    print_panel(
+                        f"⚡ Using {len(entities)} seeded entities from combined OCR context",
+                        style="cyan"
+                    )
+            else:
+                entities, location_data, website_content = self._extract_entities_and_location_parallel(
+                    raw_text, config, vision_context
+                )
 
             # Update context with extracted entities and location
             self.context_builder.add_entity_context(entities)
@@ -645,7 +702,15 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
             # Phase 2: Multi-source enrichment with optimized processing
             enrichment_data = self._enrich_with_all_providers_parallel(
-                entities, location_data, website_content, config, raw_text, enrichment_context, vision_context
+                entities,
+                location_data,
+                website_content,
+                config,
+                raw_text,
+                enrichment_context,
+                vision_context,
+                seed_entities=seed_entities,
+                event_context=event_context
             )
 
             # Phase 3: Filter and format results
@@ -773,7 +838,9 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
-        vision_context: str = ""
+        vision_context: str = "",
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using all available providers with true parallel processing.
@@ -828,9 +895,21 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 # Pass context parameters to providers that support them
                 try:
                     if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
-                        provider_data = provider.enrich_entities(entities, config, raw_text, vision_context)
+                        provider_data = provider.enrich_entities(
+                            entities,
+                            config,
+                            raw_text,
+                            vision_context,
+                            seed_entities=seed_entities,
+                            event_context=event_context
+                        )
                     else:
-                        provider_data = provider.enrich_entities(entities, config)
+                        provider_data = provider.enrich_entities(
+                            entities,
+                            config,
+                            seed_entities=seed_entities,
+                            event_context=event_context
+                        )
                 except TypeError:
                     # Fallback for providers that don't support additional parameters
                     provider_data = provider.enrich_entities(entities, config)

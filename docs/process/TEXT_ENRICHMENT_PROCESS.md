@@ -16,6 +16,12 @@ The enrichment system consists of five main layers:
 
 ## Step-by-Step Process
 
+### Phase 0: Poster Analysis (Unified Vision + Multimodal OCR)
+
+1. **Combined Vision + OCR Call**
+   - **Location**: `de_onderbuik/scrapers/extract.py:280-353`
+   - `_combined_vision_ocr()` handles vision context, OCR extraction, entity inference, and quality metadata in a single multimodal request. The prior `_analyze_poster_with_vision()` helper has been retired.
+
 ### Phase 1: Initialization and Configuration
 
 1. **Factory Setup** (`create_text_enricher()`)
@@ -367,6 +373,32 @@ This modular design ensures the system can be easily extended with new providers
       - Handle normalization (converts @username to full profile URLs)
       - Platform categorization with confidence scoring
       - Comprehensive social media presence detection
+
+### Context-Aware Seed Entities
+
+1. **Seed Entity Injection**
+
+- Produces JSON with vision context, cleaned OCR lines, event context, inferred entities, and quality diagnostics.
+- Supplies seed entities and event context directly to the enrichment orchestrator for consistent downstream reasoning.
+
+2. **Orchestrator Seed Handling**
+
+- When seed entities are available, the orchestrator skips redundant extraction passes.
+- Seed metadata is transformed into `EntityData` instances, preserving insights for provider enrichment.
+
+3. **Provider Context Usage**
+
+- Providers (Spotify, Google KG, Places, Firecrawl, Social Media) receive seed entities and event context values.
+- Seed filters bias enrichment toward poster-identified performers and venues, reducing noisy lookups.
+
+4. **Facade Enhancements**
+
+- `TextEnricher.enrich_text()` now accepts `vision_context`, `seed_entities`, and `event_context`.
+- Backward compatibility maintained while providing richer orchestration inputs.
+
+5. **Testing**
+
+- Added explicit coverage ensuring seeded entities and event context propagate through the facade to orchestrator.
 
 ### Data Filtering (Phase 4)
 

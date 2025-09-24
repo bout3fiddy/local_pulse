@@ -46,11 +46,12 @@ Performance Notes:
 """
 
 import logging
-from typing import Optional
+from typing import Optional, Any
 from datetime import datetime
 
+import de_onderbuik.enrichment as enrichment_module
 from de_onderbuik.enrichment import (
-    create_text_enricher, enrich_text as modular_enrich_text,
+    enrich_text as modular_enrich_text,
     EnrichmentConfig
 )
 from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_success, print_error
@@ -115,7 +116,7 @@ class TextEnricher:
         """
         try:
             # Create the modular orchestrator
-            self.orchestrator = create_text_enricher(
+            self.orchestrator = enrichment_module.create_text_enricher(
                 openrouter_api_key=openrouter_api_key,
                 openrouter_model=openrouter_model,
                 google_kg_api_key=google_kg_api_key,
@@ -141,7 +142,10 @@ class TextEnricher:
         max_entities: int = 10,
         max_places: int = 5,
         max_web_results: int = 3,
-        display_progress: bool = False
+        display_progress: bool = False,
+        vision_context: str = "",
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """
         Enrich raw text using modular multi-source enrichment.
@@ -177,7 +181,13 @@ class TextEnricher:
                 )
             
             # Delegate to modular orchestrator
-            enriched_text = self.orchestrator.enrich_text(raw_text, config)
+            enriched_text = self.orchestrator.enrich_text(
+                raw_text,
+                config,
+                vision_context,
+                seed_entities=seed_entities,
+                event_context=event_context
+            )
             
             # Display cost summary if progress enabled
             if display_progress:

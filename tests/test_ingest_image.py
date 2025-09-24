@@ -331,6 +331,40 @@ class TestOCRFunctionality:
         mock_load.assert_called_once_with("test_image.jpg")
         mock_encode.assert_called_once_with(test_image)
         mock_post.assert_called_once()
+
+    @patch('requests.Session.post')
+    @patch.object(ImageIngestor, '_load_image')
+    @patch.object(ImageIngestor, '_encode_image_to_base64')
+    def test_ingest_and_extract_structured_payload(self, mock_encode, mock_load, mock_post, ingestor):
+        """Test ingestion returning structured payload."""
+        test_image = Image.new('RGB', (100, 100), color='white')
+        mock_load.return_value = test_image
+        mock_encode.return_value = "test_base64_string"
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "{\"poster_text\": \"Example\"}"
+                    }
+                }
+            ]
+        }
+        mock_post.return_value = mock_response
+
+        result = ingestor.ingest_and_extract(
+            "test_image.jpg",
+            return_structured=True
+        )
+
+        assert isinstance(result, dict)
+        assert result["choices"][0]["message"]["content"] == "{\"poster_text\": \"Example\"}"
+
+        mock_load.assert_called_once_with("test_image.jpg")
+        mock_encode.assert_called_once_with(test_image)
+        mock_post.assert_called_once()
     
     def test_ingest_and_extract_empty_source(self, ingestor):
         """Test ingestion with empty image source."""
