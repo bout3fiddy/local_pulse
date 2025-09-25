@@ -1410,6 +1410,8 @@ class GoogleCSESocialMediaEnrichmentProvider:
     ) -> Dict[str, Any]:
         """
         Enrich entities with social media and comprehensive information using Google CSE + Gemini.
+        
+        Uses parallel processing to significantly speed up Google Custom Search calls.
 
         @param entities: List of entities to enrich
         @param config: Enrichment configuration
@@ -1421,103 +1423,192 @@ class GoogleCSESocialMediaEnrichmentProvider:
             self.logger.warning("Google CSE extractor not available - skipping social media enrichment")
             return {}
 
-        enrichment_results = {}
+        if not entities:
+            return {}
+
+        # Use parallel processing for Google Custom Search calls
+        import concurrent.futures
+        from concurrent.futures import ThreadPoolExecutor
+        import time
         
-        for entity in entities:
+        start_time = time.time()
+        self.logger.info(f"🚀 Starting PARALLEL Google CSE enrichment for {len(entities)} entities")
+
+        def enrich_single_entity(entity):
+            """Process a single entity with Google CSE + Gemini synthesis with thread-safe client."""
             entity_name = entity.name
             entity_type = entity.entity_type or "Unknown"
             
+            # Create thread-safe Google CSE extractor instance for this thread
+            # This is required because httplib2.Http() objects are NOT thread-safe
             try:
-                # Create comprehensive search query
-                query = self._create_enrichment_query(entity, event_context)
+                from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+                thread_safe_extractor = GoogleCustomSearchExtractor()
+            except Exception as e:
+                self.logger.error(f"Failed to create thread-safe Google CSE extractor for '{entity_name}': {e}")
+                raise RuntimeError(f"Thread-safe extractor creation failed for '{entity_name}': {e}") from e
+            
+            # Retry logic for network failures
+            max_retries = 3
+            for attempt in range(max_retries):
+                try:
+                    # Create comprehensive search query
+                    query = self._create_enrichment_query(entity, event_context)
+                    
+                    # Use AI synthesis for comprehensive enrichment with thread-safe extractor
+                    result = thread_safe_extractor.search_with_ai_synthesis(
+                        query=query,
+                        entity_name=entity_name,
+                        entity_type=entity_type,
+                        num_results=10
+                    )
+                    # If successful, break out of retry loop
+                    break
+                    
+                except Exception as e:
+                    error_msg = str(e).lower()
+                    is_network_error = any(keyword in error_msg for keyword in [
+                        'ssl', 'connection', 'timeout', 'network', 'socket', 'record layer failure',
+                        'readline', 'nonetype'
+                    ])
+                    
+                    if is_network_error and attempt < max_retries - 1:
+                        # Wait with exponential backoff before retry
+                        wait_time = (attempt + 1) * 2  # 2s, 4s, 6s
+                        self.logger.warning(f"🔄 Network error for '{entity_name}' (attempt {attempt + 1}/{max_retries}): {e}. Retrying in {wait_time}s...")
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        # Non-network error or max retries exceeded - let it fail
+                        raise
                 
-                self.logger.info(f"Enriching entity '{entity_name}' with Google CSE + Gemini")
-                
-                # Use AI synthesis for comprehensive enrichment
-                result = self.extractor.search_with_ai_synthesis(
-                    query=query,
-                    entity_name=entity_name,
-                    entity_type=entity_type,
-                    num_results=10
-                )
-                
-                # Extract enrichment data
-                entity_data = result.get("entity", {})
-                enrichment_data = entity_data.get("enrichment_data", {})
-                
-                # Structure the enrichment result to match Tavily format expected by extract.py
-                social_media_links = entity_data.get("social_media", {})
-                
-                # Convert social media links to the format expected by extract.py
-                social_platforms = {}
-                for platform, url in social_media_links.items():
+            # Extract enrichment data
+            entity_data = result.get("entity", {})
+            enrichment_data = entity_data.get("enrichment_data", {})
+            
+            # Structure the enrichment result to match Tavily format expected by extract.py
+            social_media_links = entity_data.get("social_media", {})
+            
+            # Filter and convert social media links to the format expected by extract.py
+            # Only include relevant platforms: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, websites
+            relevant_platforms = ["instagram", "tiktok", "youtube", "snapchat", "facebook", "website"]
+            social_platforms = {}
+            
+            for platform, url in social_media_links.items():
+                if platform in relevant_platforms and url:
+                    # Additional filtering for Facebook to exclude groups/posts
+                    if platform == "facebook":
+                        if "/groups/" in url.lower() or "/posts/" in url.lower() or "/photo.php" in url.lower():
+                            continue  # Skip Facebook groups and posts
+                    
                     social_platforms[platform] = {
                         "found": True,
                         "url": url,
                         "platform": platform
                     }
+            
+            enrichment_result = {
+                # Format expected by extract.py lines 708-734
+                "social_platforms": social_platforms,
+                "high_level_info": entity_data.get("description", ""),
                 
-                enrichment_results[entity_name] = {
-                    # Format expected by extract.py lines 708-734
-                    "social_platforms": social_platforms,
-                    "high_level_info": entity_data.get("description", ""),
-                    
-                    # Additional Google CSE specific data
-                    "entity_type": entity_data.get("entity_type", entity_type),
-                    "confidence": entity_data.get("confidence", 0.0),
-                    "insights": entity_data.get("insights", ""),
-                    "is_musical": entity_data.get("is_musical", False),
-                    "key_facts": enrichment_data.get("key_facts", []),
-                    "location_info": enrichment_data.get("location_info", {}),
-                    "temporal_info": enrichment_data.get("temporal_info", {}),
-                    "specialization": enrichment_data.get("specialization", []),
-                    "notable_associations": enrichment_data.get("notable_associations", []),
-                    "provider": "google_cse_gemini",
-                    "ai_generated_summary": result.get("ai_generated_summary", {}),
-                    "search_query": query
+                # Additional Google CSE specific data
+                "entity_type": entity_data.get("entity_type", entity_type),
+                "confidence": entity_data.get("confidence", 0.0),
+                "insights": entity_data.get("insights", ""),
+                "is_musical": entity_data.get("is_musical", False),
+                "key_facts": enrichment_data.get("key_facts", []),
+                "location_info": enrichment_data.get("location_info", {}),
+                "temporal_info": enrichment_data.get("temporal_info", {}),
+                "specialization": enrichment_data.get("specialization", []),
+                "notable_associations": enrichment_data.get("notable_associations", []),
+                "provider": "google_cse_gemini",
+                "ai_generated_summary": result.get("ai_generated_summary", {}),
+                "search_query": query  # Include search query for debugging
+            }
+            
+            self.logger.info(f"✅ Successfully enriched '{entity_name}' with Google CSE + Gemini")
+            return entity_name, enrichment_result
+
+        # Execute parallel Google Custom Search calls with optimized worker count
+        # Use min(6, len(entities)) for better parallelism now that thread-safety is resolved
+        # Each worker gets its own Google CSE client instance to avoid httplib2 thread-safety issues
+        max_workers = min(6, len(entities))
+        enrichment_results = {}
+        
+        try:
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                # Submit all entity enrichment tasks
+                future_to_entity = {
+                    executor.submit(enrich_single_entity, entity): entity 
+                    for entity in entities
                 }
                 
-                self.logger.info(f"Successfully enriched '{entity_name}' with Google CSE + Gemini")
-                
-            except Exception as e:
-                # No fallbacks - let the error bubble up
-                self.logger.error(f"Google CSE enrichment failed for '{entity_name}': {e}")
-                raise RuntimeError(f"Google CSE enrichment failed for '{entity_name}': {e}") from e
+                # Process completed tasks as they finish
+                for future in concurrent.futures.as_completed(future_to_entity):
+                    entity = future_to_entity[future]
+                    try:
+                        entity_name, enrichment_result = future.result()
+                        enrichment_results[entity_name] = enrichment_result
+                    except Exception as e:
+                        # Re-raise the exception to maintain fail-fast behavior
+                        self.logger.error(f"❌ Parallel enrichment failed for {entity.name}: {e}")
+                        raise RuntimeError(f"Parallel Google CSE enrichment failed for {entity.name}: {e}") from e
+            
+            total_time = time.time() - start_time
+            self.logger.info(f"🎯 PARALLEL Google CSE enrichment completed in {total_time:.2f}s for {len(entities)} entities (avg: {total_time/len(entities):.2f}s per entity)")
+            
+        except Exception as e:
+            total_time = time.time() - start_time
+            self.logger.error(f"❌ Parallel Google CSE enrichment failed after {total_time:.2f}s: {e}")
+            raise RuntimeError(f"Parallel Google CSE enrichment execution failed: {e}") from e
 
         # Return enrichment results directly (not wrapped) to match Tavily format
         return enrichment_results
 
     def _create_enrichment_query(self, entity: EntityData, event_context: Optional[Dict[str, Any]]) -> str:
         """
-        Create optimized search query for entity enrichment.
+        Create optimized search query: <entity name> <entity_type> <location>
         
         @param entity: Entity to create query for
-        @param event_context: Event context for additional information
-        @return: Optimized search query
+        @param event_context: Event context for location information
+        @return: Optimized search query in format: name + type + location
         """
         query_parts = [entity.name]
         
-        # Add entity type context
+        # Add entity type (simplified)
         if entity.entity_type:
-            if entity.entity_type.lower() in ["artist", "person"]:
-                query_parts.extend(["artist", "illustrator", "designer"])
-            elif entity.entity_type.lower() == "venue":
-                query_parts.extend(["venue", "location", "events"])
-            elif entity.entity_type.lower() in ["event", "festival"]:
-                query_parts.extend(["event", "festival", "concert"])
+            entity_type_lower = entity.entity_type.lower()
+            if entity_type_lower in ["artist", "person"]:
+                query_parts.append("artist")
+            elif entity_type_lower == "venue":
+                query_parts.append("venue")
+            elif entity_type_lower in ["event", "festival"]:
+                query_parts.append("event")
+            elif entity_type_lower in ["organization", "collective", "group"]:
+                query_parts.append("organization")
+            else:
+                query_parts.append(entity.entity_type)
         
-        # Add location context from event if available
+        # Add location (city name) from event context or default to Netherlands
+        location_added = False
         if event_context:
             location = event_context.get("location", "")
-            if "utrecht" in location.lower():
+            # Also check in other event context fields
+            all_location_text = f"{location} {event_context.get('events', [{}])[0].get('location', '') if event_context.get('events') else ''}".lower()
+            
+            if "utrecht" in all_location_text:
                 query_parts.append("Utrecht")
-            elif "amsterdam" in location.lower():
+                location_added = True
+            elif "amsterdam" in all_location_text:
                 query_parts.append("Amsterdam")
-            elif "netherlands" in location.lower():
-                query_parts.append("Netherlands")
+                location_added = True
+            elif "rotterdam" in all_location_text:
+                query_parts.append("Rotterdam")
+                location_added = True
         
-        # Add Netherlands context for Dutch entities
-        if not any("netherlands" in part.lower() for part in query_parts):
+        # Default to Netherlands if no specific city found
+        if not location_added:
             query_parts.append("Netherlands")
         
         return " ".join(query_parts)

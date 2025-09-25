@@ -201,6 +201,9 @@ class Extractor:
         @param max_workers: Maximum concurrent workers for parallel processing
         @type max_workers: int
         """
+        # Set all modules to WARNING level FIRST for cleaner output
+        self._configure_logging()
+        
         # Initialize vision ingestor with heavy model for comprehensive analysis
         self.vision_model = vision_model or "google/gemini-2.5-pro"
         self.vision_ingestor = ImageIngestor(model=self.vision_model)
@@ -214,23 +217,35 @@ class Extractor:
         self.enrichment_timeout = enrichment_timeout
         self.max_workers = max_workers
         self.logger = logging.getLogger(__name__)
-        
-        # Reduce verbosity of modules to minimize log noise
-        logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.extractors.tavily_extractor').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.INFO)
-        logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.extractors.google_kg_extractor').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.enrichment.filtering').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.enrichment.formatting').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.enrichment.providers').setLevel(logging.CRITICAL)
-        logging.getLogger('de_onderbuik.enrichment.orchestrator').setLevel(logging.WARNING)
-        logging.getLogger('urllib3.connectionpool').setLevel(logging.CRITICAL)
-        logging.getLogger('spotipy.client').setLevel(logging.CRITICAL)
 
         self.logger.info(f"Extractor initialized with vision model: {self.vision_model}, max_workers: {max_workers}")
+
+    def _configure_logging(self):
+        """Configure logging levels for all modules to reduce verbosity."""
+        logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.extractors.tavily_extractor').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.extractors.google_kg_extractor').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.extractors.google_custom_search_extractor').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment.filtering').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment.formatting').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment.providers').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment.orchestrator').setLevel(logging.WARNING)
+        logging.getLogger('urllib3.connectionpool').setLevel(logging.WARNING)
+        logging.getLogger('spotipy.client').setLevel(logging.WARNING)
+        logging.getLogger('googleapiclient.discovery').setLevel(logging.WARNING)
+        logging.getLogger('googleapiclient').setLevel(logging.WARNING)
+        logging.getLogger('oauth2client').setLevel(logging.WARNING)
+        logging.getLogger('httplib2').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.scrapers.ingest_image').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.core.enrich_text').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.enrichment').setLevel(logging.WARNING)
+        
+        # Set root logger to WARNING to catch all other modules
+        logging.getLogger().setLevel(logging.WARNING)
 
     def extract_and_enrich(
         self,
@@ -332,21 +347,29 @@ class Extractor:
                     style="bold green"
                 )
                 print_success(f"Analysis complete in {total_time:.2f}s | Saved to: {output_file}")
+                
+                # Get cost summary for display at the very end
+                cost_tracker = get_global_cost_tracker()
+                cost_summary = cost_tracker.get_cost_summary()
+                
+                # Create enhanced cost summary with timing and entity information
+                enhanced_cost_summary = self._create_enhanced_cost_summary(cost_summary, phase_times, total_time, comprehensive_json)
+                
+                # Display consolidated cost summary at the very end
+                print_panel(
+                    enhanced_cost_summary,
+                    title="💰 Complete Cost & Performance Breakdown",
+                    style="yellow"
+                )
             else:
-                # In quiet mode, just show the file location
+                # In quiet mode, just show the file location and basic cost info
                 print(f"Analysis complete in {total_time:.2f}s")
                 print(f"Results saved to: {output_file}")
-            
-            # Get cost summary for display at the end
-            cost_tracker = get_global_cost_tracker()
-            cost_summary = cost_tracker.get_cost_summary()
-            
-            # Always display consolidated cost summary at the end
-            print_panel(
-                format_cost_summary(cost_summary),
-                title="💰 Complete Cost Breakdown",
-                style="yellow"
-            )
+                
+                # Show simple cost summary in quiet mode
+                cost_tracker = get_global_cost_tracker()
+                cost_summary = cost_tracker.get_cost_summary()
+                print(f"Total cost: ${cost_summary.total_cost:.6f}")
 
             # Log detailed timing analysis
             logger.info(f"Workflow timing breakdown: {phase_times}")
@@ -722,8 +745,8 @@ class Extractor:
                                     url = 'https://' + url.split('https://')[-1]
                                 # Remove trailing junk
                                 url = url.split(')')[0].split('][')[0].split('?')[0]
-                                # Only keep if it's a valid social media URL
-                                if any(domain in url.lower() for domain in ['instagram.com', 'facebook.com', 'twitter.com', 'x.com', 'tiktok.com', 'youtube.com', 'linkedin.com']):
+                                # Only keep relevant social media platforms (no LinkedIn)
+                                if any(domain in url.lower() for domain in ['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'snapchat.com']) or platform == 'website':
                                     social_urls[platform] = url
                     
                     if social_urls:
@@ -732,6 +755,11 @@ class Extractor:
                     # Add full description (no truncation)
                     if high_level_info:
                         enriched_entity['description'] = high_level_info.strip()
+                    
+                    # Add search query for debugging
+                    search_query = social_data.get('search_query', '')
+                    if search_query:
+                        enriched_entity['search_query'] = search_query
                 
                 # Add minimal venue data if available
                 if enrichment_data.get('google_places', {}).get(entity_name):
@@ -797,7 +825,116 @@ class Extractor:
             
             return enrichment_dict
         
-        return {}
+            return {}
+
+    def _create_enhanced_cost_summary(self, cost_summary: Any, phase_times: Dict[str, float], total_time: float, comprehensive_json: Dict[str, Any]) -> str:
+        """
+        Create enhanced cost summary with timing and entity information.
+        
+        @param cost_summary: Cost summary from cost tracker
+        @param phase_times: Timing breakdown by phase
+        @param total_time: Total processing time
+        @param comprehensive_json: Complete analysis results for entity stats
+        @return: Enhanced formatted cost summary string
+        """
+        from de_onderbuik.utils.cost_calculator import format_cost_summary
+        
+        # Calculate entity statistics
+        entities = comprehensive_json.get("entities", [])
+        total_entities = len(entities)
+        
+        # Calculate enrichment statistics
+        entities_with_social_media = sum(1 for entity in entities if entity.get("social_media"))
+        entities_with_descriptions = sum(1 for entity in entities if entity.get("description"))
+        entities_with_search_queries = sum(1 for entity in entities if entity.get("search_query"))
+        
+        # Calculate average confidence
+        confidences = [entity.get("confidence", 0) for entity in entities if entity.get("confidence")]
+        avg_confidence = sum(confidences) / len(confidences) if confidences else 0
+        
+        # Count social media platforms found
+        total_social_links = 0
+        platform_counts = {}
+        for entity in entities:
+            social_media = entity.get("social_media", {})
+            total_social_links += len(social_media)
+            for platform in social_media.keys():
+                platform_counts[platform] = platform_counts.get(platform, 0) + 1
+        
+        # Start with enhanced summary
+        lines = [
+            "=== COST & PERFORMANCE SUMMARY ===",
+            f"Total Cost: ${cost_summary.total_cost:.6f}",
+            f"Total Time: {total_time:.2f}s",
+            f"Total API Calls: {cost_summary.call_count}",
+            f"Cost per Second: ${cost_summary.total_cost/total_time:.6f}/s" if total_time > 0 else "Cost per Second: $0.000000/s",
+            "",
+            "🎯 Entity Enrichment Summary:",
+            f"  Total Entities: {total_entities}",
+            f"  Average Confidence: {avg_confidence:.2f}",
+            f"  Entities with Social Media: {entities_with_social_media}/{total_entities} ({entities_with_social_media/total_entities*100:.1f}%)" if total_entities > 0 else "  Entities with Social Media: 0/0",
+            f"  Entities with Descriptions: {entities_with_descriptions}/{total_entities} ({entities_with_descriptions/total_entities*100:.1f}%)" if total_entities > 0 else "  Entities with Descriptions: 0/0",
+            f"  Total Social Media Links: {total_social_links}",
+        ]
+        
+        # Add platform breakdown if we found social media
+        if platform_counts:
+            lines.append("  Platform Breakdown:")
+            for platform, count in sorted(platform_counts.items()):
+                lines.append(f"    {platform.title()}: {count} entities")
+        
+        lines.extend([
+            "",
+            "📊 Performance Breakdown:"
+        ])
+        
+        # Add phase timing breakdown
+        for phase_name, phase_time in phase_times.items():
+            if phase_name != 'total':
+                percentage = (phase_time / total_time * 100) if total_time > 0 else 0
+                lines.append(f"  {phase_name.replace('_', ' ').title()}: {phase_time:.2f}s ({percentage:.1f}%)")
+        
+        lines.extend([
+            "",
+            "💰 Cost Breakdown by Provider:"
+        ])
+        
+        # Add provider-specific cost and timing details
+        for provider, cost in cost_summary.costs_by_provider.items():
+            calls = cost_summary.calls_by_provider[provider]
+            if calls > 0:
+                avg_cost = cost / calls
+                
+                # Calculate average response time for this provider
+                from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
+                tracker = get_global_cost_tracker()
+                provider_calls = [call for call in tracker.get_detailed_costs(1000) 
+                                if call.provider == provider and call.duration_ms > 0]
+                
+                if provider_calls:
+                    avg_response_time = sum(call.duration_ms for call in provider_calls) / len(provider_calls)
+                    total_provider_time = sum(call.duration_ms for call in provider_calls) / 1000  # Convert to seconds
+                    
+                    lines.append(
+                        f"  {provider.value}: ${cost:.6f} ({calls} calls, "
+                        f"avg ${avg_cost:.6f}/call, "
+                        f"avg {avg_response_time:.0f}ms/call, "
+                        f"total {total_provider_time:.1f}s)"
+                    )
+                else:
+                    lines.append(f"  {provider.value}: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
+        
+        # Add efficiency metrics
+        if cost_summary.call_count > 0:
+            lines.extend([
+                "",
+                "⚡ Efficiency Metrics:",
+                f"  Calls per Second: {cost_summary.call_count/total_time:.2f}" if total_time > 0 else "  Calls per Second: 0.00",
+                f"  Average Cost per Call: ${cost_summary.total_cost/cost_summary.call_count:.6f}",
+                f"  Processing Time: {total_time:.2f}s for {cost_summary.call_count} API calls"
+            ])
+        
+        return "\n".join(lines)
 
     def _save_comprehensive_json(self, comprehensive_json: Dict[str, Any], image_source: str) -> str:
         """
