@@ -592,9 +592,8 @@ class Extractor:
                 spotify_extractor = SpotifyExtractor()
                 kg_extractor = GoogleKGExtractor()
                 places_extractor = GooglePlacesExtractor()
-                # tavily_extractor = TavilyExtractor()  # Commented out - replaced with Google CSE
-
-                # Replace Tavily with Google Custom Search + Gemini
+                
+                # Use Google Custom Search + Gemini for social media enrichment
                 from de_onderbuik.extractors.google_custom_search_extractor import (
                     GoogleCustomSearchExtractor,
                 )
@@ -604,8 +603,6 @@ class Extractor:
                     SpotifyEnrichmentProvider(spotify_extractor),
                     GoogleKGEnrichmentProvider(kg_extractor),
                     GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
-                    # FirecrawlWebEnrichmentProvider(tavily_extractor),  # Commented out - using Google CSE
-                    # SocialMediaEnrichmentProvider(tavily_extractor)   # Commented out - using Google CSE
                     GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor)
                 ]
 

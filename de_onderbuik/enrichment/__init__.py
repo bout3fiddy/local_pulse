@@ -68,15 +68,11 @@ from de_onderbuik.enrichment.orchestrator import TextEnrichmentOrchestrator
 from de_onderbuik.enrichment.providers import (
     GoogleKGEnrichmentProvider,
     GooglePlacesEnrichmentProvider,
-    SocialMediaEnrichmentProvider,
     SpotifyEnrichmentProvider,
-    URLContentProvider,
 )
 from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
 from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
 from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
-from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
-from de_onderbuik.scrapers.firecrawl_scraper import FirecrawlScraper
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -157,13 +153,7 @@ def create_text_enricher(
     except Exception as e:
         logger.warning(f"Google Places extractor initialization failed: {e}")
 
-    # tavily_extractor = None  # Commented out - replaced with Google CSE
-    # try:
-    #     tavily_extractor = TavilyExtractor(api_key=tavily_api_key)
-    # except Exception as e:
-    #     logger.warning(f"Tavily extractor initialization failed: {e}")
-
-    # Replace Tavily with Google Custom Search + Gemini
+    # Initialize Google Custom Search + Gemini (replacement for Tavily)
     google_cse_extractor = None
     try:
         from de_onderbuik.extractors.google_custom_search_extractor import (
@@ -194,14 +184,8 @@ def create_text_enricher(
         from de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
         providers.append(GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor))
 
-    # Disabled FirecrawlWebEnrichmentProvider to avoid scraping unsupported sites like LinkedIn
-    # from web search results. URLContentProvider handles poster URLs separately.
-    # if tavily_extractor:
-    #     providers.append(FirecrawlWebEnrichmentProvider(tavily_extractor))
-
-    # Create URL content provider using Google CSE (commented out for now)
-    # url_provider = URLContentProvider(google_cse_extractor) if google_cse_extractor else None
-    url_provider = None  # Disable URL content provider for now
+    # URL content provider disabled - not used in main pipeline
+    url_provider = None
 
     # Create filter and formatter
     enrichment_filter = RuleBasedEnrichmentFilter()
