@@ -68,9 +68,7 @@ from de_onderbuik.enrichment.contracts import (
     EntityData,
     EntityExtractor,
 )
-from de_onderbuik.enrichment.providers import (
-    URLContentProvider,
-)
+# URLContentProvider import removed - dead code
 from de_onderbuik.utils.rich_utils import print_error, print_panel, print_success, progress_context
 
 # Configure logging
@@ -94,7 +92,7 @@ class TextEnrichmentOrchestrator:
         enrichment_providers: List[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
-        url_content_provider: Optional[URLContentProvider] = None
+        url_content_provider: Optional[Any] = None  # URLContentProvider removed
     ):
         """
         Initialize enrichment orchestrator.
@@ -604,7 +602,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         enrichment_providers: List[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
-        url_content_provider: Optional[URLContentProvider] = None,
+        url_content_provider: Optional[Any] = None,  # URLContentProvider removed
         max_workers: int = 4
     ):
         """
