@@ -41,14 +41,13 @@ Performance Notes:
     - Batch processing for multiple venues recommended
 """
 
-import logging
 import hashlib
-from typing import Dict, Any, List, Optional, Tuple
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 from de_onderbuik.core.openrouter import OpenRouterClient
-from de_onderbuik.enrichment.contracts import EntityData
 
 # Configure logging
 logger = logging.getLogger(__name__)

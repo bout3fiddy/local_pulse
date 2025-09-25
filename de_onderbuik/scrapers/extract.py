@@ -46,23 +46,27 @@ Performance Notes:
     - Cost: Higher than text-only due to heavyweight vision model
 """
 
+import json
 import logging
 import time
-import json
 from dataclasses import dataclass, field
-from typing import Optional, Dict, Any, List
 from datetime import datetime
+from typing import Any, Dict, List, Optional
 
-from de_onderbuik.scrapers.ingest_image import (
-    ImageIngestor, ImageIngestionError, ImageLoadError, ImageProcessingError
-)
-from de_onderbuik.core.enrich_text import TextEnricher, TextEnrichmentError
-from de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
+from de_onderbuik.core.enrich_text import TextEnricher
 from de_onderbuik.enrichment.contracts import EnrichmentConfig
-from de_onderbuik.utils.rich_utils import (
-    setup_rich_logging, print_panel, print_success, print_error, print_warning
+from de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
+from de_onderbuik.scrapers.ingest_image import (
+    ImageIngestor,
 )
-from de_onderbuik.utils.cost_calculator import get_global_cost_tracker, format_cost_summary
+from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
+from de_onderbuik.utils.rich_utils import (
+    print_error,
+    print_panel,
+    print_success,
+    print_warning,
+    setup_rich_logging,
+)
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -203,7 +207,7 @@ class Extractor:
         """
         # Set all modules to WARNING level FIRST for cleaner output
         self._configure_logging()
-        
+
         # Initialize vision ingestor with heavy model for comprehensive analysis
         self.vision_model = vision_model or "google/gemini-2.5-pro"
         self.vision_ingestor = ImageIngestor(model=self.vision_model)
@@ -243,7 +247,7 @@ class Extractor:
         logging.getLogger('de_onderbuik.scrapers.ingest_image').setLevel(logging.WARNING)
         logging.getLogger('de_onderbuik.core.enrich_text').setLevel(logging.WARNING)
         logging.getLogger('de_onderbuik.enrichment').setLevel(logging.WARNING)
-        
+
         # Set root logger to WARNING to catch all other modules
         logging.getLogger().setLevel(logging.WARNING)
 
@@ -318,7 +322,7 @@ class Extractor:
                 'events': combined_result.events,
                 'website': combined_result.website
             }
-            
+
             enriched_text = self._enrich_with_context_parallel(
                 poster_text,
                 vision_context,
@@ -335,10 +339,10 @@ class Extractor:
 
             # Create comprehensive JSON output and save to file
             comprehensive_json = self._create_comprehensive_output(combined_result, enriched_text, total_time)
-            
+
             # Save to outputs directory
             output_file = self._save_comprehensive_json(comprehensive_json, image_source)
-            
+
             if display_progress:
                 # Display comprehensive JSON in progress mode
                 print_panel(
@@ -347,14 +351,14 @@ class Extractor:
                     style="bold green"
                 )
                 print_success(f"Analysis complete in {total_time:.2f}s | Saved to: {output_file}")
-                
+
                 # Get cost summary for display at the very end
                 cost_tracker = get_global_cost_tracker()
                 cost_summary = cost_tracker.get_cost_summary()
-                
+
                 # Create enhanced cost summary with timing and entity information
                 enhanced_cost_summary = self._create_enhanced_cost_summary(cost_summary, phase_times, total_time, comprehensive_json)
-                
+
                 # Display consolidated cost summary at the very end
                 print_panel(
                     enhanced_cost_summary,
@@ -365,7 +369,7 @@ class Extractor:
                 # In quiet mode, just show the file location and basic cost info
                 print(f"Analysis complete in {total_time:.2f}s")
                 print(f"Results saved to: {output_file}")
-                
+
                 # Show simple cost summary in quiet mode
                 cost_tracker = get_global_cost_tracker()
                 cost_summary = cost_tracker.get_cost_summary()
@@ -389,46 +393,6 @@ class Extractor:
                     style="red"
                 )
             raise ExtractionError(error_msg) from e
-
-    def analyze_poster(
-        self,
-        image_source: str,
-        max_entities: int = 10,
-        display_progress: bool = False
-    ) -> Dict[str, Any]:
-        """Run combined vision+OCR and enrichment, returning structured data.
-
-        @summary: Convenience wrapper delivering both raw combined analysis and enrichment output.
-        @param image_source: Image URL or local path to analyse.
-        @type image_source: str
-        @param max_entities: Maximum number of entities to enrich.
-        @type max_entities: int
-        @param display_progress: Whether to emit Rich progress panels.
-        @type display_progress: bool
-        @return: Dictionary containing combined JSON, poster text, and enriched narrative.
-        @rtype: Dict[str, Any]
-        """
-        combined = self._combined_vision_ocr(
-            image_source,
-            display_progress=display_progress
-        )
-
-        vision_context_payload = combined.vision_context if isinstance(combined.vision_context, dict) else {"raw": combined.vision_context}
-        vision_context = json.dumps(vision_context_payload, indent=2)
-        enriched_text = self._enrich_with_context_parallel(
-            combined.poster_text,
-            vision_context,
-            max_entities,
-            display_progress,
-                combined_entities=combined.entities,
-                event_context={'events': combined.events, 'website': combined.website}
-        )
-
-        return {
-            "combined": combined.raw_json,
-            "poster_text": combined.poster_text,
-            "enriched_text": enriched_text
-        }
 
     @staticmethod
     def _sanitize_json_response(raw_response: str) -> str:
@@ -500,7 +464,7 @@ class Extractor:
                 ) from json_err
 
             result = CombinedVisionOCRResult.from_payload(parsed_payload)
-            
+
             # Handle QR code extraction if needed
             if result.website.get("source") == "qr_code" and not result.website.get("url"):
                 qr_url = self._extract_qr_url(image_source)
@@ -537,17 +501,17 @@ class Extractor:
         try:
             # Import QR extractor from the extractors module
             from de_onderbuik.extractors.qr_extractor import QRExtractor
-            
+
             qr_extractor = QRExtractor()
             results = qr_extractor.extract_qr_codes(image_source)
-            
+
             if results['success'] and results['qr_codes']:
                 # Find the first valid URL
                 for qr in results['qr_codes']:
                     if qr.get('is_url', False):
                         logger.info(f"Extracted QR URL: {qr['data']}")
                         return qr['data']
-            
+
             logger.info("No valid URLs found in QR codes")
             return None
 
@@ -608,19 +572,19 @@ class Extractor:
         try:
             # Initialize parallelized orchestrator if not already done
             if self.parallel_orchestrator is None:
+                from de_onderbuik.core.openrouter import OpenRouterClient
                 from de_onderbuik.enrichment.entity_extraction import ParallelizedEntityExtractor
-                from de_onderbuik.enrichment.providers import (
-                    SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
-                    GooglePlacesEnrichmentProvider, FirecrawlWebEnrichmentProvider,
-                    SocialMediaEnrichmentProvider, GoogleCSESocialMediaEnrichmentProvider
-                )
                 from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
                 from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
-                from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+                from de_onderbuik.enrichment.providers import (
+                    GoogleCSESocialMediaEnrichmentProvider,
+                    GoogleKGEnrichmentProvider,
+                    GooglePlacesEnrichmentProvider,
+                    SpotifyEnrichmentProvider,
+                )
                 from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
                 from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
-                from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
-                from de_onderbuik.core.openrouter import OpenRouterClient
+                from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
 
                 openrouter_client = OpenRouterClient()
                 parallel_extractor = ParallelizedEntityExtractor(openrouter_client)
@@ -629,9 +593,11 @@ class Extractor:
                 kg_extractor = GoogleKGExtractor()
                 places_extractor = GooglePlacesExtractor()
                 # tavily_extractor = TavilyExtractor()  # Commented out - replaced with Google CSE
-                
+
                 # Replace Tavily with Google Custom Search + Gemini
-                from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+                from de_onderbuik.extractors.google_custom_search_extractor import (
+                    GoogleCustomSearchExtractor,
+                )
                 google_cse_extractor = GoogleCustomSearchExtractor()
 
                 providers = [
@@ -655,7 +621,7 @@ class Extractor:
                 max_entities=max_entities,
                 enable_progress=display_progress
             )
-            
+
             # Enable enrichment data capture
             config.store_enrichment_data = True
 
@@ -694,7 +660,7 @@ class Extractor:
         try:
             # Parse enriched text to extract enrichment data
             enrichment_data = self._extract_enrichment_data_from_text(enriched_text)
-            
+
             # Create base structure from vision analysis
             comprehensive_output = {
                 "metadata": {
@@ -709,30 +675,30 @@ class Extractor:
                 "website": combined_result.website,
                 "entities": []
             }
-            
+
             # Merge enrichment data into entities (minimal, clean data only)
             for entity in combined_result.entities:
                 enriched_entity = entity.copy()
                 entity_name = entity.get('name', '')
-                
+
                 # Add minimal Spotify data if available
                 if enrichment_data.get('spotify', {}).get(entity_name):
                     spotify_data = enrichment_data['spotify'][entity_name]
                     spotify_url = spotify_data.get('spotify_url', '')
                     top_tracks = spotify_data.get('top_tracks', [])
-                    
+
                     if spotify_url or top_tracks:
                         enriched_entity['spotify'] = {
                             "url": spotify_url,
                             "top_tracks": top_tracks[:3]  # Only top 3 tracks
                         }
-                
+
                 # Add minimal social media data if available
                 if enrichment_data.get('social_media', {}).get(entity_name):
                     social_data = enrichment_data['social_media'][entity_name]
                     social_platforms = social_data.get('social_platforms', {})
                     high_level_info = social_data.get('high_level_info', '')
-                    
+
                     # Extract only clean URLs from social platforms
                     social_urls = {}
                     for platform, info in social_platforms.items():
@@ -748,19 +714,19 @@ class Extractor:
                                 # Only keep relevant social media platforms (no LinkedIn)
                                 if any(domain in url.lower() for domain in ['instagram.com', 'facebook.com', 'tiktok.com', 'youtube.com', 'snapchat.com']) or platform == 'website':
                                     social_urls[platform] = url
-                    
+
                     if social_urls:
                         enriched_entity['social_media'] = social_urls
-                    
+
                     # Add full description (no truncation)
                     if high_level_info:
                         enriched_entity['description'] = high_level_info.strip()
-                    
+
                     # Add search query for debugging
                     search_query = social_data.get('search_query', '')
                     if search_query:
                         enriched_entity['search_query'] = search_query
-                
+
                 # Add minimal venue data if available
                 if enrichment_data.get('google_places', {}).get(entity_name):
                     places_data = enrichment_data['google_places'][entity_name]
@@ -772,11 +738,11 @@ class Extractor:
                             "rating": top_result.get('rating', ''),
                             "website": top_result.get('website', '')
                         }
-                
+
                 comprehensive_output['entities'].append(enriched_entity)
-            
+
             return comprehensive_output
-            
+
         except Exception as e:
             self.logger.exception(f"Failed to create comprehensive output: {e}")
             # Return basic structure on error
@@ -803,28 +769,28 @@ class Extractor:
         if hasattr(self, 'enrichment_data') and self.enrichment_data:
             # Convert EnrichmentData object to dictionary
             enrichment_dict = {}
-            
+
             # Extract Spotify data
             if hasattr(self.enrichment_data, 'spotify'):
                 enrichment_dict['spotify'] = self.enrichment_data.spotify
-            
-            # Extract social media data  
+
+            # Extract social media data
             if hasattr(self.enrichment_data, 'social_media'):
                 enrichment_dict['social_media'] = self.enrichment_data.social_media
-            
+
             # Extract Google Places data
             if hasattr(self.enrichment_data, 'google_places'):
                 enrichment_dict['google_places'] = self.enrichment_data.google_places
-            
+
             # Extract other provider data
             for attr_name in dir(self.enrichment_data):
                 if not attr_name.startswith('_') and attr_name not in ['spotify', 'social_media', 'google_places', 'location', 'website_content']:
                     attr_value = getattr(self.enrichment_data, attr_name)
                     if attr_value:
                         enrichment_dict[attr_name] = attr_value
-            
+
             return enrichment_dict
-        
+
             return {}
 
     def _create_enhanced_cost_summary(self, cost_summary: Any, phase_times: Dict[str, float], total_time: float, comprehensive_json: Dict[str, Any]) -> str:
@@ -837,21 +803,20 @@ class Extractor:
         @param comprehensive_json: Complete analysis results for entity stats
         @return: Enhanced formatted cost summary string
         """
-        from de_onderbuik.utils.cost_calculator import format_cost_summary
-        
+
         # Calculate entity statistics
         entities = comprehensive_json.get("entities", [])
         total_entities = len(entities)
-        
+
         # Calculate enrichment statistics
         entities_with_social_media = sum(1 for entity in entities if entity.get("social_media"))
         entities_with_descriptions = sum(1 for entity in entities if entity.get("description"))
         entities_with_search_queries = sum(1 for entity in entities if entity.get("search_query"))
-        
+
         # Calculate average confidence
         confidences = [entity.get("confidence", 0) for entity in entities if entity.get("confidence")]
         avg_confidence = sum(confidences) / len(confidences) if confidences else 0
-        
+
         # Count social media platforms found
         total_social_links = 0
         platform_counts = {}
@@ -860,7 +825,7 @@ class Extractor:
             total_social_links += len(social_media)
             for platform in social_media.keys():
                 platform_counts[platform] = platform_counts.get(platform, 0) + 1
-        
+
         # Start with enhanced summary
         lines = [
             "=== COST & PERFORMANCE SUMMARY ===",
@@ -876,45 +841,45 @@ class Extractor:
             f"  Entities with Descriptions: {entities_with_descriptions}/{total_entities} ({entities_with_descriptions/total_entities*100:.1f}%)" if total_entities > 0 else "  Entities with Descriptions: 0/0",
             f"  Total Social Media Links: {total_social_links}",
         ]
-        
+
         # Add platform breakdown if we found social media
         if platform_counts:
             lines.append("  Platform Breakdown:")
             for platform, count in sorted(platform_counts.items()):
                 lines.append(f"    {platform.title()}: {count} entities")
-        
+
         lines.extend([
             "",
             "📊 Performance Breakdown:"
         ])
-        
+
         # Add phase timing breakdown
         for phase_name, phase_time in phase_times.items():
             if phase_name != 'total':
                 percentage = (phase_time / total_time * 100) if total_time > 0 else 0
                 lines.append(f"  {phase_name.replace('_', ' ').title()}: {phase_time:.2f}s ({percentage:.1f}%)")
-        
+
         lines.extend([
             "",
             "💰 Cost Breakdown by Provider:"
         ])
-        
+
         # Add provider-specific cost and timing details
         for provider, cost in cost_summary.costs_by_provider.items():
             calls = cost_summary.calls_by_provider[provider]
             if calls > 0:
                 avg_cost = cost / calls
-                
+
                 # Calculate average response time for this provider
                 from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
                 tracker = get_global_cost_tracker()
-                provider_calls = [call for call in tracker.get_detailed_costs(1000) 
+                provider_calls = [call for call in tracker.get_detailed_costs(1000)
                                 if call.provider == provider and call.duration_ms > 0]
-                
+
                 if provider_calls:
                     avg_response_time = sum(call.duration_ms for call in provider_calls) / len(provider_calls)
                     total_provider_time = sum(call.duration_ms for call in provider_calls) / 1000  # Convert to seconds
-                    
+
                     lines.append(
                         f"  {provider.value}: ${cost:.6f} ({calls} calls, "
                         f"avg ${avg_cost:.6f}/call, "
@@ -923,7 +888,7 @@ class Extractor:
                     )
                 else:
                     lines.append(f"  {provider.value}: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
-        
+
         # Add efficiency metrics
         if cost_summary.call_count > 0:
             lines.extend([
@@ -933,7 +898,7 @@ class Extractor:
                 f"  Average Cost per Call: ${cost_summary.total_cost/cost_summary.call_count:.6f}",
                 f"  Processing Time: {total_time:.2f}s for {cost_summary.call_count} API calls"
             ])
-        
+
         return "\n".join(lines)
 
     def _save_comprehensive_json(self, comprehensive_json: Dict[str, Any], image_source: str) -> str:
@@ -945,26 +910,25 @@ class Extractor:
         @return: Path to saved file
         """
         try:
-            import os
             from pathlib import Path
-            
+
             # Create outputs directory if it doesn't exist
             outputs_dir = Path("outputs")
             outputs_dir.mkdir(exist_ok=True)
-            
+
             # Generate filename from image source
             image_name = Path(image_source).stem
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"{image_name}_{timestamp}_analysis.json"
             output_path = outputs_dir / filename
-            
+
             # Write JSON file
             with open(output_path, 'w', encoding='utf-8') as f:
                 json.dump(comprehensive_json, f, indent=2, ensure_ascii=False)
-            
+
             self.logger.info(f"Comprehensive analysis saved to: {output_path}")
             return str(output_path)
-            
+
         except Exception as e:
             self.logger.exception(f"Failed to save comprehensive JSON: {e}")
             return "outputs/analysis_save_failed.json"
@@ -1004,9 +968,8 @@ class Extractor:
 
 def main():
     """Enhanced CLI function with flexible analysis modes."""
-    import sys
-    import os
     import argparse
+    import sys
 
     # Setup Rich logging for CLI
     setup_rich_logging()
@@ -1026,7 +989,7 @@ Examples:
   poetry run python de_onderbuik/scrapers/extract.py --quiet poster.jpg
         """
     )
-    
+
     parser.add_argument(
         "image_source",
         help="Image URL or file path to analyze"
@@ -1048,7 +1011,7 @@ Examples:
         action="store_true",
         help="Suppress progress display and show only results"
     )
-    
+
     try:
         args = parser.parse_args()
     except SystemExit:
@@ -1069,14 +1032,14 @@ Examples:
             print_panel(f"🎯 [bold]{mode_desc}[/bold]", style="bold magenta")
 
         extractor = Extractor()
-        
+
         if args.mode == "combined":
             # Just run combined vision+OCR analysis
             combined = extractor._combined_vision_ocr(
                 args.image_source,
                 display_progress=display_progress
             )
-            
+
             if args.quiet:
                 # Output structured JSON for scripting
                 print(json.dumps(combined.raw_json, indent=2))
@@ -1101,7 +1064,7 @@ Examples:
                     title="🧾 Entity & Event Insight",
                     style="yellow"
                 )
-                
+
         elif args.mode == "full":
             # Run complete enrichment pipeline
             enriched_text = extractor.extract_and_enrich(
@@ -1109,7 +1072,7 @@ Examples:
                 max_entities=args.max_entities or 999,  # Use high number if None to process all entities
                 display_progress=display_progress
             )
-            
+
             if args.quiet:
                 print(enriched_text)
             else:

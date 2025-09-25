@@ -10,14 +10,12 @@ Purpose:
 from dataclasses import dataclass
 from typing import List
 
-import pytest
-
+from de_onderbuik.enrichment.contracts import EntityData
 from de_onderbuik.enrichment.event_analysis import (
     DynamicEntityLimitManager,
     EventTypeDetector,
     EventTypeResult,
 )
-from de_onderbuik.enrichment.contracts import EntityData
 
 
 @dataclass

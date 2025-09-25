@@ -24,7 +24,7 @@ Usage:
 """
 
 from .google_kg_extractor import GoogleKGExtractor
-from .google_places_extractor import GooglePlacesExtractor  
+from .google_places_extractor import GooglePlacesExtractor
 from .qr_extractor import QRExtractor
 from .spotify_extractor import SpotifyExtractor
 from .tavily_extractor import TavilyExtractor
@@ -32,7 +32,7 @@ from .tavily_extractor import TavilyExtractor
 __all__ = [
     'GoogleKGExtractor',
     'GooglePlacesExtractor',
-    'QRExtractor', 
+    'QRExtractor',
     'SpotifyExtractor',
     'TavilyExtractor'
 ]

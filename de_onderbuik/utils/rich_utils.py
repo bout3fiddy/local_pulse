@@ -34,18 +34,18 @@ Dependencies:
 """
 
 import logging
-from typing import Dict, Any, List, Optional, Union
 from contextlib import contextmanager
+from typing import Any, Dict, List, Optional
 
 try:
+    from rich import box
+    from rich.columns import Columns
     from rich.console import Console
+    from rich.logging import RichHandler
     from rich.panel import Panel
+    from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.table import Table
     from rich.text import Text
-    from rich.logging import RichHandler
-    from rich.progress import Progress, SpinnerColumn, TextColumn
-    from rich.columns import Columns
-    from rich import box
     RICH_AVAILABLE = True
 except ImportError:
     RICH_AVAILABLE = False
@@ -114,38 +114,38 @@ def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None,
     if not data:
         print("No data to display")
         return
-        
+
     if RICH_AVAILABLE:
         console = get_console()
         table = Table(title=title, show_header=True, header_style="bold magenta")
-        
+
         # Use provided headers or extract from first row
         if headers:
             columns = headers
         else:
             columns = list(data[0].keys()) if data else []
-        
+
         for column in columns:
             table.add_column(column, style="cyan")
-        
+
         for row in data:
             table.add_row(*[str(row.get(col, "")) for col in columns])
-        
+
         console.print(table)
     else:
         if title:
             print(f"\n{title}")
             print("-" * len(title))
-        
+
         if headers:
             columns = headers
         else:
             columns = list(data[0].keys()) if data else []
-        
+
         # Print headers
         print(" | ".join(columns))
         print("-" * (len(" | ".join(columns))))
-        
+
         # Print rows
         for row in data:
             print(" | ".join(str(row.get(col, "")) for col in columns))
@@ -214,10 +214,10 @@ def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
         table = Table(show_header=False, box=box.SIMPLE)
         table.add_column("Key", style="cyan", no_wrap=True)
         table.add_column("Value", style="white")
-        
+
         for key, value in data.items():
             table.add_row(str(key), str(value))
-        
+
         if title:
             console.print(Panel(table, title=title, style="blue"))
         else:
@@ -226,7 +226,7 @@ def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
         if title:
             print(f"\n{title}")
             print("-" * len(title))
-        
+
         for key, value in data.items():
             print(f"{key}: {value}")
 
@@ -240,13 +240,13 @@ def print_list_items(items: List[str], title: str = "", numbered: bool = False) 
     """
     if title:
         print_panel(title, style="blue")
-    
+
     for i, item in enumerate(items, 1):
         if numbered:
             prefix = f"{i}. "
         else:
             prefix = "• "
-        
+
         if RICH_AVAILABLE:
             console = get_console()
             console.print(f"{prefix}{item}")
@@ -277,15 +277,15 @@ def print_extraction_summary(text: str, source: str) -> None:
     char_count = len(text)
     word_count = len(text.split()) if text.strip() else 0
     line_count = len(text.splitlines()) if text.strip() else 0
-    
+
     summary_data = {
         "Characters": f"{char_count:,}",
         "Words": f"{word_count:,}",
         "Lines": f"{line_count:,}"
     }
-    
+
     print_key_value_pairs(summary_data, "✅ Extraction Complete")
-    
+
     if text.strip():
         print_panel(text, title="📝 Extracted Text", style="white")
     else:

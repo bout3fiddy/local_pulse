@@ -45,13 +45,12 @@ Performance Notes:
     - CPU intensive: Minimal (mostly assertion checking)
 """
 
-import pytest
-import unittest.mock as mock
-from typing import Dict, List, Any, Optional
-from unittest.mock import MagicMock, patch, Mock
+from unittest.mock import Mock
 
+import pytest
+
+from de_onderbuik.enrichment.contracts import EnrichmentConfig, EntityData
 from de_onderbuik.enrichment.providers import SocialMediaEnrichmentProvider
-from de_onderbuik.enrichment.contracts import EntityData, EnrichmentConfig
 from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
 
 
@@ -104,27 +103,27 @@ class TestSocialMediaEnrichmentProvider:
         # Test performer query
         performer_entity = EntityData(name="Radiohead", entity_type="performer", context="band")
         query = self.provider._build_social_media_query(performer_entity)
-        assert '"Radiohead" instagram facebook twitter tiktok official social media music artist band' == query
+        assert query == '"Radiohead" instagram facebook twitter tiktok official social media music artist band'
 
         # Test venue query
         venue_entity = EntityData(name="TivoliVredenburg", entity_type="venue", context="concert hall")
         query = self.provider._build_social_media_query(venue_entity)
-        assert '"TivoliVredenburg" instagram facebook twitter official social media venue location' == query
+        assert query == '"TivoliVredenburg" instagram facebook twitter official social media venue location'
 
         # Test event query
         event_entity = EntityData(name="Tomorrowland", entity_type="event", context="festival")
         query = self.provider._build_social_media_query(event_entity)
-        assert '"Tomorrowland" instagram facebook twitter tiktok official event festival' == query
+        assert query == '"Tomorrowland" instagram facebook twitter tiktok official event festival'
 
         # Test organizer query
         organizer_entity = EntityData(name="Live Nation", entity_type="organizer", context="promoter")
         query = self.provider._build_social_media_query(organizer_entity)
-        assert '"Live Nation" instagram facebook twitter official promoter organizer' == query
+        assert query == '"Live Nation" instagram facebook twitter official promoter organizer'
 
         # Test unknown entity type
         unknown_entity = EntityData(name="Unknown Entity", entity_type="unknown", context="test")
         query = self.provider._build_social_media_query(unknown_entity)
-        assert '"Unknown Entity" instagram facebook twitter tiktok official social media' == query
+        assert query == '"Unknown Entity" instagram facebook twitter tiktok official social media'
 
     def test_extract_social_urls_from_text(self):
         """Test extraction of social media URLs from text content."""
@@ -292,7 +291,7 @@ class TestSocialMediaEnrichmentProvider:
         assert 'No social media profiles found' not in summary
 
         # Test empty platforms
-        empty_platforms = {platform: {'found': False} for platform in platforms.keys()}
+        empty_platforms = {platform: {'found': False} for platform in platforms}
         empty_summary = self.provider._build_social_summary(empty_platforms)
         assert 'No social media profiles found' in empty_summary
 

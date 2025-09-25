@@ -48,19 +48,20 @@ Performance Notes:
 
 import logging
 import re
-import requests
-from typing import Dict, Any, Optional, List
 from datetime import datetime
-from urllib.parse import urlparse, urljoin
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+
+import requests
 
 try:
-    from bs4 import BeautifulSoup
     import lxml
+    from bs4 import BeautifulSoup
     BEAUTIFULSOUP_AVAILABLE = True
 except ImportError:
     BEAUTIFULSOUP_AVAILABLE = False
 
-from de_onderbuik.utils.cost_calculator import CostTracker, APIProvider
+from de_onderbuik.utils.cost_calculator import APIProvider, CostTracker
 
 # Configure logging
 logger = logging.getLogger(__name__)
