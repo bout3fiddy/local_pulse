@@ -60,11 +60,11 @@ def get_console() -> 'Console':
         _console = Console(width=None)  # No width limit to prevent truncation
     return _console
 
-def setup_rich_logging(level: int = logging.INFO) -> None:
+def setup_rich_logging(level: int = logging.WARNING) -> None:
     """
     Configure logging with Rich handler if available.
     
-    @param level: Logging level
+    @param level: Logging level (defaults to WARNING for cleaner output)
     @type level: int
     """
     if RICH_AVAILABLE:

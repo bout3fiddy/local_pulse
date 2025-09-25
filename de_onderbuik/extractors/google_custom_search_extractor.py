@@ -438,7 +438,11 @@ class GoogleCustomSearchExtractor:
         # Create comprehensive prompt for entity enrichment
         prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.
 
-Analyze "{entity_name}" based on these search results and return ONLY this JSON structure:
+Analyze "{entity_name}" based on these search results and return ONLY this JSON structure.
+
+FOCUS ON: Official social media profiles (Instagram, TikTok, YouTube, Snapchat, Facebook PROFILES only), personal/official websites, and accurate biographical information.
+
+EXCLUDE: LinkedIn profiles, Facebook group posts, generic company pages, news articles, unrelated content.
 
 Search Results:
 {context}
@@ -565,25 +569,39 @@ Focus on accuracy and only include information that can be directly inferred fro
     
     def _extract_social_media_from_results(self, search_results: Dict[str, Any]) -> Dict[str, str]:
         """
-        Extract social media links from search results.
+        Extract relevant social media links from search results.
+        
+        Focus on: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, and official websites.
+        Exclude: LinkedIn, Facebook groups, generic pages.
         """
         social_media = {}
         
         for item in search_results.get("items", []):
-            url = item.get("link", "").lower()
+            url = item.get("link", "")
+            url_lower = url.lower()
             
-            if "instagram.com" in url:
-                social_media["instagram"] = item.get("link", "")
-            elif "facebook.com" in url:
-                social_media["facebook"] = item.get("link", "")
-            elif "twitter.com" in url or "x.com" in url:
-                social_media["twitter"] = item.get("link", "")
-            elif "tiktok.com" in url:
-                social_media["tiktok"] = item.get("link", "")
-            elif "youtube.com" in url:
-                social_media["youtube"] = item.get("link", "")
-            elif "linkedin.com" in url:
-                social_media["other"] = item.get("link", "")
+            # Instagram profiles
+            if "instagram.com" in url_lower and "/p/" not in url_lower:
+                social_media["instagram"] = url
+            # TikTok profiles  
+            elif "tiktok.com" in url_lower and "/@" in url_lower:
+                social_media["tiktok"] = url
+            # YouTube channels (not individual videos)
+            elif "youtube.com" in url_lower and ("/c/" in url_lower or "/channel/" in url_lower or "/@" in url_lower):
+                social_media["youtube"] = url
+            # Snapchat profiles
+            elif "snapchat.com" in url_lower and "/add/" in url_lower:
+                social_media["snapchat"] = url
+            # Facebook profiles (not groups or posts)
+            elif "facebook.com" in url_lower and "/groups/" not in url_lower and "/posts/" not in url_lower and "/photo.php" not in url_lower:
+                # Only include if it looks like a profile/page
+                if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
+                    social_media["facebook"] = url
+            # Official websites (common artist/creative domains)
+            elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
+                # Only include if it looks like a personal/official website
+                if not social_media.get("website"):  # Only one website
+                    social_media["website"] = url
         
         return social_media
     

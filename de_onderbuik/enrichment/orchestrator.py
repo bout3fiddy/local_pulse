@@ -501,7 +501,8 @@ class TextEnrichmentOrchestrator:
                             
                         except Exception as e:
                             provider_name = provider.get_provider_name()
-                            self.logger.warning(f"Provider {provider_name} failed: {e}")
+                            self.logger.error(f"Provider {provider_name} failed: {e}")
+                            raise RuntimeError(f"Provider {provider_name} failed: {e}") from e
         else:
             # Same logic without progress display
             for provider in self.providers:
@@ -509,19 +510,16 @@ class TextEnrichmentOrchestrator:
                     try:
                         provider_name = provider.get_provider_name()
                         # Pass context parameters to providers that support them
-                        try:
-                            if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
-                                provider_data = provider.enrich_entities(entities, config, raw_text, vision_context)
-                            else:
-                                provider_data = provider.enrich_entities(entities, config)
-                        except TypeError:
-                            # Fallback for providers that don't support additional parameters
+                        if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
+                            provider_data = provider.enrich_entities(entities, config, raw_text, vision_context)
+                        else:
                             provider_data = provider.enrich_entities(entities, config)
                         setattr(enrichment_data, provider_name, provider_data)
                         
                     except Exception as e:
                         provider_name = provider.get_provider_name()
-                        self.logger.warning(f"Provider {provider_name} failed: {e}")
+                        self.logger.error(f"Provider {provider_name} failed: {e}")
+                        raise RuntimeError(f"Provider {provider_name} failed: {e}") from e
         
         self.logger.info("Multi-source enrichment phase complete")
         return enrichment_data
@@ -987,8 +985,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 return provider_name, provider_data
                 
             except Exception as e:
-                self.logger.warning(f"❌ {provider_name} enrichment failed: {e}")
-                return provider_name, None
+                self.logger.error(f"❌ {provider_name} enrichment failed: {e}")
+                raise RuntimeError(f"{provider_name} enrichment failed: {e}") from e
 
         # Execute targeted enrichment in parallel
         try:
@@ -1016,7 +1014,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                                     progress.update(task, description=f"✅ {completed_count}/{len(enrichment_tasks)} targeted providers complete")
 
                             except Exception as e:
-                                self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
+                                self.logger.error(f"❌ {provider_name} failed during parallel execution: {e}")
+                                raise RuntimeError(f"{provider_name} parallel execution failed: {e}") from e
                 else:
                     # Run without progress display
                     future_to_task = {
@@ -1032,19 +1031,12 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                         except Exception as e:
                             task_info = future_to_task[future]
                             provider_name = task_info[0]
-                            self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
+                            self.logger.error(f"❌ {provider_name} failed during parallel execution: {e}")
+                            raise RuntimeError(f"{provider_name} parallel execution failed: {e}") from e
 
         except Exception as e:
-            self.logger.error(f"Parallel targeted enrichment failed, falling back to sequential: {e}")
-            # Fallback to sequential execution
-            for task_info in enrichment_tasks:
-                try:
-                    result_name, provider_data = enrich_with_targeted_provider(task_info)
-                    if provider_data is not None:
-                        setattr(enrichment_data, result_name, provider_data)
-                except Exception as fallback_error:
-                    provider_name = task_info[0]
-                    self.logger.warning(f"❌ {provider_name} failed in fallback execution: {fallback_error}")
+            self.logger.error(f"Parallel targeted enrichment failed: {e}")
+            raise RuntimeError(f"Parallel enrichment execution failed: {e}") from e
 
         self.logger.info("🎯 Targeted multi-source enrichment phase complete")
         return enrichment_data
