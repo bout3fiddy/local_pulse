@@ -884,7 +884,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
         # Get provider instances for targeted enrichment
         spotify_provider = None
-        tavily_provider = None
+        social_media_provider = None  # Renamed from tavily_provider
         firecrawl_provider = None
         places_provider = None
 
@@ -894,7 +894,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 if provider_name == 'spotify':
                     spotify_provider = provider
                 elif provider_name == 'social_media':
-                    tavily_provider = provider
+                    social_media_provider = provider  # Both Tavily and Google CSE use this name
                 elif provider_name == 'firecrawl_web':
                     firecrawl_provider = provider
                 elif provider_name == 'google_places':
@@ -942,8 +942,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             enrichment_tasks.append(('spotify', spotify_provider, musical_entities))
 
         # 2. Social media enrichment - for ALL entities to get socials and high-level info
-        if tavily_provider and all_entities_for_social:
-            enrichment_tasks.append(('social_media', tavily_provider, all_entities_for_social))
+        if social_media_provider and all_entities_for_social:
+            enrichment_tasks.append(('social_media', social_media_provider, all_entities_for_social))
 
         # 3. Google Places - ONLY for venue entities
         if places_provider and venue_entities:

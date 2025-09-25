@@ -152,11 +152,20 @@ def create_text_enricher(
     except Exception as e:
         logger.warning(f"Google Places extractor initialization failed: {e}")
     
-    tavily_extractor = None
+    # tavily_extractor = None  # Commented out - replaced with Google CSE
+    # try:
+    #     tavily_extractor = TavilyExtractor(api_key=tavily_api_key)
+    # except Exception as e:
+    #     logger.warning(f"Tavily extractor initialization failed: {e}")
+    
+    # Replace Tavily with Google Custom Search + Gemini
+    google_cse_extractor = None
     try:
-        tavily_extractor = TavilyExtractor(api_key=tavily_api_key)
+        from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+        google_cse_extractor = GoogleCustomSearchExtractor()
+        logger.info("Google Custom Search extractor initialized successfully")
     except Exception as e:
-        logger.warning(f"Tavily extractor initialization failed: {e}")
+        logger.warning(f"Google CSE extractor initialization failed: {e}")
     
     # Create entity extractor
     entity_extractor = OpenRouterEntityExtractor(openrouter_client)
@@ -173,17 +182,19 @@ def create_text_enricher(
     if places_extractor:
         providers.append(GooglePlacesEnrichmentProvider(places_extractor, openrouter_client))
 
-    # Add social media enrichment provider using Tavily
-    if tavily_extractor:
-        providers.append(SocialMediaEnrichmentProvider(tavily_extractor))
+    # Add social media enrichment provider using Google CSE + Gemini
+    if google_cse_extractor and google_cse_extractor.ai_synthesis_available:
+        from de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
+        providers.append(GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor))
 
     # Disabled FirecrawlWebEnrichmentProvider to avoid scraping unsupported sites like LinkedIn
     # from web search results. URLContentProvider handles poster URLs separately.
     # if tavily_extractor:
     #     providers.append(FirecrawlWebEnrichmentProvider(tavily_extractor))
 
-    # Create URL content provider
-    url_provider = URLContentProvider(tavily_extractor) if tavily_extractor else None
+    # Create URL content provider using Google CSE (commented out for now)
+    # url_provider = URLContentProvider(google_cse_extractor) if google_cse_extractor else None
+    url_provider = None  # Disable URL content provider for now
     
     # Create filter and formatter
     enrichment_filter = RuleBasedEnrichmentFilter()

@@ -324,17 +324,6 @@ class Extractor:
             # Save to outputs directory
             output_file = self._save_comprehensive_json(comprehensive_json, image_source)
             
-            # Get cost summary for display
-            cost_tracker = get_global_cost_tracker()
-            cost_summary = cost_tracker.get_cost_summary()
-            
-            # Always display cost summary in its own panel
-            print_panel(
-                format_cost_summary(cost_summary),
-                title="💰 Complete Cost Breakdown",
-                style="yellow"
-            )
-            
             if display_progress:
                 # Display comprehensive JSON in progress mode
                 print_panel(
@@ -347,6 +336,17 @@ class Extractor:
                 # In quiet mode, just show the file location
                 print(f"Analysis complete in {total_time:.2f}s")
                 print(f"Results saved to: {output_file}")
+            
+            # Get cost summary for display at the end
+            cost_tracker = get_global_cost_tracker()
+            cost_summary = cost_tracker.get_cost_summary()
+            
+            # Always display consolidated cost summary at the end
+            print_panel(
+                format_cost_summary(cost_summary),
+                title="💰 Complete Cost Breakdown",
+                style="yellow"
+            )
 
             # Log detailed timing analysis
             logger.info(f"Workflow timing breakdown: {phase_times}")
@@ -589,7 +589,7 @@ class Extractor:
                 from de_onderbuik.enrichment.providers import (
                     SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
                     GooglePlacesEnrichmentProvider, FirecrawlWebEnrichmentProvider,
-                    SocialMediaEnrichmentProvider
+                    SocialMediaEnrichmentProvider, GoogleCSESocialMediaEnrichmentProvider
                 )
                 from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
                 from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
@@ -605,14 +605,19 @@ class Extractor:
                 spotify_extractor = SpotifyExtractor()
                 kg_extractor = GoogleKGExtractor()
                 places_extractor = GooglePlacesExtractor()
-                tavily_extractor = TavilyExtractor()
+                # tavily_extractor = TavilyExtractor()  # Commented out - replaced with Google CSE
+                
+                # Replace Tavily with Google Custom Search + Gemini
+                from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+                google_cse_extractor = GoogleCustomSearchExtractor()
 
                 providers = [
                     SpotifyEnrichmentProvider(spotify_extractor),
                     GoogleKGEnrichmentProvider(kg_extractor),
                     GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
-                    FirecrawlWebEnrichmentProvider(tavily_extractor),
-                    SocialMediaEnrichmentProvider(tavily_extractor)
+                    # FirecrawlWebEnrichmentProvider(tavily_extractor),  # Commented out - using Google CSE
+                    # SocialMediaEnrichmentProvider(tavily_extractor)   # Commented out - using Google CSE
+                    GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor)
                 ]
 
                 self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
@@ -874,17 +879,14 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Combined vision+OCR only (fast)
-  python -m de_onderbuik.scrapers.extract --mode combined poster.jpg
+  # Simple usage - full enrichment pipeline (default)
+  poetry run python de_onderbuik/scrapers/extract.py poster.jpg
   
-  # Full enrichment pipeline (comprehensive)
-  python -m de_onderbuik.scrapers.extract --mode full poster.jpg
-  
-  # Quick analysis with custom entity limit
-  python -m de_onderbuik.scrapers.extract --mode full --max-entities 5 poster.jpg
+  # Vision+OCR only (fast, no enrichment)
+  poetry run python de_onderbuik/scrapers/extract.py --mode combined poster.jpg
   
   # Silent mode for scripting
-  python -m de_onderbuik.scrapers.extract --mode combined --quiet poster.jpg
+  poetry run python de_onderbuik/scrapers/extract.py --quiet poster.jpg
         """
     )
     
@@ -895,14 +897,14 @@ Examples:
     parser.add_argument(
         "--mode",
         choices=["combined", "full"],
-        default="combined",
-        help="Analysis mode: 'combined' for vision+OCR only, 'full' for complete enrichment (default: combined)"
+        default="full",
+        help="Analysis mode: 'full' for complete enrichment (default), 'combined' for vision+OCR only"
     )
     parser.add_argument(
         "--max-entities",
         type=int,
-        default=10,
-        help="Maximum entities to enrich (only used in full mode, default: 10)"
+        default=None,
+        help="Maximum entities to enrich (default: all entities found)"
     )
     parser.add_argument(
         "--quiet",
@@ -915,10 +917,9 @@ Examples:
     except SystemExit:
         print_panel(
             "[red]Invalid arguments provided.[/red]\n\n"
-            "[cyan]Quick Start:[/cyan]\n"
-            "  python -m de_onderbuik.scrapers.extract --mode combined poster.jpg\n"
-            "  python -m de_onderbuik.scrapers.extract --mode full poster.jpg",
-            title="🎯 Enhanced Poster Analysis CLI",
+            "[cyan]Simple Usage:[/cyan]\n"
+            "  poetry run python de_onderbuik/scrapers/extract.py poster.jpg",
+            title="🎯 Poster Analysis CLI",
             style="blue"
         )
         sys.exit(1)
@@ -968,7 +969,7 @@ Examples:
             # Run complete enrichment pipeline
             enriched_text = extractor.extract_and_enrich(
                 args.image_source,
-                max_entities=args.max_entities,
+                max_entities=args.max_entities or 999,  # Use high number if None to process all entities
                 display_progress=display_progress
             )
             
