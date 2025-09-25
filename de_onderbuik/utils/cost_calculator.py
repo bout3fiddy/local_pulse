@@ -68,6 +68,7 @@ class APIProvider(Enum):
     OPENROUTER = "openrouter"
     TAVILY = "tavily"
     GOOGLE_KG = "google_kg"
+    GOOGLE_CSE = "google_cse"
     GOOGLE_PLACES = "google_places"
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
@@ -171,6 +172,19 @@ GOOGLE_KG_PRICING = {
     "free_quota_per_day": 100_000,  # 100k read calls per day at no charge
     "cost_per_call": 0.0,  # Actually free within daily quota (100k calls/day)
     "quota_exceeded_cost_per_call": 0.005  # Estimated cost if quota exceeded (not officially documented)
+}
+
+# Google Custom Search API Pricing - Official pricing from developers.google.com
+GOOGLE_CSE_PRICING = {
+    "free_tier": {
+        "queries_per_day": 100,  # 100 search queries per day for free
+        "cost_per_query": 0.0
+    },
+    "paid_tier": {
+        "cost_per_1000_queries": 5.0,  # $5 per 1000 queries after free tier
+        "cost_per_query": 0.005,  # $0.005 per query
+        "max_queries_per_day": 10_000  # Up to 10k queries per day maximum
+    }
 }
 
 # Google Places Pricing - Updated with official pricing from Sept 2025
@@ -479,6 +493,65 @@ class CostTracker:
         
         logger.debug(f"Google KG cost calculated: {queries} queries, cost=${cost:.6f}")
         return cost
+    
+    def calculate_google_cse_cost(
+        self, 
+        queries: int = 1,
+        daily_usage: int = 0
+    ) -> float:
+        """
+        Calculate cost for Google Custom Search API calls using official pricing.
+        
+        Based on official pricing from developers.google.com/custom-search/v1/overview:
+        - 100 search queries per day for free
+        - Additional requests cost $5 per 1000 queries, up to 10k queries per day
+        
+        @param queries: Number of queries to make
+        @type queries: int
+        @param daily_usage: Current daily usage (for free tier calculation)
+        @type daily_usage: int
+        @return: Cost in USD
+        @rtype: float
+        @raises: CostCalculationError if exceeding daily limits
+        """
+        try:
+            if queries <= 0:
+                return 0.0
+            
+            # Check daily limits
+            total_daily_queries = daily_usage + queries
+            max_daily = GOOGLE_CSE_PRICING["paid_tier"]["max_queries_per_day"]
+            
+            if total_daily_queries > max_daily:
+                raise CostCalculationError(
+                    f"Google Custom Search daily limit exceeded: {total_daily_queries} > {max_daily}"
+                )
+            
+            free_daily_quota = GOOGLE_CSE_PRICING["free_tier"]["queries_per_day"]
+            
+            # Calculate free queries
+            if daily_usage < free_daily_quota:
+                free_queries_available = free_daily_quota - daily_usage
+                free_queries_used = min(queries, free_queries_available)
+                paid_queries = queries - free_queries_used
+            else:
+                free_queries_used = 0
+                paid_queries = queries
+            
+            # Calculate cost for paid queries
+            cost_per_query = GOOGLE_CSE_PRICING["paid_tier"]["cost_per_query"]
+            total_cost = paid_queries * cost_per_query
+            
+            logger.debug(
+                f"Google CSE cost calculated: {queries} queries, "
+                f"free={free_queries_used}, paid={paid_queries}, "
+                f"daily_usage={daily_usage}, cost=${total_cost:.6f}"
+            )
+            
+            return total_cost
+            
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Google Custom Search cost: {e}") from e
     
     def calculate_google_places_cost(
         self, 

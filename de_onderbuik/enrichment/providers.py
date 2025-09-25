@@ -1374,3 +1374,150 @@ class SocialMediaEnrichmentProvider:
             return f"Found social media: {', '.join(found_platforms)}"
         else:
             return "No social media profiles found"
+
+
+class GoogleCSESocialMediaEnrichmentProvider:
+    """
+    Social media enrichment provider using Google Custom Search + Gemini AI synthesis.
+
+    Replaces Tavily with Google CSE + Gemini for cost-effective entity enrichment
+    while maintaining equivalent functionality and output quality.
+    """
+
+    def __init__(self, google_cse_extractor):
+        """
+        Initialize Google CSE social media enrichment provider.
+
+        @param google_cse_extractor: Configured Google Custom Search extractor instance
+        """
+        self.extractor = google_cse_extractor
+        self.logger = logging.getLogger(f"{__name__}.GoogleCSESocialMediaProvider")
+
+    def is_available(self) -> bool:
+        """Check if Google CSE provider is available and configured."""
+        return self.extractor is not None and self.extractor.ai_synthesis_available
+
+    def get_provider_name(self) -> str:
+        """Get the name of this enrichment provider."""
+        return "social_media"  # Use same name as Tavily for compatibility
+
+    def enrich_entities(
+        self,
+        entities: List[EntityData],
+        config: EnrichmentConfig,
+        seed_entities: Optional[List[Dict[str, Any]]] = None,
+        event_context: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Enrich entities with social media and comprehensive information using Google CSE + Gemini.
+
+        @param entities: List of entities to enrich
+        @param config: Enrichment configuration
+        @param seed_entities: Seed entities from vision model
+        @param event_context: Event context information
+        @return: Dictionary of enrichment data
+        """
+        if not self.is_available():
+            self.logger.warning("Google CSE extractor not available - skipping social media enrichment")
+            return {}
+
+        enrichment_results = {}
+        
+        for entity in entities:
+            entity_name = entity.name
+            entity_type = entity.entity_type or "Unknown"
+            
+            try:
+                # Create comprehensive search query
+                query = self._create_enrichment_query(entity, event_context)
+                
+                self.logger.info(f"Enriching entity '{entity_name}' with Google CSE + Gemini")
+                
+                # Use AI synthesis for comprehensive enrichment
+                result = self.extractor.search_with_ai_synthesis(
+                    query=query,
+                    entity_name=entity_name,
+                    entity_type=entity_type,
+                    num_results=10
+                )
+                
+                # Extract enrichment data
+                entity_data = result.get("entity", {})
+                enrichment_data = entity_data.get("enrichment_data", {})
+                
+                # Structure the enrichment result to match Tavily format expected by extract.py
+                social_media_links = entity_data.get("social_media", {})
+                
+                # Convert social media links to the format expected by extract.py
+                social_platforms = {}
+                for platform, url in social_media_links.items():
+                    social_platforms[platform] = {
+                        "found": True,
+                        "url": url,
+                        "platform": platform
+                    }
+                
+                enrichment_results[entity_name] = {
+                    # Format expected by extract.py lines 708-734
+                    "social_platforms": social_platforms,
+                    "high_level_info": entity_data.get("description", ""),
+                    
+                    # Additional Google CSE specific data
+                    "entity_type": entity_data.get("entity_type", entity_type),
+                    "confidence": entity_data.get("confidence", 0.0),
+                    "insights": entity_data.get("insights", ""),
+                    "is_musical": entity_data.get("is_musical", False),
+                    "key_facts": enrichment_data.get("key_facts", []),
+                    "location_info": enrichment_data.get("location_info", {}),
+                    "temporal_info": enrichment_data.get("temporal_info", {}),
+                    "specialization": enrichment_data.get("specialization", []),
+                    "notable_associations": enrichment_data.get("notable_associations", []),
+                    "provider": "google_cse_gemini",
+                    "ai_generated_summary": result.get("ai_generated_summary", {}),
+                    "search_query": query
+                }
+                
+                self.logger.info(f"Successfully enriched '{entity_name}' with Google CSE + Gemini")
+                
+            except Exception as e:
+                # No fallbacks - let the error bubble up
+                self.logger.error(f"Google CSE enrichment failed for '{entity_name}': {e}")
+                raise RuntimeError(f"Google CSE enrichment failed for '{entity_name}': {e}") from e
+
+        # Return enrichment results directly (not wrapped) to match Tavily format
+        return enrichment_results
+
+    def _create_enrichment_query(self, entity: EntityData, event_context: Optional[Dict[str, Any]]) -> str:
+        """
+        Create optimized search query for entity enrichment.
+        
+        @param entity: Entity to create query for
+        @param event_context: Event context for additional information
+        @return: Optimized search query
+        """
+        query_parts = [entity.name]
+        
+        # Add entity type context
+        if entity.entity_type:
+            if entity.entity_type.lower() in ["artist", "person"]:
+                query_parts.extend(["artist", "illustrator", "designer"])
+            elif entity.entity_type.lower() == "venue":
+                query_parts.extend(["venue", "location", "events"])
+            elif entity.entity_type.lower() in ["event", "festival"]:
+                query_parts.extend(["event", "festival", "concert"])
+        
+        # Add location context from event if available
+        if event_context:
+            location = event_context.get("location", "")
+            if "utrecht" in location.lower():
+                query_parts.append("Utrecht")
+            elif "amsterdam" in location.lower():
+                query_parts.append("Amsterdam")
+            elif "netherlands" in location.lower():
+                query_parts.append("Netherlands")
+        
+        # Add Netherlands context for Dutch entities
+        if not any("netherlands" in part.lower() for part in query_parts):
+            query_parts.append("Netherlands")
+        
+        return " ".join(query_parts)
