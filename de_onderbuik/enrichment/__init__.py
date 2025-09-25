@@ -46,32 +46,37 @@ Performance Notes:
 
 import logging
 import os
-from typing import Optional, List
+from typing import List, Optional
+
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
 
 # OpenRouterClient imported where needed to avoid circular imports
-from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
-from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
-from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
-from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
-from de_onderbuik.scrapers.firecrawl_scraper import FirecrawlScraper
-
 from de_onderbuik.enrichment.contracts import (
-    EnrichmentOrchestrator, EnrichmentConfig,
-    EntityData, EnrichmentData, LocationData
+    EnrichmentConfig,
+    EnrichmentData,
+    EnrichmentOrchestrator,
+    EntityData,
+    LocationData,
 )
 from de_onderbuik.enrichment.entity_extraction import OpenRouterEntityExtractor
-from de_onderbuik.enrichment.providers import (
-    SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
-    GooglePlacesEnrichmentProvider,
-    URLContentProvider, SocialMediaEnrichmentProvider
-)
 from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
 from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
 from de_onderbuik.enrichment.orchestrator import TextEnrichmentOrchestrator
+from de_onderbuik.enrichment.providers import (
+    GoogleKGEnrichmentProvider,
+    GooglePlacesEnrichmentProvider,
+    SocialMediaEnrichmentProvider,
+    SpotifyEnrichmentProvider,
+    URLContentProvider,
+)
+from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
+from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
+from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
+from de_onderbuik.scrapers.firecrawl_scraper import FirecrawlScraper
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -107,7 +112,7 @@ def create_text_enricher(
     @return: Fully configured enrichment orchestrator
     """
     logger.info("Creating text enrichment orchestrator with all providers")
-    
+
     # Initialize extractors
     openrouter_client = None
     try:
@@ -123,7 +128,7 @@ def create_text_enricher(
         logger.error("This is a critical error that prevents venue validation from working properly.")
         logger.error("Please ensure OPENROUTER_API_KEY and MULTIMODAL_MODEL environment variables are set correctly.")
         raise SystemExit(f"CRITICAL: {error_msg}") from e
-    
+
     spotify_extractor = None
     try:
         spotify_extractor = SpotifyExtractor(
@@ -133,7 +138,7 @@ def create_text_enricher(
         )
     except Exception as e:
         logger.warning(f"Spotify extractor initialization failed: {e}")
-    
+
     kg_extractor = None
     try:
         kg_extractor = GoogleKGExtractor(
@@ -142,7 +147,7 @@ def create_text_enricher(
         )
     except Exception as e:
         logger.warning(f"Google KG extractor initialization failed: {e}")
-    
+
     places_extractor = None
     try:
         places_extractor = GooglePlacesExtractor(
@@ -151,34 +156,36 @@ def create_text_enricher(
         )
     except Exception as e:
         logger.warning(f"Google Places extractor initialization failed: {e}")
-    
+
     # tavily_extractor = None  # Commented out - replaced with Google CSE
     # try:
     #     tavily_extractor = TavilyExtractor(api_key=tavily_api_key)
     # except Exception as e:
     #     logger.warning(f"Tavily extractor initialization failed: {e}")
-    
+
     # Replace Tavily with Google Custom Search + Gemini
     google_cse_extractor = None
     try:
-        from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+        from de_onderbuik.extractors.google_custom_search_extractor import (
+            GoogleCustomSearchExtractor,
+        )
         google_cse_extractor = GoogleCustomSearchExtractor()
         logger.info("Google Custom Search extractor initialized successfully")
     except Exception as e:
         logger.warning(f"Google CSE extractor initialization failed: {e}")
-    
+
     # Create entity extractor
     entity_extractor = OpenRouterEntityExtractor(openrouter_client)
-    
+
     # Create enrichment providers
     providers = []
-    
+
     if spotify_extractor:
         providers.append(SpotifyEnrichmentProvider(spotify_extractor))
-    
+
     if kg_extractor:
         providers.append(GoogleKGEnrichmentProvider(kg_extractor))
-    
+
     if places_extractor:
         providers.append(GooglePlacesEnrichmentProvider(places_extractor, openrouter_client))
 
@@ -195,11 +202,11 @@ def create_text_enricher(
     # Create URL content provider using Google CSE (commented out for now)
     # url_provider = URLContentProvider(google_cse_extractor) if google_cse_extractor else None
     url_provider = None  # Disable URL content provider for now
-    
+
     # Create filter and formatter
     enrichment_filter = RuleBasedEnrichmentFilter()
     enrichment_formatter = ComprehensiveEnrichmentFormatter()
-    
+
     # Create and return orchestrator
     orchestrator = TextEnrichmentOrchestrator(
         entity_extractor=entity_extractor,
@@ -208,10 +215,10 @@ def create_text_enricher(
         enrichment_formatter=enrichment_formatter,
         url_content_provider=url_provider
     )
-    
+
     available_providers = orchestrator.get_available_providers()
     logger.info(f"Text enricher created with {len(available_providers)} providers: {available_providers}")
-    
+
     return orchestrator
 
 
@@ -236,7 +243,7 @@ def enrich_text(
         max_entities=max_entities,
         enable_progress=display_progress
     )
-    
+
     enricher = create_text_enricher()
     return enricher.enrich_text(raw_text, config)
 
@@ -249,13 +256,13 @@ __all__ = [
     # Main interfaces
     'create_text_enricher',
     'enrich_text',
-    
+
     # Data models
     'EntityData',
-    'EnrichmentData', 
+    'EnrichmentData',
     'LocationData',
     'EnrichmentConfig',
-    
+
     # Core components (for advanced usage)
     'TextEnrichmentOrchestrator',
     'OpenRouterEntityExtractor',

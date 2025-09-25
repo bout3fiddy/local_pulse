@@ -18,7 +18,6 @@ Design Decisions:
 """
 
 import json
-import pytest
 
 
 class TestPosterBoundaryExclusion:

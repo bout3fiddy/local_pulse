@@ -48,17 +48,18 @@ Performance Notes:
 """
 
 import logging
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
 from de_onderbuik.enrichment.contracts import (
-    EnrichmentProvider, EntityData, EnrichmentConfig,
-    EnrichmentProviderError
+    EnrichmentConfig,
+    EntityData,
 )
-from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor, SpotifyAPIError
-from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor, APIKeyMissingError as KGAPIError
-from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor, APIKeyMissingError as PlacesAPIError
-from de_onderbuik.extractors.tavily_extractor import TavilyExtractor, TavilyAPIError
 from de_onderbuik.enrichment.venue_validator import VenueRelevanceValidator
+from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
+from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
+from de_onderbuik.extractors.spotify_extractor import SpotifyAPIError, SpotifyExtractor
+from de_onderbuik.extractors.tavily_extractor import TavilyExtractor
+
 # Removed tavily_crawl import - now using firecrawl for web scraping
 
 # Configure logging
@@ -75,7 +76,7 @@ class SpotifyEnrichmentProvider:
     Enriches musical performers and artists with comprehensive Spotify data
     including popularity, followers, genres, discography, and related artists.
     """
-    
+
     def __init__(self, spotify_extractor: Optional[SpotifyExtractor]):
         """
         Initialize Spotify enrichment provider.
@@ -84,18 +85,18 @@ class SpotifyEnrichmentProvider:
         """
         self.extractor = spotify_extractor
         self.logger = logging.getLogger(f"{__name__}.SpotifyProvider")
-    
+
     def is_available(self) -> bool:
         """Check if Spotify provider is available and configured."""
         return self.extractor is not None
-    
+
     def get_provider_name(self) -> str:
         """Get the name of this enrichment provider."""
         return "spotify"
-    
+
     def enrich_entities(
-        self, 
-        entities: List[EntityData], 
+        self,
+        entities: List[EntityData],
         config: EnrichmentConfig,
         seed_entities: Optional[List[Dict[str, Any]]] = None,
         event_context: Optional[Dict[str, Any]] = None
@@ -115,16 +116,16 @@ class SpotifyEnrichmentProvider:
         if not self.is_available():
             self.logger.warning("Spotify extractor not available - skipping enrichment")
             return {}
-        
+
         # Entities should already be pre-filtered by orchestrator for is_musical=true
         if not entities:
             self.logger.info("No musical entities provided for Spotify enrichment")
             return {}
-        
+
         self.logger.info(f"🎵 Enriching {len(entities)} musical entities with targeted Spotify data")
-        
+
         spotify_data = {}
-        
+
         # Process entities in parallel for better performance
         import concurrent.futures
         from concurrent.futures import ThreadPoolExecutor
@@ -145,17 +146,17 @@ class SpotifyEnrichmentProvider:
 
         # Use parallel processing with limited workers to respect Spotify rate limits
         max_workers = min(3, len(entities))  # Limit to 3 concurrent Spotify calls
-        
+
         try:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 self.logger.info(f"Starting Spotify enrichment for {len(entities)} musical entities")
-                
+
                 # Submit all tasks
                 future_to_entity = {
                     executor.submit(enrich_spotify_entity_wrapper, entity): entity
                     for entity in entities
                 }
-                
+
                 # Process completed tasks
                 for future in concurrent.futures.as_completed(future_to_entity):
                     entity = future_to_entity[future]
@@ -165,7 +166,7 @@ class SpotifyEnrichmentProvider:
                             spotify_data[entity_name] = enrichment
                     except Exception as e:
                         self.logger.warning(f"❌ Parallel Spotify processing failed for {entity.name}: {e}")
-                        
+
         except Exception as e:
             self.logger.error(f"Spotify parallel execution failed, falling back to sequential processing: {e}")
             # Fallback to sequential processing
@@ -179,18 +180,18 @@ class SpotifyEnrichmentProvider:
                     self.logger.warning(f"❌ Spotify API error for {entity.name}: {e}")
                 except Exception as e:
                     self.logger.exception(f"❌ Unexpected error enriching {entity.name}: {e}")
-        
+
         self.logger.info(f"Spotify enrichment completed: {len(spotify_data)} entities")
         return spotify_data
-    
+
     def _filter_music_entities(self, entities: List[EntityData]) -> List[EntityData]:
         """Filter entities to focus on likely musical performers."""
         music_entities = []
-        
+
         for entity in entities:
             entity_name = entity.name.lower()
             entity_type = entity.entity_type.lower()
-            
+
             # Prioritize entities that are likely to be musical performers
             is_likely_artist = (
                 entity_type in ['performer', 'artist', 'entity'] or
@@ -203,12 +204,12 @@ class SpotifyEnrichmentProvider:
                     'street', 'road', 'avenue', 'building', 'center', 'festival'
                 ])
             )
-            
+
             if is_likely_artist:
                 music_entities.append(entity)
-        
+
         return music_entities
-    
+
     def _enrich_single_entity_minimal(self, entity: EntityData) -> Optional[Dict[str, Any]]:
         """
         Enrich a single entity with minimal Spotify data: URL and top 3 songs only.
@@ -223,17 +224,17 @@ class SpotifyEnrichmentProvider:
                 limit=3,
                 market="US"
             )
-            
+
             if not artists:
                 self.logger.debug(f"No Spotify artists found for: {entity.name}")
                 return None
-            
+
             # Get the best match
             best_match = self._find_best_match(entity.name, artists)
             if not best_match:
                 self.logger.debug(f"No good Spotify match found for: {entity.name}")
                 return None
-            
+
             # Get only top tracks (minimal API call)
             artist_details = self.extractor.get_artist_details(
                 best_match['id'],
@@ -244,7 +245,7 @@ class SpotifyEnrichmentProvider:
                 max_albums=0,
                 max_tracks=3
             )
-            
+
             # Extract top 3 track names
             top_tracks = []
             if artist_details.get('top_tracks', {}).get('tracks'):
@@ -252,7 +253,7 @@ class SpotifyEnrichmentProvider:
                     track_name = track.get('name', '')
                     if track_name:
                         top_tracks.append(track_name)
-            
+
             # Return minimal data structure
             spotify_url = best_match.get('external_urls', {}).get('spotify', '')
             return {
@@ -261,7 +262,7 @@ class SpotifyEnrichmentProvider:
                 'match_confidence': 'exact' if best_match['name'].lower() == entity.name.lower() else 'fuzzy',
                 'artist_name': best_match.get('name', entity.name)
             }
-            
+
         except Exception as e:
             self.logger.exception(f"Failed to enrich {entity.name} with minimal Spotify data: {e}")
             return None
@@ -275,15 +276,15 @@ class SpotifyEnrichmentProvider:
                 limit=3,
                 market="US"
             )
-            
+
             if not artists:
                 return None
-            
+
             # Get the best match
             best_match = self._find_best_match(entity.name, artists)
             if not best_match:
                 return None
-            
+
             # Get comprehensive artist details (limited to top 3 albums and tracks)
             artist_details = self.extractor.get_artist_details(
                 best_match['id'],
@@ -294,7 +295,7 @@ class SpotifyEnrichmentProvider:
                 max_albums=3,
                 max_tracks=3
             )
-            
+
             return {
                 'entity_info': entity.__dict__,
                 'search_results': artists,
@@ -314,26 +315,26 @@ class SpotifyEnrichmentProvider:
                     'top_tracks': artist_details.get('top_tracks', {}).get('tracks', [])[:3]  # Top 3 tracks
                 }
             }
-            
+
         except Exception as e:
             self.logger.exception(f"Failed to enrich {entity.name}: {e}")
             return None
-    
+
     def _find_best_match(self, entity_name: str, artists: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Find the best matching artist from search results."""
         if not artists:
             return None
-        
+
         # First priority: exact name match
         for artist in artists:
             if artist['name'].lower() == entity_name.lower():
                 return artist
-        
+
         # Second priority: high popularity artist
         for artist in artists:
             if artist['popularity'] > 50:
                 return artist
-        
+
         # Fallback: first result
         return artists[0]
 
@@ -344,42 +345,42 @@ class SpotifyEnrichmentProvider:
 
 class GoogleKGEnrichmentProvider:
     """Google Knowledge Graph enrichment provider for entity information."""
-    
+
     def __init__(self, kg_extractor: Optional[GoogleKGExtractor]):
         """Initialize Google KG enrichment provider."""
         self.extractor = kg_extractor
         self.logger = logging.getLogger(f"{__name__}.GoogleKGProvider")
-    
+
     def is_available(self) -> bool:
         """Check if Google KG provider is available."""
         return self.extractor is not None
-    
+
     def get_provider_name(self) -> str:
         """Get provider name."""
         return "google_kg"
-    
+
     def enrich_entities(
-        self, 
-        entities: List[EntityData], 
+        self,
+        entities: List[EntityData],
         config: EnrichmentConfig
     ) -> Dict[str, Any]:
         """Enrich entities with Google Knowledge Graph data."""
         if not self.is_available():
             self.logger.warning("Google KG extractor not available")
             return {}
-        
+
         kg_data = {}
-        
+
         # Limit KG searches to avoid quota issues
         target_entities = entities[:config.kg_search_limit]
-        
+
         for entity in target_entities:
             try:
                 kg_entities = self.extractor.extract_entities(
-                    f"{entity.name} {entity.entity_type}", 
+                    f"{entity.name} {entity.entity_type}",
                     limit=2
                 )
-                
+
                 if kg_entities:
                     kg_data[entity.name] = {
                         'entity_info': entity.__dict__,
@@ -387,10 +388,10 @@ class GoogleKGEnrichmentProvider:
                         'top_result': kg_entities[0]
                     }
                     self.logger.info(f"Found KG data for: {entity.name}")
-                    
+
             except Exception as e:
                 self.logger.warning(f"KG search failed for {entity.name}: {e}")
-        
+
         return kg_data
 
 
@@ -406,15 +407,15 @@ class GooglePlacesEnrichmentProvider:
         self.extractor = places_extractor
         self.venue_validator = VenueRelevanceValidator(openrouter_client)
         self.logger = logging.getLogger(f"{__name__}.GooglePlacesProvider")
-    
+
     def is_available(self) -> bool:
         """Check if Google Places provider is available."""
         return self.extractor is not None
-    
+
     def get_provider_name(self) -> str:
         """Get provider name."""
         return "google_places"
-    
+
     def enrich_entities(
         self,
         entities: List[EntityData],
@@ -575,7 +576,7 @@ class FirecrawlWebEnrichmentProvider:
     Replaces the complex tavily_crawl approach with simple, efficient
     single-page content extraction using Firecrawl API.
     """
-    
+
     def __init__(self, tavily_extractor: Optional[TavilyExtractor]):
         """Initialize Firecrawl web enrichment provider."""
         self.extractor = tavily_extractor  # For search, not crawling
@@ -592,66 +593,66 @@ class FirecrawlWebEnrichmentProvider:
             self.logger = logging.getLogger(f"{__name__}.FirecrawlProvider")
             self.logger.warning(f"Firecrawl scraper initialization failed: {e}")
             self.scraper = None
-    
+
     def is_available(self) -> bool:
         """Check if Firecrawl provider is available."""
         return self.extractor is not None and self.scraper is not None
-    
+
     def get_provider_name(self) -> str:
         """Get provider name."""
         return "firecrawl_web"
-    
+
     def enrich_entities(
-        self, 
-        entities: List[EntityData], 
+        self,
+        entities: List[EntityData],
         config: EnrichmentConfig
     ) -> Dict[str, Any]:
         """Enrich entities with clean web scraping data."""
         if not self.is_available():
             self.logger.warning("Firecrawl services not available")
             return {}
-        
+
         web_data = {}
-        
+
         # Focus on performers and events for web search
         relevant_entities = [
-            e for e in entities 
+            e for e in entities
             if e.entity_type in ['performer', 'event', 'venue', 'organizer']
         ]
-        
+
         for entity in relevant_entities[:config.web_search_limit]:
             try:
                 web_results = self._enrich_with_firecrawl(entity, config)
-                
+
                 if web_results:
                     web_data[entity.name] = web_results
                     self.logger.info(f"Found scraped web data for: {entity.name}")
-                    
+
             except Exception as e:
                 self.logger.warning(f"Web scraping failed for {entity.name}: {e}")
-        
+
         return web_data
-    
+
     def _enrich_with_firecrawl(
-        self, 
-        entity: EntityData, 
+        self,
+        entity: EntityData,
         config: EnrichmentConfig
     ) -> Optional[Dict[str, Any]]:
         """Enrich entity using Firecrawl single-page scraping."""
         try:
             # Create context-aware search query
             search_query = self._build_search_query(entity)
-            
+
             # Use Tavily search first to find relevant URLs
             search_results = self.extractor.extract_maximum_information(
                 search_query,
                 max_results=config.max_web_results,
                 search_depth="basic"
             )
-            
+
             if not search_results or not search_results.get('search_results'):
                 return None
-            
+
             # Extract URLs from search results for scraping
             all_urls = []
             for result in search_results['search_results'][:3]:  # Top 3 results
@@ -707,7 +708,7 @@ class FirecrawlWebEnrichmentProvider:
                     self.logger.info(f"Fallback scraper successfully processed {len(fallback_results)} URLs")
                 except Exception as e:
                     self.logger.warning(f"Fallback scraper failed: {e}")
-            
+
             return {
                 'entity_info': entity.__dict__,
                 'search_results': search_results,
@@ -725,16 +726,16 @@ class FirecrawlWebEnrichmentProvider:
                     'fallback_scraper_used': len(unsupported_urls) > 0 and self.fallback_scraper is not None
                 }
             }
-            
+
         except Exception as e:
             self.logger.warning(f"Firecrawl enrichment failed for {entity.name}: {e}")
             return None
-    
+
     def _build_search_query(self, entity: EntityData) -> str:
         """Build context-aware search query for entity."""
         entity_name = entity.name
         entity_type = entity.entity_type
-        
+
         if entity_type == 'performer':
             return f"{entity_name} band music tour concert artist"
         elif entity_type == 'venue':
@@ -758,7 +759,7 @@ class URLContentProvider:
     Uses Firecrawl for clean, efficient single-page content extraction
     without the complexity of multi-page crawling or redundant filtering.
     """
-    
+
     def __init__(self, tavily_extractor: Optional[TavilyExtractor]):
         """Initialize URL content provider with Firecrawl and fallback capabilities."""
         self.extractor = tavily_extractor
@@ -793,7 +794,7 @@ class URLContentProvider:
     def is_available(self) -> bool:
         """Check if URL content provider is available."""
         return (self.scraper is not None and self.scraper.is_available()) or (self.fallback_scraper is not None)
-    
+
     def extract_content_from_urls(self, urls: List[str], query: str = "", poster_text: str = "", vision_context: str = "") -> str:
         """
         Extract and filter content from a list of URLs with context-aware LLM extraction.
@@ -806,17 +807,16 @@ class URLContentProvider:
         """
         if not self.is_available() or not urls:
             return ""
-        
+
         # Use Firecrawl for content extraction
         return self._extract_with_firecrawl(urls, query)
-    
+
     def _extract_with_firecrawl(self, urls: List[str], query: str = "", poster_text: str = "", vision_context: str = "") -> str:
         """Extract content from URLs using Firecrawl with LLM-based filtering."""
         try:
             # Filter URLs using Firecrawl's built-in URL validation
             supported_urls = []
             for url in urls:
-                from urllib.parse import urlparse
                 # Add protocol if missing for proper parsing
                 if not url.startswith(('http://', 'https://')):
                     url = 'https://' + url
@@ -854,8 +854,8 @@ class URLContentProvider:
             if combined_raw_content.strip():
                 try:
                     # Import ContentFilter for LLM-based extraction
-                    from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
                     from de_onderbuik.core.openrouter import OpenRouterClient
+                    from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
 
                     # Initialize OpenRouter client for LLM processing
                     openrouter_client = OpenRouterClient()
@@ -972,17 +972,17 @@ class SocialMediaEnrichmentProvider:
 
         # Use parallel processing with optimized worker count
         max_workers = min(6, len(entities))  # Increase to 6 concurrent Tavily calls for better throughput
-        
+
         try:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 self.logger.info(f"Starting parallel social media enrichment for {len(entities)} entities")
-                
+
                 # Submit all tasks
                 future_to_entity = {
                     executor.submit(enrich_single_entity_wrapper, entity): entity
                     for entity in entities
                 }
-                
+
                 # Process completed tasks
                 for future in concurrent.futures.as_completed(future_to_entity):
                     entity = future_to_entity[future]
@@ -992,7 +992,7 @@ class SocialMediaEnrichmentProvider:
                             social_media_data[entity_name] = enrichment
                     except Exception as e:
                         self.logger.warning(f"❌ Parallel processing failed for {entity.name}: {e}")
-                        
+
         except Exception as e:
             self.logger.error(f"Parallel execution failed, falling back to sequential processing: {e}")
             # Fallback to sequential processing
@@ -1018,10 +1018,7 @@ class SocialMediaEnrichmentProvider:
             entity_type = entity.entity_type.lower()
 
             # Include performers, venues, events, and organizers
-            if entity_type in ['performer', 'venue', 'event', 'organizer']:
-                social_entities.append(entity)
-            # Include entities with social media indicators in name
-            elif any(social_indicator in entity_name for social_indicator in [
+            if entity_type in ['performer', 'venue', 'event', 'organizer'] or any(social_indicator in entity_name for social_indicator in [
                 '@', 'instagram', 'facebook', 'twitter', 'tiktok', 'social'
             ]):
                 social_entities.append(entity)
@@ -1053,7 +1050,7 @@ class SocialMediaEnrichmentProvider:
 
             # Extract social media information
             social_media_info = self._extract_social_media_info(search_results, entity)
-            
+
             # Extract high-level information from AI answer and search results
             high_level_info = self._extract_high_level_info(search_results, entity)
 
@@ -1074,7 +1071,7 @@ class SocialMediaEnrichmentProvider:
         """Build comprehensive search query for both social media and general information."""
         entity_name = entity.name
         entity_type = entity.entity_type
-        
+
         # Build context-aware search query that covers both social media and general info
         if entity_type == 'performer':
             return f'"{entity_name}" artist musician band instagram facebook twitter official website biography'
@@ -1090,12 +1087,12 @@ class SocialMediaEnrichmentProvider:
     def _extract_high_level_info(self, search_results: Dict[str, Any], entity: EntityData) -> str:
         """Extract high-level information about the entity from search results."""
         high_level_info = ""
-        
+
         # First, try to get info from AI answer
         ai_answer = search_results.get('ai_answer', {})
         if ai_answer and ai_answer.get('content'):
             high_level_info = ai_answer['content']
-        
+
         # If no AI answer, extract from search result snippets
         if not high_level_info:
             info_snippets = []
@@ -1103,15 +1100,15 @@ class SocialMediaEnrichmentProvider:
                 content = result.get('content', '')
                 if content and len(content) > 50:  # Only meaningful content
                     info_snippets.append(content)  # No truncation of snippets
-            
+
             if info_snippets:
                 high_level_info = " | ".join(info_snippets)
-        
+
         # Clean up whitespace but don't limit length
         if high_level_info:
             # Remove excessive whitespace but keep full content
             high_level_info = " ".join(high_level_info.split())
-        
+
         return high_level_info or f"No detailed information found for {entity.name}"
 
     def _enrich_single_entity(self, entity: EntityData) -> Optional[Dict[str, Any]]:
@@ -1428,9 +1425,9 @@ class GoogleCSESocialMediaEnrichmentProvider:
 
         # Use parallel processing for Google Custom Search calls
         import concurrent.futures
-        from concurrent.futures import ThreadPoolExecutor
         import time
-        
+        from concurrent.futures import ThreadPoolExecutor
+
         start_time = time.time()
         self.logger.info(f"🚀 Starting PARALLEL Google CSE enrichment for {len(entities)} entities")
 
@@ -1438,23 +1435,25 @@ class GoogleCSESocialMediaEnrichmentProvider:
             """Process a single entity with Google CSE + Gemini synthesis with thread-safe client."""
             entity_name = entity.name
             entity_type = entity.entity_type or "Unknown"
-            
+
             # Create thread-safe Google CSE extractor instance for this thread
             # This is required because httplib2.Http() objects are NOT thread-safe
             try:
-                from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+                from de_onderbuik.extractors.google_custom_search_extractor import (
+                    GoogleCustomSearchExtractor,
+                )
                 thread_safe_extractor = GoogleCustomSearchExtractor()
             except Exception as e:
                 self.logger.error(f"Failed to create thread-safe Google CSE extractor for '{entity_name}': {e}")
                 raise RuntimeError(f"Thread-safe extractor creation failed for '{entity_name}': {e}") from e
-            
+
             # Retry logic for network failures
             max_retries = 3
             for attempt in range(max_retries):
                 try:
                     # Create comprehensive search query
                     query = self._create_enrichment_query(entity, event_context)
-                    
+
                     # Use AI synthesis for comprehensive enrichment with thread-safe extractor
                     result = thread_safe_extractor.search_with_ai_synthesis(
                         query=query,
@@ -1464,14 +1463,14 @@ class GoogleCSESocialMediaEnrichmentProvider:
                     )
                     # If successful, break out of retry loop
                     break
-                    
+
                 except Exception as e:
                     error_msg = str(e).lower()
                     is_network_error = any(keyword in error_msg for keyword in [
                         'ssl', 'connection', 'timeout', 'network', 'socket', 'record layer failure',
                         'readline', 'nonetype'
                     ])
-                    
+
                     if is_network_error and attempt < max_retries - 1:
                         # Wait with exponential backoff before retry
                         wait_time = (attempt + 1) * 2  # 2s, 4s, 6s
@@ -1481,37 +1480,37 @@ class GoogleCSESocialMediaEnrichmentProvider:
                     else:
                         # Non-network error or max retries exceeded - let it fail
                         raise
-                
+
             # Extract enrichment data
             entity_data = result.get("entity", {})
             enrichment_data = entity_data.get("enrichment_data", {})
-            
+
             # Structure the enrichment result to match Tavily format expected by extract.py
             social_media_links = entity_data.get("social_media", {})
-            
+
             # Filter and convert social media links to the format expected by extract.py
             # Only include relevant platforms: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, websites
             relevant_platforms = ["instagram", "tiktok", "youtube", "snapchat", "facebook", "website"]
             social_platforms = {}
-            
+
             for platform, url in social_media_links.items():
                 if platform in relevant_platforms and url:
                     # Additional filtering for Facebook to exclude groups/posts
                     if platform == "facebook":
                         if "/groups/" in url.lower() or "/posts/" in url.lower() or "/photo.php" in url.lower():
                             continue  # Skip Facebook groups and posts
-                    
+
                     social_platforms[platform] = {
                         "found": True,
                         "url": url,
                         "platform": platform
                     }
-            
+
             enrichment_result = {
                 # Format expected by extract.py lines 708-734
                 "social_platforms": social_platforms,
                 "high_level_info": entity_data.get("description", ""),
-                
+
                 # Additional Google CSE specific data
                 "entity_type": entity_data.get("entity_type", entity_type),
                 "confidence": entity_data.get("confidence", 0.0),
@@ -1526,7 +1525,7 @@ class GoogleCSESocialMediaEnrichmentProvider:
                 "ai_generated_summary": result.get("ai_generated_summary", {}),
                 "search_query": query  # Include search query for debugging
             }
-            
+
             self.logger.info(f"✅ Successfully enriched '{entity_name}' with Google CSE + Gemini")
             return entity_name, enrichment_result
 
@@ -1535,15 +1534,15 @@ class GoogleCSESocialMediaEnrichmentProvider:
         # Each worker gets its own Google CSE client instance to avoid httplib2 thread-safety issues
         max_workers = min(6, len(entities))
         enrichment_results = {}
-        
+
         try:
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 # Submit all entity enrichment tasks
                 future_to_entity = {
-                    executor.submit(enrich_single_entity, entity): entity 
+                    executor.submit(enrich_single_entity, entity): entity
                     for entity in entities
                 }
-                
+
                 # Process completed tasks as they finish
                 for future in concurrent.futures.as_completed(future_to_entity):
                     entity = future_to_entity[future]
@@ -1554,10 +1553,10 @@ class GoogleCSESocialMediaEnrichmentProvider:
                         # Re-raise the exception to maintain fail-fast behavior
                         self.logger.error(f"❌ Parallel enrichment failed for {entity.name}: {e}")
                         raise RuntimeError(f"Parallel Google CSE enrichment failed for {entity.name}: {e}") from e
-            
+
             total_time = time.time() - start_time
             self.logger.info(f"🎯 PARALLEL Google CSE enrichment completed in {total_time:.2f}s for {len(entities)} entities (avg: {total_time/len(entities):.2f}s per entity)")
-            
+
         except Exception as e:
             total_time = time.time() - start_time
             self.logger.error(f"❌ Parallel Google CSE enrichment failed after {total_time:.2f}s: {e}")
@@ -1575,7 +1574,7 @@ class GoogleCSESocialMediaEnrichmentProvider:
         @return: Optimized search query in format: name + type + location
         """
         query_parts = [entity.name]
-        
+
         # Add entity type (simplified)
         if entity.entity_type:
             entity_type_lower = entity.entity_type.lower()
@@ -1589,14 +1588,14 @@ class GoogleCSESocialMediaEnrichmentProvider:
                 query_parts.append("organization")
             else:
                 query_parts.append(entity.entity_type)
-        
+
         # Add location (city name) from event context or default to Netherlands
         location_added = False
         if event_context:
             location = event_context.get("location", "")
             # Also check in other event context fields
             all_location_text = f"{location} {event_context.get('events', [{}])[0].get('location', '') if event_context.get('events') else ''}".lower()
-            
+
             if "utrecht" in all_location_text:
                 query_parts.append("Utrecht")
                 location_added = True
@@ -1606,9 +1605,9 @@ class GoogleCSESocialMediaEnrichmentProvider:
             elif "rotterdam" in all_location_text:
                 query_parts.append("Rotterdam")
                 location_added = True
-        
+
         # Default to Netherlands if no specific city found
         if not location_added:
             query_parts.append("Netherlands")
-        
+
         return " ".join(query_parts)

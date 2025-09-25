@@ -45,10 +45,9 @@ Performance Notes:
 """
 
 import logging
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from datetime import datetime
-import hashlib
+from typing import Any, Dict, List
 
 # Configure logging
 logger = logging.getLogger(__name__)

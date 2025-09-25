@@ -41,15 +41,15 @@ Performance Notes:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
 import json
 import logging
 import textwrap
-from typing import Dict, Iterable, List, Optional
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Dict, List
 
 from de_onderbuik.enrichment.contracts import EntityData
-
 
 LOGGER = logging.getLogger(__name__)
 

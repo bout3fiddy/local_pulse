@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from typing import Optional
 
 from de_onderbuik.scrapers.extract import run_combined_analysis_cli

@@ -42,19 +42,18 @@ Performance Notes:
     - Timeout: 10 seconds for API requests
 """
 
-import os
 import logging
-import time
-from typing import List, Dict, Optional, Any
-from urllib.parse import urlencode, quote_plus
+import os
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
 
 import requests
 from dotenv import load_dotenv
 
 from de_onderbuik.utils.cost_calculator import (
-    get_global_cost_tracker, 
-    APIProvider, 
-    CostCalculationError
+    APIProvider,
+    CostCalculationError,
+    get_global_cost_tracker,
 )
 
 # Load environment variables
@@ -109,18 +108,18 @@ class GoogleKGExtractor:
                 "Google KG API key required. Set GOOGLE_KG_API_KEY environment variable "
                 "or pass api_key parameter."
             )
-        
+
         self.timeout = timeout
         self.session = requests.Session()
-        
+
         # Initialize cost tracking
         self.cost_tracker = get_global_cost_tracker()
-        
+
         logger.info(f"Initialized Google KG extractor with timeout: {timeout}s")
 
     def extract_entities(
-        self, 
-        query: str, 
+        self,
+        query: str,
         limit: int = DEFAULT_RESULT_LIMIT,
         languages: List[str] = None,
         types: List[str] = None
@@ -145,21 +144,21 @@ class GoogleKGExtractor:
             return []
 
         languages = languages or DEFAULT_LANGUAGES
-        
+
         try:
             url = self._build_request_url(query, limit, languages, types)
             logger.info(f"Querying Google KG API: {query[:50]}...")
-            
+
             response = self.session.get(url, timeout=self.timeout)
             response.raise_for_status()
-            
+
             data = response.json()
             entities = self._parse_response(data)
-            
+
             # Calculate and track cost (Google KG is free within quota)
             try:
                 cost = self.cost_tracker.calculate_google_kg_cost(queries=1)
-                
+
                 # Track the API call
                 self.cost_tracker.track_api_call(
                     provider=APIProvider.GOOGLE_KG,
@@ -172,34 +171,34 @@ class GoogleKGExtractor:
                     },
                     success=True
                 )
-                
+
                 logger.info(f"Successfully extracted {len(entities)} entities for query: {query[:30]}... (cost: ${cost:.6f})")
-                
+
             except CostCalculationError as e:
                 logger.warning(f"Failed to calculate Google KG cost: {e}")
                 logger.info(f"Successfully extracted {len(entities)} entities for query: {query[:30]}...")
-                
+
             return entities
-            
+
         except requests.exceptions.Timeout:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query}"
             logger.error(error_msg)
             raise APIRequestError(error_msg)
-            
+
         except requests.exceptions.RequestException as e:
             error_msg = f"API request failed for query '{query}': {e}"
             logger.error(error_msg)
             raise APIRequestError(error_msg)
-            
+
         except Exception as e:
             error_msg = f"Unexpected error extracting entities for query '{query}': {e}"
             logger.exception(error_msg)
             raise APIRequestError(error_msg)
 
     def _build_request_url(
-        self, 
-        query: str, 
-        limit: int, 
+        self,
+        query: str,
+        limit: int,
         languages: List[str],
         types: Optional[List[str]]
     ) -> str:
@@ -218,10 +217,10 @@ class GoogleKGExtractor:
             "limit": min(limit, 500),  # API maximum
             "languages": ",".join(languages)
         }
-        
+
         if types:
             params["types"] = ",".join(types)
-            
+
         return f"{GOOGLE_KG_BASE_URL}?{urlencode(params)}"
 
     def _parse_response(self, response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -232,11 +231,11 @@ class GoogleKGExtractor:
         @return: List of structured entity dictionaries with all available fields
         """
         entities = []
-        
+
         for item in response_data.get("itemListElement", []):
             try:
                 result = item.get("result", {})
-                
+
                 # Core entity information
                 entity = {
                     "id": result.get("@id", ""),
@@ -245,7 +244,7 @@ class GoogleKGExtractor:
                     "types": result.get("@type", []),
                     "score": item.get("resultScore", 0.0)
                 }
-                
+
                 # Detailed description with source attribution
                 detailed_desc = result.get("detailedDescription", {})
                 if detailed_desc:
@@ -256,7 +255,7 @@ class GoogleKGExtractor:
                     }
                 else:
                     entity["detailed_description"] = {}
-                
+
                 # Image information
                 image_info = result.get("image", {})
                 if image_info:
@@ -267,28 +266,28 @@ class GoogleKGExtractor:
                     }
                 else:
                     entity["image"] = {}
-                
+
                 # Official URL
                 entity["url"] = result.get("url", "")
-                
+
                 # Same-as links (Wikipedia, Wikidata, etc.)
                 entity["same_as"] = result.get("sameAs", [])
-                
+
                 # Additional identifiers and properties
                 if "identifier" in result:
                     entity["identifiers"] = result["identifier"]
-                
+
                 # Store raw result for debugging and future field discovery
-                entity["_raw_fields"] = {k: v for k, v in result.items() 
-                                       if k not in ["@id", "name", "description", "@type", 
+                entity["_raw_fields"] = {k: v for k, v in result.items()
+                                       if k not in ["@id", "name", "description", "@type",
                                                    "detailedDescription", "image", "url", "sameAs", "identifier"]}
-                
+
                 entities.append(entity)
-                
+
             except Exception as e:
                 logger.warning(f"Failed to parse entity from response item: {e}")
                 continue
-                
+
         return sorted(entities, key=lambda x: x["score"], reverse=True)
 
     def get_detailed_entity(self, query: str) -> Optional[Dict[str, Any]]:
@@ -303,12 +302,12 @@ class GoogleKGExtractor:
         entities = self.extract_entities(query, limit=1)
         if not entities:
             return None
-            
+
         top_entity = entities[0]
-        
+
         # Log all available raw fields for debugging
         logger.info(f"Raw fields available for '{top_entity['name']}': {list(top_entity['_raw_fields'].keys())}")
-        
+
         return top_entity
 
 
@@ -320,58 +319,58 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
     @param query: Original search query
     @param total_found: Total number of entities found
     """
-    from de_onderbuik.utils.rich_utils import get_console, print_panel, print_key_value_pairs
-    
+    from de_onderbuik.utils.rich_utils import get_console
+
     console = get_console()
     if not console:
         # Fallback to simple display
-        print(f"\n🔍 Knowledge Graph Result")
+        print("\n🔍 Knowledge Graph Result")
         print(f"Query: '{query}' • Found: {total_found} entities • Showing: Top Result")
         print(f"🏆 {entity['name']} (Score: {entity['score']:.2f})")
         print(f"📝 Description: {entity['description']}")
         return
-    
+
     # Rich display
-    from rich.text import Text
-    from rich.table import Table
-    from rich.panel import Panel
     from rich import box
-    
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+
     # Create main title
-    title = Text(f"🔍 Knowledge Graph Result", style="bold magenta")
-    subtitle = Text(f"Query: '{query}' • Found: {total_found} entities • Showing: Top Result", 
+    title = Text("🔍 Knowledge Graph Result", style="bold magenta")
+    subtitle = Text(f"Query: '{query}' • Found: {total_found} entities • Showing: Top Result",
                    style="dim italic")
-    
+
     # Entity header with name and score
     header_text = Text()
     header_text.append(f"🏆 {entity['name']}", style="bold cyan")
     header_text.append(f" (Score: {entity['score']:.2f})", style="bold yellow")
-    
+
     # Create main info table
     info_table = Table(show_header=False, box=box.SIMPLE, padding=(0, 1))
     info_table.add_column("Field", style="bold blue", width=18)
     info_table.add_column("Value", style="white")
-    
+
     # Add basic information
     info_table.add_row("🆔 ID", entity['id'])
     info_table.add_row("📝 Description", entity['description'])
     info_table.add_row("🏷️ Types", ', '.join(entity['types']))
-    
+
     if entity['url']:
         info_table.add_row("🌐 Official URL", entity['url'])
-    
+
     if entity['image'].get('url'):
         info_table.add_row("🖼️ Image", entity['image']['url'])
-    
+
     if entity['same_as']:
         same_as_text = ', '.join(entity['same_as'][:2])
         if len(entity['same_as']) > 2:
             same_as_text += f" +{len(entity['same_as']) - 2} more"
         info_table.add_row("🔗 Same As", same_as_text)
-    
+
     if entity.get('identifiers'):
         info_table.add_row("🔍 Identifiers", str(entity['identifiers']))
-    
+
     # Display everything
     console.print()
     console.print(Panel(title, subtitle=subtitle, border_style="magenta"))
@@ -379,21 +378,21 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
     console.print(Panel(header_text, border_style="cyan"))
     console.print()
     console.print(Panel(info_table, title="📊 Entity Information", border_style="blue"))
-    
+
     # Detailed description in separate panel
     if entity['detailed_description'].get('article_body'):
         desc_text = entity['detailed_description']['article_body']
         source_info = ""
         if entity['detailed_description'].get('source_url'):
             source_info = f"\n\n📚 Source: {entity['detailed_description']['source_url']}"
-        
+
         console.print()
         console.print(Panel(
             desc_text + source_info,
             title="📖 Detailed Description",
             border_style="green"
         ))
-    
+
     # Additional fields if any
     if entity['_raw_fields']:
         console.print()
@@ -402,7 +401,7 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
             title="🛠️ Raw Fields",
             border_style="yellow"
         ))
-    
+
     console.print()
 
 
@@ -413,31 +412,32 @@ def main():
     Usage: python google_kg_extractor.py "query string"
     """
     import sys
-    from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_error
-    
+
+    from de_onderbuik.utils.rich_utils import print_error, print_panel, setup_rich_logging
+
     # Setup Rich logging for CLI
     setup_rich_logging()
-    
+
     if len(sys.argv) != 2:
         print_error("Usage: python google_kg_extractor.py 'query string'")
         sys.exit(1)
-    
+
     query = sys.argv[1]
-    
+
     try:
         print_panel(f"Searching for: '{query}'", title="🔍 Google Knowledge Graph Search", style="blue")
-        
+
         extractor = GoogleKGExtractor()
         entities = extractor.extract_entities(query)
-        
+
         if not entities:
             print_error(f"No entities found for query: '{query}'")
             sys.exit(1)
-        
+
         # Show only the top entity with Rich formatting
         top_entity = entities[0]
         display_entity_rich(top_entity, query, len(entities))
-                
+
     except APIKeyMissingError as e:
         print_error(f"{e}\n\nPlease set GOOGLE_KG_API_KEY in your .env file.")
         sys.exit(1)

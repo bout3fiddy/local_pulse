@@ -51,16 +51,16 @@ Performance Notes:
     - LLM timeout: 30 seconds with retry logic
 """
 
-import re
 import logging
+import re
 import time
-from typing import List, Optional, Dict, Any
-from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 # OpenRouterClient imported where needed to avoid circular imports
 from de_onderbuik.enrichment.contracts import (
-    EntityExtractor, EntityData, LocationData, 
-    EntityExtractionError
+    EntityData,
+    EntityExtractionError,
+    LocationData,
 )
 
 # Configure logging
@@ -299,7 +299,8 @@ URL_PATTERNS = [
 # IMPLEMENTATION
 # ============================================================================
 
-from de_onderbuik.core.openrouter import OpenRouterClient, OpenRouterAPIError
+from de_onderbuik.core.openrouter import OpenRouterAPIError, OpenRouterClient
+
 
 class OpenRouterEntityExtractor:
     """
@@ -308,7 +309,7 @@ class OpenRouterEntityExtractor:
     Uses LLM for intelligent entity detection and classification
     with structured prompt engineering for consistent results.
     """
-    
+
     def __init__(self, openrouter_client: Optional[OpenRouterClient]):
         """
         Initialize entity extractor.
@@ -317,14 +318,14 @@ class OpenRouterEntityExtractor:
         """
         self.client = openrouter_client
         self.logger = logging.getLogger(__name__)
-        
+
         if not self.client:
             error_msg = "OpenRouter client not available - entity extraction cannot function without it"
             self.logger.error(error_msg)
             self.logger.error("This is a critical error that prevents proper entity extraction.")
             self.logger.error("Please ensure OpenRouter client is properly initialized before using entity extraction.")
             raise SystemExit(f"CRITICAL: {error_msg}")
-    
+
     def extract_entities(self, text: str, vision_context: str = "") -> List[EntityData]:
         """
         Extract structured entities from raw text using LLM with context-aware classification.
@@ -370,7 +371,7 @@ class OpenRouterEntityExtractor:
             error_msg = f"Unexpected error during entity extraction: {e}"
             self.logger.exception(error_msg)
             raise EntityExtractionError(error_msg) from e
-    
+
     def extract_location(self, text: str, vision_context: str = "") -> Optional[LocationData]:
         """
         Extract location information from text using LLM.
@@ -409,7 +410,7 @@ class OpenRouterEntityExtractor:
         except Exception as e:
             self.logger.warning(f"Location extraction failed: {e}")
             return None
-    
+
     def extract_entities_from_website(self, content: str) -> List[EntityData]:
         """
         Extract entities from website content using specialized prompt.
@@ -419,26 +420,26 @@ class OpenRouterEntityExtractor:
         """
         if not self.client or not content or not content.strip():
             return []
-        
+
         try:
             self.logger.info(f"Extracting entities from website content: {len(content)} characters")
-            
+
             prompt = EVENT_ENTITY_EXTRACTION_PROMPT.format(website_content=content)
             response = self.client.generate_text(
-                prompt, 
-                max_tokens=2048, 
+                prompt,
+                max_tokens=2048,
                 temperature=0.1
             )
-            
+
             entities = self._parse_website_entity_response(response)
-            
+
             self.logger.info(f"Extracted {len(entities)} entities from website content")
             return entities
-            
+
         except Exception as e:
             self.logger.warning(f"Website entity extraction failed: {e}")
             return []
-    
+
     def extract_urls(self, text: str) -> List[str]:
         """
         Extract and normalize URLs from text.
@@ -800,12 +801,12 @@ Analyze carefully and provide accurate classifications for all entities:
                     ))
 
         return entities
-    
+
     def _parse_location_response(self, response: str) -> Optional[LocationData]:
         """Parse LLM response for location extraction."""
         location_data = LocationData()
         lines = response.split('\n')
-        
+
         for line in lines:
             line = line.strip()
             if line.startswith('VENUE:'):
@@ -828,14 +829,14 @@ Analyze carefully and provide accurate classifications for all entities:
                 country = line.replace('COUNTRY:', '').strip()
                 if country and country.lower() not in ['n/a', 'none', '']:
                     location_data.country = country
-        
+
         return location_data
-    
+
     def _parse_website_entity_response(self, response: str) -> List[EntityData]:
         """Parse LLM response for website entity extraction."""
         entities = []
         lines = response.split('\n')
-        
+
         for line in lines:
             line = line.strip()
             if line.startswith('PERFORMER:'):
@@ -878,9 +879,9 @@ Analyze carefully and provide accurate classifications for all entities:
                         confidence=0.8,
                         source="website_extraction"
                     ))
-        
+
         return entities
-    
+
     def _classify_entity_type(self, entity_name: str) -> str:
         """
         Classify entity type based on name patterns and context.
@@ -889,20 +890,20 @@ Analyze carefully and provide accurate classifications for all entities:
         @return: Entity type classification
         """
         name_lower = entity_name.lower()
-        
+
         # Venue indicators
         venue_indicators = [
-            'venue', 'theater', 'theatre', 'hall', 'club', 'bar', 'cafe', 
+            'venue', 'theater', 'theatre', 'hall', 'club', 'bar', 'cafe',
             'center', 'centre', 'arena', 'stadium', 'dome', 'palace',
             'house', 'room', 'space', 'gallery', 'museum'
         ]
-        
+
         # Event/Festival indicators
         event_indicators = [
-            'festival', 'fest', 'concert', 'show', 'tour', 'live', 
+            'festival', 'fest', 'concert', 'show', 'tour', 'live',
             'performance', 'gig', 'event', 'night', 'party'
         ]
-        
+
         # Time/Date indicators
         time_indicators = [
             'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
@@ -910,29 +911,29 @@ Analyze carefully and provide accurate classifications for all entities:
             'july', 'august', 'september', 'october', 'november', 'december',
             'am', 'pm', 'doors', 'time', 'o\'clock'
         ]
-        
+
         # Price indicators
         price_indicators = ['€', '$', '£', 'price', 'ticket', 'cost', 'fee']
-        
+
         # Check for venue
         if any(indicator in name_lower for indicator in venue_indicators):
             return "venue"
-        
+
         # Check for event
         if any(indicator in name_lower for indicator in event_indicators):
             return "event"
-        
+
         # Check for time/date
         if any(indicator in name_lower for indicator in time_indicators):
             return "datetime"
-        
+
         # Check for price
         if any(indicator in name_lower for indicator in price_indicators):
             return "price"
-        
+
         # Default to performer/entity for anything else
         return "performer"
-    
+
     def _normalize_url(self, url: str) -> str:
         """
         Normalize URL format.

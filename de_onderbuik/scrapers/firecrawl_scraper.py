@@ -44,16 +44,16 @@ Performance Notes:
 import logging
 import os
 import re
-from typing import Dict, Any, Optional, List
 from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 try:
     from firecrawl import FirecrawlApp
 except ImportError:
     FirecrawlApp = None
 
-from de_onderbuik.utils.cost_calculator import CostTracker, APIProvider
 from de_onderbuik.core.openrouter import OpenRouterClient
+from de_onderbuik.utils.cost_calculator import APIProvider, CostTracker
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ class FirecrawlScraper:
     Provides clean, efficient web scraping without the complexity of
     multi-page crawling or redundant content filtering.
     """
-    
+
     def __init__(
         self,
         api_key: Optional[str] = None,
@@ -101,12 +101,12 @@ class FirecrawlScraper:
         """
         if FirecrawlApp is None:
             raise FirecrawlConfigError("firecrawl-py package not installed. Run: poetry add firecrawl-py")
-        
+
         # Get API key
         self.api_key = api_key or os.getenv('FIRECRAWL_API_KEY')
         if not self.api_key:
             raise FirecrawlConfigError("FIRECRAWL_API_KEY not found in environment variables")
-        
+
         # Initialize Firecrawl client
         try:
             self.client = FirecrawlApp(api_key=self.api_key)
@@ -115,7 +115,7 @@ class FirecrawlScraper:
             error_msg = f"Failed to initialize Firecrawl client: {e}"
             logger.error(error_msg)
             raise FirecrawlConfigError(error_msg) from e
-        
+
         # Cost tracking
         if cost_calculator is not None:
             self.cost_calculator = cost_calculator
@@ -123,7 +123,7 @@ class FirecrawlScraper:
             # Use global cost tracker if no specific instance provided
             from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
             self.cost_calculator = get_global_cost_tracker()
-        
+
         # Basic content filtering patterns
         self.noise_patterns = [
             r'cookie.*policy',
@@ -136,7 +136,7 @@ class FirecrawlScraper:
             r'©.*copyright',
             r'all.*rights.*reserved'
         ]
-    
+
     def is_available(self) -> bool:
         """Check if Firecrawl scraper is available."""
         return self.client is not None and self.api_key is not None
@@ -180,7 +180,7 @@ class FirecrawlScraper:
                 # Some other error - URL might still be supported, but API call failed
                 logger.debug(f"URL {url} error (but might be supported): {e}")
                 return True  # Assume supported unless we get the specific "not supported" error
-    
+
     def scrape_url(
         self,
         url: str,
@@ -201,10 +201,10 @@ class FirecrawlScraper:
         """
         if not self.is_available():
             raise FirecrawlError("Firecrawl scraper not available")
-        
+
         logger.info(f"Scraping URL: {url}")
         start_time = datetime.now()
-        
+
         try:
             # Scrape the page using Firecrawl v2 API
             result = self.client.scrape(
@@ -216,7 +216,7 @@ class FirecrawlScraper:
                 wait_for=2000,  # Wait 2 seconds for dynamic content
                 timeout=30000  # 30 second timeout
             )
-            
+
             # Track API cost using proper calculation
             duration = (datetime.now() - start_time).total_seconds() * 1000
 
@@ -239,7 +239,7 @@ class FirecrawlScraper:
                 success=True,
                 duration_ms=duration
             )
-            
+
             # Extract content from Document object
             if not result or not result.markdown:
                 logger.debug(f"No content extracted from URL: {url}")
@@ -247,15 +247,15 @@ class FirecrawlScraper:
 
             markdown_content = result.markdown
             title = result.metadata.title if result.metadata else ''
-            
+
             # Clean and filter content
             cleaned_content = self._clean_content(markdown_content)
-            
+
             # Quality check
             if len(cleaned_content.strip()) < min_content_length:
                 logger.debug(f"Content too short after cleaning: {url}")
                 return self._empty_result(url, "Content too short after cleaning")
-            
+
             # Build result
             scrape_result = {
                 'url': url,
@@ -269,10 +269,10 @@ class FirecrawlScraper:
                 'metadata': result.metadata.__dict__ if result.metadata else {},
                 'query_context': query
             }
-            
+
             logger.info(f"Successfully scraped {len(cleaned_content)} characters from: {url}")
             return scrape_result
-            
+
         except Exception as e:
             # Track failed API call (still costs something for API usage)
             duration = (datetime.now() - start_time).total_seconds() * 1000
@@ -292,11 +292,11 @@ class FirecrawlScraper:
                 success=False,
                 duration_ms=duration
             )
-            
+
             error_msg = f"Failed to scrape URL {url}: {e}"
             logger.error(error_msg)
             raise FirecrawlAPIError(error_msg) from e
-    
+
     def scrape_multiple_urls(
         self,
         urls: List[str],
@@ -317,11 +317,11 @@ class FirecrawlScraper:
         """
         if not urls:
             return []
-        
+
         # Limit URLs to process
         urls_to_process = urls[:max_urls]
         logger.info(f"Scraping {len(urls_to_process)} URLs")
-        
+
         results = []
         failed_urls = []
 
@@ -342,10 +342,10 @@ class FirecrawlScraper:
         # Log summary of failures
         if failed_urls:
             logger.warning(f"Failed to scrape {len(failed_urls)}/{len(urls_to_process)} URLs: {', '.join(failed_urls)}")
-        
+
         logger.info(f"Successfully scraped {len(results)}/{len(urls_to_process)} URLs")
         return results
-    
+
     def _clean_content(self, content: str) -> str:
         """
         Clean markdown content by removing common noise patterns.
@@ -357,17 +357,17 @@ class FirecrawlScraper:
         """
         if not content:
             return ""
-        
+
         # Remove noise patterns
         cleaned = content
         for pattern in self.noise_patterns:
             cleaned = re.sub(pattern, '', cleaned, flags=re.IGNORECASE | re.MULTILINE)
-        
+
         # Clean up markdown formatting issues
         cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)  # Reduce excessive newlines
         cleaned = re.sub(r'^\s*[-*+]\s*$', '', cleaned, flags=re.MULTILINE)  # Empty list items
         cleaned = re.sub(r'^\s*#{1,6}\s*$', '', cleaned, flags=re.MULTILINE)  # Empty headers
-        
+
         # Remove very short lines that are likely navigation or noise
         lines = cleaned.split('\n')
         filtered_lines = []
@@ -375,14 +375,14 @@ class FirecrawlScraper:
             line = line.strip()
             if len(line) > 10 or not line:  # Keep longer lines or empty lines
                 filtered_lines.append(line)
-        
+
         cleaned = '\n'.join(filtered_lines)
-        
+
         # Final cleanup
         cleaned = cleaned.strip()
-        
+
         return cleaned
-    
+
     def _empty_result(self, url: str, reason: str) -> Dict[str, Any]:
         """
         Create an empty result structure.
@@ -432,7 +432,7 @@ class ContentFilter:
         self.scraper = scraper or FirecrawlScraper()
         self.openrouter_client = openrouter_client
         self.logger = logging.getLogger(f"{__name__}.ContentFilter")
-    
+
     def filter_content(
         self,
         raw_content: str,
@@ -471,12 +471,12 @@ class ContentFilter:
                     "compression_ratio": 0
                 }
             }
-        
+
         original_length = len(raw_content)
-        
+
         # Use scraper's content cleaning
         filtered_content = self.scraper._clean_content(raw_content)
-        
+
         # Basic stats
         filter_stats = {
             "original_length": original_length,
@@ -486,7 +486,7 @@ class ContentFilter:
             "sections_removed": 0,
             "compression_ratio": len(filtered_content) / original_length if original_length > 0 else 0
         }
-        
+
         return {
             "filtered_content": filtered_content,
             "removed_sections": [],

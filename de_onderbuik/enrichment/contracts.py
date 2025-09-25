@@ -46,11 +46,9 @@ Performance Notes:
     - Optional types allow graceful degradation
 """
 
-from typing import Protocol, Optional, List, Dict, Any, Union
 from dataclasses import dataclass, field
-from abc import ABC, abstractmethod
 from datetime import datetime
-
+from typing import Any, Dict, List, Optional, Protocol, Union
 
 # ============================================================================
 # DATA MODELS - Core data structures for enrichment system
@@ -115,13 +113,13 @@ class EnrichmentConfig:
     timeout_seconds: float = 30.0
     enable_progress: bool = False
     store_enrichment_data: bool = False  # Flag to capture enrichment data
-    
+
     # API-specific limits (increased to show all data)
     spotify_search_limit: int = 20  # Increased to show all artists
     kg_search_limit: int = 20       # Increased to show all entities
     web_search_limit: int = 10      # Increased to show more results
     places_search_limit: int = 10   # Increased to show more venues
-    
+
     def validate(self) -> None:
         """Validate configuration values."""
         assert self.max_entities > 0, "max_entities must be positive"
@@ -141,7 +139,7 @@ class EntityExtractor(Protocol):
     Defines the interface for extracting and classifying entities from raw text.
     Implementations should focus on identifying performers, venues, events, etc.
     """
-    
+
     def extract_entities(self, text: str) -> List[EntityData]:
         """
         Extract structured entities from raw text.
@@ -150,7 +148,7 @@ class EntityExtractor(Protocol):
         @return: List of extracted entities with metadata
         """
         ...
-    
+
     def extract_location(self, text: str) -> Optional[LocationData]:
         """
         Extract location information from text.
@@ -159,7 +157,7 @@ class EntityExtractor(Protocol):
         @return: Location information or None if not found
         """
         ...
-    
+
     def extract_entities_from_website(self, content: str) -> List[EntityData]:
         """
         Extract entities from website content.
@@ -177,14 +175,14 @@ class EnrichmentProvider(Protocol):
     Defines the interface for services that enrich entity data with
     additional information from external sources.
     """
-    
+
     def is_available(self) -> bool:
         """Check if the enrichment provider is available and configured."""
         ...
-    
+
     def enrich_entities(
-        self, 
-        entities: List[EntityData], 
+        self,
+        entities: List[EntityData],
         config: EnrichmentConfig
     ) -> Dict[str, Any]:
         """
@@ -195,7 +193,7 @@ class EnrichmentProvider(Protocol):
         @return: Dictionary of enrichment data keyed by entity name
         """
         ...
-    
+
     def get_provider_name(self) -> str:
         """Get the name of this enrichment provider."""
         ...
@@ -203,11 +201,11 @@ class EnrichmentProvider(Protocol):
 
 class URLContentExtractor(Protocol):
     """Protocol for extracting content from URLs."""
-    
+
     def extract_urls(self, text: str) -> List[str]:
         """Extract URLs from text."""
         ...
-    
+
     def extract_content(self, urls: List[str]) -> str:
         """Extract content from URLs."""
         ...
@@ -219,7 +217,7 @@ class EnrichmentFormatter(Protocol):
     
     Defines the interface for formatting enriched data into various output formats.
     """
-    
+
     def format_enrichment(
         self,
         original_text: str,
@@ -241,7 +239,7 @@ class EnrichmentFormatter(Protocol):
 
 class EnrichmentFilter(Protocol):
     """Protocol for filtering and curating enrichment data."""
-    
+
     def filter_enrichment_data(
         self,
         original_text: str,
@@ -264,7 +262,7 @@ class EnrichmentOrchestrator(Protocol):
     Defines the main interface for coordinating the entire enrichment process
     from entity extraction through final formatting.
     """
-    
+
     def enrich_text(
         self,
         raw_text: str,
@@ -278,7 +276,7 @@ class EnrichmentOrchestrator(Protocol):
         @return: Enriched text with comprehensive context
         """
         ...
-    
+
     def get_available_providers(self) -> List[str]:
         """Get list of available enrichment providers."""
         ...
@@ -290,7 +288,7 @@ class EnrichmentOrchestrator(Protocol):
 
 class EnrichmentError(Exception):
     """Base exception for enrichment-related errors."""
-    
+
     def __init__(self, message: str, provider: Optional[str] = None):
         super().__init__(message)
         self.provider = provider

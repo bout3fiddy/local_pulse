@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from de_onderbuik.scrapers.ingest_image import (  # noqa: F401
-    ImageIngestor,
+    DEFAULT_OCR_PROMPT,
     ImageIngestionError,
+    ImageIngestor,
     ImageLoadError,
     ImageProcessingError,
     extract_text_from_image,
-    DEFAULT_OCR_PROMPT,
 )
 
 __all__ = [

@@ -21,6 +21,7 @@ Usage:
 """
 
 from .firecrawl_scraper import FirecrawlScraper
+
 # Note: ingest_image.py doesn't export a main class, so we don't import it here
 # It can be imported directly if needed: from de_onderbuik.scrapers.ingest_image import ...
 

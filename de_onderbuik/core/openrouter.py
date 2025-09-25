@@ -45,18 +45,17 @@ Performance Notes:
     - Timeout: 30 seconds for API requests
 """
 
-import os
 import logging
-import time
-from typing import Optional, Dict, Any, Tuple
-from dotenv import load_dotenv
+import os
+from typing import Any, Dict, Optional
+
 import requests
-import json
+from dotenv import load_dotenv
 
 from de_onderbuik.utils.cost_calculator import (
-    get_global_cost_tracker, 
-    APIProvider, 
-    CostCalculationError
+    APIProvider,
+    CostCalculationError,
+    get_global_cost_tracker,
 )
 
 # Load environment variables
@@ -93,10 +92,10 @@ class OpenRouterClient:
     Provides a simple interface to query OpenRouter's LLM models and retrieve
     generated text responses with proper error handling.
     """
-    
+
     def __init__(
-        self, 
-        api_key: Optional[str] = None, 
+        self,
+        api_key: Optional[str] = None,
         model: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS
     ):
@@ -114,29 +113,29 @@ class OpenRouterClient:
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
         self.model = model or os.getenv("MULTIMODAL_MODEL")
         self.timeout = timeout
-        
+
         if not self.api_key:
             raise OpenRouterConfigurationError(
                 "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable "
                 "or pass api_key parameter."
             )
-        
+
         if not self.model:
             raise OpenRouterConfigurationError(
                 "Model name is required. Set MULTIMODAL_MODEL environment variable "
                 "or pass model parameter."
             )
-        
+
         self.session = requests.Session()
-        
+
         # Initialize cost tracking
         self.cost_tracker = get_global_cost_tracker()
-        
+
         logger.info(f"OpenRouter client initialized with model: {self.model}, timeout: {timeout}s")
-    
+
     def generate_text(
-        self, 
-        query: str, 
+        self,
+        query: str,
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = 0.7
     ) -> str:
@@ -157,12 +156,12 @@ class OpenRouterClient:
         if not query or not query.strip():
             logger.warning("Empty query provided to generate_text")
             return ""
-        
+
         headers = self._build_request_headers()
         payload = self._build_request_payload(query, max_tokens, temperature)
-        
+
         logger.info(f"Generating text with model {self.model} for query: {query[:50]}...")
-        
+
         try:
             response = self.session.post(
                 OPENROUTER_BASE_URL,
@@ -170,27 +169,27 @@ class OpenRouterClient:
                 json=payload,
                 timeout=self.timeout
             )
-            
+
             if response.status_code != 200:
                 error_msg = f"API request failed with status {response.status_code}: {response.text}"
                 logger.error(error_msg)
                 raise OpenRouterAPIError(error_msg)
-            
+
             data = response.json()
             generated_text = self._parse_response(data)
-            
+
             # Calculate and track cost
             try:
                 input_tokens = len(query.split()) * 1.3  # Rough estimation
                 output_tokens = len(generated_text.split()) * 1.3  # Rough estimation
-                
+
                 cost = self.cost_tracker.calculate_openrouter_cost(
                     model=self.model,
                     input_tokens=int(input_tokens),
                     output_tokens=int(output_tokens),
                     images=0
                 )
-                
+
                 # Track the API call
                 self.cost_tracker.track_api_call(
                     provider=APIProvider.OPENROUTER,
@@ -204,29 +203,29 @@ class OpenRouterClient:
                     },
                     success=True
                 )
-                
+
                 logger.info(f"Successfully generated {len(generated_text)} characters of text (cost: ${cost:.6f})")
-                
+
             except CostCalculationError as e:
                 logger.warning(f"Failed to calculate cost: {e}")
-            
+
             return generated_text
-        
+
         except requests.exceptions.Timeout:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query[:30]}..."
             logger.error(error_msg)
             raise OpenRouterAPIError(error_msg)
-        
+
         except requests.exceptions.RequestException as e:
             error_msg = f"API request failed for query '{query[:30]}...': {e}"
             logger.error(error_msg)
             raise OpenRouterAPIError(error_msg)
-        
+
         except Exception as e:
             error_msg = f"Unexpected error generating text for query '{query[:30]}...': {e}"
             logger.exception(error_msg)
             raise OpenRouterAPIError(error_msg)
-    
+
     def _build_request_headers(self) -> Dict[str, str]:
         """
         Build request headers for OpenRouter API.
@@ -240,11 +239,11 @@ class OpenRouterClient:
             "HTTP-Referer": "https://github.com/local-pulse/local-pulse",
             "X-Title": "Local Pulse Event Analysis"
         }
-    
+
     def _build_request_payload(
-        self, 
-        query: str, 
-        max_tokens: int, 
+        self,
+        query: str,
+        max_tokens: int,
         temperature: float
     ) -> Dict[str, Any]:
         """
@@ -268,7 +267,7 @@ class OpenRouterClient:
             "temperature": temperature,
             "stream": False
         }
-    
+
     def _parse_response(self, response_data: Dict[str, Any]) -> str:
         """
         Parse OpenRouter API response and extract generated text.
@@ -283,16 +282,16 @@ class OpenRouterClient:
             choices = response_data.get("choices", [])
             if not choices:
                 raise OpenRouterAPIError("No choices found in API response")
-            
+
             message = choices[0].get("message", {})
             content = message.get("content", "")
-            
+
             if not content:
                 logger.warning("Empty content received from OpenRouter API")
                 return ""
-            
+
             return content.strip()
-        
+
         except (KeyError, IndexError, TypeError) as e:
             error_msg = f"Invalid response format from OpenRouter API: {e}"
             logger.error(f"{error_msg}. Response data: {response_data}")

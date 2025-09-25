@@ -28,9 +28,8 @@ Test Strategy:
     - Verify graceful degradation when all scrapers fail
 """
 
+
 import pytest
-from typing import List, Dict, Any
-from datetime import datetime
 
 # Known unsupported URLs from production logs
 UNSUPPORTED_URLS = [
@@ -159,8 +158,8 @@ class TestFirecrawlFallbackScraper:
     def test_fallback_scraper_integration(self, sample_entity):
         """Test fallback scraper integration with enrichment pipeline."""
         try:
-            from de_onderbuik.scrapers.fallback_scraper import FallbackScraper
             from de_onderbuik.enrichment.providers import EnrichmentProvider
+            from de_onderbuik.scrapers.fallback_scraper import FallbackScraper
 
             # Test that the enrichment provider can handle fallback scenarios
             provider = EnrichmentProvider()
@@ -204,8 +203,9 @@ class TestFirecrawlFallbackScraper:
     def test_performance_requirements(self):
         """Test that fallback scraper meets performance requirements."""
         try:
-            from de_onderbuik.scrapers.fallback_scraper import FallbackScraper
             import time
+
+            from de_onderbuik.scrapers.fallback_scraper import FallbackScraper
 
             scraper = FallbackScraper()
 
