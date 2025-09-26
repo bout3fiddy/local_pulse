@@ -33,7 +33,7 @@ Dependencies:
 Example Usage:
     scraper = FirecrawlScraper(api_key="your_key")
     result = scraper.scrape_url("https://example.com")
-    
+
 Performance Notes:
     - Single API call per URL
     - ~1-3 seconds per page
@@ -45,7 +45,7 @@ import logging
 import os
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 try:
     from firecrawl import FirecrawlApp
@@ -81,7 +81,7 @@ class FirecrawlConfigError(FirecrawlError):
 class FirecrawlScraper:
     """
     Single page web scraper using Firecrawl API.
-    
+
     Provides clean, efficient web scraping without the complexity of
     multi-page crawling or redundant content filtering.
     """
@@ -157,7 +157,7 @@ class FirecrawlScraper:
         try:
             # Attempt a minimal scrape to test if URL is supported
             # Use minimal parameters to make it fast
-            result = self.client.scrape(
+            self.client.scrape(
                 url=url,
                 formats=['markdown'],
                 only_main_content=False,  # Minimal processing
@@ -186,10 +186,10 @@ class FirecrawlScraper:
         url: str,
         query: Optional[str] = None,
         min_content_length: int = 100
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Scrape a single URL and return cleaned content.
-        
+
         @param url: URL to scrape
         @type url: str
         @param query: Optional search query for relevance context
@@ -299,13 +299,13 @@ class FirecrawlScraper:
 
     def scrape_multiple_urls(
         self,
-        urls: List[str],
+        urls: list[str],
         query: Optional[str] = None,
         max_urls: int = 3
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Scrape multiple URLs efficiently.
-        
+
         @param urls: List of URLs to scrape
         @type urls: List[str]
         @param query: Optional search query for relevance context
@@ -349,7 +349,7 @@ class FirecrawlScraper:
     def _clean_content(self, content: str) -> str:
         """
         Clean markdown content by removing common noise patterns.
-        
+
         @param content: Raw markdown content
         @type content: str
         @return: Cleaned content
@@ -383,10 +383,10 @@ class FirecrawlScraper:
 
         return cleaned
 
-    def _empty_result(self, url: str, reason: str) -> Dict[str, Any]:
+    def _empty_result(self, url: str, reason: str) -> dict[str, Any]:
         """
         Create an empty result structure.
-        
+
         @param url: URL that was attempted
         @type url: str
         @param reason: Reason for empty result
@@ -440,10 +440,10 @@ class ContentFilter:
         url: str = "",
         min_content_length: int = 50,
         query: str = ""
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Filter content using simple heuristics.
-        
+
         @param raw_content: Raw content to filter
         @type raw_content: str
         @param title: Page title
@@ -500,7 +500,7 @@ class ContentFilter:
         event_context: str = "",
         poster_text: str = "",
         vision_context: str = ""
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Filter content using LLM for intelligent event content extraction.
 
@@ -639,10 +639,10 @@ Provide clean, structured event information:
 
     def filter_multiple_contents_with_llm(
         self,
-        contents_data: List[Dict[str, str]],
+        contents_data: list[dict[str, str]],
         poster_text: str = "",
         vision_context: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Filter multiple website contents using a single LLM call for batch processing.
 

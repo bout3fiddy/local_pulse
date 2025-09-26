@@ -34,7 +34,7 @@ Dependencies:
 
 Example Usage:
     from enrichment.contracts import EntityExtractor, EnrichmentProvider
-    
+
     class MyExtractor(EntityExtractor):
         def extract_entities(self, text: str) -> List[EntityData]:
             # Implementation
@@ -48,7 +48,7 @@ Performance Notes:
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Protocol, Union
+from typing import Any, Optional, Protocol, Union
 
 # ============================================================================
 # DATA MODELS - Core data structures for enrichment system
@@ -58,7 +58,7 @@ from typing import Any, Dict, List, Optional, Protocol, Union
 class EntityData:
     """
     Structured entity information extracted from text.
-    
+
     Represents a single entity (artist, venue, event, etc.) with metadata
     about its type, context, and confidence.
     """
@@ -67,7 +67,7 @@ class EntityData:
     context: str
     confidence: float = 1.0
     source: str = "text_extraction"
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -89,12 +89,12 @@ class EnrichmentData:
     Contains all enrichment information organized by source type,
     with metadata about the enrichment process.
     """
-    spotify: Dict[str, Any] = field(default_factory=dict)
-    knowledge_graph: Dict[str, Any] = field(default_factory=dict)
-    places: Dict[str, Any] = field(default_factory=dict)
-    web_search: Dict[str, Any] = field(default_factory=dict)
-    website_content: Dict[str, Any] = field(default_factory=dict)
-    social_media: Dict[str, Any] = field(default_factory=dict)
+    spotify: dict[str, Any] = field(default_factory=dict)
+    knowledge_graph: dict[str, Any] = field(default_factory=dict)
+    places: dict[str, Any] = field(default_factory=dict)
+    web_search: dict[str, Any] = field(default_factory=dict)
+    website_content: dict[str, Any] = field(default_factory=dict)
+    social_media: dict[str, Any] = field(default_factory=dict)
     location: Optional[LocationData] = None
 
     # Processing metadata
@@ -135,15 +135,15 @@ class EnrichmentConfig:
 class EntityExtractor(Protocol):
     """
     Protocol for entity extraction services.
-    
+
     Defines the interface for extracting and classifying entities from raw text.
     Implementations should focus on identifying performers, venues, events, etc.
     """
 
-    def extract_entities(self, text: str) -> List[EntityData]:
+    def extract_entities(self, text: str) -> list[EntityData]:
         """
         Extract structured entities from raw text.
-        
+
         @param text: Raw text to analyze for entities
         @return: List of extracted entities with metadata
         """
@@ -152,16 +152,16 @@ class EntityExtractor(Protocol):
     def extract_location(self, text: str) -> Optional[LocationData]:
         """
         Extract location information from text.
-        
+
         @param text: Raw text to analyze for location data
         @return: Location information or None if not found
         """
         ...
 
-    def extract_entities_from_website(self, content: str) -> List[EntityData]:
+    def extract_entities_from_website(self, content: str) -> list[EntityData]:
         """
         Extract entities from website content.
-        
+
         @param content: Website content in markdown format
         @return: List of extracted entities from web content
         """
@@ -171,7 +171,7 @@ class EntityExtractor(Protocol):
 class EnrichmentProvider(Protocol):
     """
     Protocol for enrichment data providers.
-    
+
     Defines the interface for services that enrich entity data with
     additional information from external sources.
     """
@@ -182,12 +182,12 @@ class EnrichmentProvider(Protocol):
 
     def enrich_entities(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         config: EnrichmentConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Enrich entities with additional data.
-        
+
         @param entities: List of entities to enrich
         @param config: Enrichment configuration
         @return: Dictionary of enrichment data keyed by entity name
@@ -202,11 +202,11 @@ class EnrichmentProvider(Protocol):
 class URLContentExtractor(Protocol):
     """Protocol for extracting content from URLs."""
 
-    def extract_urls(self, text: str) -> List[str]:
+    def extract_urls(self, text: str) -> list[str]:
         """Extract URLs from text."""
         ...
 
-    def extract_content(self, urls: List[str]) -> str:
+    def extract_content(self, urls: list[str]) -> str:
         """Extract content from URLs."""
         ...
 
@@ -214,20 +214,20 @@ class URLContentExtractor(Protocol):
 class EnrichmentFormatter(Protocol):
     """
     Protocol for enrichment result formatting.
-    
+
     Defines the interface for formatting enriched data into various output formats.
     """
 
     def format_enrichment(
         self,
         original_text: str,
-        entities: List[EntityData],
+        entities: list[EntityData],
         enrichment_data: EnrichmentData,
         config: EnrichmentConfig
     ) -> str:
         """
         Format enrichment results into structured text output.
-        
+
         @param original_text: Original input text
         @param entities: Extracted entities
         @param enrichment_data: All enrichment data
@@ -247,7 +247,7 @@ class EnrichmentFilter(Protocol):
     ) -> EnrichmentData:
         """
         Filter and curate enrichment data to remove irrelevant information.
-        
+
         @param original_text: Original poster text for context
         @param enrichment_data: Raw enrichment data to filter
         @return: Filtered enrichment data
@@ -258,7 +258,7 @@ class EnrichmentFilter(Protocol):
 class EnrichmentOrchestrator(Protocol):
     """
     Protocol for enrichment workflow orchestration.
-    
+
     Defines the main interface for coordinating the entire enrichment process
     from entity extraction through final formatting.
     """
@@ -270,14 +270,14 @@ class EnrichmentOrchestrator(Protocol):
     ) -> str:
         """
         Orchestrate complete text enrichment workflow.
-        
+
         @param raw_text: Raw text to enrich
         @param config: Optional configuration (uses defaults if None)
         @return: Enriched text with comprehensive context
         """
         ...
 
-    def get_available_providers(self) -> List[str]:
+    def get_available_providers(self) -> list[str]:
         """Get list of available enrichment providers."""
         ...
 
@@ -316,10 +316,10 @@ class EnrichmentConfigurationError(EnrichmentError):
 # Type aliases for common data structures
 EntityName = str
 ProviderName = str
-EnrichmentResult = Dict[EntityName, Any]
-ProviderResults = Dict[ProviderName, EnrichmentResult]
+EnrichmentResult = dict[EntityName, Any]
+ProviderResults = dict[ProviderName, EnrichmentResult]
 
 # Union types for flexible API design
-TextInput = Union[str, List[str]]
-EntityInput = Union[EntityData, List[EntityData]]
-ConfigInput = Union[EnrichmentConfig, Dict[str, Any], None]
+TextInput = Union[str, list[str]]
+EntityInput = Union[EntityData, list[EntityData]]
+ConfigInput = Union[EnrichmentConfig, dict[str, Any], None]

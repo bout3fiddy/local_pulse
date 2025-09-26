@@ -262,7 +262,7 @@ def test_parse_response_partial_data(extractor):
 def test_real_api_call():
     """
     Integration test with real Google KG API call.
-    
+
     Requires GOOGLE_KG_API_KEY environment variable to be set.
     Marked as integration test - can be skipped in CI.
     """
@@ -363,7 +363,7 @@ def test_display_entity_rich():
     }
 
     # Capture output to verify it doesn't crash
-    console = Console(file=StringIO(), width=80)
+    Console(file=StringIO(), width=80)
 
     try:
         # This should not raise any exceptions

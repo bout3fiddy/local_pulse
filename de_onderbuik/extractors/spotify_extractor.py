@@ -40,7 +40,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.spotify_extractor import SpotifyExtractor
-    
+
     extractor = SpotifyExtractor()
     artists = extractor.search_artists("Radiohead")
     artist_details = extractor.get_artist_details(artists[0]['id'])
@@ -57,7 +57,7 @@ import logging
 import os
 import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 
@@ -111,7 +111,7 @@ class SpotifyConfigurationError(SpotifyAPIError):
 class SpotifyExtractor:
     """
     Spotify Web API client for music metadata and artist information extraction.
-    
+
     Provides a comprehensive interface to query the Spotify Web API and retrieve
     structured music data with proper error handling and cost tracking.
     """
@@ -124,7 +124,7 @@ class SpotifyExtractor:
     ):
         """
         Initialize Spotify extractor with API configuration.
-        
+
         @param client_id: Spotify Client ID (defaults to SPOTIFY_CLIENT_ID env var)
         @type client_id: Optional[str]
         @param client_secret: Spotify Client Secret (defaults to SPOTIFY_CLIENT_SECRET env var)
@@ -195,10 +195,10 @@ class SpotifyExtractor:
         limit: int = DEFAULT_SEARCH_LIMIT,
         market: str = DEFAULT_MARKET,
         include_external: bool = False
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for artists using text query.
-        
+
         @param query: Search query string (artist name, genre, etc.)
         @type query: str
         @param limit: Maximum number of results (1-50)
@@ -315,7 +315,7 @@ class SpotifyExtractor:
         market: str = DEFAULT_MARKET,
         max_albums: int = 3,
         max_tracks: int = 32
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get comprehensive details for a specific artist.
 
@@ -488,10 +488,10 @@ class SpotifyExtractor:
         market: str = DEFAULT_MARKET,
         limit: int = 50,
         offset: int = 0
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get albums for a specific artist.
-        
+
         @param artist_id: Spotify artist ID
         @type artist_id: str
         @param album_type: Album types to include (album, single, appears_on, compilation)
@@ -562,7 +562,7 @@ class SpotifyExtractor:
         artist_id: str,
         market: str = DEFAULT_MARKET,
         limit: int = 10
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Get top tracks for a specific artist.
 
@@ -631,7 +631,7 @@ class SpotifyExtractor:
         except SpotifyException as e:
             raise SpotifyAPIError(f"Failed to get related artists: {e}") from e
 
-    def get_related_artists(self, artist_id: str) -> Dict[str, Any]:
+    def get_related_artists(self, artist_id: str) -> dict[str, Any]:
         """
         Get artists related to a specific artist using recommendations API.
 
@@ -787,7 +787,7 @@ class SpotifyExtractor:
         except SpotifyException as e:
             raise SpotifyAPIError(f"Failed to get related artists: {e}") from e
 
-    def _process_artist_data(self, artist: Dict[str, Any], include_external: bool = False) -> Dict[str, Any]:
+    def _process_artist_data(self, artist: dict[str, Any], include_external: bool = False) -> dict[str, Any]:
         """
         Process and standardize artist data from Spotify API response.
 
@@ -831,7 +831,7 @@ class SpotifyExtractor:
 
         return processed
 
-    def _generate_embed_urls(self, spotify_id: str, entity_type: str, web_url: str = "") -> Dict[str, str]:
+    def _generate_embed_urls(self, spotify_id: str, entity_type: str, web_url: str = "") -> dict[str, str]:
         """
         Generate embeddable URLs for Spotify entities.
 
@@ -892,13 +892,13 @@ class SpotifyExtractor:
         self,
         artist_name: str,
         location: Optional[str] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Search for venues associated with an artist (using external data sources).
-        
+
         Note: Spotify API doesn't provide venue information directly. This method
         provides a framework for integrating with external venue/concert APIs.
-        
+
         @param artist_name: Name of the artist to search venues for
         @type artist_name: str
         @param location: Optional location filter
@@ -950,10 +950,10 @@ class SpotifyExtractor:
         }
 
 
-def display_rich_artist_results(artist_data: Dict[str, Any]) -> None:
+def display_rich_artist_results(artist_data: dict[str, Any]) -> None:
     """
     Display comprehensive artist results using rich formatting.
-    
+
     @param artist_data: Artist information dictionary
     """
     try:
@@ -1055,7 +1055,7 @@ def display_rich_artist_results(artist_data: Dict[str, Any]) -> None:
 def main():
     """
     Command-line interface for Spotify extractor.
-    
+
     Usage: python spotify_extractor.py [artist_name]
            python spotify_extractor.py --search [query]
            python spotify_extractor.py --artist-id [spotify_id]

@@ -33,7 +33,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.tavily_extractor import TavilyExtractor
-    
+
     extractor = TavilyExtractor()
     results = extractor.extract_information("Python web scraping best practices")
     print(f"Found {len(results.get('results', []))} results")
@@ -47,7 +47,7 @@ Performance Notes:
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Optional, Union
 
 from dotenv import load_dotenv
 from tavily import TavilyClient
@@ -84,7 +84,7 @@ class TavilyConfigurationError(TavilyAPIError):
 class TavilyExtractor:
     """
     Tavily API client for web search and information extraction.
-    
+
     Provides a simple interface to query the Tavily API and retrieve
     structured web search results with proper error handling.
     """
@@ -92,7 +92,7 @@ class TavilyExtractor:
     def __init__(self, api_key: Optional[str] = None):
         """
         Initialize Tavily extractor with API configuration.
-        
+
         @param api_key: Tavily API key (defaults to TAVILY_API_KEY env var)
         @type api_key: Optional[str]
         @raises: TavilyConfigurationError if API key is not provided
@@ -123,17 +123,17 @@ class TavilyExtractor:
         search_depth: str = DEFAULT_SEARCH_DEPTH,
         topic: str = "general",
         chunks_per_source: int = DEFAULT_CHUNKS_PER_SOURCE,
-        include_domains: Optional[List[str]] = None,
-        exclude_domains: Optional[List[str]] = None,
+        include_domains: Optional[list[str]] = None,
+        exclude_domains: Optional[list[str]] = None,
         country: Optional[str] = None,
         days: Optional[int] = None,
         time_range: Optional[str] = None,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Extract MAXIMUM information from web using ALL Tavily API parameters.
-        
+
         @param query: Search query string
         @type query: str
         @param max_results: Maximum number of results (0-20)
@@ -284,7 +284,7 @@ class TavilyExtractor:
     ) -> str:
         """
         Get a concise text summary for a search query.
-        
+
         @param query: Search query string
         @type query: str
         @param max_results: Maximum number of sources to use
@@ -321,10 +321,10 @@ class TavilyExtractor:
             )
             raise TavilyAPIError(f"Failed to get search context: {e}") from e
 
-    def _consolidate_information(self, response: Dict[str, Any], query: str, response_time: float) -> Dict[str, Any]:
+    def _consolidate_information(self, response: dict[str, Any], query: str, response_time: float) -> dict[str, Any]:
         """
         Consolidate all information from Tavily response into comprehensive JSON.
-        
+
         @param response: Raw Tavily API response
         @param query: Original search query
         @param response_time: Time taken for the request
@@ -411,9 +411,9 @@ class TavilyExtractor:
 
         # Consolidated unique information
         consolidated["consolidated_data"] = {
-            "all_urls": sorted(list(all_urls)),
-            "all_images": sorted(list(all_images)),
-            "unique_domains": sorted(list(all_domains)),
+            "all_urls": sorted(all_urls),
+            "all_images": sorted(all_images),
+            "unique_domains": sorted(all_domains),
             "total_content_length": total_content_length,
             "statistics": {
                 "unique_urls": len(all_urls),
@@ -452,7 +452,7 @@ class TavilyExtractor:
         search_depth: str = "basic",
         include_answer: bool = True,
         include_raw_content: bool = False
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Backward compatibility method - calls extract_maximum_information with basic params.
         """
@@ -464,18 +464,18 @@ class TavilyExtractor:
 
     def extract_url_content(
         self,
-        urls: Union[str, List[str]],
+        urls: Union[str, list[str]],
         extract_depth: str = "advanced",
         format_type: str = "markdown",
         include_images: bool = False,
         include_favicon: bool = True,
         timeout: Optional[float] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Extract content from specific URLs using Tavily Extract API.
-        
+
         Perfect for extracting detailed content from event websites found in posters.
-        
+
         @param urls: Single URL string or list of URLs to extract content from
         @type urls: Union[str, List[str]]
         @param extract_depth: Extraction depth ("basic" or "advanced")
@@ -493,10 +493,7 @@ class TavilyExtractor:
         @raises: TavilyAPIError for API-related failures
         """
         # Normalize input to list
-        if isinstance(urls, str):
-            url_list = [urls]
-        else:
-            url_list = urls
+        url_list = [urls] if isinstance(urls, str) else urls
 
         if not url_list:
             raise TavilyAPIError("No URLs provided for extraction")
@@ -610,14 +607,14 @@ class TavilyExtractor:
         format_type: str = "markdown",
         include_images: bool = False,
         include_favicon: bool = True,
-        select_paths: Optional[List[str]] = None,
-        exclude_paths: Optional[List[str]] = None
-    ) -> Dict[str, Any]:
+        select_paths: Optional[list[str]] = None,
+        exclude_paths: Optional[list[str]] = None
+    ) -> dict[str, Any]:
         """
         Crawl a website comprehensively using Tavily Crawl API.
-        
+
         Perfect for exploring event websites to find all relevant pages and content.
-        
+
         @param base_url: Root URL to begin crawling
         @type base_url: str
         @param instructions: Natural language instructions for focused crawling
@@ -713,10 +710,10 @@ class TavilyExtractor:
             raise TavilyAPIError(error_msg) from e
 
 
-def display_rich_results(consolidated_data: Dict[str, Any]) -> None:
+def display_rich_results(consolidated_data: dict[str, Any]) -> None:
     """
     Display comprehensive results using rich formatting.
-    
+
     @param consolidated_data: Consolidated information dictionary
     """
     from de_onderbuik.utils.rich_utils import get_console
@@ -809,7 +806,7 @@ def display_rich_results(consolidated_data: Dict[str, Any]) -> None:
 def main():
     """
     Enhanced command-line interface for comprehensive Tavily extraction.
-    
+
     Usage: python tavily_extractor.py [query]
            python tavily_extractor.py --json [query]  # JSON output only
     """

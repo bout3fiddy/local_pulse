@@ -47,7 +47,7 @@ Performance Notes:
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 import requests
 from dotenv import load_dotenv
@@ -116,7 +116,7 @@ class APIRequestError(GooglePlacesExtractorError):
 class GooglePlacesExtractor:
     """
     Google Places API (New) extractor for location-based search.
-    
+
     Handles querying Google's Places API (New) v1 and parsing responses
     into structured place data for downstream processing.
     """
@@ -152,7 +152,7 @@ class GooglePlacesExtractor:
         max_results: int = DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         include_only_open: bool = False
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
 
@@ -238,7 +238,7 @@ class GooglePlacesExtractor:
             logger.exception(error_msg)
             raise APIRequestError(error_msg)
 
-    def _build_request_headers(self, field_mask: str) -> Dict[str, str]:
+    def _build_request_headers(self, field_mask: str) -> dict[str, str]:
         """
         Build request headers for Google Places API.
 
@@ -258,7 +258,7 @@ class GooglePlacesExtractor:
         query: str,
         max_results: int,
         include_only_open: bool
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.
 
@@ -277,7 +277,7 @@ class GooglePlacesExtractor:
 
         return payload
 
-    def _parse_response(self, response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _parse_response(self, response_data: dict[str, Any]) -> list[dict[str, Any]]:
         """
         Parse Google Places API response into comprehensive structured place data.
 
@@ -341,7 +341,7 @@ class GooglePlacesExtractor:
 
         return places
 
-    def _generate_location_embed_urls(self, place_data: Dict[str, Any]) -> Dict[str, str]:
+    def _generate_location_embed_urls(self, place_data: dict[str, Any]) -> dict[str, str]:
         """
         Generate embeddable URLs for location-based content.
 
@@ -385,7 +385,7 @@ class GooglePlacesExtractor:
         return embed_urls
 
 
-def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
+def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
     """
     Display places using Rich library with beautiful formatting.
 
@@ -559,7 +559,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
 def main():
     """
     CLI entry point for standalone usage with Rich formatting.
-    
+
     Usage: python google_places_extractor.py "query string"
     """
     import sys

@@ -48,7 +48,7 @@ Performance Notes:
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from de_onderbuik.enrichment.contracts import (
     EnrichmentConfig,
@@ -58,6 +58,7 @@ from de_onderbuik.enrichment.venue_validator import VenueRelevanceValidator
 from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
 from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
 from de_onderbuik.extractors.spotify_extractor import SpotifyAPIError, SpotifyExtractor
+
 # TavilyExtractor import removed - no longer used
 
 # Removed tavily_crawl import - now using firecrawl for web scraping
@@ -72,7 +73,7 @@ logger = logging.getLogger(__name__)
 class SpotifyEnrichmentProvider:
     """
     Spotify music metadata enrichment provider.
-    
+
     Enriches musical performers and artists with comprehensive Spotify data
     including popularity, followers, genres, discography, and related artists.
     """
@@ -80,7 +81,7 @@ class SpotifyEnrichmentProvider:
     def __init__(self, spotify_extractor: Optional[SpotifyExtractor]):
         """
         Initialize Spotify enrichment provider.
-        
+
         @param spotify_extractor: Configured Spotify extractor instance
         """
         self.extractor = spotify_extractor
@@ -96,17 +97,17 @@ class SpotifyEnrichmentProvider:
 
     def enrich_entities(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         config: EnrichmentConfig,
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
         """
         Enrich musical performers with targeted Spotify metadata.
-        
+
         Only processes entities that are marked as is_musical=true in the vision model output.
         Returns minimal data: URL and top 3 songs for each entity.
-        
+
         @param entities: List of entities to enrich (pre-filtered for musical entities)
         @param config: Enrichment configuration
         @param seed_entities: Seed entities from vision model (contains is_musical flag)
@@ -184,7 +185,7 @@ class SpotifyEnrichmentProvider:
         self.logger.info(f"Spotify enrichment completed: {len(spotify_data)} entities")
         return spotify_data
 
-    def _filter_music_entities(self, entities: List[EntityData]) -> List[EntityData]:
+    def _filter_music_entities(self, entities: list[EntityData]) -> list[EntityData]:
         """Filter entities to focus on likely musical performers."""
         music_entities = []
 
@@ -210,10 +211,10 @@ class SpotifyEnrichmentProvider:
 
         return music_entities
 
-    def _enrich_single_entity_minimal(self, entity: EntityData) -> Optional[Dict[str, Any]]:
+    def _enrich_single_entity_minimal(self, entity: EntityData) -> Optional[dict[str, Any]]:
         """
         Enrich a single entity with minimal Spotify data: URL and top 3 songs only.
-        
+
         @param entity: Entity to enrich
         @return: Minimal Spotify data with URL and top tracks
         """
@@ -267,7 +268,7 @@ class SpotifyEnrichmentProvider:
             self.logger.exception(f"Failed to enrich {entity.name} with minimal Spotify data: {e}")
             return None
 
-    def _enrich_single_entity(self, entity: EntityData) -> Optional[Dict[str, Any]]:
+    def _enrich_single_entity(self, entity: EntityData) -> Optional[dict[str, Any]]:
         """Enrich a single entity with Spotify data."""
         try:
             # Search for the artist on Spotify
@@ -320,7 +321,7 @@ class SpotifyEnrichmentProvider:
             self.logger.exception(f"Failed to enrich {entity.name}: {e}")
             return None
 
-    def _find_best_match(self, entity_name: str, artists: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _find_best_match(self, entity_name: str, artists: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
         """Find the best matching artist from search results."""
         if not artists:
             return None
@@ -361,9 +362,9 @@ class GoogleKGEnrichmentProvider:
 
     def enrich_entities(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         config: EnrichmentConfig
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Enrich entities with Google Knowledge Graph data."""
         if not self.is_available():
             self.logger.warning("Google KG extractor not available")
@@ -418,13 +419,13 @@ class GooglePlacesEnrichmentProvider:
 
     def enrich_entities(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         config: EnrichmentConfig,
         poster_text: str = "",
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
         """Enrich venue entities with Google Places data and validation."""
         if not self.is_available():
             self.logger.warning("Google Places extractor not available")
@@ -470,11 +471,11 @@ class GooglePlacesEnrichmentProvider:
 
     def _validate_places_relevance(
         self,
-        places: List[Dict[str, Any]],
+        places: list[dict[str, Any]],
         poster_text: str,
         vision_context: str,
         entity_name: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Validate places for relevance using LLM-based validation."""
         if not places:
             return []
@@ -610,14 +611,14 @@ class GoogleCSESocialMediaEnrichmentProvider:
 
     def enrich_entities(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         config: EnrichmentConfig,
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
         """
         Enrich entities with social media and comprehensive information using Google CSE + Gemini.
-        
+
         Uses parallel processing to significantly speed up Google Custom Search calls.
 
         @param entities: List of entities to enrich
@@ -775,10 +776,10 @@ class GoogleCSESocialMediaEnrichmentProvider:
         # Return enrichment results directly (not wrapped) to match Tavily format
         return enrichment_results
 
-    def _create_enrichment_query(self, entity: EntityData, event_context: Optional[Dict[str, Any]]) -> str:
+    def _create_enrichment_query(self, entity: EntityData, event_context: Optional[dict[str, Any]]) -> str:
         """
         Create optimized search query: <entity name> <entity_type> <location>
-        
+
         @param entity: Entity to create query for
         @param event_context: Event context for location information
         @return: Optimized search query in format: name + type + location

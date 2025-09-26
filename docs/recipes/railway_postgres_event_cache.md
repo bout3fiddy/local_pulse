@@ -1,6 +1,6 @@
-# Recipe 014: Railway Postgres Event Cache
+# Recipe 014: Local Postgres Event Cache
 
-**Objective**: Integrate Railway Postgres as the canonical store for poster-derived entities, venues, and events, enabling cache-aware enrichment, chatbot queries, and website rendering without redundant external calls.
+**Objective**: Integrate local Postgres as the canonical store for poster-derived entities, venues, and events, enabling cache-aware enrichment, chatbot queries, and website rendering without redundant external calls.
 
 ## Context
 
@@ -8,7 +8,7 @@ Poster analyses (see `de_onderbuik/scrapers/extract.py`) currently produce rich 
 
 This recipe provides:
 
-- Railway Postgres schema tailored for ingestion cache and querying
+- Local Postgres schema tailored for ingestion cache and querying
 - Functional repository helpers for ingestion, cache reuse, and chatbot queries
 - Deterministic hashing strategy for dedupe and TTL-based enrichment reuse
 - Structured logging plus testing guidance to keep coverage high
@@ -18,8 +18,8 @@ This recipe provides:
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│                Railway Postgres (Authoritative Store)        │
-│   - tables: entities, venues, events, ingestion_runs, cache   │
+│                Local Postgres (Authoritative Store)          │
+│   - tables: posters, entities, venues, events, cache         │
 └───────────────┬───────────────────────────────┬───────────────┘
                 │                               │
         ┌───────▼────────┐              ┌───────▼────────┐
@@ -30,358 +30,171 @@ This recipe provides:
                 │                                   │
 ┌───────────────▼──────────────────────────┐   ┌────▼──────────────────┐
 │ Extraction & Enrichment Orchestrators    │   │ CLI / Agent / Website │
-│ - `Extractor.extract_and_enrich`         │   │ - Chatbot answers      │
-│ - `ParallelizedTextEnrichmentOrchestrator`│  │ - Web listings         │
+│ - `extract.py` pipeline                  │   │ - Chatbot answers      │
+│ - Entity enrichment flows                │   │ - Web listings         │
 └──────────────────────────────────────────┘   └───────────────────────┘
 ```
 
 ## Implementation Steps
 
-### Step 1: Define Postgres Schema (Railway)
+### Step 1: Define Postgres Schema (Local)
 
-Provision Railway Postgres and capture the `DATABASE_URL` in environment configuration (documented via `.env.example`, never mutate `.env`). Create migrations defining the schema:
+Set up local Postgres and capture the `DATABASE_URL` in environment configuration (documented via `.env.example`, never mutate `.env`). Create migrations defining the schema based on current JSON output structure:
 
 ```sql
+-- Primary poster table - stores raw extraction results
+CREATE TABLE posters (
+    poster_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    text_hash TEXT UNIQUE NOT NULL, -- The hash from cpu_ocr.text_hash for deduplication
+    file_path TEXT,
+    processing_date TIMESTAMPTZ NOT NULL,
+    total_processing_time INTERVAL,
+    vision_model TEXT NOT NULL,
+    enrichment_providers TEXT[] NOT NULL,
+
+    -- OCR data
+    extracted_text TEXT,
+    word_count INTEGER,
+    ocr_confidence NUMERIC(8,4),
+    ocr_processing_time INTERVAL,
+    ocr_strategy TEXT,
+
+    -- Vision analysis
+    overall_theme TEXT,
+    visual_style TEXT,
+    target_audience TEXT,
+    atmosphere TEXT,
+    notable_clues TEXT[],
+
+    -- Clean extracted poster text
+    poster_text TEXT,
+
+    -- Website info (if available)
+    website_url TEXT,
+    website_source TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Entities table - normalized from JSON entities array
 CREATE TABLE entities (
-    entity_id UUID PRIMARY KEY,
-    entity_type TEXT NOT NULL,
-    normalized_name TEXT NOT NULL,
-    city_slug TEXT NOT NULL,
-    enriched_at TIMESTAMPTZ NOT NULL,
-    enrichment_version TEXT NOT NULL,
-    social_handles JSONB NOT NULL,
-    enriched_payload JSONB NOT NULL,
+    entity_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poster_id UUID NOT NULL REFERENCES posters(poster_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    entity_type TEXT NOT NULL, -- Artist, Venue, Artist Collective, etc.
+    confidence NUMERIC(3,2) NOT NULL, -- 0.00 to 1.00
+    insights TEXT,
+    is_musical BOOLEAN NOT NULL DEFAULT FALSE,
+    description TEXT,
+    search_query TEXT,
+
+    -- Social media (JSONB for flexibility)
+    social_media JSONB,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE venues (
-    venue_id UUID PRIMARY KEY,
-    entity_id UUID NOT NULL REFERENCES entities(entity_id),
-    street_address TEXT,
-    geo JSONB,
-    city_slug TEXT NOT NULL,
-    enrichment_state TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
+-- Events table - normalized from JSON events array
 CREATE TABLE events (
-    event_id UUID PRIMARY KEY,
+    event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poster_id UUID NOT NULL REFERENCES posters(poster_id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     description TEXT,
-    start_datetime TIMESTAMPTZ NOT NULL,
-    end_datetime TIMESTAMPTZ NOT NULL,
-    city_slug TEXT NOT NULL,
-    venue_id UUID REFERENCES venues(venue_id),
-    entity_ids UUID[] NOT NULL,
-    pricing JSONB NOT NULL,
-    source_poster_signature TEXT NOT NULL,
-    last_verified_at TIMESTAMPTZ NOT NULL,
-    publication_status TEXT NOT NULL,
+    schedule TEXT[], -- Array of schedule strings like "28 SEPTEMBER 11:00 - 17:00"
+    location TEXT,
+    performers TEXT[], -- Array of performer names
+    pricing JSONB, -- Store pricing info as JSON (can be empty array)
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE ingestion_runs (
-    poster_signature TEXT PRIMARY KEY,
-    ingested_at TIMESTAMPTZ NOT NULL,
-    vision_confidence NUMERIC(5,4),
-    cached_entities UUID[],
-    cached_events UUID[],
-    status TEXT NOT NULL,
-    notes TEXT
-);
-
+-- Enrichment cache for external API calls
 CREATE TABLE enrichment_cache (
     cache_key TEXT PRIMARY KEY,
     response JSONB NOT NULL,
-    fetched_at TIMESTAMPTZ NOT NULL,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ttl_expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX idx_events_city_start
-    ON events (city_slug, start_datetime);
-
-CREATE INDEX idx_events_city_end
-    ON events (city_slug, end_datetime);
-
-CREATE UNIQUE INDEX idx_entities_signature
-    ON entities (normalized_name, entity_type);
+-- Indexes for performance
+CREATE INDEX idx_posters_text_hash ON posters (text_hash);
+CREATE INDEX idx_posters_processing_date ON posters (processing_date);
+CREATE INDEX idx_entities_poster_id ON entities (poster_id);
+CREATE INDEX idx_entities_name_type ON entities (name, entity_type);
+CREATE INDEX idx_events_poster_id ON events (poster_id);
+CREATE INDEX idx_events_title ON events (title);
+CREATE INDEX idx_enrichment_cache_ttl ON enrichment_cache (ttl_expires_at);
 ```
 
-### Step 2: Deterministic Hashing Utilities
+### Step 2: Key Schema Design Decisions
 
-Design a functional utility module (e.g., `de_onderbuik/utils/signatures.py`) for stable hashing:
+The schema is designed around the actual JSON output structure from our extraction pipeline:
 
-```python
-"""
-Signature Utilities - Deterministic hashing for poster artifacts.
+**Primary Key Strategy:**
 
-Purpose:
-    Generate repeatable signatures to detect duplicates before enrichment.
+- `posters.text_hash` serves as the natural deduplication key (from `cpu_ocr.text_hash`)
+- All tables use UUID primary keys with proper foreign key relationships
+- `poster_id` connects entities and events back to their source poster
 
-Critical Components:
-    - poster_signature_from_payload: stable hash for raw poster JSON
-    - entity_signature: deterministic UUID for entity rows
-    - event_signature: deterministic UUID for event rows
-    - venue_signature: deterministic UUID for venue rows
-"""
+**Deduplication Logic:**
 
-from hashlib import sha256
-from typing import Mapping
-from uuid import UUID, uuid5, NAMESPACE_URL
-import json
+- Before processing a new image, check if `text_hash` already exists in `posters` table
+- If exists, skip processing and return cached results
+- If not exists, process image and store all results with relationships intact
 
-def poster_signature_from_payload(payload: Mapping[str, object]) -> str:
-    """Compute deterministic poster signature."""
-    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-    return sha256(serialized.encode("utf-8")).hexdigest()
+**Data Mapping from JSON:**
 
-def entity_signature(name: str, entity_type: str, city_slug: str) -> UUID:
-    """Generate deterministic UUID for an entity."""
-    seed = f"{entity_type.lower()}::{name.lower().strip()}::{city_slug.lower()}"
-    return uuid5(NAMESPACE_URL, seed)
-
-# Mirror pattern for venue_signature and event_signature using canonical seeds.
-```
-
-### Step 3: Postgres Repository Functions
-
-Introduce an async repository layer (conceptually `de_onderbuik/core/repository/postgres_repository.py`) using pure functions:
-
-```python
-"""
-Postgres Repository - Functional data access helpers.
-
-Purpose:
-    Provide explicit SQL operations for entities, venues, events, and caches.
-"""
-
-from datetime import datetime
-from typing import Mapping, Sequence
-import logging
-import asyncpg
-
-logger = logging.getLogger(__name__)
-
-async def fetch_events_within_window(
-    pool: asyncpg.Pool,
-    city_slug: str,
-    window_start: datetime,
-    window_end: datetime
-) -> Sequence[Mapping[str, object]]:
-    """Fetch publish-ready events in the interval."""
-    if window_start >= window_end:
-        raise ValueError("window_start must precede window_end")
-
-    query = """
-        SELECT event_id, title, description, start_datetime, end_datetime,
-               city_slug, venue_id, entity_ids, pricing, publication_status
-        FROM events
-        WHERE city_slug = $1
-          AND start_datetime >= $2
-          AND start_datetime < $3
-          AND publication_status = 'ready'
-        ORDER BY start_datetime ASC;
-    """
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(query, city_slug, window_start, window_end)
-        logger.info(
-            "events_window_query_completed",
-            extra={
-                "city_slug": city_slug,
-                "result_count": len(rows),
-                "window_start": window_start.isoformat(),
-                "window_end": window_end.isoformat()
-            }
-        )
-        return rows
-
-# Implement additional helpers:
-# - upsert_entity_record
-# - upsert_venue_record
-# - upsert_event_record
-# - record_ingestion_run
-# - fetch/put_enrichment_cache
-```
-
-### Step 4: Ingestion Flow Integration
-
-Wire the extraction pipeline to the repository helpers (example placeholder):
-
-```python
-async def ingest_poster_payload(
-    payload: Mapping[str, object],
-    pool: asyncpg.Pool,
-    enrichment_client: EnrichmentClient
-) -> None:
-    """Ingest poster payload with cache-aware logic."""
-    poster_sig = poster_signature_from_payload(payload)
-    run_state = await fetch_ingestion_run(pool, poster_sig)
-    if run_state and run_state["status"] == "complete":
-        logger.info("poster_already_processed", extra={"poster_signature": poster_sig})
-        return
-
-    # Normalize entities, venues, and events.
-    # Check cache TTL, trigger enrichment if stale, then upsert records.
-    # Log every decision (cache_hit/cache_miss, enrichment_started, etc.).
-    # Record ingestion_runs entry upon success/failure.
-```
-
-### Step 5: Chatbot Query Helpers
-
-Define helpers for the two chatbot questions (e.g., `de_onderbuik/services/chatbot_queries.py`):
-
-```python
-from datetime import datetime, timedelta
-from typing import Mapping, Sequence
-
-async def build_tonight_response(pool, city_slug: str, now: datetime) -> Sequence[Mapping[str, object]]:
-    """Return events happening tonight in the given city."""
-    end_of_day = datetime(
-        year=now.year,
-        month=now.month,
-        day=now.day,
-        tzinfo=now.tzinfo
-    ) + timedelta(days=1)
-    events = await fetch_events_within_window(pool, city_slug, now, end_of_day)
-    return [
-        {
-            "event_id": row["event_id"],
-            "title": row["title"],
-            "start_time": row["start_datetime"],
-            "end_time": row["end_datetime"],
-            "venue_id": row["venue_id"],
-            "pricing": row["pricing"]
-        }
-        for row in events
-    ]
-
-async def build_week_response(pool, city_slug: str, now: datetime) -> Sequence[Mapping[str, object]]:
-    """Return events for the current calendar week."""
-    end_of_week = (now + timedelta(days=6 - now.weekday())).replace(
-        hour=23, minute=59, second=59, microsecond=0
-    )
-    events = await fetch_events_within_window(pool, city_slug, now, end_of_week)
-    return [
-        {
-            "event_id": row["event_id"],
-            "title": row["title"],
-            "start_time": row["start_datetime"],
-            "end_time": row["end_datetime"],
-            "venue_id": row["venue_id"],
-            "pricing": row["pricing"]
-        }
-        for row in events
-    ]
-```
-
-### Step 6: Logging & Observability
-
-- Use structured logging with keys: `operation`, `poster_signature`, `entity_id`, `cache_state`, `latency_ms`.
-- Emit INFO logs for cache decisions, WARNING for stale TTLs, ERROR for failed upserts.
-- Plan metrics: cache hit rate, query latency, enrichment count per poster.
-
-### Step 7: Testing Strategy
-
-- **Unit tests**: hashing utilities, repository functions (mock asyncpg), chatbot helpers.
-- **Integration tests**: use Railway Postgres or local Docker to verify ingestion flows, ensuring enrichment client is mocked to count invocations.
-- **Performance tests**: validate query latency under concurrent load and ingestion throughput across multiple posters.
-
-### Step 8: Documentation Updates
-
-Upon implementation:
-
-- Update `docs/product_overview.md` to describe the Railway Postgres cache integration.
-- Update `NAVIGATION_GUIDE.md` with entry points to repository and chatbot helpers.
-- Extend `.env.example` with database configuration values (see Configuration section).
-- Add logging expectations to centralized logging doc (if present).
+- `metadata` section → `posters` table fields (processing_date, vision_model, etc.)
+- `cpu_ocr` section → `posters` OCR-related fields
+- `vision_analysis` section → `posters` analysis fields
+- `entities` array → `entities` table (one row per entity)
+- `events` array → `events` table (one row per event)
+- `website` object → `posters.website_url` and `website_source`
 
 ## Configuration Requirements
 
 Document the following additions in `.env.example` (do not modify `.env`):
 
 ```bash
-# Railway Postgres connection
-DATABASE_URL=postgresql+asyncpg://user:password@hostname:5432/dbname  # Main database
-DB_POOL_MIN=1  # Minimum pooled connections (align with deployment tier)
+# Local Postgres connection
+DATABASE_URL=postgresql://user:password@localhost:5432/local_pulse  # Local database
+DB_POOL_MIN=1  # Minimum pooled connections
 DB_POOL_MAX=10  # Maximum pooled connections
 DB_STATEMENT_TIMEOUT_MS=10000  # Statement timeout to prevent runaway queries
 DB_ENRICHMENT_TTL_HOURS=168  # TTL for enrichment reuse (e.g., 7 days)
 ```
 
-## Testing Requirements
+## Example Usage
 
-Plan test files:
+**Deduplication Flow:**
 
-- `tests/unit/test_signatures.py`
+1. Extract `text_hash` from new image processing
+2. Query: `SELECT poster_id FROM posters WHERE text_hash = $1`
+3. If found: Return existing data from `entities` and `events` tables
+4. If not found: Process image, insert into all tables with proper relationships
 
-  - `test_poster_signature_stable`
-  - `test_entity_signature_case_insensitive`
-  - `test_event_signature_changes_when_schedule_differs`
+**Data Relationships:**
 
-- `tests/unit/test_postgres_repository.py`
-
-  - `test_fetch_events_within_window_sorted`
-  - `test_upsert_entity_record_updates_timestamp`
-  - `test_record_ingestion_run_persists_state`
-
-- `tests/integration/test_ingestion_cache_flow.py`
-
-  - `test_first_ingestion_triggers_enrichment`
-  - `test_second_ingestion_skips_enrichment_within_ttl`
-
-- `tests/integration/test_chatbot_queries.py`
-
-  - `test_tonight_query_filters_by_city`
-  - `test_week_query_runs_with_expected_window`
-
-- `tests/performance/test_event_queries.py`
-  - `test_concurrent_tonight_queries_under_latency_budget`
-
-## Monitoring & Logging Strategy
-
-Ensure structured logs match existing Rich logging format in `de_onderbuik/utils/rich_utils.py`. Proposed log schema:
-
-```python
-logger.info(
-    "entity_cache_decision",
-    extra={
-        "entity_id": str(entity_id),
-        "poster_signature": poster_sig,
-        "cache_state": cache_state,
-        "enrichment_ttl_hours": ttl_hours
-    }
-)
-```
-
-Alerting thresholds (for future observability tooling):
-
-- Cache hit rate < 0.7 → warning
-- Query latency p95 > 300 ms → warning
-- Enrichment errors > 0 within an hour → critical
-
-## Success Criteria
-
-- Poster ingestion persists normalized entities, venues, and events with deterministic dedupe.
-- Pipeline reuses cached enrichments when TTL valid, reducing redundant external calls.
-- Chatbot helpers return ready-to-render payloads for “tonight” and “this week”.
-- Tests cover hashing, repositories, ingestion cache flows, and chatbot queries with >90% coverage for new modules.
-- Documentation and configuration templates updated to reflect database usage.
+- One poster can have multiple entities (artists, venues)
+- One poster can have multiple events
+- All entities and events link back to their source poster
+- Cache table is independent for API call optimization
 
 ---
 
 **Recipe Metadata:**
 
 - **Complexity**: Medium
-- **Estimated Implementation Time**: 2-3 days of focused work
-- **Dependencies**: None
-- **Impact**: Enables Railway-native caching, chatbot support, and website population
+- **Estimated Implementation Time**: 1-2 days of focused work
+- **Dependencies**: Local Postgres setup
+- **Impact**: Enables local database caching, deduplication, and structured data storage
 - **Priority**: P0
 
 ---
 
 _Template Version: 1.0_
-_Last Updated: 2025-09-25_
+_Last Updated: 2025-09-26_
 _Next Review: After first implementation_

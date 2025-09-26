@@ -35,7 +35,7 @@ Dependencies:
 
 import logging
 from contextlib import contextmanager
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 try:
     from rich import box
@@ -63,7 +63,7 @@ def get_console() -> 'Console':
 def setup_rich_logging(level: int = logging.WARNING) -> None:
     """
     Configure logging with Rich handler if available.
-    
+
     @param level: Logging level (defaults to WARNING for cleaner output)
     @type level: int
     """
@@ -103,10 +103,10 @@ def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = 
         if title:
             print("=" * (len(title) + 8))
 
-def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None, title: str = "") -> None:
+def print_table(data: list[dict[str, Any]], headers: Optional[list[str]] = None, title: str = "") -> None:
     """
     Print data in a Rich table or fallback to simple formatting.
-    
+
     @param data: List of dictionaries to display
     @param headers: Optional headers list
     @param title: Table title
@@ -120,10 +120,7 @@ def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None,
         table = Table(title=title, show_header=True, header_style="bold magenta")
 
         # Use provided headers or extract from first row
-        if headers:
-            columns = headers
-        else:
-            columns = list(data[0].keys()) if data else []
+        columns = headers or (list(data[0].keys()) if data else [])
 
         for column in columns:
             table.add_column(column, style="cyan")
@@ -137,10 +134,7 @@ def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None,
             print(f"\n{title}")
             print("-" * len(title))
 
-        if headers:
-            columns = headers
-        else:
-            columns = list(data[0].keys()) if data else []
+        columns = headers or (list(data[0].keys()) if data else [])
 
         # Print headers
         print(" | ".join(columns))
@@ -186,7 +180,7 @@ def print_info(message: str) -> None:
 def progress_context(description: str = "Processing..."):
     """
     Context manager for progress indication.
-    
+
     @param description: Progress description
     """
     if RICH_AVAILABLE:
@@ -202,10 +196,10 @@ def progress_context(description: str = "Processing..."):
         print(f"{description}")
         yield None, None
 
-def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
+def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
     """
     Print key-value pairs in a formatted way.
-    
+
     @param data: Dictionary of key-value pairs
     @param title: Optional title
     """
@@ -230,10 +224,10 @@ def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
         for key, value in data.items():
             print(f"{key}: {value}")
 
-def print_list_items(items: List[str], title: str = "", numbered: bool = False) -> None:
+def print_list_items(items: list[str], title: str = "", numbered: bool = False) -> None:
     """
     Print list items with formatting.
-    
+
     @param items: List of items to display
     @param title: Optional title
     @param numbered: Whether to number the items
@@ -242,10 +236,7 @@ def print_list_items(items: List[str], title: str = "", numbered: bool = False) 
         print_panel(title, style="blue")
 
     for i, item in enumerate(items, 1):
-        if numbered:
-            prefix = f"{i}. "
-        else:
-            prefix = "• "
+        prefix = f"{i}. " if numbered else "• "
 
         if RICH_AVAILABLE:
             console = get_console()
@@ -256,7 +247,7 @@ def print_list_items(items: List[str], title: str = "", numbered: bool = False) 
 def format_file_size(size_bytes: int) -> str:
     """
     Format file size in human-readable format.
-    
+
     @param size_bytes: Size in bytes
     @return: Formatted size string
     """
@@ -270,7 +261,7 @@ def format_file_size(size_bytes: int) -> str:
 def print_extraction_summary(text: str, source: str) -> None:
     """
     Print text extraction summary.
-    
+
     @param text: Extracted text
     @param source: Source identifier
     """

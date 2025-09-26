@@ -45,7 +45,7 @@ import hashlib
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from de_onderbuik.core.openrouter import OpenRouterClient
 
@@ -71,7 +71,7 @@ class ValidationResult:
 @dataclass
 class ValidationBatch:
     """Batch of validation results with summary statistics."""
-    results: List[ValidationResult]
+    results: list[ValidationResult]
     batch_id: str = field(default_factory=lambda: datetime.now().isoformat())
     total_venues: int = 0
     relevant_venues: int = 0
@@ -237,7 +237,7 @@ class VenueRelevanceValidator:
 
     def validate_multiple_venues(
         self,
-        external_venues: List[str],
+        external_venues: list[str],
         poster_content: str,
         vision_context: str = "",
         location_context: str = ""
@@ -526,7 +526,7 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
         content = f"{venue}|{poster[:100]}|{vision[:100]}|{location[:50]}"
         return hashlib.md5(content.encode()).hexdigest()
 
-    def get_validation_summary(self, batch: ValidationBatch) -> Dict[str, Any]:
+    def get_validation_summary(self, batch: ValidationBatch) -> dict[str, Any]:
         """Get summary statistics for validation batch."""
         return {
             'batch_id': batch.batch_id,
@@ -536,6 +536,6 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
             'relevance_ratio': batch.relevant_venues / batch.total_venues if batch.total_venues > 0 else 0,
             'average_confidence': batch.average_confidence,
             'processing_time': batch.processing_time,
-            'validation_methods': list(set(r.validation_method for r in batch.results)),
+            'validation_methods': list({r.validation_method for r in batch.results}),
             'high_confidence_results': sum(1 for r in batch.results if r.confidence > 0.7)
         }

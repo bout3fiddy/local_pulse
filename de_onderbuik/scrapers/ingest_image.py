@@ -37,11 +37,11 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.ingest_image import ImageIngestor
-    
+
     # From URL
     ingestor = ImageIngestor()
     text = ingestor.ingest_and_extract("https://example.com/poster.jpg")
-    
+
     # From file path
     text = ingestor.ingest_and_extract("/path/to/poster.jpg")
 
@@ -56,7 +56,7 @@ import base64
 import io
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 import requests
@@ -126,7 +126,7 @@ class ImageProcessingError(ImageIngestionError):
 class ImageIngestor:
     """
     Image ingestion and OCR processor using multimodal models.
-    
+
     Handles loading images from URLs or file paths, processing them for
     multimodal API compatibility, and extracting text using OCR capabilities.
     """
@@ -140,7 +140,7 @@ class ImageIngestor:
     ):
         """
         Initialize image ingestor with multimodal capabilities.
-        
+
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @type api_key: Optional[str]
         @param model: Model name (defaults to MULTIMODAL_MODEL env var)
@@ -172,7 +172,7 @@ class ImageIngestor:
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
-        
+
         @param image_source: Image URL or file path
         @type image_source: str
         @param custom_prompt: Custom OCR prompt (defaults to optimized poster prompt)
@@ -268,7 +268,7 @@ class ImageIngestor:
     def _load_image(self, image_source: str) -> Image.Image:
         """
         Load image from URL or file path.
-        
+
         @param image_source: Image URL or file path
         @return: PIL Image object
         @raises: ImageLoadError if loading fails
@@ -292,7 +292,7 @@ class ImageIngestor:
     def _load_image_from_url(self, url: str) -> Image.Image:
         """
         Load image from URL.
-        
+
         @param url: Image URL
         @return: PIL Image object
         @raises: ImageLoadError if download fails
@@ -321,7 +321,7 @@ class ImageIngestor:
     def _load_image_from_path(self, file_path: str) -> Image.Image:
         """
         Load image from file path.
-        
+
         @param file_path: Local file path
         @return: PIL Image object
         @raises: ImageLoadError if file loading fails
@@ -344,7 +344,7 @@ class ImageIngestor:
     def _encode_image_to_base64(self, image: Image.Image) -> str:
         """
         Encode PIL Image to base64 string for API compatibility.
-        
+
         @param image: PIL Image object
         @return: Base64 encoded image string
         @raises: ImageProcessingError if encoding fails
@@ -392,7 +392,7 @@ class ImageIngestor:
     def _resize_if_needed(self, image: Image.Image) -> Image.Image:
         """
         Resize image if it exceeds maximum dimensions.
-        
+
         @param image: PIL Image object
         @return: Resized PIL Image object
         """
@@ -420,7 +420,7 @@ class ImageIngestor:
     ) -> str:
         """
         Extract text using multimodal model with image input.
-        
+
         @param base64_image: Base64 encoded image
         @param prompt: OCR prompt
         @param max_tokens: Maximum tokens to generate
@@ -469,10 +469,10 @@ class ImageIngestor:
         prompt: str,
         max_tokens: int,
         temperature: float
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Build multimodal API payload with image and text.
-        
+
         @param base64_image: Base64 encoded image
         @param prompt: Text prompt
         @param max_tokens: Maximum tokens
@@ -512,7 +512,7 @@ def extract_text_from_image(
 ) -> str:
     """
     Convenience function for simple image OCR.
-    
+
     @param image_source: Image URL or file path
     @type image_source: str
     @param custom_prompt: Custom OCR prompt
@@ -555,7 +555,7 @@ def main():
 
         # Process the image with progress display
         ingestor = ImageIngestor()
-        text = ingestor.ingest_and_extract(image_source, custom_prompt, display_progress=True)
+        ingestor.ingest_and_extract(image_source, custom_prompt, display_progress=True)
 
     except KeyboardInterrupt:
         print_warning("Operation cancelled by user")

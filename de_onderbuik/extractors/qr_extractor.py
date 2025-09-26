@@ -31,7 +31,7 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 from urllib.parse import urlparse
 
 import aiohttp
@@ -62,11 +62,11 @@ logger = logging.getLogger(__name__)
 class QRExtractor:
     """
     QR Code extraction utility with multiple detection methods.
-    
+
     Provides hybrid approach:
     1. OpenCV QRCodeDetector (primary)
     2. LLM vision analysis fallback via OpenRouter
-    
+
     Features:
     - URL validation and cleaning
     - Confidence scoring
@@ -77,17 +77,17 @@ class QRExtractor:
     def __init__(self, openrouter_api_key: Optional[str] = None):
         """
         Initialize QR extractor.
-        
+
         @param openrouter_api_key: OpenRouter API key for LLM fallback
         """
         self.openrouter_api_key = openrouter_api_key or os.getenv('OPENROUTER_API_KEY')
         self.opencv_detector = cv2.QRCodeDetector()
         logger.debug("QR extractor initialized with OpenCV and LLM fallback capabilities")
 
-    def extract_qr_codes(self, image_path: str) -> Dict:
+    def extract_qr_codes(self, image_path: str) -> dict:
         """
         Extract QR codes from image using multiple detection methods.
-        
+
         @param image_path: Path to image file
         @return: Dictionary with extraction results
         """
@@ -144,7 +144,7 @@ class QRExtractor:
 
         return results
 
-    def _extract_with_opencv(self, image: any) -> List[Dict]:
+    def _extract_with_opencv(self, image: any) -> list[dict]:
         """Extract QR codes using OpenCV QRCodeDetector."""
         results = []
 
@@ -167,7 +167,7 @@ class QRExtractor:
         return results
 
 
-    async def _extract_with_llm(self, image_path: str) -> List[Dict]:
+    async def _extract_with_llm(self, image_path: str) -> list[dict]:
         """Extract QR codes using LLM vision analysis via OpenRouter."""
         results = []
 
@@ -179,14 +179,14 @@ class QRExtractor:
             # Prepare the prompt
             prompt = """
             Analyze this image for QR codes and extract any URLs or text content they contain.
-            
+
             Look carefully for:
             - Square QR code patterns (black and white squares)
             - QR codes in corners or near contact information
             - Partially visible or stylized QR codes
-            
+
             For each QR code found, extract the exact URL or text content.
-            
+
             Respond in JSON format:
             {
                 "qr_codes_found": [
@@ -194,7 +194,7 @@ class QRExtractor:
                     {"content": "Contact info text", "confidence": 0.9}
                 ]
             }
-            
+
             If no QR codes are found, respond with:
             {"qr_codes_found": []}
             """
@@ -262,7 +262,7 @@ class QRExtractor:
 
         return results
 
-    def _validate_and_clean_urls(self, qr_codes: List[Dict]) -> List[Dict]:
+    def _validate_and_clean_urls(self, qr_codes: list[dict]) -> list[dict]:
         """Validate and clean extracted URLs."""
         cleaned_results = []
 
@@ -311,7 +311,7 @@ class QRExtractor:
             return 'website'
 
 
-def format_results(results: Dict, output_format: str = 'table') -> str:
+def format_results(results: dict, output_format: str = 'table') -> str:
     """Format extraction results for display."""
     if output_format == 'json':
         return json.dumps(results, indent=2)
