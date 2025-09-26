@@ -56,6 +56,7 @@ from typing import Any, Dict, List, Optional
 from de_onderbuik.core.enrich_text import TextEnricher
 from de_onderbuik.enrichment.contracts import EnrichmentConfig
 from de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
+from de_onderbuik.extractors.cpu_ocr_extractor import CPUOCRExtractor, OCRStrategy
 from de_onderbuik.scrapers.ingest_image import (
     ImageIngestor,
 )
@@ -216,6 +217,9 @@ class Extractor:
         self.text_enricher = TextEnricher(timeout=enrichment_timeout)
         self.parallel_orchestrator = None  # Will be initialized when needed
 
+        # Initialize CPU OCR extractor for preliminary duplicate detection
+        self.cpu_ocr_extractor = CPUOCRExtractor(default_strategy=OCRStrategy.FAST)
+
         # Configuration
         self.max_vision_tokens = max_vision_tokens
         self.enrichment_timeout = enrichment_timeout
@@ -287,6 +291,36 @@ class Extractor:
             )
 
         try:
+            # CPU OCR Phase: Fast text extraction for duplicate detection
+            phase_start = time.time()
+            cpu_ocr_result = None
+            if display_progress:
+                print_panel(
+                    "⚡ [bold yellow]CPU OCR for Duplicate Detection[/bold yellow]",
+                    style="yellow"
+                )
+
+            try:
+                cpu_ocr_result = self.cpu_ocr_extractor.extract_text(
+                    image_source,
+                    strategy=OCRStrategy.FAST,
+                    apply_preprocessing=True
+                )
+                if display_progress:
+                    print_panel(
+                        f"📊 CPU OCR: {cpu_ocr_result.word_count} words, "
+                        f"{cpu_ocr_result.processing_time:.2f}s, "
+                        f"confidence: {cpu_ocr_result.confidence:.1f}%\n"
+                        f"🏷️ Hash: {cpu_ocr_result.text_hash}",
+                        title="⚡ CPU OCR Results",
+                        style="yellow"
+                    )
+            except Exception as e:
+                self.logger.warning(f"CPU OCR extraction failed: {e}")
+                # Continue with vision analysis even if CPU OCR fails
+                
+            phase_times['cpu_ocr'] = time.time() - phase_start
+
             # Combined Phase: Vision context + contextual OCR + entity inference
             phase_start = time.time()
             if display_progress:
@@ -338,7 +372,7 @@ class Extractor:
             phase_times['total'] = total_time
 
             # Create comprehensive JSON output and save to file
-            comprehensive_json = self._create_comprehensive_output(combined_result, enriched_text, total_time)
+            comprehensive_json = self._create_comprehensive_output(combined_result, enriched_text, total_time, cpu_ocr_result)
 
             # Save to outputs directory
             output_file = self._save_comprehensive_json(comprehensive_json, image_source)
@@ -645,14 +679,15 @@ class Extractor:
             logger.error(error_msg)
             raise EnrichmentWorkflowError(error_msg) from e
 
-    def _create_comprehensive_output(self, combined_result: 'CombinedVisionOCRResult', enriched_text: str, total_time: float) -> Dict[str, Any]:
+    def _create_comprehensive_output(self, combined_result: 'CombinedVisionOCRResult', enriched_text: str, total_time: float, cpu_ocr_result=None) -> Dict[str, Any]:
         """
         Create comprehensive JSON output merging vision analysis with enrichment data.
         
         @param combined_result: Results from vision + OCR analysis
         @param enriched_text: Enriched text output (contains enrichment data)
         @param total_time: Total processing time
-        @return: Comprehensive JSON with merged enrichment data
+        @param cpu_ocr_result: CPU OCR extraction result for duplicate detection
+        @return: Comprehensive JSON with merged enrichment data including CPU OCR hash
         """
         try:
             # Parse enriched text to extract enrichment data
@@ -665,6 +700,10 @@ class Extractor:
                     "total_processing_time": f"{total_time:.2f}s",
                     "vision_model": self.vision_model,
                     "enrichment_providers": list(enrichment_data.keys()) if enrichment_data else []
+                },
+                "cpu_ocr": {
+                    "text_hash": cpu_ocr_result.text_hash if cpu_ocr_result else "",
+                    "extracted_text": ''.join(cpu_ocr_result.text.split()) if cpu_ocr_result else ""
                 },
                 "vision_analysis": combined_result.vision_context,
                 "poster_text": combined_result.poster_text,
