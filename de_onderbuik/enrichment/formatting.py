@@ -46,7 +46,7 @@ Performance Notes:
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 
 from de_onderbuik.enrichment.contracts import (
     EnrichmentConfig,
@@ -65,7 +65,7 @@ logger = logging.getLogger(__name__)
 class ComprehensiveEnrichmentFormatter:
     """
     Comprehensive enrichment data formatter.
-    
+
     Formats enrichment data from all sources into structured,
     readable text with detailed sections and summaries.
     """
@@ -77,13 +77,13 @@ class ComprehensiveEnrichmentFormatter:
     def format_enrichment(
         self,
         original_text: str,
-        entities: List[EntityData],
+        entities: list[EntityData],
         enrichment_data: EnrichmentData,
         config: EnrichmentConfig
     ) -> str:
         """
         Format comprehensive enrichment results into structured text.
-        
+
         @param original_text: Original input text
         @param entities: Extracted entities
         @param enrichment_data: All enrichment data
@@ -142,7 +142,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return "\n".join(sections)
 
-    def _format_website_content_section(self, website_data: Dict[str, Any]) -> List[str]:
+    def _format_website_content_section(self, website_data: dict[str, Any]) -> list[str]:
         """Format website content section with filtering information."""
         sections = []
 
@@ -174,7 +174,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_location_section(self, location_data: Any) -> List[str]:
+    def _format_location_section(self, location_data: Any) -> list[str]:
         """Format location information section."""
         sections = []
         sections.append("=== LOCATION INFORMATION ===")
@@ -193,7 +193,7 @@ class ComprehensiveEnrichmentFormatter:
         sections.append("")
         return sections
 
-    def _format_venue_section(self, places_data: Dict[str, Any]) -> List[str]:
+    def _format_venue_section(self, places_data: dict[str, Any]) -> list[str]:
         """Format venue details section."""
         sections = []
         sections.append("=== VENUE DETAILS ===")
@@ -233,7 +233,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_entities_section(self, entities: List[EntityData]) -> List[str]:
+    def _format_entities_section(self, entities: list[EntityData]) -> list[str]:
         """Format extracted entities section."""
         sections = []
         sections.append("=== EXTRACTED ENTITIES BY TYPE ===")
@@ -254,7 +254,7 @@ class ComprehensiveEnrichmentFormatter:
         sections.append("")
         return sections
 
-    def _format_spotify_section(self, spotify_data: Dict[str, Any]) -> List[str]:
+    def _format_spotify_section(self, spotify_data: dict[str, Any]) -> list[str]:
         """Format Spotify music information section."""
         sections = []
         sections.append("=== SPOTIFY MUSIC INFORMATION ===")
@@ -329,7 +329,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_knowledge_graph_section(self, kg_data: Dict[str, Any]) -> List[str]:
+    def _format_knowledge_graph_section(self, kg_data: dict[str, Any]) -> list[str]:
         """Format Knowledge Graph information section."""
         sections = []
         sections.append("=== KNOWLEDGE GRAPH INFORMATION ===")
@@ -346,7 +346,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_web_search_section(self, web_data: Dict[str, Any]) -> List[str]:
+    def _format_web_search_section(self, web_data: dict[str, Any]) -> list[str]:
         """Format web search information section with enhanced crawl data."""
         sections = []
         sections.append("=== WEB SEARCH ENRICHMENT ===")
@@ -406,10 +406,10 @@ class ComprehensiveEnrichmentFormatter:
     def _format_summary_section(
         self,
         original_text: str,
-        entities: List[EntityData],
+        entities: list[EntityData],
         enrichment_data: EnrichmentData,
         config: EnrichmentConfig
-    ) -> List[str]:
+    ) -> list[str]:
         """Format enrichment summary section with statistics and costs."""
         sections = []
         sections.append("=== ENRICHMENT SUMMARY ===")
@@ -434,7 +434,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_cost_breakdown(self) -> List[str]:
+    def _format_cost_breakdown(self) -> list[str]:
         """Format cost breakdown section."""
         sections = []
         sections.append("=== COST BREAKDOWN ===")
@@ -463,7 +463,7 @@ class ComprehensiveEnrichmentFormatter:
 
         return sections
 
-    def _format_social_media_section(self, social_data: Dict[str, Any]) -> List[str]:
+    def _format_social_media_section(self, social_data: dict[str, Any]) -> list[str]:
         """Format social media information section."""
         sections = []
 

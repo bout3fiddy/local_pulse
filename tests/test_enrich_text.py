@@ -326,13 +326,13 @@ LooseEndsFestival.nl"""
     def test_empty_lines_and_whitespace(self, enricher):
         """Test handling of text with empty lines and whitespace."""
         messy_text = """
-        
+
 THE BUG CLUB
 
-   SATURDAY 23 AUGUST   
+   SATURDAY 23 AUGUST
 
 BETON-T UTRECHT
-        
+
         """
 
         entities = enricher._basic_entity_extraction(messy_text)

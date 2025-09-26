@@ -7,7 +7,7 @@ Purpose:
 
 Components:
     - GoogleKGExtractor: Google Knowledge Graph API integration
-    - GooglePlacesExtractor: Google Places API for venue information  
+    - GooglePlacesExtractor: Google Places API for venue information
     - SpotifyExtractor: Spotify API for music and artist data
     - TavilyExtractor: Tavily API for web search and content
     - QRExtractor: QR code extraction from images using OpenCV and LLM vision

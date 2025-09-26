@@ -45,7 +45,7 @@ Performance Notes:
 """
 
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from de_onderbuik.enrichment.contracts import EnrichmentData
 
@@ -84,7 +84,7 @@ NON_EVENT_VENUE_TYPES = [
 class RuleBasedEnrichmentFilter:
     """
     Rule-based enrichment data filtering service.
-    
+
     Applies configurable rules to filter out irrelevant enrichment data
     while preserving all event and music-related information.
     """
@@ -101,7 +101,7 @@ class RuleBasedEnrichmentFilter:
     ) -> EnrichmentData:
         """
         Filter enrichment data to remove irrelevant information.
-        
+
         @param original_text: Original poster text for context
         @param enrichment_data: Raw enrichment data to filter
         @return: Filtered enrichment data with irrelevant entries removed
@@ -126,7 +126,7 @@ class RuleBasedEnrichmentFilter:
         self.logger.info("Enrichment data filtering completed")
         return filtered_data
 
-    def _filter_spotify_data(self, spotify_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _filter_spotify_data(self, spotify_data: dict[str, Any]) -> dict[str, Any]:
         """Filter Spotify data based on match confidence and popularity."""
         filtered_spotify = {}
 
@@ -155,7 +155,7 @@ class RuleBasedEnrichmentFilter:
 
         return filtered_spotify
 
-    def _filter_knowledge_graph_data(self, kg_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _filter_knowledge_graph_data(self, kg_data: dict[str, Any]) -> dict[str, Any]:
         """Filter Knowledge Graph data based on event relevance."""
         filtered_kg = {}
 
@@ -175,7 +175,7 @@ class RuleBasedEnrichmentFilter:
 
         return filtered_kg
 
-    def _filter_places_data(self, places_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _filter_places_data(self, places_data: dict[str, Any]) -> dict[str, Any]:
         """Filter Places data to keep only event-relevant venues."""
         filtered_places = {}
 
@@ -197,14 +197,14 @@ class RuleBasedEnrichmentFilter:
 
         return filtered_places
 
-    def _filter_web_search_data(self, web_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _filter_web_search_data(self, web_data: dict[str, Any]) -> dict[str, Any]:
         """Filter web search data (usually keep all as it's pre-filtered by search terms)."""
         # Web search results are usually relevant since they're searched with specific terms
         # Just log the count
         self.logger.info(f"Keeping all web search data: {len(web_data)} entities")
         return web_data
 
-    def _is_event_related(self, kg_result: Dict[str, Any]) -> bool:
+    def _is_event_related(self, kg_result: dict[str, Any]) -> bool:
         """Check if Knowledge Graph result is event-related."""
         types = kg_result.get('types', [])
         description = kg_result.get('description', '').lower()
@@ -218,10 +218,10 @@ class RuleBasedEnrichmentFilter:
         # Keep if event-related or no clear type info (benefit of doubt)
         return has_event_type or has_event_keywords or len(types) == 0
 
-    def _is_event_venue(self, place_result: Dict[str, Any]) -> bool:
+    def _is_event_venue(self, place_result: dict[str, Any]) -> bool:
         """Check if Places result is likely an event venue."""
         types = place_result.get('types', [])
-        name = place_result.get('name', '').lower()
+        place_result.get('name', '').lower()
 
         # Check for obviously non-event venue types
         types_text = ' '.join(types).lower()

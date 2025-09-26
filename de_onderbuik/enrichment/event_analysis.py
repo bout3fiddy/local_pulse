@@ -47,7 +47,6 @@ import logging
 import textwrap
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Dict, List
 
 from de_onderbuik.enrichment.contracts import EntityData
 
@@ -71,7 +70,7 @@ class EventTypeDetector:
         """@param openrouter_client: Shared OpenRouter client for text calls."""
 
         self._client = openrouter_client
-        self._cache: Dict[str, EventTypeResult] = {}
+        self._cache: dict[str, EventTypeResult] = {}
         self._logger = LOGGER.getChild(self.__class__.__name__)
 
     def detect_event_type(self, poster_text: str, vision_context: str = "") -> EventTypeResult:
@@ -185,7 +184,7 @@ class EventTypeDetector:
 class DynamicEntityLimitManager:
     """Utility for computing and prioritising entity limits per event type."""
 
-    _EVENT_BASE_LIMITS: Dict[str, int] = {
+    _EVENT_BASE_LIMITS: dict[str, int] = {
         "music_concert": 15,
         "art_exhibition": 22,
         "market_fair": 24,
@@ -250,7 +249,7 @@ class DynamicEntityLimitManager:
         self,
         entities: Iterable[EntityData],
         event_type: str,
-    ) -> List[EntityData]:
+    ) -> list[EntityData]:
         """Return entities sorted by event-type specific priorities."""
 
         priority_order = self._priority_for_event(event_type)
@@ -261,14 +260,14 @@ class DynamicEntityLimitManager:
             confidence_score = 1.0 - (entity.confidence or 0.0)
             return rank, confidence_score
 
-        sorted_entities = sorted(list(entities), key=_priority)
+        sorted_entities = sorted(entities, key=_priority)
         self._logger.debug(
             "Prioritised %d entities for event_type=%s", len(sorted_entities), event_type
         )
         return sorted_entities
 
     @staticmethod
-    def _priority_for_event(event_type: str) -> List[str]:
+    def _priority_for_event(event_type: str) -> list[str]:
         """Lookup helper for event-specific entity ordering."""
 
         mapping = {

@@ -55,7 +55,7 @@ Performance Notes:
 
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from de_onderbuik.core.context_manager import ContextBuilder, ContextFormatter, ContextValidator
 from de_onderbuik.enrichment.contracts import (
@@ -68,6 +68,7 @@ from de_onderbuik.enrichment.contracts import (
     EntityData,
     EntityExtractor,
 )
+
 # URLContentProvider import removed - dead code
 from de_onderbuik.utils.rich_utils import print_error, print_panel, print_success, progress_context
 
@@ -81,7 +82,7 @@ logger = logging.getLogger(__name__)
 class TextEnrichmentOrchestrator:
     """
     Main text enrichment workflow orchestrator.
-    
+
     Coordinates entity extraction, multi-source enrichment, filtering,
     and formatting into a single, comprehensive workflow.
     """
@@ -89,7 +90,7 @@ class TextEnrichmentOrchestrator:
     def __init__(
         self,
         entity_extractor: EntityExtractor,
-        enrichment_providers: List[EnrichmentProvider],
+        enrichment_providers: list[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
         url_content_provider: Optional[Any] = None  # URLContentProvider removed
@@ -122,8 +123,8 @@ class TextEnrichmentOrchestrator:
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """Orchestrate complete text enrichment workflow with context passing.
 
@@ -234,7 +235,7 @@ class TextEnrichmentOrchestrator:
                 print_error(str(e))
             raise EnrichmentError(error_msg) from e
 
-    def get_available_providers(self) -> List[str]:
+    def get_available_providers(self) -> list[str]:
         """Get list of available enrichment providers."""
         available = []
         for provider in self.providers:
@@ -247,7 +248,7 @@ class TextEnrichmentOrchestrator:
         raw_text: str,
         config: EnrichmentConfig,
         vision_context: str = ""
-    ) -> tuple[List[EntityData], Optional[Any], str]:
+    ) -> tuple[list[EntityData], Optional[Any], str]:
         """
         Extract entities, location, and website content with context passing.
 
@@ -403,7 +404,7 @@ class TextEnrichmentOrchestrator:
 
                         # Add rows grouped by type
                         for entity_type, type_entities in entity_types.items():
-                            for i, entity in enumerate(type_entities):
+                            for _i, entity in enumerate(type_entities):
                                 name = entity.name
                                 if hasattr(entity, '__dict__'):
                                     confidence = f"{entity.confidence:.1f}"
@@ -430,19 +431,19 @@ class TextEnrichmentOrchestrator:
 
     def _enrich_with_all_providers(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         location_data: Optional[Any],
         website_content: str,
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using all available providers.
-        
+
         @param entities: Extracted entities to enrich
         @param location_data: Location information
         @param website_content: Website content
@@ -525,13 +526,13 @@ class TextEnrichmentOrchestrator:
     def _filter_and_format(
         self,
         original_text: str,
-        entities: List[EntityData],
+        entities: list[EntityData],
         enrichment_data: EnrichmentData,
         config: EnrichmentConfig
     ) -> str:
         """
         Filter enrichment data and format final output.
-        
+
         @param original_text: Original input text
         @param entities: Extracted entities
         @param enrichment_data: Raw enrichment data
@@ -559,10 +560,10 @@ class TextEnrichmentOrchestrator:
         self.logger.info("Filtering and formatting phase complete")
         return formatted_text
 
-    def _prioritize_entities(self, entities: List[EntityData], max_entities: int) -> List[EntityData]:
+    def _prioritize_entities(self, entities: list[EntityData], max_entities: int) -> list[EntityData]:
         """
         Prioritize entities for enrichment.
-        
+
         @param entities: All extracted entities
         @param max_entities: Maximum number of entities to process
         @return: Prioritized list of entities
@@ -599,7 +600,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
     def __init__(
         self,
         entity_extractor: EntityExtractor,
-        enrichment_providers: List[EnrichmentProvider],
+        enrichment_providers: list[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
         url_content_provider: Optional[Any] = None,  # URLContentProvider removed
@@ -624,8 +625,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """
         Orchestrate complete text enrichment workflow with parallelized processing.
@@ -732,7 +733,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         raw_text: str,
         config: EnrichmentConfig,
         vision_context: str = ""
-    ) -> tuple[List[EntityData], Optional[Any], str]:
+    ) -> tuple[list[EntityData], Optional[Any], str]:
         """
         Extract entities, location, and website content with parallelized processing.
 
@@ -812,7 +813,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
         return location_data
 
-    def _extract_entities_from_text(self, raw_text: str, config: EnrichmentConfig) -> List[EntityData]:
+    def _extract_entities_from_text(self, raw_text: str, config: EnrichmentConfig) -> list[EntityData]:
         """Extract entities from poster text in parallel."""
         if config.enable_progress:
             with progress_context("📝 Extracting entities from poster...") as (progress, task):
@@ -826,15 +827,15 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
     def _enrich_with_all_providers_parallel(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         location_data: Optional[Any],
         website_content: str,
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using targeted providers based on vision model's structured JSON.

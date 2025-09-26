@@ -37,10 +37,10 @@ Dependencies:
 Example Usage:
     # Compare enrichment for specific output file
     python scripts/entity_enrichment_comparison.py outputs/analysis.json
-    
+
     # Compare multiple files
     python scripts/entity_enrichment_comparison.py outputs/*.json
-    
+
     # JSON output only
     python scripts/entity_enrichment_comparison.py --json outputs/analysis.json
 
@@ -58,7 +58,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Optional
 
 import numpy as np
 
@@ -91,7 +91,7 @@ class EntityInfo:
     confidence: float
     insights: str = ""
     is_musical: bool = False
-    social_media: Dict[str, str] = field(default_factory=dict)
+    social_media: dict[str, str] = field(default_factory=dict)
     description: str = ""
     source_file: str = ""
 
@@ -109,7 +109,7 @@ class EnrichmentResult:
     unique_domains: int
     total_content_length: int
     error_message: Optional[str] = None
-    raw_results: Dict[str, Any] = field(default_factory=dict)
+    raw_results: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -120,22 +120,22 @@ class ComparisonResult:
     google_result: Optional[EnrichmentResult]
 
     # Comparison metrics
-    common_domains: Set[str] = field(default_factory=set)
-    unique_tavily_domains: Set[str] = field(default_factory=set)
-    unique_google_domains: Set[str] = field(default_factory=set)
+    common_domains: set[str] = field(default_factory=set)
+    unique_tavily_domains: set[str] = field(default_factory=set)
+    unique_google_domains: set[str] = field(default_factory=set)
 
     tavily_advantage_score: float = 0.0
     google_advantage_score: float = 0.0
 
     # Content comparison
     content_overlap_ratio: float = 0.0
-    unique_insights: Dict[str, List[str]] = field(default_factory=dict)
+    unique_insights: dict[str, list[str]] = field(default_factory=dict)
 
 
 class EntityEnrichmentComparator:
     """
     Main class for comparing entity enrichment between Tavily and Google Custom Search.
-    
+
     Handles entity extraction, parallel enrichment, and comprehensive comparison analysis.
     """
 
@@ -160,10 +160,10 @@ class EntityEnrichmentComparator:
         if not self.tavily_extractor and not self.google_extractor:
             raise RuntimeError("Failed to initialize any search extractors. Check your API configuration.")
 
-    def extract_entities_from_output(self, output_file: str) -> List[EntityInfo]:
+    def extract_entities_from_output(self, output_file: str) -> list[EntityInfo]:
         """
         Extract entities from poster analysis output JSON file.
-        
+
         @param output_file: Path to poster analysis output JSON file
         @type output_file: str
         @return: List of extracted entities
@@ -204,7 +204,7 @@ class EntityEnrichmentComparator:
     def enrich_with_tavily(self, entity: EntityInfo) -> Optional[EnrichmentResult]:
         """
         Enrich entity using Tavily search.
-        
+
         @param entity: Entity to enrich
         @type entity: EntityInfo
         @return: Enrichment result or None if failed
@@ -272,7 +272,7 @@ class EntityEnrichmentComparator:
     def enrich_with_google(self, entity: EntityInfo) -> Optional[EnrichmentResult]:
         """
         Enrich entity using Google Custom Search.
-        
+
         @param entity: Entity to enrich
         @type entity: EntityInfo
         @return: Enrichment result or None if failed
@@ -350,7 +350,7 @@ class EntityEnrichmentComparator:
     def _create_search_query(self, entity: EntityInfo) -> str:
         """
         Create optimized search query based on entity information.
-        
+
         @param entity: Entity to create query for
         @type entity: EntityInfo
         @return: Optimized search query
@@ -388,7 +388,7 @@ class EntityEnrichmentComparator:
     ) -> ComparisonResult:
         """
         Compare enrichment results from Tavily and Google Custom Search.
-        
+
         @param tavily_result: Tavily enrichment result
         @type tavily_result: Optional[EnrichmentResult]
         @param google_result: Google Custom Search enrichment result
@@ -451,10 +451,10 @@ class EntityEnrichmentComparator:
 
         return comparison
 
-    def run_comparison(self, output_files: List[str], max_entities_per_file: int = 5) -> Dict[str, Any]:
+    def run_comparison(self, output_files: list[str], max_entities_per_file: int = 5) -> dict[str, Any]:
         """
         Run comprehensive comparison across multiple output files.
-        
+
         @param output_files: List of poster analysis output files
         @type output_files: List[str]
         @param max_entities_per_file: Maximum entities to process per file
@@ -523,10 +523,10 @@ class EntityEnrichmentComparator:
 
     def _generate_comparison_summary(
         self,
-        comparisons: List[ComparisonResult],
+        comparisons: list[ComparisonResult],
         total_time: float,
         total_cost: float
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Generate comprehensive summary statistics."""
         if not comparisons:
             return {"error": "No comparisons to analyze"}
@@ -593,7 +593,7 @@ def both_successful(tavily_result: Optional[EnrichmentResult], google_result: Op
             google_result and google_result.success)
 
 
-def display_comparison_results(results: Dict[str, Any]) -> None:
+def display_comparison_results(results: dict[str, Any]) -> None:
     """Display comparison results using rich formatting."""
     console = get_console()
     if not console:
@@ -704,7 +704,7 @@ def display_comparison_results(results: Dict[str, Any]) -> None:
 def main():
     """
     Main CLI interface for entity enrichment comparison.
-    
+
     Usage:
         python scripts/entity_enrichment_comparison.py output_file.json
         python scripts/entity_enrichment_comparison.py outputs/*.json

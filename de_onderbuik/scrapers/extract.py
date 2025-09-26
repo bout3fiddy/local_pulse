@@ -51,7 +51,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from de_onderbuik.core.enrich_text import TextEnricher
 from de_onderbuik.enrichment.contracts import EnrichmentConfig
@@ -142,15 +142,15 @@ class CombinedVisionOCRResult:
     @ivar entities: Named entities with inferred roles and insights.
     """
 
-    raw_json: Dict[str, Any]
-    vision_context: Dict[str, Any] = field(default_factory=dict)
+    raw_json: dict[str, Any]
+    vision_context: dict[str, Any] = field(default_factory=dict)
     poster_text: str = ""
-    events: List[Dict[str, Any]] = field(default_factory=list)
-    entities: List[Dict[str, Any]] = field(default_factory=list)
-    website: Dict[str, str] = field(default_factory=dict)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    entities: list[dict[str, Any]] = field(default_factory=list)
+    website: dict[str, str] = field(default_factory=dict)
 
     @staticmethod
-    def from_payload(payload: Dict[str, Any]) -> "CombinedVisionOCRResult":
+    def from_payload(payload: dict[str, Any]) -> "CombinedVisionOCRResult":
         """Create result from raw payload with safe defaults."""
 
         return CombinedVisionOCRResult(
@@ -318,7 +318,7 @@ class Extractor:
             except Exception as e:
                 self.logger.warning(f"CPU OCR extraction failed: {e}")
                 # Continue with vision analysis even if CPU OCR fails
-                
+
             phase_times['cpu_ocr'] = time.time() - phase_start
 
             # Combined Phase: Vision context + contextual OCR + entity inference
@@ -440,10 +440,7 @@ class Extractor:
         if sanitized.startswith("```"):
             # Remove opening fence (e.g., ```json or ```)
             first_newline = sanitized.find("\n")
-            if first_newline != -1:
-                sanitized = sanitized[first_newline + 1 :]
-            else:
-                sanitized = ""
+            sanitized = sanitized[first_newline + 1:] if first_newline != -1 else ""
 
         if sanitized.endswith("```"):
             sanitized = sanitized[:-3]
@@ -597,8 +594,8 @@ class Extractor:
         vision_context: str,
         max_entities: int,
         display_progress: bool,
-        combined_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        combined_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """
         Enrich text using parallelized context-aware enrichment.
@@ -626,7 +623,7 @@ class Extractor:
                 spotify_extractor = SpotifyExtractor()
                 kg_extractor = GoogleKGExtractor()
                 places_extractor = GooglePlacesExtractor()
-                
+
                 # Use Google Custom Search + Gemini for social media enrichment
                 from de_onderbuik.extractors.google_custom_search_extractor import (
                     GoogleCustomSearchExtractor,
@@ -679,10 +676,10 @@ class Extractor:
             logger.error(error_msg)
             raise EnrichmentWorkflowError(error_msg) from e
 
-    def _create_comprehensive_output(self, combined_result: 'CombinedVisionOCRResult', enriched_text: str, total_time: float, cpu_ocr_result=None) -> Dict[str, Any]:
+    def _create_comprehensive_output(self, combined_result: 'CombinedVisionOCRResult', enriched_text: str, total_time: float, cpu_ocr_result=None) -> dict[str, Any]:
         """
         Create comprehensive JSON output merging vision analysis with enrichment data.
-        
+
         @param combined_result: Results from vision + OCR analysis
         @param enriched_text: Enriched text output (contains enrichment data)
         @param total_time: Total processing time
@@ -795,10 +792,10 @@ class Extractor:
                 "website": combined_result.website
             }
 
-    def _extract_enrichment_data_from_text(self, enriched_text: str) -> Dict[str, Any]:
+    def _extract_enrichment_data_from_text(self, enriched_text: str) -> dict[str, Any]:
         """
         Extract enrichment data from the captured enrichment data.
-        
+
         @param enriched_text: Enriched text (not used, data comes from self.enrichment_data)
         @return: Dictionary of enrichment data by provider
         """
@@ -829,10 +826,10 @@ class Extractor:
 
             return {}
 
-    def _create_enhanced_cost_summary(self, cost_summary: Any, phase_times: Dict[str, float], total_time: float, comprehensive_json: Dict[str, Any]) -> str:
+    def _create_enhanced_cost_summary(self, cost_summary: Any, phase_times: dict[str, float], total_time: float, comprehensive_json: dict[str, Any]) -> str:
         """
         Create enhanced cost summary with timing and entity information.
-        
+
         @param cost_summary: Cost summary from cost tracker
         @param phase_times: Timing breakdown by phase
         @param total_time: Total processing time
@@ -847,7 +844,7 @@ class Extractor:
         # Calculate enrichment statistics
         entities_with_social_media = sum(1 for entity in entities if entity.get("social_media"))
         entities_with_descriptions = sum(1 for entity in entities if entity.get("description"))
-        entities_with_search_queries = sum(1 for entity in entities if entity.get("search_query"))
+        sum(1 for entity in entities if entity.get("search_query"))
 
         # Calculate average confidence
         confidences = [entity.get("confidence", 0) for entity in entities if entity.get("confidence")]
@@ -859,7 +856,7 @@ class Extractor:
         for entity in entities:
             social_media = entity.get("social_media", {})
             total_social_links += len(social_media)
-            for platform in social_media.keys():
+            for platform in social_media:
                 platform_counts[platform] = platform_counts.get(platform, 0) + 1
 
         # Start with enhanced summary
@@ -937,10 +934,10 @@ class Extractor:
 
         return "\n".join(lines)
 
-    def _save_comprehensive_json(self, comprehensive_json: Dict[str, Any], image_source: str) -> str:
+    def _save_comprehensive_json(self, comprehensive_json: dict[str, Any], image_source: str) -> str:
         """
         Save comprehensive JSON to outputs directory.
-        
+
         @param comprehensive_json: Complete analysis results
         @param image_source: Original image source for filename generation
         @return: Path to saved file
@@ -969,7 +966,7 @@ class Extractor:
             self.logger.exception(f"Failed to save comprehensive JSON: {e}")
             return "outputs/analysis_save_failed.json"
 
-    def _format_timing_summary(self, phase_times: Dict[str, float]) -> str:
+    def _format_timing_summary(self, phase_times: dict[str, float]) -> str:
         """
         Format timing analysis for display.
 
@@ -1017,10 +1014,10 @@ def main():
 Examples:
   # Simple usage - full enrichment pipeline (default)
   poetry run python de_onderbuik/scrapers/extract.py poster.jpg
-  
+
   # Vision+OCR only (fast, no enrichment)
   poetry run python de_onderbuik/scrapers/extract.py --mode combined poster.jpg
-  
+
   # Silent mode for scripting
   poetry run python de_onderbuik/scrapers/extract.py --quiet poster.jpg
         """

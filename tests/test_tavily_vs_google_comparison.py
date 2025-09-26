@@ -126,7 +126,7 @@ class TestTavilyVsGoogleComparison:
 
         # Test Tavily performance
         start_time = time.time()
-        tavily_result = self.tavily_extractor.extract_maximum_information(
+        self.tavily_extractor.extract_maximum_information(
             query=entity["query"],
             max_results=5,
             search_depth="advanced"
@@ -135,7 +135,7 @@ class TestTavilyVsGoogleComparison:
 
         # Test Google performance
         start_time = time.time()
-        google_result = self.google_extractor.search_with_ai_synthesis(
+        self.google_extractor.search_with_ai_synthesis(
             query=entity["query"],
             entity_name=entity["name"],
             entity_type=entity["entity_type"],
@@ -164,14 +164,14 @@ class TestTavilyVsGoogleComparison:
         entity = self.test_entities[2]  # Use Vogelfrei
 
         # Test Tavily cost
-        tavily_result = self.tavily_extractor.extract_maximum_information(
+        self.tavily_extractor.extract_maximum_information(
             query=entity["query"],
             max_results=5,
             search_depth="advanced"
         )
 
         # Test Google cost
-        google_result = self.google_extractor.search_with_ai_synthesis(
+        self.google_extractor.search_with_ai_synthesis(
             query=entity["query"],
             entity_name=entity["name"],
             entity_type=entity["entity_type"],

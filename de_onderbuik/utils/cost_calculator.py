@@ -35,7 +35,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.cost_calculator import CostTracker, APIProvider
-    
+
     tracker = CostTracker()
     cost = tracker.calculate_openrouter_cost(
         model="google/gemini-2.5-pro",
@@ -57,7 +57,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -252,7 +252,7 @@ class APICall:
     provider: APIProvider
     timestamp: datetime
     cost: float
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     duration_ms: float = 0.0
     success: bool = True
     error_message: Optional[str] = None
@@ -261,9 +261,9 @@ class APICall:
 class CostSummary:
     """Summary of costs across all providers."""
     total_cost: float
-    costs_by_provider: Dict[APIProvider, float]
+    costs_by_provider: dict[APIProvider, float]
     call_count: int
-    calls_by_provider: Dict[APIProvider, int]
+    calls_by_provider: dict[APIProvider, int]
     time_period: timedelta
     last_updated: datetime
 
@@ -274,7 +274,7 @@ class CostCalculationError(Exception):
 class CostTracker:
     """
     Thread-safe cost tracker for all API providers.
-    
+
     Tracks usage, calculates costs in real-time, and provides detailed reporting
     for budget management and optimization.
     """
@@ -282,18 +282,18 @@ class CostTracker:
     def __init__(self, max_history: int = 1000):
         """
         Initialize cost tracker.
-        
+
         @param max_history: Maximum number of API calls to keep in history
         @type max_history: int
         """
         self._lock = threading.Lock()
-        self._api_calls: List[APICall] = []
+        self._api_calls: list[APICall] = []
         self._max_history = max_history
         self._start_time = datetime.now()
 
         # Current session totals (thread-safe)
-        self._session_costs: Dict[APIProvider, float] = dict.fromkeys(APIProvider, 0.0)
-        self._session_calls: Dict[APIProvider, int] = dict.fromkeys(APIProvider, 0)
+        self._session_costs: dict[APIProvider, float] = dict.fromkeys(APIProvider, 0.0)
+        self._session_calls: dict[APIProvider, int] = dict.fromkeys(APIProvider, 0)
 
         logger.info(f"Cost tracker initialized with max history: {max_history}")
 
@@ -372,10 +372,10 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for OpenRouter API call.
-        
+
         @param model: Model name (e.g., "google/gemini-2.5-pro")
         @param input_tokens: Number of input tokens
-        @param output_tokens: Number of output tokens  
+        @param output_tokens: Number of output tokens
         @param images: Number of input images
         @return: Cost in USD
         @raises: CostCalculationError if model pricing not found
@@ -419,7 +419,7 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for Tavily API call.
-        
+
         @param operation: Type of operation ("search", "extract", "crawl", "map")
         @param search_depth: Search depth ("basic" or "advanced")
         @param url_count: Number of URLs for extract operations
@@ -479,7 +479,7 @@ class CostTracker:
     def calculate_google_kg_cost(self, queries: int = 1) -> float:
         """
         Calculate cost for Google Knowledge Graph API calls.
-        
+
         @param queries: Number of queries made
         @return: Cost in USD (currently free within quota)
         """
@@ -497,11 +497,11 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for Google Custom Search API calls using official pricing.
-        
+
         Based on official pricing from developers.google.com/custom-search/v1/overview:
         - 100 search queries per day for free
         - Additional requests cost $5 per 1000 queries, up to 10k queries per day
-        
+
         @param queries: Number of queries to make
         @type queries: int
         @param daily_usage: Current daily usage (for free tier calculation)
@@ -557,7 +557,7 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for Google Places API calls using tiered pricing.
-        
+
         @param operation: Type of operation ("text_search", "nearby_search", "place_details")
         @param requests: Number of requests made
         @param monthly_usage: Current monthly usage (for tiered pricing)
@@ -614,10 +614,10 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for Spotify Web API calls.
-        
+
         Most Spotify Web API endpoints are free with rate limits.
         Extended Quota Service may apply for high-volume applications.
-        
+
         @param operation: Type of operation ("search", "artist", "albums", "tracks", "artist_details")
         @param requests: Number of requests made
         @param hourly_usage: Current hourly usage (for quota calculations)
@@ -663,10 +663,10 @@ class CostTracker:
     ) -> float:
         """
         Calculate cost for Wikipedia MediaWiki API calls.
-        
+
         Wikipedia's MediaWiki API is completely free to use with reasonable usage.
         No API key required, no rate limits for normal usage.
-        
+
         @param operation: Type of operation ("search", "extract_content", "entity_info", "geosearch")
         @param requests: Number of requests made
         @return: Cost in USD (always $0.00 for free API)
@@ -690,14 +690,14 @@ class CostTracker:
         self,
         provider: APIProvider,
         cost: float,
-        metadata: Dict[str, Any] = None,
+        metadata: dict[str, Any] = None,
         duration_ms: float = 0.0,
         success: bool = True,
         error_message: Optional[str] = None
     ) -> None:
         """
         Track an API call with its cost and metadata.
-        
+
         @param provider: API provider
         @param cost: Cost of the API call in USD
         @param metadata: Additional metadata about the call
@@ -742,7 +742,7 @@ class CostTracker:
     def get_cost_summary(self, time_window: Optional[timedelta] = None) -> CostSummary:
         """
         Get comprehensive cost summary.
-        
+
         @param time_window: Time window to analyze (None for entire session)
         @return: Cost summary with breakdown by provider
         """
@@ -777,10 +777,10 @@ class CostTracker:
                 last_updated=datetime.now()
             )
 
-    def get_detailed_costs(self, limit: int = 50) -> List[APICall]:
+    def get_detailed_costs(self, limit: int = 50) -> list[APICall]:
         """
         Get detailed cost breakdown of recent API calls.
-        
+
         @param limit: Maximum number of calls to return
         @return: List of recent API calls with full details
         """
@@ -814,7 +814,7 @@ def get_global_cost_tracker() -> CostTracker:
 def format_cost_summary(summary: CostSummary) -> str:
     """
     Format cost summary for display.
-    
+
     @param summary: Cost summary to format
     @return: Formatted cost summary string
     """
@@ -840,7 +840,7 @@ def format_cost_summary(summary: CostSummary) -> str:
 def track_api_cost(provider: APIProvider):
     """
     Decorator to automatically track API costs.
-    
+
     Usage:
         @track_api_cost(APIProvider.OPENROUTER)
         def make_openrouter_call(self, ...):

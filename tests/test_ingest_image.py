@@ -105,12 +105,12 @@ class TestImageLoading:
 
     def test_is_url_detection(self, ingestor):
         """Test URL detection functionality."""
-        assert ingestor._is_url("https://example.com/image.jpg") == True
-        assert ingestor._is_url("http://example.com/image.png") == True
-        assert ingestor._is_url("ftp://example.com/image.gif") == True
-        assert ingestor._is_url("/path/to/image.jpg") == False
-        assert ingestor._is_url("image.jpg") == False
-        assert ingestor._is_url("") == False
+        assert ingestor._is_url("https://example.com/image.jpg")
+        assert ingestor._is_url("http://example.com/image.png")
+        assert ingestor._is_url("ftp://example.com/image.gif")
+        assert not ingestor._is_url("/path/to/image.jpg")
+        assert not ingestor._is_url("image.jpg")
+        assert not ingestor._is_url("")
 
     @patch('requests.get')
     def test_load_image_from_url_success(self, mock_get, ingestor, test_image):

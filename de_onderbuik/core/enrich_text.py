@@ -34,7 +34,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.core.enrich_text import TextEnricher
-    
+
     enricher = TextEnricher()
     enriched = enricher.enrich_text("RADIOHEAD LIVE AT ZIGGO DOME")
 
@@ -88,7 +88,7 @@ class EnrichmentAggregationError(TextEnrichmentError):
 class TextEnricher:
     """
     Text enrichment processor using modular architecture.
-    
+
     Provides a clean interface over the modular enrichment system while
     maintaining backward compatibility with existing code.
     """
@@ -106,7 +106,7 @@ class TextEnricher:
     ):
         """
         Initialize text enricher using modular architecture.
-        
+
         @param openrouter_api_key: OpenRouter API key
         @param openrouter_model: OpenRouter model name
         @param google_kg_api_key: Google Knowledge Graph API key
@@ -151,7 +151,7 @@ class TextEnricher:
     ) -> str:
         """
         Enrich raw text using modular multi-source enrichment.
-        
+
         @param raw_text: Raw text extracted from poster/source
         @param max_entities: Maximum entities to extract and enrich
         @param max_places: Maximum places to search and enrich
@@ -232,14 +232,14 @@ def enrich_text(
 ) -> str:
     """
     Convenience function for simple text enrichment using modular architecture.
-    
+
     @param raw_text: Raw text to enrich
     @param max_entities: Maximum entities to extract and enrich
     @param display_progress: Whether to show progress indicators
     @return: Enriched text with comprehensive context
     @raises: TextEnrichmentError if enrichment fails
     """
-    config = EnrichmentConfig(
+    EnrichmentConfig(
         max_entities=max_entities,
         enable_progress=display_progress
     )

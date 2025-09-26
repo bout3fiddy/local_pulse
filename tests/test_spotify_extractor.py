@@ -177,7 +177,7 @@ class TestSpotifyExtractorInitialization:
     def test_initialization_with_credentials(self, mock_spotify_credentials):
         """Test successful initialization with provided credentials."""
         with patch('de_onderbuik.extractors.spotify_extractor.spotipy') as mock_spotipy, \
-             patch('de_onderbuik.extractors.spotify_extractor.SpotifyClientCredentials') as mock_creds:
+             patch('de_onderbuik.extractors.spotify_extractor.SpotifyClientCredentials'):
 
             # Mock the Spotify client
             mock_client = Mock()
@@ -739,7 +739,7 @@ class TestSpotifyExtractorConstants:
         assert "tracks" in SPOTIFY_RATE_LIMITS
 
         # Verify all limits are positive integers
-        for endpoint, limit in SPOTIFY_RATE_LIMITS.items():
+        for _endpoint, limit in SPOTIFY_RATE_LIMITS.items():
             assert isinstance(limit, int)
             assert limit > 0
 

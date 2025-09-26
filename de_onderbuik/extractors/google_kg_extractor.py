@@ -44,7 +44,7 @@ Performance Notes:
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 from urllib.parse import urlencode
 
 import requests
@@ -87,7 +87,7 @@ class APIRequestError(GoogleKGExtractorError):
 class GoogleKGExtractor:
     """
     Google Knowledge Graph API extractor for entity information.
-    
+
     Handles querying Google's Knowledge Graph API and parsing responses
     into structured entity data for downstream processing.
     """
@@ -121,9 +121,9 @@ class GoogleKGExtractor:
         self,
         query: str,
         limit: int = DEFAULT_RESULT_LIMIT,
-        languages: List[str] = None,
-        types: List[str] = None
-    ) -> List[Dict[str, Any]]:
+        languages: list[str] = None,
+        types: list[str] = None
+    ) -> list[dict[str, Any]]:
         """
         Extract entities from Google Knowledge Graph API.
 
@@ -199,8 +199,8 @@ class GoogleKGExtractor:
         self,
         query: str,
         limit: int,
-        languages: List[str],
-        types: Optional[List[str]]
+        languages: list[str],
+        types: Optional[list[str]]
     ) -> str:
         """
         Build Google KG API request URL with parameters.
@@ -223,7 +223,7 @@ class GoogleKGExtractor:
 
         return f"{GOOGLE_KG_BASE_URL}?{urlencode(params)}"
 
-    def _parse_response(self, response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _parse_response(self, response_data: dict[str, Any]) -> list[dict[str, Any]]:
         """
         Parse Google KG API response into comprehensive structured entity data.
 
@@ -290,7 +290,7 @@ class GoogleKGExtractor:
 
         return sorted(entities, key=lambda x: x["score"], reverse=True)
 
-    def get_detailed_entity(self, query: str) -> Optional[Dict[str, Any]]:
+    def get_detailed_entity(self, query: str) -> Optional[dict[str, Any]]:
         """
         Get the most detailed information for the top-scoring entity.
 
@@ -311,7 +311,7 @@ class GoogleKGExtractor:
         return top_entity
 
 
-def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) -> None:
+def display_entity_rich(entity: dict[str, Any], query: str, total_found: int) -> None:
     """
     Display entity information using Rich formatting.
 
@@ -408,7 +408,7 @@ def display_entity_rich(entity: Dict[str, Any], query: str, total_found: int) ->
 def main():
     """
     CLI entry point for standalone usage with Rich formatting.
-    
+
     Usage: python google_kg_extractor.py "query string"
     """
     import sys

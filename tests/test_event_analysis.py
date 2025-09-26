@@ -8,7 +8,6 @@ Purpose:
 """
 
 from dataclasses import dataclass
-from typing import List
 
 from de_onderbuik.enrichment.contracts import EntityData
 from de_onderbuik.enrichment.event_analysis import (
@@ -22,7 +21,7 @@ from de_onderbuik.enrichment.event_analysis import (
 class FakeClient:
     """Simple fake OpenRouter client for tests."""
 
-    responses: List[str]
+    responses: list[str]
     call_count: int = 0
 
     def generate_text(self, *_args, **_kwargs) -> str:

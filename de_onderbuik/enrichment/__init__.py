@@ -34,7 +34,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.enrichment import create_text_enricher
-    
+
     enricher = create_text_enricher()
     enriched_text = enricher.enrich_text("RADIOHEAD LIVE AT ZIGGO DOME")
 
@@ -93,10 +93,10 @@ def create_text_enricher(
 ) -> EnrichmentOrchestrator:
     """
     Create a complete text enrichment orchestrator with all providers.
-    
+
     Factory function that initializes all components and wires them together
     following the dependency injection pattern for clean separation of concerns.
-    
+
     @param openrouter_api_key: OpenRouter API key for LLM operations
     @param openrouter_model: OpenRouter model name
     @param google_kg_api_key: Google Knowledge Graph API key
@@ -217,7 +217,7 @@ def enrich_text(
 ) -> str:
     """
     Convenience function for simple text enrichment with default configuration.
-    
+
     @param raw_text: Raw text to enrich
     @param max_entities: Maximum entities to extract and enrich
     @param display_progress: Whether to show progress indicators

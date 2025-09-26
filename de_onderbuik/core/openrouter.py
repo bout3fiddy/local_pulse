@@ -33,7 +33,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.openrouter import OpenRouterClient
-    
+
     client = OpenRouterClient()
     response = client.generate_text("Explain quantum computing in simple terms")
     print(response)
@@ -47,7 +47,7 @@ Performance Notes:
 
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 import requests
 from dotenv import load_dotenv
@@ -88,7 +88,7 @@ class OpenRouterAPIError(OpenRouterError):
 class OpenRouterClient:
     """
     OpenRouter API client for text generation.
-    
+
     Provides a simple interface to query OpenRouter's LLM models and retrieve
     generated text responses with proper error handling.
     """
@@ -101,7 +101,7 @@ class OpenRouterClient:
     ):
         """
         Initialize OpenRouter client with API configuration.
-        
+
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @type api_key: Optional[str]
         @param model: Model name (defaults to MULTIMODAL_MODEL env var)
@@ -141,7 +141,7 @@ class OpenRouterClient:
     ) -> str:
         """
         Generate text response using OpenRouter API.
-        
+
         @param query: Input text query for generation
         @type query: str
         @param max_tokens: Maximum tokens to generate
@@ -226,10 +226,10 @@ class OpenRouterClient:
             logger.exception(error_msg)
             raise OpenRouterAPIError(error_msg)
 
-    def _build_request_headers(self) -> Dict[str, str]:
+    def _build_request_headers(self) -> dict[str, str]:
         """
         Build request headers for OpenRouter API.
-        
+
         @return: HTTP headers dictionary
         @rtype: Dict[str, str]
         """
@@ -245,10 +245,10 @@ class OpenRouterClient:
         query: str,
         max_tokens: int,
         temperature: float
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Build request payload for OpenRouter API.
-        
+
         @param query: Input text query
         @param max_tokens: Maximum tokens to generate
         @param temperature: Sampling temperature
@@ -268,10 +268,10 @@ class OpenRouterClient:
             "stream": False
         }
 
-    def _parse_response(self, response_data: Dict[str, Any]) -> str:
+    def _parse_response(self, response_data: dict[str, Any]) -> str:
         """
         Parse OpenRouter API response and extract generated text.
-        
+
         @param response_data: Raw API response data
         @type response_data: Dict[str, Any]
         @return: Generated text content
@@ -302,7 +302,7 @@ class OpenRouterClient:
 def generate_text(query: str, model: Optional[str] = None) -> str:
     """
     Convenience function for simple text generation.
-    
+
     @param query: Input text query for generation
     @type query: str
     @param model: Optional model override (defaults to MULTIMODAL_MODEL env var)

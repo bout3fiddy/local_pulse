@@ -363,7 +363,7 @@ class TestEdgeCases:
         long_query = "A" * 10000  # Very long query
 
         # Should not raise exception during validation
-        headers = client._build_request_headers()
+        client._build_request_headers()
         payload = client._build_request_payload(long_query, 100, 0.5)
 
         assert payload["messages"][0]["content"] == long_query

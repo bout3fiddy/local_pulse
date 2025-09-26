@@ -54,7 +54,7 @@ Performance Notes:
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 # OpenRouterClient imported where needed to avoid circular imports
 from de_onderbuik.enrichment.contracts import (
@@ -305,7 +305,7 @@ from de_onderbuik.core.openrouter import OpenRouterAPIError, OpenRouterClient
 class OpenRouterEntityExtractor:
     """
     OpenRouter-based entity extraction service.
-    
+
     Uses LLM for intelligent entity detection and classification
     with structured prompt engineering for consistent results.
     """
@@ -313,7 +313,7 @@ class OpenRouterEntityExtractor:
     def __init__(self, openrouter_client: Optional[OpenRouterClient]):
         """
         Initialize entity extractor.
-        
+
         @param openrouter_client: OpenRouter client for LLM extraction
         """
         self.client = openrouter_client
@@ -326,7 +326,7 @@ class OpenRouterEntityExtractor:
             self.logger.error("Please ensure OpenRouter client is properly initialized before using entity extraction.")
             raise SystemExit(f"CRITICAL: {error_msg}")
 
-    def extract_entities(self, text: str, vision_context: str = "") -> List[EntityData]:
+    def extract_entities(self, text: str, vision_context: str = "") -> list[EntityData]:
         """
         Extract structured entities from raw text using LLM with context-aware classification.
 
@@ -411,10 +411,10 @@ class OpenRouterEntityExtractor:
             self.logger.warning(f"Location extraction failed: {e}")
             return None
 
-    def extract_entities_from_website(self, content: str) -> List[EntityData]:
+    def extract_entities_from_website(self, content: str) -> list[EntityData]:
         """
         Extract entities from website content using specialized prompt.
-        
+
         @param content: Website content in markdown format
         @return: List of extracted entities from web content
         """
@@ -440,7 +440,7 @@ class OpenRouterEntityExtractor:
             self.logger.warning(f"Website entity extraction failed: {e}")
             return []
 
-    def extract_urls(self, text: str) -> List[str]:
+    def extract_urls(self, text: str) -> list[str]:
         """
         Extract and normalize URLs from text.
 
@@ -466,7 +466,7 @@ class OpenRouterEntityExtractor:
         poster_text: str = "",
         vision_context: str = "",
         enrichment_context: str = ""
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Classify entity type using LLM with full context awareness.
 
@@ -540,7 +540,7 @@ class OpenRouterEntityExtractor:
             self.logger.error(error_msg)
             raise SystemExit(error_msg) from e
 
-    def _parse_classification_response(self, response: str) -> Optional[Dict[str, Any]]:
+    def _parse_classification_response(self, response: str) -> Optional[dict[str, Any]]:
         """Parse non-JSON classification response from LLM."""
         response_lower = response.lower()
 
@@ -578,11 +578,11 @@ class OpenRouterEntityExtractor:
 
     def classify_entities_batch(
         self,
-        entity_names: List[str],
+        entity_names: list[str],
         poster_text: str = "",
         vision_context: str = "",
         enrichment_context: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Classify multiple entities in a single LLM call to reduce API calls.
 
@@ -743,7 +743,7 @@ Analyze carefully and provide accurate classifications for all entities:
             self.logger.error(error_msg)
             raise SystemExit(error_msg) from e
 
-    def _parse_entity_response(self, response: str, source: str, poster_text: str = "", vision_context: str = "") -> List[EntityData]:
+    def _parse_entity_response(self, response: str, source: str, poster_text: str = "", vision_context: str = "") -> list[EntityData]:
         """Parse LLM response for entity extraction with context-aware classification."""
         entities = []
         lines = response.split('\n')
@@ -832,7 +832,7 @@ Analyze carefully and provide accurate classifications for all entities:
 
         return location_data
 
-    def _parse_website_entity_response(self, response: str) -> List[EntityData]:
+    def _parse_website_entity_response(self, response: str) -> list[EntityData]:
         """Parse LLM response for website entity extraction."""
         entities = []
         lines = response.split('\n')
@@ -885,7 +885,7 @@ Analyze carefully and provide accurate classifications for all entities:
     def _classify_entity_type(self, entity_name: str) -> str:
         """
         Classify entity type based on name patterns and context.
-        
+
         @param entity_name: Name of the entity to classify
         @return: Entity type classification
         """
@@ -945,10 +945,7 @@ Analyze carefully and provide accurate classifications for all entities:
 
         # Add protocol if missing
         if not url.startswith('http'):
-            if url.startswith('www.'):
-                url = 'https://' + url
-            else:
-                url = 'https://' + url
+            url = 'https://' + url if url.startswith('www.') else 'https://' + url
 
         # Remove trailing punctuation
         url = url.rstrip('.,;:!?')
@@ -985,10 +982,10 @@ class ParallelizedEntityExtractor:
 
     def extract_entities_batch(
         self,
-        texts: List[str],
-        vision_contexts: List[str] = None,
+        texts: list[str],
+        vision_contexts: list[str] = None,
         batch_size: int = 5
-    ) -> List[List[EntityData]]:
+    ) -> list[list[EntityData]]:
         """
         Extract entities from multiple texts in parallel batches.
 
@@ -1039,7 +1036,7 @@ class ParallelizedEntityExtractor:
 
         return results
 
-    def _process_batch(self, texts: List[str], vision_contexts: List[str]) -> List[List[EntityData]]:
+    def _process_batch(self, texts: list[str], vision_contexts: list[str]) -> list[list[EntityData]]:
         """
         Process a batch of texts in parallel using individual extractors.
 
@@ -1061,12 +1058,12 @@ class ParallelizedEntityExtractor:
 
     def classify_entities_batch(
         self,
-        entities: List[str],
+        entities: list[str],
         poster_text: str = "",
         vision_context: str = "",
         enrichment_context: str = "",
         batch_size: int = 10
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Classify multiple entities in parallel batches.
 
@@ -1114,11 +1111,11 @@ class ParallelizedEntityExtractor:
 
     def _classify_batch(
         self,
-        entities: List[str],
+        entities: list[str],
         poster_text: str,
         vision_context: str,
         enrichment_context: str
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Classify a batch of entities using batch processing.
 
@@ -1148,7 +1145,7 @@ class ParallelizedEntityExtractor:
         return batch_results
 
     # Delegate other methods to base extractor
-    def extract_entities(self, text: str, vision_context: str = "") -> List[EntityData]:
+    def extract_entities(self, text: str, vision_context: str = "") -> list[EntityData]:
         """Delegate entity extraction to base extractor."""
         return self.base_extractor.extract_entities(text, vision_context)
 
@@ -1156,10 +1153,10 @@ class ParallelizedEntityExtractor:
         """Delegate location extraction to base extractor."""
         return self.base_extractor.extract_location(text, vision_context)
 
-    def extract_entities_from_website(self, content: str) -> List[EntityData]:
+    def extract_entities_from_website(self, content: str) -> list[EntityData]:
         """Delegate website entity extraction to base extractor."""
         return self.base_extractor.extract_entities_from_website(content)
 
-    def extract_urls(self, text: str) -> List[str]:
+    def extract_urls(self, text: str) -> list[str]:
         """Delegate URL extraction to base extractor."""
         return self.base_extractor.extract_urls(text)

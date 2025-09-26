@@ -35,7 +35,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
-    
+
     extractor = GoogleCustomSearchExtractor()
     results = extractor.search("Python web scraping best practices")
     print(f"Found {len(results.get('items', []))} results")
@@ -51,7 +51,7 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 from googleapiclient.discovery import build
@@ -90,7 +90,7 @@ class GoogleCustomSearchConfigurationError(GoogleCustomSearchAPIError):
 class GoogleCustomSearchExtractor:
     """
     Google Custom Search API client for web search and information extraction.
-    
+
     Provides a simple interface to query the Google Custom Search API and retrieve
     structured web search results with proper error handling and cost tracking.
     """
@@ -98,7 +98,7 @@ class GoogleCustomSearchExtractor:
     def __init__(self, api_key: Optional[str] = None, cse_id: Optional[str] = None):
         """
         Initialize Google Custom Search extractor with API configuration.
-        
+
         @param api_key: Google API key (defaults to GOOGLE_CSE_API_KEY env var)
         @type api_key: Optional[str]
         @param cse_id: Custom Search Engine ID (defaults to GOOGLE_CSE_ID env var)
@@ -154,10 +154,10 @@ class GoogleCustomSearchExtractor:
         date_restrict: Optional[str] = None,
         safe_search: str = "active",
         search_type: Optional[str] = None
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Execute comprehensive Google Custom Search query with all available parameters.
-        
+
         @param query: Search query string
         @type query: str
         @param num_results: Number of results to return (1-10)
@@ -312,10 +312,10 @@ class GoogleCustomSearchExtractor:
         image_color_type: Optional[str] = None,
         image_dominant_color: Optional[str] = None,
         safe_search: str = "active"
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Execute image search using Google Custom Search.
-        
+
         @param query: Search query string
         @type query: str
         @param num_results: Number of results to return (1-10)
@@ -333,9 +333,6 @@ class GoogleCustomSearchExtractor:
         @return: Image search results
         @rtype: Dict[str, Any]
         """
-        search_params = {
-            "searchType": "image"
-        }
 
         # Add image-specific parameters to the base search call
         result = self.search(
@@ -363,12 +360,12 @@ class GoogleCustomSearchExtractor:
         entity_type: str = "Unknown",
         num_results: int = DEFAULT_MAX_RESULTS,
         **search_kwargs
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Search with Google CSE and synthesize results using Gemini 2.5 Flash Lite.
-        
+
         Returns JSON compatible with entity enrichment analysis format.
-        
+
         @param query: Search query string
         @type query: str
         @param entity_name: Name of the entity being enriched
@@ -425,10 +422,10 @@ class GoogleCustomSearchExtractor:
         self,
         entity_name: str,
         entity_type: str,
-        snippets: List[str],
-        urls: List[str],
+        snippets: list[str],
+        urls: list[str],
         query: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Use Gemini 2.5 Flash Lite to synthesize search snippets into structured entity information.
         """
@@ -513,10 +510,10 @@ Focus on accuracy and only include information that can be directly inferred fro
         self,
         entity_name: str,
         entity_type: str,
-        search_results: Dict[str, Any],
-        ai_synthesis: Dict[str, Any],
+        search_results: dict[str, Any],
+        ai_synthesis: dict[str, Any],
         query: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Create entity enrichment response compatible with your analysis format.
         """
@@ -567,10 +564,10 @@ Focus on accuracy and only include information that can be directly inferred fro
             }
         }
 
-    def _extract_social_media_from_results(self, search_results: Dict[str, Any]) -> Dict[str, str]:
+    def _extract_social_media_from_results(self, search_results: dict[str, Any]) -> dict[str, str]:
         """
         Extract relevant social media links from search results.
-        
+
         Focus on: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, and official websites.
         Exclude: LinkedIn, Facebook groups, generic pages.
         """
@@ -606,10 +603,10 @@ Focus on accuracy and only include information that can be directly inferred fro
         return social_media
 
 
-    def _process_search_response(self, response: Dict[str, Any], query: str, response_time: float) -> Dict[str, Any]:
+    def _process_search_response(self, response: dict[str, Any], query: str, response_time: float) -> dict[str, Any]:
         """
         Process and enhance Google Custom Search API response.
-        
+
         @param response: Raw API response
         @type response: Dict[str, Any]
         @param query: Original search query
@@ -681,7 +678,7 @@ Focus on accuracy and only include information that can be directly inferred fro
                     processed["domains"].add(domain)
 
         # Convert domains set to sorted list
-        processed["domains"] = sorted(list(processed["domains"]))
+        processed["domains"] = sorted(processed["domains"])
 
         # Add statistics
         processed["statistics"] = {
@@ -736,10 +733,10 @@ Focus on accuracy and only include information that can be directly inferred fro
         return datetime.now().isoformat()
 
 
-def display_rich_results(search_data: Dict[str, Any]) -> None:
+def display_rich_results(search_data: dict[str, Any]) -> None:
     """
     Display comprehensive search results using rich formatting.
-    
+
     @param search_data: Processed search data dictionary
     @type search_data: Dict[str, Any]
     """
@@ -814,7 +811,7 @@ def display_rich_results(search_data: Dict[str, Any]) -> None:
 def main():
     """
     Command-line interface for Google Custom Search extraction.
-    
+
     Usage: python google_custom_search_extractor.py [query]
            python google_custom_search_extractor.py --json [query]  # JSON output only
     """

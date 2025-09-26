@@ -43,7 +43,7 @@ def test_is_available():
     with patch.dict('os.environ', {'FIRECRAWL_API_KEY': 'test-key'}):
         with patch('de_onderbuik.scrapers.firecrawl_scraper.FirecrawlApp'):
             scraper = FirecrawlScraper()
-            assert scraper.is_available() == True
+            assert scraper.is_available()
 
 def test_scrape_success():
     """Test successful URL scraping."""
@@ -62,7 +62,7 @@ def test_scrape_success():
             scraper = FirecrawlScraper()
             result = scraper.scrape_url('https://example.com')
 
-            assert result['success'] == True
+            assert result['success']
             assert result['url'] == 'https://example.com'
             assert result['title'] == 'Test Page'
             assert 'Test Page' in result['content']
@@ -86,7 +86,7 @@ def test_scrape_no_content():
             scraper = FirecrawlScraper()
             result = scraper.scrape_url('https://example.com')
 
-            assert result['success'] == False
+            assert not result['success']
             assert result['error_reason'] == 'No content extracted'
 
 def test_scrape_api_error():
@@ -218,13 +218,13 @@ def test_cost_tracking():
             call_args = mock_cost_calc.track_api_call.call_args[1]
             from de_onderbuik.utils.cost_calculator import APIProvider
             assert call_args['provider'] == APIProvider.FIRECRAWL
-            assert call_args['success'] == True
+            assert call_args['success']
 
             # Verify cost calculation method was called
             mock_cost_calc.calculate_firecrawl_cost.assert_called_once()
             calc_call_args = mock_cost_calc.calculate_firecrawl_cost.call_args[1]
             assert calc_call_args['operation_type'] == 'scrape'
             assert calc_call_args['pages'] == 1
-            assert calc_call_args['has_pdf'] == False
+            assert not calc_call_args['has_pdf']
             assert calc_call_args['pdf_pages'] == 0
-            assert calc_call_args['stealth_mode'] == False
+            assert not calc_call_args['stealth_mode']

@@ -189,8 +189,8 @@ class TestSearchPlaces:
         assert result[0]["price_level"] == "PRICE_LEVEL_MODERATE"
         assert len(result[0]["photos"]) == 2
         assert len(result[0]["reviews"]) == 2
-        assert result[0]["payment_options"]["acceptsCreditCards"] == True
-        assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"] == True
+        assert result[0]["payment_options"]["acceptsCreditCards"]
+        assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"]
 
     def test_search_places_empty_query_returns_empty_list(self, extractor_with_mock_key):
         """Test that empty query returns empty results."""
@@ -359,7 +359,7 @@ class TestResponseParsing:
             ]
         }
 
-        with patch('google_places_extractor.logger') as mock_logger:
+        with patch('google_places_extractor.logger'):
             result = extractor_with_mock_key._parse_response(response_data)
 
         # Should process all entries, with empty name for malformed data
@@ -591,10 +591,9 @@ def test_main_function_with_api_error():
         with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
             mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
 
-            with pytest.raises(SystemExit) as exc_info:
-                with patch('builtins.print') as mock_print:
-                    from google_places_extractor import main
-                    main()
+            with pytest.raises(SystemExit) as exc_info, patch('builtins.print'):
+                from google_places_extractor import main
+                main()
 
             assert exc_info.value.code == 1
 
