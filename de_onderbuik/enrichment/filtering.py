@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 # Spotify filtering thresholds
-SPOTIFY_MIN_POPULARITY = 30  # Minimum popularity score to keep
+SPOTIFY_MIN_POPULARITY = 5   # Lowered from 30 to 5 for independent artists
 SPOTIFY_EXACT_MATCH_THRESHOLD = 0.9  # Confidence for exact matches
 
 # Knowledge Graph filtering keywords
@@ -135,10 +135,11 @@ class RuleBasedEnrichmentFilter:
             match_confidence = data.get('match_confidence', 'fuzzy')
             popularity = data.get('summary', {}).get('popularity', 0)
 
-            # Keep if exact match or reasonably popular artist
+            # Keep if exact match, reasonably popular, or any match for independent artists
             should_keep = (
                 match_confidence == 'exact' or
-                popularity >= SPOTIFY_MIN_POPULARITY
+                popularity >= SPOTIFY_MIN_POPULARITY or
+                (match_confidence in ['fuzzy', 'partial'] and popularity >= 0)  # Keep any artist data for database
             )
 
             if should_keep:

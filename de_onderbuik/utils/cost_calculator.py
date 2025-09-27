@@ -266,6 +266,10 @@ class CostSummary:
     calls_by_provider: dict[APIProvider, int]
     time_period: timedelta
     last_updated: datetime
+    # New: Model-level breakdown for detailed analysis
+    costs_by_model: dict[str, float] = field(default_factory=dict)
+    calls_by_model: dict[str, int] = field(default_factory=dict)
+    tokens_by_model: dict[str, dict[str, int]] = field(default_factory=dict)
 
 class CostCalculationError(Exception):
     """Raised when cost calculation fails."""
@@ -744,7 +748,7 @@ class CostTracker:
         Get comprehensive cost summary.
 
         @param time_window: Time window to analyze (None for entire session)
-        @return: Cost summary with breakdown by provider
+        @return: Cost summary with breakdown by provider and model
         """
         with self._lock:
             cutoff_time = None
@@ -763,10 +767,27 @@ class CostTracker:
             total_cost = sum(call.cost for call in relevant_calls)
             costs_by_provider = dict.fromkeys(APIProvider, 0.0)
             calls_by_provider = dict.fromkeys(APIProvider, 0)
+            
+            # New: Model-level tracking
+            costs_by_model = {}
+            calls_by_model = {}
+            tokens_by_model = {}
 
             for call in relevant_calls:
                 costs_by_provider[call.provider] += call.cost
                 calls_by_provider[call.provider] += 1
+                
+                # Track model-level data for OpenRouter calls
+                if call.provider == APIProvider.OPENROUTER and 'model' in call.metadata:
+                    model = call.metadata['model']
+                    costs_by_model[model] = costs_by_model.get(model, 0.0) + call.cost
+                    calls_by_model[model] = calls_by_model.get(model, 0) + 1
+                    
+                    # Track token usage
+                    if model not in tokens_by_model:
+                        tokens_by_model[model] = {'input': 0, 'output': 0}
+                    tokens_by_model[model]['input'] += call.metadata.get('input_tokens', 0)
+                    tokens_by_model[model]['output'] += call.metadata.get('output_tokens', 0)
 
             return CostSummary(
                 total_cost=total_cost,
@@ -774,7 +795,10 @@ class CostTracker:
                 call_count=len(relevant_calls),
                 calls_by_provider=calls_by_provider,
                 time_period=time_window or (datetime.now() - self._start_time),
-                last_updated=datetime.now()
+                last_updated=datetime.now(),
+                costs_by_model=costs_by_model,
+                calls_by_model=calls_by_model,
+                tokens_by_model=tokens_by_model
             )
 
     def get_detailed_costs(self, limit: int = 50) -> list[APICall]:
@@ -813,10 +837,10 @@ def get_global_cost_tracker() -> CostTracker:
 
 def format_cost_summary(summary: CostSummary) -> str:
     """
-    Format cost summary for display.
+    Format cost summary for display with model-level breakdown.
 
     @param summary: Cost summary to format
-    @return: Formatted cost summary string
+    @return: Formatted cost summary string with detailed model breakdown
     """
     lines = [
         "=== COST SUMMARY ===",
@@ -824,15 +848,34 @@ def format_cost_summary(summary: CostSummary) -> str:
         f"Total Calls: {summary.call_count}",
         f"Time Period: {summary.time_period}",
         f"Last Updated: {summary.last_updated.isoformat()}",
-        "",
-        "Costs by Provider:"
+        ""
     ]
 
+    # Provider-level summary
+    lines.append("Costs by Provider:")
     for provider, cost in summary.costs_by_provider.items():
         calls = summary.calls_by_provider[provider]
         if calls > 0:
             avg_cost = cost / calls
             lines.append(f"  {provider.value}: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
+
+    # Model-level breakdown for OpenRouter
+    if summary.costs_by_model:
+        lines.append("")
+        lines.append("OpenRouter Model Breakdown:")
+        for model, cost in summary.costs_by_model.items():
+            calls = summary.calls_by_model.get(model, 0)
+            tokens = summary.tokens_by_model.get(model, {'input': 0, 'output': 0})
+            
+            if calls > 0:
+                avg_cost = cost / calls
+                total_tokens = tokens['input'] + tokens['output']
+                cost_per_1k_tokens = (cost / total_tokens * 1000) if total_tokens > 0 else 0
+                
+                lines.append(f"  {model}:")
+                lines.append(f"    Cost: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
+                lines.append(f"    Tokens: {tokens['input']:,} input + {tokens['output']:,} output = {total_tokens:,} total")
+                lines.append(f"    Efficiency: ${cost_per_1k_tokens:.6f} per 1K tokens")
 
     return "\n".join(lines)
 

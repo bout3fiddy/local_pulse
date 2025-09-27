@@ -435,7 +435,7 @@ class ComprehensiveEnrichmentFormatter:
         return sections
 
     def _format_cost_breakdown(self) -> list[str]:
-        """Format cost breakdown section."""
+        """Format comprehensive cost breakdown section with model-level details."""
         sections = []
         sections.append("=== COST BREAKDOWN ===")
 
@@ -445,8 +445,10 @@ class ComprehensiveEnrichmentFormatter:
 
             sections.append(f"Total Cost: ${cost_summary.total_cost:.6f}")
             sections.append(f"Total API Calls: {cost_summary.call_count}")
+            sections.append("")
 
             # Provider-specific costs
+            sections.append("Costs by Provider:")
             for provider_name, cost in cost_summary.costs_by_provider.items():
                 calls = cost_summary.calls_by_provider.get(provider_name, 0)
                 if calls > 0:
@@ -455,7 +457,26 @@ class ComprehensiveEnrichmentFormatter:
                         provider_display = provider_name.value.replace('_', ' ').title()
                     else:
                         provider_display = str(provider_name).replace('_', ' ').title()
-                    sections.append(f"{provider_display}: ${cost:.6f} ({calls} calls)")
+                    avg_cost = cost / calls
+                    sections.append(f"  {provider_display}: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
+
+            # Model-level breakdown for OpenRouter
+            if cost_summary.costs_by_model:
+                sections.append("")
+                sections.append("OpenRouter Model Details:")
+                for model, cost in cost_summary.costs_by_model.items():
+                    calls = cost_summary.calls_by_model.get(model, 0)
+                    tokens = cost_summary.tokens_by_model.get(model, {'input': 0, 'output': 0})
+                    
+                    if calls > 0:
+                        avg_cost = cost / calls
+                        total_tokens = tokens['input'] + tokens['output']
+                        cost_per_1k_tokens = (cost / total_tokens * 1000) if total_tokens > 0 else 0
+                        
+                        sections.append(f"  {model}:")
+                        sections.append(f"    💰 Cost: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
+                        sections.append(f"    🎯 Tokens: {tokens['input']:,} input + {tokens['output']:,} output = {total_tokens:,} total")
+                        sections.append(f"    ⚡ Efficiency: ${cost_per_1k_tokens:.6f} per 1K tokens")
 
         except Exception as e:
             self.logger.warning(f"Failed to get cost breakdown: {e}")
