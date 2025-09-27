@@ -10,23 +10,22 @@ Test Coverage:
     - Performance boundaries and timeout handling
 """
 
-import pytest
-from unittest.mock import Mock, patch, MagicMock
-import json
-import requests
-from datetime import datetime
+import os
 
 # Import the module under test
 import sys
-import os
+from unittest.mock import Mock, patch
+
+import pytest
+import requests
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'de_onderbuik'))
 
 from google_places_extractor import (
-    GooglePlacesExtractor, 
-    GooglePlacesExtractorError,
     APIKeyMissingError,
     APIRequestError,
-    display_places_rich
+    GooglePlacesExtractor,
+    display_places_rich,
 )
 
 
@@ -144,7 +143,7 @@ class TestGooglePlacesExtractorInit:
         """Test that missing API key raises APIKeyMissingError."""
         with pytest.raises(APIKeyMissingError) as exc_info:
             GooglePlacesExtractor()
-        
+
         assert "Google Places API key required" in str(exc_info.value)
 
     def test_init_creates_session(self, extractor_with_mock_key):
@@ -177,7 +176,7 @@ class TestSearchPlaces:
         assert result[0]["location"]["latitude"] == 37.7956
         assert result[0]["location"]["longitude"] == -122.3936
         assert "cafe" in result[0]["types"]
-        
+
         # Test new comprehensive fields
         assert result[0]["id"] == "ChIJN1t_tDeuEmsRUsoyG83frY4"
         assert result[0]["website"] == "https://bluebottlecoffee.com"
@@ -190,8 +189,8 @@ class TestSearchPlaces:
         assert result[0]["price_level"] == "PRICE_LEVEL_MODERATE"
         assert len(result[0]["photos"]) == 2
         assert len(result[0]["reviews"]) == 2
-        assert result[0]["payment_options"]["acceptsCreditCards"] == True
-        assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"] == True
+        assert result[0]["payment_options"]["acceptsCreditCards"]
+        assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"]
 
     def test_search_places_empty_query_returns_empty_list(self, extractor_with_mock_key):
         """Test that empty query returns empty results."""
@@ -213,7 +212,7 @@ class TestSearchPlaces:
         # Act & Assert
         with pytest.raises(APIRequestError) as exc_info:
             extractor_with_mock_key.search_places("invalid query")
-        
+
         assert "API request failed with status 400" in str(exc_info.value)
         assert "Bad Request: Invalid query" in str(exc_info.value)
 
@@ -226,7 +225,7 @@ class TestSearchPlaces:
         # Act & Assert
         with pytest.raises(APIRequestError) as exc_info:
             extractor_with_mock_key.search_places("coffee shops")
-        
+
         assert "API request timeout" in str(exc_info.value)
 
     @patch('google_places_extractor.requests.Session.post')
@@ -238,7 +237,7 @@ class TestSearchPlaces:
         # Act & Assert
         with pytest.raises(APIRequestError) as exc_info:
             extractor_with_mock_key.search_places("coffee shops")
-        
+
         assert "API request failed for query" in str(exc_info.value)
         assert "Network unreachable" in str(exc_info.value)
 
@@ -262,11 +261,11 @@ class TestSearchPlaces:
         # Assert
         mock_post.assert_called_once()
         call_args = mock_post.call_args
-        
+
         # Check headers
         headers = call_args[1]['headers']
         assert headers['X-Goog-FieldMask'] == "places.displayName,places.rating"
-        
+
         # Check payload
         payload = call_args[1]['json']
         assert payload['textQuery'] == "restaurants"
@@ -296,7 +295,7 @@ class TestResponseParsing:
     def test_parse_response_complete_data(self, extractor_with_mock_key, sample_places_response):
         """Test parsing response with complete place data."""
         result = extractor_with_mock_key._parse_response(sample_places_response)
-        
+
         assert len(result) == 2
         place = result[0]
         assert place["name"] == "Blue Bottle Coffee"
@@ -319,9 +318,9 @@ class TestResponseParsing:
                 }
             ]
         }
-        
+
         result = extractor_with_mock_key._parse_response(response_data)
-        
+
         assert len(result) == 1
         place = result[0]
         assert place["name"] == "Simple Cafe"
@@ -336,9 +335,9 @@ class TestResponseParsing:
     def test_parse_response_empty_places_array(self, extractor_with_mock_key):
         """Test parsing response with empty places array."""
         response_data = {"places": []}
-        
+
         result = extractor_with_mock_key._parse_response(response_data)
-        
+
         assert result == []
 
     def test_parse_response_malformed_place_data_skipped(self, extractor_with_mock_key):
@@ -359,10 +358,10 @@ class TestResponseParsing:
                 }
             ]
         }
-        
-        with patch('google_places_extractor.logger') as mock_logger:
+
+        with patch('google_places_extractor.logger'):
             result = extractor_with_mock_key._parse_response(response_data)
-        
+
         # Should process all entries, with empty name for malformed data
         assert len(result) == 3
         assert result[0]["name"] == "Good Cafe"
@@ -377,9 +376,9 @@ class TestHelperMethods:
     def test_build_request_headers(self, extractor_with_mock_key, mock_api_key):
         """Test request headers construction."""
         field_mask = "places.displayName,places.rating"
-        
+
         headers = extractor_with_mock_key._build_request_headers(field_mask)
-        
+
         expected_headers = {
             "Content-Type": "application/json",
             "X-Goog-Api-Key": mock_api_key,
@@ -390,11 +389,11 @@ class TestHelperMethods:
     def test_build_request_payload_basic(self, extractor_with_mock_key):
         """Test basic request payload construction."""
         payload = extractor_with_mock_key._build_request_payload(
-            "coffee shops", 
-            10, 
+            "coffee shops",
+            10,
             False
         )
-        
+
         expected_payload = {
             "textQuery": "coffee shops",
             "maxResultCount": 10
@@ -404,11 +403,11 @@ class TestHelperMethods:
     def test_build_request_payload_with_open_now(self, extractor_with_mock_key):
         """Test request payload with openNow filter."""
         payload = extractor_with_mock_key._build_request_payload(
-            "restaurants", 
-            15, 
+            "restaurants",
+            15,
             True
         )
-        
+
         expected_payload = {
             "textQuery": "restaurants",
             "maxResultCount": 15,
@@ -419,11 +418,11 @@ class TestHelperMethods:
     def test_build_request_payload_max_results_capped(self, extractor_with_mock_key):
         """Test that max results is capped at API limit."""
         payload = extractor_with_mock_key._build_request_payload(
-            "places", 
+            "places",
             100,  # Above API limit
             False
         )
-        
+
         assert payload["maxResultCount"] == 20  # API maximum
 
 
@@ -435,7 +434,7 @@ class TestRichDisplayFunctionality:
         """Test Rich display with places data."""
         mock_console = Mock()
         mock_console_class.return_value = mock_console
-        
+
         # Extract places data like the real parser would
         places = [
             {
@@ -458,10 +457,10 @@ class TestRichDisplayFunctionality:
                 "payment_options": {"acceptsCreditCards": True, "acceptsNfc": True}
             }
         ]
-        
+
         # Act
         display_places_rich(places, "test query")
-        
+
         # Assert
         mock_console.print.assert_called()
         # Verify that console.print was called multiple times (for panels, tables, etc.)
@@ -472,10 +471,10 @@ class TestRichDisplayFunctionality:
         """Test Rich display with empty results."""
         mock_console = Mock()
         mock_console_class.return_value = mock_console
-        
+
         # Act
         display_places_rich([], "empty query")
-        
+
         # Assert
         mock_console.print.assert_called_once()
 
@@ -501,7 +500,7 @@ class TestPerformanceAndEdgeCases:
                 for i in range(20)  # API maximum
             ]
         }
-        
+
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = large_response
@@ -521,10 +520,10 @@ class TestPerformanceAndEdgeCases:
     ])
     @patch('google_places_extractor.requests.Session.post')
     def test_search_places_various_query_lengths(
-        self, 
-        mock_post, 
-        extractor_with_mock_key, 
-        query_length, 
+        self,
+        mock_post,
+        extractor_with_mock_key,
+        query_length,
         expected_success
     ):
         """Test search with various query lengths."""
@@ -544,7 +543,7 @@ class TestPerformanceAndEdgeCases:
 def test_main_function_with_valid_query():
     """Test main function CLI interface with valid query."""
     test_args = ["google_places_extractor.py", "test coffee shop"]
-    
+
     with patch.object(sys, 'argv', test_args):
         with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
             mock_extractor = Mock()
@@ -560,11 +559,11 @@ def test_main_function_with_valid_query():
                 }
             ]
             mock_extractor_class.return_value = mock_extractor
-            
+
             with patch('builtins.print') as mock_print:
                 from google_places_extractor import main
                 main()
-                
+
                 # Verify print was called with expected output
                 mock_print.assert_called()
                 print_calls = [call[0][0] for call in mock_print.call_args_list]
@@ -575,28 +574,27 @@ def test_main_function_with_valid_query():
 def test_main_function_with_invalid_args():
     """Test main function with invalid arguments."""
     test_args = ["google_places_extractor.py"]  # Missing query argument
-    
+
     with patch.object(sys, 'argv', test_args):
         with pytest.raises(SystemExit) as exc_info:
             from google_places_extractor import main
             main()
-        
+
         assert exc_info.value.code == 1
 
 
 def test_main_function_with_api_error():
     """Test main function handling API errors."""
     test_args = ["google_places_extractor.py", "test query"]
-    
+
     with patch.object(sys, 'argv', test_args):
         with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
             mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
-            
-            with pytest.raises(SystemExit) as exc_info:
-                with patch('builtins.print') as mock_print:
-                    from google_places_extractor import main
-                    main()
-            
+
+            with pytest.raises(SystemExit) as exc_info, patch('builtins.print'):
+                from google_places_extractor import main
+                main()
+
             assert exc_info.value.code == 1
 
 

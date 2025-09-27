@@ -123,3 +123,6 @@ fonts/
 # ruff
 .ruff_cache/
 .cache
+
+# data
+*.csv

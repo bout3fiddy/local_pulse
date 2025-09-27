@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-from typing import Optional
 
 from de_onderbuik.scrapers.extract import run_combined_analysis_cli
 
@@ -28,7 +26,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run_combined_analysis(argv: Optional[list[str]] = None) -> None:
+def run_combined_analysis(argv: list[str] | None = None) -> None:
     """Entry point for running the combined analysis CLI.
 
     @summary: Parse arguments and invoke the combined vision + OCR analyzer.

@@ -45,19 +45,17 @@ Performance Notes:
     - Field mask optimization reduces response size by ~60%
 """
 
-import os
 import logging
-import time
-from typing import List, Dict, Optional, Any
-import json
+import os
+from typing import Any, Optional
 
 import requests
 from dotenv import load_dotenv
 
 from de_onderbuik.utils.cost_calculator import (
-    get_global_cost_tracker, 
-    APIProvider, 
-    CostCalculationError
+    APIProvider,
+    CostCalculationError,
+    get_global_cost_tracker,
 )
 
 # Load environment variables
@@ -118,7 +116,7 @@ class APIRequestError(GooglePlacesExtractorError):
 class GooglePlacesExtractor:
     """
     Google Places API (New) extractor for location-based search.
-    
+
     Handles querying Google's Places API (New) v1 and parsing responses
     into structured place data for downstream processing.
     """
@@ -139,22 +137,22 @@ class GooglePlacesExtractor:
                 "Google Places API key required. Set GOOGLE_PLACES_API_KEY environment variable "
                 "or pass api_key parameter."
             )
-        
+
         self.timeout = timeout
         self.session = requests.Session()
-        
+
         # Initialize cost tracking
         self.cost_tracker = get_global_cost_tracker()
-        
+
         logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
 
     def search_places(
-        self, 
-        query: str, 
+        self,
+        query: str,
         max_results: int = DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         include_only_open: bool = False
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
 
@@ -177,31 +175,31 @@ class GooglePlacesExtractor:
         try:
             headers = self._build_request_headers(field_mask)
             payload = self._build_request_payload(query, max_results, include_only_open)
-            
+
             logger.info(f"Searching places with query: {query[:50]}...")
-            
+
             response = self.session.post(
                 GOOGLE_PLACES_BASE_URL,
                 headers=headers,
                 json=payload,
                 timeout=self.timeout
             )
-            
+
             if response.status_code != 200:
                 error_msg = f"API request failed with status {response.status_code}: {response.text}"
                 logger.error(error_msg)
                 raise APIRequestError(error_msg)
-            
+
             data = response.json()
             places = self._parse_response(data)
-            
+
             # Calculate and track cost
             try:
                 cost = self.cost_tracker.calculate_google_places_cost(
                     operation="text_search",
                     requests=1
                 )
-                
+
                 # Track the API call
                 self.cost_tracker.track_api_call(
                     provider=APIProvider.GOOGLE_PLACES,
@@ -216,31 +214,31 @@ class GooglePlacesExtractor:
                     },
                     success=True
                 )
-                
+
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})")
-                
+
             except CostCalculationError as e:
                 logger.warning(f"Failed to calculate Google Places cost: {e}")
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")
-                
+
             return places
-            
+
         except requests.exceptions.Timeout:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query}"
             logger.error(error_msg)
             raise APIRequestError(error_msg)
-            
+
         except requests.exceptions.RequestException as e:
             error_msg = f"API request failed for query '{query}': {e}"
             logger.error(error_msg)
             raise APIRequestError(error_msg)
-            
+
         except Exception as e:
             error_msg = f"Unexpected error searching places for query '{query}': {e}"
             logger.exception(error_msg)
             raise APIRequestError(error_msg)
 
-    def _build_request_headers(self, field_mask: str) -> Dict[str, str]:
+    def _build_request_headers(self, field_mask: str) -> dict[str, str]:
         """
         Build request headers for Google Places API.
 
@@ -256,11 +254,11 @@ class GooglePlacesExtractor:
         }
 
     def _build_request_payload(
-        self, 
-        query: str, 
-        max_results: int, 
+        self,
+        query: str,
+        max_results: int,
         include_only_open: bool
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.
 
@@ -273,13 +271,13 @@ class GooglePlacesExtractor:
             "textQuery": query,
             "maxResultCount": min(max_results, 20)  # API maximum
         }
-        
+
         if include_only_open:
             payload["openNow"] = True
-            
+
         return payload
 
-    def _parse_response(self, response_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _parse_response(self, response_data: dict[str, Any]) -> list[dict[str, Any]]:
         """
         Parse Google Places API response into comprehensive structured place data.
 
@@ -289,7 +287,7 @@ class GooglePlacesExtractor:
         @rtype: List[Dict[str, Any]]
         """
         places = []
-        
+
         for place_data in response_data.get("places", []):
             try:
                 place = {
@@ -301,12 +299,12 @@ class GooglePlacesExtractor:
                     "primary_type": place_data.get("primaryType", ""),
                     "types": place_data.get("types", []),
                     "business_status": place_data.get("businessStatus", ""),
-                    
+
                     # Contact information
                     "website": place_data.get("websiteUri", ""),
                     "phone_international": place_data.get("internationalPhoneNumber", ""),
                     "phone_national": place_data.get("nationalPhoneNumber", ""),
-                    
+
                     # Location data
                     "location": {
                         "latitude": place_data.get("location", {}).get("latitude", 0.0),
@@ -315,17 +313,17 @@ class GooglePlacesExtractor:
                     "plus_code": place_data.get("plusCode", {}),
                     "google_maps_uri": place_data.get("googleMapsUri", ""),
                     "embed_urls": self._generate_location_embed_urls(place_data),
-                    
+
                     # Rating and reviews
                     "rating": place_data.get("rating", 0.0),
                     "user_rating_count": place_data.get("userRatingCount", 0),
                     "reviews": place_data.get("reviews", []),
-                    
+
                     # Operational information
                     "price_level": place_data.get("priceLevel", ""),
                     "current_opening_hours": place_data.get("currentOpeningHours", {}),
                     "regular_opening_hours": place_data.get("regularOpeningHours", {}),
-                    
+
                     # Additional features
                     "editorial_summary": place_data.get("editorialSummary", {}).get("text", ""),
                     "photos": place_data.get("photos", []),
@@ -334,16 +332,16 @@ class GooglePlacesExtractor:
                     "accessibility_options": place_data.get("accessibilityOptions", {}),
                     "address_components": place_data.get("addressComponents", [])
                 }
-                
+
                 places.append(place)
-                
+
             except Exception as e:
                 logger.warning(f"Failed to parse place from response data: {e}")
                 continue
-                
+
         return places
 
-    def _generate_location_embed_urls(self, place_data: Dict[str, Any]) -> Dict[str, str]:
+    def _generate_location_embed_urls(self, place_data: dict[str, Any]) -> dict[str, str]:
         """
         Generate embeddable URLs for location-based content.
 
@@ -387,7 +385,7 @@ class GooglePlacesExtractor:
         return embed_urls
 
 
-def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
+def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
     """
     Display places using Rich library with beautiful formatting.
 
@@ -397,7 +395,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
     @type query: str
     """
     from de_onderbuik.utils.rich_utils import get_console, print_panel
-    
+
     console = get_console()
     if not console:
         # Fallback to simple display
@@ -409,33 +407,33 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
             if place.get('website'):
                 print(f"   Website: {place.get('website')}")
         return
-    
+
     # Rich display
-    from rich.table import Table
-    from rich.text import Text
+    from rich import box
     from rich.columns import Columns
     from rich.panel import Panel
-    from rich import box
-    
+    from rich.table import Table
+    from rich.text import Text
+
     if not places:
         print_panel(f"No places found for query: '{query}'", title="Search Results", style="yellow")
         return
-    
+
     print_panel(f"Found {len(places)} places for: '{query}'", title="🔍 Google Places Search Results", style="green")
-    
+
     for i, place in enumerate(places, 1):
         # Create main info table
         main_table = Table(box=box.MINIMAL_HEAVY_HEAD)
         main_table.add_column("Field", style="bold cyan", width=20)
         main_table.add_column("Information", style="white")
-        
+
         # Basic information
         main_table.add_row("🏢 Name", place.get("name", "N/A"))
         main_table.add_row("📍 Address", place.get("address", "N/A"))
         main_table.add_row("🏷️ Type", place.get("primary_type", "").replace("_", " ").title())
         main_table.add_row("⭐ Rating", f"{place.get('rating', 0):.1f} ({place.get('user_rating_count', 0)} reviews)")
         main_table.add_row("🔗 Status", place.get("business_status", "N/A"))
-        
+
         # Contact information
         if place.get("website"):
             main_table.add_row("🌐 Website", place.get("website"))
@@ -454,33 +452,33 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
             main_table.add_row("🚗 Directions", "Available for webpage integration")
         if embed_urls.get("google_search_url"):
             main_table.add_row("🔍 Search", "Available for webpage integration")
-        
+
         # Location details
         location = place.get("location", {})
         if location.get("latitude") and location.get("longitude"):
             main_table.add_row("🧭 Coordinates", f"{location['latitude']:.6f}, {location['longitude']:.6f}")
-        
+
         # Price level
         if place.get("price_level"):
-            price_symbols = {"PRICE_LEVEL_FREE": "FREE", "PRICE_LEVEL_INEXPENSIVE": "$", 
-                           "PRICE_LEVEL_MODERATE": "$$", "PRICE_LEVEL_EXPENSIVE": "$$$", 
+            price_symbols = {"PRICE_LEVEL_FREE": "FREE", "PRICE_LEVEL_INEXPENSIVE": "$",
+                           "PRICE_LEVEL_MODERATE": "$$", "PRICE_LEVEL_EXPENSIVE": "$$$",
                            "PRICE_LEVEL_VERY_EXPENSIVE": "$$$$"}
             price_display = price_symbols.get(place.get("price_level"), place.get("price_level"))
             main_table.add_row("💰 Price Level", price_display)
-        
+
         # Opening hours
         current_hours = place.get("current_opening_hours", {})
         if current_hours.get("openNow") is not None:
             status = "🟢 Open Now" if current_hours.get("openNow") else "🔴 Closed Now"
             main_table.add_row("🕒 Status", status)
-        
+
         # Editorial summary
         if place.get("editorial_summary"):
             main_table.add_row("📝 Summary", place.get("editorial_summary"))
-        
+
         # Create additional info panels
         additional_info = []
-        
+
         # Types
         if place.get("types"):
             from rich.panel import Panel
@@ -490,7 +488,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
                 title="🏷️ Categories",
                 box=box.SIMPLE
             ))
-        
+
         # Photos count
         if place.get("photos"):
             additional_info.append(Panel(
@@ -498,7 +496,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
                 title="📸 Photos",
                 box=box.SIMPLE
             ))
-        
+
         # Reviews count
         if place.get("reviews"):
             additional_info.append(Panel(
@@ -506,7 +504,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
                 title="📝 Reviews",
                 box=box.SIMPLE
             ))
-        
+
         # Accessibility options
         accessibility = place.get("accessibility_options", {})
         if accessibility:
@@ -521,7 +519,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
                     title="♿ Accessibility",
                     box=box.SIMPLE
                 ))
-        
+
         # Payment options
         payment = place.get("payment_options", {})
         if payment:
@@ -538,7 +536,7 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
                     title="💳 Payment Options",
                     box=box.SIMPLE
                 ))
-        
+
         # Create the main panel for this place
         place_panel = Panel(
             main_table,
@@ -546,13 +544,13 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
             box=box.ROUNDED,
             border_style="blue"
         )
-        
+
         console.print(place_panel)
-        
+
         # Display additional info in columns if available
         if additional_info:
             console.print(Columns(additional_info, equal=True, expand=True))
-        
+
         # Add spacing between places
         if i < len(places):
             console.print()
@@ -561,15 +559,16 @@ def display_places_rich(places: List[Dict[str, Any]], query: str) -> None:
 def main():
     """
     CLI entry point for standalone usage with Rich formatting.
-    
+
     Usage: python google_places_extractor.py "query string"
     """
     import sys
-    from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_error
-    
+
+    from de_onderbuik.utils.rich_utils import print_error, print_panel, setup_rich_logging
+
     # Setup Rich logging for CLI
     setup_rich_logging()
-    
+
     if len(sys.argv) != 2:
         print_panel(
             "Usage: python google_places_extractor.py 'query string'\n"
@@ -578,17 +577,17 @@ def main():
             style="blue"
         )
         sys.exit(1)
-    
+
     query = sys.argv[1]
-    
+
     try:
         print_panel(f"Searching for: '{query}'", title="🔍 Google Places Search", style="blue")
-        
+
         extractor = GooglePlacesExtractor()
         places = extractor.search_places(query)
-        
+
         display_places_rich(places, query)
-                
+
     except APIKeyMissingError as e:
         print_error(f"{e}\n\nPlease set GOOGLE_PLACES_API_KEY in your .env file.")
         sys.exit(1)

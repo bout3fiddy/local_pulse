@@ -37,11 +37,11 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.ingest_image import ImageIngestor
-    
+
     # From URL
     ingestor = ImageIngestor()
     text = ingestor.ingest_and_extract("https://example.com/poster.jpg")
-    
+
     # From file path
     text = ingestor.ingest_and_extract("/path/to/poster.jpg")
 
@@ -52,20 +52,30 @@ Performance Notes:
     - Automatic image resizing for API limits (max 20MB)
 """
 
-import os
-import logging
 import base64
 import io
-from typing import Optional, Dict, Any
+import logging
+import os
+from typing import Any, Optional
 from urllib.parse import urlparse
-from PIL import Image
+
 import requests
 from dotenv import load_dotenv
+from PIL import Image
 
-from de_onderbuik.core.openrouter import OpenRouterClient, OpenRouterAPIError, OpenRouterConfigurationError
+from de_onderbuik.core.openrouter import (
+    OpenRouterAPIError,
+    OpenRouterClient,
+)
 from de_onderbuik.utils.rich_utils import (
-    setup_rich_logging, print_panel, print_key_value_pairs, print_extraction_summary,
-    print_error, print_warning, progress_context, format_file_size
+    format_file_size,
+    print_error,
+    print_extraction_summary,
+    print_key_value_pairs,
+    print_panel,
+    print_warning,
+    progress_context,
+    setup_rich_logging,
 )
 
 # Load environment variables
@@ -116,11 +126,11 @@ class ImageProcessingError(ImageIngestionError):
 class ImageIngestor:
     """
     Image ingestion and OCR processor using multimodal models.
-    
+
     Handles loading images from URLs or file paths, processing them for
     multimodal API compatibility, and extracting text using OCR capabilities.
     """
-    
+
     def __init__(
         self,
         api_key: Optional[str] = None,
@@ -130,7 +140,7 @@ class ImageIngestor:
     ):
         """
         Initialize image ingestor with multimodal capabilities.
-        
+
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @type api_key: Optional[str]
         @param model: Model name (defaults to MULTIMODAL_MODEL env var)
@@ -148,9 +158,9 @@ class ImageIngestor:
         )
         self.max_image_size = max_image_size
         self.timeout = timeout
-        
+
         logger.info(f"Image ingestor initialized with model: {self.openrouter_client.model}")
-    
+
     def ingest_and_extract(
         self,
         image_source: str,
@@ -162,7 +172,7 @@ class ImageIngestor:
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
-        
+
         @param image_source: Image URL or file path
         @type image_source: str
         @param custom_prompt: Custom OCR prompt (defaults to optimized poster prompt)
@@ -180,10 +190,10 @@ class ImageIngestor:
         if not image_source or not image_source.strip():
             print_warning("Empty image source provided")
             return ""
-        
+
         if display_progress:
             print_panel(f"🖼️  Processing Image: {image_source}", style="bold blue")
-        
+
         try:
             if display_progress:
                 with progress_context("📥 Loading image...") as (progress, task):
@@ -192,11 +202,11 @@ class ImageIngestor:
                         progress.update(task, description="✅ Image loaded successfully")
             else:
                 image = self._load_image(image_source)
-            
+
             # Display image info if requested
             if display_progress:
                 self._display_image_info(image, image_source)
-            
+
             if display_progress:
                 with progress_context("🔄 Processing image for API...") as (progress, task):
                     base64_image = self._encode_image_to_base64(image)
@@ -204,10 +214,10 @@ class ImageIngestor:
                         progress.update(task, description="✅ Image encoded successfully")
             else:
                 base64_image = self._encode_image_to_base64(image)
-            
+
             # Extract text using multimodal model
             prompt = custom_prompt or DEFAULT_OCR_PROMPT
-            
+
             if display_progress:
                 with progress_context("🤖 Extracting text with AI model...") as (progress, task):
                     extracted_text = self._extract_text_with_multimodal(
@@ -221,30 +231,30 @@ class ImageIngestor:
                     base64_image, prompt, max_tokens, temperature,
                     return_structured=return_structured
                 )
-            
+
             # Display results if requested
             if display_progress:
                 print_extraction_summary(extracted_text, image_source)
-            
+
             return extracted_text
-            
+
         except Exception as e:
             error_msg = f"Failed to process image '{image_source[:50]}...': {e}"
             print_error(str(e))
             logger.exception(error_msg)
             raise ImageIngestionError(error_msg) from e
-    
+
     def _display_image_info(self, image: Image.Image, source: str) -> None:
         """Display image information."""
         # Determine source type
         source_type = "URL" if self._is_url(source) else "File"
-        
+
         # Calculate file size if it's a local file
         file_size = "N/A"
         if source_type == "File" and os.path.exists(source):
             size_bytes = os.path.getsize(source)
             file_size = format_file_size(size_bytes)
-        
+
         image_info = {
             "Source Type": source_type,
             "Format": image.format or "Unknown",
@@ -252,13 +262,13 @@ class ImageIngestor:
             "Size": f"{image.size[0]} × {image.size[1]} pixels",
             "File Size": file_size
         }
-        
+
         print_key_value_pairs(image_info, "📊 Image Information")
-    
+
     def _load_image(self, image_source: str) -> Image.Image:
         """
         Load image from URL or file path.
-        
+
         @param image_source: Image URL or file path
         @return: PIL Image object
         @raises: ImageLoadError if loading fails
@@ -270,7 +280,7 @@ class ImageIngestor:
                 return self._load_image_from_path(image_source)
         except Exception as e:
             raise ImageLoadError(f"Failed to load image from '{image_source}': {e}") from e
-    
+
     def _is_url(self, source: str) -> bool:
         """Check if source is a URL."""
         try:
@@ -278,63 +288,63 @@ class ImageIngestor:
             return all([result.scheme, result.netloc])
         except Exception:
             return False
-    
+
     def _load_image_from_url(self, url: str) -> Image.Image:
         """
         Load image from URL.
-        
+
         @param url: Image URL
         @return: PIL Image object
         @raises: ImageLoadError if download fails
         """
         logger.info(f"Loading image from URL: {url[:100]}...")
-        
+
         try:
             response = requests.get(url, timeout=self.timeout, stream=True)
             response.raise_for_status()
-            
+
             # Check content type
             content_type = response.headers.get('content-type', '').lower()
             if not content_type.startswith('image/'):
                 logger.warning(f"Unexpected content type: {content_type}")
-            
+
             # Load image from response content
             image = Image.open(io.BytesIO(response.content))
             logger.info(f"Successfully loaded image: {image.format} {image.size}")
             return image
-            
+
         except requests.exceptions.RequestException as e:
             raise ImageLoadError(f"Failed to download image from URL: {e}") from e
         except Exception as e:
             raise ImageLoadError(f"Failed to process downloaded image: {e}") from e
-    
+
     def _load_image_from_path(self, file_path: str) -> Image.Image:
         """
         Load image from file path.
-        
+
         @param file_path: Local file path
         @return: PIL Image object
         @raises: ImageLoadError if file loading fails
         """
         logger.info(f"Loading image from path: {file_path}")
-        
+
         if not os.path.exists(file_path):
             raise ImageLoadError(f"File not found: {file_path}")
-        
+
         if not os.path.isfile(file_path):
             raise ImageLoadError(f"Path is not a file: {file_path}")
-        
+
         try:
             image = Image.open(file_path)
             logger.info(f"Successfully loaded image: {image.format} {image.size}")
             return image
         except Exception as e:
             raise ImageLoadError(f"Failed to open image file: {e}") from e
-    
+
     def _encode_image_to_base64(self, image: Image.Image) -> str:
         """
         Encode PIL Image to base64 string for API compatibility.
-        
+
         @param image: PIL Image object
         @return: Base64 encoded image string
         @raises: ImageProcessingError if encoding fails
@@ -350,15 +360,15 @@ class ImageIngestor:
                 image = background
             elif image.mode != 'RGB':
                 image = image.convert('RGB')
-            
+
             # Resize if too large
             image = self._resize_if_needed(image)
-            
+
             # Save to bytes buffer
             buffer = io.BytesIO()
             image.save(buffer, format='JPEG', quality=85, optimize=True)
             buffer.seek(0)
-            
+
             # Check size limit
             image_bytes = buffer.getvalue()
             if len(image_bytes) > self.max_image_size:
@@ -367,39 +377,39 @@ class ImageIngestor:
                 buffer = io.BytesIO()
                 image.save(buffer, format='JPEG', quality=60, optimize=True)
                 image_bytes = buffer.getvalue()
-                
+
                 if len(image_bytes) > self.max_image_size:
                     raise ImageProcessingError(f"Image too large even after compression: {len(image_bytes)} bytes")
-            
+
             # Encode to base64
             base64_string = base64.b64encode(image_bytes).decode('utf-8')
             logger.info(f"Successfully encoded image to base64: {len(base64_string)} characters")
             return base64_string
-            
+
         except Exception as e:
             raise ImageProcessingError(f"Failed to encode image to base64: {e}") from e
-    
+
     def _resize_if_needed(self, image: Image.Image) -> Image.Image:
         """
         Resize image if it exceeds maximum dimensions.
-        
+
         @param image: PIL Image object
         @return: Resized PIL Image object
         """
         width, height = image.size
         max_dim = max(width, height)
-        
+
         if max_dim > DEFAULT_RESIZE_MAX_DIMENSION:
             # Calculate new dimensions maintaining aspect ratio
             ratio = DEFAULT_RESIZE_MAX_DIMENSION / max_dim
             new_width = int(width * ratio)
             new_height = int(height * ratio)
-            
+
             logger.info(f"Resizing image from {width}x{height} to {new_width}x{new_height}")
             image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-        
+
         return image
-    
+
     def _extract_text_with_multimodal(
         self,
         base64_image: str,
@@ -410,7 +420,7 @@ class ImageIngestor:
     ) -> str:
         """
         Extract text using multimodal model with image input.
-        
+
         @param base64_image: Base64 encoded image
         @param prompt: OCR prompt
         @param max_tokens: Maximum tokens to generate
@@ -423,46 +433,46 @@ class ImageIngestor:
             payload = self._build_multimodal_payload(
                 base64_image, prompt, max_tokens, temperature
             )
-            
+
             # Make API request
             headers = self.openrouter_client._build_request_headers()
-            
+
             logger.info(f"Extracting text using multimodal model: {self.openrouter_client.model}")
-            
+
             response = self.openrouter_client.session.post(
                 "https://openrouter.ai/api/v1/chat/completions",
                 headers=headers,
                 json=payload,
                 timeout=self.openrouter_client.timeout
             )
-            
+
             if response.status_code != 200:
                 error_msg = f"Multimodal API request failed with status {response.status_code}: {response.text}"
                 logger.error(error_msg)
                 raise OpenRouterAPIError(error_msg)
-            
+
             data = response.json()
             extracted_text = self.openrouter_client._parse_response(data)
             if return_structured:
                 return data
 
             return extracted_text
-            
+
         except Exception as e:
             error_msg = f"Failed to extract text with multimodal model: {e}"
             logger.exception(error_msg)
             raise OpenRouterAPIError(error_msg) from e
-    
+
     def _build_multimodal_payload(
         self,
         base64_image: str,
         prompt: str,
         max_tokens: int,
         temperature: float
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Build multimodal API payload with image and text.
-        
+
         @param base64_image: Base64 encoded image
         @param prompt: Text prompt
         @param max_tokens: Maximum tokens
@@ -502,7 +512,7 @@ def extract_text_from_image(
 ) -> str:
     """
     Convenience function for simple image OCR.
-    
+
     @param image_source: Image URL or file path
     @type image_source: str
     @param custom_prompt: Custom OCR prompt
@@ -520,10 +530,10 @@ def extract_text_from_image(
 def main():
     """Main CLI function for image ingestion tool."""
     import sys
-    
+
     # Setup Rich logging for CLI
     setup_rich_logging()
-    
+
     if len(sys.argv) < 2:
         print_panel(
             "[cyan]Usage:[/cyan] python -m de_onderbuik.ingest_image <image_url_or_path> [custom_prompt]\n\n"
@@ -535,18 +545,18 @@ def main():
             style="blue"
         )
         sys.exit(1)
-    
+
     image_source = sys.argv[1]
     custom_prompt = sys.argv[2] if len(sys.argv) > 2 else None
-    
+
     try:
         # Display welcome header
         print_panel("🤖 [bold]Image OCR Text Extraction Tool[/bold]", style="bold magenta", fit=True)
-        
+
         # Process the image with progress display
         ingestor = ImageIngestor()
-        text = ingestor.ingest_and_extract(image_source, custom_prompt, display_progress=True)
-        
+        ingestor.ingest_and_extract(image_source, custom_prompt, display_progress=True)
+
     except KeyboardInterrupt:
         print_warning("Operation cancelled by user")
         sys.exit(1)

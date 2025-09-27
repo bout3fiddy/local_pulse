@@ -45,10 +45,9 @@ Performance Notes:
 """
 
 import logging
-from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from datetime import datetime
-import hashlib
+from typing import Any
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -253,7 +252,7 @@ class EnrichmentContext:
             self.location_context.strip()
         )
 
-    def get_context_summary(self) -> Dict[str, Any]:
+    def get_context_summary(self) -> dict[str, Any]:
         """Get summary of context for debugging and logging."""
         return {
             'context_id': self.context_id,
@@ -298,7 +297,7 @@ class ContextBuilder:
             self.logger.debug("Added poster text to enrichment context")
         return self
 
-    def add_entity_context(self, entities: List[Any]) -> 'ContextBuilder':
+    def add_entity_context(self, entities: list[Any]) -> 'ContextBuilder':
         """Add entity context from extracted entities."""
         if entities:
             entity_names = [getattr(e, 'name', str(e)) for e in entities]
@@ -362,7 +361,7 @@ class ContextValidator:
         """Initialize context validator."""
         self.logger = logging.getLogger(f"{__name__}.ContextValidator")
 
-    def validate_context(self, context: EnrichmentContext) -> Dict[str, Any]:
+    def validate_context(self, context: EnrichmentContext) -> dict[str, Any]:
         """
         Validate context quality and relevance.
 

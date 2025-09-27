@@ -10,15 +10,15 @@ Test Coverage:
 """
 
 import os
-import pytest
-from unittest.mock import Mock, patch, MagicMock
-import requests
+from unittest.mock import Mock, patch
 
+import pytest
+import requests
 from de_onderbuik.google_kg_extractor import (
-    GoogleKGExtractor,
     APIKeyMissingError,
     APIRequestError,
-    display_entity_rich
+    GoogleKGExtractor,
+    display_entity_rich,
 )
 
 
@@ -81,7 +81,7 @@ def test_extractor_initialization_missing_api_key():
     with patch.dict(os.environ, {}, clear=True):
         with pytest.raises(APIKeyMissingError) as exc_info:
             GoogleKGExtractor()
-        
+
         assert "Google KG API key required" in str(exc_info.value)
 
 
@@ -100,13 +100,13 @@ def test_extract_entities_success(mock_get, extractor, sample_kg_response):
     mock_response.json.return_value = sample_kg_response
     mock_response.raise_for_status.return_value = None
     mock_get.return_value = mock_response
-    
+
     # Act
     entities = extractor.extract_entities("Amsterdam venues")
-    
+
     # Assert
     assert len(entities) == 2
-    
+
     # Check first entity (highest score)
     first_entity = entities[0]
     assert first_entity["name"] == "Amsterdam"
@@ -117,7 +117,7 @@ def test_extract_entities_success(mock_get, extractor, sample_kg_response):
     assert first_entity["image"]["url"] == "https://example.com/amsterdam.jpg"
     assert first_entity["url"] == "https://en.wikipedia.org/wiki/Amsterdam"
     assert first_entity["same_as"] == ["https://www.wikidata.org/wiki/Q727"]
-    
+
     # Check second entity
     second_entity = entities[1]
     assert second_entity["name"] == "Amsterdam Arena"
@@ -132,7 +132,7 @@ def test_extract_entities_with_parameters(mock_get, extractor, sample_kg_respons
     mock_response.json.return_value = sample_kg_response
     mock_response.raise_for_status.return_value = None
     mock_get.return_value = mock_response
-    
+
     # Act
     entities = extractor.extract_entities(
         "Amsterdam",
@@ -140,10 +140,10 @@ def test_extract_entities_with_parameters(mock_get, extractor, sample_kg_respons
         languages=["en", "nl"],
         types=["Place", "City"]
     )
-    
+
     # Assert
     assert len(entities) == 2
-    
+
     # Verify the request was made with correct parameters
     call_args = mock_get.call_args
     assert call_args is not None
@@ -158,7 +158,7 @@ def test_extract_entities_empty_query(extractor):
     # Test empty string
     entities = extractor.extract_entities("")
     assert entities == []
-    
+
     # Test whitespace-only string
     entities = extractor.extract_entities("   ")
     assert entities == []
@@ -169,11 +169,11 @@ def test_extract_entities_network_timeout(mock_get, extractor):
     """Test handling of network timeout."""
     # Arrange
     mock_get.side_effect = requests.exceptions.Timeout("Request timeout")
-    
+
     # Act & Assert
     with pytest.raises(APIRequestError) as exc_info:
         extractor.extract_entities("test query")
-    
+
     assert "timeout" in str(exc_info.value).lower()
 
 
@@ -184,11 +184,11 @@ def test_extract_entities_http_error(mock_get, extractor):
     mock_response = Mock()
     mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError("404 Not Found")
     mock_get.return_value = mock_response
-    
+
     # Act & Assert
     with pytest.raises(APIRequestError) as exc_info:
         extractor.extract_entities("test query")
-    
+
     assert "API request failed" in str(exc_info.value)
 
 
@@ -200,10 +200,10 @@ def test_extract_entities_malformed_response(mock_get, extractor):
     mock_response.json.return_value = {"unexpected": "structure"}
     mock_response.raise_for_status.return_value = None
     mock_get.return_value = mock_response
-    
+
     # Act
     entities = extractor.extract_entities("test query")
-    
+
     # Assert - should handle gracefully and return empty list
     assert entities == []
 
@@ -216,7 +216,7 @@ def test_build_request_url(extractor):
     assert "limit=10" in url
     assert "languages=en" in url
     assert "key=test_api_key_12345" in url
-    
+
     # URL with types
     url = extractor._build_request_url("test", 5, ["en", "nl"], ["Person", "Place"])
     assert "types=Person%2CPlace" in url
@@ -228,7 +228,7 @@ def test_parse_response_empty(extractor):
     # Empty response
     entities = extractor._parse_response({})
     assert entities == []
-    
+
     # Response with empty itemListElement
     entities = extractor._parse_response({"itemListElement": []})
     assert entities == []
@@ -247,10 +247,10 @@ def test_parse_response_partial_data(extractor):
             }
         ]
     }
-    
+
     entities = extractor._parse_response(response_data)
     assert len(entities) == 1
-    
+
     entity = entities[0]
     assert entity["name"] == "Partial Entity"
     assert entity["description"] == ""  # Default empty string
@@ -262,33 +262,33 @@ def test_parse_response_partial_data(extractor):
 def test_real_api_call():
     """
     Integration test with real Google KG API call.
-    
+
     Requires GOOGLE_KG_API_KEY environment variable to be set.
     Marked as integration test - can be skipped in CI.
     """
     api_key = os.getenv("GOOGLE_KG_API_KEY")
     if not api_key:
         pytest.skip("GOOGLE_KG_API_KEY not set - skipping integration test")
-    
+
     extractor = GoogleKGExtractor(api_key=api_key)
-    
+
     try:
         entities = extractor.extract_entities("Amsterdam", limit=3)
-        
+
         # Basic validation of real response
         assert len(entities) > 0
         assert all(isinstance(entity, dict) for entity in entities)
         assert all("name" in entity for entity in entities)
         assert all("score" in entity for entity in entities)
-        
+
         # Check entities are sorted by score
         scores = [entity["score"] for entity in entities]
         assert scores == sorted(scores, reverse=True)
-        
+
         print(f"✅ Successfully extracted {len(entities)} entities from real API")
         for entity in entities[:2]:  # Show first 2
             print(f"   - {entity['name']}: {entity['description'][:50]}...")
-            
+
     except Exception as e:
         pytest.fail(f"Real API call failed: {e}")
 
@@ -317,7 +317,7 @@ def test_various_queries(extractor, query, expected_min_entities):
         }
         mock_response.raise_for_status.return_value = None
         mock_get.return_value = mock_response
-        
+
         entities = extractor.extract_entities(query)
         assert len(entities) >= expected_min_entities
 
@@ -326,7 +326,7 @@ def test_extractor_session_reuse(extractor):
     """Test that extractor reuses the same session for multiple requests."""
     assert hasattr(extractor, 'session')
     assert isinstance(extractor.session, requests.Session)
-    
+
     # Session should be the same instance across calls
     session1 = extractor.session
     session2 = extractor.session
@@ -336,8 +336,9 @@ def test_extractor_session_reuse(extractor):
 def test_display_entity_rich():
     """Test Rich display function doesn't crash with various entity configurations."""
     from io import StringIO
+
     from rich.console import Console
-    
+
     # Test with full entity data
     full_entity = {
         "id": "kg:/m/test",
@@ -360,10 +361,10 @@ def test_display_entity_rich():
         "identifiers": ["test123"],
         "_raw_fields": {"extra": "data"}
     }
-    
+
     # Capture output to verify it doesn't crash
-    console = Console(file=StringIO(), width=80)
-    
+    Console(file=StringIO(), width=80)
+
     try:
         # This should not raise any exceptions
         display_entity_rich(full_entity, "test query", 5)
@@ -371,7 +372,7 @@ def test_display_entity_rich():
         assert True
     except Exception as e:
         pytest.fail(f"display_entity_rich raised an exception: {e}")
-    
+
     # Test with minimal entity data
     minimal_entity = {
         "id": "kg:/m/minimal",
@@ -385,7 +386,7 @@ def test_display_entity_rich():
         "same_as": [],
         "_raw_fields": {}
     }
-    
+
     try:
         display_entity_rich(minimal_entity, "minimal query", 1)
         assert True
