@@ -34,18 +34,18 @@ Dependencies:
 """
 
 import logging
-from typing import Dict, Any, List, Optional, Union
 from contextlib import contextmanager
+from typing import Any, Optional
 
 try:
+    from rich import box
+    from rich.columns import Columns
     from rich.console import Console
+    from rich.logging import RichHandler
     from rich.panel import Panel
+    from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.table import Table
     from rich.text import Text
-    from rich.logging import RichHandler
-    from rich.progress import Progress, SpinnerColumn, TextColumn
-    from rich.columns import Columns
-    from rich import box
     RICH_AVAILABLE = True
 except ImportError:
     RICH_AVAILABLE = False
@@ -60,11 +60,11 @@ def get_console() -> 'Console':
         _console = Console(width=None)  # No width limit to prevent truncation
     return _console
 
-def setup_rich_logging(level: int = logging.INFO) -> None:
+def setup_rich_logging(level: int = logging.WARNING) -> None:
     """
     Configure logging with Rich handler if available.
-    
-    @param level: Logging level
+
+    @param level: Logging level (defaults to WARNING for cleaner output)
     @type level: int
     """
     if RICH_AVAILABLE:
@@ -103,10 +103,10 @@ def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = 
         if title:
             print("=" * (len(title) + 8))
 
-def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None, title: str = "") -> None:
+def print_table(data: list[dict[str, Any]], headers: Optional[list[str]] = None, title: str = "") -> None:
     """
     Print data in a Rich table or fallback to simple formatting.
-    
+
     @param data: List of dictionaries to display
     @param headers: Optional headers list
     @param title: Table title
@@ -114,38 +114,32 @@ def print_table(data: List[Dict[str, Any]], headers: Optional[List[str]] = None,
     if not data:
         print("No data to display")
         return
-        
+
     if RICH_AVAILABLE:
         console = get_console()
         table = Table(title=title, show_header=True, header_style="bold magenta")
-        
+
         # Use provided headers or extract from first row
-        if headers:
-            columns = headers
-        else:
-            columns = list(data[0].keys()) if data else []
-        
+        columns = headers or (list(data[0].keys()) if data else [])
+
         for column in columns:
             table.add_column(column, style="cyan")
-        
+
         for row in data:
             table.add_row(*[str(row.get(col, "")) for col in columns])
-        
+
         console.print(table)
     else:
         if title:
             print(f"\n{title}")
             print("-" * len(title))
-        
-        if headers:
-            columns = headers
-        else:
-            columns = list(data[0].keys()) if data else []
-        
+
+        columns = headers or (list(data[0].keys()) if data else [])
+
         # Print headers
         print(" | ".join(columns))
         print("-" * (len(" | ".join(columns))))
-        
+
         # Print rows
         for row in data:
             print(" | ".join(str(row.get(col, "")) for col in columns))
@@ -186,7 +180,7 @@ def print_info(message: str) -> None:
 def progress_context(description: str = "Processing..."):
     """
     Context manager for progress indication.
-    
+
     @param description: Progress description
     """
     if RICH_AVAILABLE:
@@ -202,10 +196,10 @@ def progress_context(description: str = "Processing..."):
         print(f"{description}")
         yield None, None
 
-def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
+def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
     """
     Print key-value pairs in a formatted way.
-    
+
     @param data: Dictionary of key-value pairs
     @param title: Optional title
     """
@@ -214,10 +208,10 @@ def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
         table = Table(show_header=False, box=box.SIMPLE)
         table.add_column("Key", style="cyan", no_wrap=True)
         table.add_column("Value", style="white")
-        
+
         for key, value in data.items():
             table.add_row(str(key), str(value))
-        
+
         if title:
             console.print(Panel(table, title=title, style="blue"))
         else:
@@ -226,27 +220,24 @@ def print_key_value_pairs(data: Dict[str, Any], title: str = "") -> None:
         if title:
             print(f"\n{title}")
             print("-" * len(title))
-        
+
         for key, value in data.items():
             print(f"{key}: {value}")
 
-def print_list_items(items: List[str], title: str = "", numbered: bool = False) -> None:
+def print_list_items(items: list[str], title: str = "", numbered: bool = False) -> None:
     """
     Print list items with formatting.
-    
+
     @param items: List of items to display
     @param title: Optional title
     @param numbered: Whether to number the items
     """
     if title:
         print_panel(title, style="blue")
-    
+
     for i, item in enumerate(items, 1):
-        if numbered:
-            prefix = f"{i}. "
-        else:
-            prefix = "• "
-        
+        prefix = f"{i}. " if numbered else "• "
+
         if RICH_AVAILABLE:
             console = get_console()
             console.print(f"{prefix}{item}")
@@ -256,7 +247,7 @@ def print_list_items(items: List[str], title: str = "", numbered: bool = False) 
 def format_file_size(size_bytes: int) -> str:
     """
     Format file size in human-readable format.
-    
+
     @param size_bytes: Size in bytes
     @return: Formatted size string
     """
@@ -270,22 +261,22 @@ def format_file_size(size_bytes: int) -> str:
 def print_extraction_summary(text: str, source: str) -> None:
     """
     Print text extraction summary.
-    
+
     @param text: Extracted text
     @param source: Source identifier
     """
     char_count = len(text)
     word_count = len(text.split()) if text.strip() else 0
     line_count = len(text.splitlines()) if text.strip() else 0
-    
+
     summary_data = {
         "Characters": f"{char_count:,}",
         "Words": f"{word_count:,}",
         "Lines": f"{line_count:,}"
     }
-    
+
     print_key_value_pairs(summary_data, "✅ Extraction Complete")
-    
+
     if text.strip():
         print_panel(text, title="📝 Extracted Text", style="white")
     else:

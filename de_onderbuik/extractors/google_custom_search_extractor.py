@@ -1,0 +1,911 @@
+"""
+Google Custom Search Extractor - Web Search and Information Retrieval
+
+Purpose:
+    Standalone utility for querying the Google Custom Search API to retrieve web search results
+    and structured information. Provides a simple interface for web research tasks
+    with comprehensive error handling and response validation.
+
+Critical Components:
+    - GoogleCustomSearchExtractor: Main class handling API communication and response processing
+    - search(): Primary method for executing search queries
+    - Response validation and error handling for network and API failures
+    - Environment-based configuration using python-dotenv
+    - Cost tracking integration with global cost tracker
+
+Navigation Guide:
+    1. Start with GoogleCustomSearchExtractor.search() for main functionality
+    2. Configuration loaded from .env file (GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID required)
+    3. Error handling in _handle_api_error() for different failure modes
+    4. Response structure documented in search() docstring
+
+Design Decisions:
+    - Simple functional approach over complex OOP patterns
+    - Synchronous API calls for simplicity (async not required for this use case)
+    - Comprehensive logging for debugging and monitoring
+    - Graceful error handling with informative error messages
+    - Environment-based configuration for security
+    - Lightweight core with optional Rich display via utilities
+    - Cost tracking integration for budget management
+
+Dependencies:
+    - Used by: Research agents, information gathering workflows
+    - Depends on: google-api-python-client, python-dotenv, logging
+    - External: Google Custom Search API service (requires API key and CSE ID)
+
+Example Usage:
+    from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+
+    extractor = GoogleCustomSearchExtractor()
+    results = extractor.search("Python web scraping best practices")
+    print(f"Found {len(results.get('items', []))} results")
+
+Performance Notes:
+    - API response time: ~0.5-2 seconds depending on query complexity
+    - Rate limits: 100 queries per day (free tier), 10k queries per day (paid)
+    - Memory usage: ~1-3MB per request depending on result size
+    - Cost: Free for 100 queries/day, $5 per 1000 queries after that
+"""
+
+import json
+import logging
+import os
+import time
+from typing import Any, Optional
+
+from dotenv import load_dotenv
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+
+from de_onderbuik.core.openrouter import OpenRouterClient
+from de_onderbuik.utils.cost_calculator import (
+    APIProvider,
+    CostCalculationError,
+    get_global_cost_tracker,
+)
+
+# Load environment variables
+load_dotenv()
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
+# Constants
+DEFAULT_MAX_RESULTS = 10  # Google CSE allows up to 10 results per query
+API_TIMEOUT_SECONDS = 30
+GOOGLE_CSE_VERSION = "v1"
+
+
+
+class GoogleCustomSearchAPIError(Exception):
+    """Base exception for Google Custom Search API related errors."""
+    pass
+
+
+class GoogleCustomSearchConfigurationError(GoogleCustomSearchAPIError):
+    """Raised when Google Custom Search API configuration is invalid."""
+    pass
+
+
+class GoogleCustomSearchExtractor:
+    """
+    Google Custom Search API client for web search and information extraction.
+
+    Provides a simple interface to query the Google Custom Search API and retrieve
+    structured web search results with proper error handling and cost tracking.
+    """
+
+    def __init__(self, api_key: Optional[str] = None, cse_id: Optional[str] = None):
+        """
+        Initialize Google Custom Search extractor with API configuration.
+
+        @param api_key: Google API key (defaults to GOOGLE_CSE_API_KEY env var)
+        @type api_key: Optional[str]
+        @param cse_id: Custom Search Engine ID (defaults to GOOGLE_CSE_ID env var)
+        @type cse_id: Optional[str]
+        @raises: GoogleCustomSearchConfigurationError if API key or CSE ID not provided
+        """
+        self.api_key = api_key or os.getenv("GOOGLE_CSE_API_KEY")
+        self.cse_id = cse_id or os.getenv("GOOGLE_CSE_ID")
+
+        if not self.api_key:
+            raise GoogleCustomSearchConfigurationError(
+                "Google API key is required. Set GOOGLE_CSE_API_KEY environment variable "
+                "or pass api_key parameter."
+            )
+
+        if not self.cse_id:
+            raise GoogleCustomSearchConfigurationError(
+                "Google Custom Search Engine ID is required. Set GOOGLE_CSE_ID environment variable "
+                "or pass cse_id parameter."
+            )
+
+        try:
+            self.service = build("customsearch", GOOGLE_CSE_VERSION, developerKey=self.api_key)
+
+            # Initialize cost tracking
+            self.cost_tracker = get_global_cost_tracker()
+
+            # Initialize OpenRouter client for AI synthesis with Gemini 2.5 Flash Lite
+            try:
+                self.openrouter_client = OpenRouterClient(model="google/gemini-2.5-flash-lite")
+                self.ai_synthesis_available = True
+                logger.info("OpenRouter client initialized for AI synthesis with Gemini 2.5 Flash Lite")
+            except Exception as e:
+                self.openrouter_client = None
+                self.ai_synthesis_available = False
+                logger.warning(f"OpenRouter client not available for AI synthesis: {e}")
+
+            logger.info("Google Custom Search client initialized successfully")
+        except Exception as e:
+            logger.exception(f"Failed to initialize Google Custom Search client: {e}")
+            raise GoogleCustomSearchConfigurationError(f"Failed to initialize Google Custom Search client: {e}") from e
+
+    def search(
+        self,
+        query: str,
+        num_results: int = DEFAULT_MAX_RESULTS,
+        start_index: int = 1,
+        language: Optional[str] = None,
+        country: Optional[str] = None,
+        site_search: Optional[str] = None,
+        exclude_terms: Optional[str] = None,
+        file_type: Optional[str] = None,
+        date_restrict: Optional[str] = None,
+        safe_search: str = "active",
+        search_type: Optional[str] = None
+    ) -> dict[str, Any]:
+        """
+        Execute comprehensive Google Custom Search query with all available parameters.
+
+        @param query: Search query string
+        @type query: str
+        @param num_results: Number of results to return (1-10)
+        @type num_results: int
+        @param start_index: Starting index for results (1-based)
+        @type start_index: int
+        @param language: Language for results (e.g., 'en', 'es', 'fr')
+        @type language: Optional[str]
+        @param country: Country for results (e.g., 'us', 'uk', 'ca')
+        @type country: Optional[str]
+        @param site_search: Restrict search to specific site
+        @type site_search: Optional[str]
+        @param exclude_terms: Terms to exclude from search
+        @type exclude_terms: Optional[str]
+        @param file_type: File type to search for (e.g., 'pdf', 'doc')
+        @type file_type: Optional[str]
+        @param date_restrict: Date restriction (e.g., 'd1' for past day, 'w1' for past week)
+        @type date_restrict: Optional[str]
+        @param safe_search: Safe search setting ('active', 'off')
+        @type safe_search: str
+        @param search_type: Search type ('image' for image search)
+        @type search_type: Optional[str]
+        @return: Comprehensive structured search results
+        @rtype: Dict[str, Any]
+        @raises: GoogleCustomSearchAPIError for API-related failures
+        """
+        if not query or not query.strip():
+            raise GoogleCustomSearchAPIError("Query cannot be empty")
+
+        # Validate num_results
+        if not (1 <= num_results <= 10):
+            raise GoogleCustomSearchAPIError("num_results must be between 1 and 10")
+
+        logger.info(
+            "Executing Google Custom Search",
+            extra={
+                "query": query,
+                "num_results": num_results,
+                "start_index": start_index,
+                "language": language,
+                "country": country,
+                "site_search": site_search
+            }
+        )
+
+        try:
+            start_time = time.time()
+
+            # Build search parameters
+            search_params = {
+                "q": query,
+                "cx": self.cse_id,
+                "num": num_results,
+                "start": start_index,
+                "safe": safe_search
+            }
+
+            # Add optional parameters
+            if language:
+                search_params["lr"] = f"lang_{language}"
+            if country:
+                search_params["cr"] = f"country{country.upper()}"
+            if site_search:
+                search_params["siteSearch"] = site_search
+            if exclude_terms:
+                search_params["excludeTerms"] = exclude_terms
+            if file_type:
+                search_params["fileType"] = file_type
+            if date_restrict:
+                search_params["dateRestrict"] = date_restrict
+            if search_type:
+                search_params["searchType"] = search_type
+
+            # Execute search
+            response = self.service.cse().list(**search_params).execute()
+            response_time = time.time() - start_time
+
+            # Calculate and track cost using official pricing
+            try:
+                # Use the proper Google CSE cost calculation
+                cost = self.cost_tracker.calculate_google_cse_cost(
+                    queries=1,
+                    daily_usage=0  # In production, you'd track daily usage
+                )
+
+                # Track the API call
+                self.cost_tracker.track_api_call(
+                    provider=APIProvider.GOOGLE_CSE,
+                    cost=cost,
+                    metadata={
+                        "operation": "custom_search",
+                        "query": query,  # Full query for debugging
+                        "num_results": num_results,
+                        "start_index": start_index,
+                        "language": language,
+                        "country": country
+                    },
+                    duration_ms=response_time * 1000,
+                    success=True
+                )
+
+                logger.info(f"Google Custom Search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
+
+            except CostCalculationError as e:
+                logger.warning(f"Failed to calculate Google Custom Search cost: {e}")
+
+            # Process and enhance response
+            processed_response = self._process_search_response(response, query, response_time)
+
+            logger.info(
+                "Google Custom Search completed",
+                extra={
+                    "query": query,
+                    "results_count": len(processed_response.get("items", [])),
+                    "response_time_ms": int(response_time * 1000),
+                    "total_results": processed_response.get("search_information", {}).get("total_results", 0),
+                    "search_time": processed_response.get("search_information", {}).get("search_time", 0)
+                }
+            )
+
+            return processed_response
+
+        except HttpError as e:
+            error_details = self._extract_error_details(e)
+            logger.error(
+                "Google Custom Search API HTTP error",
+                extra={
+                    "query": query,
+                    "error_code": e.resp.status,
+                    "error_details": error_details
+                }
+            )
+            raise GoogleCustomSearchAPIError(f"Google Custom Search API error: {error_details}") from e
+
+        except Exception as e:
+            logger.exception(
+                "Google Custom Search request failed",
+                extra={
+                    "query": query,
+                    "error_type": type(e).__name__,
+                    "search_params": search_params
+                }
+            )
+            raise GoogleCustomSearchAPIError(f"Failed to execute Google Custom Search: {e}") from e
+
+    def search_images(
+        self,
+        query: str,
+        num_results: int = DEFAULT_MAX_RESULTS,
+        image_size: Optional[str] = None,
+        image_type: Optional[str] = None,
+        image_color_type: Optional[str] = None,
+        image_dominant_color: Optional[str] = None,
+        safe_search: str = "active"
+    ) -> dict[str, Any]:
+        """
+        Execute image search using Google Custom Search.
+
+        @param query: Search query string
+        @type query: str
+        @param num_results: Number of results to return (1-10)
+        @type num_results: int
+        @param image_size: Image size ('huge', 'icon', 'large', 'medium', 'small', 'xlarge', 'xxlarge')
+        @type image_size: Optional[str]
+        @param image_type: Image type ('clipart', 'face', 'lineart', 'stock', 'photo', 'animated')
+        @type image_type: Optional[str]
+        @param image_color_type: Color type ('color', 'gray', 'mono', 'trans')
+        @type image_color_type: Optional[str]
+        @param image_dominant_color: Dominant color ('black', 'blue', 'brown', 'gray', 'green', 'orange', 'pink', 'purple', 'red', 'teal', 'white', 'yellow')
+        @type image_dominant_color: Optional[str]
+        @param safe_search: Safe search setting ('active', 'off')
+        @type safe_search: str
+        @return: Image search results
+        @rtype: Dict[str, Any]
+        """
+
+        # Add image-specific parameters to the base search call
+        result = self.search(
+            query=query,
+            num_results=num_results,
+            safe_search=safe_search,
+            search_type="image"
+        )
+
+        # Add image-specific metadata
+        result["search_type"] = "image"
+        result["image_search_params"] = {
+            "image_size": image_size,
+            "image_type": image_type,
+            "image_color_type": image_color_type,
+            "image_dominant_color": image_dominant_color
+        }
+
+        return result
+
+    def search_with_ai_synthesis(
+        self,
+        query: str,
+        entity_name: str,
+        entity_type: str = "Unknown",
+        num_results: int = DEFAULT_MAX_RESULTS,
+        **search_kwargs
+    ) -> dict[str, Any]:
+        """
+        Search with Google CSE and synthesize results using Gemini 2.5 Flash Lite.
+
+        Returns JSON compatible with entity enrichment analysis format.
+
+        @param query: Search query string
+        @type query: str
+        @param entity_name: Name of the entity being enriched
+        @type entity_name: str
+        @param entity_type: Type of entity (Artist, Venue, Event, etc.)
+        @type entity_type: str
+        @param num_results: Number of results to return
+        @type num_results: int
+        @param search_kwargs: Additional search parameters
+        @return: Entity enrichment compatible JSON with AI-generated description
+        @rtype: Dict[str, Any]
+        """
+        if not self.ai_synthesis_available:
+            raise GoogleCustomSearchAPIError("AI synthesis not available - OpenRouter client not initialized")
+
+        logger.info(f"Performing AI-enhanced search for entity: {entity_name} ({entity_type})")
+
+        # Perform Google Custom Search
+        search_results = self.search(query=query, num_results=num_results, **search_kwargs)
+
+        # Extract snippets for AI processing
+        snippets = []
+        urls = []
+        for item in search_results.get("items", []):
+            if item.get("snippet"):
+                snippets.append(item["snippet"])
+                urls.append(item.get("link", ""))
+
+        if not snippets:
+            raise GoogleCustomSearchAPIError(f"No snippets found for entity {entity_name} - this indicates a search quality issue")
+
+        # Synthesize with Gemini 2.5 Flash Lite - no fallbacks, failures are bugs
+        ai_response = self._synthesize_with_gemini(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            snippets=snippets,
+            urls=urls,
+            query=query
+        )
+
+        # Combine search results with AI synthesis
+        enhanced_response = self._create_entity_enrichment_response(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            search_results=search_results,
+            ai_synthesis=ai_response,
+            query=query
+        )
+
+        logger.info(f"AI-enhanced search completed for {entity_name}")
+        return enhanced_response
+
+    def _synthesize_with_gemini(
+        self,
+        entity_name: str,
+        entity_type: str,
+        snippets: list[str],
+        urls: list[str],
+        query: str
+    ) -> dict[str, Any]:
+        """
+        Use Gemini 2.5 Flash Lite to synthesize search snippets into structured entity information.
+        """
+        # Combine snippets into context
+        context = "\n\n".join([f"Source {i+1}: {snippet}" for i, snippet in enumerate(snippets)])
+
+        # Create comprehensive prompt for entity enrichment
+        prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.
+
+Analyze "{entity_name}" based on these search results and return ONLY this JSON structure.
+
+FOCUS ON: Official social media profiles (Instagram, TikTok, YouTube, Snapchat, Facebook PROFILES only), personal/official websites, and accurate biographical information.
+
+EXCLUDE: LinkedIn profiles, Facebook group posts, generic company pages, news articles, unrelated content.
+
+Search Results:
+{context}
+{{
+    "entity_analysis": {{
+        "name": "{entity_name}",
+        "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
+        "confidence": 0.0-1.0,
+        "insights": "Brief insights about what this entity is and does",
+        "is_musical": true/false,
+        "description": "Comprehensive 2-3 sentence description synthesizing all available information including location, specialization, notable work, dates, and context",
+        "key_facts": [
+            "List of 3-5 key factual points about this entity"
+        ],
+        "location_info": {{
+            "city": "City name if mentioned",
+            "country": "Country if mentioned",
+            "venue_address": "Full address if this is a venue"
+        }},
+        "temporal_info": {{
+            "founding_year": "Year if mentioned",
+            "event_dates": ["List of event dates if mentioned"],
+            "active_period": "Time period if mentioned"
+        }},
+        "specialization": [
+            "List of specializations, genres, or focus areas"
+        ],
+        "notable_associations": [
+            "List of notable people, organizations, or events associated"
+        ]
+    }},
+    "search_quality": {{
+        "sources_analyzed": {len(snippets)},
+        "information_richness": "low/medium/high",
+        "confidence_level": "low/medium/high",
+        "gaps_identified": ["List any information gaps"]
+    }}
+}}
+
+Focus on accuracy and only include information that can be directly inferred from the search results. If information is unclear or missing, indicate this appropriately."""
+
+        # Call Gemini 2.5 Flash Lite using generate_text method
+        ai_content = self.openrouter_client.generate_text(
+            query=prompt,
+            temperature=0.1  # Low temperature for more consistent JSON output
+        )
+
+        if not ai_content:
+            raise GoogleCustomSearchAPIError(f"Empty response from Gemini for entity: {entity_name}")
+
+        # Clean up the response - remove markdown code blocks if present
+        cleaned_content = ai_content.strip()
+        if cleaned_content.startswith("```json"):
+            cleaned_content = cleaned_content[7:]  # Remove ```json
+        if cleaned_content.startswith("```"):
+            cleaned_content = cleaned_content[3:]   # Remove ```
+        if cleaned_content.endswith("```"):
+            cleaned_content = cleaned_content[:-3]  # Remove trailing ```
+        cleaned_content = cleaned_content.strip()
+
+        try:
+            return json.loads(cleaned_content)
+        except json.JSONDecodeError as e:
+            logger.error(f"Gemini returned invalid JSON for entity '{entity_name}': {cleaned_content[:200]}...")
+            raise GoogleCustomSearchAPIError(f"Gemini JSON parsing failed for {entity_name}: {e}") from e
+
+    def _create_entity_enrichment_response(
+        self,
+        entity_name: str,
+        entity_type: str,
+        search_results: dict[str, Any],
+        ai_synthesis: dict[str, Any],
+        query: str
+    ) -> dict[str, Any]:
+        """
+        Create entity enrichment response compatible with your analysis format.
+        """
+        entity_analysis = ai_synthesis.get("entity_analysis", {})
+        search_quality = ai_synthesis.get("search_quality", {})
+
+        # Extract social media links from search results
+        social_media = self._extract_social_media_from_results(search_results)
+
+        return {
+            "query": query,
+            "entity_name": entity_name,
+            "search_metadata": {
+                "timestamp": self._get_current_timestamp(),
+                "provider": "google_cse_with_gemini",
+                "model_used": "google/gemini-2.5-flash-lite",
+                "sources_analyzed": search_quality.get("sources_analyzed", 0),
+                "information_richness": search_quality.get("information_richness", "unknown"),
+                "confidence_level": search_quality.get("confidence_level", "unknown")
+            },
+            "entity": {
+                "name": entity_analysis.get("name", entity_name),
+                "entity_type": entity_analysis.get("entity_type", entity_type),
+                "confidence": entity_analysis.get("confidence", 0.8),
+                "insights": entity_analysis.get("insights", ""),
+                "is_musical": entity_analysis.get("is_musical", False),
+                "social_media": social_media,
+                "description": entity_analysis.get("description", ""),
+                "enrichment_data": {
+                    "key_facts": entity_analysis.get("key_facts", []),
+                    "location_info": entity_analysis.get("location_info", {}),
+                    "temporal_info": entity_analysis.get("temporal_info", {}),
+                    "specialization": entity_analysis.get("specialization", []),
+                    "notable_associations": entity_analysis.get("notable_associations", [])
+                }
+            },
+            "ai_generated_summary": {
+                "content": entity_analysis.get("description", ""),
+                "type": "gemini_synthesis",
+                "word_count": len(entity_analysis.get("description", "").split()),
+                "quality_indicators": search_quality
+            },
+            "raw_search_results": search_results,
+            "cost_breakdown": {
+                "google_cse_cost": search_results.get("cost", 0.0),
+                "gemini_synthesis_cost": 0.0001,  # Estimated
+                "total_cost": search_results.get("cost", 0.0) + 0.0001
+            }
+        }
+
+    def _extract_social_media_from_results(self, search_results: dict[str, Any]) -> dict[str, str]:
+        """
+        Extract relevant social media links from search results.
+
+        Focus on: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, and official websites.
+        Exclude: LinkedIn, Facebook groups, generic pages.
+        """
+        social_media = {}
+
+        for item in search_results.get("items", []):
+            url = item.get("link", "")
+            url_lower = url.lower()
+
+            # Instagram profiles
+            if "instagram.com" in url_lower and "/p/" not in url_lower:
+                social_media["instagram"] = url
+            # TikTok profiles
+            elif "tiktok.com" in url_lower and "/@" in url_lower:
+                social_media["tiktok"] = url
+            # YouTube channels (not individual videos)
+            elif "youtube.com" in url_lower and ("/c/" in url_lower or "/channel/" in url_lower or "/@" in url_lower):
+                social_media["youtube"] = url
+            # Snapchat profiles
+            elif "snapchat.com" in url_lower and "/add/" in url_lower:
+                social_media["snapchat"] = url
+            # Facebook profiles (not groups or posts)
+            elif "facebook.com" in url_lower and "/groups/" not in url_lower and "/posts/" not in url_lower and "/photo.php" not in url_lower:
+                # Only include if it looks like a profile/page
+                if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
+                    social_media["facebook"] = url
+            # Official websites (common artist/creative domains)
+            elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
+                # Only include if it looks like a personal/official website
+                if not social_media.get("website"):  # Only one website
+                    social_media["website"] = url
+
+        return social_media
+
+
+    def _process_search_response(self, response: dict[str, Any], query: str, response_time: float) -> dict[str, Any]:
+        """
+        Process and enhance Google Custom Search API response.
+
+        @param response: Raw API response
+        @type response: Dict[str, Any]
+        @param query: Original search query
+        @type query: str
+        @param response_time: Time taken for the request
+        @type response_time: float
+        @return: Processed response with additional metadata
+        @rtype: Dict[str, Any]
+        """
+        processed = {
+            "query": query,
+            "response_time": response_time,
+            "search_metadata": {
+                "timestamp": self._get_current_timestamp(),
+                "api_version": GOOGLE_CSE_VERSION,
+                "total_results": response.get("searchInformation", {}).get("totalResults", "0"),
+                "search_time": response.get("searchInformation", {}).get("searchTime", 0.0),
+                "formatted_total_results": response.get("searchInformation", {}).get("formattedTotalResults", "0"),
+                "formatted_search_time": response.get("searchInformation", {}).get("formattedSearchTime", "0")
+            }
+        }
+
+        # Process search information
+        search_info = response.get("searchInformation", {})
+        processed["search_information"] = {
+            "total_results": int(search_info.get("totalResults", "0")),
+            "search_time": float(search_info.get("searchTime", 0.0)),
+            "formatted_total_results": search_info.get("formattedTotalResults", "0"),
+            "formatted_search_time": search_info.get("formattedSearchTime", "0")
+        }
+
+        # Process search results
+        items = response.get("items", [])
+        processed["items"] = []
+        processed["urls"] = []
+        processed["domains"] = set()
+
+        for item in items:
+            processed_item = {
+                "title": item.get("title", ""),
+                "link": item.get("link", ""),
+                "snippet": item.get("snippet", ""),
+                "display_link": item.get("displayLink", ""),
+                "formatted_url": item.get("formattedUrl", ""),
+                "html_formatted_url": item.get("htmlFormattedUrl", ""),
+                "html_snippet": item.get("htmlSnippet", ""),
+                "html_title": item.get("htmlTitle", ""),
+                "cache_id": item.get("cacheId"),
+                "mime": item.get("mime"),
+                "file_format": item.get("fileFormat")
+            }
+
+            # Add pagemap data if available (structured data)
+            if "pagemap" in item:
+                processed_item["pagemap"] = item["pagemap"]
+
+            # Add image data if available
+            if "image" in item:
+                processed_item["image"] = item["image"]
+
+            processed["items"].append(processed_item)
+
+            # Collect URLs and domains
+            url = item.get("link", "")
+            if url:
+                processed["urls"].append(url)
+                domain = self._extract_domain(url)
+                if domain:
+                    processed["domains"].add(domain)
+
+        # Convert domains set to sorted list
+        processed["domains"] = sorted(processed["domains"])
+
+        # Add statistics
+        processed["statistics"] = {
+            "results_returned": len(processed["items"]),
+            "unique_domains": len(processed["domains"]),
+            "has_images": any("image" in item for item in items),
+            "has_structured_data": any("pagemap" in item for item in items),
+            "avg_snippet_length": sum(len(item.get("snippet", "")) for item in items) / len(items) if items else 0
+        }
+
+        # Add raw response for reference
+        processed["raw_api_response"] = response
+
+        return processed
+
+    def _extract_domain(self, url: str) -> str:
+        """Extract domain from URL."""
+        if not url:
+            return ""
+        try:
+            from urllib.parse import urlparse
+            return urlparse(url).netloc
+        except Exception:
+            return ""
+
+    def _extract_error_details(self, http_error: HttpError) -> str:
+        """Extract detailed error information from HttpError."""
+        try:
+            error_content = json.loads(http_error.content.decode('utf-8'))
+            error_details = error_content.get("error", {})
+
+            message = error_details.get("message", str(http_error))
+            code = error_details.get("code", http_error.resp.status)
+
+            # Add specific error guidance
+            if code == 403:
+                if "quota" in message.lower():
+                    message += " (Check your daily quota limits)"
+                elif "key" in message.lower():
+                    message += " (Verify your API key is valid and enabled for Custom Search API)"
+            elif code == 400:
+                message += " (Check your search parameters and CSE ID)"
+
+            return f"[{code}] {message}"
+
+        except Exception:
+            return str(http_error)
+
+    def _get_current_timestamp(self) -> str:
+        """Get current timestamp in ISO format."""
+        from datetime import datetime
+        return datetime.now().isoformat()
+
+
+def display_rich_results(search_data: dict[str, Any]) -> None:
+    """
+    Display comprehensive search results using rich formatting.
+
+    @param search_data: Processed search data dictionary
+    @type search_data: Dict[str, Any]
+    """
+    from de_onderbuik.utils.rich_utils import get_console
+
+    console = get_console()
+    if not console:
+        # Fallback to simple display
+        query = search_data.get("query", "")
+        stats = search_data.get("statistics", {})
+        search_info = search_data.get("search_information", {})
+
+        print(f"\nGoogle Custom Search Results for: '{query}'")
+        print(f"Response Time: {search_data.get('response_time', 0):.2f}s")
+        print(f"Total Results: {search_info.get('formatted_total_results', '0')}")
+        print(f"Search Time: {search_info.get('formatted_search_time', '0')}")
+        print(f"Results Returned: {stats.get('results_returned', 0)}")
+        print(f"Unique Domains: {stats.get('unique_domains', 0)}")
+
+        for i, item in enumerate(search_data.get("items", []), 1):
+            print(f"\n{i}. {item.get('title', '')}")
+            print(f"   {item.get('link', '')}")
+            print(f"   {item.get('snippet', '')}")
+
+        return
+
+    # Rich display
+    from rich.panel import Panel
+    from rich.table import Table
+
+    query = search_data.get("query", "")
+    stats = search_data.get("statistics", {})
+    search_info = search_data.get("search_information", {})
+
+    # Main summary panel
+    summary_text = (
+        f"🎯 [bold]Query:[/bold] {query}\n"
+        f"⚡ [bold]Response Time:[/bold] {search_data.get('response_time', 0):.2f}s\n"
+        f"📊 [bold]Total Results:[/bold] {search_info.get('formatted_total_results', '0')}\n"
+        f"🔍 [bold]Search Time:[/bold] {search_info.get('formatted_search_time', '0')}\n"
+        f"📝 [bold]Results Returned:[/bold] {stats.get('results_returned', 0)}\n"
+        f"🌐 [bold]Unique Domains:[/bold] {stats.get('unique_domains', 0)}\n"
+        f"🖼️  [bold]Has Images:[/bold] {'Yes' if stats.get('has_images') else 'No'}\n"
+        f"📋 [bold]Structured Data:[/bold] {'Yes' if stats.get('has_structured_data') else 'No'}"
+    )
+
+    console.print(Panel(summary_text, title="📋 Google Custom Search Summary", border_style="blue"))
+
+    # Search Results Table
+    if search_data.get("items"):
+        table = Table(title="🔍 Search Results", show_header=True, header_style="bold magenta")
+        table.add_column("#", style="dim", width=3)
+        table.add_column("Title", style="bold", min_width=25)
+        table.add_column("Domain", style="cyan", width=20)
+        table.add_column("Snippet", min_width=30)
+
+        for i, item in enumerate(search_data["items"], 1):
+            title = item.get("title", "")  # No truncation
+            domain = item.get("display_link", "")
+            snippet = item.get("snippet", "")  # No truncation
+
+            table.add_row(str(i), title, domain, snippet)
+
+        console.print(table)
+
+    # Domains Panel
+    if search_data.get("domains"):
+        domains_text = "\n".join([f"🌐 {domain}" for domain in search_data["domains"]])
+        console.print(Panel(domains_text, title="🌍 Unique Domains", border_style="green"))
+
+
+def main():
+    """
+    Command-line interface for Google Custom Search extraction.
+
+    Usage: python google_custom_search_extractor.py [query]
+           python google_custom_search_extractor.py --json [query]  # JSON output only
+    """
+    import sys
+
+    from de_onderbuik.utils.rich_utils import print_error, print_panel, setup_rich_logging
+
+    # Configure logging for CLI usage
+    setup_rich_logging()
+
+    try:
+        extractor = GoogleCustomSearchExtractor()
+
+        # Check for JSON-only flag
+        json_only = "--json" in sys.argv
+        if json_only:
+            sys.argv.remove("--json")
+
+        # Interactive mode or command line argument
+        if len(sys.argv) > 1:
+            query = " ".join(sys.argv[1:])
+        else:
+            if not json_only:
+                print_panel(
+                    "🔍 [bold blue]Google Custom Search Extractor[/bold blue]\n"
+                    "Search the web using Google's Custom Search API with comprehensive formatting",
+                    title="Welcome to Google Custom Search"
+                )
+            query = input("Enter your search query: ").strip() if not json_only else ""
+
+        if not query:
+            if not json_only:
+                print_error("No query provided. Exiting.")
+            return
+
+        # Execute search
+        results = extractor.search(
+            query=query,
+            num_results=10  # Maximum results
+        )
+
+        # JSON output for programmatic use
+        if json_only:
+            print(json.dumps(results, indent=2, ensure_ascii=False))
+        else:
+            # Display rich results
+            display_rich_results(results)
+
+            # Also save JSON to file
+            import os
+            import tempfile
+
+            json_filename = f"google_cse_results_{query.replace(' ', '_')[:50]}.json"
+            json_path = os.path.join(tempfile.gettempdir(), json_filename)
+
+            with open(json_path, 'w', encoding='utf-8') as f:
+                json.dump(results, f, indent=2, ensure_ascii=False)
+
+            print_panel(
+                f"💾 [bold green]Complete JSON saved to:[/bold green]\n"
+                f"[cyan]{json_path}[/cyan]\n\n"
+                f"📊 [bold]Search Statistics:[/bold]\n"
+                f"• Total Results: {results.get('search_information', {}).get('formatted_total_results', '0')}\n"
+                f"• Results Returned: {results.get('statistics', {}).get('results_returned', 0)}\n"
+                f"• Unique Domains: {results.get('statistics', {}).get('unique_domains', 0)}\n"
+                f"• Response Time: {results.get('response_time', 0):.2f}s",
+                title="🎯 Search Complete",
+                style="green"
+            )
+
+    except GoogleCustomSearchConfigurationError as e:
+        if json_only:
+            print(json.dumps({"error": "configuration", "message": str(e)}, indent=2))
+        else:
+            print_error(f"Configuration Error: {e}")
+            print_error("Please ensure GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID are set in your .env file")
+        sys.exit(1)
+    except GoogleCustomSearchAPIError as e:
+        if json_only:
+            print(json.dumps({"error": "api", "message": str(e)}, indent=2))
+        else:
+            print_error(f"API Error: {e}")
+        sys.exit(1)
+    except KeyboardInterrupt:
+        if not json_only:
+            print_error("Search cancelled by user")
+        sys.exit(0)
+    except Exception as e:
+        if json_only:
+            print(json.dumps({"error": "unexpected", "message": str(e)}, indent=2))
+        else:
+            print_error(f"Unexpected error: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

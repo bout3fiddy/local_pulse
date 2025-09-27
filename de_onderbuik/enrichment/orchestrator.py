@@ -55,23 +55,22 @@ Performance Notes:
 
 import logging
 import time
-from typing import List, Optional, Dict, Any
+from typing import Any, Optional
 
+from de_onderbuik.core.context_manager import ContextBuilder, ContextFormatter, ContextValidator
 from de_onderbuik.enrichment.contracts import (
-    EnrichmentOrchestrator, EntityData, EnrichmentData, EnrichmentConfig,
-    EntityExtractor, EnrichmentProvider, EnrichmentFilter, EnrichmentFormatter,
-    EnrichmentError
+    EnrichmentConfig,
+    EnrichmentData,
+    EnrichmentError,
+    EnrichmentFilter,
+    EnrichmentFormatter,
+    EnrichmentProvider,
+    EntityData,
+    EntityExtractor,
 )
-from de_onderbuik.enrichment.entity_extraction import OpenRouterEntityExtractor
-from de_onderbuik.enrichment.providers import (
-    SpotifyEnrichmentProvider, GoogleKGEnrichmentProvider,
-    GooglePlacesEnrichmentProvider,
-    URLContentProvider, SocialMediaEnrichmentProvider
-)
-from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
-from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
-from de_onderbuik.utils.rich_utils import print_panel, print_success, print_error, progress_context
-from de_onderbuik.core.context_manager import ContextBuilder, ContextValidator, ContextFormatter
+
+# URLContentProvider import removed - dead code
+from de_onderbuik.utils.rich_utils import print_error, print_panel, print_success, progress_context
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -83,18 +82,18 @@ logger = logging.getLogger(__name__)
 class TextEnrichmentOrchestrator:
     """
     Main text enrichment workflow orchestrator.
-    
+
     Coordinates entity extraction, multi-source enrichment, filtering,
     and formatting into a single, comprehensive workflow.
     """
-    
+
     def __init__(
         self,
         entity_extractor: EntityExtractor,
-        enrichment_providers: List[EnrichmentProvider],
+        enrichment_providers: list[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
-        url_content_provider: Optional[URLContentProvider] = None
+        url_content_provider: Optional[Any] = None  # URLContentProvider removed
     ):
         """
         Initialize enrichment orchestrator.
@@ -118,14 +117,14 @@ class TextEnrichmentOrchestrator:
 
         self.logger = logging.getLogger(__name__)
         self.logger.info(f"Enrichment orchestrator initialized with {len(self.providers)} providers")
-    
+
     def enrich_text(
         self,
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """Orchestrate complete text enrichment workflow with context passing.
 
@@ -153,7 +152,7 @@ class TextEnrichmentOrchestrator:
             config.validate()
 
         if config.enable_progress:
-            context_msg = f" with vision context" if vision_context else ""
+            context_msg = " with vision context" if vision_context else ""
             print_panel(f"🎯 Multi-Source Enrichment: {len(raw_text)} characters{context_msg}", style="bold blue")
 
         try:
@@ -235,21 +234,21 @@ class TextEnrichmentOrchestrator:
             if config.enable_progress:
                 print_error(str(e))
             raise EnrichmentError(error_msg) from e
-    
-    def get_available_providers(self) -> List[str]:
+
+    def get_available_providers(self) -> list[str]:
         """Get list of available enrichment providers."""
         available = []
         for provider in self.providers:
             if provider.is_available():
                 available.append(provider.get_provider_name())
         return available
-    
+
     def _extract_entities_and_location(
         self,
         raw_text: str,
         config: EnrichmentConfig,
         vision_context: str = ""
-    ) -> tuple[List[EntityData], Optional[Any], str]:
+    ) -> tuple[list[EntityData], Optional[Any], str]:
         """
         Extract entities, location, and website content with context passing.
 
@@ -259,14 +258,14 @@ class TextEnrichmentOrchestrator:
         """
         all_entities = []
         website_content = ""
-        
+
         # Extract URLs and get website content
         urls = []
         if self.url_provider and self.url_provider.is_available():
             if config.enable_progress:
                 with progress_context("🔗 Extracting URLs and content...") as (progress, task):
                     urls = self.entity_extractor.extract_urls(raw_text)
-                    
+
                     # Display URLs panel
                     if urls:
                         from de_onderbuik.utils.rich_utils import get_console
@@ -276,7 +275,7 @@ class TextEnrichmentOrchestrator:
                             console.print("\n")
                             console.print(f"[bold yellow]📋 DISCOVERED URLs ({len(urls)} found)[/bold yellow]")
                             console.print(f"[bright_cyan]{url_text}[/bright_cyan]")
-                        
+
                         # Build query context from raw text for intelligent filtering
                         query_context = " ".join(raw_text.split()[:10])  # First 10 words as context
                         website_content = self.url_provider.extract_content_from_urls(urls, query_context, raw_text, vision_context)
@@ -313,8 +312,8 @@ class TextEnrichmentOrchestrator:
                                 console.print(f"[bright_white]{content_preview}[/bright_white]")
                             else:
                                 console.print("\n")
-                                console.print(f"[bold yellow]📄 CONTENT FILTERED OUT (too much noise detected)[/bold yellow]")
-                    
+                                console.print("[bold yellow]📄 CONTENT FILTERED OUT (too much noise detected)[/bold yellow]")
+
                     if progress and task:
                         progress.update(task, description=f"✅ Found {len(urls)} URLs, {len(website_content)} chars content")
             else:
@@ -325,8 +324,8 @@ class TextEnrichmentOrchestrator:
 
                     # Apply LLM-based content extraction for storage
                     try:
-                        from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
                         from de_onderbuik.core.openrouter import OpenRouterClient
+                        from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
 
                         openrouter_client = OpenRouterClient()
                         # OpenRouterClient will raise exceptions if not properly configured
@@ -343,7 +342,7 @@ class TextEnrichmentOrchestrator:
                         error_msg = f"CRITICAL: LLM content extraction failed for storage: {e}. This is a bug and the program must exit."
                         self.logger.error(error_msg)
                         raise SystemExit(error_msg) from e
-        
+
         # Extract location information with context
         location_data = None
         enrichment_context = self.context_builder.build()
@@ -359,7 +358,7 @@ class TextEnrichmentOrchestrator:
                     progress.update(task, description=f"✅ Location: {city or 'Not found'}")
         else:
             location_data = self.entity_extractor.extract_location(raw_text + " " + website_content, location_context)
-        
+
         # Extract entities from website content
         if website_content:
             if config.enable_progress:
@@ -371,7 +370,7 @@ class TextEnrichmentOrchestrator:
             else:
                 website_entities = self.entity_extractor.extract_entities_from_website(website_content)
                 all_entities.extend(website_entities)
-        
+
         # Extract entities from poster text with context
         if config.enable_progress:
             with progress_context("📝 Extracting entities from poster...") as (progress, task):
@@ -405,7 +404,7 @@ class TextEnrichmentOrchestrator:
 
                         # Add rows grouped by type
                         for entity_type, type_entities in entity_types.items():
-                            for i, entity in enumerate(type_entities):
+                            for _i, entity in enumerate(type_entities):
                                 name = entity.name
                                 if hasattr(entity, '__dict__'):
                                     confidence = f"{entity.confidence:.1f}"
@@ -423,28 +422,28 @@ class TextEnrichmentOrchestrator:
         else:
             poster_entities = self.entity_extractor.extract_entities(raw_text)
             all_entities.extend(poster_entities)
-        
+
         # Prioritize and limit entities
         priority_entities = self._prioritize_entities(all_entities, config.max_entities)
-        
+
         self.logger.info(f"Entity extraction phase complete: {len(priority_entities)} priority entities")
         return priority_entities, location_data, website_content
-    
+
     def _enrich_with_all_providers(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         location_data: Optional[Any],
         website_content: str,
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using all available providers.
-        
+
         @param entities: Extracted entities to enrich
         @param location_data: Location information
         @param website_content: Website content
@@ -452,20 +451,20 @@ class TextEnrichmentOrchestrator:
         @return: Comprehensive enrichment data
         """
         enrichment_data = EnrichmentData(location=location_data)
-        
+
         # Add website content metadata with filtering information
         if website_content:
             # Apply filtering to website content for storage
             from de_onderbuik.scrapers.firecrawl_scraper import ContentFilter
             content_filter = ContentFilter(scraper=None)  # Basic filtering for storage
             query_context = " ".join(raw_text.split()[:10])  # Use poster text as context
-            
+
             filter_result = content_filter.filter_content(
                 website_content,
                 query=query_context,
                 min_content_length=50
             )
-            
+
             enrichment_data.website_content = {
                 'content_extracted': True,
                 'content_length': len(website_content),
@@ -475,7 +474,7 @@ class TextEnrichmentOrchestrator:
                 'sections_removed': filter_result['filter_stats']['sections_removed'],
                 'raw_content': website_content[:1000]  # Store limited raw content for reference
             }
-        
+
         if config.enable_progress:
             with progress_context("🌟 Multi-source enrichment...") as (progress, task):
                 # Enrich with each available provider
@@ -492,16 +491,17 @@ class TextEnrichmentOrchestrator:
                             except TypeError:
                                 # Fallback for providers that don't support additional parameters
                                 provider_data = provider.enrich_entities(entities, config)
-                            
+
                             # Store provider data in enrichment_data
                             setattr(enrichment_data, provider_name, provider_data)
-                            
+
                             if progress and task:
                                 progress.update(task, description=f"✅ {provider_name}: {len(provider_data)} results")
-                            
+
                         except Exception as e:
                             provider_name = provider.get_provider_name()
-                            self.logger.warning(f"Provider {provider_name} failed: {e}")
+                            self.logger.error(f"Provider {provider_name} failed: {e}")
+                            raise RuntimeError(f"Provider {provider_name} failed: {e}") from e
         else:
             # Same logic without progress display
             for provider in self.providers:
@@ -509,33 +509,30 @@ class TextEnrichmentOrchestrator:
                     try:
                         provider_name = provider.get_provider_name()
                         # Pass context parameters to providers that support them
-                        try:
-                            if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
-                                provider_data = provider.enrich_entities(entities, config, raw_text, vision_context)
-                            else:
-                                provider_data = provider.enrich_entities(entities, config)
-                        except TypeError:
-                            # Fallback for providers that don't support additional parameters
+                        if hasattr(provider, 'enrich_entities') and provider.get_provider_name() == 'google_places':
+                            provider_data = provider.enrich_entities(entities, config, raw_text, vision_context)
+                        else:
                             provider_data = provider.enrich_entities(entities, config)
                         setattr(enrichment_data, provider_name, provider_data)
-                        
+
                     except Exception as e:
                         provider_name = provider.get_provider_name()
-                        self.logger.warning(f"Provider {provider_name} failed: {e}")
-        
+                        self.logger.error(f"Provider {provider_name} failed: {e}")
+                        raise RuntimeError(f"Provider {provider_name} failed: {e}") from e
+
         self.logger.info("Multi-source enrichment phase complete")
         return enrichment_data
-    
+
     def _filter_and_format(
         self,
         original_text: str,
-        entities: List[EntityData],
+        entities: list[EntityData],
         enrichment_data: EnrichmentData,
         config: EnrichmentConfig
     ) -> str:
         """
         Filter enrichment data and format final output.
-        
+
         @param original_text: Original input text
         @param entities: Extracted entities
         @param enrichment_data: Raw enrichment data
@@ -546,12 +543,12 @@ class TextEnrichmentOrchestrator:
             with progress_context("🔍 Filtering and formatting...") as (progress, task):
                 # Filter enrichment data
                 filtered_data = self.filter.filter_enrichment_data(original_text, enrichment_data)
-                
+
                 # Format final output
                 formatted_text = self.formatter.format_enrichment(
                     original_text, entities, filtered_data, config
                 )
-                
+
                 if progress and task:
                     progress.update(task, description="✅ Filtering and formatting complete")
         else:
@@ -559,14 +556,14 @@ class TextEnrichmentOrchestrator:
             formatted_text = self.formatter.format_enrichment(
                 original_text, entities, filtered_data, config
             )
-        
+
         self.logger.info("Filtering and formatting phase complete")
         return formatted_text
-    
-    def _prioritize_entities(self, entities: List[EntityData], max_entities: int) -> List[EntityData]:
+
+    def _prioritize_entities(self, entities: list[EntityData], max_entities: int) -> list[EntityData]:
         """
         Prioritize entities for enrichment.
-        
+
         @param entities: All extracted entities
         @param max_entities: Maximum number of entities to process
         @return: Prioritized list of entities
@@ -574,16 +571,16 @@ class TextEnrichmentOrchestrator:
         # Prioritize performers and venues
         priority_entities = []
         other_entities = []
-        
+
         for entity in entities:
             if entity.entity_type in ['performer', 'venue', 'organizer']:
                 priority_entities.append(entity)
             else:
                 other_entities.append(entity)
-        
+
         # Combine prioritized entities with others up to limit
         result = (priority_entities + other_entities)[:max_entities]
-        
+
         self.logger.info(f"Prioritized {len(result)} entities from {len(entities)} total")
         return result
 
@@ -603,10 +600,10 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
     def __init__(
         self,
         entity_extractor: EntityExtractor,
-        enrichment_providers: List[EnrichmentProvider],
+        enrichment_providers: list[EnrichmentProvider],
         enrichment_filter: EnrichmentFilter,
         enrichment_formatter: EnrichmentFormatter,
-        url_content_provider: Optional[URLContentProvider] = None,
+        url_content_provider: Optional[Any] = None,  # URLContentProvider removed
         max_workers: int = 4
     ):
         """
@@ -628,8 +625,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         raw_text: str,
         config: Optional[EnrichmentConfig] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> str:
         """
         Orchestrate complete text enrichment workflow with parallelized processing.
@@ -650,7 +647,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             config.validate()
 
         if config.enable_progress:
-            context_msg = f" with vision context" if vision_context else ""
+            context_msg = " with vision context" if vision_context else ""
             print_panel(f"🚀 Optimized Multi-Source Enrichment: {len(raw_text)} characters{context_msg}", style="bold blue")
 
         try:
@@ -736,7 +733,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         raw_text: str,
         config: EnrichmentConfig,
         vision_context: str = ""
-    ) -> tuple[List[EntityData], Optional[Any], str]:
+    ) -> tuple[list[EntityData], Optional[Any], str]:
         """
         Extract entities, location, and website content with parallelized processing.
 
@@ -816,7 +813,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
         return location_data
 
-    def _extract_entities_from_text(self, raw_text: str, config: EnrichmentConfig) -> List[EntityData]:
+    def _extract_entities_from_text(self, raw_text: str, config: EnrichmentConfig) -> list[EntityData]:
         """Extract entities from poster text in parallel."""
         if config.enable_progress:
             with progress_context("📝 Extracting entities from poster...") as (progress, task):
@@ -830,15 +827,15 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
     def _enrich_with_all_providers_parallel(
         self,
-        entities: List[EntityData],
+        entities: list[EntityData],
         location_data: Optional[Any],
         website_content: str,
         config: EnrichmentConfig,
         raw_text: str = "",
         enrichment_context: Optional[Any] = None,
         vision_context: str = "",
-        seed_entities: Optional[List[Dict[str, Any]]] = None,
-        event_context: Optional[Dict[str, Any]] = None
+        seed_entities: Optional[list[dict[str, Any]]] = None,
+        event_context: Optional[dict[str, Any]] = None
     ) -> EnrichmentData:
         """
         Enrich entities using targeted providers based on vision model's structured JSON.
@@ -884,7 +881,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
         # Get provider instances for targeted enrichment
         spotify_provider = None
-        tavily_provider = None
+        social_media_provider = None  # Renamed from tavily_provider
         firecrawl_provider = None
         places_provider = None
 
@@ -894,7 +891,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 if provider_name == 'spotify':
                     spotify_provider = provider
                 elif provider_name == 'social_media':
-                    tavily_provider = provider
+                    social_media_provider = provider  # Both Tavily and Google CSE use this name
                 elif provider_name == 'firecrawl_web':
                     firecrawl_provider = provider
                 elif provider_name == 'google_places':
@@ -911,21 +908,21 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                 entity_name = seed_entity.get('name', '')
                 is_musical = seed_entity.get('is_musical', False)
                 entity_type = seed_entity.get('entity_type', 'entity')
-                
+
                 # Find corresponding EntityData object
                 matching_entity = None
                 for entity in entities:
                     if entity.name.lower() == entity_name.lower():
                         matching_entity = entity
                         break
-                
+
                 if matching_entity:
                     # Add to appropriate categories
                     all_entities_for_social.append(matching_entity)
-                    
+
                     if is_musical:
                         musical_entities.append(matching_entity)
-                    
+
                     if entity_type in ['venue', 'location']:
                         venue_entities.append(matching_entity)
         else:
@@ -942,8 +939,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             enrichment_tasks.append(('spotify', spotify_provider, musical_entities))
 
         # 2. Social media enrichment - for ALL entities to get socials and high-level info
-        if tavily_provider and all_entities_for_social:
-            enrichment_tasks.append(('social_media', tavily_provider, all_entities_for_social))
+        if social_media_provider and all_entities_for_social:
+            enrichment_tasks.append(('social_media', social_media_provider, all_entities_for_social))
 
         # 3. Google Places - ONLY for venue entities
         if places_provider and venue_entities:
@@ -964,7 +961,7 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             provider_name, provider, target_entities = task_info
             try:
                 self.logger.info(f"🚀 Starting {provider_name} enrichment for {len(target_entities)} entities")
-                
+
                 # Call provider with appropriate parameters
                 if provider_name == 'google_places':
                     provider_data = provider.enrich_entities(
@@ -985,10 +982,10 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
 
                 self.logger.info(f"✅ {provider_name} enrichment completed: {len(provider_data)} results")
                 return provider_name, provider_data
-                
+
             except Exception as e:
-                self.logger.warning(f"❌ {provider_name} enrichment failed: {e}")
-                return provider_name, None
+                self.logger.error(f"❌ {provider_name} enrichment failed: {e}")
+                raise RuntimeError(f"{provider_name} enrichment failed: {e}") from e
 
         # Execute targeted enrichment in parallel
         try:
@@ -1016,7 +1013,8 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                                     progress.update(task, description=f"✅ {completed_count}/{len(enrichment_tasks)} targeted providers complete")
 
                             except Exception as e:
-                                self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
+                                self.logger.error(f"❌ {provider_name} failed during parallel execution: {e}")
+                                raise RuntimeError(f"{provider_name} parallel execution failed: {e}") from e
                 else:
                     # Run without progress display
                     future_to_task = {
@@ -1032,19 +1030,12 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                         except Exception as e:
                             task_info = future_to_task[future]
                             provider_name = task_info[0]
-                            self.logger.warning(f"❌ {provider_name} failed during parallel execution: {e}")
+                            self.logger.error(f"❌ {provider_name} failed during parallel execution: {e}")
+                            raise RuntimeError(f"{provider_name} parallel execution failed: {e}") from e
 
         except Exception as e:
-            self.logger.error(f"Parallel targeted enrichment failed, falling back to sequential: {e}")
-            # Fallback to sequential execution
-            for task_info in enrichment_tasks:
-                try:
-                    result_name, provider_data = enrich_with_targeted_provider(task_info)
-                    if provider_data is not None:
-                        setattr(enrichment_data, result_name, provider_data)
-                except Exception as fallback_error:
-                    provider_name = task_info[0]
-                    self.logger.warning(f"❌ {provider_name} failed in fallback execution: {fallback_error}")
+            self.logger.error(f"Parallel targeted enrichment failed: {e}")
+            raise RuntimeError(f"Parallel enrichment execution failed: {e}") from e
 
         self.logger.info("🎯 Targeted multi-source enrichment phase complete")
         return enrichment_data

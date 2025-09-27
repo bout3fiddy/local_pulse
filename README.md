@@ -32,7 +32,8 @@ Advanced event poster analysis with comprehensive data enrichment from multiple 
 - **Entity Extraction**: AI-powered identification of performers, venues, events, and organizers from poster text
 - **Spotify Integration**: Rich music metadata for artists including popularity, followers, genres, and discography
 - **Google Knowledge Graph**: Structured entity information with relationships and context
-- **Google Places**: Venue details including ratings, reviews, and location data
+- **Google Places API**: Comprehensive venue enrichment with address, phone, ratings, opening hours, accessibility, and Google Maps integration
+- **Venue-Specific Intelligence**: Automatic venue detection triggers Google Places enrichment for location-based entities
 - **Tavily Web Research**: Intelligent web search for additional context and information
 - **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok, and other social media profiles
 - **Content Filtering**: Smart filtering to remove noise and focus on relevant information

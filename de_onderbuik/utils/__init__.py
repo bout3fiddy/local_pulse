@@ -20,22 +20,26 @@ Usage:
     from de_onderbuik.utils import CostTracker, print_panel
 """
 
-from .cost_calculator import CostTracker, get_global_cost_tracker, format_cost_summary
+from .cost_calculator import CostTracker, format_cost_summary, get_global_cost_tracker
 from .rich_utils import (
-    setup_rich_logging, print_panel, print_success, print_error, 
-    print_warning, progress_context
+    print_error,
+    print_panel,
+    print_success,
+    print_warning,
+    progress_context,
+    setup_rich_logging,
 )
 
 __all__ = [
     # Cost tracking
     'CostTracker',
-    'get_global_cost_tracker', 
+    'get_global_cost_tracker',
     'format_cost_summary',
-    
+
     # Rich UI utilities
     'setup_rich_logging',
     'print_panel',
-    'print_success', 
+    'print_success',
     'print_error',
     'print_warning',
     'progress_context'

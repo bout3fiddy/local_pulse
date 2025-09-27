@@ -8,23 +8,20 @@ Purpose:
 """
 
 from dataclasses import dataclass
-from typing import List
 
-import pytest
-
+from de_onderbuik.enrichment.contracts import EntityData
 from de_onderbuik.enrichment.event_analysis import (
     DynamicEntityLimitManager,
     EventTypeDetector,
     EventTypeResult,
 )
-from de_onderbuik.enrichment.contracts import EntityData
 
 
 @dataclass
 class FakeClient:
     """Simple fake OpenRouter client for tests."""
 
-    responses: List[str]
+    responses: list[str]
     call_count: int = 0
 
     def generate_text(self, *_args, **_kwargs) -> str:

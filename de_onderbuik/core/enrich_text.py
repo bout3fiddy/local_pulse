@@ -34,7 +34,7 @@ Dependencies:
 
 Example Usage:
     from de_onderbuik.core.enrich_text import TextEnricher
-    
+
     enricher = TextEnricher()
     enriched = enricher.enrich_text("RADIOHEAD LIVE AT ZIGGO DOME")
 
@@ -46,16 +46,18 @@ Performance Notes:
 """
 
 import logging
-from typing import Optional, Any
-from datetime import datetime
+from typing import Any, Optional
 
 import de_onderbuik.enrichment as enrichment_module
-from de_onderbuik.enrichment import (
-    enrich_text as modular_enrich_text,
-    EnrichmentConfig
+from de_onderbuik.enrichment import EnrichmentConfig
+from de_onderbuik.enrichment import enrich_text as modular_enrich_text
+from de_onderbuik.utils.cost_calculator import format_cost_summary, get_global_cost_tracker
+from de_onderbuik.utils.rich_utils import (
+    print_error,
+    print_panel,
+    print_success,
+    setup_rich_logging,
 )
-from de_onderbuik.utils.rich_utils import setup_rich_logging, print_panel, print_success, print_error
-from de_onderbuik.utils.cost_calculator import get_global_cost_tracker, format_cost_summary
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -86,11 +88,11 @@ class EnrichmentAggregationError(TextEnrichmentError):
 class TextEnricher:
     """
     Text enrichment processor using modular architecture.
-    
+
     Provides a clean interface over the modular enrichment system while
     maintaining backward compatibility with existing code.
     """
-    
+
     def __init__(
         self,
         openrouter_api_key: Optional[str] = None,
@@ -104,7 +106,7 @@ class TextEnricher:
     ):
         """
         Initialize text enricher using modular architecture.
-        
+
         @param openrouter_api_key: OpenRouter API key
         @param openrouter_model: OpenRouter model name
         @param google_kg_api_key: Google Knowledge Graph API key
@@ -126,16 +128,16 @@ class TextEnricher:
                 spotify_client_secret=spotify_client_secret,
                 timeout=timeout
             )
-            
+
             # Store available providers for reporting
             self.available_providers = self.orchestrator.get_available_providers()
-            
+
             logger.info(f"Text enricher initialized with providers: {self.available_providers}")
-            
+
         except Exception as e:
             logger.exception(f"Failed to initialize text enricher: {e}")
             raise TextEnrichmentError(f"Failed to initialize text enricher: {e}") from e
-    
+
     def enrich_text(
         self,
         raw_text: str,
@@ -149,7 +151,7 @@ class TextEnricher:
     ) -> str:
         """
         Enrich raw text using modular multi-source enrichment.
-        
+
         @param raw_text: Raw text extracted from poster/source
         @param max_entities: Maximum entities to extract and enrich
         @param max_places: Maximum places to search and enrich
@@ -161,7 +163,7 @@ class TextEnricher:
         if not raw_text or not raw_text.strip():
             logger.warning("Empty text provided for enrichment")
             return ""
-        
+
         try:
             # Create configuration
             config = EnrichmentConfig(
@@ -171,7 +173,7 @@ class TextEnricher:
                 enable_progress=display_progress
             )
             config.validate()
-            
+
             if display_progress:
                 print_panel(
                     f"🎯 [bold blue]Multi-Source Text Enrichment[/bold blue]\n"
@@ -179,7 +181,7 @@ class TextEnricher:
                     f"Processing {len(raw_text)} characters with {config.max_entities} max entities",
                     title="Enrichment Started"
                 )
-            
+
             # Delegate to modular orchestrator
             enriched_text = self.orchestrator.enrich_text(
                 raw_text,
@@ -188,12 +190,12 @@ class TextEnricher:
                 seed_entities=seed_entities,
                 event_context=event_context
             )
-            
+
             # Display cost summary if progress enabled
             if display_progress:
                 cost_tracker = get_global_cost_tracker()
                 cost_summary = cost_tracker.get_cost_summary()
-                
+
                 print_success(f"Enrichment complete: {len(enriched_text)} characters generated")
                 print_panel(
                     format_cost_summary(cost_summary),
@@ -204,16 +206,16 @@ class TextEnricher:
                 cost_tracker = get_global_cost_tracker()
                 cost_summary = cost_tracker.get_cost_summary()
                 logger.info(f"Enrichment cost summary: ${cost_summary.total_cost:.6f} total, {cost_summary.call_count} API calls")
-            
+
             return enriched_text
-            
+
         except Exception as e:
             error_msg = f"Text enrichment failed: {e}"
             logger.exception(error_msg)
             if display_progress:
                 print_error(str(e))
             raise TextEnrichmentError(error_msg) from e
-    
+
     def get_available_providers(self) -> list[str]:
         """Get list of available enrichment providers."""
         return self.available_providers.copy()
@@ -230,18 +232,18 @@ def enrich_text(
 ) -> str:
     """
     Convenience function for simple text enrichment using modular architecture.
-    
+
     @param raw_text: Raw text to enrich
     @param max_entities: Maximum entities to extract and enrich
     @param display_progress: Whether to show progress indicators
     @return: Enriched text with comprehensive context
     @raises: TextEnrichmentError if enrichment fails
     """
-    config = EnrichmentConfig(
+    EnrichmentConfig(
         max_entities=max_entities,
         enable_progress=display_progress
     )
-    
+
     # Use the modular system directly
     return modular_enrich_text(raw_text, max_entities, display_progress)
 
@@ -252,12 +254,12 @@ def enrich_text(
 
 def main():
     """Main CLI function for text enrichment tool using modular architecture."""
-    import sys
     import os
-    
+    import sys
+
     # Setup Rich logging for CLI
     setup_rich_logging()
-    
+
     if len(sys.argv) < 2:
         print_panel(
             "[cyan]Usage:[/cyan] python -m de_onderbuik.core.enrich_text <text_file_or_text> [max_entities]\n\n"
@@ -271,14 +273,14 @@ def main():
             style="blue"
         )
         sys.exit(1)
-    
+
     text_input = sys.argv[1]
     max_entities = int(sys.argv[2]) if len(sys.argv) > 2 else 10
-    
+
     # Determine if input is a file or direct text
     if os.path.exists(text_input) and os.path.isfile(text_input):
         try:
-            with open(text_input, 'r', encoding='utf-8') as f:
+            with open(text_input, encoding='utf-8') as f:
                 raw_text = f.read()
             print_panel(f"📁 Loaded text from file: {text_input}", style="blue")
         except Exception as e:
@@ -287,22 +289,22 @@ def main():
     else:
         raw_text = text_input
         print_panel("📝 Processing direct text input", style="blue")
-    
+
     try:
         # Display welcome header
         print_panel("🤖 [bold]Modular Text Enrichment Tool[/bold]", style="bold magenta")
-        
+
         # Process the text with progress display
         enricher = TextEnricher()
         enriched_text = enricher.enrich_text(
-            raw_text, 
-            max_entities=max_entities, 
+            raw_text,
+            max_entities=max_entities,
             display_progress=True
         )
-        
+
         # Display final result
         print_panel(enriched_text, title="📋 Enriched Text Output", style="green")
-        
+
     except KeyboardInterrupt:
         print_error("Operation cancelled by user")
         sys.exit(1)

@@ -36,8 +36,9 @@ Performance Notes:
 """
 
 import unittest
-from unittest.mock import Mock, patch
-from de_onderbuik.utils.cost_calculator import CostTracker, APIProvider
+from unittest.mock import Mock
+
+from de_onderbuik.utils.cost_calculator import APIProvider, CostTracker
 
 
 class TestFirecrawlCostCalculation(unittest.TestCase):
