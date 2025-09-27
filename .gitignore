@@ -126,6 +126,3 @@ fonts/
 
 # data
 *.csv
-
-# sql
-*.sql
