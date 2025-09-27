@@ -159,12 +159,8 @@ The schema is designed around the actual JSON output structure from our extracti
 Document the following additions in `.env.example` (do not modify `.env`):
 
 ```bash
-# Local Postgres connection
-DATABASE_URL=postgresql://user:password@localhost:5432/local_pulse  # Local database
-DB_POOL_MIN=1  # Minimum pooled connections
-DB_POOL_MAX=10  # Maximum pooled connections
-DB_STATEMENT_TIMEOUT_MS=10000  # Statement timeout to prevent runaway queries
-DB_ENRICHMENT_TTL_HOURS=168  # TTL for enrichment reuse (e.g., 7 days)
+# Only the essential database connection is needed
+DATABASE_URL=postgresql://user:password@localhost:5432/local_pulse
 ```
 
 ## Example Usage

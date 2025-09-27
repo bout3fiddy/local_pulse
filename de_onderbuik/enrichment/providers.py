@@ -433,8 +433,8 @@ class GooglePlacesEnrichmentProvider:
 
         places_data = {}
 
-        # Focus on venue-type entities
-        venue_entities = [e for e in entities if e.entity_type in ['venue', 'location']]
+        # Focus on venue-type entities (substring matching for flexibility)
+        venue_entities = [e for e in entities if 'venue' in e.entity_type.lower() or 'location' in e.entity_type.lower()]
 
         for entity in venue_entities[:config.places_search_limit]:
             try:

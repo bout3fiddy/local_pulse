@@ -335,13 +335,18 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
                 import json
                 import re
 
-                # Try to extract JSON from response
+                # Try to extract and parse JSON from response
                 json_match = re.search(r'\{.*\}', response, re.DOTALL)
                 if json_match:
                     json_str = json_match.group()
-                    result_data = json.loads(json_str)
+                    try:
+                        result_data = json.loads(json_str)
+                    except json.JSONDecodeError as json_err:
+                        self.logger.warning(f"Invalid JSON in batch validation response: {json_err}")
+                        self.logger.debug(f"Problematic JSON: {json_str[:200]}...")
+                        result_data = None
 
-                    if 'venues' in result_data:
+                    if result_data and 'venues' in result_data:
                         for item in result_data['venues']:
                             venue_name = item.get('venue', '')
                             # Find matching venue name
@@ -421,14 +426,19 @@ Be conservative: if uncertain, mark as irrelevant to avoid incorrect venue injec
             import json
             import re
 
-            # Try to extract JSON from response
+            # Try to extract and parse JSON from response
             json_match = re.search(r'\{.*\}', response, re.DOTALL)
             if json_match:
                 json_str = json_match.group()
-                result_data = json.loads(json_str)
+                try:
+                    result_data = json.loads(json_str)
+                except json.JSONDecodeError as json_err:
+                    self.logger.warning(f"Invalid JSON in venue validation response: {json_err}")
+                    self.logger.debug(f"Problematic JSON: {json_str[:200]}...")
+                    result_data = None
 
                 # Validate required fields
-                if 'is_relevant' in result_data and 'confidence' in result_data:
+                if result_data and 'is_relevant' in result_data and 'confidence' in result_data:
                     return ValidationResult(
                         venue_name=venue_name,
                         is_relevant=bool(result_data['is_relevant']),

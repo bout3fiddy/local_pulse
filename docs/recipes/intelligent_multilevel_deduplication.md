@@ -96,10 +96,10 @@ class PosterDeduplicationService:
     Enhanced poster-level deduplication with multiple hash strategies.
     """
 
-    def __init__(self, db_pool, hash_strategies=['text_hash', 'perceptual_hash']):
+    def __init__(self, db_pool):
         self.db_pool = db_pool
-        self.hash_strategies = hash_strategies
-        self.similarity_threshold = 0.85
+        self.hash_strategies = ['text_hash', 'perceptual_hash']  # Always enabled
+        self.similarity_threshold = 0.85  # Sensible default
 
     async def check_poster_duplicate(self, image_path: str, cpu_ocr_result: OCRResult) -> Optional[str]:
         """
@@ -112,12 +112,11 @@ class PosterDeduplicationService:
         if poster_id:
             return poster_id
 
-        # Secondary: Perceptual hash for visual similarity
-        if 'perceptual_hash' in self.hash_strategies:
-            perceptual_hash = self._compute_perceptual_hash(image_path)
-            poster_id = await self._check_perceptual_similarity(perceptual_hash)
-            if poster_id:
-                return poster_id
+        # Secondary: Perceptual hash for visual similarity (always enabled)
+        perceptual_hash = self._compute_perceptual_hash(image_path)
+        poster_id = await self._check_perceptual_similarity(perceptual_hash)
+        if poster_id:
+            return poster_id
 
         return None
 
@@ -139,9 +138,9 @@ class EntityDeduplicationService:
     Entity-level deduplication with fuzzy matching.
     """
 
-    def __init__(self, db_pool, similarity_threshold=0.9):
+    def __init__(self, db_pool):
         self.db_pool = db_pool
-        self.similarity_threshold = similarity_threshold
+        self.similarity_threshold = 0.9  # Sensible default
 
     async def resolve_entities(self, entities: List[Dict]) -> List[Dict]:
         """
@@ -292,9 +291,9 @@ class EnrichmentCacheManager:
     Intelligent cache management with TTL and freshness tracking.
     """
 
-    def __init__(self, db_pool, default_ttl_hours=168):  # 7 days
+    def __init__(self, db_pool):
         self.db_pool = db_pool
-        self.default_ttl_hours = default_ttl_hours
+        self.default_ttl_hours = 168  # 7 days default
         self.entity_ttl_rules = {
             'venue': 336,      # 14 days - venues change slowly
             'artist': 168,     # 7 days - artist info moderately stable
@@ -449,19 +448,8 @@ class DeduplicationMetrics:
 ### Environment Configuration:
 
 ```bash
-# Deduplication settings
-DEDUP_POSTER_SIMILARITY_THRESHOLD=0.85
-DEDUP_ENTITY_SIMILARITY_THRESHOLD=0.90
-DEDUP_ENABLE_PERCEPTUAL_HASHING=true
-
-# Cache TTL settings (hours)
-DEDUP_VENUE_TTL_HOURS=336
-DEDUP_ARTIST_TTL_HOURS=168
-DEDUP_DEFAULT_TTL_HOURS=168
-
-# Performance settings
-DEDUP_MAX_FUZZY_MATCHES=5
-DEDUP_ENABLE_PARALLEL_RESOLUTION=true
+# Only the essential database connection is needed
+DATABASE_URL=postgresql://username:password@localhost:5432/de_onderbuik_db
 ```
 
 _Template Version: 1.0_

@@ -178,33 +178,48 @@ class OpenRouterClient:
             data = response.json()
             generated_text = self._parse_response(data)
 
-            # Calculate and track cost
+            # Extract actual usage data from OpenRouter response
+            usage_data = data.get('usage', {})
+            actual_input_tokens = usage_data.get('prompt_tokens', 0)
+            actual_output_tokens = usage_data.get('completion_tokens', 0)
+            actual_cost = usage_data.get('total_cost', 0.0)  # OpenRouter provides actual cost
+
+            # Calculate and track cost using actual data
             try:
-                input_tokens = len(query.split()) * 1.3  # Rough estimation
-                output_tokens = len(generated_text.split()) * 1.3  # Rough estimation
+                # Use actual cost from OpenRouter if available, otherwise calculate
+                if actual_cost > 0:
+                    cost = actual_cost
+                    logger.info(f"Using actual cost from OpenRouter: ${cost:.6f}")
+                else:
+                    # Fallback to calculation if cost not provided
+                    cost = self.cost_tracker.calculate_openrouter_cost(
+                        model=self.model,
+                        input_tokens=actual_input_tokens,
+                        output_tokens=actual_output_tokens,
+                        images=0
+                    )
+                    logger.info(f"Calculated cost: ${cost:.6f}")
 
-                cost = self.cost_tracker.calculate_openrouter_cost(
-                    model=self.model,
-                    input_tokens=int(input_tokens),
-                    output_tokens=int(output_tokens),
-                    images=0
-                )
-
-                # Track the API call
+                # Track the API call with actual token data
                 self.cost_tracker.track_api_call(
                     provider=APIProvider.OPENROUTER,
                     cost=cost,
                     metadata={
                         "model": self.model,
-                        "input_tokens": int(input_tokens),
-                        "output_tokens": int(output_tokens),
+                        "input_tokens": actual_input_tokens,
+                        "output_tokens": actual_output_tokens,
                         "max_tokens": max_tokens,
-                        "temperature": temperature
+                        "temperature": temperature,
+                        "actual_cost": actual_cost,
+                        "generation_id": data.get('id', 'unknown')
                     },
                     success=True
                 )
 
-                logger.info(f"Successfully generated {len(generated_text)} characters of text (cost: ${cost:.6f})")
+                logger.info(
+                    f"Successfully generated {len(generated_text)} characters "
+                    f"(tokens: {actual_input_tokens} input + {actual_output_tokens} output, cost: ${cost:.6f})"
+                )
 
             except CostCalculationError as e:
                 logger.warning(f"Failed to calculate cost: {e}")
@@ -265,7 +280,10 @@ class OpenRouterClient:
             ],
             "max_tokens": max_tokens,
             "temperature": temperature,
-            "stream": False
+            "stream": False,
+            "usage": {
+                "include": True  # Enable usage accounting for accurate cost tracking
+            }
         }
 
     def _parse_response(self, response_data: dict[str, Any]) -> str:
