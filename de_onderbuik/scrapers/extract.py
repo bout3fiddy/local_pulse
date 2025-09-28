@@ -51,19 +51,25 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Optional, List, Dict
+from typing import Any, Dict, List, Optional
 
+from de_onderbuik.core.database import close_database_pool, get_database_pool
+from de_onderbuik.core.deduplication import (
+    DatabaseReconstructor,
+    DatabaseStorage,
+    DeduplicationRouter,
+    ProcessingStats,
+)
 from de_onderbuik.core.enrich_text import TextEnricher
-from de_onderbuik.core.database import get_database_pool, close_database_pool
-from de_onderbuik.core.deduplication import DeduplicationRouter, DatabaseStorage, DatabaseReconstructor, ProcessingStats
 from de_onderbuik.enrichment.contracts import EnrichmentConfig, EntityData
+from de_onderbuik.enrichment.enhanced_database_first_enricher import (
+    enrich_entities_with_full_business_logic,
+)
 from de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
-from de_onderbuik.enrichment.enhanced_database_first_enricher import enrich_entities_with_full_business_logic
 from de_onderbuik.extractors.cpu_ocr_extractor import CPUOCRExtractor, OCRStrategy
 from de_onderbuik.scrapers.ingest_image import (
     ImageIngestor,
 )
-from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
 from de_onderbuik.utils.rich_utils import (
     print_error,
     print_panel,
@@ -314,7 +320,7 @@ class Extractor:
                 strategy=OCRStrategy.FAST,
                 apply_preprocessing=True
             )
-            
+
             if display_progress:
                 print_panel(
                     f"📊 CPU OCR: {cpu_ocr_result.word_count} words, "
@@ -324,7 +330,7 @@ class Extractor:
                     title="⚡ CPU OCR Results",
                     style="yellow"
                 )
-            
+
             phase_times['cpu_ocr'] = time.time() - phase_start
 
             # Poster-Level Deduplication Check (before vision processing)
@@ -341,12 +347,12 @@ class Extractor:
                 poster_id = await dedup_router.poster_dedup.check_poster_duplicate(
                     image_source, cpu_ocr_result.text_hash
                 )
-            
+
             if poster_id and not force_enrichment:
                 # Poster was duplicate - return cached results immediately
                 phase_times['deduplication'] = time.time() - phase_start
                 total_time = time.time() - total_start_time
-                
+
                 if display_progress:
                     print_panel(
                         f"✅ [bold green]Duplicate Poster Detected - Using Cached Results[/bold green]\n"
@@ -354,14 +360,14 @@ class Extractor:
                         f"⏱️ Time Saved: ~30-60s",
                         style="green"
                     )
-                
+
                 # Reconstruct JSON from database
                 reconstructed_json = await db_reconstructor.reconstruct_poster_json(poster_id)
-                
+
                 # Create enrichment summary for cached results
                 cached_providers = reconstructed_json.get('metadata', {}).get('enrichment_providers', [])
                 entity_count = len(reconstructed_json.get('entities', []))
-                
+
                 self.enrichment_summary = {
                     'entities_attempted': entity_count,
                     'entities_enriched': entity_count,
@@ -375,14 +381,14 @@ class Extractor:
                     'cache_hits': entity_count,
                     'from_cache': True
                 }
-                
+
                 if display_progress:
                     print_panel(
                         json.dumps(reconstructed_json, indent=2, ensure_ascii=False),
                         title="🎯 RECONSTRUCTED FROM DATABASE (CACHED)",
                         style="bold green"
                     )
-                    
+
                     # Show cached enrichment summary
                     print_panel(
                         f"🧠 [bold magenta]Enrichment Summary (Cached)[/bold magenta]\n"
@@ -398,9 +404,9 @@ class Extractor:
                         f"⚠️ Issues: 0 error(s)",
                         style="magenta"
                     )
-                
+
                 return json.dumps(reconstructed_json, indent=2)
-            
+
             if force_enrichment and display_progress:
                 print_panel(
                     "🔥 [bold red]FORCE MODE ENABLED[/bold red]\n"
@@ -445,7 +451,7 @@ class Extractor:
             # Process entities through entity-level deduplication
             entities_from_vision = combined_result.entities
             resolved_entities = await dedup_router.entity_dedup.resolve_entities(entities_from_vision, force_enrichment)
-            
+
             # Create result structure
             final_dedup_result = {
                 'poster_id': None,
@@ -454,7 +460,7 @@ class Extractor:
                 'processing_stats': ProcessingStats(),
                 'needs_storage': True
             }
-            
+
             # Debug the final_dedup_result structure
             logger.info(f"DEBUG: final_dedup_result type: {type(final_dedup_result)}")
             logger.info(f"DEBUG: final_dedup_result keys: {final_dedup_result.keys() if isinstance(final_dedup_result, dict) else 'Not a dict'}")
@@ -463,7 +469,7 @@ class Extractor:
             if entities_from_dedup:
                 logger.info(f"DEBUG: first entity from dedup type: {type(entities_from_dedup[0])}")
                 logger.info(f"DEBUG: first entity from dedup: {entities_from_dedup[0]}")
-            
+
             # Enrich entities that need enrichment
             entities_to_enrich = []
             for e in final_dedup_result['entities']:
@@ -471,15 +477,15 @@ class Extractor:
                     entities_to_enrich.append(e)
                 elif not isinstance(e, dict):
                     logger.error(f"ERROR: Entity is not a dict: {type(e)} = {e}")
-            
+
             logger.info(f"DEBUG: entities_to_enrich count: {len(entities_to_enrich)}")
-            
+
             if entities_to_enrich and display_progress:
                 print_panel(
                     f"🚀 [bold yellow]Enriching {len(entities_to_enrich)} new entities[/bold yellow]",
                     style="yellow"
                 )
-            
+
             # Database-First Approach: Store vision analysis data and track enrichment attempts
             enrichment_summary = {
                 'entities_attempted': len(entities_to_enrich),
@@ -492,10 +498,10 @@ class Extractor:
                 'enrichment_time': 0.0,
                 'error_details': []
             }
-            
+
             if entities_to_enrich:
                 enrichment_start = time.time()
-                
+
                 try:
                     # Always use enhanced database-first enrichment with full business logic
                     if display_progress:
@@ -507,10 +513,10 @@ class Extractor:
                             f"💾 Database-first caching enabled",
                             style="bold blue"
                         )
-                    
+
                     # Create providers for enhanced enrichment
                     providers = self._create_enhanced_providers()
-                    
+
                     # Convert to EntityData format
                     entity_data_list = [
                         EntityData(
@@ -521,7 +527,7 @@ class Extractor:
                         )
                         for entity in entities_to_enrich
                     ]
-                    
+
                     # Run enhanced enrichment with full business logic
                     formatted_summary, results, stats = await enrich_entities_with_full_business_logic(
                         entities=entity_data_list,
@@ -532,12 +538,12 @@ class Extractor:
                         seed_entities=entities_to_enrich,  # Contains is_musical flags
                         max_workers=self.max_workers
                     )
-                    
+
                     # Get actual cost from cost tracker instead of stats
                     from de_onderbuik.utils.cost_calculator import get_global_cost_tracker
                     cost_tracker = get_global_cost_tracker()
                     actual_cost_summary = cost_tracker.get_cost_summary()
-                    
+
                     # Update enrichment summary with enhanced stats and actual costs
                     enrichment_summary.update({
                         'entities_attempted': stats.total_entities,
@@ -552,15 +558,15 @@ class Extractor:
                         'venue_entities': stats.venue_entities,
                         'location_enhanced_queries': stats.location_enhanced_queries
                     })
-                    
+
                     # Update entities in vision_result with enriched data BEFORE database storage
                     vision_result = self._merge_enhanced_enrichment_into_vision_result(
                         vision_result, results
                     )
-                    
+
                     enriched_text = formatted_summary
                     enrichment_summary['enrichment_time'] = time.time() - enrichment_start
-                    
+
                     # Mark entities as attempted for enrichment (database-first approach)
                     for entity in final_dedup_result['entities']:
                         if entity.get('needs_enrichment'):
@@ -569,20 +575,20 @@ class Extractor:
                             entity['enrichment_attempted'] = True
                             # Remove the needs_enrichment flag
                             entity.pop('needs_enrichment', None)
-                    
+
                     enrichment_summary['entities_enriched'] = len(entities_to_enrich)
-                        
+
                 except Exception as e:
                     # Track enrichment failure details
                     enrichment_summary['entities_failed'] = len(entities_to_enrich)
                     enrichment_summary['error_details'].append(str(e)[:200])
                     enrichment_summary['enrichment_time'] = time.time() - enrichment_start
-                    
+
                     logger.error(f"Enrichment failed but pipeline continues: {e}")
-            
+
             # Store enrichment summary for later display
             self.enrichment_summary = enrichment_summary
-            
+
             phase_times['entity_enrichment'] = time.time() - phase_start
 
             # Store in Database
@@ -600,7 +606,7 @@ class Extractor:
             else:
                 # Fallback to default providers if enrichment summary not available
                 actual_providers_used = ['spotify', 'social_media', 'google_places']
-            
+
             metadata = {
                 'processing_date': datetime.now().isoformat(),
                 'total_processing_time': f"{time.time() - total_start_time:.2f}s",
@@ -612,7 +618,7 @@ class Extractor:
             poster_id = await db_storage.store_poster_analysis(
                 image_source, cpu_ocr_result, vision_result, metadata, force_update=force_enrichment
             )
-            
+
             phase_times['database_storage'] = time.time() - phase_start
 
             # Reconstruct JSON from Database
@@ -625,7 +631,7 @@ class Extractor:
 
             # This is the key change - JSON comes from database, not built incrementally
             reconstructed_json = await db_reconstructor.reconstruct_poster_json(poster_id)
-            
+
             phase_times['json_reconstruction'] = time.time() - phase_start
 
             # Calculate total time
@@ -651,20 +657,23 @@ class Extractor:
                     f"⏱️ Phase Times: {phase_times}",
                     style="cyan"
                 )
-                
+
                 # Show detailed enrichment summary with database-first pipeline statistics
                 if hasattr(self, 'enrichment_summary'):
                     enrichment_summary = self.enrichment_summary
-                    
+
                     # Get detailed cost breakdown from cost tracker
-                    from de_onderbuik.utils.cost_calculator import get_global_cost_tracker, format_cost_summary
+                    from de_onderbuik.utils.cost_calculator import (
+                        format_cost_summary,
+                        get_global_cost_tracker,
+                    )
                     cost_tracker = get_global_cost_tracker()
                     cost_summary = cost_tracker.get_cost_summary()
-                    
+
                     # Determine if this is cached or fresh
                     is_cached = enrichment_summary.get('from_cache', False)
                     cache_indicator = " (Cached)" if is_cached else ""
-                    
+
                     print_panel(
                         f"🧠 [bold magenta]Database-First Pipeline Statistics{cache_indicator}[/bold magenta]\n"
                         f"📝 Entities Attempted: {enrichment_summary['entities_attempted']}\n"
@@ -680,7 +689,7 @@ class Extractor:
                         f"⚠️ Issues: {len(enrichment_summary['error_details'])} error(s)",
                         style="magenta"
                     )
-                    
+
                     # Show detailed cost breakdown for fresh enrichments
                     if not is_cached and cost_summary.total_cost > 0:
                         print_panel(
@@ -688,7 +697,7 @@ class Extractor:
                             title="💰 Detailed Cost Breakdown",
                             style="yellow"
                         )
-                    
+
                     # Show error details if any
                     if enrichment_summary['error_details']:
                         error_details = '\n'.join(f"• {error}" for error in enrichment_summary['error_details'][:3])
@@ -726,15 +735,15 @@ class Extractor:
                 logger.warning(f"Error closing database pool: {e}")
 
     async def _get_enrichment_data_directly(
-        self, 
-        poster_text: str, 
-        vision_context: str, 
+        self,
+        poster_text: str,
+        vision_context: str,
         entities_to_enrich: List[Dict],
         event_context: Dict,
         display_progress: bool
     ) -> Dict[str, Any]:
         """Get enrichment data directly from orchestrator instead of parsing text."""
-        
+
         # Initialize orchestrator if needed
         if not self.parallel_orchestrator:
             self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
@@ -744,7 +753,7 @@ class Extractor:
                 enrichment_formatter=self.text_enricher.orchestrator.formatter,
                 max_workers=self.max_workers
             )
-        
+
         # Create config
         config = EnrichmentConfig(
             enable_progress=display_progress,
@@ -754,7 +763,7 @@ class Extractor:
             places_search_limit=2,
             max_places=3
         )
-        
+
         # Convert entities to EntityData format
         entity_data_list = [
             EntityData(
@@ -766,7 +775,7 @@ class Extractor:
             )
             for entity in entities_to_enrich
         ]
-        
+
         # Get raw enrichment data by calling the orchestrator's internal methods
         enrichment_data = self.parallel_orchestrator._enrich_with_all_providers_parallel(
             entities=entity_data_list,
@@ -778,52 +787,62 @@ class Extractor:
             seed_entities=entities_to_enrich,
             event_context=event_context
         )
-        
+
         return enrichment_data
-    
+
     def _apply_enrichment_data(self, original_entities: List[Dict], enrichment_data) -> List[Dict]:
         """Apply enrichment data to original entities."""
-        
+
         # Debug the enrichment_data structure
         logger.info(f"Enrichment data type: {type(enrichment_data)}")
-        
+
         # Check if enrichment_data is the expected EnrichmentData object
         if not hasattr(enrichment_data, 'spotify'):
             logger.error(f"Enrichment data is not an EnrichmentData object: {type(enrichment_data)}")
             logger.error(f"Enrichment data content: {enrichment_data}")
             return original_entities
-        
+
         # Extract data from different providers
         spotify_data = getattr(enrichment_data, 'spotify', {})
         social_media_data = getattr(enrichment_data, 'social_media', {})
         knowledge_graph_data = getattr(enrichment_data, 'knowledge_graph', {})
         places_data = getattr(enrichment_data, 'places', {})
-        
+
         logger.info(f"Provider data lengths: spotify={len(spotify_data)}, social_media={len(social_media_data)}, kg={len(knowledge_graph_data)}, places={len(places_data)}")
-        
+
         # Update each entity with available enrichment data
         enriched_count = 0
         for entity in original_entities:
             if not isinstance(entity, dict):
                 logger.error(f"Entity is not a dict: {type(entity)}")
                 continue
-                
+
             entity_name = entity.get('name', '')
             logger.info(f"Processing entity: {entity_name}")
-            
+
             # Initialize enrichment fields
             description_parts = []
             social_media = {}
             search_query = ""
-            
-            # Apply Spotify data
+
+            # Apply Spotify data (preserve full structure)
             if entity_name in spotify_data:
                 spotify_info = spotify_data[entity_name]
+                # Preserve the complete Spotify data structure
+                if 'spotify_url' in spotify_info or 'top_tracks' in spotify_info:
+                    enriched_entity['spotify'] = {
+                        'url': spotify_info.get('spotify_url', ''),
+                        'top_tracks': spotify_info.get('top_tracks', []),
+                        'match_confidence': spotify_info.get('match_confidence', 'unknown'),
+                        'artist_name': spotify_info.get('artist_name', entity_name)
+                    }
+
+                # Also extract description if available
                 if 'description' in spotify_info:
                     description_parts.append(spotify_info['description'])
                 if 'social_media' in spotify_info:
                     social_media.update(spotify_info['social_media'])
-            
+
             # Apply social media data
             if entity_name in social_media_data:
                 social_info = social_media_data[entity_name]
@@ -835,37 +854,37 @@ class Extractor:
                         url = platform_data.get('url', '')
                         if platform and url:
                             social_media[platform] = url
-            
+
             # Apply Knowledge Graph data
             if entity_name in knowledge_graph_data:
                 kg_info = knowledge_graph_data[entity_name]
                 if 'description' in kg_info:
                     description_parts.append(kg_info['description'])
-            
+
             # Apply Places data
             if entity_name in places_data:
                 places_info = places_data[entity_name]
                 if 'description' in places_info:
                     description_parts.append(places_info['description'])
-            
+
             # Update entity with enrichment data
             if description_parts:
                 entity['description'] = ' '.join(description_parts)
             if social_media:
                 entity['social_media'] = social_media
-            
+
             # Set search query if we have any enrichment data
             if description_parts or social_media:
                 entity['search_query'] = f"{entity_name} {entity.get('entity_type', '')}"
                 enriched_count += 1
                 logger.info(f"✅ Applied enrichment data to {entity_name}")
-        
+
         logger.info(f"Applied enrichment data to {enriched_count}/{len(original_entities)} entities")
         return original_entities
 
     def _parse_enrichment_statistics(self, enriched_text: str) -> Dict[str, Any]:
         """Parse enrichment statistics from the formatted enrichment report."""
-        
+
         stats = {
             'providers_used': [],
             'total_api_calls': 0,
@@ -876,7 +895,7 @@ class Extractor:
             'social_media_results': 0,
             'places_results': 0
         }
-        
+
         try:
             # Parse provider usage
             if 'Spotify Music Data:' in enriched_text:
@@ -886,7 +905,7 @@ class Extractor:
                     stats['spotify_results'] = int(spotify_match.group(1))
                     if stats['spotify_results'] > 0:
                         stats['providers_used'].append('Spotify')
-            
+
             # Parse Knowledge Graph results
             if 'Knowledge Graph Results:' in enriched_text:
                 kg_match = re.search(r'Knowledge Graph Results: (\d+) entities', enriched_text)
@@ -894,7 +913,7 @@ class Extractor:
                     stats['knowledge_graph_results'] = int(kg_match.group(1))
                     if stats['knowledge_graph_results'] > 0:
                         stats['providers_used'].append('Knowledge Graph')
-            
+
             # Parse Web Search results
             if 'Web Search Results:' in enriched_text:
                 web_match = re.search(r'Web Search Results: (\d+) entities', enriched_text)
@@ -902,35 +921,35 @@ class Extractor:
                     stats['social_media_results'] = int(web_match.group(1))
                     if stats['social_media_results'] > 0:
                         stats['providers_used'].append('Social Media')
-            
+
             # Parse cost information
             if 'Total Cost:' in enriched_text:
                 cost_match = re.search(r'Total Cost: \$([0-9.]+)', enriched_text)
                 if cost_match:
                     stats['total_cost'] = float(cost_match.group(1))
-            
+
             # Parse API calls
             if 'Total API Calls:' in enriched_text:
                 calls_match = re.search(r'Total API Calls: (\d+)', enriched_text)
                 if calls_match:
                     stats['total_api_calls'] = int(calls_match.group(1))
-            
+
             # Estimate filtered entities based on cost vs results
             total_results = stats['spotify_results'] + stats['knowledge_graph_results'] + stats['social_media_results']
             if stats['total_api_calls'] > 0 and total_results == 0:
                 # APIs were called but no results - likely filtered out
                 stats['entities_filtered'] = stats['total_api_calls'] // 3  # Rough estimate
-        
+
         except Exception as e:
             logger.warning(f"Failed to parse enrichment statistics: {e}")
-        
+
         return stats
 
     @staticmethod
     def _sanitize_json_response(raw_response: str) -> str:
         """Enhanced JSON sanitization to handle malformed LLM responses."""
         import re
-        
+
         if not raw_response:
             return ""
 
@@ -946,7 +965,7 @@ class Extractor:
 
         # Enhanced JSON fixing
         sanitized = sanitized.strip()
-        
+
         # Fix common JSON issues
         # 1. Fix unterminated strings by finding the last complete quote
         try:
@@ -954,11 +973,11 @@ class Extractor:
             json_start = sanitized.find('{')
             if json_start == -1:
                 return "{}"
-            
+
             # Find the last complete closing brace
             brace_count = 0
             last_valid_pos = json_start
-            
+
             for i, char in enumerate(sanitized[json_start:], json_start):
                 if char == '{':
                     brace_count += 1
@@ -967,7 +986,7 @@ class Extractor:
                     if brace_count == 0:
                         last_valid_pos = i + 1
                         break
-            
+
             # Extract the valid JSON portion
             if last_valid_pos > json_start:
                 sanitized = sanitized[json_start:last_valid_pos]
@@ -978,7 +997,7 @@ class Extractor:
                     # Count open braces and add closing braces
                     open_braces = sanitized.count('{') - sanitized.count('}')
                     sanitized += '}' * max(0, open_braces)
-            
+
         except Exception as e:
             logger.warning(f"JSON sanitization fallback applied: {e}")
             # Last resort: try to extract any JSON-like content
@@ -1033,14 +1052,14 @@ class Extractor:
                 logger.error(
                     "Failed to parse combined vision-OCR JSON, attempting recovery..."
                 )
-                
+
                 # Try to recover with more aggressive sanitization
                 try:
                     # Extract just the JSON part using regex
                     import re
                     json_pattern = r'\{(?:[^{}]|(?:\{[^{}]*\}))*\}'
                     json_matches = re.findall(json_pattern, raw_response, re.DOTALL)
-                    
+
                     if json_matches:
                         # Try the largest JSON match
                         largest_match = max(json_matches, key=len)
@@ -1053,7 +1072,7 @@ class Extractor:
                             "vision_context": {
                                 "overall_theme": "Analysis failed - using fallback",
                                 "visual_style": "Unknown",
-                                "target_audience": "Unknown", 
+                                "target_audience": "Unknown",
                                 "atmosphere": "Unknown",
                                 "notable_clues": []
                             },
@@ -1062,7 +1081,7 @@ class Extractor:
                             "entities": [],
                             "website": {"url": "", "source": ""}
                         }
-                        
+
                 except Exception as recovery_err:
                     logger.error(f"JSON recovery also failed: {recovery_err}")
                     raise VisionAnalysisError(
@@ -1289,17 +1308,31 @@ class Extractor:
                 enriched_entity = entity.copy()
                 entity_name = entity.get('name', '')
 
-                # Add minimal Spotify data if available
+                # Add comprehensive Spotify data if available
                 if enrichment_data.get('spotify', {}).get(entity_name):
                     spotify_data = enrichment_data['spotify'][entity_name]
                     spotify_url = spotify_data.get('spotify_url', '')
                     top_tracks = spotify_data.get('top_tracks', [])
 
                     if spotify_url or top_tracks:
-                        enriched_entity['spotify'] = {
+                        # Build comprehensive Spotify data structure
+                        spotify_info = {
                             "url": spotify_url,
-                            "top_tracks": top_tracks[:3]  # Only top 3 tracks
+                            "top_tracks": []
                         }
+
+                        # Add detailed track information
+                        for track in top_tracks[:3]:  # Only top 3 tracks
+                            track_info = {
+                                "name": track.get('name', ''),
+                                "url": track.get('url', ''),
+                                "embed_url": track.get('embed_url', ''),
+                                "id": track.get('id', ''),
+                                "popularity": track.get('popularity', 0)
+                            }
+                            spotify_info["top_tracks"].append(track_info)
+
+                        enriched_entity['spotify'] = spotify_info
 
                 # Add minimal social media data if available
                 if enrichment_data.get('social_media', {}).get(entity_name):
@@ -1572,12 +1605,12 @@ class Extractor:
     def _create_enhanced_providers(self):
         """Create providers for enhanced database-first enrichment."""
         providers = []
-        
+
         # Spotify provider
         try:
-            from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
             from de_onderbuik.enrichment.providers import SpotifyEnrichmentProvider
-            
+            from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+
             spotify_extractor = SpotifyExtractor()
             spotify_provider = SpotifyEnrichmentProvider(spotify_extractor)
             if spotify_provider.is_available():
@@ -1585,30 +1618,32 @@ class Extractor:
                 self.logger.info("Enhanced: Spotify provider available")
         except Exception as e:
             self.logger.warning(f"Enhanced: Spotify provider failed: {e}")
-        
+
         # Google Places provider
         try:
-            from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
-            from de_onderbuik.enrichment.providers import GooglePlacesEnrichmentProvider
             from de_onderbuik.core.openrouter import OpenRouterClient
-            
+            from de_onderbuik.enrichment.providers import GooglePlacesEnrichmentProvider
+            from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
+
             places_extractor = GooglePlacesExtractor()
             openrouter_client = OpenRouterClient()
             places_provider = GooglePlacesEnrichmentProvider(places_extractor, openrouter_client)
-            
+
             if places_provider.is_available():
                 providers.append(places_provider)
                 self.logger.info("Enhanced: Google Places provider available")
         except Exception as e:
             self.logger.warning(f"Enhanced: Google Places provider failed: {e}")
-        
+
         # Remove Google Knowledge Graph provider (expensive, not needed)
-        
+
         # Social Media provider (Google CSE)
         try:
-            from de_onderbuik.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
             from de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
-            
+            from de_onderbuik.extractors.google_custom_search_extractor import (
+                GoogleCustomSearchExtractor,
+            )
+
             cse_extractor = GoogleCustomSearchExtractor()
             cse_provider = GoogleCSESocialMediaEnrichmentProvider(cse_extractor)
             if cse_provider.is_available():
@@ -1616,17 +1651,19 @@ class Extractor:
                 self.logger.info("Enhanced: Social Media (Google CSE) provider available")
         except Exception as e:
             self.logger.warning(f"Enhanced: Social Media provider failed: {e}")
-        
+
         self.logger.info(f"Enhanced enrichment: {len(providers)} providers available")
         return providers
 
     def _merge_enhanced_enrichment_into_vision_result(self, vision_result: Dict, enrichment_results):
         """Merge enhanced enrichment results back into vision_result entities."""
-        from de_onderbuik.enrichment.enhanced_database_first_enricher import ContextAwareEnrichmentResult
-        
+        from de_onderbuik.enrichment.enhanced_database_first_enricher import (
+            ContextAwareEnrichmentResult,
+        )
+
         if not enrichment_results:
             return vision_result
-        
+
         # Group enrichment results by entity
         entity_enrichments = {}
         for result in enrichment_results:
@@ -1639,29 +1676,29 @@ class Extractor:
                         'description': '',
                         'enrichment_providers': []
                     }
-                
+
                 # Aggregate data from different providers
                 entity_enrichments[entity_name]['enrichment_providers'].append(result.provider_name)
-                
+
                 # Extract useful data based on provider
                 if result.provider_name == 'social_media' and result.enrichment_data:
                     social_platforms = result.enrichment_data.get('social_platforms', {})
                     entity_enrichments[entity_name]['social_media'].update(social_platforms)
-                    
+
                     description = result.enrichment_data.get('high_level_info', '')
                     if description:
                         entity_enrichments[entity_name]['description'] = description
-                
+
                 elif result.provider_name == 'google_places' and result.enrichment_data:
                     # Extract Google Places data
                     places_data = result.enrichment_data
                     if 'top_result' in places_data:
                         top_place = places_data['top_result']
-                        
+
                         # Add Google Places data to entity
                         if 'google_places' not in entity_enrichments[entity_name]:
                             entity_enrichments[entity_name]['google_places'] = {}
-                        
+
                         # Extract key venue information (exclude verbose opening hours)
                         entity_enrichments[entity_name]['google_places'] = {
                             'name': top_place.get('name', ''),
@@ -1677,14 +1714,14 @@ class Extractor:
                             'google_maps_uri': top_place.get('google_maps_uri', ''),
                             'validation_summary': places_data.get('validation_summary', {})
                         }
-                        
+
                         # Prioritize Google Places website over social media website
                         places_website = top_place.get('website', '')
                         if places_website:
                             # Ensure social_media structure exists
                             if 'social_media' not in entity_enrichments[entity_name]:
                                 entity_enrichments[entity_name]['social_media'] = {}
-                            
+
                             # Overwrite social media website with Google Places website (more reliable)
                             entity_enrichments[entity_name]['social_media']['website'] = {
                                 'url': places_website,
@@ -1692,7 +1729,7 @@ class Extractor:
                                 'platform': 'website',
                                 'source': 'google_places'
                             }
-                        
+
                         # Use first review as description if no better description available
                         if not entity_enrichments[entity_name]['description'] and top_place.get('reviews'):
                             reviews = top_place.get('reviews', [])
@@ -1702,7 +1739,20 @@ class Extractor:
                                     review_text = first_review['text']
                                     if isinstance(review_text, dict) and 'text' in review_text:
                                         entity_enrichments[entity_name]['description'] = review_text['text'][:200] + '...' if len(review_text['text']) > 200 else review_text['text']
-                
+
+                elif result.provider_name == 'spotify' and result.enrichment_data:
+                    # Handle comprehensive Spotify data
+                    spotify_data = result.enrichment_data
+                    if 'spotify_url' in spotify_data or 'top_tracks' in spotify_data:
+                        if 'spotify' not in entity_enrichments[entity_name]:
+                            entity_enrichments[entity_name]['spotify'] = {}
+
+                        # Store complete Spotify data structure
+                        entity_enrichments[entity_name]['spotify'] = {
+                            'url': spotify_data.get('spotify_url', ''),
+                            'top_tracks': spotify_data.get('top_tracks', [])
+                        }
+
                 elif result.provider_name == 'google_kg' and result.enrichment_data:
                     kg_data = result.enrichment_data.get('kg_results', [])
                     if kg_data and not entity_enrichments[entity_name]['description']:
@@ -1710,33 +1760,37 @@ class Extractor:
                         first_kg = kg_data[0] if isinstance(kg_data, list) else kg_data
                         if isinstance(first_kg, dict):
                             entity_enrichments[entity_name]['description'] = first_kg.get('description', '')
-                
+
                 # Always update search query
                 entity_enrichments[entity_name]['search_query'] = result.search_query
-        
+
         # Update entities in vision_result
         updated_entities = []
         for entity in vision_result.get('entities', []):
             entity_name_upper = entity['name'].upper()
-            
+
             if entity_name_upper in entity_enrichments:
                 enrichment = entity_enrichments[entity_name_upper]
                 # Update entity with enriched data
                 entity['description'] = enrichment['description']
                 entity['search_query'] = enrichment['search_query']
                 entity['social_media'] = enrichment['social_media']
-                
+
                 # Add Google Places data if available
                 if 'google_places' in enrichment:
                     entity['google_places'] = enrichment['google_places']
-                
+
+                # Add Spotify data if available
+                if 'spotify' in enrichment:
+                    entity['spotify'] = enrichment['spotify']
+
                 self.logger.info(f"Enhanced entity {entity['name']} with: {', '.join(enrichment['enrichment_providers'])}")
-            
+
             updated_entities.append(entity)
-        
+
         # Update vision_result
         vision_result['entities'] = updated_entities
-        
+
         self.logger.info(f"Merged enhanced enrichment data for {len(entity_enrichments)} entities into vision_result")
         return vision_result
 

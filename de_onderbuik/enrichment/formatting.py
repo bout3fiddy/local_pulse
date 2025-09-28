@@ -467,12 +467,12 @@ class ComprehensiveEnrichmentFormatter:
                 for model, cost in cost_summary.costs_by_model.items():
                     calls = cost_summary.calls_by_model.get(model, 0)
                     tokens = cost_summary.tokens_by_model.get(model, {'input': 0, 'output': 0})
-                    
+
                     if calls > 0:
                         avg_cost = cost / calls
                         total_tokens = tokens['input'] + tokens['output']
                         cost_per_1k_tokens = (cost / total_tokens * 1000) if total_tokens > 0 else 0
-                        
+
                         sections.append(f"  {model}:")
                         sections.append(f"    💰 Cost: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
                         sections.append(f"    🎯 Tokens: {tokens['input']:,} input + {tokens['output']:,} output = {total_tokens:,} total")
