@@ -155,14 +155,15 @@ class QRExtractor:
             if retval and decoded_info:
                 for i, data in enumerate(decoded_info):
                     if data:  # Skip empty detections
+                        qr_position = points[i].tolist() if points is not None and i < len(points) else None
                         results.append({
                             'data': data,
                             'method': 'opencv',
                             'confidence': 0.9,  # OpenCV doesn't provide confidence, assume high
-                            'position': points[i].tolist() if points is not None and i < len(points) else None
+                            'position': qr_position
                         })
-        except Exception as e:
-            logger.debug(f"OpenCV detection failed: {e}")
+        except Exception as error:
+            logger.debug(f"OpenCV detection failed: {error}")
 
         return results
 
@@ -286,7 +287,7 @@ class QRExtractor:
         try:
             result = urlparse(text)
             return all([result.scheme, result.netloc])
-        except:
+        except (AttributeError, TypeError, ValueError):
             return False
 
     def _classify_url(self, url: str) -> str:
@@ -320,7 +321,13 @@ def format_results(results: dict, output_format: str = 'table') -> str:
         lines = ['URL,Method,Confidence,Type']
         for qr in results['qr_codes']:
             if qr.get('is_url', False):
-                lines.append(f"{qr['data']},{qr['method']},{qr['confidence']},{qr.get('url_type', 'unknown')}")
+                csv_fields = [
+                    qr.get('data', ''),
+                    qr.get('method', ''),
+                    f"{qr.get('confidence', 0):.2f}",
+                    qr.get('url_type', 'unknown'),
+                ]
+                lines.append(",".join(csv_fields))
         return '\n'.join(lines)
 
     elif output_format == 'urls':

@@ -219,11 +219,12 @@ class SpotifyEnrichmentProvider:
         @return: Minimal Spotify data with URL and top tracks
         """
         try:
-            # Search for the artist on Spotify
+            # Search for the artist on Spotify (include external URLs)
             artists = self.extractor.search_artists(
                 query=entity.name,
                 limit=3,
-                market="US"
+                market="US",
+                include_external=True
             )
 
             if not artists:
@@ -247,21 +248,24 @@ class SpotifyEnrichmentProvider:
                 max_tracks=3
             )
 
-            # Extract top 3 track names
+            # Extract top 3 tracks with URLs and embed data
             top_tracks = []
             if artist_details.get('top_tracks', {}).get('tracks'):
                 for track in artist_details['top_tracks']['tracks'][:3]:
-                    track_name = track.get('name', '')
-                    if track_name:
-                        top_tracks.append(track_name)
+                    track_data = {
+                        'name': track.get('name', ''),
+                        'url': track.get('external_urls', {}).get('spotify', ''),
+                        'embed_url': track.get('embed_urls', {}).get('spotify_embed', ''),
+                        'id': track.get('id', ''),
+                        'popularity': track.get('popularity', 0)
+                    }
+                    top_tracks.append(track_data)
 
-            # Return minimal data structure
+            # Return data structure
             spotify_url = best_match.get('external_urls', {}).get('spotify', '')
             return {
                 'spotify_url': spotify_url,
-                'top_tracks': top_tracks,
-                'match_confidence': 'exact' if best_match['name'].lower() == entity.name.lower() else 'fuzzy',
-                'artist_name': best_match.get('name', entity.name)
+                'top_tracks': top_tracks
             }
 
         except Exception as e:

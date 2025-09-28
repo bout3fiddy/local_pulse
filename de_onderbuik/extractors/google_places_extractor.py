@@ -400,12 +400,18 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
     if not console:
         # Fallback to simple display
         print(f"\nFound {len(places)} places for: '{query}'")
-        for i, place in enumerate(places, 1):
-            print(f"\n{i}. {place.get('name', 'Unknown Place')}")
-            print(f"   Address: {place.get('address', 'N/A')}")
-            print(f"   Rating: {place.get('rating', 0):.1f} ({place.get('user_rating_count', 0)} reviews)")
-            if place.get('website'):
-                print(f"   Website: {place.get('website')}")
+        for index, place in enumerate(places, 1):
+            name = place.get("name", "Unknown Place")
+            address = place.get("address", "N/A")
+            rating_value = place.get("rating", 0)
+            review_count = place.get("user_rating_count", 0)
+            website = place.get("website")
+
+            print(f"\n{index}. {name}")
+            print(f"   Address: {address}")
+            print(f"   Rating: {rating_value:.1f} ({review_count} reviews)")
+            if website:
+                print(f"   Website: {website}")
         return
 
     # Rich display
@@ -419,7 +425,12 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
         print_panel(f"No places found for query: '{query}'", title="Search Results", style="yellow")
         return
 
-    print_panel(f"Found {len(places)} places for: '{query}'", title="🔍 Google Places Search Results", style="green")
+    results_overview = f"Found {len(places)} places for: '{query}'"
+    print_panel(
+        results_overview,
+        title="🔍 Google Places Search Results",
+        style="green",
+    )
 
     for i, place in enumerate(places, 1):
         # Create main info table
@@ -428,11 +439,18 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
         main_table.add_column("Information", style="white")
 
         # Basic information
-        main_table.add_row("🏢 Name", place.get("name", "N/A"))
-        main_table.add_row("📍 Address", place.get("address", "N/A"))
-        main_table.add_row("🏷️ Type", place.get("primary_type", "").replace("_", " ").title())
-        main_table.add_row("⭐ Rating", f"{place.get('rating', 0):.1f} ({place.get('user_rating_count', 0)} reviews)")
-        main_table.add_row("🔗 Status", place.get("business_status", "N/A"))
+        primary_type = place.get("primary_type", "").replace("_", " ").title()
+        name = place.get("name", "N/A")
+        address = place.get("address", "N/A")
+        rating_value = place.get("rating", 0)
+        review_count = place.get("user_rating_count", 0)
+        business_status = place.get("business_status", "N/A")
+
+        main_table.add_row("🏢 Name", name)
+        main_table.add_row("📍 Address", address)
+        main_table.add_row("🏷️ Type", primary_type)
+        main_table.add_row("⭐ Rating", f"{rating_value:.1f} ({review_count} reviews)")
+        main_table.add_row("🔗 Status", business_status)
 
         # Contact information
         if place.get("website"):
@@ -455,8 +473,11 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
 
         # Location details
         location = place.get("location", {})
-        if location.get("latitude") and location.get("longitude"):
-            main_table.add_row("🧭 Coordinates", f"{location['latitude']:.6f}, {location['longitude']:.6f}")
+        latitude = location.get("latitude")
+        longitude = location.get("longitude")
+        if latitude and longitude:
+            coordinates = f"{latitude:.6f}, {longitude:.6f}"
+            main_table.add_row("🧭 Coordinates", coordinates)
 
         # Price level
         if place.get("price_level"):
