@@ -398,8 +398,8 @@ class EnhancedEntityEnricher:
                         is_musical = seed_entity.get('is_musical', False)
                         break
 
-            # Fallback: check entity type for musical inference
-            if not is_musical and entity.entity_type.lower() in ['performer', 'artist', 'musician', 'band']:
+            # Fallback: check entity type for musical inference (FIXED: exclude visual artists)
+            if not is_musical and entity.entity_type.lower() in ['performer', 'musician', 'band']:
                 is_musical = True
 
             entity_mapping.append({
