@@ -126,3 +126,4 @@ fonts/
 
 # data
 *.csv
+storage/
