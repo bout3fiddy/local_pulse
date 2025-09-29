@@ -126,11 +126,11 @@ class GoogleCustomSearchExtractor:
             # Initialize cost tracking
             self.cost_tracker = get_global_cost_tracker()
 
-            # Initialize OpenRouter client for AI synthesis with Gemini 2.5 Flash Lite
+            # Initialize OpenRouter client for AI synthesis with Gemini 2.5 Flash Lite Preview
             try:
-                self.openrouter_client = OpenRouterClient(model="google/gemini-2.5-flash-lite")
+                self.openrouter_client = OpenRouterClient(model="google/gemini-2.5-flash-lite-preview-09-2025")
                 self.ai_synthesis_available = True
-                logger.info("OpenRouter client initialized for AI synthesis with Gemini 2.5 Flash Lite")
+                logger.info("OpenRouter client initialized for AI synthesis with Gemini 2.5 Flash Lite Preview")
             except Exception as e:
                 self.openrouter_client = None
                 self.ai_synthesis_available = False
@@ -529,7 +529,7 @@ Focus on accuracy and only include information that can be directly inferred fro
             "search_metadata": {
                 "timestamp": self._get_current_timestamp(),
                 "provider": "google_cse_with_gemini",
-                "model_used": "google/gemini-2.5-flash-lite",
+                "model_used": "google/gemini-2.5-flash-lite-preview-09-2025",
                 "sources_analyzed": search_quality.get("sources_analyzed", 0),
                 "information_richness": search_quality.get("information_richness", "unknown"),
                 "confidence_level": search_quality.get("confidence_level", "unknown")

@@ -88,6 +88,12 @@ OPENROUTER_PRICING = {
         "image_price_per_thousand": 0.0,   # No image pricing listed
         "context_limit": 1_048_576
     },
+    "google/gemini-2.5-flash-lite-preview-09-2025": {
+        "input_price_per_million": 0.10,  # $0.10/M input tokens
+        "output_price_per_million": 0.40,  # $0.40/M output tokens
+        "image_price_per_thousand": 0.0,   # No image pricing listed
+        "context_limit": 1_048_576
+    },
     # Add more models as needed
     "default": {
         "input_price_per_million": 1.0,
