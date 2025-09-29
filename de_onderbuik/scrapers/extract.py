@@ -637,7 +637,10 @@ class Extractor:
                 'enrichment_providers': actual_providers_used
             }
 
-            # Store everything in database
+            # Update vision_result with filtered entities before storage
+            vision_result['entities'] = resolved_entities
+            
+            # Store everything in database (now with filtered entities)
             poster_id = await db_storage.store_poster_analysis(
                 image_source, cpu_ocr_result, vision_result, metadata, force_update=force_enrichment
             )

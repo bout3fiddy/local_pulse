@@ -671,12 +671,25 @@ class GoogleCSESocialMediaEnrichmentProvider:
                     query = self._create_enrichment_query(entity, event_context)
                     self.logger.info(f"🔍 Generated search query for {entity.name}: '{query}'")
 
-                    # Use AI synthesis for comprehensive enrichment with thread-safe extractor
-                    result = thread_safe_extractor.search_with_ai_synthesis(
-                        query=query,
+                    # Extract location context for better search targeting
+                    location = "Utrecht"  # Default
+                    if event_context:
+                        events = event_context.get("events", [])
+                        if events and events[0].get("location"):
+                            event_location = events[0]["location"].lower()
+                            if "amsterdam" in event_location:
+                                location = "Amsterdam"
+                            elif "rotterdam" in event_location:
+                                location = "Rotterdam"
+                            elif "utrecht" in event_location:
+                                location = "Utrecht"
+                    
+                    # Use multi-query AI synthesis for improved accuracy with thread-safe extractor
+                    result = thread_safe_extractor.search_with_multi_query_ai_synthesis(
                         entity_name=entity_name,
                         entity_type=entity_type,
-                        num_results=10
+                        location=location,
+                        num_results=5  # Smaller per query since we're doing multiple queries
                     )
                     # If successful, break out of retry loop
                     break

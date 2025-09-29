@@ -418,6 +418,98 @@ class GoogleCustomSearchExtractor:
         logger.info(f"AI-enhanced search completed for {entity_name}")
         return enhanced_response
 
+    def search_with_multi_query_ai_synthesis(
+        self,
+        entity_name: str,
+        entity_type: str = "Unknown",
+        location: str = "Utrecht",
+        num_results: int = DEFAULT_MAX_RESULTS,
+        **search_kwargs
+    ) -> dict[str, Any]:
+        """
+        Enhanced search using multiple targeted queries for better results.
+        
+        Uses the most effective search strategies discovered through testing:
+        1. Exact name + website
+        2. Exact name + Instagram  
+        3. Domain-specific search
+        
+        @param entity_name: Name of the entity being enriched
+        @param entity_type: Type of entity (Artist, Venue, Event, etc.)
+        @param location: Location context for search
+        @param num_results: Number of results per query
+        @return: Entity enrichment compatible JSON with improved accuracy
+        """
+        if not self.ai_synthesis_available:
+            raise GoogleCustomSearchAPIError("AI synthesis not available - OpenRouter client not initialized")
+
+        logger.info(f"Performing multi-query AI-enhanced search for entity: {entity_name} ({entity_type})")
+
+        # Define targeted search queries based on testing results
+        search_queries = [
+            f'"{entity_name}" website',  # Most effective for finding official websites
+            f'"{entity_name}" instagram',  # Effective for social media
+            f'"{entity_name}" site:instagram.com OR site:*.nl OR site:*.com',  # Domain-specific
+        ]
+        
+        # Collect all search results
+        all_snippets = []
+        all_urls = []
+        combined_search_results = {"items": []}
+        
+        for i, search_query in enumerate(search_queries, 1):
+            try:
+                logger.info(f"Multi-query search {i}/{len(search_queries)}: '{search_query}'")
+                
+                # Perform individual search
+                search_results = self.search(query=search_query, num_results=num_results, **search_kwargs)
+                
+                # Collect snippets and URLs
+                for item in search_results.get("items", []):
+                    if item.get("snippet") and item.get("link"):
+                        # Avoid duplicates
+                        if item["link"] not in all_urls:
+                            all_snippets.append(item["snippet"])
+                            all_urls.append(item["link"])
+                            combined_search_results["items"].append(item)
+                
+                logger.info(f"Query {i} found {len(search_results.get('items', []))} results")
+                
+            except Exception as e:
+                logger.warning(f"Multi-query search {i} failed: {e}")
+                continue
+
+        if not all_snippets:
+            raise GoogleCustomSearchAPIError(f"No snippets found across all queries for entity {entity_name}")
+
+        logger.info(f"Multi-query search completed: {len(all_snippets)} unique snippets from {len(search_queries)} queries")
+
+        # Synthesize with Gemini using combined results
+        ai_response = self._synthesize_with_gemini(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            snippets=all_snippets,
+            urls=all_urls,
+            query=f"Multi-query search: {', '.join(search_queries)}"
+        )
+
+        # Create enhanced response with combined search results
+        enhanced_response = self._create_entity_enrichment_response(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            search_results=combined_search_results,
+            ai_synthesis=ai_response,
+            query=f"Multi-query: {entity_name}"
+        )
+
+        # Add multi-query metadata
+        enhanced_response["search_metadata"]["multi_query"] = True
+        enhanced_response["search_metadata"]["queries_used"] = search_queries
+        enhanced_response["search_metadata"]["unique_results"] = len(all_snippets)
+
+        logger.info(f"Multi-query AI-enhanced search completed for {entity_name}")
+        return enhanced_response
+
     def _synthesize_with_gemini(
         self,
         entity_name: str,
@@ -432,54 +524,61 @@ class GoogleCustomSearchExtractor:
         # Combine snippets into context
         context = "\n\n".join([f"Source {i+1}: {snippet}" for i, snippet in enumerate(snippets)])
 
-        # Create comprehensive prompt for entity enrichment
+        # Create comprehensive prompt for entity enrichment with strict social media matching
         prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.
 
-Analyze "{entity_name}" based on these search results and return ONLY this JSON structure.
+Analyze ONLY information specifically about "{entity_name}" from these search results.
 
-FOCUS ON: Official social media profiles (Instagram, TikTok, YouTube, Snapchat, Facebook PROFILES only), personal/official websites, and accurate biographical information.
+CRITICAL SOCIAL MEDIA RULES:
+- ONLY include social media accounts that explicitly mention "{entity_name}" in the URL, profile name, or content
+- If an Instagram/social media account belongs to someone else (different name), DO NOT include it
+- If you cannot verify that a social media account belongs to "{entity_name}", leave it empty
+- Personal websites must be clearly associated with "{entity_name}" specifically
 
-EXCLUDE: LinkedIn profiles, Facebook group posts, generic company pages, news articles, unrelated content.
+ENTITY FOCUS: Only extract information that is clearly and directly about "{entity_name}".
+EXCLUDE: Information about other people, even if mentioned in the same articles/pages.
 
 Search Results:
 {context}
+
 {{
     "entity_analysis": {{
         "name": "{entity_name}",
         "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
         "confidence": 0.0-1.0,
-        "insights": "Brief insights about what this entity is and does",
+        "insights": "Brief insights about what {entity_name} specifically is and does",
         "is_musical": true/false,
-        "description": "Comprehensive 2-3 sentence description synthesizing all available information including location, specialization, notable work, dates, and context",
+        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context",
         "key_facts": [
-            "List of 3-5 key factual points about this entity"
+            "List of 3-5 key factual points specifically about {entity_name}"
         ],
         "location_info": {{
-            "city": "City name if mentioned",
-            "country": "Country if mentioned",
-            "venue_address": "Full address if this is a venue"
+            "city": "City name if mentioned for {entity_name}",
+            "country": "Country if mentioned for {entity_name}",
+            "venue_address": "Full address if {entity_name} is a venue"
         }},
         "temporal_info": {{
-            "founding_year": "Year if mentioned",
-            "event_dates": ["List of event dates if mentioned"],
-            "active_period": "Time period if mentioned"
+            "founding_year": "Year if mentioned for {entity_name}",
+            "event_dates": ["List of event dates if mentioned for {entity_name}"],
+            "active_period": "Time period if mentioned for {entity_name}"
         }},
         "specialization": [
-            "List of specializations, genres, or focus areas"
+            "List of {entity_name}'s specializations, genres, or focus areas"
         ],
         "notable_associations": [
-            "List of notable people, organizations, or events associated"
+            "List of people, organizations, or events specifically associated with {entity_name}"
         ]
     }},
     "search_quality": {{
         "sources_analyzed": {len(snippets)},
         "information_richness": "low/medium/high",
         "confidence_level": "low/medium/high",
-        "gaps_identified": ["List any information gaps"]
+        "gaps_identified": ["List any information gaps about {entity_name}"],
+        "entity_specific_results": "How many search results actually contain information about {entity_name} specifically"
     }}
 }}
 
-Focus on accuracy and only include information that can be directly inferred from the search results. If information is unclear or missing, indicate this appropriately."""
+REMEMBER: Only include social media accounts and websites that you can verify belong to "{entity_name}" specifically. When in doubt, leave empty rather than assign incorrect accounts."""
 
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(

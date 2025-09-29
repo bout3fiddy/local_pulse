@@ -95,6 +95,11 @@ class EntityDeduplicationService:
 
             logger.info(f"Processing entity: {entity_name} ({entity_type})")
 
+            # Filter out irrelevant entity types completely (don't store them at all)
+            if not self._should_enrich_entity_type(entity_type) and not force_enrichment:
+                logger.info(f"🗑️  Entity completely filtered out (irrelevant type): {entity_name} ({entity_type})")
+                continue
+
             if force_enrichment:
                 # Force mode: always mark for enrichment
                 entity['needs_enrichment'] = True
@@ -124,13 +129,14 @@ class EntityDeduplicationService:
                 logger.info(f"Entity fuzzy match: {entity_name} → {similar_entity['name']}")
                 continue
 
-            # Mark for enrichment - this should happen for ALL entities in empty database
+            # Mark relevant entity types for enrichment
             entity['needs_enrichment'] = True
             resolved_entities.append(entity)
             logger.info(f"✅ Entity marked for enrichment: {entity_name} ({entity_type})")
 
         enrichment_count = sum(1 for e in resolved_entities if e.get('needs_enrichment'))
-        logger.info(f"Entity resolution complete: {len(resolved_entities)} total, {enrichment_count} need enrichment")
+        filtered_count = len(entities) - len(resolved_entities)
+        logger.info(f"Entity resolution complete: {len(resolved_entities)} total entities (filtered out {filtered_count} irrelevant), {enrichment_count} need enrichment")
 
         return resolved_entities
 
@@ -188,6 +194,58 @@ class EntityDeduplicationService:
             'fuzzy_match': True
         })
         return merged
+
+    def _should_enrich_entity_type(self, entity_type: str) -> bool:
+        """
+        Determine if an entity type should be enriched.
+        
+        Only enrich meaningful entities: venues, events, and performers.
+        Skip addresses, schedules, dates, and other metadata entities.
+        
+        @param entity_type: The entity type to check
+        @return: True if the entity should be enriched, False otherwise
+        """
+        if not entity_type:
+            return False
+            
+        entity_type_lower = entity_type.lower()
+        
+        # Entity types that should be enriched (venues, events, performers)
+        enrichable_types = {
+            # Venues and locations
+            'venue', 'location', 'place',
+            
+            # Events
+            'event', 'festival', 'conference', 'workshop', 'show', 'concert',
+            
+            # Performers and people
+            'artist', 'musician', 'performer', 'band', 'dj', 'mc',
+            'speaker', 'author', 'activist', 'entrepreneur', 'designer',
+            'illustrator', 'photographer', 'director', 'producer',
+            
+            # Organizations
+            'organization', 'collective', 'company', 'group'
+        }
+        
+        # Entity types that should NOT be enriched (metadata)
+        non_enrichable_types = {
+            'address', 'schedule', 'date', 'time', 'datetime',
+            'price', 'cost', 'currency', 'duration',
+            'website', 'url', 'email', 'phone',
+            'ticket', 'reservation', 'booking'
+        }
+        
+        # Check if entity type is explicitly non-enrichable
+        if entity_type_lower in non_enrichable_types:
+            return False
+            
+        # Check if entity type is explicitly enrichable
+        if entity_type_lower in enrichable_types:
+            return True
+            
+        # For unknown types, be conservative and don't enrich
+        # This prevents enriching random metadata entities
+        return False
 
 class EnrichmentCacheManager:
     """
