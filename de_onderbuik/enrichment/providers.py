@@ -736,6 +736,36 @@ class GoogleCSESocialMediaEnrichmentProvider:
                         "platform": platform
                     }
 
+            # ENHANCEMENT: If we found a website, scrape it for more accurate social media links
+            # This fixes the cross-contamination bug where search results contain other artists' social media
+            website_url = social_platforms.get("website", {}).get("url")
+            
+            if website_url:
+                try:
+                    from de_onderbuik.scrapers.simple_website_scraper import SimpleWebsiteScraper
+                    scraper = SimpleWebsiteScraper(timeout=5)  # Short timeout for performance
+                    
+                    self.logger.info(f"🌐 Scraping website for accurate social media links: {website_url}")
+                    scraped_links = scraper.scrape_social_media(website_url)
+                    
+                    # Replace unreliable search-based social media links with accurate website-scraped ones
+                    for platform, scraped_url in scraped_links.items():
+                        if platform in relevant_platforms and platform != "website":  # Don't replace the website itself
+                            self.logger.info(f"✅ Replacing {platform} link with website-scraped version: {scraped_url}")
+                            social_platforms[platform] = {
+                                "found": True,
+                                "url": scraped_url,
+                                "platform": platform
+                            }
+                    
+                    if scraped_links:
+                        self.logger.info(f"🎯 Successfully scraped {len(scraped_links)} social media links from {entity_name}'s website")
+                        
+                except Exception as e:
+                    # Don't fail the entire enrichment if website scraping fails
+                    self.logger.warning(f"Website scraping failed for {entity_name} ({website_url}): {e}")
+                    # Continue with original search-based social media links
+
             enrichment_result = {
                 # Format expected by extract.py lines 708-734
                 "social_platforms": social_platforms,
