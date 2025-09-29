@@ -136,15 +136,22 @@ Rules:
 ENTITY TYPE GUIDELINES:
 - Infer entity types based on poster context and role, not rigid rules
 - For people: Consider their likely role (Artist, Musician, Speaker, Activist, Author, etc.)
-- For places: Use "Venue", "Location", or "Address" as appropriate
+- For places: Use "Venue" or "Location" only (never "Address")
 - For events: Use "Event", "Festival", "Workshop", "Conference", etc.
 - For organizations: Use "Organization", "Collective", "Company", etc.
-- For temporal info: Use "Date", "Time", "Schedule"
+
+CRITICAL: DO NOT extract these as entities (they are metadata, not enrichable entities):
+- Dates, times, schedules (temporal information)
+- Addresses, street names (location metadata)
+- Prices, costs, currency amounts
+- Website URLs, emails, phone numbers
+- These should be captured in the events section or poster_text, NOT as entities
 
 AVOID VAGUE TYPES:
 - Don't use compound types with "/" (choose the most specific single type)
 - Don't use generic terms like "Participant", "Vendor", "Entity"
 - Don't use "Person" when you can infer their role/profession
+- Don't extract dates, times, addresses, or schedules as entities
 
 CONTEXT CLUES FOR ENTITY TYPES:
 - Art/illustration events → likely "Artist", "Illustrator", "Designer"

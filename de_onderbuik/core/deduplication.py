@@ -95,8 +95,9 @@ class EntityDeduplicationService:
 
             logger.info(f"Processing entity: {entity_name} ({entity_type})")
 
-            # Filter out irrelevant entity types completely (don't store them at all)
-            if not self._should_enrich_entity_type(entity_type) and not force_enrichment:
+            # CRITICAL: Always filter out irrelevant entity types (dates, addresses, schedules)
+            # Even in force mode, we should never store these as entities
+            if not self._should_enrich_entity_type(entity_type):
                 logger.info(f"🗑️  Entity completely filtered out (irrelevant type): {entity_name} ({entity_type})")
                 continue
 
@@ -392,7 +393,7 @@ class DeduplicationRouter:
         }
 
     async def _fetch_poster_entities(self, poster_id: str) -> List[Dict]:
-        """Fetch all entities for a poster."""
+        """Fetch all entities for a poster, filtering out metadata entity types."""
         query = """
             SELECT entity_id, name, entity_type, confidence, insights, is_musical,
                    description, search_query, social_media, google_places, enriched_at
@@ -406,6 +407,19 @@ class DeduplicationRouter:
 
         entities = []
         for row in rows:
+            # CRITICAL: Filter out metadata entity types even from database
+            entity_type_lower = row['entity_type'].lower()
+            non_enrichable_types = {
+                'address', 'schedule', 'date', 'time', 'datetime',
+                'price', 'cost', 'currency', 'duration',
+                'website', 'url', 'email', 'phone',
+                'ticket', 'reservation', 'booking'
+            }
+            
+            if entity_type_lower in non_enrichable_types:
+                logger.info(f"🗑️  Filtered out metadata entity from cache retrieval: {row['name']} ({row['entity_type']})")
+                continue
+            
             entity = dict(row)
             # Parse JSON fields (only add if has actual data)
             if entity['social_media']:
@@ -748,7 +762,7 @@ class DatabaseReconstructor:
         return dict(result) if result else None
 
     async def _fetch_poster_entities_for_json(self, poster_id: str) -> List[Dict]:
-        """Fetch entities in JSON format."""
+        """Fetch entities in JSON format, filtering out metadata entity types."""
         query = """
             SELECT name, entity_type, confidence, insights, is_musical,
                    description, search_query, social_media, google_places, spotify
@@ -762,6 +776,20 @@ class DatabaseReconstructor:
 
         entities = []
         for row in rows:
+            # CRITICAL: Filter out metadata entity types even from database
+            # This handles old bad data that may have been stored before the fix
+            entity_type_lower = row['entity_type'].lower()
+            non_enrichable_types = {
+                'address', 'schedule', 'date', 'time', 'datetime',
+                'price', 'cost', 'currency', 'duration',
+                'website', 'url', 'email', 'phone',
+                'ticket', 'reservation', 'booking'
+            }
+            
+            if entity_type_lower in non_enrichable_types:
+                logger.info(f"🗑️  Filtered out metadata entity from database output: {row['name']} ({row['entity_type']})")
+                continue
+            
             entity = {
                 "name": row['name'],
                 "entity_type": row['entity_type'],

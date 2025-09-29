@@ -619,8 +619,8 @@ REMEMBER: Only include social media accounts and websites that you can verify be
         entity_analysis = ai_synthesis.get("entity_analysis", {})
         search_quality = ai_synthesis.get("search_quality", {})
 
-        # Extract social media links from search results
-        social_media = self._extract_social_media_from_results(search_results)
+        # Extract social media links from search results with entity verification
+        social_media = self._extract_social_media_from_results(search_results, entity_name)
 
         return {
             "query": query,
@@ -663,12 +663,15 @@ REMEMBER: Only include social media accounts and websites that you can verify be
             }
         }
 
-    def _extract_social_media_from_results(self, search_results: dict[str, Any]) -> dict[str, str]:
+    def _extract_social_media_from_results(self, search_results: dict[str, Any], entity_name: str = "") -> dict[str, str]:
         """
-        Extract relevant social media links from search results.
+        Extract relevant social media links from search results with entity verification.
 
         Focus on: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, and official websites.
         Exclude: LinkedIn, Facebook groups, generic pages.
+        
+        ENHANCEMENT: Verify that social media URLs likely belong to the searched entity
+        to prevent cross-contamination (e.g., PATZ VAN DER SLOOT getting BOB MOLLEMA's Instagram).
         """
         social_media = {}
 
@@ -678,21 +681,27 @@ REMEMBER: Only include social media accounts and websites that you can verify be
 
             # Instagram profiles
             if "instagram.com" in url_lower and "/p/" not in url_lower:
-                social_media["instagram"] = url
+                # ENHANCEMENT: Basic verification for Instagram URLs
+                if self._is_social_url_likely_for_entity(url, entity_name, "instagram"):
+                    social_media["instagram"] = url
             # TikTok profiles
             elif "tiktok.com" in url_lower and "/@" in url_lower:
-                social_media["tiktok"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "tiktok"):
+                    social_media["tiktok"] = url
             # YouTube channels (not individual videos)
             elif "youtube.com" in url_lower and ("/c/" in url_lower or "/channel/" in url_lower or "/@" in url_lower):
-                social_media["youtube"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "youtube"):
+                    social_media["youtube"] = url
             # Snapchat profiles
             elif "snapchat.com" in url_lower and "/add/" in url_lower:
-                social_media["snapchat"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "snapchat"):
+                    social_media["snapchat"] = url
             # Facebook profiles (not groups or posts)
             elif "facebook.com" in url_lower and "/groups/" not in url_lower and "/posts/" not in url_lower and "/photo.php" not in url_lower:
                 # Only include if it looks like a profile/page
                 if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
-                    social_media["facebook"] = url
+                    if self._is_social_url_likely_for_entity(url, entity_name, "facebook"):
+                        social_media["facebook"] = url
             # Official websites (common artist/creative domains)
             elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
                 # Only include if it looks like a personal/official website
@@ -700,6 +709,70 @@ REMEMBER: Only include social media accounts and websites that you can verify be
                     social_media["website"] = url
 
         return social_media
+
+    def _is_social_url_likely_for_entity(self, url: str, entity_name: str, platform: str) -> bool:
+        """
+        Check if a social media URL likely belongs to the searched entity.
+        
+        This prevents cross-contamination where search results contain mentions
+        of other people's social media accounts.
+        
+        @param url: Social media URL to check
+        @param entity_name: Name of entity being searched for
+        @param platform: Social media platform (instagram, tiktok, etc.)
+        @return: True if URL likely belongs to entity, False otherwise
+        """
+        if not entity_name or not url:
+            return True  # Default to accepting if no entity name provided
+        
+        url_lower = url.lower()
+        
+        # Extract potential username from URL
+        username = ""
+        if platform == "instagram":
+            # Extract Instagram username: instagram.com/username or instagram.com/username/
+            import re
+            match = re.search(r'instagram\.com/([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "tiktok":
+            # Extract TikTok username: tiktok.com/@username
+            match = re.search(r'tiktok\.com/@([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "youtube":
+            # Extract YouTube username: youtube.com/@username or youtube.com/c/username
+            match = re.search(r'youtube\.com/(?:@|c/)([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "facebook":
+            # Extract Facebook username: facebook.com/username
+            match = re.search(r'facebook\.com/([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        
+        if not username:
+            return True  # Accept if we can't extract username
+        
+        # Clean entity name for comparison
+        entity_clean = entity_name.lower().replace(" ", "").replace("-", "").replace("_", "")
+        username_clean = username.replace("-", "").replace("_", "").replace(".", "")
+        
+        # Check for obvious mismatches
+        # If the username contains the entity name or vice versa, it's likely correct
+        if entity_clean in username_clean or username_clean in entity_clean:
+            return True
+        
+        # Check for common variations
+        entity_parts = entity_name.lower().split()
+        for part in entity_parts:
+            if len(part) > 3 and part in username_clean:  # Skip very short words
+                return True
+        
+        # If username is completely different from entity name, it's likely wrong
+        # This catches cases like "bobmollema" when searching for "PATZ VAN DER SLOOT"
+        logger.warning(f"🚫 Rejecting {platform} URL {url} for entity '{entity_name}' - username '{username}' doesn't match")
+        return False
 
 
     def _process_search_response(self, response: dict[str, Any], query: str, response_time: float) -> dict[str, Any]:
