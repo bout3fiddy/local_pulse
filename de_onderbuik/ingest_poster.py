@@ -1,34 +1,42 @@
 """
-Poster Ingestion Pipeline - SSCD-Based Deduplication
+Poster Ingestion Pipeline - Event Classification + SSCD Deduplication
 
 Purpose:
-    Ingests poster images and detects duplicates using SSCD (Self-Supervised
-    Copy Detection) embeddings. SSCD achieves 100% accuracy on test dataset,
-    correctly identifying duplicate posters even when photographed from
-    different angles, lighting conditions, and distances.
+    Ingests poster images with two-stage filtering:
+    1. Moondream event classification (95% accuracy, rejects non-event posters)
+    2. SSCD duplicate detection (100% accuracy, rejects duplicate event posters)
+    
+    This pipeline ensures only unique, event-related posters are accepted for
+    enrichment, filtering out advertisements, menus, and duplicate submissions.
 
 Critical Components:
-    - PosterIngestionPipeline: Main pipeline orchestrator with SSCD
-    - SSCDDeduplicationChecker: Database-backed similarity search
+    - PosterIngestionPipeline: Main pipeline orchestrator
+    - MoondreamEventClassifier: Event vs non-event classification (Step 1)
+    - SSCDDeduplicationChecker: Duplicate detection (Step 2)
     - PosterStorageManager: Local image storage organization
     - IngestionResult: Rich result container with statistics
 
 Navigation:
     - PosterIngestionPipeline.ingest(): Main entry point
-    - SSCDDeduplicationChecker.find_similar(): Fast embedding search
-    - PosterStorageManager.store_poster(): Local storage management
+    - Step 1: Moondream classification (reject non-events)
+    - Step 2: SSCD embedding extraction
+    - Step 3: Duplicate detection
+    - Step 4: Storage and database insertion
 
 Design Decisions:
-    - SSCD ResNet50 embeddings only (no CPU OCR needed)
-    - 100% F1 score on test data (perfect duplicate detection)
+    - Moondream Cloud API for event classification (free tier: 5000/day)
+    - Event classification accuracy: 95% (19/20 in testing)
+    - Classification time: ~0.7s per image
+    - SSCD ResNet50 embeddings for duplicate detection
+    - SSCD accuracy: 100% F1 score on test data
     - Cosine similarity threshold: 0.80 (optimal from testing)
-    - Fast processing: 0.3s per image
+    - Total processing: ~1.0s per image (0.7s Moondream + 0.3s SSCD)
     - Local filesystem storage (no cloud dependencies)
-    - Text extraction handled separately in enrichment pipeline
 """
 
 import hashlib
 import logging
+import os
 import shutil
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -38,6 +46,7 @@ from typing import Optional, Tuple
 import numpy as np
 from asyncpg import Pool
 
+from de_onderbuik.extractors.moondream_classifier import MoondreamEventClassifier
 from de_onderbuik.extractors.sscd_extractor import SSCDExtractor
 
 logger = logging.getLogger(__name__)
@@ -48,7 +57,9 @@ class IngestionResult:
     """
     Result container for poster ingestion with comprehensive metadata.
     
-    @param accepted: Whether poster was accepted (unique) or rejected (duplicate)
+    @param accepted: Whether poster was accepted (unique event) or rejected
+    @param is_event_poster: Whether classified as event poster (Moondream)
+    @param classification_confidence: Confidence score from Moondream (0-1)
     @param sscd_similarity: Cosine similarity to closest match (if duplicate)
     @param duplicate_poster_id: ID of existing poster if duplicate found
     @param stored_path: Local path where unique poster was stored
@@ -56,6 +67,8 @@ class IngestionResult:
     @param rejection_reason: Explanation if poster was rejected
     """
     accepted: bool
+    is_event_poster: Optional[bool] = None
+    classification_confidence: Optional[float] = None
     sscd_similarity: Optional[float] = None
     duplicate_poster_id: Optional[str] = None
     stored_path: Optional[str] = None
@@ -231,29 +244,39 @@ class SSCDDeduplicationChecker:
 
 class PosterIngestionPipeline:
     """
-    Main pipeline for ingesting posters with SSCD-based deduplication.
+    Main pipeline for ingesting posters with event classification + deduplication.
     
-    Achieves 100% F1 score on test dataset with perfect duplicate detection.
-    Fast processing: 0.3s per image (SSCD only, no CPU OCR overhead).
+    Two-stage filtering:
+    1. Moondream event classification (95% accuracy, ~0.7s per image)
+    2. SSCD duplicate detection (100% F1 score, ~0.3s per image)
+    
+    Total processing: ~1.0s per image.
     """
     
     def __init__(
         self,
         db_pool: Pool,
         storage_dir: str = "storage/posters",
-        similarity_threshold: float = 0.80
+        similarity_threshold: float = 0.80,
+        moondream_api_key: Optional[str] = None
     ):
         """
-        Initialize ingestion pipeline with SSCD deduplication.
+        Initialize ingestion pipeline with event classification and deduplication.
         
         @param db_pool: Database connection pool
         @param storage_dir: Base directory for poster storage
         @param similarity_threshold: SSCD similarity threshold (0.78-0.85 recommended)
+        @param moondream_api_key: Moondream API key (uses MOONDREAM_API_KEY env var if None)
         """
         self.db_pool = db_pool
         self.similarity_threshold = similarity_threshold
         
-        # SSCD extractor only
+        # Event classification (Step 1)
+        self.event_classifier = MoondreamEventClassifier(
+            api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY')
+        )
+        
+        # SSCD extractor (Step 2)
         self.sscd_extractor = SSCDExtractor(model_name="resnet50")
         
         # Storage and deduplication
@@ -265,14 +288,24 @@ class PosterIngestionPipeline:
             'total_ingested': 0,
             'accepted': 0,
             'rejected': 0,
+            'rejected_non_event': 0,
+            'rejected_duplicate': 0,
             'total_processing_time': 0.0
         }
         
-        logger.info(f"🚀 SSCD ingestion pipeline initialized (threshold: {similarity_threshold})")
+        logger.info(f"🚀 Ingestion pipeline initialized")
+        logger.info(f"   Event classification: Moondream Cloud API (95% accuracy)")
+        logger.info(f"   Duplicate detection: SSCD (threshold: {similarity_threshold})")
     
     async def ingest(self, image_path: str) -> IngestionResult:
         """
-        Ingest a single poster image with SSCD deduplication.
+        Ingest a single poster image with event classification and deduplication.
+        
+        Pipeline steps:
+        1. Moondream event classification (reject non-events)
+        2. SSCD embedding extraction
+        3. Duplicate detection (reject duplicates)
+        4. Storage and database insertion
         
         @param image_path: Path to poster image file
         @return: IngestionResult with acceptance/rejection details
@@ -289,13 +322,41 @@ class PosterIngestionPipeline:
             )
         
         try:
-            # Step 1: Extract SSCD embedding
-            logger.info("🎨 Step 1: Extracting SSCD embedding...")
+            # Step 1: Event classification with Moondream
+            logger.info("🔮 Step 1: Classifying poster type (event vs non-event)...")
+            classification_result = self.event_classifier.classify_poster(image_path)
+            logger.info(
+                f"✅ Classification: {'EVENT' if classification_result.is_event_poster else 'NON-EVENT'} "
+                f"(confidence: {classification_result.confidence:.2f}, "
+                f"time: {classification_result.processing_time:.2f}s)"
+            )
+            
+            # Reject non-event posters immediately
+            if not classification_result.is_event_poster:
+                logger.info(f"❌ Rejected: Non-event poster (advertisement/menu/promotional)")
+                
+                self.stats['rejected'] += 1
+                self.stats['rejected_non_event'] += 1
+                self.stats['total_ingested'] += 1
+                
+                return IngestionResult(
+                    accepted=False,
+                    is_event_poster=False,
+                    classification_confidence=classification_result.confidence,
+                    processing_time=(datetime.now() - start_time).total_seconds(),
+                    rejection_reason=(
+                        f"Non-event poster (Moondream classification: "
+                        f"'{classification_result.raw_answer}')"
+                    )
+                )
+            
+            # Step 2: Extract SSCD embedding (only for event posters)
+            logger.info("🎨 Step 2: Extracting SSCD embedding...")
             embedding_result = self.sscd_extractor.extract_embedding(image_path)
             logger.info(f"✅ Embedding extracted ({embedding_result.processing_time:.3f}s)")
             
-            # Step 2: Check for similar posters in database
-            logger.info("🔍 Step 2: Checking for similar posters...")
+            # Step 3: Check for similar posters in database
+            logger.info("🔍 Step 3: Checking for similar posters...")
             similar_poster = await self.dedup_checker.find_similar(embedding_result.embedding)
             
             if similar_poster:
@@ -303,25 +364,28 @@ class PosterIngestionPipeline:
                 logger.info(f"🔄 Duplicate detected: poster_id={duplicate_id}, similarity={similarity:.3f}")
                 
                 self.stats['rejected'] += 1
+                self.stats['rejected_duplicate'] += 1
                 self.stats['total_ingested'] += 1
                 
                 return IngestionResult(
                     accepted=False,
+                    is_event_poster=True,
+                    classification_confidence=classification_result.confidence,
                     sscd_similarity=similarity,
                     duplicate_poster_id=duplicate_id,
                     processing_time=(datetime.now() - start_time).total_seconds(),
                     rejection_reason=f"Duplicate poster (similarity: {similarity:.1%} with poster_id={duplicate_id})"
                 )
             
-            # Step 3: Store unique poster
-            logger.info("💾 Step 3: Storing unique poster...")
+            # Step 4: Store unique event poster
+            logger.info("💾 Step 4: Storing unique event poster...")
             
             # Generate short hash from embedding for filename
             embedding_hash = hashlib.md5(embedding_result.embedding.tobytes()).hexdigest()[:8]
             stored_path = self.storage_manager.store_poster(image_path, embedding_hash)
             
-            # Step 4: Store in database with embedding
-            logger.info("💾 Step 4: Storing metadata and embedding...")
+            # Step 5: Store in database with embedding
+            logger.info("💾 Step 5: Storing metadata and embedding...")
             processing_time = (datetime.now() - start_time).total_seconds()
             poster_id = await self.dedup_checker.store_with_embedding(
                 stored_path,
@@ -335,9 +399,12 @@ class PosterIngestionPipeline:
             self.stats['total_processing_time'] += processing_time
             
             logger.info(f"✅ Poster accepted: poster_id={poster_id}")
+            logger.info(f"📊 Pipeline complete: {processing_time:.2f}s total")
             
             return IngestionResult(
                 accepted=True,
+                is_event_poster=True,
+                classification_confidence=classification_result.confidence,
                 stored_path=stored_path,
                 processing_time=processing_time
             )
