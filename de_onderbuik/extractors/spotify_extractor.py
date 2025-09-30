@@ -43,8 +43,11 @@ Example Usage:
 
     extractor = SpotifyExtractor()
     artists = extractor.search_artists("Radiohead")
-    artist_details = extractor.get_artist_details(artists[0]['id'])
-    print(f"Found artist: {artist_details['name']} with {artist_details['followers']['total']} followers")
+    first_artist = artists[0]
+    artist_details = extractor.get_artist_details(first_artist['id'])
+    follower_total = artist_details['followers']['total']
+    artist_name = artist_details['name']
+    print(f"Found artist: {artist_name} with {follower_total} followers")
 
 Performance Notes:
     - API response time: ~200-800ms depending on query complexity
@@ -956,100 +959,93 @@ def display_rich_artist_results(artist_data: dict[str, Any]) -> None:
 
     @param artist_data: Artist information dictionary
     """
-    try:
-        from de_onderbuik.utils.rich_utils import get_console, print_panel
 
-        console = get_console()
-        if not console:
-            # Fallback to simple display
-            print(f"\nArtist: {artist_data.get('name', 'Unknown')}")
-            print(f"Popularity: {artist_data.get('popularity', 0)}/100")
-            print(f"Followers: {artist_data.get('followers', {}).get('total', 0):,}")
-            print(f"Genres: {', '.join(artist_data.get('genres', []))}")
-            return
+    from de_onderbuik.utils.rich_utils import get_console
 
-        # Rich display
-        from rich.panel import Panel
-        from rich.table import Table
-
-        name = artist_data.get("name", "Unknown Artist")
-        popularity = artist_data.get("popularity", 0)
-        followers = artist_data.get("followers", {}).get("total", 0)
-        genres = artist_data.get("genres", [])
-
-        # Main artist panel
-        embed_urls = artist_data.get('embed_urls', {})
-        artist_text = (
-            f"🎵 [bold]Name:[/bold] {name}\n"
-            f"📈 [bold]Popularity:[/bold] {popularity}/100\n"
-            f"👥 [bold]Followers:[/bold] {followers:,}\n"
-            f"🎼 [bold]Genres:[/bold] {', '.join(genres) if genres else 'No genres listed'}\n"
-            f"🔗 [bold]Spotify URL:[/bold] {artist_data.get('external_urls', {}).get('spotify', 'N/A')}\n"
-            f"📺 [bold]Embed URL:[/bold] {embed_urls.get('spotify_embed', 'N/A')}"
-        )
-
-        console.print(Panel(artist_text, title="🎤 Artist Information", border_style="green"))
-
-        # Albums table if available
-        if artist_data.get("albums") and artist_data["albums"].get("items"):
-            albums_table = Table(title="💿 Albums", show_header=True, header_style="bold magenta")
-            albums_table.add_column("Name", style="bold", min_width=20)
-            albums_table.add_column("Type", style="cyan", width=12)
-            albums_table.add_column("Release Date", width=12)
-            albums_table.add_column("Tracks", justify="right", width=8)
-
-            for album in artist_data["albums"]["items"][:10]:  # Show top 10
-                albums_table.add_row(
-                    album.get("name", "")[:40] + "..." if len(album.get("name", "")) > 40 else album.get("name", ""),
-                    album.get("album_type", "").title(),
-                    album.get("release_date", "")[:10],  # YYYY-MM-DD format
-                    str(album.get("total_tracks", 0))
-                )
-
-            console.print(albums_table)
-
-        # Top tracks table if available
-        if artist_data.get("top_tracks") and artist_data["top_tracks"].get("tracks"):
-            tracks_table = Table(title="🔥 Top Tracks", show_header=True, header_style="bold yellow")
-            tracks_table.add_column("#", style="dim", width=3)
-            tracks_table.add_column("Track Name", style="bold", min_width=25)
-            tracks_table.add_column("Album", style="cyan", min_width=20)
-            tracks_table.add_column("Popularity", justify="right", width=10)
-            tracks_table.add_column("Duration", justify="right", width=8)
-            tracks_table.add_column("Embed", justify="center", width=6)
-
-            for i, track in enumerate(artist_data["top_tracks"]["tracks"][:10], 1):
-                duration_ms = track.get("duration_ms", 0)
-                duration_str = f"{duration_ms // 60000}:{(duration_ms % 60000) // 1000:02d}"
-
-                # Add embed info
-                embed_info = "✓" if track.get("embed_urls", {}).get("spotify_embed") else "✗"
-
-                tracks_table.add_row(
-                    str(i),
-                    track.get("name", "")[:35] + "..." if len(track.get("name", "")) > 35 else track.get("name", ""),
-                    track.get("album", {}).get("name", "")[:25] + "..." if len(track.get("album", {}).get("name", "")) > 25 else track.get("album", {}).get("name", ""),
-                    f"{track.get('popularity', 0)}/100",
-                    duration_str,
-                    embed_info
-                )
-
-            console.print(tracks_table)
-
-        # Related artists if available
-        if artist_data.get("related_artists") and artist_data["related_artists"].get("artists"):
-            related_text = "\n".join([
-                f"🎭 {artist.get('name', 'Unknown')} (Popularity: {artist.get('popularity', 0)}/100)"
-                for artist in artist_data["related_artists"]["artists"][:5]
-            ])
-            console.print(Panel(related_text, title="🤝 Related Artists", border_style="blue"))
-
-    except ImportError:
-        # Fallback if rich_utils not available
+    console = get_console()
+    if not console:
+        # Fallback to simple display
         print(f"\nArtist: {artist_data.get('name', 'Unknown')}")
         print(f"Popularity: {artist_data.get('popularity', 0)}/100")
         print(f"Followers: {artist_data.get('followers', {}).get('total', 0):,}")
         print(f"Genres: {', '.join(artist_data.get('genres', []))}")
+        return
+
+    # Rich display
+    from rich.panel import Panel
+    from rich.table import Table
+
+    name = artist_data.get("name", "Unknown Artist")
+    popularity = artist_data.get("popularity", 0)
+    followers = artist_data.get("followers", {}).get("total", 0)
+    genres = artist_data.get("genres", [])
+
+    # Main artist panel
+    embed_urls = artist_data.get('embed_urls', {})
+    artist_text = (
+        f"🎵 [bold]Name:[/bold] {name}\n"
+        f"📈 [bold]Popularity:[/bold] {popularity}/100\n"
+        f"👥 [bold]Followers:[/bold] {followers:,}\n"
+        f"🎼 [bold]Genres:[/bold] {', '.join(genres) if genres else 'No genres listed'}\n"
+        f"🔗 [bold]Spotify URL:[/bold] {artist_data.get('external_urls', {}).get('spotify', 'N/A')}\n"
+        f"📺 [bold]Embed URL:[/bold] {embed_urls.get('spotify_embed', 'N/A')}"
+    )
+
+    console.print(Panel(artist_text, title="🎤 Artist Information", border_style="green"))
+
+    # Albums table if available
+    if artist_data.get("albums") and artist_data["albums"].get("items"):
+        albums_table = Table(title="💿 Albums", show_header=True, header_style="bold magenta")
+        albums_table.add_column("Name", style="bold", min_width=20)
+        albums_table.add_column("Type", style="cyan", width=12)
+        albums_table.add_column("Release Date", width=12)
+        albums_table.add_column("Tracks", justify="right", width=8)
+
+        for album in artist_data["albums"]["items"][:10]:  # Show top 10
+            albums_table.add_row(
+                album.get("name", "")[:40] + "..." if len(album.get("name", "")) > 40 else album.get("name", ""),
+                album.get("album_type", "").title(),
+                album.get("release_date", "")[:10],  # YYYY-MM-DD format
+                str(album.get("total_tracks", 0))
+            )
+
+        console.print(albums_table)
+
+    # Top tracks table if available
+    if artist_data.get("top_tracks") and artist_data["top_tracks"].get("tracks"):
+        tracks_table = Table(title="🔥 Top Tracks", show_header=True, header_style="bold yellow")
+        tracks_table.add_column("#", style="dim", width=3)
+        tracks_table.add_column("Track Name", style="bold", min_width=25)
+        tracks_table.add_column("Album", style="cyan", min_width=20)
+        tracks_table.add_column("Popularity", justify="right", width=10)
+        tracks_table.add_column("Duration", justify="right", width=8)
+        tracks_table.add_column("Embed", justify="center", width=6)
+
+        for i, track in enumerate(artist_data["top_tracks"]["tracks"][:10], 1):
+            duration_ms = track.get("duration_ms", 0)
+            duration_str = f"{duration_ms // 60000}:{(duration_ms % 60000) // 1000:02d}"
+
+            # Add embed info
+            embed_info = "✓" if track.get("embed_urls", {}).get("spotify_embed") else "✗"
+
+            tracks_table.add_row(
+                str(i),
+                track.get("name", "")[:35] + "..." if len(track.get("name", "")) > 35 else track.get("name", ""),
+                track.get("album", {}).get("name", "")[:25] + "..." if len(track.get("album", {}).get("name", "")) > 25 else track.get("album", {}).get("name", ""),
+                f"{track.get('popularity', 0)}/100",
+                duration_str,
+                embed_info
+            )
+
+        console.print(tracks_table)
+
+    # Related artists if available
+    if artist_data.get("related_artists") and artist_data["related_artists"].get("artists"):
+        related_text = "\n".join([
+            f"🎭 {artist.get('name', 'Unknown')} (Popularity: {artist.get('popularity', 0)}/100)"
+            for artist in artist_data["related_artists"]["artists"][:5]
+        ])
+        console.print(Panel(related_text, title="🤝 Related Artists", border_style="blue"))
 
 
 def main():
@@ -1063,7 +1059,7 @@ def main():
     import sys
 
     try:
-        from de_onderbuik.utils.rich_utils import print_error, print_panel, setup_rich_logging
+        from de_onderbuik.utils.rich_utils import setup_rich_logging
         setup_rich_logging()
     except ImportError:
         logging.basicConfig(level=logging.INFO)

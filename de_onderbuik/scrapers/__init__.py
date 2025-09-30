@@ -6,25 +6,24 @@ Purpose:
     Handles both single-page scraping and image processing.
 
 Components:
-    - FirecrawlScraper: Clean single-page web scraping using Firecrawl API
+    - SimpleWebsiteScraper: Free social media link extraction using requests + BeautifulSoup
     - ImageProcessor: Image analysis and text extraction (ingest_image)
 
 Design Principles:
-    - Efficient single-page focus (no complex crawling)
-    - Clean content extraction without redundant filtering
-    - Cost-effective API usage
-    - Robust error handling
+    - Free, cost-effective scraping (no paid APIs)
+    - Focus on social media link extraction
+    - Robust error handling and timeouts
     - Comprehensive logging
 
 Usage:
-    from de_onderbuik.scrapers import FirecrawlScraper
+    from de_onderbuik.scrapers import SimpleWebsiteScraper
 """
 
-from .firecrawl_scraper import FirecrawlScraper
+from .simple_website_scraper import SimpleWebsiteScraper
 
 # Note: ingest_image.py doesn't export a main class, so we don't import it here
 # It can be imported directly if needed: from de_onderbuik.scrapers.ingest_image import ...
 
 __all__ = [
-    'FirecrawlScraper'
+    'SimpleWebsiteScraper'
 ]

@@ -194,8 +194,9 @@ class SpotifyEnrichmentProvider:
             entity_type = entity.entity_type.lower()
 
             # Prioritize entities that are likely to be musical performers
-            is_likely_artist = (
-                entity_type in ['performer', 'artist', 'entity'] or
+            # FIXED: Don't assume all "artist" entities are musical - check is_musical flag or specific musical types
+            is_likely_musical = (
+                entity_type in ['performer', 'musician', 'band'] or  # Explicitly musical types
                 any(music_word in entity_name for music_word in [
                     'band', 'dj', 'mc', 'feat', 'ft', 'live', 'tour', 'concert'
                 ]) or
@@ -206,7 +207,7 @@ class SpotifyEnrichmentProvider:
                 ])
             )
 
-            if is_likely_artist:
+            if is_likely_musical:
                 music_entities.append(entity)
 
         return music_entities
@@ -219,11 +220,12 @@ class SpotifyEnrichmentProvider:
         @return: Minimal Spotify data with URL and top tracks
         """
         try:
-            # Search for the artist on Spotify
+            # Search for the artist on Spotify (include external URLs)
             artists = self.extractor.search_artists(
                 query=entity.name,
                 limit=3,
-                market="US"
+                market="US",
+                include_external=True
             )
 
             if not artists:
@@ -247,21 +249,24 @@ class SpotifyEnrichmentProvider:
                 max_tracks=3
             )
 
-            # Extract top 3 track names
+            # Extract top 3 tracks with URLs and embed data
             top_tracks = []
             if artist_details.get('top_tracks', {}).get('tracks'):
                 for track in artist_details['top_tracks']['tracks'][:3]:
-                    track_name = track.get('name', '')
-                    if track_name:
-                        top_tracks.append(track_name)
+                    track_data = {
+                        'name': track.get('name', ''),
+                        'url': track.get('external_urls', {}).get('spotify', ''),
+                        'embed_url': track.get('embed_urls', {}).get('spotify_embed', ''),
+                        'id': track.get('id', ''),
+                        'popularity': track.get('popularity', 0)
+                    }
+                    top_tracks.append(track_data)
 
-            # Return minimal data structure
+            # Return data structure
             spotify_url = best_match.get('external_urls', {}).get('spotify', '')
             return {
                 'spotify_url': spotify_url,
-                'top_tracks': top_tracks,
-                'match_confidence': 'exact' if best_match['name'].lower() == entity.name.lower() else 'fuzzy',
-                'artist_name': best_match.get('name', entity.name)
+                'top_tracks': top_tracks
             }
 
         except Exception as e:
@@ -664,13 +669,27 @@ class GoogleCSESocialMediaEnrichmentProvider:
                 try:
                     # Create comprehensive search query
                     query = self._create_enrichment_query(entity, event_context)
+                    self.logger.info(f"🔍 Generated search query for {entity.name}: '{query}'")
 
-                    # Use AI synthesis for comprehensive enrichment with thread-safe extractor
-                    result = thread_safe_extractor.search_with_ai_synthesis(
-                        query=query,
+                    # Extract location context for better search targeting
+                    location = "Utrecht"  # Default
+                    if event_context:
+                        events = event_context.get("events", [])
+                        if events and events[0].get("location"):
+                            event_location = events[0]["location"].lower()
+                            if "amsterdam" in event_location:
+                                location = "Amsterdam"
+                            elif "rotterdam" in event_location:
+                                location = "Rotterdam"
+                            elif "utrecht" in event_location:
+                                location = "Utrecht"
+                    
+                    # Use multi-query AI synthesis for improved accuracy with thread-safe extractor
+                    result = thread_safe_extractor.search_with_multi_query_ai_synthesis(
                         entity_name=entity_name,
                         entity_type=entity_type,
-                        num_results=10
+                        location=location,
+                        num_results=5  # Smaller per query since we're doing multiple queries
                     )
                     # If successful, break out of retry loop
                     break
@@ -716,6 +735,36 @@ class GoogleCSESocialMediaEnrichmentProvider:
                         "url": url,
                         "platform": platform
                     }
+
+            # ENHANCEMENT: If we found a website, scrape it for more accurate social media links
+            # This fixes the cross-contamination bug where search results contain other artists' social media
+            website_url = social_platforms.get("website", {}).get("url")
+            
+            if website_url:
+                try:
+                    from de_onderbuik.scrapers.simple_website_scraper import SimpleWebsiteScraper
+                    scraper = SimpleWebsiteScraper(timeout=5)  # Short timeout for performance
+                    
+                    self.logger.info(f"🌐 Scraping website for accurate social media links: {website_url}")
+                    scraped_links = scraper.scrape_social_media(website_url)
+                    
+                    # Replace unreliable search-based social media links with accurate website-scraped ones
+                    for platform, scraped_url in scraped_links.items():
+                        if platform in relevant_platforms and platform != "website":  # Don't replace the website itself
+                            self.logger.info(f"✅ Replacing {platform} link with website-scraped version: {scraped_url}")
+                            social_platforms[platform] = {
+                                "found": True,
+                                "url": scraped_url,
+                                "platform": platform
+                            }
+                    
+                    if scraped_links:
+                        self.logger.info(f"🎯 Successfully scraped {len(scraped_links)} social media links from {entity_name}'s website")
+                        
+                except Exception as e:
+                    # Don't fail the entire enrichment if website scraping fails
+                    self.logger.warning(f"Website scraping failed for {entity_name} ({website_url}): {e}")
+                    # Continue with original search-based social media links
 
             enrichment_result = {
                 # Format expected by extract.py lines 708-734
@@ -778,47 +827,100 @@ class GoogleCSESocialMediaEnrichmentProvider:
 
     def _create_enrichment_query(self, entity: EntityData, event_context: Optional[dict[str, Any]]) -> str:
         """
-        Create optimized search query: <entity name> <entity_type> <location>
+        Create context-aware search query: <entity name> <specific_context> <location> <event_type>
 
         @param entity: Entity to create query for
-        @param event_context: Event context for location information
-        @return: Optimized search query in format: name + type + location
+        @param event_context: Event context for location and event type information
+        @return: Context-aware search query with specific event and location context
         """
         query_parts = [entity.name]
 
-        # Add entity type (simplified)
+        # Extract event type and location context for better search specificity
+        event_type_context = ""
+        location_context = ""
+        venue_name = ""
+        
+        if event_context:
+            # Get event type from events array
+            events = event_context.get("events", [])
+            if events:
+                event = events[0]
+                event_title = event.get("title", "").lower()
+                event_location = event.get("location", "")
+                
+                # Determine event type context
+                if "illustratie" in event_title or "illustration" in event_title or "art" in event_title:
+                    event_type_context = "illustration"
+                elif "festival" in event_title or "concert" in event_title or "music" in event_title:
+                    event_type_context = "music"
+                elif "market" in event_title or "markt" in event_title:
+                    event_type_context = "market"
+                
+                # Extract venue name and city
+                if event_location:
+                    venue_name = event_location
+                    if "utrecht" in event_location.lower():
+                        location_context = "Utrecht"
+                    elif "amsterdam" in event_location.lower():
+                        location_context = "Amsterdam"
+                    elif "rotterdam" in event_location.lower():
+                        location_context = "Rotterdam"
+            
+            # Fallback location detection from general location field
+            if not location_context:
+                location = event_context.get("location", "").lower()
+                if "utrecht" in location:
+                    location_context = "Utrecht"
+                elif "amsterdam" in location:
+                    location_context = "Amsterdam"
+                elif "rotterdam" in location:
+                    location_context = "Rotterdam"
+
+        # Use entity type intelligently for search context
+        entity_type_for_search = ""
         if entity.entity_type:
             entity_type_lower = entity.entity_type.lower()
-            if entity_type_lower in ["artist", "person"]:
-                query_parts.append("artist")
-            elif entity_type_lower == "venue":
-                query_parts.append("venue")
-            elif entity_type_lower in ["event", "festival"]:
-                query_parts.append("event")
-            elif entity_type_lower in ["organization", "collective", "group"]:
-                query_parts.append("organization")
+            
+            # Map entity types to search-friendly terms
+            if "artist" in entity_type_lower:
+                entity_type_for_search = "illustrator" if event_type_context == "illustration" else "artist"
+            elif "musician" in entity_type_lower:
+                entity_type_for_search = "musician"
+            elif "band" in entity_type_lower:
+                entity_type_for_search = "band"
+            elif "speaker" in entity_type_lower:
+                entity_type_for_search = "speaker"
+            elif "activist" in entity_type_lower:
+                entity_type_for_search = "activist"
+            elif "author" in entity_type_lower or "writer" in entity_type_lower:
+                entity_type_for_search = "author"
+            elif "venue" in entity_type_lower or "location" in entity_type_lower:
+                entity_type_for_search = "venue"
+            elif "organization" in entity_type_lower or "collective" in entity_type_lower:
+                entity_type_for_search = "organization"
             else:
-                query_parts.append(entity.entity_type)
+                # Use the entity type as-is, but clean it up
+                entity_type_for_search = entity.entity_type.replace("/", " ").lower()
 
-        # Add location (city name) from event context or default to Netherlands
-        location_added = False
-        if event_context:
-            location = event_context.get("location", "")
-            # Also check in other event context fields
-            all_location_text = f"{location} {event_context.get('events', [{}])[0].get('location', '') if event_context.get('events') else ''}".lower()
-
-            if "utrecht" in all_location_text:
-                query_parts.append("Utrecht")
-                location_added = True
-            elif "amsterdam" in all_location_text:
-                query_parts.append("Amsterdam")
-                location_added = True
-            elif "rotterdam" in all_location_text:
-                query_parts.append("Rotterdam")
-                location_added = True
-
-        # Default to Netherlands if no specific city found
-        if not location_added:
+        # Build comprehensive search query
+        if entity_type_for_search:
+            query_parts.append(entity_type_for_search)
+        
+        # Add venue context for better local search (but only for venues, not individuals)
+        if venue_name and venue_name.lower() != entity.name.lower():
+            # Only add venue for venue-type entities, not for individual people
+            if entity_type_for_search in ["venue", "organization", "event", "festival"]:
+                query_parts.append(f'"{venue_name}"')
+            # For individuals (artists, musicians, etc.), skip venue to avoid venue-dominated results
+        
+        # Add location context
+        if location_context:
+            query_parts.append(location_context)
+        else:
             query_parts.append("Netherlands")
+        
+        # Add event type context for disambiguation
+        if event_type_context:
+            query_parts.append(event_type_context)
 
         return " ".join(query_parts)

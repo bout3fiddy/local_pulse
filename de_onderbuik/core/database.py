@@ -22,12 +22,10 @@ Design Decisions:
     - Comprehensive error handling and logging
 """
 
-import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
 from typing import Optional
-from datetime import datetime, timedelta
 
 import asyncpg
 from asyncpg import Pool
@@ -38,20 +36,20 @@ class DatabaseManager:
     """
     Manages PostgreSQL connection pool lifecycle.
     """
-    
+
     def __init__(self):
         self.pool: Optional[Pool] = None
         self.database_url = os.getenv('DATABASE_URL')
         if not self.database_url:
             raise ValueError("DATABASE_URL environment variable is required")
-        
+
         # Sensible defaults - no environment variables needed
         self.pool_min = 1
         self.pool_max = 10
         self.statement_timeout_ms = 10000
-        
+
         logger.info(f"DatabaseManager initialized with URL: {self._mask_url(self.database_url)}")
-    
+
     def _mask_url(self, url: str) -> str:
         """Mask password in database URL for logging."""
         if '://' in url and '@' in url:
@@ -61,13 +59,13 @@ class DatabaseManager:
                 user = user_pass.split(':')[0]
                 return f"{protocol}://{user}:***@{host_db}"
         return url
-    
+
     async def initialize(self) -> Pool:
         """Initialize database connection pool."""
         if self.pool:
             logger.warning("Database pool already initialized")
             return self.pool
-        
+
         try:
             logger.info("Initializing database connection pool...")
             self.pool = await asyncpg.create_pool(
@@ -79,19 +77,19 @@ class DatabaseManager:
                     'application_name': 'de_onderbuik_extraction_pipeline'
                 }
             )
-            
+
             # Test connection
             async with self.pool.acquire() as conn:
                 version = await conn.fetchval('SELECT version()')
                 logger.info(f"Database connection successful: {version.split()[0:2]}")
-            
+
             logger.info(f"Database pool initialized: {self.pool_min}-{self.pool_max} connections")
             return self.pool
-            
+
         except Exception as e:
             logger.error(f"Failed to initialize database pool: {e}")
             raise
-    
+
     async def close(self):
         """Close database connection pool."""
         if self.pool:
@@ -106,20 +104,20 @@ _db_manager: Optional[DatabaseManager] = None
 async def get_database_pool() -> Pool:
     """Get or create the global database pool."""
     global _db_manager
-    
+
     if not _db_manager:
         _db_manager = DatabaseManager()
         await _db_manager.initialize()
-    
+
     if not _db_manager.pool:
         await _db_manager.initialize()
-    
+
     return _db_manager.pool
 
 async def close_database_pool():
     """Close the global database pool."""
     global _db_manager
-    
+
     if _db_manager:
         await _db_manager.close()
         _db_manager = None
@@ -127,6 +125,5 @@ async def close_database_pool():
 @asynccontextmanager
 async def database_transaction(pool: Pool):
     """Context manager for database transactions."""
-    async with pool.acquire() as conn:
-        async with conn.transaction():
-            yield conn
+    async with pool.acquire() as conn, conn.transaction():
+        yield conn
