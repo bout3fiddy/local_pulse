@@ -1,37 +1,42 @@
 """
-Poster Ingestion Pipeline - Event Classification + SSCD Deduplication
+Poster Ingestion Pipeline - Detection, Cropping, Classification, and Deduplication
 
 Purpose:
-    Ingests poster images with two-stage filtering:
-    1. Moondream event classification (95% accuracy, rejects non-event posters)
-    2. SSCD duplicate detection (100% accuracy, rejects duplicate event posters)
+    Ingests poster images with three-stage filtering:
+    1. Moondream poster detection + cropping with 3% padding (removes edge artifacts)
+    2. Moondream event classification on cropped image (95% accuracy)
+    3. SSCD duplicate detection on cropped image (100% accuracy)
     
-    This pipeline ensures only unique, event-related posters are accepted for
-    enrichment, filtering out advertisements, menus, and duplicate submissions.
+    This pipeline ensures only unique, cleanly-cropped event posters are accepted
+    for enrichment. Filters out: images without posters, non-event posters
+    (advertisements/menus), surrounding text artifacts, and duplicate submissions.
 
 Critical Components:
     - PosterIngestionPipeline: Main pipeline orchestrator
-    - MoondreamEventClassifier: Event vs non-event classification (Step 1)
-    - SSCDDeduplicationChecker: Duplicate detection (Step 2)
-    - PosterStorageManager: Local image storage organization
+    - MoondreamPosterDetector: Detect and crop posters with padding (Step 1)
+    - MoondreamEventClassifier: Event vs non-event classification (Step 2)
+    - SSCDDeduplicationChecker: Duplicate detection (Step 3)
+    - PosterStorageManager: Local image storage for cropped posters
     - IngestionResult: Rich result container with statistics
 
 Navigation:
     - PosterIngestionPipeline.ingest(): Main entry point
-    - Step 1: Moondream classification (reject non-events)
-    - Step 2: SSCD embedding extraction
-    - Step 3: Duplicate detection
-    - Step 4: Storage and database insertion
+    - Step 1: Poster detection and cropping (reject if no poster found)
+    - Step 2: Event classification on cropped image (reject non-events)
+    - Step 3: SSCD embedding extraction on cropped image
+    - Step 4: Duplicate detection (reject duplicates)
+    - Step 5-6: Storage of cropped image and database insertion
 
 Design Decisions:
-    - Moondream Cloud API for event classification (free tier: 5000/day)
-    - Event classification accuracy: 95% (19/20 in testing)
-    - Classification time: ~0.7s per image
-    - SSCD ResNet50 embeddings for duplicate detection
-    - SSCD accuracy: 100% F1 score on test data
+    - Moondream /detect API for "event poster" detection (free tier: 5000/day)
+    - 3% padding on all sides removes edge text and artifacts
+    - Cropping prevents models from reading surrounding text (addresses LLM leakage)
+    - Moondream /query API for event classification (95% accuracy in testing)
+    - SSCD ResNet50 embeddings for duplicate detection (100% F1 score)
     - Cosine similarity threshold: 0.80 (optimal from testing)
-    - Total processing: ~1.0s per image (0.7s Moondream + 0.3s SSCD)
-    - Local filesystem storage (no cloud dependencies)
+    - Total processing: ~8s per image (7s detection/crop + 0.7s classify + 0.3s SSCD)
+    - Stores cropped images only (not originals) for enrichment
+    - Local filesystem storage (no cloud dependencies for images)
 """
 
 import hashlib
@@ -47,6 +52,7 @@ import numpy as np
 from asyncpg import Pool
 
 from de_onderbuik.extractors.moondream_classifier import MoondreamEventClassifier
+from de_onderbuik.extractors.moondream_poster_detector import MoondreamPosterDetector
 from de_onderbuik.extractors.sscd_extractor import SSCDExtractor
 
 logger = logging.getLogger(__name__)
@@ -271,12 +277,19 @@ class PosterIngestionPipeline:
         self.db_pool = db_pool
         self.similarity_threshold = similarity_threshold
         
-        # Event classification (Step 1)
+        # Poster detection and cropping (Step 1)
+        self.poster_detector = MoondreamPosterDetector(
+            api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY'),
+            padding_percent=0.03,
+            storage_dir="storage/poster_crops"
+        )
+        
+        # Event classification (Step 2)
         self.event_classifier = MoondreamEventClassifier(
             api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY')
         )
         
-        # SSCD extractor (Step 2)
+        # SSCD extractor (Step 3)
         self.sscd_extractor = SSCDExtractor(model_name="resnet50")
         
         # Storage and deduplication
@@ -294,18 +307,20 @@ class PosterIngestionPipeline:
         }
         
         logger.info(f"🚀 Ingestion pipeline initialized")
-        logger.info(f"   Event classification: Moondream Cloud API (95% accuracy)")
-        logger.info(f"   Duplicate detection: SSCD (threshold: {similarity_threshold})")
+        logger.info(f"   1. Poster detection: Moondream /detect (3% padding)")
+        logger.info(f"   2. Event classification: Moondream /query (95% accuracy)")
+        logger.info(f"   3. Duplicate detection: SSCD (threshold: {similarity_threshold})")
     
     async def ingest(self, image_path: str) -> IngestionResult:
         """
-        Ingest a single poster image with event classification and deduplication.
+        Ingest a single poster image with detection, classification, and deduplication.
         
         Pipeline steps:
-        1. Moondream event classification (reject non-events)
-        2. SSCD embedding extraction
-        3. Duplicate detection (reject duplicates)
-        4. Storage and database insertion
+        1. Moondream poster detection and cropping (reject if no poster found)
+        2. Moondream event classification on cropped image (reject non-events)
+        3. SSCD embedding extraction on cropped image
+        4. Duplicate detection (reject duplicates)
+        5. Storage of cropped image and database insertion
         
         @param image_path: Path to poster image file
         @return: IngestionResult with acceptance/rejection details
@@ -322,16 +337,47 @@ class PosterIngestionPipeline:
             )
         
         try:
-            # Step 1: Event classification with Moondream
-            logger.info("🔮 Step 1: Classifying poster type (event vs non-event)...")
-            classification_result = self.event_classifier.classify_poster(image_path)
+            # Step 1: Detect and crop poster
+            logger.info("📐 Step 1: Detecting and cropping event poster (3% padding)...")
+            crop_result = self.poster_detector.detect_and_crop(image_path)
+            
+            if crop_result.num_posters == 0:
+                logger.info(f"❌ Rejected: No event poster detected in image")
+                
+                self.stats['rejected'] += 1
+                self.stats['rejected_non_event'] += 1
+                self.stats['total_ingested'] += 1
+                
+                return IngestionResult(
+                    accepted=False,
+                    is_event_poster=False,
+                    processing_time=(datetime.now() - start_time).total_seconds(),
+                    rejection_reason="No event poster detected in image"
+                )
+            
+            if crop_result.num_posters > 1:
+                logger.warning(
+                    f"⚠️  Multiple posters detected ({crop_result.num_posters}). "
+                    f"Processing first poster only."
+                )
+            
+            # Use the first (or only) cropped poster
+            cropped_poster_path = crop_result.cropped_paths[0]
+            logger.info(
+                f"✅ Poster detected and cropped ({crop_result.processing_time:.2f}s) "
+                f"→ {Path(cropped_poster_path).name}"
+            )
+            
+            # Step 2: Event classification on cropped image
+            logger.info("🔮 Step 2: Classifying cropped poster (event vs non-event)...")
+            classification_result = self.event_classifier.classify_poster(cropped_poster_path)
             logger.info(
                 f"✅ Classification: {'EVENT' if classification_result.is_event_poster else 'NON-EVENT'} "
                 f"(confidence: {classification_result.confidence:.2f}, "
                 f"time: {classification_result.processing_time:.2f}s)"
             )
             
-            # Reject non-event posters immediately
+            # Reject non-event posters
             if not classification_result.is_event_poster:
                 logger.info(f"❌ Rejected: Non-event poster (advertisement/menu/promotional)")
                 
@@ -350,13 +396,13 @@ class PosterIngestionPipeline:
                     )
                 )
             
-            # Step 2: Extract SSCD embedding (only for event posters)
-            logger.info("🎨 Step 2: Extracting SSCD embedding...")
-            embedding_result = self.sscd_extractor.extract_embedding(image_path)
+            # Step 3: Extract SSCD embedding from cropped poster
+            logger.info("🎨 Step 3: Extracting SSCD embedding from cropped poster...")
+            embedding_result = self.sscd_extractor.extract_embedding(cropped_poster_path)
             logger.info(f"✅ Embedding extracted ({embedding_result.processing_time:.3f}s)")
             
-            # Step 3: Check for similar posters in database
-            logger.info("🔍 Step 3: Checking for similar posters...")
+            # Step 4: Check for similar posters in database
+            logger.info("🔍 Step 4: Checking for similar posters...")
             similar_poster = await self.dedup_checker.find_similar(embedding_result.embedding)
             
             if similar_poster:
@@ -377,15 +423,16 @@ class PosterIngestionPipeline:
                     rejection_reason=f"Duplicate poster (similarity: {similarity:.1%} with poster_id={duplicate_id})"
                 )
             
-            # Step 4: Store unique event poster
-            logger.info("💾 Step 4: Storing unique event poster...")
+            # Step 5: Store cropped event poster to final location
+            logger.info("💾 Step 5: Storing cropped event poster to accepted folder...")
             
             # Generate short hash from embedding for filename
             embedding_hash = hashlib.md5(embedding_result.embedding.tobytes()).hexdigest()[:8]
-            stored_path = self.storage_manager.store_poster(image_path, embedding_hash)
+            # Store the cropped image, not the original
+            stored_path = self.storage_manager.store_poster(cropped_poster_path, embedding_hash)
             
-            # Step 5: Store in database with embedding
-            logger.info("💾 Step 5: Storing metadata and embedding...")
+            # Step 6: Store metadata in database with embedding
+            logger.info("💾 Step 6: Storing metadata and embedding in database...")
             processing_time = (datetime.now() - start_time).total_seconds()
             poster_id = await self.dedup_checker.store_with_embedding(
                 stored_path,
@@ -400,6 +447,8 @@ class PosterIngestionPipeline:
             
             logger.info(f"✅ Poster accepted: poster_id={poster_id}")
             logger.info(f"📊 Pipeline complete: {processing_time:.2f}s total")
+            logger.info(f"   Original: {Path(image_path).name}")
+            logger.info(f"   Cropped:  {Path(stored_path).name}")
             
             return IngestionResult(
                 accepted=True,
