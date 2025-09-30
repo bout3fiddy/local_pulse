@@ -97,6 +97,8 @@ torch = "2.6.0"
 scipy = "1.13.1"
 torchvision = "0.21.0"
 pgvector = "^0.4.1"
+paddleocr = "^3.2.0"
+paddlepaddle = "^3.2.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"
