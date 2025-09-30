@@ -928,8 +928,9 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
         else:
             # Fallback: use all entities for social media, filter by type for others
             all_entities_for_social = entities
-            musical_entities = [e for e in entities if e.entity_type in ['performer', 'artist']]
-            venue_entities = [e for e in entities if e.entity_type in ['venue', 'location']]
+            # FIXED: Only include entities that are explicitly musical (Musician, Band) - not visual Artists
+            musical_entities = [e for e in entities if e.entity_type.lower() in ['performer', 'musician', 'band']]
+            venue_entities = [e for e in entities if e.entity_type.lower() in ['venue', 'location']]
 
         # Prepare enrichment tasks
         enrichment_tasks = []

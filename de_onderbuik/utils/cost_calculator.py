@@ -88,6 +88,12 @@ OPENROUTER_PRICING = {
         "image_price_per_thousand": 0.0,   # No image pricing listed
         "context_limit": 1_048_576
     },
+    "google/gemini-2.5-flash-lite-preview-09-2025": {
+        "input_price_per_million": 0.10,  # $0.10/M input tokens
+        "output_price_per_million": 0.40,  # $0.40/M output tokens
+        "image_price_per_thousand": 0.0,   # No image pricing listed
+        "context_limit": 1_048_576
+    },
     # Add more models as needed
     "default": {
         "input_price_per_million": 1.0,
@@ -767,7 +773,7 @@ class CostTracker:
             total_cost = sum(call.cost for call in relevant_calls)
             costs_by_provider = dict.fromkeys(APIProvider, 0.0)
             calls_by_provider = dict.fromkeys(APIProvider, 0)
-            
+
             # New: Model-level tracking
             costs_by_model = {}
             calls_by_model = {}
@@ -776,13 +782,13 @@ class CostTracker:
             for call in relevant_calls:
                 costs_by_provider[call.provider] += call.cost
                 calls_by_provider[call.provider] += 1
-                
+
                 # Track model-level data for OpenRouter calls
                 if call.provider == APIProvider.OPENROUTER and 'model' in call.metadata:
                     model = call.metadata['model']
                     costs_by_model[model] = costs_by_model.get(model, 0.0) + call.cost
                     calls_by_model[model] = calls_by_model.get(model, 0) + 1
-                    
+
                     # Track token usage
                     if model not in tokens_by_model:
                         tokens_by_model[model] = {'input': 0, 'output': 0}
@@ -866,12 +872,12 @@ def format_cost_summary(summary: CostSummary) -> str:
         for model, cost in summary.costs_by_model.items():
             calls = summary.calls_by_model.get(model, 0)
             tokens = summary.tokens_by_model.get(model, {'input': 0, 'output': 0})
-            
+
             if calls > 0:
                 avg_cost = cost / calls
                 total_tokens = tokens['input'] + tokens['output']
                 cost_per_1k_tokens = (cost / total_tokens * 1000) if total_tokens > 0 else 0
-                
+
                 lines.append(f"  {model}:")
                 lines.append(f"    Cost: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
                 lines.append(f"    Tokens: {tokens['input']:,} input + {tokens['output']:,} output = {total_tokens:,} total")

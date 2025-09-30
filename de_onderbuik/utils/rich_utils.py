@@ -39,13 +39,11 @@ from typing import Any, Optional
 
 try:
     from rich import box
-    from rich.columns import Columns
     from rich.console import Console
     from rich.logging import RichHandler
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.table import Table
-    from rich.text import Text
     RICH_AVAILABLE = True
 except ImportError:
     RICH_AVAILABLE = False

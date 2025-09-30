@@ -126,11 +126,11 @@ class GoogleCustomSearchExtractor:
             # Initialize cost tracking
             self.cost_tracker = get_global_cost_tracker()
 
-            # Initialize OpenRouter client for AI synthesis with Gemini 2.5 Flash Lite
+            # Initialize OpenRouter client for AI synthesis with Gemini 2.5 Flash Lite Preview
             try:
-                self.openrouter_client = OpenRouterClient(model="google/gemini-2.5-flash-lite")
+                self.openrouter_client = OpenRouterClient(model="google/gemini-2.5-flash-lite-preview-09-2025")
                 self.ai_synthesis_available = True
-                logger.info("OpenRouter client initialized for AI synthesis with Gemini 2.5 Flash Lite")
+                logger.info("OpenRouter client initialized for AI synthesis with Gemini 2.5 Flash Lite Preview")
             except Exception as e:
                 self.openrouter_client = None
                 self.ai_synthesis_available = False
@@ -418,6 +418,98 @@ class GoogleCustomSearchExtractor:
         logger.info(f"AI-enhanced search completed for {entity_name}")
         return enhanced_response
 
+    def search_with_multi_query_ai_synthesis(
+        self,
+        entity_name: str,
+        entity_type: str = "Unknown",
+        location: str = "Utrecht",
+        num_results: int = DEFAULT_MAX_RESULTS,
+        **search_kwargs
+    ) -> dict[str, Any]:
+        """
+        Enhanced search using multiple targeted queries for better results.
+        
+        Uses the most effective search strategies discovered through testing:
+        1. Exact name + website
+        2. Exact name + Instagram  
+        3. Domain-specific search
+        
+        @param entity_name: Name of the entity being enriched
+        @param entity_type: Type of entity (Artist, Venue, Event, etc.)
+        @param location: Location context for search
+        @param num_results: Number of results per query
+        @return: Entity enrichment compatible JSON with improved accuracy
+        """
+        if not self.ai_synthesis_available:
+            raise GoogleCustomSearchAPIError("AI synthesis not available - OpenRouter client not initialized")
+
+        logger.info(f"Performing multi-query AI-enhanced search for entity: {entity_name} ({entity_type})")
+
+        # Define targeted search queries based on testing results
+        search_queries = [
+            f'"{entity_name}" website',  # Most effective for finding official websites
+            f'"{entity_name}" instagram',  # Effective for social media
+            f'"{entity_name}" site:instagram.com OR site:*.nl OR site:*.com',  # Domain-specific
+        ]
+        
+        # Collect all search results
+        all_snippets = []
+        all_urls = []
+        combined_search_results = {"items": []}
+        
+        for i, search_query in enumerate(search_queries, 1):
+            try:
+                logger.info(f"Multi-query search {i}/{len(search_queries)}: '{search_query}'")
+                
+                # Perform individual search
+                search_results = self.search(query=search_query, num_results=num_results, **search_kwargs)
+                
+                # Collect snippets and URLs
+                for item in search_results.get("items", []):
+                    if item.get("snippet") and item.get("link"):
+                        # Avoid duplicates
+                        if item["link"] not in all_urls:
+                            all_snippets.append(item["snippet"])
+                            all_urls.append(item["link"])
+                            combined_search_results["items"].append(item)
+                
+                logger.info(f"Query {i} found {len(search_results.get('items', []))} results")
+                
+            except Exception as e:
+                logger.warning(f"Multi-query search {i} failed: {e}")
+                continue
+
+        if not all_snippets:
+            raise GoogleCustomSearchAPIError(f"No snippets found across all queries for entity {entity_name}")
+
+        logger.info(f"Multi-query search completed: {len(all_snippets)} unique snippets from {len(search_queries)} queries")
+
+        # Synthesize with Gemini using combined results
+        ai_response = self._synthesize_with_gemini(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            snippets=all_snippets,
+            urls=all_urls,
+            query=f"Multi-query search: {', '.join(search_queries)}"
+        )
+
+        # Create enhanced response with combined search results
+        enhanced_response = self._create_entity_enrichment_response(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            search_results=combined_search_results,
+            ai_synthesis=ai_response,
+            query=f"Multi-query: {entity_name}"
+        )
+
+        # Add multi-query metadata
+        enhanced_response["search_metadata"]["multi_query"] = True
+        enhanced_response["search_metadata"]["queries_used"] = search_queries
+        enhanced_response["search_metadata"]["unique_results"] = len(all_snippets)
+
+        logger.info(f"Multi-query AI-enhanced search completed for {entity_name}")
+        return enhanced_response
+
     def _synthesize_with_gemini(
         self,
         entity_name: str,
@@ -432,54 +524,61 @@ class GoogleCustomSearchExtractor:
         # Combine snippets into context
         context = "\n\n".join([f"Source {i+1}: {snippet}" for i, snippet in enumerate(snippets)])
 
-        # Create comprehensive prompt for entity enrichment
+        # Create comprehensive prompt for entity enrichment with strict social media matching
         prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.
 
-Analyze "{entity_name}" based on these search results and return ONLY this JSON structure.
+Analyze ONLY information specifically about "{entity_name}" from these search results.
 
-FOCUS ON: Official social media profiles (Instagram, TikTok, YouTube, Snapchat, Facebook PROFILES only), personal/official websites, and accurate biographical information.
+CRITICAL SOCIAL MEDIA RULES:
+- ONLY include social media accounts that explicitly mention "{entity_name}" in the URL, profile name, or content
+- If an Instagram/social media account belongs to someone else (different name), DO NOT include it
+- If you cannot verify that a social media account belongs to "{entity_name}", leave it empty
+- Personal websites must be clearly associated with "{entity_name}" specifically
 
-EXCLUDE: LinkedIn profiles, Facebook group posts, generic company pages, news articles, unrelated content.
+ENTITY FOCUS: Only extract information that is clearly and directly about "{entity_name}".
+EXCLUDE: Information about other people, even if mentioned in the same articles/pages.
 
 Search Results:
 {context}
+
 {{
     "entity_analysis": {{
         "name": "{entity_name}",
         "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
         "confidence": 0.0-1.0,
-        "insights": "Brief insights about what this entity is and does",
+        "insights": "Brief insights about what {entity_name} specifically is and does",
         "is_musical": true/false,
-        "description": "Comprehensive 2-3 sentence description synthesizing all available information including location, specialization, notable work, dates, and context",
+        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context",
         "key_facts": [
-            "List of 3-5 key factual points about this entity"
+            "List of 3-5 key factual points specifically about {entity_name}"
         ],
         "location_info": {{
-            "city": "City name if mentioned",
-            "country": "Country if mentioned",
-            "venue_address": "Full address if this is a venue"
+            "city": "City name if mentioned for {entity_name}",
+            "country": "Country if mentioned for {entity_name}",
+            "venue_address": "Full address if {entity_name} is a venue"
         }},
         "temporal_info": {{
-            "founding_year": "Year if mentioned",
-            "event_dates": ["List of event dates if mentioned"],
-            "active_period": "Time period if mentioned"
+            "founding_year": "Year if mentioned for {entity_name}",
+            "event_dates": ["List of event dates if mentioned for {entity_name}"],
+            "active_period": "Time period if mentioned for {entity_name}"
         }},
         "specialization": [
-            "List of specializations, genres, or focus areas"
+            "List of {entity_name}'s specializations, genres, or focus areas"
         ],
         "notable_associations": [
-            "List of notable people, organizations, or events associated"
+            "List of people, organizations, or events specifically associated with {entity_name}"
         ]
     }},
     "search_quality": {{
         "sources_analyzed": {len(snippets)},
         "information_richness": "low/medium/high",
         "confidence_level": "low/medium/high",
-        "gaps_identified": ["List any information gaps"]
+        "gaps_identified": ["List any information gaps about {entity_name}"],
+        "entity_specific_results": "How many search results actually contain information about {entity_name} specifically"
     }}
 }}
 
-Focus on accuracy and only include information that can be directly inferred from the search results. If information is unclear or missing, indicate this appropriately."""
+REMEMBER: Only include social media accounts and websites that you can verify belong to "{entity_name}" specifically. When in doubt, leave empty rather than assign incorrect accounts."""
 
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
@@ -520,8 +619,8 @@ Focus on accuracy and only include information that can be directly inferred fro
         entity_analysis = ai_synthesis.get("entity_analysis", {})
         search_quality = ai_synthesis.get("search_quality", {})
 
-        # Extract social media links from search results
-        social_media = self._extract_social_media_from_results(search_results)
+        # Extract social media links from search results with entity verification
+        social_media = self._extract_social_media_from_results(search_results, entity_name)
 
         return {
             "query": query,
@@ -529,7 +628,7 @@ Focus on accuracy and only include information that can be directly inferred fro
             "search_metadata": {
                 "timestamp": self._get_current_timestamp(),
                 "provider": "google_cse_with_gemini",
-                "model_used": "google/gemini-2.5-flash-lite",
+                "model_used": "google/gemini-2.5-flash-lite-preview-09-2025",
                 "sources_analyzed": search_quality.get("sources_analyzed", 0),
                 "information_richness": search_quality.get("information_richness", "unknown"),
                 "confidence_level": search_quality.get("confidence_level", "unknown")
@@ -564,12 +663,15 @@ Focus on accuracy and only include information that can be directly inferred fro
             }
         }
 
-    def _extract_social_media_from_results(self, search_results: dict[str, Any]) -> dict[str, str]:
+    def _extract_social_media_from_results(self, search_results: dict[str, Any], entity_name: str = "") -> dict[str, str]:
         """
-        Extract relevant social media links from search results.
+        Extract relevant social media links from search results with entity verification.
 
         Focus on: Instagram, TikTok, YouTube, Snapchat, Facebook profiles, and official websites.
         Exclude: LinkedIn, Facebook groups, generic pages.
+        
+        ENHANCEMENT: Verify that social media URLs likely belong to the searched entity
+        to prevent cross-contamination (e.g., PATZ VAN DER SLOOT getting BOB MOLLEMA's Instagram).
         """
         social_media = {}
 
@@ -579,21 +681,27 @@ Focus on accuracy and only include information that can be directly inferred fro
 
             # Instagram profiles
             if "instagram.com" in url_lower and "/p/" not in url_lower:
-                social_media["instagram"] = url
+                # ENHANCEMENT: Basic verification for Instagram URLs
+                if self._is_social_url_likely_for_entity(url, entity_name, "instagram"):
+                    social_media["instagram"] = url
             # TikTok profiles
             elif "tiktok.com" in url_lower and "/@" in url_lower:
-                social_media["tiktok"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "tiktok"):
+                    social_media["tiktok"] = url
             # YouTube channels (not individual videos)
             elif "youtube.com" in url_lower and ("/c/" in url_lower or "/channel/" in url_lower or "/@" in url_lower):
-                social_media["youtube"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "youtube"):
+                    social_media["youtube"] = url
             # Snapchat profiles
             elif "snapchat.com" in url_lower and "/add/" in url_lower:
-                social_media["snapchat"] = url
+                if self._is_social_url_likely_for_entity(url, entity_name, "snapchat"):
+                    social_media["snapchat"] = url
             # Facebook profiles (not groups or posts)
             elif "facebook.com" in url_lower and "/groups/" not in url_lower and "/posts/" not in url_lower and "/photo.php" not in url_lower:
                 # Only include if it looks like a profile/page
                 if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
-                    social_media["facebook"] = url
+                    if self._is_social_url_likely_for_entity(url, entity_name, "facebook"):
+                        social_media["facebook"] = url
             # Official websites (common artist/creative domains)
             elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
                 # Only include if it looks like a personal/official website
@@ -601,6 +709,70 @@ Focus on accuracy and only include information that can be directly inferred fro
                     social_media["website"] = url
 
         return social_media
+
+    def _is_social_url_likely_for_entity(self, url: str, entity_name: str, platform: str) -> bool:
+        """
+        Check if a social media URL likely belongs to the searched entity.
+        
+        This prevents cross-contamination where search results contain mentions
+        of other people's social media accounts.
+        
+        @param url: Social media URL to check
+        @param entity_name: Name of entity being searched for
+        @param platform: Social media platform (instagram, tiktok, etc.)
+        @return: True if URL likely belongs to entity, False otherwise
+        """
+        if not entity_name or not url:
+            return True  # Default to accepting if no entity name provided
+        
+        url_lower = url.lower()
+        
+        # Extract potential username from URL
+        username = ""
+        if platform == "instagram":
+            # Extract Instagram username: instagram.com/username or instagram.com/username/
+            import re
+            match = re.search(r'instagram\.com/([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "tiktok":
+            # Extract TikTok username: tiktok.com/@username
+            match = re.search(r'tiktok\.com/@([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "youtube":
+            # Extract YouTube username: youtube.com/@username or youtube.com/c/username
+            match = re.search(r'youtube\.com/(?:@|c/)([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        elif platform == "facebook":
+            # Extract Facebook username: facebook.com/username
+            match = re.search(r'facebook\.com/([^/?&#]+)', url_lower)
+            if match:
+                username = match.group(1)
+        
+        if not username:
+            return True  # Accept if we can't extract username
+        
+        # Clean entity name for comparison
+        entity_clean = entity_name.lower().replace(" ", "").replace("-", "").replace("_", "")
+        username_clean = username.replace("-", "").replace("_", "").replace(".", "")
+        
+        # Check for obvious mismatches
+        # If the username contains the entity name or vice versa, it's likely correct
+        if entity_clean in username_clean or username_clean in entity_clean:
+            return True
+        
+        # Check for common variations
+        entity_parts = entity_name.lower().split()
+        for part in entity_parts:
+            if len(part) > 3 and part in username_clean:  # Skip very short words
+                return True
+        
+        # If username is completely different from entity name, it's likely wrong
+        # This catches cases like "bobmollema" when searching for "PATZ VAN DER SLOOT"
+        logger.warning(f"🚫 Rejecting {platform} URL {url} for entity '{entity_name}' - username '{username}' doesn't match")
+        return False
 
 
     def _process_search_response(self, response: dict[str, Any], query: str, response_time: float) -> dict[str, Any]:
