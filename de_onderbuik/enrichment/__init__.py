@@ -45,8 +45,7 @@ Performance Notes:
 """
 
 import logging
-import os
-from typing import List, Optional
+from typing import Optional
 
 from dotenv import load_dotenv
 
@@ -54,25 +53,25 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # OpenRouterClient imported where needed to avoid circular imports
-from de_onderbuik.enrichment.contracts import (
+from de_onderbuik.enrichment.contracts import (  # noqa: E402
     EnrichmentConfig,
     EnrichmentData,
     EnrichmentOrchestrator,
     EntityData,
     LocationData,
 )
-from de_onderbuik.enrichment.entity_extraction import OpenRouterEntityExtractor
-from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter
-from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter
-from de_onderbuik.enrichment.orchestrator import TextEnrichmentOrchestrator
-from de_onderbuik.enrichment.providers import (
+from de_onderbuik.enrichment.entity_extraction import OpenRouterEntityExtractor  # noqa: E402
+from de_onderbuik.enrichment.filtering import RuleBasedEnrichmentFilter  # noqa: E402
+from de_onderbuik.enrichment.formatting import ComprehensiveEnrichmentFormatter  # noqa: E402
+from de_onderbuik.enrichment.orchestrator import TextEnrichmentOrchestrator  # noqa: E402
+from de_onderbuik.enrichment.providers import (  # noqa: E402
     GoogleKGEnrichmentProvider,
     GooglePlacesEnrichmentProvider,
     SpotifyEnrichmentProvider,
 )
-from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
-from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
-from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+from de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor  # noqa: E402
+from de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor  # noqa: E402
+from de_onderbuik.extractors.spotify_extractor import SpotifyExtractor  # noqa: E402
 
 # Configure logging
 logger = logging.getLogger(__name__)

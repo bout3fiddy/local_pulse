@@ -248,7 +248,8 @@ class CPUOCRExtractor:
                 data = pytesseract.image_to_data(image, config=config['config'], output_type=pytesseract.Output.DICT)
                 confidences = [int(conf) for conf in data['conf'] if int(conf) > 0]
                 avg_confidence = sum(confidences) / len(confidences) if confidences else 0.0
-            except:
+            except (KeyError, ValueError, TypeError) as e:
+                logger.debug(f"Could not extract confidence data: {e}")
                 avg_confidence = 50.0  # Default confidence if data extraction fails
 
             return text.strip(), avg_confidence

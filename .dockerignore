@@ -32,15 +32,11 @@ tests/
 test/
 .pytest_cache/
 pytest.ini
-.pre-commit-config.yaml
 
 # Documentation
 docs/
 *.md
 README*
-CHANGELOG*
-LICENSE*
-CONTRIBUTING*
 
 # IDE and editor files
 .vscode/
@@ -49,7 +45,6 @@ CONTRIBUTING*
 *.swo
 *~
 .DS_Store
-Thumbs.db
 
 # Build artifacts
 build/
@@ -62,14 +57,11 @@ dist/
 !.env.example
 secrets/
 local_*.py
-dev_*.py
-dev_*.sh
 
-# Application-specific directories that don't need to be in the image
-example/
+# Application-specific directories
 images/
-parsed_events/
-segmented_posters/
+outputs/
+storage/
 
 # Logs
 *.log
@@ -77,44 +69,18 @@ logs/
 
 # Temporary files
 *.tmp
-*.temp
-.tmp/
 
-# Docker files (not needed in the image)
-Dockerfile*
-.dockerignore
-docker-compose*.yml
-
-# Deployment scripts (not needed in runtime)
+# Deployment scripts
 deploy*.sh
-quick_deploy.sh
 railway.toml
 
 # CI/CD
 .github/
-.gitlab-ci.yml
-.travis.yml
-.circleci/
 
-# Poetry lock file is copied explicitly, so we can ignore it here in the general copy
-# (This is handled by the COPY poetry.lock pyproject.toml ./ line in Dockerfile)
-
-# Node.js (if any)
+# Node.js
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS generated files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
 
 # Backup files
 *.bak
 *.backup
-*.old
+

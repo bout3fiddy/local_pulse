@@ -1,5 +1,5 @@
-# Multi-stage optimized Dockerfile for Local Pulse WhatsApp Bot
-# Optimized for speed and security with minimal attack surface
+# Multi-stage optimized Dockerfile for Local Pulse Ingestion API
+# Adapted from feat/faster_deployment (proven to work on Railway)
 
 # ====================================================================================
 # STAGE 1: Builder - Full Python environment for dependency installation
@@ -38,10 +38,15 @@ COPY . .
 # ====================================================================================
 # STAGE 2: Runtime - Optimized slim Python runtime
 # ====================================================================================
-# Using optimized slim image for Railway compatibility and excellent performance
 FROM python:3.11-slim
 
 WORKDIR /app
+
+# Install runtime dependencies (for OpenCV if needed later)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy Python packages and binaries from builder
 COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
@@ -49,6 +54,9 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 # Copy application code
 COPY --from=builder /app /app
+
+# Create storage directory
+RUN mkdir -p storage/posters/accepted
 
 # Create a non-root user for security
 RUN useradd --create-home --shell /bin/bash app \
@@ -58,9 +66,10 @@ USER app
 # Expose port
 EXPOSE 8080
 
-# Health check using curl (available in slim image)
+# Health check using curl
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+    CMD curl -f http://localhost:8080/api/v1/health || exit 1
 
-# Run the application
-CMD ["python", "-m", "uvicorn", "local_pulse.app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Run the application (use port 8080 to match expose and healthcheck)
+CMD ["python", "-m", "uvicorn", "apps.ingestion_api.main:app", "--host", "0.0.0.0", "--port", "8080"]
+

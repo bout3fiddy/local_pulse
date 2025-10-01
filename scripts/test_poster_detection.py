@@ -114,7 +114,7 @@ def draw_bounding_boxes(image_path: str, detections: dict, output_path: str):
     # Try to use a nice font, fall back to default
     try:
         font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 40)
-    except:
+    except (OSError, IOError):
         font = ImageFont.load_default()
     
     objects = detections.get("objects", [])
@@ -299,7 +299,7 @@ def main():
     print("="*70)
     print(f"\nOriginal image:  {args.image_path}")
     print(f"Posters found:   {num_posters}")
-    print(f"\nGenerated files:")
+    print("\nGenerated files:")
     print(f"  1. Annotated:  {annotated_path}")
     for i, path in enumerate(cropped_paths, 2):
         print(f"  {i}. Cropped:   {path}")
