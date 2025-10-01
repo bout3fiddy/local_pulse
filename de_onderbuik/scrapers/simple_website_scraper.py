@@ -44,7 +44,7 @@ Performance Notes:
 import logging
 import re
 import time
-from typing import Dict, Optional, Any
+from typing import Dict, Optional
 from urllib.parse import urljoin, urlparse
 
 try:

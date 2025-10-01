@@ -306,9 +306,9 @@ class PosterIngestionPipeline:
             'total_processing_time': 0.0
         }
         
-        logger.info(f"🚀 Ingestion pipeline initialized")
-        logger.info(f"   1. Poster detection: Moondream /detect (3% padding)")
-        logger.info(f"   2. Event classification: Moondream /query (95% accuracy)")
+        logger.info("🚀 Ingestion pipeline initialized")
+        logger.info("   1. Poster detection: Moondream /detect (3% padding)")
+        logger.info("   2. Event classification: Moondream /query (95% accuracy)")
         logger.info(f"   3. Duplicate detection: SSCD (threshold: {similarity_threshold})")
     
     async def ingest(self, image_path: str) -> IngestionResult:
@@ -342,7 +342,7 @@ class PosterIngestionPipeline:
             crop_result = self.poster_detector.detect_and_crop(image_path)
             
             if crop_result.num_posters == 0:
-                logger.info(f"❌ Rejected: No event poster detected in image")
+                logger.info("❌ Rejected: No event poster detected in image")
                 
                 self.stats['rejected'] += 1
                 self.stats['rejected_non_event'] += 1
@@ -379,7 +379,7 @@ class PosterIngestionPipeline:
             
             # Reject non-event posters
             if not classification_result.is_event_poster:
-                logger.info(f"❌ Rejected: Non-event poster (advertisement/menu/promotional)")
+                logger.info("❌ Rejected: Non-event poster (advertisement/menu/promotional)")
                 
                 self.stats['rejected'] += 1
                 self.stats['rejected_non_event'] += 1

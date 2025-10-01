@@ -125,7 +125,6 @@ mkdocstrings = {extras = ["python"], version = "^0.22.0"}
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
 # Black configuration
 [tool.black]
 line-length = 100
@@ -213,7 +212,6 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # Allow unused imports in __init__.py files
 "de_onderbuik_v4/core/contracts/*.py" = ["F401"]  # Allow unused imports in contract files
-
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
@@ -244,3 +242,4 @@ module = [
     "aiohttp.*",
 ]
 ignore_missing_imports = true
+

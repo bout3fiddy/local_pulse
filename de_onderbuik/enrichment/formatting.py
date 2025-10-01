@@ -162,10 +162,9 @@ class ComprehensiveEnrichmentFormatter:
                 sections.append(f"Filtered Content: {filtered_length} characters ({compression_ratio:.1%} retained)")
 
                 # Show full filtered content (no truncation)
-                if content_preview:
-                    sections.append(f"Full Filtered Content ({filtered_length} characters):")
-                    sections.append(filtered_content)
-                    sections.append("")
+                sections.append(f"Full Filtered Content ({filtered_length} characters):")
+                sections.append(filtered_content)
+                sections.append("")
             else:
                 sections.append(f"Content Length: {original_length} characters")
                 sections.append("Note: Content was filtered out due to noise (cookies, navigation, etc.)")

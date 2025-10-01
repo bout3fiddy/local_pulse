@@ -299,7 +299,7 @@ URL_PATTERNS = [
 # IMPLEMENTATION
 # ============================================================================
 
-from de_onderbuik.core.openrouter import OpenRouterAPIError, OpenRouterClient
+from de_onderbuik.core.openrouter import OpenRouterAPIError, OpenRouterClient  # noqa: E402
 
 
 class OpenRouterEntityExtractor:

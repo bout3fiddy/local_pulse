@@ -17,11 +17,10 @@ import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from de_onderbuik.extractors.sscd_extractor import SSCDExtractor, EmbeddingResult
+from de_onderbuik.extractors.sscd_extractor import SSCDExtractor
 from de_onderbuik.ingest_poster import (
     SSCDDeduplicationChecker,
-    PosterIngestionPipeline,
-    IngestionResult
+    PosterIngestionPipeline
 )
 
 

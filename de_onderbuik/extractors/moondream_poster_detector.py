@@ -47,14 +47,13 @@ Performance Notes:
 """
 
 import base64
-import hashlib
 import logging
 import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import requests
 from PIL import Image

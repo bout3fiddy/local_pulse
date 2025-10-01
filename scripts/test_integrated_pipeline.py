@@ -67,7 +67,7 @@ async def test_pipeline():
         filename = Path(image_path).name
         if result.accepted:
             print(f"✅ {filename}")
-            print(f"   → ACCEPTED as unique event poster")
+            print("   → ACCEPTED as unique event poster")
             print(f"   → Confidence: {result.classification_confidence:.2f}")
             print(f"   → Time: {result.processing_time:.2f}s")
         else:

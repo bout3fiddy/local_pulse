@@ -180,7 +180,7 @@ async def async_main(args) -> int:
         
         # Pipeline statistics
         stats = pipeline.get_statistics()
-        console.print(f"\n📈 [bold]Pipeline Statistics[/bold]")
+        console.print("\n📈 [bold]Pipeline Statistics[/bold]")
         console.print(f"   Total processed: {stats['total_ingested']}")
         console.print(f"   Accepted: [green]{stats['accepted']}[/green]")
         console.print(f"   Rejected: [red]{stats['rejected']}[/red]")
@@ -188,7 +188,7 @@ async def async_main(args) -> int:
         
         if 'sscd' in stats and stats['sscd'].get('total_extractions', 0) > 0:
             sscd = stats['sscd']
-            console.print(f"\n🎨 [bold]SSCD Embedding Stats[/bold]")
+            console.print("\n🎨 [bold]SSCD Embedding Stats[/bold]")
             console.print(f"   Model: {sscd.get('model', 'N/A')}")
             console.print(f"   Device: {sscd.get('device_used', 'N/A')}")
             console.print(f"   Avg extraction time: {sscd.get('average_processing_time', 0):.3f}s")

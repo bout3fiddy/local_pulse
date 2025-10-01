@@ -594,7 +594,6 @@ class Extractor:
                         vision_result, results
                     )
 
-                    enriched_text = formatted_summary
                     enrichment_summary['enrichment_time'] = time.time() - enrichment_start
 
                     # Mark entities as attempted for enrichment (database-first approach)

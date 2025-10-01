@@ -13,10 +13,9 @@ Test Coverage:
     - Error handling and graceful degradation
 """
 
-import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from de_onderbuik.enrichment.database_first_enricher import (
     EnrichmentCache,
@@ -25,7 +24,7 @@ from de_onderbuik.enrichment.database_first_enricher import (
     EnrichmentResult,
     EnrichmentStats
 )
-from de_onderbuik.enrichment.contracts import EntityData, EnrichmentConfig
+from de_onderbuik.enrichment.contracts import EntityData
 
 
 class TestEnrichmentCache:
