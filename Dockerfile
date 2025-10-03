@@ -63,13 +63,13 @@ RUN useradd --create-home --shell /bin/bash app \
     && chown -R app:app /app
 USER app
 
-# Expose port
-EXPOSE 8080
+# Expose port (Railway dynamically assigns PORT)
+EXPOSE ${PORT:-8080}
 
-# Health check using curl
+# Health check using curl (Railway uses PORT env var)
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/api/v1/health || exit 1
+    CMD curl -f http://localhost:${PORT:-8080}/api/v1/health || exit 1
 
-# Run the application (use port 8080 to match expose and healthcheck)
-CMD ["python", "-m", "uvicorn", "apps.ingestion_api.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Run the application using Railway's PORT variable (defaults to 8080 for local)
+CMD python -m uvicorn apps.ingestion_api.main:app --host 0.0.0.0 --port ${PORT:-8080}
 
