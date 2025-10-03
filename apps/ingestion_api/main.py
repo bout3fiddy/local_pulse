@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from apps.ingestion_api.dependencies import init_app_state, shutdown_app_state
 from apps.ingestion_api.routes import router
+from apps.ingestion_api.migrations import router as migrations_router
 
 # Load environment variables
 load_dotenv()
@@ -44,6 +45,7 @@ app.add_middleware(
 
 # Include routes
 app.include_router(router, prefix="/api/v1")
+app.include_router(migrations_router, prefix="/api/v1")
 
 # Startup event
 @app.on_event("startup")
