@@ -29,8 +29,9 @@ async def run_migrations(db_pool: Pool = Depends(get_db_pool)):
     """
     try:
         # Only run SSCD migration (initial schema already exists)
+        # Use simple version without pgvector (Railway doesn't have it installed)
         migrations = [
-            'migrations/004_add_sscd_embeddings.sql'
+            'migrations/004_add_sscd_embeddings_simple.sql'
         ]
         
         results = []
