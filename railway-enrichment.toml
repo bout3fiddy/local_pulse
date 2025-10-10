@@ -1,0 +1,31 @@
+# Railway Configuration for Local Pulse Enrichment Worker
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deployment/Dockerfile.enrichment"
+
+[deploy]
+startCommand = "python -m apps.enrichment_worker.main"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10
+
+# Railway Volume for poster storage (SAME volume as ingestion service)
+[[deploy.volumes]]
+mountPath = "/app/storage"
+name = "ingestion-api-volume"
+
+# Environment variables (set these in Railway dashboard):
+# - DATABASE_URL (auto-provided by Railway, same as ingestion)
+# - OPENROUTER_API_KEY (required for enrichment)
+# - MULTIMODAL_MODEL=google/gemini-2.0-flash-lite (optional)
+# - GOOGLE_PLACES_API_KEY (optional, for venue enrichment)
+# - SPOTIFY_CLIENT_ID (optional, for artist enrichment)
+# - SPOTIFY_CLIENT_SECRET (optional, for artist enrichment)
+# - GOOGLE_KG_API_KEY (optional, for knowledge graph)
+# - TAVILY_API_KEY (optional, for web search)
+# - GOOGLE_CSE_ID (optional, for custom search)
+# - GOOGLE_CSE_API_KEY (optional, for custom search)
+# - POLLING_INTERVAL=60 (optional, seconds between polls)
+# - BATCH_SIZE=5 (optional, posters per batch)
+# - STORAGE_DIR=/app/storage/posters (optional)
+
