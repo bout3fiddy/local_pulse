@@ -49,21 +49,18 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # Copy application code
 COPY --from=builder /app /app
 
-# Create storage directory
-RUN mkdir -p storage/posters/accepted
-
-# Create non-root user
-RUN useradd --create-home --shell /bin/bash app \
-    && chown -R app:app /app
-USER app
+# Note: Running as root because Railway volume mounts are owned by root
+# and we need write permissions to create subdirectories in /app/storage
+# The volume mount happens at runtime, so we can't pre-create directories
+# as a non-root user
 
 # Expose port (Railway dynamically assigns PORT)
 EXPOSE ${PORT:-8080}
 
-# Health check
+# Health check (Railway uses PORT env var, defaults to 8080)
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${PORT:-8080}/api/v1/health || exit 1
+    CMD curl -f http://localhost:8080/api/v1/health || exit 1
 
 # Run the application (use shell form for variable expansion)
-CMD sh -c "python -m uvicorn apps.ingestion_api.main:app --host 0.0.0.0 --port ${PORT:-8080}"
+CMD sh -c "python -m uvicorn apps.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"
 
