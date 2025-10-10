@@ -98,9 +98,8 @@ class EnrichmentWorker:
         # Initialize enrichment extractor
         logger.info("🔧 Initializing enrichment pipeline...")
         self.extractor = Extractor(
-            openrouter_api_key=self.config.openrouter_api_key,
-            openrouter_model=self.config.multimodal_model,
-            enable_progress=False,  # Disable progress bars in worker
+            vision_model=self.config.multimodal_model,
+            enrichment_timeout=60.0,
             max_workers=4
         )
         
