@@ -28,10 +28,11 @@ async def run_migrations(db_pool: Pool = Depends(get_db_pool)):
     Remove or protect this endpoint in production.
     """
     try:
-        # Only run SSCD migration (initial schema already exists)
+        # Run required migrations
         # Use simple version without pgvector (Railway doesn't have it installed)
         migrations = [
-            'migrations/004_add_sscd_embeddings_simple.sql'
+            'migrations/004_add_sscd_embeddings_simple.sql',
+            'migrations/005_add_status_field.sql'
         ]
         
         results = []
@@ -50,15 +51,35 @@ async def run_migrations(db_pool: Pool = Depends(get_db_pool)):
                 
                 logger.info(f"📋 Running {migration_file}...")
                 
-                sql = migration_path.read_text()
-                await conn.execute(sql)
-                
-                results.append({
-                    "file": migration_file,
-                    "status": "success"
-                })
-                
-                logger.info(f"✅ {migration_file} complete")
+                try:
+                    sql = migration_path.read_text()
+                    await conn.execute(sql)
+                    
+                    results.append({
+                        "file": migration_file,
+                        "status": "success"
+                    })
+                    
+                    logger.info(f"✅ {migration_file} complete")
+                    
+                except Exception as e:
+                    error_msg = str(e)
+                    # Check if error is due to already existing objects
+                    if "already exists" in error_msg or "duplicate" in error_msg.lower():
+                        results.append({
+                            "file": migration_file,
+                            "status": "already_applied",
+                            "message": "Migration already applied or objects exist"
+                        })
+                        logger.info(f"⚠️  {migration_file} - already applied")
+                    else:
+                        results.append({
+                            "file": migration_file,
+                            "status": "failed",
+                            "error": error_msg
+                        })
+                        logger.error(f"❌ {migration_file} failed: {e}")
+                        # Continue with next migration instead of failing completely
             
             # Verify tables
             tables = await conn.fetch("""
