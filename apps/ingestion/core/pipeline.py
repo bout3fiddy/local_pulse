@@ -215,9 +215,9 @@ class SSCDDeduplicationChecker:
         query = """
             INSERT INTO posters (
                 text_hash, file_path, processing_date, total_processing_time,
-                vision_model, enrichment_providers,
+                vision_model, enrichment_providers, status,
                 sscd_embedding, embedding_model, embedding_extracted_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             RETURNING poster_id
         """
         
@@ -230,8 +230,9 @@ class SSCDDeduplicationChecker:
                 stored_path,
                 datetime.now(),
                 time_interval,
-                "pending_enrichment",
+                "moondream",  # Actual vision model used for detection
                 [],
+                "pending_enrichment",  # Status field
                 embedding_list,
                 "resnet50",
                 datetime.now()
@@ -272,10 +273,12 @@ class PosterIngestionPipeline:
         self.similarity_threshold = similarity_threshold
         
         # Poster detection and cropping (Step 1)
+        # Use volume mount path for poster crops
+        crops_dir = os.path.join(storage_dir, "poster_crops")
         self.poster_detector = MoondreamPosterDetector(
             api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY'),
             padding_percent=0.03,
-            storage_dir="storage/poster_crops"
+            storage_dir=crops_dir
         )
         
         # SSCD extractor (Step 2)

@@ -1,0 +1,402 @@
+"""
+Enrichment Worker - Main Service
+
+Purpose:
+    Background worker that continuously polls for pending posters,
+    runs enrichment pipeline, and stores results in database.
+
+Workflow:
+    1. Poll database for posters with status='pending_enrichment'
+    2. Lock rows using FOR UPDATE SKIP LOCKED (prevents concurrent processing)
+    3. Read cropped poster from file system
+    4. Run enrichment pipeline (vision analysis + API enrichment)
+    5. Store results in database (events, entities tables)
+    6. Update poster status to 'enriched' or 'failed'
+    7. Sleep for polling_interval and repeat
+
+Design Decisions:
+    - Uses SKIP LOCKED to allow multiple workers without conflicts
+    - Processes in small batches to prevent memory issues
+    - Comprehensive error handling with graceful degradation
+    - Rich logging for monitoring and debugging
+"""
+
+import asyncio
+import json
+import logging
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+import asyncpg
+from dotenv import load_dotenv
+
+from apps.enrichment_worker.config import load_config
+from apps.de_onderbuik.scrapers.extract import Extractor
+
+# Load environment variables
+load_dotenv()
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+logger = logging.getLogger(__name__)
+
+
+class EnrichmentWorker:
+    """
+    Background worker for poster enrichment.
+    
+    Polls database for pending posters and runs enrichment pipeline.
+    """
+    
+    def __init__(self, config):
+        """
+        Initialize enrichment worker.
+        
+        @param config: WorkerConfig instance
+        """
+        self.config = config
+        self.db_pool: Optional[asyncpg.Pool] = None
+        self.extractor: Optional[Extractor] = None
+        self.stats = {
+            'total_processed': 0,
+            'successful': 0,
+            'failed': 0,
+            'total_processing_time': 0.0
+        }
+        
+        logger.info("🔧 Enrichment worker initialized")
+        logger.info(f"   Polling interval: {config.polling_interval}s")
+        logger.info(f"   Batch size: {config.batch_size}")
+        logger.info(f"   Storage dir: {config.storage_dir}")
+    
+    async def initialize(self):
+        """Initialize database connection and enrichment pipeline."""
+        # Initialize database pool
+        logger.info("📊 Connecting to database...")
+        self.db_pool = await asyncpg.create_pool(
+            self.config.database_url,
+            min_size=1,
+            max_size=5,
+            command_timeout=60
+        )
+        
+        # Test connection
+        async with self.db_pool.acquire() as conn:
+            version = await conn.fetchval('SELECT version()')
+            logger.info(f"✅ Database connected: {version.split()[0:2]}")
+        
+        # Initialize enrichment extractor
+        logger.info("🔧 Initializing enrichment pipeline...")
+        self.extractor = Extractor(
+            openrouter_api_key=self.config.openrouter_api_key,
+            openrouter_model=self.config.multimodal_model,
+            enable_progress=False,  # Disable progress bars in worker
+            max_workers=4
+        )
+        
+        logger.info("✅ Enrichment worker ready")
+    
+    async def shutdown(self):
+        """Cleanup resources."""
+        if self.db_pool:
+            await self.db_pool.close()
+            logger.info("✅ Database connection closed")
+    
+    async def fetch_pending_posters(self) -> list[dict]:
+        """
+        Fetch pending posters from database using SKIP LOCKED.
+        
+        @return: List of poster records
+        """
+        query = """
+            SELECT poster_id, file_path, processing_date
+            FROM posters
+            WHERE status = 'pending_enrichment'
+            ORDER BY processing_date ASC
+            LIMIT $1
+            FOR UPDATE SKIP LOCKED
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            async with conn.transaction():
+                rows = await conn.fetch(query, self.config.batch_size)
+                return [dict(row) for row in rows]
+    
+    async def enrich_poster(self, poster_record: dict) -> tuple[bool, Optional[dict], Optional[str]]:
+        """
+        Run enrichment pipeline on a single poster.
+        
+        @param poster_record: Poster database record
+        @return: Tuple of (success, enrichment_data, error_message)
+        """
+        poster_id = poster_record['poster_id']
+        file_path = poster_record['file_path']
+        
+        try:
+            logger.info(f"📸 Processing poster_id={poster_id}")
+            
+            # Validate file exists
+            full_path = Path(file_path)
+            if not full_path.exists():
+                # Try relative to storage dir
+                full_path = Path(self.config.storage_dir).parent / file_path
+                
+                if not full_path.exists():
+                    error_msg = f"File not found: {file_path}"
+                    logger.error(f"❌ {error_msg}")
+                    return False, None, error_msg
+            
+            logger.info(f"   Reading image: {full_path}")
+            
+            # Run enrichment pipeline
+            start_time = time.time()
+            result = self.extractor.extract(str(full_path))
+            processing_time = time.time() - start_time
+            
+            logger.info(f"✅ Enrichment complete ({processing_time:.2f}s)")
+            
+            # Parse the enrichment result (it's a formatted JSON string)
+            try:
+                enrichment_data = json.loads(result)
+            except json.JSONDecodeError as e:
+                logger.warning(f"⚠️  Failed to parse enrichment JSON: {e}")
+                # Store as text if JSON parsing fails
+                enrichment_data = {"raw_output": result}
+            
+            return True, enrichment_data, None
+            
+        except Exception as e:
+            error_msg = f"Enrichment failed: {str(e)}"
+            logger.error(f"❌ {error_msg}", exc_info=True)
+            return False, None, error_msg
+    
+    async def store_enrichment_result(
+        self,
+        poster_id: str,
+        enrichment_data: dict
+    ) -> bool:
+        """
+        Store enrichment results in database.
+        
+        @param poster_id: Poster UUID
+        @param enrichment_data: Enrichment result data
+        @return: Success status
+        """
+        try:
+            async with self.db_pool.acquire() as conn:
+                async with conn.transaction():
+                    # Store entities if present
+                    if 'entities' in enrichment_data:
+                        for entity in enrichment_data.get('entities', []):
+                            await conn.execute("""
+                                INSERT INTO entities (
+                                    poster_id, name, entity_type, confidence,
+                                    insights, is_musical, description, search_query,
+                                    social_media
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                                ON CONFLICT (name, entity_type) DO NOTHING
+                            """,
+                                poster_id,
+                                entity.get('name'),
+                                entity.get('type'),
+                                entity.get('confidence', 0.5),
+                                entity.get('insights'),
+                                entity.get('is_musical', False),
+                                entity.get('description'),
+                                entity.get('search_query'),
+                                json.dumps(entity.get('social_media', {}))
+                            )
+                    
+                    # Store events if present
+                    if 'events' in enrichment_data:
+                        for event in enrichment_data.get('events', []):
+                            await conn.execute("""
+                                INSERT INTO events (
+                                    poster_id, title, description, schedule,
+                                    location, performers, pricing
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                            """,
+                                poster_id,
+                                event.get('title', 'Untitled Event'),
+                                event.get('description'),
+                                event.get('schedule', []),
+                                event.get('location'),
+                                event.get('performers', []),
+                                json.dumps(event.get('pricing', {}))
+                            )
+                    
+                    # Update poster with enriched data
+                    await conn.execute("""
+                        UPDATE posters
+                        SET 
+                            status = 'enriched',
+                            enriched_at = NOW(),
+                            extracted_text = $2,
+                            poster_text = $3,
+                            overall_theme = $4,
+                            visual_style = $5,
+                            target_audience = $6,
+                            atmosphere = $7,
+                            notable_clues = $8
+                        WHERE poster_id = $1
+                    """,
+                        poster_id,
+                        enrichment_data.get('extracted_text'),
+                        enrichment_data.get('poster_text'),
+                        enrichment_data.get('overall_theme'),
+                        enrichment_data.get('visual_style'),
+                        enrichment_data.get('target_audience'),
+                        enrichment_data.get('atmosphere'),
+                        enrichment_data.get('notable_clues', [])
+                    )
+            
+            logger.info(f"💾 Stored enrichment results for poster_id={poster_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to store enrichment results: {e}", exc_info=True)
+            return False
+    
+    async def mark_failed(self, poster_id: str, error_message: str):
+        """
+        Mark poster as failed in database.
+        
+        @param poster_id: Poster UUID
+        @param error_message: Error description
+        """
+        try:
+            async with self.db_pool.acquire() as conn:
+                await conn.execute("""
+                    UPDATE posters
+                    SET status = 'failed', failed_reason = $2
+                    WHERE poster_id = $1
+                """, poster_id, error_message[:500])  # Limit error message length
+            
+            logger.info(f"⚠️  Marked poster_id={poster_id} as failed")
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to mark poster as failed: {e}")
+    
+    async def process_batch(self):
+        """
+        Process one batch of pending posters.
+        
+        @return: Number of posters processed
+        """
+        # Fetch pending posters
+        pending = await self.fetch_pending_posters()
+        
+        if not pending:
+            return 0
+        
+        logger.info(f"📦 Found {len(pending)} pending poster(s)")
+        
+        # Process each poster
+        for poster_record in pending:
+            poster_id = poster_record['poster_id']
+            
+            # Run enrichment
+            success, enrichment_data, error_message = await self.enrich_poster(poster_record)
+            
+            if success:
+                # Store results
+                stored = await self.store_enrichment_result(poster_id, enrichment_data)
+                
+                if stored:
+                    self.stats['successful'] += 1
+                else:
+                    await self.mark_failed(poster_id, "Failed to store enrichment results")
+                    self.stats['failed'] += 1
+            else:
+                # Mark as failed
+                await self.mark_failed(poster_id, error_message)
+                self.stats['failed'] += 1
+            
+            self.stats['total_processed'] += 1
+        
+        return len(pending)
+    
+    async def run(self):
+        """
+        Main worker loop.
+        
+        Continuously polls for pending posters and processes them.
+        """
+        logger.info("🚀 Starting enrichment worker loop")
+        logger.info(f"   Polling every {self.config.polling_interval} seconds")
+        
+        try:
+            while True:
+                try:
+                    # Process one batch
+                    processed = await self.process_batch()
+                    
+                    if processed > 0:
+                        logger.info(
+                            f"📊 Batch complete: {processed} processed "
+                            f"(Total: {self.stats['total_processed']}, "
+                            f"Success: {self.stats['successful']}, "
+                            f"Failed: {self.stats['failed']})"
+                        )
+                    else:
+                        logger.debug("💤 No pending posters found")
+                    
+                    # Sleep before next poll
+                    await asyncio.sleep(self.config.polling_interval)
+                    
+                except Exception as e:
+                    logger.error(f"❌ Error in worker loop: {e}", exc_info=True)
+                    # Continue after error (don't crash the worker)
+                    await asyncio.sleep(self.config.polling_interval)
+        
+        except KeyboardInterrupt:
+            logger.info("⚠️  Received shutdown signal")
+        
+        finally:
+            logger.info("📊 Final statistics:")
+            logger.info(f"   Total processed: {self.stats['total_processed']}")
+            logger.info(f"   Successful: {self.stats['successful']}")
+            logger.info(f"   Failed: {self.stats['failed']}")
+
+
+async def main():
+    """Main entry point for enrichment worker."""
+    logger.info("=" * 80)
+    logger.info("🎨 Local Pulse - Enrichment Worker")
+    logger.info("=" * 80)
+    
+    # Load configuration
+    try:
+        config = load_config()
+    except ValueError as e:
+        logger.error(f"❌ Configuration error: {e}")
+        sys.exit(1)
+    
+    # Create worker
+    worker = EnrichmentWorker(config)
+    
+    try:
+        # Initialize
+        await worker.initialize()
+        
+        # Run worker loop
+        await worker.run()
+        
+    finally:
+        # Cleanup
+        await worker.shutdown()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+
