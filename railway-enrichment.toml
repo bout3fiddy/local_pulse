@@ -2,7 +2,7 @@
 
 [build]
 builder = "DOCKERFILE"
-dockerfilePath = "deployment/Dockerfile.enrichment"
+dockerfilePath = "Dockerfile.enrichment-worker"
 
 [deploy]
 startCommand = "python -m apps.enrichment_worker.main"
