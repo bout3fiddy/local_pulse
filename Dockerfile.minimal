@@ -20,13 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy minimal requirements (only what ingestion API needs)
-COPY requirements-ingestion.txt ./
+COPY apps/ingestion/requirements.txt ./
 
 # Install Python dependencies
-RUN pip install --no-cache-dir -r requirements-ingestion.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application source code
-COPY de_onderbuik/ ./de_onderbuik/
+# Copy application source code (only ingestion, NOT enrichment)
 COPY apps/ ./apps/
 COPY migrations/ ./migrations/
 

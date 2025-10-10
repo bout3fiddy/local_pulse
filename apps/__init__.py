@@ -1,8 +1,7 @@
 """
-Apps Module
+Applications package
 
-Purpose:
-    Contains application-level services and APIs built on top of core de_onderbuik functionality.
+Contains:
+    - ingestion_api/: FastAPI web service for poster ingestion
+    - ingestion_service/: Core ingestion business logic (standalone from enrichment)
 """
-
-
