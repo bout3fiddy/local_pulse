@@ -14,6 +14,7 @@ aiohttp>=3.9.0,<4.0.0
 requests>=2.31.0,<3.0.0
 httpx>=0.27.0,<1.0.0
 beautifulsoup4>=4.12.0,<5.0.0
+lxml>=5.0.0,<6.0.0
 
 # OpenRouter for vision analysis
 # Using direct API calls via aiohttp
@@ -24,6 +25,7 @@ spotipy>=2.23.0,<3.0.0
 
 # Google APIs
 googlemaps>=4.10.0,<5.0.0
+google-api-python-client>=2.100.0,<3.0.0
 
 # Tavily search
 tavily-python>=0.7.12,<1.0.0
@@ -31,6 +33,7 @@ tavily-python>=0.7.12,<1.0.0
 # Image processing
 opencv-python-headless>=4.8.1,<5.0.0
 imagehash>=4.3.1,<5.0.0
+pytesseract>=0.3.10,<1.0.0
 
 # Text processing  
 python-dateutil>=2.8.2,<3.0.0
@@ -38,6 +41,7 @@ python-dateutil>=2.8.2,<3.0.0
 # Rich console output
 rich>=13.0.0,<14.0.0
 
-# QR code detection (optional)
+# QR code detection
 pyzbar>=0.1.9; platform_system != "Windows"
+qrcode>=7.4.2,<8.0.0
 
