@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from apps.ingestion.api.dependencies import get_db_pool, get_ingestion_pipeline
 from apps.ingestion.api.models import (
-    ErrorResponse,
     HealthResponse,
     IngestionResponse,
     StatsResponse,
@@ -76,8 +75,7 @@ async def ingest_poster(
             is_event_poster=result.is_event_poster,
             rejection_reason=result.rejection_reason,
             poster_id=result.stored_path,
-            processing_time=result.processing_time,
-            classification_confidence=result.classification_confidence
+            processing_time=result.processing_time
         )
 
         logger.info(
@@ -147,7 +145,7 @@ async def get_stats(
         total_ingested=stats.get('total_ingested', 0),
         accepted=stats.get('accepted', 0),
         rejected=stats.get('rejected', 0),
-        rejected_non_event=stats.get('rejected_non_event', 0),
+        rejected_no_poster=stats.get('rejected_no_poster', 0),
         rejected_duplicate=stats.get('rejected_duplicate', 0),
         acceptance_rate=stats.get('acceptance_rate', 0.0),
         avg_processing_time=stats.get('avg_processing_time', 0.0)

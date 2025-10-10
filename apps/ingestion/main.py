@@ -30,7 +30,7 @@ logging.basicConfig(
 # Create FastAPI app
 app = FastAPI(
     title="Local Pulse Ingestion API",
-    description="Poster ingestion service with detection, classification, and deduplication",
+    description="Poster ingestion service with detection and deduplication. Assumes all detected posters are event posters.",
     version="1.0.0"
 )
 
