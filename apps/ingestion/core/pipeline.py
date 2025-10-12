@@ -47,6 +47,7 @@ from typing import Optional, Tuple
 import numpy as np
 from asyncpg import Pool
 
+from apps.ingestion.core.storage import get_storage_backend
 from apps.ingestion.extractors.moondream_detector import MoondreamPosterDetector
 from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
 
@@ -77,28 +78,27 @@ class IngestionResult:
 
 class PosterStorageManager:
     """
-    Manages local filesystem storage for accepted poster images.
+    Manages poster storage (Cloud Storage or local filesystem).
     """
     
     def __init__(self, storage_base_dir: str = "storage/posters"):
         """
-        Initialize storage manager.
+        Initialize storage manager with automatic backend detection.
         
-        @param storage_base_dir: Base directory for poster storage
+        @param storage_base_dir: Base directory for poster storage (or GCS path prefix)
         """
-        self.base_dir = Path(storage_base_dir)
-        self.accepted_dir = self.base_dir / "accepted"
-        self.accepted_dir.mkdir(parents=True, exist_ok=True)
+        self.storage_backend = get_storage_backend()
+        self.base_path = storage_base_dir
         
-        logger.info(f"📁 Poster storage initialized: {self.accepted_dir}")
+        logger.info(f"📁 Poster storage initialized: {type(self.storage_backend).__name__}")
     
     def store_poster(self, image_path: str, embedding_hash: str) -> str:
         """
-        Copy poster image to local storage with organized naming.
+        Store poster image using configured backend.
         
         @param image_path: Path to source image
         @param embedding_hash: Short hash for unique identification
-        @return: Path to stored image
+        @return: Path/URI to stored image
         """
         source_path = Path(image_path)
         
@@ -109,12 +109,12 @@ class PosterStorageManager:
         file_extension = source_path.suffix
         
         filename = f"{timestamp}_{embedding_hash}{file_extension}"
-        destination = self.accepted_dir / filename
+        destination_key = f"{self.base_path}/accepted/{filename}"
         
-        shutil.copy2(source_path, destination)
-        logger.info(f"📥 Poster stored: {destination}")
+        stored_path = self.storage_backend.store_file(str(source_path), destination_key)
+        logger.info(f"📥 Poster stored: {stored_path}")
         
-        return str(destination)
+        return stored_path
     
     def get_storage_stats(self) -> dict:
         """
@@ -122,11 +122,10 @@ class PosterStorageManager:
         
         @return: Dictionary with storage statistics
         """
-        accepted_count = len(list(self.accepted_dir.glob("*")))
-        
+        # Return basic stats - actual count would require GCS API call
         return {
-            "total_posters": accepted_count,
-            "storage_path": str(self.accepted_dir),
+            "storage_backend": type(self.storage_backend).__name__,
+            "storage_path": self.base_path,
         }
 
 

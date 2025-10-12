@@ -9,6 +9,9 @@ python-dotenv>=1.0.0,<2.0.0
 # Database
 asyncpg>=0.30.0,<1.0.0
 
+# Google Cloud Storage
+google-cloud-storage>=2.10.0,<3.0.0
+
 # HTTP clients for API calls
 aiohttp>=3.9.0,<4.0.0
 requests>=2.31.0,<3.0.0
