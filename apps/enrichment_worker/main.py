@@ -24,7 +24,9 @@ Design Decisions:
 import asyncio
 import json
 import logging
+import os
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -144,23 +146,52 @@ class EnrichmentWorker:
         try:
             logger.info(f"📸 Processing poster_id={poster_id}")
             
-            # Validate file exists
-            full_path = Path(file_path)
-            if not full_path.exists():
-                # Try relative to storage dir
-                full_path = Path(self.config.storage_dir).parent / file_path
+            # Handle GCS paths (gs://) vs local paths
+            temp_file = None
+            if file_path.startswith('gs://'):
+                # Download from Cloud Storage
+                from google.cloud import storage
                 
+                logger.info(f"   Downloading from GCS: {file_path}")
+                
+                # Parse GCS URI: gs://bucket/path/to/file.jpg
+                bucket_name = file_path.split('/')[2]
+                blob_path = '/'.join(file_path.split('/')[3:])
+                
+                # Download to temp file
+                client = storage.Client()
+                bucket = client.bucket(bucket_name)
+                blob = bucket.blob(blob_path)
+                
+                temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.jpg')
+                blob.download_to_filename(temp_file.name)
+                temp_file.close()
+                
+                full_path = temp_file.name
+                logger.info(f"   Downloaded to: {full_path}")
+            else:
+                # Local file path
+                full_path = Path(file_path)
                 if not full_path.exists():
-                    error_msg = f"File not found: {file_path}"
-                    logger.error(f"❌ {error_msg}")
-                    return False, None, error_msg
-            
-            logger.info(f"   Reading image: {full_path}")
+                    # Try relative to storage dir
+                    full_path = Path(self.config.storage_dir).parent / file_path
+                    
+                    if not full_path.exists():
+                        error_msg = f"File not found: {file_path}"
+                        logger.error(f"❌ {error_msg}")
+                        return False, None, error_msg
+                
+                full_path = str(full_path)
+                logger.info(f"   Reading local image: {full_path}")
             
             # Run enrichment pipeline
             start_time = time.time()
-            result = self.extractor.extract(str(full_path))
+            result = self.extractor.extract(full_path)
             processing_time = time.time() - start_time
+            
+            # Cleanup temp file if used
+            if temp_file and os.path.exists(temp_file.name):
+                os.remove(temp_file.name)
             
             logger.info(f"✅ Enrichment complete ({processing_time:.2f}s)")
             
