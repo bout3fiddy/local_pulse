@@ -1171,8 +1171,21 @@ class Extractor:
                 )
                 google_cse_extractor = GoogleCustomSearchExtractor()
 
+                # Initialize specialized enrichers (genre-specific databases)
+                specialized_enrichers = []
+                try:
+                    from apps.de_onderbuik.enrichment.specialized_enrichers import MetalArchivesEnricher
+                    metal_enricher = MetalArchivesEnricher()
+                    specialized_enrichers.append(metal_enricher)
+                    self.logger.info("✓ Metal Archives enricher initialized")
+                except Exception as e:
+                    self.logger.warning(f"Metal Archives enricher not available: {e}")
+
                 providers = [
-                    SpotifyEnrichmentProvider(spotify_extractor),
+                    SpotifyEnrichmentProvider(
+                        spotify_extractor,
+                        specialized_enrichers=specialized_enrichers
+                    ),
                     GoogleKGEnrichmentProvider(kg_extractor),
                     GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
                     GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor)
@@ -1553,13 +1566,26 @@ class Extractor:
         """Create providers for enhanced database-first enrichment."""
         providers = []
 
-        # Spotify provider
+        # Initialize specialized enrichers
+        specialized_enrichers = []
+        try:
+            from apps.de_onderbuik.enrichment.specialized_enrichers import MetalArchivesEnricher
+            metal_enricher = MetalArchivesEnricher()
+            specialized_enrichers.append(metal_enricher)
+            self.logger.info("✓ Metal Archives enricher initialized")
+        except Exception as e:
+            self.logger.warning(f"Metal Archives enricher not available: {e}")
+
+        # Spotify provider (with specialized enrichers)
         try:
             from apps.de_onderbuik.enrichment.providers import SpotifyEnrichmentProvider
             from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
 
             spotify_extractor = SpotifyExtractor()
-            spotify_provider = SpotifyEnrichmentProvider(spotify_extractor)
+            spotify_provider = SpotifyEnrichmentProvider(
+                spotify_extractor,
+                specialized_enrichers=specialized_enrichers
+            )
             if spotify_provider.is_available():
                 providers.append(spotify_provider)
                 self.logger.info("Enhanced: Spotify provider available")

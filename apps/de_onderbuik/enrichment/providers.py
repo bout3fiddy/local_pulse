@@ -48,12 +48,14 @@ Performance Notes:
 """
 
 import logging
-from typing import Any, Optional
+from difflib import SequenceMatcher
+from typing import Any, Optional, List
 
 from apps.de_onderbuik.enrichment.contracts import (
     EnrichmentConfig,
     EntityData,
 )
+from apps.de_onderbuik.enrichment.specialized_enrichers import SpecializedEnricher
 from apps.de_onderbuik.enrichment.venue_validator import VenueRelevanceValidator
 from apps.de_onderbuik.extractors.google_kg_extractor import GoogleKGExtractor
 from apps.de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
@@ -78,13 +80,19 @@ class SpotifyEnrichmentProvider:
     including popularity, followers, genres, discography, and related artists.
     """
 
-    def __init__(self, spotify_extractor: Optional[SpotifyExtractor]):
+    def __init__(
+        self, 
+        spotify_extractor: Optional[SpotifyExtractor],
+        specialized_enrichers: Optional[List[SpecializedEnricher]] = None
+    ):
         """
         Initialize Spotify enrichment provider.
 
         @param spotify_extractor: Configured Spotify extractor instance
+        @param specialized_enrichers: Optional list of specialized enrichers (e.g., Metal Archives)
         """
         self.extractor = spotify_extractor
+        self.specialized_enrichers = specialized_enrichers or []
         self.logger = logging.getLogger(f"{__name__}.SpotifyProvider")
 
     def is_available(self) -> bool:
@@ -134,7 +142,7 @@ class SpotifyEnrichmentProvider:
         def enrich_spotify_entity_wrapper(entity):
             """Wrapper function for parallel Spotify processing."""
             try:
-                enrichment = self._enrich_single_entity_minimal(entity)
+                enrichment = self._enrich_single_entity_minimal(entity, event_context)
                 if enrichment:
                     return entity.name, enrichment
                 return entity.name, None
@@ -212,18 +220,38 @@ class SpotifyEnrichmentProvider:
 
         return music_entities
 
-    def _enrich_single_entity_minimal(self, entity: EntityData) -> Optional[dict[str, Any]]:
+    def _enrich_single_entity_minimal(
+        self, 
+        entity: EntityData,
+        event_context: Optional[dict[str, Any]] = None
+    ) -> Optional[dict[str, Any]]:
         """
         Enrich a single entity with minimal Spotify data: URL and top 3 songs only.
+        
+        Now uses specialized enrichers (e.g., Metal Archives) for context-aware search.
 
         @param entity: Entity to enrich
+        @param event_context: Event context including vision analysis
         @return: Minimal Spotify data with URL and top tracks
         """
         try:
+            # NEW: Query specialized enrichers first
+            specialized_data = self._query_specialized_enrichers(entity.name, event_context)
+            
+            # Build context-aware search query
+            if specialized_data:
+                # Use hints from specialized enricher
+                query = self._build_query_with_hints(entity.name, specialized_data['hints'])
+                self.logger.info(f"🔍 Spotify search with specialized hints: '{query}'")
+            else:
+                # Fallback to generic query (can be enhanced later with vision context)
+                query = entity.name
+                self.logger.debug(f"🔍 Spotify search (no specialized enricher): '{query}'")
+            
             # Search for the artist on Spotify (include external URLs)
             artists = self.extractor.search_artists(
-                query=entity.name,
-                limit=3,
+                query=query,
+                limit=7,  # Increased for better matching
                 market="US",
                 include_external=True
             )
@@ -232,8 +260,13 @@ class SpotifyEnrichmentProvider:
                 self.logger.debug(f"No Spotify artists found for: {entity.name}")
                 return None
 
-            # Get the best match
-            best_match = self._find_best_match(entity.name, artists)
+            # Get the best match (with specialized validation if available)
+            best_match = self._find_best_match(
+                entity.name, 
+                artists,
+                event_context,
+                specialized_data
+            )
             if not best_match:
                 self.logger.debug(f"No good Spotify match found for: {entity.name}")
                 return None
@@ -326,23 +359,292 @@ class SpotifyEnrichmentProvider:
             self.logger.exception(f"Failed to enrich {entity.name}: {e}")
             return None
 
-    def _find_best_match(self, entity_name: str, artists: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
-        """Find the best matching artist from search results."""
+    def _query_specialized_enrichers(
+        self,
+        entity_name: str,
+        event_context: Optional[dict[str, Any]]
+    ) -> Optional[dict[str, Any]]:
+        """
+        Query specialized enrichers for entity data.
+        
+        @param entity_name: Name of entity
+        @param event_context: Event context with vision analysis
+        @return: Enriched data with hints or None
+        """
+        if not self.specialized_enrichers or not event_context:
+            return None
+        
+        vision_context = event_context.get('vision_context', {})
+        
+        # Find applicable enrichers
+        for enricher in self.specialized_enrichers:
+            confidence = enricher.is_applicable(vision_context)
+            
+            if confidence > 0.3:  # Activation threshold
+                self.logger.info(
+                    f"🎯 Activating {enricher.name} enricher "
+                    f"(confidence={confidence:.2f})"
+                )
+                
+                # Query the enricher
+                result = enricher.enrich_entity(entity_name)
+                
+                if result:
+                    # Get search hints
+                    hints = enricher.get_search_hints(entity_name, result)
+                    
+                    return {
+                        'data': result,
+                        'hints': hints,
+                        'enricher': enricher.name
+                    }
+        
+        return None
+    
+    def _build_query_with_hints(
+        self,
+        entity_name: str,
+        hints: dict[str, Any]
+    ) -> str:
+        """
+        Build Spotify search query using hints from specialized enricher.
+        
+        @param entity_name: Entity name
+        @param hints: Search hints from specialized enricher
+        @return: Context-aware search query
+        """
+        parts = [entity_name]
+        
+        # Add genre keywords if provided
+        genre_keywords = hints.get('genre_keywords', [])
+        if genre_keywords:
+            # Use top 1-2 most specific keywords
+            parts.extend(genre_keywords[:2])
+        
+        return ' '.join(parts)
+    
+    def _find_best_match(
+        self,
+        entity_name: str,
+        artists: list[dict[str, Any]],
+        event_context: Optional[dict[str, Any]] = None,
+        specialized_data: Optional[dict[str, Any]] = None
+    ) -> Optional[dict[str, Any]]:
+        """
+        Find best matching artist using similarity-based scoring.
+        
+        Replaces broken popularity fallback with intelligent matching that considers:
+        - Name similarity (fuzzy matching)
+        - Genre alignment with event context
+        - Validation against specialized enricher data
+        - Popularity as minor tiebreaker only
+        
+        @param entity_name: Name to match against
+        @param artists: List of Spotify artist candidates
+        @param event_context: Event context for genre validation
+        @param specialized_data: Optional data from specialized enricher
+        @return: Best matching artist or None
+        """
         if not artists:
             return None
 
         # First priority: exact name match
         for artist in artists:
             if artist['name'].lower() == entity_name.lower():
+                self.logger.debug(f"✓ Exact match found: {artist['name']}")
                 return artist
 
-        # Second priority: high popularity artist
+        # Second priority: Similarity-based scoring
+        scored_artists = []
+        
         for artist in artists:
-            if artist['popularity'] > 50:
-                return artist
-
-        # Fallback: first result
-        return artists[0]
+            score = self._score_candidate(
+                entity_name,
+                artist,
+                event_context,
+                specialized_data
+            )
+            scored_artists.append((score, artist))
+        
+        # Sort by score
+        scored_artists.sort(reverse=True, key=lambda x: x[0])
+        
+        # Log top candidates for debugging
+        if scored_artists:
+            self.logger.debug(f"Top Spotify candidates for '{entity_name}':")
+            for i, (score, artist) in enumerate(scored_artists[:3], 1):
+                self.logger.debug(
+                    f"  {i}. {artist.get('name', 'Unknown'):30} "
+                    f"Score: {score:.2f} "
+                    f"Pop: {artist.get('popularity', 0):2d}"
+                )
+        
+        # Return best match if above threshold AND passes validation
+        best_score, best_artist = scored_artists[0]
+        
+        # Threshold: 0.6 for similarity-based matching
+        if best_score >= 0.6:
+            # Additional validation: If specialized enricher provided genre data,
+            # ensure the match actually has relevant genres
+            if self._validate_genre_match(best_artist, specialized_data):
+                self.logger.info(
+                    f"✓ Selected: {best_artist.get('name')} (score={best_score:.2f})"
+                )
+                return best_artist
+            else:
+                self.logger.warning(
+                    f"✗ Match rejected: {best_artist.get('name')} has genres "
+                    f"{best_artist.get('genres', [])} which don't match specialized enricher"
+                )
+                return None
+        else:
+            self.logger.debug(
+                f"✗ No good match (best score: {best_score:.2f} < 0.6 threshold)"
+            )
+            return None
+    
+    def _validate_genre_match(
+        self,
+        artist: dict[str, Any],
+        specialized_data: Optional[dict[str, Any]]
+    ) -> bool:
+        """
+        Validate that artist genres match specialized enricher expectations.
+        
+        If specialized enricher says "doom metal", but artist has no metal genres,
+        reject the match even if name similarity is high.
+        
+        @param artist: Spotify artist data
+        @param specialized_data: Data from specialized enricher
+        @return: True if genres match or no validation needed
+        """
+        # If no specialized data, no validation needed
+        if not specialized_data or 'hints' not in specialized_data:
+            return True
+        
+        hints = specialized_data['hints']
+        genre_keywords = hints.get('genre_keywords', [])
+        
+        # If no genre keywords to validate against, accept
+        if not genre_keywords:
+            return True
+        
+        artist_genres = artist.get('genres', [])
+        
+        # If artist has no genres, we can't validate
+        # In this case, be conservative: reject if we have strong genre expectations
+        if not artist_genres:
+            # If specialized enricher provided specific genre, reject artists with no genres
+            self.logger.debug("Artist has no genres - cannot validate against specialized enricher")
+            return False
+        
+        # Check if any genre keywords appear in artist's genres
+        artist_genres_str = ' '.join(artist_genres).lower()
+        has_match = any(
+            keyword.lower() in artist_genres_str
+            for keyword in genre_keywords
+        )
+        
+        return has_match
+    
+    def _score_candidate(
+        self,
+        entity_name: str,
+        artist: dict[str, Any],
+        event_context: Optional[dict[str, Any]],
+        specialized_data: Optional[dict[str, Any]]
+    ) -> float:
+        """
+        Score a candidate artist using multiple signals.
+        
+        Scoring components:
+        - Name similarity: 0.0 to 1.0 (primary factor)
+        - Genre alignment: 0.0 to 0.3 (bonus for matching event/specialized data)
+        - Popularity: 0.0 to 0.1 (tiny tiebreaker, doesn't override similarity)
+        
+        @param entity_name: Entity name to match
+        @param artist: Spotify artist candidate
+        @param event_context: Event context for genre hints
+        @param specialized_data: Data from specialized enricher
+        @return: Total score (higher is better)
+        """
+        # Component 1: Name similarity (0.0 to 1.0)
+        similarity = SequenceMatcher(
+            None,
+            entity_name.lower(),
+            artist.get('name', '').lower()
+        ).ratio()
+        
+        # Component 2: Genre alignment bonus (0.0 to 0.3)
+        genre_bonus = self._calculate_genre_alignment(
+            artist,
+            event_context,
+            specialized_data
+        )
+        
+        # Component 3: Popularity factor (0.0 to 0.1)
+        # Small boost for established artists, but doesn't override relevance
+        popularity_bonus = min(artist.get('popularity', 0) / 1000, 0.1)
+        
+        total_score = similarity + genre_bonus + popularity_bonus
+        
+        return total_score
+    
+    def _calculate_genre_alignment(
+        self,
+        artist: dict[str, Any],
+        event_context: Optional[dict[str, Any]],
+        specialized_data: Optional[dict[str, Any]]
+    ) -> float:
+        """
+        Calculate genre alignment bonus.
+        
+        Checks if artist's Spotify genres align with:
+        1. Specialized enricher data (highest priority)
+        2. Vision context from event (fallback)
+        
+        @param artist: Spotify artist data
+        @param event_context: Event context
+        @param specialized_data: Data from specialized enricher
+        @return: Genre bonus (0.0 to 0.3)
+        """
+        artist_genres_str = ' '.join(artist.get('genres', [])).lower()
+        
+        if not artist_genres_str:
+            return 0.0  # No genre data to validate against
+        
+        # Priority 1: Validate against specialized enricher
+        if specialized_data and 'hints' in specialized_data:
+            hints = specialized_data['hints']
+            genre_keywords = hints.get('genre_keywords', [])
+            
+            # Check if any specialized genre keywords appear in artist genres
+            matches = sum(
+                1 for keyword in genre_keywords 
+                if keyword.lower() in artist_genres_str
+            )
+            
+            if matches > 0:
+                # Strong match: genres align with specialized database
+                return 0.3 if matches >= 2 else 0.2
+        
+        # Priority 2: Validate against vision context (fallback)
+        if event_context and 'vision_context' in event_context:
+            vision = event_context['vision_context']
+            theme = vision.get('overall_theme', '').lower()
+            
+            # Generic broad genre detection (no hardcoded list!)
+            # Just check if words appear in both theme and artist genres
+            theme_words = set(theme.split())
+            genre_words = set(artist_genres_str.split())
+            
+            # Find overlapping words (generic similarity)
+            overlap = theme_words & genre_words
+            
+            if overlap:
+                return 0.15  # Weak alignment
+        
+        return 0.0
 
 
 # ============================================================================
