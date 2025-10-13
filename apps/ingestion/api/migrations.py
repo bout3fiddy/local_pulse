@@ -32,7 +32,8 @@ async def run_migrations(db_pool: Pool = Depends(get_db_pool)):
         # Use simple version without pgvector (Railway doesn't have it installed)
         migrations = [
             'migrations/004_add_sscd_embeddings_simple.sql',
-            'migrations/005_add_status_field.sql'
+            'migrations/005_add_status_field.sql',
+            'migrations/006_add_provider_columns.sql'
         ]
         
         results = []
