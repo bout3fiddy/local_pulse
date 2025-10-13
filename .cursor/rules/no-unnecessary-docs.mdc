@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+Do not write unnecessary summary docs. Only write documentation when explicitly told to.

@@ -166,11 +166,24 @@ def create_text_enricher(
     # Create entity extractor
     entity_extractor = OpenRouterEntityExtractor(openrouter_client)
 
+    # Initialize specialized enrichers (genre-specific databases)
+    specialized_enrichers = []
+    try:
+        from apps.de_onderbuik.enrichment.specialized_enrichers import MetalArchivesEnricher
+        metal_enricher = MetalArchivesEnricher()
+        specialized_enrichers.append(metal_enricher)
+        logger.info("✓ Metal Archives enricher initialized")
+    except Exception as e:
+        logger.warning(f"Metal Archives enricher not available: {e}")
+
     # Create enrichment providers
     providers = []
 
     if spotify_extractor:
-        providers.append(SpotifyEnrichmentProvider(spotify_extractor))
+        providers.append(SpotifyEnrichmentProvider(
+            spotify_extractor,
+            specialized_enrichers=specialized_enrichers
+        ))
 
     if kg_extractor:
         providers.append(GoogleKGEnrichmentProvider(kg_extractor))
