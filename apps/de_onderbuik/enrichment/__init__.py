@@ -194,7 +194,10 @@ def create_text_enricher(
     # Add social media enrichment provider using Google CSE + Gemini
     if google_cse_extractor and google_cse_extractor.ai_synthesis_available:
         from apps.de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
-        providers.append(GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor))
+        providers.append(GoogleCSESocialMediaEnrichmentProvider(
+            google_cse_extractor,
+            specialized_enrichers=specialized_enrichers
+        ))
 
     # URL content provider disabled - not used in main pipeline
     url_provider = None

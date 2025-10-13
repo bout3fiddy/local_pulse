@@ -1188,7 +1188,10 @@ class Extractor:
                     ),
                     GoogleKGEnrichmentProvider(kg_extractor),
                     GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
-                    GoogleCSESocialMediaEnrichmentProvider(google_cse_extractor)
+                    GoogleCSESocialMediaEnrichmentProvider(
+                        google_cse_extractor,
+                        specialized_enrichers=specialized_enrichers
+                    )
                 ]
 
                 self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
