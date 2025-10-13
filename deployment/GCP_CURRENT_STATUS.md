@@ -632,8 +632,9 @@ When this is complete:
 ✅ Both services updated to use secrets instead of environment variables:
 
 **Secrets in use:**
+
 - DATABASE_URL
-- MOONDREAM_API_KEY  
+- MOONDREAM_API_KEY
 - OPENROUTER_API_KEY
 - GOOGLE_PLACES_API_KEY
 - SPOTIFY_CLIENT_ID
@@ -643,4 +644,3 @@ When this is complete:
 **Service account permissions:** `940133235587-compute@developer.gserviceaccount.com` has `secretmanager.secretAccessor` role on all secrets.
 
 **Benefit:** .env file not needed for deployment - all secrets managed in GCP.
-
