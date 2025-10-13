@@ -7,7 +7,7 @@ Complete end-to-end pipeline for ingesting event posters via messaging apps, det
 **Current Status:** ✅ Fully operational on Google Cloud Platform
 
 - Ingestion API deployed on Cloud Run
-- Enrichment Worker deployed on Cloud Run  
+- Enrichment Worker deployed on Cloud Run
 - Cloud Storage for poster files
 - Cloud SQL (PostgreSQL 17) for structured data
 - **Successfully enriching 20+ entities per poster with Spotify, Google Places, and social media data**
@@ -564,6 +564,7 @@ HAVING COUNT(*) >= 3;  -- Will use parallel aggregation
 **New: Specialized Enricher Framework**
 
 Generic architecture for integrating domain-specific databases:
+
 - **Metal Archives Enricher**: Auto-activates for heavy music events, provides precise genre classification
 - **Generic Protocol**: Easy to add jazz, classical, electronic music enrichers
 - **Self-Activation**: Each enricher analyzes vision context to determine applicability
@@ -571,6 +572,7 @@ Generic architecture for integrating domain-specific databases:
 - **Graceful Degradation**: Works with or without specialized enrichers
 
 **Impact:**
+
 - ✅ Finds obscure underground artists (e.g., ORTEGA with popularity=1)
 - ✅ Prevents wrong enrichment (rejects watch brands, food companies)
 - ✅ 30-40% improvement in Spotify matching accuracy

@@ -897,15 +897,23 @@ class GoogleCSESocialMediaEnrichmentProvider:
 
     Replaces Tavily with Google CSE + Gemini for cost-effective entity enrichment
     while maintaining equivalent functionality and output quality.
+    
+    Now supports specialized enricher validation to prevent wrong results.
     """
 
-    def __init__(self, google_cse_extractor):
+    def __init__(
+        self, 
+        google_cse_extractor,
+        specialized_enrichers: Optional[List[SpecializedEnricher]] = None
+    ):
         """
         Initialize Google CSE social media enrichment provider.
 
         @param google_cse_extractor: Configured Google Custom Search extractor instance
+        @param specialized_enrichers: Optional specialized enrichers for validation
         """
         self.extractor = google_cse_extractor
+        self.specialized_enrichers = specialized_enrichers or []
         self.logger = logging.getLogger(f"{__name__}.GoogleCSESocialMediaProvider")
 
     def is_available(self) -> bool:
