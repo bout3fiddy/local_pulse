@@ -20,6 +20,9 @@ asyncpg>=0.30.0,<1.0.0
 # Google Cloud Storage
 google-cloud-storage>=2.10.0,<3.0.0
 
+# Google Cloud Tasks (for triggering enrichment)
+google-cloud-tasks>=2.14.0,<3.0.0
+
 # Machine Learning - SSCD embeddings for duplicate detection
 # Note: PyTorch is heavy but necessary for accurate deduplication
 torch==2.6.0

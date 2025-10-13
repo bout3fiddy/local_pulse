@@ -48,6 +48,7 @@ import numpy as np
 from asyncpg import Pool
 
 from apps.ingestion.core.storage import get_storage_backend
+from apps.ingestion.core.tasks import get_enrichment_trigger
 from apps.ingestion.extractors.moondream_detector import MoondreamPosterDetector
 from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
 
@@ -411,6 +412,14 @@ class PosterIngestionPipeline:
             logger.info(f"📊 Pipeline complete: {processing_time:.2f}s total")
             logger.info(f"   Original: {Path(image_path).name}")
             logger.info(f"   Cropped:  {Path(stored_path).name}")
+            
+            # Trigger enrichment via Cloud Tasks
+            try:
+                trigger = get_enrichment_trigger()
+                await trigger.trigger_enrichment(poster_id)
+            except Exception as e:
+                logger.warning(f"⚠️  Failed to trigger enrichment: {e}")
+                # Don't fail ingestion if task creation fails
             
             return IngestionResult(
                 accepted=True,
