@@ -96,6 +96,38 @@ async def health():
     }
 
 
+@app.post("/admin/update-statuses")
+async def update_statuses():
+    """
+    Admin endpoint to update all non-enriched posters to pending_enrichment status.
+    """
+    if _worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        async with _worker.db_pool.acquire() as conn:
+            # Update all posters that aren't enriched to pending_enrichment
+            result = await conn.execute("""
+                UPDATE posters 
+                SET status = 'pending_enrichment'
+                WHERE status != 'enriched' OR status IS NULL
+            """)
+            
+            # Count pending
+            count = await conn.fetchval("""
+                SELECT COUNT(*) FROM posters WHERE status = 'pending_enrichment'
+            """)
+            
+            return {
+                "status": "success",
+                "updated": result.split()[-1] if result else "0",
+                "total_pending": count
+            }
+    except Exception as e:
+        logger.error(f"❌ Status update failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/")
 async def root():
     """Root endpoint."""
@@ -104,7 +136,8 @@ async def root():
         "version": "1.0.0",
         "endpoints": {
             "process": "POST /process",
-            "health": "GET /health"
+            "health": "GET /health",
+            "admin/update-statuses": "POST /admin/update-statuses"
         }
     }
 

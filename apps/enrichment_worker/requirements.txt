@@ -37,10 +37,10 @@ google-api-python-client>=2.100.0,<3.0.0
 # Tavily search
 tavily-python>=0.7.12,<1.0.0
 
-# Image processing
+# Image processing (minimal - no OCR dependencies)
 opencv-python-headless>=4.8.1,<5.0.0
 imagehash>=4.3.1,<5.0.0
-pytesseract>=0.3.10,<1.0.0
+# pytesseract removed - using vision model for text extraction
 
 # Text processing  
 python-dateutil>=2.8.2,<3.0.0
@@ -48,7 +48,7 @@ python-dateutil>=2.8.2,<3.0.0
 # Rich console output
 rich>=13.0.0,<14.0.0
 
-# QR code detection
+# QR code detection (lightweight)
 pyzbar>=0.1.9; platform_system != "Windows"
 qrcode>=7.4.2,<8.0.0
 
