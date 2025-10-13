@@ -186,7 +186,12 @@ class EnrichmentWorker:
             
             # Run enrichment pipeline
             start_time = time.time()
-            result = self.extractor.extract(full_path)
+            result = await self.extractor.extract_and_enrich(
+                full_path,
+                max_entities=10,
+                display_progress=False,
+                force_enrichment=False
+            )
             processing_time = time.time() - start_time
             
             # Cleanup temp file if used
