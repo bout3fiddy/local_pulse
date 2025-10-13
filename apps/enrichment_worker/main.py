@@ -184,14 +184,37 @@ class EnrichmentWorker:
                 full_path = str(full_path)
                 logger.info(f"   Reading local image: {full_path}")
             
-            # Run enrichment pipeline
+            # Run enrichment pipeline (vision + API enrichment only, skip CPU OCR/dedup)
             start_time = time.time()
-            result = await self.extractor.extract_and_enrich(
+            
+            # Step 1: Vision analysis to extract text
+            logger.info("   🔮 Running vision analysis (OCR)...")
+            extracted_text = self.extractor.vision_ingestor.ingest_and_extract(
                 full_path,
-                max_entities=10,
                 display_progress=False,
-                force_enrichment=False
+                return_structured=True  # Get structured JSON
             )
+            
+            logger.info(f"   Vision OCR complete: {len(extracted_text)} chars extracted")
+            
+            # Try to parse as JSON to get structured data
+            try:
+                vision_data = json.loads(extracted_text)
+                poster_text = vision_data.get('extracted_text', extracted_text)
+                vision_context = vision_data.get('vision_analysis', {})
+            except json.JSONDecodeError:
+                # Plain text response
+                poster_text = extracted_text
+                vision_context = {}
+            
+            # Step 2: Entity extraction and enrichment via text enricher
+            logger.info("   🎯 Extracting and enriching entities...")
+            enriched_text = self.extractor.text_enricher.enrich_text(
+                poster_text,
+                vision_context=json.dumps(vision_context) if vision_context else "",
+                max_entities=10
+            )
+            
             processing_time = time.time() - start_time
             
             # Cleanup temp file if used
@@ -200,13 +223,29 @@ class EnrichmentWorker:
             
             logger.info(f"✅ Enrichment complete ({processing_time:.2f}s)")
             
-            # Parse the enrichment result (it's a formatted JSON string)
+            # Parse the enriched text (it's a formatted JSON string)
             try:
-                enrichment_data = json.loads(result)
-            except json.JSONDecodeError as e:
-                logger.warning(f"⚠️  Failed to parse enrichment JSON: {e}")
-                # Store as text if JSON parsing fails
-                enrichment_data = {"raw_output": result}
+                parsed_enrichment = json.loads(enriched_text)
+                entities = parsed_enrichment.get('entities', [])
+                events = parsed_enrichment.get('events', [])
+            except json.JSONDecodeError:
+                # Not JSON, no entities/events extracted
+                logger.warning("⚠️  Enriched text is not JSON")
+                entities = []
+                events = []
+            
+            enrichment_data = {
+                'poster_text': poster_text,
+                'enriched_text': enriched_text,
+                'extracted_text': poster_text,
+                'overall_theme': vision_context.get('overall_theme') if isinstance(vision_context, dict) else None,
+                'visual_style': vision_context.get('visual_style') if isinstance(vision_context, dict) else None,
+                'target_audience': vision_context.get('target_audience') if isinstance(vision_context, dict) else None,
+                'atmosphere': vision_context.get('atmosphere') if isinstance(vision_context, dict) else None,
+                'notable_clues': vision_context.get('notable_clues', []) if isinstance(vision_context, dict) else [],
+                'entities': entities,
+                'events': events
+            }
             
             return True, enrichment_data, None
             
