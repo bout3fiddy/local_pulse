@@ -361,9 +361,42 @@ class EnrichmentWorker:
         
         return len(pending)
     
+    async def run_once(self):
+        """
+        Process one batch of pending posters and exit.
+        
+        For Cloud Run Jobs that need to complete, not run forever.
+        """
+        logger.info("🚀 Running enrichment worker (single batch mode)")
+        
+        try:
+            # Process one batch
+            processed = await self.process_batch()
+            
+            if processed > 0:
+                logger.info(
+                    f"📊 Batch complete: {processed} processed "
+                    f"(Success: {self.stats['successful']}, "
+                    f"Failed: {self.stats['failed']})"
+                )
+            else:
+                logger.info("💤 No pending posters found")
+            
+            logger.info("✅ Worker completed successfully")
+            
+        except Exception as e:
+            logger.error(f"❌ Error in worker: {e}", exc_info=True)
+            raise
+        
+        finally:
+            logger.info("📊 Statistics:")
+            logger.info(f"   Total processed: {self.stats['total_processed']}")
+            logger.info(f"   Successful: {self.stats['successful']}")
+            logger.info(f"   Failed: {self.stats['failed']}")
+    
     async def run(self):
         """
-        Main worker loop.
+        Main worker loop (for local/long-running deployments).
         
         Continuously polls for pending posters and processes them.
         """
@@ -424,8 +457,15 @@ async def main():
         # Initialize
         await worker.initialize()
         
-        # Run worker loop
-        await worker.run()
+        # Check if running in Cloud Run (one-shot mode) or locally (continuous mode)
+        run_mode = os.getenv('K_SERVICE')  # K_SERVICE exists in Cloud Run
+        
+        if run_mode:
+            logger.info("🔹 Running in Cloud Run Job mode (single batch)")
+            await worker.run_once()
+        else:
+            logger.info("🔹 Running in continuous mode (polling loop)")
+            await worker.run()
         
     finally:
         # Cleanup
