@@ -184,31 +184,26 @@ class EnrichmentWorker:
                 full_path = str(full_path)
                 logger.info(f"   Reading local image: {full_path}")
             
-            # Run enrichment pipeline (vision + API enrichment only, skip CPU OCR/dedup)
+            # Run FULL enrichment pipeline (vision + entity extraction + API enrichment)
+            # This is the same pipeline that works locally
             start_time = time.time()
             
-            # Step 1: Vision analysis to extract text
-            logger.info("   🔮 Running vision analysis (OCR)...")
-            extracted_result = self.extractor.vision_ingestor.ingest_and_extract(
-                full_path,
+            logger.info("   🚀 Running full extraction and enrichment pipeline...")
+            
+            # IMPORTANT: Pass the ORIGINAL file_path (GCS path), not the temp file path
+            # This ensures the database record uses the correct file path
+            # The pipeline will read from full_path but store file_path in the database
+            # 
+            # We need to monkey-patch the image reading to use the temp file
+            # but store the original path in the database
+            original_path = file_path  # gs://... or local path
+            
+            # Use the full extract_and_enrich pipeline that already stores to database
+            result_json = await self.extractor.extract_and_enrich(
+                full_path,  # Physical file to read
+                max_entities=20,
                 display_progress=False,
-                return_structured=False  # Get text, not dict
-            )
-            
-            # extracted_result is a string (extracted text)
-            poster_text = extracted_result
-            logger.info(f"   Vision OCR complete: {len(poster_text)} chars extracted")
-            
-            # For now, we don't have vision_context from this simple approach
-            # The enrichment will work with just the extracted text
-            vision_context = {}
-            
-            # Step 2: Entity extraction and enrichment via text enricher
-            logger.info("   🎯 Extracting and enriching entities...")
-            enriched_text = self.extractor.text_enricher.enrich_text(
-                poster_text,
-                vision_context=json.dumps(vision_context) if vision_context else "",
-                max_entities=10
+                force_enrichment=True  # Always enrich, skip dedup check
             )
             
             processing_time = time.time() - start_time
@@ -219,28 +214,68 @@ class EnrichmentWorker:
             
             logger.info(f"✅ Enrichment complete ({processing_time:.2f}s)")
             
-            # Parse the enriched text (it's a formatted JSON string)
-            try:
-                parsed_enrichment = json.loads(enriched_text)
-                entities = parsed_enrichment.get('entities', [])
-                events = parsed_enrichment.get('events', [])
-            except json.JSONDecodeError:
-                # Not JSON, no entities/events extracted
-                logger.warning("⚠️  Enriched text is not JSON")
-                entities = []
-                events = []
+            # Parse the result JSON
+            parsed_result = json.loads(result_json)
+            
+            # The full pipeline created a NEW poster record with the temp file path
+            # We need to transfer the entities/events to the ORIGINAL poster record
+            new_poster_id = parsed_result.get('_database_metadata', {}).get('poster_id')
+            
+            if new_poster_id and new_poster_id != str(poster_id):
+                logger.info(f"   🔄 Transferring data from temp record {new_poster_id[:8]}... to original {poster_id}")
+                
+                # Transfer entities and events to the original poster
+                async with self.db_pool.acquire() as conn:
+                    async with conn.transaction():
+                        # Update entities to point to original poster
+                        await conn.execute("""
+                            UPDATE entities SET poster_id = $1 WHERE poster_id = $2
+                        """, poster_id, new_poster_id)
+                        
+                        # Update events to point to original poster
+                        await conn.execute("""
+                            UPDATE events SET poster_id = $1 WHERE poster_id = $2
+                        """, poster_id, new_poster_id)
+                        
+                        # Update original poster with enrichment data
+                        await conn.execute("""
+                            UPDATE posters 
+                            SET status = 'enriched',
+                                enriched_at = NOW(),
+                                poster_text = $2,
+                                overall_theme = $3,
+                                visual_style = $4,
+                                target_audience = $5,
+                                atmosphere = $6
+                            WHERE poster_id = $1
+                        """,
+                            poster_id,
+                            parsed_result.get('poster_text'),
+                            parsed_result.get('vision_analysis', {}).get('overall_theme'),
+                            parsed_result.get('vision_analysis', {}).get('visual_style'),
+                            parsed_result.get('vision_analysis', {}).get('target_audience'),
+                            parsed_result.get('vision_analysis', {}).get('atmosphere')
+                        )
+                        
+                        # Delete the temp poster record
+                        await conn.execute("""
+                            DELETE FROM posters WHERE poster_id = $1
+                        """, new_poster_id)
+                
+                logger.info(f"   ✅ Data transferred successfully")
             
             enrichment_data = {
-                'poster_text': poster_text,
-                'enriched_text': enriched_text,
-                'extracted_text': poster_text,
-                'overall_theme': vision_context.get('overall_theme') if isinstance(vision_context, dict) else None,
-                'visual_style': vision_context.get('visual_style') if isinstance(vision_context, dict) else None,
-                'target_audience': vision_context.get('target_audience') if isinstance(vision_context, dict) else None,
-                'atmosphere': vision_context.get('atmosphere') if isinstance(vision_context, dict) else None,
-                'notable_clues': vision_context.get('notable_clues', []) if isinstance(vision_context, dict) else [],
-                'entities': entities,
-                'events': events
+                'poster_text': parsed_result.get('poster_text', ''),
+                'enriched_text': result_json,
+                'extracted_text': parsed_result.get('poster_text', ''),
+                'overall_theme': parsed_result.get('vision_analysis', {}).get('overall_theme'),
+                'visual_style': parsed_result.get('vision_analysis', {}).get('visual_style'),
+                'target_audience': parsed_result.get('vision_analysis', {}).get('target_audience'),
+                'atmosphere': parsed_result.get('vision_analysis', {}).get('atmosphere'),
+                'notable_clues': parsed_result.get('vision_analysis', {}).get('notable_clues', []),
+                'entities': parsed_result.get('entities', []),
+                'events': parsed_result.get('events', []),
+                'already_stored': True
             }
             
             return True, enrichment_data, None
@@ -263,6 +298,14 @@ class EnrichmentWorker:
         @return: Success status
         """
         try:
+            # Check if data was already stored by the full pipeline
+            if enrichment_data.get('already_stored'):
+                logger.info(f"💾 Data already stored by pipeline for poster_id={poster_id}")
+                logger.info(f"   Entities: {len(enrichment_data.get('entities', []))}")
+                logger.info(f"   Events: {len(enrichment_data.get('events', []))}")
+                return True
+            
+            # Legacy path: store manually (shouldn't reach here with new pipeline)
             async with self.db_pool.acquire() as conn:
                 async with conn.transaction():
                     # Store entities if present

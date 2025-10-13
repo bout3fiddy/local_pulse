@@ -66,7 +66,7 @@ from apps.de_onderbuik.enrichment.enhanced_database_first_enricher import (
     enrich_entities_with_full_business_logic,
 )
 from apps.de_onderbuik.enrichment.orchestrator import ParallelizedTextEnrichmentOrchestrator
-from apps.de_onderbuik.extractors.cpu_ocr_extractor import CPUOCRExtractor, OCRStrategy
+# CPU OCR removed - using vision model for all text extraction
 from apps.de_onderbuik.scrapers.ingest_image import (
     ImageIngestor,
 )
@@ -255,8 +255,7 @@ class Extractor:
         self.text_enricher = TextEnricher(timeout=enrichment_timeout)
         self.parallel_orchestrator = None  # Will be initialized when needed
 
-        # Initialize CPU OCR extractor for preliminary duplicate detection
-        self.cpu_ocr_extractor = CPUOCRExtractor(default_strategy=OCRStrategy.FAST)
+        # CPU OCR removed - using vision model for all text extraction
 
         # Configuration
         self.max_vision_tokens = max_vision_tokens
@@ -337,115 +336,23 @@ class Extractor:
             db_storage = DatabaseStorage(db_pool)
             db_reconstructor = DatabaseReconstructor(db_pool)
 
-            # CPU OCR Phase: Fast text extraction for duplicate detection
-            phase_start = time.time()
-            if display_progress:
-                print_panel(
-                    "⚡ [bold yellow]CPU OCR for Duplicate Detection[/bold yellow]",
-                    style="yellow"
-                )
-
-            cpu_ocr_result = self.cpu_ocr_extractor.extract_text(
-                image_source,
-                strategy=OCRStrategy.FAST,
-                apply_preprocessing=True
-            )
-
-            if display_progress:
-                print_panel(
-                    f"📊 CPU OCR: {cpu_ocr_result.word_count} words, "
-                    f"{cpu_ocr_result.processing_time:.2f}s, "
-                    f"confidence: {cpu_ocr_result.confidence:.1f}%\n"
-                    f"🏷️ Hash: {cpu_ocr_result.text_hash}",
-                    title="⚡ CPU OCR Results",
-                    style="yellow"
-                )
-
-            phase_times['cpu_ocr'] = time.time() - phase_start
-
-            # Poster-Level Deduplication Check (before vision processing)
-            phase_start = time.time()
-            if display_progress:
-                print_panel(
-                    "🔍 [bold cyan]Poster Deduplication Check[/bold cyan]",
-                    style="cyan"
-                )
-
-            # Check if poster is duplicate using text hash only (unless force is enabled)
-            poster_id = None
-            if not force_enrichment:
-                poster_id = await dedup_router.poster_dedup.check_poster_duplicate(
-                    image_source, cpu_ocr_result.text_hash
-                )
-
-            if poster_id and not force_enrichment:
-                # Poster was duplicate - return cached results immediately
-                phase_times['deduplication'] = time.time() - phase_start
-                total_time = time.time() - total_start_time
-
-                if display_progress:
-                    print_panel(
-                        f"✅ [bold green]Duplicate Poster Detected - Using Cached Results[/bold green]\n"
-                        f"🎯 Poster ID: {poster_id}\n"
-                        f"⏱️ Time Saved: ~30-60s",
-                        style="green"
-                    )
-
-                # Reconstruct JSON from database
-                reconstructed_json = await db_reconstructor.reconstruct_poster_json(poster_id)
-
-                # Create enrichment summary for cached results
-                cached_providers = reconstructed_json.get('metadata', {}).get('enrichment_providers', [])
-                entity_count = len(reconstructed_json.get('entities', []))
-
-                self.enrichment_summary = {
-                    'entities_attempted': entity_count,
-                    'entities_enriched': entity_count,
-                    'entities_failed': 0,
-                    'entities_filtered': 0,
-                    'providers_used': cached_providers,
-                    'total_api_calls': 0,  # No new API calls for cached data
-                    'total_cost': 0.0,  # No new costs for cached data
-                    'enrichment_time': 0.0,  # No new processing time
-                    'error_details': [],
-                    'cache_hits': entity_count,
-                    'from_cache': True
-                }
-
-                if display_progress:
-                    print_panel(
-                        json.dumps(reconstructed_json, indent=2, ensure_ascii=False),
-                        title="🎯 RECONSTRUCTED FROM DATABASE (CACHED)",
-                        style="bold green"
-                    )
-
-                    # Show cached enrichment summary
-                    print_panel(
-                        f"🧠 [bold magenta]Enrichment Summary (Cached)[/bold magenta]\n"
-                        f"📝 Entities Retrieved: {self.enrichment_summary['entities_enriched']}\n"
-                        f"✅ From Cache: Yes (100% cache hit rate)\n"
-                        f"⏱️ Processing Time: 0.0s (cached)\n"
-                        f"🎯 Success Rate: {entity_count}/{entity_count} entities\n"
-                        f"❌ Failed Entities: 0\n"
-                        f"🔍 Filtered Entities: 0\n"
-                        f"💸 API Calls Made: 0 (cached)\n"
-                        f"💰 Enrichment Cost: $0.000000 (cached)\n"
-                        f"📡 Original Providers: {', '.join(cached_providers)}\n"
-                        f"⚠️ Issues: 0 error(s)",
-                        style="magenta"
-                    )
-
-                return json.dumps(reconstructed_json, indent=2)
-
-            if force_enrichment and display_progress:
-                print_panel(
-                    "🔥 [bold red]FORCE MODE ENABLED[/bold red]\n"
-                    "⚡ Bypassing deduplication cache\n"
-                    "🚀 Running complete enrichment pipeline",
-                    style="bold red"
-                )
-
-            phase_times['poster_deduplication'] = time.time() - phase_start
+            # CPU OCR and text hash deduplication removed
+            # Deduplication is handled by SSCD embeddings in ingestion pipeline
+            
+            # Create mock OCR result for database compatibility (using vision text later)
+            import hashlib
+            from dataclasses import dataclass
+            
+            @dataclass
+            class MockOCRResult:
+                text_hash: str = ""
+                text: str = ""
+                processing_time: float = 0.0
+                word_count: int = 0
+                confidence: float = 0.0
+                strategy: str = "vision"
+            
+            mock_ocr = MockOCRResult()
 
             # Continue with vision processing for new poster
             phase_start = time.time()
@@ -477,6 +384,14 @@ class Extractor:
                 'entities': combined_result.entities,
                 'website': combined_result.website
             }
+            
+            # Populate mock OCR from vision text (for database compatibility)
+            poster_text = combined_result.poster_text or ""
+            mock_ocr.text = poster_text
+            mock_ocr.text_hash = hashlib.md5(poster_text.encode()).hexdigest()
+            mock_ocr.word_count = len(poster_text.split())
+            mock_ocr.confidence = 100.0  # Vision model confidence
+            mock_ocr.processing_time = phase_times.get('vision_analysis', 0.0)
 
             # Process entities through entity-level deduplication
             entities_from_vision = combined_result.entities
@@ -648,7 +563,7 @@ class Extractor:
             
             # Store everything in database (now with filtered entities)
             poster_id = await db_storage.store_poster_analysis(
-                image_source, cpu_ocr_result, vision_result, metadata, force_update=force_enrichment
+                image_source, mock_ocr, vision_result, metadata, force_update=force_enrichment
             )
 
             phase_times['database_storage'] = time.time() - phase_start
