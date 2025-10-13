@@ -7,13 +7,14 @@
 ## ✅ What's Done
 
 - Cloud SQL: ✅ Running
-- Cloud Storage: ✅ Working  
+- Cloud Storage: ✅ Working
 - Ingestion API: ✅ Fully operational
 - Enrichment Worker: ✅ Deployed (schema fix needed)
 - Cloud Tasks: ✅ Instant triggering works
 - Security: ✅ All keys in Secret Manager
 
 **Services:**
+
 - Ingestion: https://ingestion-api-940133235587.europe-west1.run.app
 - Enrichment: https://enrichment-worker-940133235587.europe-west1.run.app
 
@@ -24,6 +25,7 @@
 ## ❌ One Issue Remaining
 
 **Enrichment worker fails with:**
+
 ```
 UndefinedColumnError: column "google_places" of relation "entities" does not exist
 ```
@@ -41,6 +43,7 @@ UndefinedColumnError: column "google_places" of relation "entities" does not exi
 Find the `store_enrichment_result()` function (lines 212-241) and change the INSERT query to match the actual schema.
 
 **Current schema (from migration 001):**
+
 ```sql
 CREATE TABLE entities (
     entity_id UUID,
@@ -88,7 +91,7 @@ curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/inge
   -F "file=@images/IMG_8257.jpg" | jq
 
 # Should see:
-# - accepted: true  
+# - accepted: true
 # - poster uploaded to gs://
 # - Cloud Task created
 # - Enrichment worker processes it
@@ -100,6 +103,7 @@ curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/inge
 ## 📚 Full Documentation
 
 See `deployment/GCP_CURRENT_STATUS.md` for complete details including:
+
 - All connection strings
 - Environment variables
 - Error details
@@ -111,22 +115,26 @@ See `deployment/GCP_CURRENT_STATUS.md` for complete details including:
 ## ⚡ Quick Commands
 
 **Test ingestion:**
+
 ```bash
 curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health | jq
 ```
 
 **Check enrichment logs:**
+
 ```bash
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=enrichment-worker" \
   --limit=30 --project=localpulse-469114 | grep ERROR
 ```
 
 **List Cloud Storage files:**
+
 ```bash
 gsutil ls gs://localpulse-posters/posters/accepted/
 ```
 
 **Query database:**
+
 ```bash
 # Connect (5-min IP allowlist)
 gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
@@ -139,6 +147,7 @@ gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
 ## 🎯 Success Criteria
 
 When complete:
+
 - [ ] Fix schema mismatch in `store_enrichment_result()`
 - [ ] Rebuild enrichment worker
 - [ ] Test: Submit poster → Enrichment completes → Data in DB
@@ -149,4 +158,3 @@ When complete:
 ---
 
 **You're 90% there!** Infrastructure is solid, just needs the schema fix.
-
