@@ -189,23 +189,19 @@ class EnrichmentWorker:
             
             # Step 1: Vision analysis to extract text
             logger.info("   🔮 Running vision analysis (OCR)...")
-            extracted_text = self.extractor.vision_ingestor.ingest_and_extract(
+            extracted_result = self.extractor.vision_ingestor.ingest_and_extract(
                 full_path,
                 display_progress=False,
-                return_structured=True  # Get structured JSON
+                return_structured=False  # Get text, not dict
             )
             
-            logger.info(f"   Vision OCR complete: {len(extracted_text)} chars extracted")
+            # extracted_result is a string (extracted text)
+            poster_text = extracted_result
+            logger.info(f"   Vision OCR complete: {len(poster_text)} chars extracted")
             
-            # Try to parse as JSON to get structured data
-            try:
-                vision_data = json.loads(extracted_text)
-                poster_text = vision_data.get('extracted_text', extracted_text)
-                vision_context = vision_data.get('vision_analysis', {})
-            except json.JSONDecodeError:
-                # Plain text response
-                poster_text = extracted_text
-                vision_context = {}
+            # For now, we don't have vision_context from this simple approach
+            # The enrichment will work with just the extracted text
+            vision_context = {}
             
             # Step 2: Entity extraction and enrichment via text enricher
             logger.info("   🎯 Extracting and enriching entities...")
