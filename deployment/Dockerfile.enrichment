@@ -64,6 +64,6 @@ USER worker
 HEALTHCHECK --interval=60s --timeout=10s --start-period=30s --retries=3 \
     CMD ps aux | grep -v grep | grep "enrichment_worker" || exit 1
 
-# Run the enrichment worker
-CMD ["python", "-m", "apps.enrichment_worker.main"]
+# Run the enrichment worker as FastAPI service
+CMD ["python", "-m", "uvicorn", "apps.enrichment_worker.api:app", "--host", "0.0.0.0", "--port", "8080"]
 
