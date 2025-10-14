@@ -50,6 +50,7 @@ Performance Notes:
 import json
 import logging
 import os
+import re
 import time
 from typing import Any, Optional
 
@@ -673,7 +674,7 @@ SPECIFIC EXAMPLES FOR {entity_name}:
             llm_value = social_media_from_llm.get(platform, "")
             url_value = social_media_from_urls.get(platform, "")
             
-            # Check if LLM value is actually a URL (not explanatory text)
+            # Check if LLM value is actually a URL (not explanatory text or generic domain)
             is_valid_url = (
                 llm_value and 
                 llm_value.strip() and
@@ -681,6 +682,22 @@ SPECIFIC EXAMPLES FOR {entity_name}:
                 ('http://' in llm_value.lower() or 'https://' in llm_value.lower()) and
                 len(llm_value) < 200  # URLs shouldn't be super long
             )
+            
+            # Reject generic homepage URLs (no profile/path component)
+            if is_valid_url:
+                url_lower = llm_value.lower()
+                # Check if URL is just the domain without a path (invalid for social media)
+                generic_patterns = [
+                    'instagram.com/', 'instagram.com',
+                    'facebook.com/', 'facebook.com',
+                    'tiktok.com/', 'tiktok.com',
+                    'youtube.com/', 'youtube.com'
+                ]
+                # URL must have something after the domain (username, handle, etc.)
+                for pattern in generic_patterns:
+                    if url_lower.endswith(pattern) or url_lower == f'https://{pattern}' or url_lower == f'http://{pattern}':
+                        is_valid_url = False
+                        break
             
             # Use LLM value if it's a valid URL
             if is_valid_url:
@@ -817,7 +834,6 @@ SPECIFIC EXAMPLES FOR {entity_name}:
         username = ""
         if platform == "instagram":
             # Extract Instagram username: instagram.com/username or instagram.com/username/
-            import re
             match = re.search(r'instagram\.com/([^/?&#]+)', url_lower)
             if match:
                 username = match.group(1)

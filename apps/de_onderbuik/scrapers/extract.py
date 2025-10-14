@@ -1677,19 +1677,9 @@ class Extractor:
                 # Aggregate data from different providers
                 entity_enrichments[entity_name]['enrichment_providers'].append(result.provider_name)
 
-                # Extract useful data based on provider
-                if result.provider_name == 'social_media' and result.enrichment_data:
-                    social_platforms = result.enrichment_data.get('social_platforms', {})
-                    entity_enrichments[entity_name]['social_media'].update(social_platforms)
-
-                    description = result.enrichment_data.get('high_level_info', '')
-                    if description:
-                        entity_enrichments[entity_name]['description'] = description
-                    
-                    # CRITICAL: Store the complete enrichment_data (key_facts, specialization, etc.)
-                    entity_enrichments[entity_name]['enrichment_data'] = result.enrichment_data
-
-                elif result.provider_name == 'google_places' and result.enrichment_data:
+                # Extract useful data based on provider (process Google Places first for venues)
+                if result.provider_name == 'google_places' and result.enrichment_data:
+                    # Process Google Places FIRST - it's more authoritative for venues
                     # Extract Google Places data
                     places_data = result.enrichment_data
                     if 'top_result' in places_data:
@@ -1739,6 +1729,9 @@ class Extractor:
                                     review_text = first_review['text']
                                     if isinstance(review_text, dict) and 'text' in review_text:
                                         entity_enrichments[entity_name]['description'] = review_text['text'][:200] + '...' if len(review_text['text']) > 200 else review_text['text']
+                        
+                        # Mark that this entity has Google Places data (for venue priority logic)
+                        entity_enrichments[entity_name]['has_google_places'] = True
 
                 elif result.provider_name == 'spotify' and result.enrichment_data:
                     # Handle comprehensive Spotify data
@@ -1760,6 +1753,28 @@ class Extractor:
                         first_kg = kg_data[0] if isinstance(kg_data, list) else kg_data
                         if isinstance(first_kg, dict):
                             entity_enrichments[entity_name]['description'] = first_kg.get('description', '')
+
+                elif result.provider_name == 'social_media' and result.enrichment_data:
+                    # Process social media enrichment (Google CSE)
+                    social_platforms = result.enrichment_data.get('social_platforms', {})
+                    
+                    # For venues with Google Places: Skip CSE social media entirely (Places is authoritative)
+                    has_google_places = entity_enrichments[entity_name].get('has_google_places', False)
+                    if has_google_places:
+                        # Skip all CSE social media for venues - Google Places has validated data
+                        # Only store enrichment_data (key_facts, etc.) but not social platforms
+                        pass
+                    else:
+                        # No Google Places data, use CSE social media and description
+                        entity_enrichments[entity_name]['social_media'].update(social_platforms)
+                        
+                        # Use description from social media enrichment
+                        description = result.enrichment_data.get('high_level_info', '')
+                        if description:
+                            entity_enrichments[entity_name]['description'] = description
+                    
+                    # Always store complete enrichment_data (key_facts, specialization, etc.)
+                    entity_enrichments[entity_name]['enrichment_data'] = result.enrichment_data
 
                 # Always update search query
                 entity_enrichments[entity_name]['search_query'] = result.search_query
