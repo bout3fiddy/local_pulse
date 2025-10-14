@@ -127,5 +127,6 @@ fonts/
 # data
 *.csv
 storage/
+*.bak*
 
 docs/
