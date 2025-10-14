@@ -977,9 +977,21 @@ class GoogleCSESocialMediaEnrichmentProvider:
             max_retries = 3
             for attempt in range(max_retries):
                 try:
-                    # Create comprehensive search query
-                    query = self._create_enrichment_query(entity, event_context)
-                    self.logger.info(f"🔍 Generated search query for {entity.name}: '{query}'")
+                    # NEW: Try to use vision-generated search query first
+                    query = None
+                    if seed_entities:
+                        # Find this entity in seed_entities (has search_query from vision)
+                        for seed_entity in seed_entities:
+                            if seed_entity.get('name') == entity_name:
+                                query = seed_entity.get('search_query', '').strip()
+                                if query:
+                                    self.logger.info(f"🎯 Using vision-generated query for {entity.name}: '{query}'")
+                                break
+                    
+                    # Fallback: Create query ourselves if vision didn't provide one
+                    if not query:
+                        query = self._create_enrichment_query(entity, event_context)
+                        self.logger.info(f"🔍 Fallback query for {entity.name}: '{query}'")
 
                     # Extract location context for better search targeting
                     location = "Utrecht"  # Default
