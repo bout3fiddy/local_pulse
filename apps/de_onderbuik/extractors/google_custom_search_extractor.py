@@ -643,12 +643,6 @@ SPECIFIC EXAMPLES FOR {entity_name}:
 
         try:
             llm_response = json.loads(cleaned_content)
-            
-            # DEBUG: Show what LLM actually returned for social media
-            entity_analysis = llm_response.get("entity_analysis", {})
-            social_from_llm = entity_analysis.get("social_media", {})
-            print(f"🔍 DEBUG LLM raw social_media for {entity_name}: {json.dumps(social_from_llm, indent=2)}")
-            
             return llm_response
         except json.JSONDecodeError as e:
             logger.error(f"Gemini returned invalid JSON for entity '{entity_name}': {cleaned_content[:200]}...")
@@ -694,7 +688,6 @@ SPECIFIC EXAMPLES FOR {entity_name}:
             # Fall back to URL extraction if LLM returned empty/invalid but URL extractor found something
             elif url_value:
                 social_media[platform] = url_value
-                print(f"  ⚡ Using URL-extracted {platform} for {entity_name}: {url_value}")
 
         return {
             "query": query,

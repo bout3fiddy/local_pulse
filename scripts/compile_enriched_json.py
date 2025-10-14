@@ -51,7 +51,7 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
         entities = await conn.fetch("""
             SELECT 
                 name, entity_type, confidence, insights, is_musical,
-                description, search_query, social_media, google_places, spotify
+                description, search_query, social_media, google_places, spotify, google_cse
             FROM entities
             WHERE poster_id = $1
             ORDER BY confidence DESC
@@ -133,6 +133,13 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                     entity_data['spotify'] = json.loads(entity['spotify'])
                 else:
                     entity_data['spotify'] = entity['spotify']
+            
+            # Add google_cse enrichment_data (key_facts, specialization, temporal_info, etc.)
+            if entity['google_cse']:
+                if isinstance(entity['google_cse'], str):
+                    entity_data['enrichment_data'] = json.loads(entity['google_cse'])
+                else:
+                    entity_data['enrichment_data'] = entity['google_cse']
             
             compiled["entities"].append(entity_data)
         
