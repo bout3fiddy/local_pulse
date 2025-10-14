@@ -577,7 +577,14 @@ Search Results:
         ],
         "notable_associations": [
             "List of people, organizations, or events specifically associated with {entity_name}"
-        ]
+        ],
+        "social_media": {{
+            "instagram": "EXACT Instagram URL ONLY (https://instagram.com/username) - EMPTY STRING if not found, NO explanations",
+            "tiktok": "EXACT TikTok URL ONLY (https://tiktok.com/@username) - EMPTY STRING if not found, NO explanations",
+            "youtube": "EXACT YouTube URL ONLY (https://youtube.com/@channel) - EMPTY STRING if not found, NO explanations",
+            "facebook": "EXACT Facebook URL ONLY (https://facebook.com/username) - EMPTY STRING if not found, NO explanations",
+            "website": "EXACT official website URL ONLY (https://example.com) - NOT articles, EMPTY STRING if uncertain, NO explanations"
+        }}
     }},
     "search_quality": {{
         "sources_analyzed": {len(snippets)},
@@ -588,7 +595,15 @@ Search Results:
     }}
 }}
 
-REMEMBER: Only include social media accounts and websites that you can verify belong to "{entity_name}" specifically. When in doubt, leave empty rather than assign incorrect accounts."""
+CRITICAL URL FORMAT RULES:
+- Social media URLs must be COMPLETE, VALID URLs starting with http:// or https://
+- DO NOT include explanatory text, source references, or descriptions in URL fields
+- DO NOT write things like "(Inferred from...)" or "mentioned in Source X"
+- If you cannot find the EXACT URL, use empty string "" - NOT descriptions or explanations
+- WRONG: "instagram.com/username (mentioned in article)" → RIGHT: "https://www.instagram.com/username/" or ""
+- WRONG: "Website mentioned in source" → RIGHT: "https://example.com/" or ""
+
+REMEMBER: Only include social media accounts and websites that you can verify belong to "{entity_name}" specifically. When in doubt, use empty string "" rather than assign incorrect accounts or write explanations."""
 
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
@@ -629,8 +644,12 @@ REMEMBER: Only include social media accounts and websites that you can verify be
         entity_analysis = ai_synthesis.get("entity_analysis", {})
         search_quality = ai_synthesis.get("search_quality", {})
 
-        # Extract social media links from search results with entity verification
-        social_media = self._extract_social_media_from_results(search_results, entity_name)
+        # Use LLM-extracted social media (more intelligent than URL pattern matching)
+        # The LLM can distinguish between article links and actual profile links
+        social_media_from_llm = entity_analysis.get("social_media", {})
+        
+        # Clean up empty values from LLM response
+        social_media = {k: v for k, v in social_media_from_llm.items() if v and v.strip() and v.lower() not in ['', 'n/a', 'none', 'unknown']}
 
         return {
             "query": query,

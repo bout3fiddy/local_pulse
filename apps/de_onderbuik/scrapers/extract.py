@@ -1194,18 +1194,31 @@ class Extractor:
                 # Using vision-generated search queries instead
                 specialized_enrichers = []
 
-                providers = [
-                    SpotifyEnrichmentProvider(
-                        spotify_extractor,
-                        specialized_enrichers=specialized_enrichers
-                    ),
-                    GoogleKGEnrichmentProvider(kg_extractor),
-                    GooglePlacesEnrichmentProvider(places_extractor, openrouter_client),
-                    GoogleCSESocialMediaEnrichmentProvider(
+                # Build providers list with explicit error handling
+                providers = []
+                
+                # Spotify provider
+                providers.append(SpotifyEnrichmentProvider(
+                    spotify_extractor,
+                    specialized_enrichers=specialized_enrichers
+                ))
+                
+                # Google Knowledge Graph provider
+                providers.append(GoogleKGEnrichmentProvider(kg_extractor))
+                
+                # Google Places provider
+                providers.append(GooglePlacesEnrichmentProvider(places_extractor, openrouter_client))
+                
+                # Google CSE Social Media provider
+                try:
+                    social_provider = GoogleCSESocialMediaEnrichmentProvider(
                         google_cse_extractor,
                         specialized_enrichers=specialized_enrichers
                     )
-                ]
+                    providers.append(social_provider)
+                    self.logger.info(f"✅ Social media provider added: {social_provider.get_provider_name()}")
+                except Exception as e:
+                    self.logger.error(f"❌ Failed to add social media provider: {e}")
 
                 self.parallel_orchestrator = ParallelizedTextEnrichmentOrchestrator(
                     entity_extractor=parallel_extractor,
@@ -1581,12 +1594,14 @@ class Extractor:
     def _create_enhanced_providers(self):
         """Create providers for enhanced database-first enrichment."""
         providers = []
+        print(f"🔧 DEBUG: Creating enhanced providers...")
 
         # Initialize specialized enrichers
         # NOTE: Metal Archives disabled - using vision-generated queries
         specialized_enrichers = []
 
         # Spotify provider (with specialized enrichers)
+        print(f"🔧 DEBUG: Initializing Spotify provider...")
         try:
             from apps.de_onderbuik.enrichment.providers import SpotifyEnrichmentProvider
             from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
@@ -1598,11 +1613,16 @@ class Extractor:
             )
             if spotify_provider.is_available():
                 providers.append(spotify_provider)
+                print(f"✅ DEBUG: Spotify provider added!")
                 self.logger.info("Enhanced: Spotify provider available")
+            else:
+                print(f"❌ DEBUG: Spotify provider not available")
         except Exception as e:
+            print(f"❌ DEBUG: Spotify provider exception: {e}")
             self.logger.warning(f"Enhanced: Spotify provider failed: {e}")
 
         # Google Places provider
+        print(f"🔧 DEBUG: Initializing Google Places provider...")
         try:
             from apps.de_onderbuik.core.openrouter import OpenRouterClient
             from apps.de_onderbuik.enrichment.providers import GooglePlacesEnrichmentProvider
@@ -1614,13 +1634,18 @@ class Extractor:
 
             if places_provider.is_available():
                 providers.append(places_provider)
+                print(f"✅ DEBUG: Google Places provider added!")
                 self.logger.info("Enhanced: Google Places provider available")
+            else:
+                print(f"❌ DEBUG: Google Places provider not available")
         except Exception as e:
+            print(f"❌ DEBUG: Google Places provider exception: {e}")
             self.logger.warning(f"Enhanced: Google Places provider failed: {e}")
 
         # Remove Google Knowledge Graph provider (expensive, not needed)
 
         # Social Media provider (Google CSE)
+        print(f"🔧 DEBUG: Initializing social media provider...")
         try:
             from apps.de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
             from apps.de_onderbuik.extractors.google_custom_search_extractor import (
@@ -1628,13 +1653,26 @@ class Extractor:
             )
 
             cse_extractor = GoogleCustomSearchExtractor()
-            cse_provider = GoogleCSESocialMediaEnrichmentProvider(cse_extractor)
+            print(f"🔧 DEBUG: CSE extractor created: {cse_extractor is not None}")
+            print(f"🔧 DEBUG: AI synthesis available: {cse_extractor.ai_synthesis_available}")
+            
+            cse_provider = GoogleCSESocialMediaEnrichmentProvider(cse_extractor, specialized_enrichers=specialized_enrichers)
+            print(f"🔧 DEBUG: CSE provider created")
+            print(f"🔧 DEBUG: CSE provider is_available(): {cse_provider.is_available()}")
+            
             if cse_provider.is_available():
                 providers.append(cse_provider)
+                print(f"✅ DEBUG: Social media provider added to list!")
                 self.logger.info("Enhanced: Social Media (Google CSE) provider available")
+            else:
+                print(f"❌ DEBUG: Social media provider NOT available (is_available() returned False)")
         except Exception as e:
+            print(f"❌ DEBUG: Social media provider failed with exception: {e}")
+            import traceback
+            traceback.print_exc()
             self.logger.warning(f"Enhanced: Social Media provider failed: {e}")
 
+        print(f"🔧 DEBUG: Total providers created: {len(providers)}")
         self.logger.info(f"Enhanced enrichment: {len(providers)} providers available")
         return providers
 
