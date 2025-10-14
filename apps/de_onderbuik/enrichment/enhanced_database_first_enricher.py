@@ -673,6 +673,8 @@ class EnhancedEntityEnricher:
                     'entity_type': result.entity_type,
                     'search_query': result.search_query,
                     'social_media': {},
+                    'google_places': {},
+                    'spotify': {},
                     'description': '',
                     'enrichment_data': {}
                 }
@@ -690,6 +692,12 @@ class EnhancedEntityEnricher:
                 if description:
                     entity_updates[result.entity_name]['description'] = description
 
+            elif result.provider_name == 'google_places' and result.enrichment_data:
+                entity_updates[result.entity_name]['google_places'] = result.enrichment_data
+
+            elif result.provider_name == 'spotify' and result.enrichment_data:
+                entity_updates[result.entity_name]['spotify'] = result.enrichment_data
+
             # Use search query from any result
             entity_updates[result.entity_name]['search_query'] = result.search_query
 
@@ -700,11 +708,13 @@ class EnhancedEntityEnricher:
             SET description = $1,
                 search_query = $2,
                 social_media = $3,
-                google_cse = $4,
+                google_places = $4,
+                spotify = $5,
+                google_cse = $6,
                 enriched_at = NOW(),
                 enrichment_version = 'enhanced_v1.0',
                 updated_at = NOW()
-            WHERE UPPER(TRIM(name)) = UPPER(TRIM($5))
+            WHERE UPPER(TRIM(name)) = UPPER(TRIM($7))
         """
 
         async with db_pool.acquire() as conn:
@@ -714,12 +724,16 @@ class EnhancedEntityEnricher:
                     # Extract the social_media provider's enrichment data (has key_facts, specialization, etc.)
                     social_media_enrichment = update_data.get('enrichment_data', {}).get('social_media', {})
                     enrichment_json = json.dumps(social_media_enrichment)
+                    google_places_json = json.dumps(update_data.get('google_places', {}))
+                    spotify_json = json.dumps(update_data.get('spotify', {}))
                     
                     result = await conn.execute(
                         update_query,
                         update_data['description'],
                         update_data['search_query'],
                         json.dumps(update_data['social_media']),
+                        google_places_json,
+                        spotify_json,
                         enrichment_json,  # Store rich enrichment data from social_media provider
                         entity_name  # Match by name only (case-insensitive)
                     )
