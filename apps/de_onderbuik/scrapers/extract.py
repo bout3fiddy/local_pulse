@@ -96,7 +96,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     "visual_style": str,
     "target_audience": str,
     "atmosphere": str,
-    "notable_clues": [str]
+    "notable_clues": [str],
+    "genre_hints": [str]
   },
   "poster_text": str,
   "events": [
@@ -115,7 +116,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
       "entity_type": str,
       "confidence": float,
       "insights": str,
-      "is_musical": bool
+      "is_musical": bool,
+      "search_query": str
     }
   ],
   "website": {
@@ -132,6 +134,22 @@ Rules:
 - Use entity insights to infer roles using poster context (not external knowledge).
 - Ensure "confidence" is a numeric value between 0 and 1.
 - Set "is_musical" to true for performers/artists in music events, false for art markets, exhibitions, etc.
+- For "genre_hints": Infer specific genre/style keywords from the poster's visual and textual context:
+  * For music events: Look at band names, visual style, typography to infer specific subgenres
+  * Examples: ["doom metal", "black metal"], ["indie rock", "alternative"], ["techno", "electronic"], ["punk", "hardcore"]
+  * For art events: ["contemporary", "abstract"], ["illustration", "graphic design"], etc.
+  * For other events: ["academic", "research"], ["activist", "political"], etc.
+  * Be SPECIFIC - "doom metal" not just "heavy music", "contemporary art" not just "art"
+  * Provide 1-3 specific genre/style keywords that describe this event type
+  * Use the NAMES of performers and visual aesthetic as strong clues for genre
+  
+- For "search_query" (per entity): Create a context-aware search query using:
+  * Entity name (always)
+  * Entity type (musician, illustrator, etc.)  
+  * 1-2 genre_hints from vision_context (use the specific subgenre!)
+  * Location if helpful for disambiguation
+  * Example: "ORTEGA musician doom metal" or "Jane Smith illustrator contemporary art"
+  * Keep concise (4-6 words) but SPECIFIC enough to disambiguate from unrelated entities
 
 ENTITY TYPE GUIDELINES:
 - Infer entity types based on poster context and role, not rigid rules
