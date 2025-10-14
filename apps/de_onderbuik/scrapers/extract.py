@@ -1709,6 +1709,9 @@ class Extractor:
                     description = result.enrichment_data.get('high_level_info', '')
                     if description:
                         entity_enrichments[entity_name]['description'] = description
+                    
+                    # CRITICAL: Store the complete enrichment_data (key_facts, specialization, etc.)
+                    entity_enrichments[entity_name]['enrichment_data'] = result.enrichment_data
 
                 elif result.provider_name == 'google_places' and result.enrichment_data:
                     # Extract Google Places data
@@ -1804,6 +1807,10 @@ class Extractor:
                 # Add Spotify data if available
                 if 'spotify' in enrichment:
                     entity['spotify'] = enrichment['spotify']
+
+                # Add enrichment_data (key_facts, specialization, temporal_info, etc.)
+                if 'enrichment_data' in enrichment:
+                    entity['enrichment_data'] = enrichment['enrichment_data']
 
                 self.logger.info(f"Enhanced entity {entity['name']} with: {', '.join(enrichment['enrichment_providers'])}")
 
