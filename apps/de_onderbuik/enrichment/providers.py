@@ -990,7 +990,7 @@ class GoogleCSESocialMediaEnrichmentProvider:
                     
                     # Fallback: Create query ourselves if vision didn't provide one
                     if not query:
-                    query = self._create_enrichment_query(entity, event_context)
+                        query = self._create_enrichment_query(entity, event_context)
                         self.logger.info(f"🔍 Fallback query for {entity.name}: '{query}'")
 
                     # Extract location context for better search targeting
