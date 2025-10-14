@@ -624,8 +624,8 @@ class DatabaseStorage:
         query = """
             INSERT INTO entities (
                 poster_id, name, entity_type, confidence, insights, is_musical,
-                description, search_query, social_media, google_places, spotify, enriched_at, enrichment_version
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                description, search_query, social_media, google_places, spotify, google_cse, enriched_at, enrichment_version
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             ON CONFLICT (name, entity_type) DO UPDATE SET
                 poster_id = EXCLUDED.poster_id,
                 confidence = EXCLUDED.confidence,
@@ -636,6 +636,7 @@ class DatabaseStorage:
                 social_media = EXCLUDED.social_media,
                 google_places = EXCLUDED.google_places,
                 spotify = EXCLUDED.spotify,
+                google_cse = EXCLUDED.google_cse,
                 enriched_at = EXCLUDED.enriched_at,
                 enrichment_version = EXCLUDED.enrichment_version,
                 updated_at = NOW()
@@ -643,6 +644,9 @@ class DatabaseStorage:
 
         async with self.db_pool.acquire() as conn:
             for entity in entities:
+                # Extract enrichment_data if it exists (from Google CSE provider)
+                enrichment_data = entity.get('enrichment_data', {})
+                
                 await conn.execute(
                     query,
                     poster_id,
@@ -656,6 +660,7 @@ class DatabaseStorage:
                     json.dumps(entity.get('social_media', {})),
                     json.dumps(entity.get('google_places', {})),
                     json.dumps(entity.get('spotify', {})),
+                    json.dumps(enrichment_data),  # Store the rich enrichment data!
                     datetime.fromisoformat(entity['enriched_at']) if entity.get('enriched_at') else None,
                     entity.get('enrichment_version')
                 )
@@ -765,7 +770,7 @@ class DatabaseReconstructor:
         """Fetch entities in JSON format, filtering out metadata entity types."""
         query = """
             SELECT name, entity_type, confidence, insights, is_musical,
-                   description, search_query, social_media, google_places, spotify
+                   description, search_query, social_media, google_places, spotify, google_cse
             FROM entities
             WHERE poster_id = $1
             ORDER BY created_at
@@ -817,6 +822,13 @@ class DatabaseReconstructor:
                 spotify_data = json.loads(row['spotify']) if isinstance(row['spotify'], str) else row['spotify']
                 if spotify_data:  # Only add if not empty
                     entity['spotify'] = spotify_data
+
+            # Parse google_cse JSON (enrichment_data with key_facts, specialization, etc.)
+            if row['google_cse']:
+                cse_data = json.loads(row['google_cse']) if isinstance(row['google_cse'], str) else row['google_cse']
+                if cse_data:  # Only add if not empty
+                    # Include as 'enrichment_data' for clarity
+                    entity['enrichment_data'] = cse_data
 
             entities.append(entity)
 

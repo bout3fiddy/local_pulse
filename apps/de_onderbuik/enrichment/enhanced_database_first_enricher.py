@@ -694,31 +694,50 @@ class EnhancedEntityEnricher:
             entity_updates[result.entity_name]['search_query'] = result.search_query
 
         # Update entities in database
+        # Match by name only (entity_type might differ between vision and enrichment)
         update_query = """
             UPDATE entities 
             SET description = $1,
                 search_query = $2,
                 social_media = $3,
+                google_cse = $4,
                 enriched_at = NOW(),
                 enrichment_version = 'enhanced_v1.0',
                 updated_at = NOW()
-            WHERE LOWER(name) = LOWER($4) AND entity_type = $5
+            WHERE UPPER(TRIM(name)) = UPPER(TRIM($5))
         """
 
         async with db_pool.acquire() as conn:
             for entity_name, update_data in entity_updates.items():
                 try:
                     import json
-                    await conn.execute(
+                    # Extract the social_media provider's enrichment data (has key_facts, specialization, etc.)
+                    social_media_enrichment = update_data.get('enrichment_data', {}).get('social_media', {})
+                    
+                    # DEBUG: Show what we're storing
+                    enrichment_json = json.dumps(social_media_enrichment)
+                    print(f"📝 Storing google_cse for {entity_name}: {len(enrichment_json)} bytes")
+                    if social_media_enrichment:
+                        print(f"   Keys: {list(social_media_enrichment.keys())}")
+                    
+                    result = await conn.execute(
                         update_query,
                         update_data['description'],
                         update_data['search_query'],
                         json.dumps(update_data['social_media']),
-                        entity_name,
-                        update_data['entity_type']
+                        enrichment_json,  # Store rich enrichment data from social_media provider
+                        entity_name  # Match by name only (case-insensitive)
                     )
-                    logger.debug(f"Updated entity in database: {entity_name}")
+                    
+                    # Check if UPDATE actually matched a row
+                    rows_updated = int(result.split()[-1]) if result and 'UPDATE' in result else 0
+                    if rows_updated == 0:
+                        print(f"⚠️  WARNING: UPDATE matched 0 rows for '{entity_name}' (type: {update_data['entity_type']})")
+                    else:
+                        print(f"✅ Updated {entity_name} in database")
+                        
                 except Exception as e:
+                    print(f"❌ Failed to update {entity_name}: {e}")
                     logger.warning(f"Failed to update entity {entity_name}: {e}")
 
         logger.info(f"Updated {len(entity_updates)} entities in database with enriched data")
