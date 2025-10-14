@@ -579,11 +579,11 @@ Search Results:
             "List of people, organizations, or events specifically associated with {entity_name}"
         ],
         "social_media": {{
-            "instagram": "EXACT Instagram URL ONLY (https://instagram.com/username) - EMPTY STRING if not found, NO explanations",
-            "tiktok": "EXACT TikTok URL ONLY (https://tiktok.com/@username) - EMPTY STRING if not found, NO explanations",
-            "youtube": "EXACT YouTube URL ONLY (https://youtube.com/@channel) - EMPTY STRING if not found, NO explanations",
-            "facebook": "EXACT Facebook URL ONLY (https://facebook.com/username) - EMPTY STRING if not found, NO explanations",
-            "website": "EXACT official website URL ONLY (https://example.com) - NOT articles, EMPTY STRING if uncertain, NO explanations"
+            "instagram": "Full Instagram profile URL (e.g. https://instagram.com/username) or empty string",
+            "tiktok": "Full TikTok profile URL (e.g. https://tiktok.com/@username) or empty string",
+            "youtube": "Full YouTube channel URL (e.g. https://youtube.com/@channel) or empty string",
+            "facebook": "Full Facebook profile URL (e.g. https://facebook.com/username) or empty string",
+            "website": "Personal/official website URL (e.g. https://artistname.com) or empty string - NOT news articles"
         }}
     }},
     "search_quality": {{
@@ -595,20 +595,37 @@ Search Results:
     }}
 }}
 
-CRITICAL URL FORMAT RULES:
-- Social media URLs must be COMPLETE, VALID URLs starting with http:// or https://
-- DO NOT include explanatory text, source references, or descriptions in URL fields
-- DO NOT write things like "(Inferred from...)" or "mentioned in Source X"
-- If you cannot find the EXACT URL, use empty string "" - NOT descriptions or explanations
-- WRONG: "instagram.com/username (mentioned in article)" → RIGHT: "https://www.instagram.com/username/" or ""
-- WRONG: "Website mentioned in source" → RIGHT: "https://example.com/" or ""
+SOCIAL MEDIA EXTRACTION TASK:
+Your job is to extract social media and website URLs for {entity_name} from the search results above.
 
-REMEMBER: Only include social media accounts and websites that you can verify belong to "{entity_name}" specifically. When in doubt, use empty string "" rather than assign incorrect accounts or write explanations."""
+WHAT TO EXTRACT:
+- Instagram profile URL for {entity_name} (if found in results)
+- Personal/official website for {entity_name} (if found in results)  
+- TikTok, YouTube, Facebook profiles for {entity_name} (if found in results)
+
+URL FORMAT:
+- Must be complete URLs: https://instagram.com/username NOT just "username"
+- Must be profile URLs: https://instagram.com/nastiacistakova NOT https://instagram.com/p/ABC123
+- Must be personal sites: https://nastiacistakova.nl NOT https://creativeboom.com/article-about-nastia
+
+EXTRACTION INSTRUCTIONS:
+1. Look through ALL search results for URLs belonging to {entity_name}
+2. For each social media platform, extract the profile URL if you see it mentioned
+3. For website: Look for personal domain URLs (artistname.com, artistname.nl, etc.)
+4. Extract the URL even if the site says "under construction" or has minimal content
+5. The URL itself is what matters, not the site's current status
+
+SPECIFIC EXAMPLES FOR {entity_name}:
+- If you see "nastiacistakova.nl" or "@nastiacistakova" → EXTRACT IT
+- If you see "instagram.com/nastiacistakova" → "instagram": "https://instagram.com/nastiacistakova/"
+- If you see a personal domain with their name → "website": "https://[that-domain]/"
+- Be thorough: extract Instagram, website, and any other platforms you find
+- Better to include a likely-correct URL than leave it empty"""
 
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
             query=prompt,
-            temperature=0.1  # Low temperature for more consistent JSON output
+            temperature=0.3  # Moderate temperature for comprehensive extraction while maintaining consistency
         )
 
         if not ai_content:
@@ -625,7 +642,14 @@ REMEMBER: Only include social media accounts and websites that you can verify be
         cleaned_content = cleaned_content.strip()
 
         try:
-            return json.loads(cleaned_content)
+            llm_response = json.loads(cleaned_content)
+            
+            # DEBUG: Show what LLM actually returned for social media
+            entity_analysis = llm_response.get("entity_analysis", {})
+            social_from_llm = entity_analysis.get("social_media", {})
+            print(f"🔍 DEBUG LLM raw social_media for {entity_name}: {json.dumps(social_from_llm, indent=2)}")
+            
+            return llm_response
         except json.JSONDecodeError as e:
             logger.error(f"Gemini returned invalid JSON for entity '{entity_name}': {cleaned_content[:200]}...")
             raise GoogleCustomSearchAPIError(f"Gemini JSON parsing failed for {entity_name}: {e}") from e
@@ -644,12 +668,33 @@ REMEMBER: Only include social media accounts and websites that you can verify be
         entity_analysis = ai_synthesis.get("entity_analysis", {})
         search_quality = ai_synthesis.get("search_quality", {})
 
-        # Use LLM-extracted social media (more intelligent than URL pattern matching)
-        # The LLM can distinguish between article links and actual profile links
+        # HYBRID APPROACH: Use LLM for verification + URL extraction for completeness
+        # LLM social media extraction is too conservative, so we combine both approaches
         social_media_from_llm = entity_analysis.get("social_media", {})
+        social_media_from_urls = self._extract_social_media_from_results(search_results, entity_name)
         
-        # Clean up empty values from LLM response
-        social_media = {k: v for k, v in social_media_from_llm.items() if v and v.strip() and v.lower() not in ['', 'n/a', 'none', 'unknown']}
+        # Merge: Prefer LLM's extraction but fall back to URL extraction if LLM returned empty/invalid
+        social_media = {}
+        for platform in ['instagram', 'tiktok', 'youtube', 'facebook', 'website']:
+            llm_value = social_media_from_llm.get(platform, "")
+            url_value = social_media_from_urls.get(platform, "")
+            
+            # Check if LLM value is actually a URL (not explanatory text)
+            is_valid_url = (
+                llm_value and 
+                llm_value.strip() and
+                llm_value.lower() not in ['', 'n/a', 'none', 'unknown'] and
+                ('http://' in llm_value.lower() or 'https://' in llm_value.lower()) and
+                len(llm_value) < 200  # URLs shouldn't be super long
+            )
+            
+            # Use LLM value if it's a valid URL
+            if is_valid_url:
+                social_media[platform] = llm_value
+            # Fall back to URL extraction if LLM returned empty/invalid but URL extractor found something
+            elif url_value:
+                social_media[platform] = url_value
+                print(f"  ⚡ Using URL-extracted {platform} for {entity_name}: {url_value}")
 
         return {
             "query": query,
@@ -731,11 +776,30 @@ REMEMBER: Only include social media accounts and websites that you can verify be
                 if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
                     if self._is_social_url_likely_for_entity(url, entity_name, "facebook"):
                         social_media["facebook"] = url
-            # Official websites (common artist/creative domains)
+            # Official websites (prefer personal domains with entity name)
             elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
-                # Only include if it looks like a personal/official website
-                if not social_media.get("website"):  # Only one website
+                # Skip known article/portfolio sites
+                article_sites = ['creativeboom.com', 'behance.net', 'pinterest.com', 'artstation.com', 
+                                'linkedin.com', 'wikipedia.org', 'reddit.com', 'youtube.com']
+                if any(site in url_lower for site in article_sites):
+                    continue  # Skip article/portfolio sites
+                
+                # Prefer URLs that contain the entity name in the domain
+                entity_name_clean = entity_name.lower().replace(" ", "").replace("-", "")
+                url_domain = url_lower.split('/')[2] if len(url_lower.split('/')) > 2 else url_lower
+                
+                # Check if entity name is in the domain
+                has_entity_name = any(
+                    part in url_domain 
+                    for part in entity_name.lower().split() 
+                    if len(part) > 3  # Skip short words
+                )
+                
+                # Always accept if entity name in domain, otherwise only if no website yet
+                if has_entity_name or not social_media.get("website"):
                     social_media["website"] = url
+                    if has_entity_name:
+                        break  # Found the personal domain, stop looking
 
         return social_media
 
