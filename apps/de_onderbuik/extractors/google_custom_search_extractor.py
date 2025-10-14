@@ -460,7 +460,7 @@ class GoogleCustomSearchExtractor:
             f'"{entity_name}" website',  # Official websites
             f'"{entity_name}" instagram',  # Social media
             f'"{entity_name}" site:instagram.com OR site:*.nl OR site:*.com',  # Domain-specific
-        ]
+        ])
         
         # Collect all search results
         all_snippets = []
