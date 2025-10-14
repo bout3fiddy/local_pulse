@@ -10,32 +10,29 @@ IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Enrichment Worker..."
 
-# Build and push image
-docker build -t ${IMAGE_NAME} -f deployment/Dockerfile.enrichment .
-docker push ${IMAGE_NAME}
+# Build and push image (explicitly for linux/amd64 platform for Cloud Run)
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.enrichment . --push
+
+echo "🚀 Deploying to Cloud Run..."
+echo "   Secrets will be fetched directly from Secret Manager by the application"
 
 # Deploy to Cloud Run (as a continuously running service, not a job)
+# No secrets in deployment - application fetches them from Secret Manager
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
   --no-allow-unauthenticated \
-  --set-env-vars="DATABASE_URL=postgresql://postgres:LocalPulse_2025_Secure@/de-onderbuik-db?host=/cloudsql/localpulse-469114:europe-west1:de-onderbuik-db" \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
   --set-env-vars="STORAGE_DIR=/app/storage/posters" \
-  --set-env-vars="MULTIMODAL_MODEL=google/gemini-2.5-flash-lite-preview-09-2025" \
-  --set-env-vars="OPENROUTER_API_KEY=${OPENROUTER_API_KEY}" \
-  --set-env-vars="GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY}" \
-  --set-env-vars="GOOGLE_CSE_API_KEY=${GOOGLE_CSE_API_KEY}" \
-  --set-env-vars="GOOGLE_CSE_ENGINE_ID=${GOOGLE_CSE_ENGINE_ID}" \
-  --set-env-vars="SPOTIFY_CLIENT_ID=${SPOTIFY_CLIENT_ID}" \
-  --set-env-vars="SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}" \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 4Gi \
   --cpu 2 \
   --timeout 3600 \
   --min-instances 1 \
-  --max-instances 1
+  --max-instances 1 \
+  --project=${PROJECT_ID}
 
 echo "✅ Enrichment Worker deployed!"
+echo "   Application will fetch secrets from Secret Manager on startup"
 

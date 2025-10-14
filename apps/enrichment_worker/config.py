@@ -4,12 +4,17 @@ Enrichment Worker Configuration
 Purpose:
     Manages environment variables and configuration for the enrichment worker.
     Validates required API keys and provides sensible defaults.
+    
+    Uses automatic secret detection:
+    - Cloud Run: Fetches from Google Secret Manager
+    - Local: Loads from .env file
 """
 
 import logging
-import os
 from dataclasses import dataclass
 from typing import Optional
+
+from apps.enrichment_worker.secrets import load_all_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -87,27 +92,36 @@ class WorkerConfig:
 
 def load_config() -> WorkerConfig:
     """
-    Load configuration from environment variables.
+    Load configuration using automatic secret detection.
+    
+    Secrets are fetched from:
+    - Google Secret Manager (if running in Cloud Run)
+    - .env file (if running locally)
     
     @return: WorkerConfig instance
     @raises ValueError: If required environment variables are missing
     """
+    import os
+    
+    # Load all secrets using automatic detection
+    secrets = load_all_secrets()
+    
     config = WorkerConfig(
-        database_url=os.getenv("DATABASE_URL", ""),
+        database_url=secrets.get("DATABASE_URL", ""),
         polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
         batch_size=int(os.getenv("BATCH_SIZE", "5")),
         storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
         
-        # API keys
-        openrouter_api_key=os.getenv("OPENROUTER_API_KEY"),
-        multimodal_model=os.getenv("MULTIMODAL_MODEL", "google/gemini-2.0-flash-lite"),
-        google_places_api_key=os.getenv("GOOGLE_PLACES_API_KEY"),
-        spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID"),
-        spotify_client_secret=os.getenv("SPOTIFY_CLIENT_SECRET"),
-        google_kg_api_key=os.getenv("GOOGLE_KG_API_KEY"),
-        tavily_api_key=os.getenv("TAVILY_API_KEY"),
-        google_cse_id=os.getenv("GOOGLE_CSE_ID"),
-        google_cse_api_key=os.getenv("GOOGLE_CSE_API_KEY"),
+        # API keys from Secret Manager or .env
+        openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
+        multimodal_model=secrets.get("MULTIMODAL_MODEL") or "google/gemini-2.0-flash-lite",
+        google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
+        spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
+        spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
+        google_kg_api_key=secrets.get("GOOGLE_KG_API_KEY"),
+        tavily_api_key=secrets.get("TAVILY_API_KEY"),
+        google_cse_id=secrets.get("GOOGLE_CSE_ID"),
+        google_cse_api_key=secrets.get("GOOGLE_CSE_API_KEY"),
     )
     
     enabled_providers = config.get_enabled_providers()
