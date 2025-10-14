@@ -1190,14 +1190,9 @@ class Extractor:
                 google_cse_extractor = GoogleCustomSearchExtractor()
 
                 # Initialize specialized enrichers (genre-specific databases)
+                # NOTE: Metal Archives disabled - API blocks automated requests
+                # Using vision-generated search queries instead
                 specialized_enrichers = []
-                try:
-                    from apps.de_onderbuik.enrichment.specialized_enrichers import MetalArchivesEnricher
-                    metal_enricher = MetalArchivesEnricher()
-                    specialized_enrichers.append(metal_enricher)
-                    self.logger.info("✓ Metal Archives enricher initialized")
-                except Exception as e:
-                    self.logger.warning(f"Metal Archives enricher not available: {e}")
 
                 providers = [
                     SpotifyEnrichmentProvider(
@@ -1588,14 +1583,8 @@ class Extractor:
         providers = []
 
         # Initialize specialized enrichers
+        # NOTE: Metal Archives disabled - using vision-generated queries
         specialized_enrichers = []
-        try:
-            from apps.de_onderbuik.enrichment.specialized_enrichers import MetalArchivesEnricher
-            metal_enricher = MetalArchivesEnricher()
-            specialized_enrichers.append(metal_enricher)
-            self.logger.info("✓ Metal Archives enricher initialized")
-        except Exception as e:
-            self.logger.warning(f"Metal Archives enricher not available: {e}")
 
         # Spotify provider (with specialized enrichers)
         try:
