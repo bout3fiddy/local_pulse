@@ -713,12 +713,7 @@ class EnhancedEntityEnricher:
                     import json
                     # Extract the social_media provider's enrichment data (has key_facts, specialization, etc.)
                     social_media_enrichment = update_data.get('enrichment_data', {}).get('social_media', {})
-                    
-                    # DEBUG: Show what we're storing
                     enrichment_json = json.dumps(social_media_enrichment)
-                    print(f"📝 Storing google_cse for {entity_name}: {len(enrichment_json)} bytes")
-                    if social_media_enrichment:
-                        print(f"   Keys: {list(social_media_enrichment.keys())}")
                     
                     result = await conn.execute(
                         update_query,
@@ -732,12 +727,9 @@ class EnhancedEntityEnricher:
                     # Check if UPDATE actually matched a row
                     rows_updated = int(result.split()[-1]) if result and 'UPDATE' in result else 0
                     if rows_updated == 0:
-                        print(f"⚠️  WARNING: UPDATE matched 0 rows for '{entity_name}' (type: {update_data['entity_type']})")
-                    else:
-                        print(f"✅ Updated {entity_name} in database")
+                        logger.warning(f"UPDATE matched 0 rows for '{entity_name}' (type: {update_data['entity_type']})")
                         
                 except Exception as e:
-                    print(f"❌ Failed to update {entity_name}: {e}")
                     logger.warning(f"Failed to update entity {entity_name}: {e}")
 
         logger.info(f"Updated {len(entity_updates)} entities in database with enriched data")
