@@ -990,7 +990,7 @@ class GoogleCSESocialMediaEnrichmentProvider:
                     
                     # Fallback: Create query ourselves if vision didn't provide one
                     if not query:
-                        query = self._create_enrichment_query(entity, event_context)
+                    query = self._create_enrichment_query(entity, event_context)
                         self.logger.info(f"🔍 Fallback query for {entity.name}: '{query}'")
 
                     # Extract location context for better search targeting
@@ -1007,11 +1007,13 @@ class GoogleCSESocialMediaEnrichmentProvider:
                                 location = "Utrecht"
                     
                     # Use multi-query AI synthesis for improved accuracy with thread-safe extractor
+                    # IMPORTANT: Pass the vision-generated query (or fallback) as base query
                     result = thread_safe_extractor.search_with_multi_query_ai_synthesis(
                         entity_name=entity_name,
                         entity_type=entity_type,
                         location=location,
-                        num_results=5  # Smaller per query since we're doing multiple queries
+                        base_query=query,  # NEW: Use vision query like "FARER musician doom metal"
+                        num_results=5
                     )
                     # If successful, break out of retry loop
                     break

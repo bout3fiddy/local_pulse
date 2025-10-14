@@ -423,20 +423,22 @@ class GoogleCustomSearchExtractor:
         entity_name: str,
         entity_type: str = "Unknown",
         location: str = "Utrecht",
+        base_query: str = None,  # NEW: Vision-generated query with context
         num_results: int = DEFAULT_MAX_RESULTS,
         **search_kwargs
     ) -> dict[str, Any]:
         """
         Enhanced search using multiple targeted queries for better results.
         
-        Uses the most effective search strategies discovered through testing:
-        1. Exact name + website
-        2. Exact name + Instagram  
-        3. Domain-specific search
+        Uses vision-generated query (if available) plus targeted searches:
+        1. Base query (e.g., "FARER musician doom metal") - from vision
+        2. Exact name + website  
+        3. Exact name + Instagram
         
         @param entity_name: Name of the entity being enriched
         @param entity_type: Type of entity (Artist, Venue, Event, etc.)
         @param location: Location context for search
+        @param base_query: Vision-generated context-aware query (NEW!)
         @param num_results: Number of results per query
         @return: Entity enrichment compatible JSON with improved accuracy
         """
@@ -445,10 +447,18 @@ class GoogleCustomSearchExtractor:
 
         logger.info(f"Performing multi-query AI-enhanced search for entity: {entity_name} ({entity_type})")
 
-        # Define targeted search queries based on testing results
-        search_queries = [
-            f'"{entity_name}" website',  # Most effective for finding official websites
-            f'"{entity_name}" instagram',  # Effective for social media
+        # Define targeted search queries
+        # NEW: Use vision-generated base query first (most context-aware)
+        search_queries = []
+        
+        if base_query:
+            search_queries.append(base_query)  # E.g., "FARER musician doom metal"
+            logger.info(f"Using vision-generated base query: '{base_query}'")
+        
+        # Add targeted social media queries
+        search_queries.extend([
+            f'"{entity_name}" website',  # Official websites
+            f'"{entity_name}" instagram',  # Social media
             f'"{entity_name}" site:instagram.com OR site:*.nl OR site:*.com',  # Domain-specific
         ]
         
