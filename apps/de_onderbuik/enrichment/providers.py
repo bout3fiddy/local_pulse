@@ -147,11 +147,11 @@ class SpotifyEnrichmentProvider:
                     return entity.name, enrichment
                 return entity.name, None
             except SpotifyAPIError as e:
-                self.logger.warning(f"Spotify API error for {entity.name}: {e}")
-                return entity.name, None
+                self.logger.error(f"Spotify API error for {entity.name}: {e}")
+                raise
             except Exception as e:
-                self.logger.exception(f"Unexpected error enriching {entity.name}: {e}")
-                return entity.name, None
+                self.logger.error(f"Unexpected error enriching {entity.name}: {e}")
+                raise
 
         # Use parallel processing with limited workers to respect Spotify rate limits
         max_workers = min(3, len(entities))  # Limit to 3 concurrent Spotify calls
@@ -174,7 +174,8 @@ class SpotifyEnrichmentProvider:
                         if enrichment:
                             spotify_data[entity_name] = enrichment
                     except Exception as e:
-                        self.logger.warning(f"❌ Parallel Spotify processing failed for {entity.name}: {e}")
+                        self.logger.error(f"❌ Parallel Spotify processing failed for {entity.name}: {e}")
+                        raise
 
         except Exception as e:
             self.logger.error(f"Spotify parallel execution failed, falling back to sequential processing: {e}")
@@ -186,9 +187,11 @@ class SpotifyEnrichmentProvider:
                         spotify_data[entity.name] = enrichment
                         self.logger.info(f"✅ Successfully enriched {entity.name} with Spotify data")
                 except SpotifyAPIError as e:
-                    self.logger.warning(f"❌ Spotify API error for {entity.name}: {e}")
+                    self.logger.error(f"❌ Spotify API error for {entity.name}: {e}")
+                    raise
                 except Exception as e:
-                    self.logger.exception(f"❌ Unexpected error enriching {entity.name}: {e}")
+                    self.logger.error(f"❌ Unexpected error enriching {entity.name}: {e}")
+                    raise
 
         self.logger.info(f"Spotify enrichment completed: {len(spotify_data)} entities")
         return spotify_data
@@ -303,8 +306,8 @@ class SpotifyEnrichmentProvider:
             }
 
         except Exception as e:
-            self.logger.exception(f"Failed to enrich {entity.name} with minimal Spotify data: {e}")
-            return None
+            self.logger.error(f"Failed to enrich {entity.name} with minimal Spotify data: {e}")
+            raise
 
     def _enrich_single_entity(self, entity: EntityData) -> Optional[dict[str, Any]]:
         """Enrich a single entity with Spotify data."""
@@ -356,8 +359,8 @@ class SpotifyEnrichmentProvider:
             }
 
         except Exception as e:
-            self.logger.exception(f"Failed to enrich {entity.name}: {e}")
-            return None
+            self.logger.error(f"Failed to enrich {entity.name}: {e}")
+            raise
 
     def _query_specialized_enrichers(
         self,
@@ -698,7 +701,8 @@ class GoogleKGEnrichmentProvider:
                     self.logger.info(f"Found KG data for: {entity.name}")
 
             except Exception as e:
-                self.logger.warning(f"KG search failed for {entity.name}: {e}")
+                self.logger.error(f"KG search failed for {entity.name}: {e}")
+                raise
 
         return kg_data
 
@@ -742,38 +746,78 @@ class GooglePlacesEnrichmentProvider:
 
         # Focus on venue-type entities (substring matching for flexibility)
         venue_entities = [e for e in entities if 'venue' in e.entity_type.lower() or 'location' in e.entity_type.lower()]
+        
+        self.logger.info(f"Google Places: Processing {len(venue_entities)} venue entities from {len(entities)} total")
 
         for entity in venue_entities[:config.places_search_limit]:
-            try:
-                places = self.extractor.search_places(
-                    entity.name,
-                    max_results=config.max_places
+            # Build location-aware search query
+            # Critical fix: Google Places API from Cloud Run requires location context
+            # The API uses geographic request origin to infer context - Cloud Run has no
+            # geographic context, so bare queries like "Vogelfrei" return empty results
+            # while "Vogelfrei Utrecht" works. Solution: Always include location from event data.
+            
+            # Extract location context from event_context (from vision model)
+            location_context = ""
+            if event_context and 'events' in event_context:
+                events = event_context['events']
+                if events and len(events) > 0:
+                    # Get location from first event
+                    event_location = events[0].get('location', '').strip()
+                    if event_location:
+                        location_context = event_location
+            
+            # Build enhanced search query with location context
+            # If we have event location (from vision model), use it
+            # Otherwise use entity name alone (will work locally, might fail in Cloud Run)
+            if location_context:
+                search_query = f"{entity.name} {location_context}"
+            else:
+                # Fallback: search poster_text for any location mentions
+                # This is a last resort - vision model should provide location in events
+                search_query = entity.name
+                if poster_text:
+                    # Simple heuristic: look for capitalized words that might be locations
+                    # This is world-agnostic and works for any city
+                    words = poster_text.split()
+                    potential_locations = [w.strip('",.:;') for w in words if len(w) > 3 and w[0].isupper()]
+                    if potential_locations:
+                        # Add first few capitalized words as potential location hints
+                        search_query = f"{entity.name} {' '.join(potential_locations[:2])}"
+            
+            self.logger.info(f"Google Places: Searching '{entity.name}' with location context: '{search_query}'")
+            places = self.extractor.search_places(
+                search_query,  # Use location-enhanced query
+                max_results=config.max_places
+            )
+            
+            self.logger.info(f"Google Places: Found {len(places)} results for '{entity.name}'")
+
+            if places:
+                # Validate each place for relevance
+                validated_places = self._validate_places_relevance(
+                    places, poster_text, vision_context, entity.name
                 )
+                
+                self.logger.info(f"🔍 Google Places: Validation resulted in {len(validated_places)} relevant places for '{entity.name}'")
 
-                if places:
-                    # Validate each place for relevance
-                    validated_places = self._validate_places_relevance(
-                        places, poster_text, vision_context, entity.name
-                    )
-
-                    if validated_places:
-                        places_data[entity.name] = {
-                            'entity_info': entity.__dict__,
-                            'places_results': validated_places,
-                            'top_result': validated_places[0],
-                            'validation_summary': {
-                                'total_found': len(places),
-                                'relevant_found': len(validated_places),
-                                'validation_method': 'llm_context_aware' if self.venue_validator.client else 'keyword_fallback'
-                            }
+                if validated_places:
+                    places_data[entity.name] = {
+                        'entity_info': entity.__dict__,
+                        'places_results': validated_places,
+                        'top_result': validated_places[0],
+                        'validation_summary': {
+                            'total_found': len(places),
+                            'relevant_found': len(validated_places),
+                            'validation_method': 'llm_context_aware' if self.venue_validator.client else 'keyword_fallback'
                         }
-                        self.logger.info(f"Found {len(validated_places)}/{len(places)} relevant places for: {entity.name}")
-                    else:
-                        self.logger.info(f"No relevant places found for: {entity.name} (filtered out by validation)")
+                    }
+                    self.logger.info(f"✅ Google Places: Added data for '{entity.name}' - rating: {validated_places[0].get('rating', 'N/A')}")
+                else:
+                    self.logger.info(f"❌ Google Places: No relevant places for '{entity.name}' (filtered out by validation)")
+            else:
+                self.logger.info(f"❌ Google Places: No results from API for '{entity.name}'")
 
-            except Exception as e:
-                self.logger.warning(f"Places search failed for {entity.name}: {e}")
-
+        self.logger.info(f"🔍 Google Places: Returning data for {len(places_data)} entities")
         return places_data
 
     def _validate_places_relevance(
@@ -836,39 +880,8 @@ class GooglePlacesEnrichmentProvider:
             self.logger.info(f"Batch validation complete: {len(validated_places)}/{len(places)} places validated as relevant")
 
         except Exception as e:
-            self.logger.warning(f"Batch validation failed, falling back to individual validation: {e}")
-            # Fallback to individual validation if batch fails
-            for place in places:
-                try:
-                    place_name = place.get('name', '')
-
-                    # Validate venue relevance
-                    validation_result = self.venue_validator.validate_venue_relevance(
-                        place_name,
-                        poster_text,
-                        vision_context,
-                        location_context
-                    )
-
-                    if validation_result.is_relevant and validation_result.confidence > 0.4:  # Confidence threshold
-                        # Add validation info to place data
-                        place_with_validation = place.copy()
-                        place_with_validation['_validation'] = {
-                            'is_relevant': validation_result.is_relevant,
-                            'confidence': validation_result.confidence,
-                            'reasoning': validation_result.reasoning,
-                            'validation_method': validation_result.validation_method
-                        }
-                        validated_places.append(place_with_validation)
-
-                        self.logger.debug(f"Validated place '{place_name}' as relevant: {validation_result.reasoning}")
-                    else:
-                        self.logger.debug(f"Filtered out place '{place_name}': confidence={validation_result.confidence:.2f}, reason: {validation_result.reasoning}")
-
-                except Exception as e:
-                    self.logger.warning(f"Validation failed for place {place.get('name', 'unknown')}: {e}")
-                    # Include place if validation fails (better to include potentially relevant data)
-                    validated_places.append(place)
+            self.logger.error(f"Batch validation failed: {e}")
+            raise
 
         return validated_places
 
@@ -1086,9 +1099,8 @@ class GoogleCSESocialMediaEnrichmentProvider:
                         self.logger.info(f"🎯 Successfully scraped {len(scraped_links)} social media links from {entity_name}'s website")
                         
                 except Exception as e:
-                    # Don't fail the entire enrichment if website scraping fails
-                    self.logger.warning(f"Website scraping failed for {entity_name} ({website_url}): {e}")
-                    # Continue with original search-based social media links
+                    self.logger.error(f"Website scraping failed for {entity_name} ({website_url}): {e}")
+                    raise
 
             enrichment_result = {
                 # Format expected by extract.py lines 708-734

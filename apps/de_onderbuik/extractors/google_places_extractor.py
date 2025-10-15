@@ -178,7 +178,7 @@ class GooglePlacesExtractor:
 
             logger.info(f"Searching places with query: {query[:50]}...")
 
-            response = self.session.post(
+            response = requests.post(
                 GOOGLE_PLACES_BASE_URL,
                 headers=headers,
                 json=payload,
@@ -187,10 +187,20 @@ class GooglePlacesExtractor:
 
             if response.status_code != 200:
                 error_msg = f"API request failed with status {response.status_code}: {response.text}"
-                logger.error(error_msg)
+                logger.error(f"Google Places API ERROR: {error_msg}")
                 raise APIRequestError(error_msg)
 
             data = response.json()
+            
+            # Check for API error in response
+            if 'error' in data:
+                logger.error(f"Google Places API returned error for query '{query}': {data['error']}")
+                raise APIRequestError(f"Google Places API error: {data['error']}")
+            
+            # Warn if response is empty (might indicate query needs more context)
+            if not data or 'places' not in data:
+                logger.warning(f"Google Places API returned empty response for query '{query}'. Consider adding location context.")
+                
             places = self._parse_response(data)
 
             # Calculate and track cost
@@ -250,7 +260,8 @@ class GooglePlacesExtractor:
         return {
             "Content-Type": "application/json",
             "X-Goog-Api-Key": self.api_key,
-            "X-Goog-FieldMask": field_mask
+            "X-Goog-FieldMask": field_mask,
+            "User-Agent": "Local-Pulse-Enrichment/1.0"
         }
 
     def _build_request_payload(

@@ -122,7 +122,7 @@ def create_text_enricher(
         logger.error(error_msg)
         logger.error("This is a critical error that prevents venue validation from working properly.")
         logger.error("Please ensure OPENROUTER_API_KEY and MULTIMODAL_MODEL environment variables are set correctly.")
-        raise SystemExit(f"CRITICAL: {error_msg}") from e
+        raise
 
     spotify_extractor = None
     try:
@@ -132,7 +132,8 @@ def create_text_enricher(
             timeout=timeout
         )
     except Exception as e:
-        logger.warning(f"Spotify extractor initialization failed: {e}")
+        logger.error(f"Spotify extractor initialization failed: {e}")
+        raise
 
     kg_extractor = None
     try:
@@ -141,7 +142,8 @@ def create_text_enricher(
             timeout=timeout
         )
     except Exception as e:
-        logger.warning(f"Google KG extractor initialization failed: {e}")
+        logger.error(f"Google KG extractor initialization failed: {e}")
+        raise
 
     places_extractor = None
     try:
@@ -150,7 +152,8 @@ def create_text_enricher(
             timeout=timeout
         )
     except Exception as e:
-        logger.warning(f"Google Places extractor initialization failed: {e}")
+        logger.error(f"Google Places extractor initialization failed: {e}")
+        raise
 
     # Initialize Google Custom Search + Gemini (replacement for Tavily)
     google_cse_extractor = None
@@ -161,7 +164,8 @@ def create_text_enricher(
         google_cse_extractor = GoogleCustomSearchExtractor()
         logger.info("Google Custom Search extractor initialized successfully")
     except Exception as e:
-        logger.warning(f"Google CSE extractor initialization failed: {e}")
+        logger.error(f"Google CSE extractor initialization failed: {e}")
+        raise
 
     # Create entity extractor
     entity_extractor = OpenRouterEntityExtractor(openrouter_client)

@@ -286,28 +286,29 @@ class Extractor:
 
     def _configure_logging(self):
         """Configure logging levels for all modules to reduce verbosity."""
-        logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.WARNING)
+        # Keep INFO level for debugging Google Places issue
+        logging.getLogger('de_onderbuik.extractors.spotify_extractor').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.core.openrouter').setLevel(logging.INFO)
         logging.getLogger('de_onderbuik.utils.cost_calculator').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.extractors.google_custom_search_extractor').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment.filtering').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment.formatting').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment.providers').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment.orchestrator').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.extractors.google_places_extractor').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.extractors.google_custom_search_extractor').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment.venue_validator').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment.filtering').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment.formatting').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment.providers').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment.orchestrator').setLevel(logging.INFO)
         logging.getLogger('urllib3.connectionpool').setLevel(logging.WARNING)
         logging.getLogger('spotipy.client').setLevel(logging.WARNING)
         logging.getLogger('googleapiclient.discovery').setLevel(logging.WARNING)
         logging.getLogger('googleapiclient').setLevel(logging.WARNING)
         logging.getLogger('oauth2client').setLevel(logging.WARNING)
         logging.getLogger('httplib2').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.scrapers.ingest_image').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.core.enrich_text').setLevel(logging.WARNING)
-        logging.getLogger('de_onderbuik.enrichment').setLevel(logging.WARNING)
+        logging.getLogger('de_onderbuik.scrapers.ingest_image').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.core.enrich_text').setLevel(logging.INFO)
+        logging.getLogger('de_onderbuik.enrichment').setLevel(logging.INFO)
 
-        # Set root logger to WARNING to catch all other modules
-        logging.getLogger().setLevel(logging.WARNING)
+        # Set root logger to INFO to see all important logs
+        logging.getLogger().setLevel(logging.INFO)
 
     async def extract_and_enrich(
         self,
@@ -1600,54 +1601,45 @@ class Extractor:
         specialized_enrichers = []
 
         # Spotify provider (with specialized enrichers)
-        try:
-            from apps.de_onderbuik.enrichment.providers import SpotifyEnrichmentProvider
-            from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+        from apps.de_onderbuik.enrichment.providers import SpotifyEnrichmentProvider
+        from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
 
-            spotify_extractor = SpotifyExtractor()
-            spotify_provider = SpotifyEnrichmentProvider(
-                spotify_extractor,
-                specialized_enrichers=specialized_enrichers
-            )
-            if spotify_provider.is_available():
-                providers.append(spotify_provider)
-                self.logger.info("Enhanced: Spotify provider available")
-        except Exception as e:
-            self.logger.warning(f"Enhanced: Spotify provider failed: {e}")
+        spotify_extractor = SpotifyExtractor()
+        spotify_provider = SpotifyEnrichmentProvider(
+            spotify_extractor,
+            specialized_enrichers=specialized_enrichers
+        )
+        if spotify_provider.is_available():
+            providers.append(spotify_provider)
+            self.logger.info("✅ Enhanced: Spotify provider available")
 
         # Google Places provider
-        try:
-            from apps.de_onderbuik.core.openrouter import OpenRouterClient
-            from apps.de_onderbuik.enrichment.providers import GooglePlacesEnrichmentProvider
-            from apps.de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
+        from apps.de_onderbuik.core.openrouter import OpenRouterClient
+        from apps.de_onderbuik.enrichment.providers import GooglePlacesEnrichmentProvider
+        from apps.de_onderbuik.extractors.google_places_extractor import GooglePlacesExtractor
 
-            places_extractor = GooglePlacesExtractor()
-            openrouter_client = OpenRouterClient()
-            places_provider = GooglePlacesEnrichmentProvider(places_extractor, openrouter_client)
+        places_extractor = GooglePlacesExtractor()
+        openrouter_client = OpenRouterClient()
+        places_provider = GooglePlacesEnrichmentProvider(places_extractor, openrouter_client)
 
-            if places_provider.is_available():
-                providers.append(places_provider)
-                self.logger.info("Enhanced: Google Places provider available")
-        except Exception as e:
-            self.logger.warning(f"Enhanced: Google Places provider failed: {e}")
+        if places_provider.is_available():
+            providers.append(places_provider)
+            self.logger.info("✅ Enhanced: Google Places provider available")
 
         # Remove Google Knowledge Graph provider (expensive, not needed)
 
         # Social Media provider (Google CSE)
-        try:
-            from apps.de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
-            from apps.de_onderbuik.extractors.google_custom_search_extractor import (
-                GoogleCustomSearchExtractor,
-            )
+        from apps.de_onderbuik.enrichment.providers import GoogleCSESocialMediaEnrichmentProvider
+        from apps.de_onderbuik.extractors.google_custom_search_extractor import (
+            GoogleCustomSearchExtractor,
+        )
 
-            cse_extractor = GoogleCustomSearchExtractor()
-            cse_provider = GoogleCSESocialMediaEnrichmentProvider(cse_extractor, specialized_enrichers=specialized_enrichers)
-            
-            if cse_provider.is_available():
-                providers.append(cse_provider)
-                self.logger.info("Enhanced: Social Media (Google CSE) provider available")
-        except Exception as e:
-            self.logger.warning(f"Enhanced: Social Media provider failed: {e}")
+        cse_extractor = GoogleCustomSearchExtractor()
+        cse_provider = GoogleCSESocialMediaEnrichmentProvider(cse_extractor, specialized_enrichers=specialized_enrichers)
+        
+        if cse_provider.is_available():
+            providers.append(cse_provider)
+            self.logger.info("Enhanced: Social Media (Google CSE) provider available")
 
         self.logger.info(f"Enhanced enrichment: {len(providers)} providers available")
         return providers

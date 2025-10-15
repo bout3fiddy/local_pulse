@@ -130,3 +130,4 @@ storage/
 *.bak*
 
 docs/
+.cursor/
