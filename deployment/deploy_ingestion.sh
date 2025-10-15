@@ -11,23 +11,28 @@ IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 echo "Building and deploying Ingestion API..."
 
 # Build and push image
-docker build -t ${IMAGE_NAME} -f deployment/Dockerfile.ingestion .
-docker push ${IMAGE_NAME}
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.ingestion . --push
+
+echo "🚀 Deploying to Cloud Run..."
+echo "   Secrets will be fetched from Secret Manager"
 
 # Deploy to Cloud Run
+# Use --set-secrets to inject DATABASE_URL from Secret Manager
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
   --allow-unauthenticated \
-  --set-env-vars="DATABASE_URL=postgresql://postgres:LocalPulse_2025_Secure@/de-onderbuik-db?host=/cloudsql/localpulse-469114:europe-west1:de-onderbuik-db" \
+  --set-secrets="DATABASE_URL=DATABASE_URL:latest" \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
   --set-env-vars="MOONDREAM_API_KEY=${MOONDREAM_API_KEY}" \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 2Gi \
   --cpu 2 \
   --timeout 300 \
-  --max-instances 10
+  --max-instances 10 \
+  --project=${PROJECT_ID}
 
 echo "✅ Ingestion API deployed!"
+echo "   Database credentials loaded from Secret Manager"
 

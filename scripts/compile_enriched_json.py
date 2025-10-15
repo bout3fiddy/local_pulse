@@ -17,8 +17,92 @@ import asyncio
 import json
 import sys
 from datetime import datetime
+from typing import Optional
 
 import asyncpg
+from google.cloud import secretmanager
+
+
+def get_secret_from_gcp(secret_name: str, project_id: str = "localpulse-469114") -> Optional[str]:
+    """
+    Fetch secret from Google Cloud Secret Manager.
+    
+    @param secret_name: Name of the secret in Secret Manager
+    @type secret_name: str
+    @param project_id: GCP project ID
+    @type project_id: str
+    @return: Secret value or None if not found
+    @rtype: Optional[str]
+    """
+    try:
+        client = secretmanager.SecretManagerServiceClient()
+        name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
+        
+        response = client.access_secret_version(request={"name": name})
+        secret_value = response.payload.data.decode("UTF-8")
+        
+        print(f"✅ Loaded secret '{secret_name}' from Secret Manager", file=sys.stderr)
+        return secret_value
+        
+    except Exception as e:
+        print(f"❌ Failed to load secret '{secret_name}' from Secret Manager: {e}", file=sys.stderr)
+        raise
+
+
+def parse_database_url(database_url: str) -> dict:
+    """
+    Parse DATABASE_URL into connection parameters.
+    
+    @param database_url: PostgreSQL connection URL
+    @type database_url: str
+    @return: Connection parameters dict
+    @rtype: dict
+    """
+    # Format: postgresql://user:password@host:port/database
+    # or: postgresql://user:password@/database?host=/cloudsql/instance
+    
+    if '?host=/cloudsql/' in database_url:
+        # Cloud SQL Unix socket format
+        parts = database_url.split('?')[0]
+        parts = parts.replace('postgresql://', '').replace('postgres://', '')
+        user_pass, db_part = parts.split('@/')
+        user, password = user_pass.split(':')
+        database = db_part
+        
+        # Extract Cloud SQL instance from query string
+        socket_path = database_url.split('?host=')[1]
+        
+        return {
+            'user': user,
+            'password': password,
+            'database': database,
+            'host': socket_path
+        }
+    else:
+        # Standard TCP connection format
+        parts = database_url.replace('postgresql://', '').replace('postgres://', '')
+        user_pass, rest = parts.split('@')
+        user, password = user_pass.split(':')
+        
+        if '/' in rest:
+            host_port, database = rest.split('/')
+        else:
+            host_port = rest
+            database = 'postgres'
+        
+        if ':' in host_port:
+            host, port = host_port.split(':')
+        else:
+            host = host_port
+            port = '5432'
+        
+        return {
+            'user': user,
+            'password': password,
+            'host': host,
+            'port': int(port),
+            'database': database
+        }
 
 
 async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
@@ -160,20 +244,36 @@ async def main():
     group.add_argument("--latest", action="store_true", help="Latest enriched poster")
     group.add_argument("--file-path", help="GCS file path (gs://...)")
     
-    parser.add_argument("--host", default="104.155.57.169", help="Database host")
-    parser.add_argument("--user", default="postgres", help="Database user")
-    parser.add_argument("--password", default="LocalPulse_2025_Secure", help="Database password")
-    parser.add_argument("--database", default="de-onderbuik-db", help="Database name")
     parser.add_argument("--output", help="Output file path (optional)")
+    parser.add_argument("--local", action="store_true", help="Use local Cloud SQL Proxy (port 5433)")
+    parser.add_argument("--tcp-host", help="Use direct TCP connection with this host")
+    parser.add_argument("--tcp-port", type=int, default=5432, help="TCP port (default: 5432)")
     
     args = parser.parse_args()
     
-    db_config = {
-        'host': args.host,
-        'user': args.user,
-        'password': args.password,
-        'database': args.database
-    }
+    # Fetch database credentials from Secret Manager
+    database_url = get_secret_from_gcp("DATABASE_URL")
+    db_config = parse_database_url(database_url)
+    
+    # Override for local development using Cloud SQL Proxy
+    if args.local:
+        print(f"🔹 Using local Cloud SQL Proxy on port 5433", file=sys.stderr)
+        db_config = {
+            'host': 'localhost',
+            'port': 5433,
+            'user': 'postgres',
+            'password': db_config['password'],
+            'database': db_config['database']
+        }
+    elif args.tcp_host:
+        print(f"🔹 Using direct TCP connection to {args.tcp_host}:{args.tcp_port}", file=sys.stderr)
+        db_config = {
+            'host': args.tcp_host,
+            'port': args.tcp_port,
+            'user': 'postgres',
+            'password': db_config['password'],
+            'database': db_config['database']
+        }
     
     try:
         conn = await asyncpg.connect(**db_config)
