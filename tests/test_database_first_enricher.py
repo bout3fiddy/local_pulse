@@ -13,19 +13,18 @@ Test Coverage:
     - Error handling and graceful degradation
 """
 
-import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from de_onderbuik.enrichment.database_first_enricher import (
+from apps.de_onderbuik.enrichment.database_first_enricher import (
     EnrichmentCache,
-    ProviderManager, 
+    ProviderManager,
     EntityEnricher,
     EnrichmentResult,
     EnrichmentStats
 )
-from de_onderbuik.enrichment.contracts import EntityData, EnrichmentConfig
+from apps.de_onderbuik.enrichment.contracts import EntityData
 
 
 class TestEnrichmentCache:
@@ -34,10 +33,17 @@ class TestEnrichmentCache:
     @pytest.fixture
     def mock_db_pool(self):
         """Mock database pool for testing."""
-        pool = AsyncMock()
+        pool = MagicMock()
         conn = AsyncMock()
-        pool.acquire.return_value.__aenter__ = AsyncMock(return_value=conn)
-        pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+
+        class AcquireContext:
+            async def __aenter__(self_inner):
+                return conn
+
+            async def __aexit__(self_inner, exc_type, exc, tb):
+                return False
+
+        pool.acquire.return_value = AcquireContext()
         return pool, conn
     
     @pytest.mark.asyncio
@@ -96,7 +102,8 @@ class TestEnrichmentCache:
         call_args = conn.execute.call_args[0]
         assert "INSERT INTO enrichment_cache" in call_args[0]
         assert call_args[1] == "entity:radiohead:artist:spotify"
-        assert call_args[2] == enrichment_data
+        import json
+        assert json.loads(call_args[2]) == enrichment_data
 
 
 class TestProviderManager:
@@ -186,7 +193,7 @@ class TestEntityEnricher:
     @pytest.mark.asyncio
     async def test_enricher_initialization_async(self, mock_provider):
         """Test async initialization of enricher."""
-        with patch('de_onderbuik.enrichment.database_first_enricher.get_database_pool') as mock_pool:
+        with patch('apps.de_onderbuik.enrichment.database_first_enricher.get_database_pool') as mock_pool:
             mock_pool.return_value = AsyncMock()
             
             enricher = EntityEnricher([mock_provider])
@@ -199,7 +206,7 @@ class TestEntityEnricher:
     @pytest.mark.asyncio
     async def test_enrich_entities_with_cache_hit(self, mock_provider, sample_entities):
         """Test enrichment with cache hit (no API calls)."""
-        with patch('de_onderbuik.enrichment.database_first_enricher.get_database_pool') as mock_pool:
+        with patch('apps.de_onderbuik.enrichment.database_first_enricher.get_database_pool') as mock_pool:
             mock_pool.return_value = AsyncMock()
             
             enricher = EntityEnricher([mock_provider])
