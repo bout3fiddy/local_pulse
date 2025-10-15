@@ -1,0 +1,47 @@
+# Dockerfile for Local Pulse Enrichment Worker
+# Background service that processes pending posters
+# Single-stage build to avoid binary compatibility issues in Cloud Run
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    curl \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy enrichment worker requirements
+COPY apps/enrichment_worker/requirements.txt ./enrichment_requirements.txt
+
+# Install Python dependencies directly in runtime image
+RUN pip install --no-cache-dir -r enrichment_requirements.txt
+
+# Copy application source code
+COPY apps/ ./apps/
+COPY migrations/ ./migrations/
+
+# Create storage directories and non-root user
+RUN mkdir -p /app/storage/posters/accepted \
+    && useradd --create-home --shell /bin/bash worker \
+    && chown -R worker:worker /app
+
+# Environment variables
+ENV PORT=8080
+ENV PYTHONPATH=/app
+ENV STORAGE_DIR=/app/storage/posters
+
+USER worker
+
+EXPOSE 8080
+
+CMD ["uvicorn", "apps.enrichment_worker.api:app", "--host", "0.0.0.0", "--port", "8080"]
+

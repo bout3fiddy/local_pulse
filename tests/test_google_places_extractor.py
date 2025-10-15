@@ -11,17 +11,15 @@ Test Coverage:
 """
 
 import os
-
-# Import the module under test
 import sys
 from unittest.mock import Mock, patch
 
 import pytest
 import requests
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'de_onderbuik'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from google_places_extractor import (
+from apps.de_onderbuik.extractors.google_places_extractor import (
     APIKeyMissingError,
     APIRequestError,
     GooglePlacesExtractor,
@@ -155,7 +153,7 @@ class TestGooglePlacesExtractorInit:
 class TestSearchPlaces:
     """Test search_places method functionality."""
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_success(self, mock_post, extractor_with_mock_key, sample_places_response):
         """Test successful place search."""
         # Arrange
@@ -200,7 +198,7 @@ class TestSearchPlaces:
         result = extractor_with_mock_key.search_places("   ")
         assert result == []
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_api_error_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that API errors raise APIRequestError."""
         # Arrange
@@ -216,7 +214,7 @@ class TestSearchPlaces:
         assert "API request failed with status 400" in str(exc_info.value)
         assert "Bad Request: Invalid query" in str(exc_info.value)
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_timeout_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that request timeout raises APIRequestError."""
         # Arrange
@@ -228,7 +226,7 @@ class TestSearchPlaces:
 
         assert "API request timeout" in str(exc_info.value)
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_network_error_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that network errors raise APIRequestError."""
         # Arrange
@@ -241,7 +239,7 @@ class TestSearchPlaces:
         assert "API request failed for query" in str(exc_info.value)
         assert "Network unreachable" in str(exc_info.value)
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_with_custom_parameters(self, mock_post, extractor_with_mock_key):
         """Test search with custom parameters."""
         # Arrange
@@ -272,7 +270,7 @@ class TestSearchPlaces:
         assert payload['maxResultCount'] == 10
         assert payload['openNow'] is True
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_max_results_capped_at_api_limit(self, mock_post, extractor_with_mock_key):
         """Test that max_results is capped at API maximum."""
         # Arrange
@@ -359,7 +357,7 @@ class TestResponseParsing:
             ]
         }
 
-        with patch('google_places_extractor.logger'):
+        with patch('apps.de_onderbuik.extractors.google_places_extractor.logger'):
             result = extractor_with_mock_key._parse_response(response_data)
 
         # Should process all entries, with empty name for malformed data
@@ -429,11 +427,11 @@ class TestHelperMethods:
 class TestRichDisplayFunctionality:
     """Test Rich display functionality."""
 
-    @patch('google_places_extractor.Console')
-    def test_display_places_rich_with_places(self, mock_console_class, sample_places_response):
+    @patch('apps.de_onderbuik.utils.rich_utils.print_panel')
+    @patch('apps.de_onderbuik.utils.rich_utils.get_console')
+    def test_display_places_rich_with_places(self, mock_get_console, mock_print_panel):
         """Test Rich display with places data."""
-        mock_console = Mock()
-        mock_console_class.return_value = mock_console
+        mock_get_console.return_value = None  # Force fallback path
 
         # Extract places data like the real parser would
         places = [
@@ -458,31 +456,33 @@ class TestRichDisplayFunctionality:
             }
         ]
 
-        # Act
-        display_places_rich(places, "test query")
+        with patch('builtins.print') as mock_print:
+            display_places_rich(places, "test query")
 
-        # Assert
-        mock_console.print.assert_called()
-        # Verify that console.print was called multiple times (for panels, tables, etc.)
-        assert mock_console.print.call_count >= 3
+            # Assert fallback prints were used
+            mock_print.assert_called()
+            printed_texts = [str(call.args[0]) for call in mock_print.call_args_list]
+            assert any("Found 1 places" in text for text in printed_texts)
+            assert any("Test Place" in text for text in printed_texts)
 
-    @patch('google_places_extractor.Console')
-    def test_display_places_rich_empty_results(self, mock_console_class):
+    @patch('apps.de_onderbuik.utils.rich_utils.print_panel')
+    @patch('apps.de_onderbuik.utils.rich_utils.get_console')
+    def test_display_places_rich_empty_results(self, mock_get_console, mock_print_panel):
         """Test Rich display with empty results."""
-        mock_console = Mock()
-        mock_console_class.return_value = mock_console
+        mock_get_console.return_value = None  # Force fallback path
 
-        # Act
-        display_places_rich([], "empty query")
+        with patch('builtins.print') as mock_print:
+            display_places_rich([], "empty query")
 
-        # Assert
-        mock_console.print.assert_called_once()
+            mock_print.assert_called()
+            printed_texts = [str(call.args[0]) for call in mock_print.call_args_list]
+            assert any("Found 0 places" in text for text in printed_texts)
 
 
 class TestPerformanceAndEdgeCases:
     """Test performance boundaries and edge cases."""
 
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_large_response_handling(self, mock_post, extractor_with_mock_key):
         """Test handling of large API responses."""
         # Create response with maximum number of places
@@ -518,7 +518,7 @@ class TestPerformanceAndEdgeCases:
         ("a" * 100, True),  # Long query
         ("coffee shops in San Francisco with outdoor seating and wifi", True),  # Descriptive query
     ])
-    @patch('google_places_extractor.requests.Session.post')
+    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
     def test_search_places_various_query_lengths(
         self,
         mock_post,
@@ -542,10 +542,10 @@ class TestPerformanceAndEdgeCases:
 
 def test_main_function_with_valid_query():
     """Test main function CLI interface with valid query."""
-    test_args = ["google_places_extractor.py", "test coffee shop"]
+    test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py", "test coffee shop"]
 
     with patch.object(sys, 'argv', test_args):
-        with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
+        with patch('apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
             mock_extractor = Mock()
             mock_extractor.search_places.return_value = [
                 {
@@ -555,29 +555,35 @@ def test_main_function_with_valid_query():
                     "user_rating_count": 100,
                     "types": ["cafe", "food"],
                     "business_status": "OPERATIONAL",
-                    "location": {"latitude": 37.7749, "longitude": -122.4194}
+                    "location": {"latitude": 37.7749, "longitude": -122.4194},
+                    "website": "https://testcoffeeshop.com"
                 }
             ]
             mock_extractor_class.return_value = mock_extractor
 
-            with patch('builtins.print') as mock_print:
-                from google_places_extractor import main
+            with (
+                patch('apps.de_onderbuik.utils.rich_utils.print_panel') as mock_print_panel,
+                patch('apps.de_onderbuik.utils.rich_utils.get_console') as mock_get_console,
+            ):
+                mock_console = Mock()
+                mock_get_console.return_value = mock_console
+
+                from apps.de_onderbuik.extractors.google_places_extractor import main
                 main()
 
-                # Verify print was called with expected output
-                mock_print.assert_called()
-                print_calls = [call[0][0] for call in mock_print.call_args_list]
-                assert any("Found 1 places for query" in call for call in print_calls)
-                assert any("Test Coffee Shop" in call for call in print_calls)
+                # Verify rich components used for output
+                assert mock_print_panel.call_count >= 2
+                assert mock_get_console.call_count >= 1
+                assert mock_console.print.call_count >= 1
 
 
 def test_main_function_with_invalid_args():
     """Test main function with invalid arguments."""
-    test_args = ["google_places_extractor.py"]  # Missing query argument
+    test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py"]  # Missing query argument
 
     with patch.object(sys, 'argv', test_args):
         with pytest.raises(SystemExit) as exc_info:
-            from google_places_extractor import main
+            from apps.de_onderbuik.extractors.google_places_extractor import main
             main()
 
         assert exc_info.value.code == 1
@@ -585,14 +591,14 @@ def test_main_function_with_invalid_args():
 
 def test_main_function_with_api_error():
     """Test main function handling API errors."""
-    test_args = ["google_places_extractor.py", "test query"]
+    test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py", "test query"]
 
     with patch.object(sys, 'argv', test_args):
-        with patch('google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
+        with patch('apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
             mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
 
             with pytest.raises(SystemExit) as exc_info, patch('builtins.print'):
-                from google_places_extractor import main
+                from apps.de_onderbuik.extractors.google_places_extractor import main
                 main()
 
             assert exc_info.value.code == 1

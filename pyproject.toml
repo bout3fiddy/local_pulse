@@ -87,7 +87,7 @@ beautifulsoup4 = "^4.12.0"
 lxml = "^5.0.0"
 qrcode = {extras = ["pil"], version = "^8.2"}
 google-api-python-client = "^2.143.0"
-pytesseract = "^0.3.13"
+# pytesseract removed - using vision model for text extraction
 asyncpg = "^0.30.0"
 psycopg2-binary = "^2.9.10"
 alembic = "^1.16.5"
@@ -97,8 +97,7 @@ torch = "2.6.0"
 scipy = "1.13.1"
 torchvision = "0.21.0"
 pgvector = "^0.4.1"
-paddleocr = "^3.2.0"
-paddlepaddle = "^3.2.0"
+# paddleocr and paddlepaddle removed - not needed for vision-only pipeline
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"
@@ -125,7 +124,6 @@ mkdocstrings = {extras = ["python"], version = "^0.22.0"}
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
 # Black configuration
 [tool.black]
 line-length = 100
@@ -213,7 +211,6 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # Allow unused imports in __init__.py files
 "de_onderbuik_v4/core/contracts/*.py" = ["F401"]  # Allow unused imports in contract files
-
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
@@ -244,3 +241,4 @@ module = [
     "aiohttp.*",
 ]
 ignore_missing_imports = true
+
