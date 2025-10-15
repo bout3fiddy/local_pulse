@@ -51,8 +51,8 @@ def _get_secret_from_gcp(secret_name: str, project_id: str = "localpulse-469114"
         return secret_value
         
     except Exception as e:
-        logger.warning(f"Failed to load secret '{secret_name}' from Secret Manager: {e}")
-        return None
+        logger.error(f"Failed to load secret '{secret_name}' from Secret Manager: {e}")
+        raise
 
 
 def _load_env_file():
@@ -64,8 +64,10 @@ def _load_env_file():
         load_dotenv()
         logger.info("✅ Loaded secrets from .env file")
     except ImportError:
+        # ACCEPTABLE: dotenv not installed is fine - we're in Cloud Run
         logger.warning("python-dotenv not installed, skipping .env file")
     except Exception as e:
+        # ACCEPTABLE: .env file not found is fine - we're in Cloud Run
         logger.warning(f"Failed to load .env file: {e}")
 
 

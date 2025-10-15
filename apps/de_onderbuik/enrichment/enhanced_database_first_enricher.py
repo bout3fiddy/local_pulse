@@ -577,7 +577,7 @@ class EnhancedEntityEnricher:
 
         except Exception as e:
             logger.error(f"❌ Business provider {provider_name} failed for {entity.name}: {e}")
-            return None
+            raise
 
     def _call_provider_with_business_context(
         self,
@@ -744,7 +744,8 @@ class EnhancedEntityEnricher:
                         logger.warning(f"UPDATE matched 0 rows for '{entity_name}' (type: {update_data['entity_type']})")
                         
                 except Exception as e:
-                    logger.warning(f"Failed to update entity {entity_name}: {e}")
+                    logger.error(f"Failed to update entity {entity_name}: {e}")
+                    raise
 
         logger.info(f"Updated {len(entity_updates)} entities in database with enriched data")
 

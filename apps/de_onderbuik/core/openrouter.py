@@ -222,7 +222,8 @@ class OpenRouterClient:
                 )
 
             except CostCalculationError as e:
-                logger.warning(f"Failed to calculate cost: {e}")
+                logger.error(f"Failed to calculate cost: {e}")
+                raise
 
             return generated_text
 
