@@ -120,6 +120,8 @@ class Database:
         """
         Get all enriched events for landing page.
         
+        Shows only the first event per poster to avoid duplicate poster images.
+        
         @type limit: int
         @param limit: Maximum number of events to return
         
@@ -127,20 +129,26 @@ class Database:
         @return: List of event summaries
         """
         async with self.pool.acquire() as conn:
+            # Use subquery to get only the first event per poster, then order by date
             rows = await conn.fetch("""
-                SELECT 
-                    p.poster_id,
-                    p.file_path,
-                    p.overall_theme,
-                    p.atmosphere,
-                    e.title,
-                    e.schedule,
-                    e.location,
-                    e.performers
-                FROM posters p
-                JOIN events e ON p.poster_id = e.poster_id
-                WHERE p.status = 'enriched'
-                ORDER BY p.enriched_at DESC
+                WITH first_events AS (
+                    SELECT DISTINCT ON (p.poster_id)
+                        p.poster_id,
+                        p.file_path,
+                        p.overall_theme,
+                        p.atmosphere,
+                        p.enriched_at,
+                        e.title,
+                        e.schedule,
+                        e.location,
+                        e.performers
+                    FROM posters p
+                    JOIN events e ON p.poster_id = e.poster_id
+                    WHERE p.status = 'enriched'
+                    ORDER BY p.poster_id, e.event_id
+                )
+                SELECT * FROM first_events
+                ORDER BY enriched_at DESC
                 LIMIT $1
             """, limit)
             

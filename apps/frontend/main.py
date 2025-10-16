@@ -92,8 +92,8 @@ async def landing_page(request: Request):
             }
         )
     except Exception as e:
-        logger.error(f"Error rendering landing page: {e}")
-        raise HTTPException(status_code=500, detail="Failed to load events")
+        logger.error(f"Error rendering landing page: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}")
 
 
 @app.get("/event/{poster_id}", response_class=HTMLResponse)

@@ -149,6 +149,105 @@ body {
     gap: 2em;
 }
 
+/* Poster Wall Grid (Landing Page) */
+.poster-wall {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 2em;
+    margin: 2em 0;
+}
+
+.poster-card {
+    background: var(--bg-secondary);
+    border: 2px solid var(--border-color);
+    transition: all 0.3s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+}
+
+.poster-card:hover {
+    transform: translateY(-8px) rotate(0.5deg);
+    border-color: var(--accent-cyan);
+    box-shadow: 0 12px 24px rgba(149, 230, 203, 0.4);
+    z-index: 10;
+}
+
+.poster-card-image {
+    width: 100%;
+    height: 400px;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.poster-card-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.3s;
+}
+
+.poster-card:hover .poster-card-image img {
+    transform: scale(1.05);
+}
+
+.poster-card-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(to top, var(--bg-primary) 0%, transparent 100%);
+    padding: 2em 1.5em 1em;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.poster-card:hover .poster-card-overlay {
+    opacity: 1;
+}
+
+.poster-card-info {
+    padding: 1.5em;
+    border-top: 1px solid var(--border-color);
+}
+
+.poster-card-title {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    margin-bottom: 0.5em;
+    line-height: 1.2;
+}
+
+.poster-card-meta {
+    color: var(--fg-tertiary);
+    font-size: 0.9em;
+    margin: 0.5em 0;
+}
+
+.poster-card-meta-item {
+    display: flex;
+    gap: 0.5em;
+    margin: 0.3em 0;
+}
+
+.poster-card-meta-label {
+    color: var(--accent-green);
+    min-width: 4em;
+}
+
+.poster-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 1em;
+}
+
 /* Event Header */
 .event-header-box {
     background: var(--bg-secondary);
@@ -644,12 +743,32 @@ body {
         grid-template-columns: 1fr;
     }
     
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 1.5em;
+    }
+    
+    .poster-card-image {
+        height: 350px;
+    }
+    
     .event-title-large {
         font-size: 1.8em;
     }
     
     .container {
         padding: 1em;
+    }
+}
+
+@media (max-width: 640px) {
+    .poster-wall {
+        grid-template-columns: 1fr;
+        gap: 2em;
+    }
+    
+    .poster-card-image {
+        height: 500px;
     }
 }
 
