@@ -1026,7 +1026,9 @@ class GoogleCSESocialMediaEnrichmentProvider:
                         entity_type=entity_type,
                         location=location,
                         base_query=query,  # NEW: Use vision query like "FARER musician doom metal"
-                        num_results=5
+                        num_results=5,
+                        language="nl",  # Dutch language preference
+                        country="NL"    # Netherlands geolocation bias
                     )
                     # If successful, break out of retry loop
                     break
