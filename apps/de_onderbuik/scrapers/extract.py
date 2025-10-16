@@ -181,7 +181,7 @@ CONTEXT CLUES FOR ENTITY TYPES:
 
 - For website: if explicit URL found in poster text, use it; if QR code present but no URL, set source to "qr_code" and url to empty string for later extraction; if neither, set both to empty string.
 - Do NOT include website URLs as entities - handle them separately in the website section.
-- For events: create separate event objects for different time slots, dates, or distinct events on the same poster.
+- For events: Create a SINGLE event object per poster, even if it spans multiple days. Combine all dates/times into the schedule array. Only create multiple events if they are TRULY DISTINCT events (e.g., two completely different concerts on different days, not an opening + ongoing exhibition).
 - Respond with ONLY the JSON payload, no prose.
 """
 

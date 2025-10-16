@@ -11,17 +11,15 @@ fastapi>=0.110.0
 uvicorn[standard]>=0.23.2,<1.0.0
 python-multipart>=0.0.6
 
-# HTTP client for Moondream API calls
+# HTTP client for Moondream API calls and enrichment triggering
 requests>=2.31.0
+httpx>=0.27.0
 
 # Database (PostgreSQL async driver)
 asyncpg>=0.30.0,<1.0.0
 
 # Google Cloud Storage
 google-cloud-storage>=2.10.0,<3.0.0
-
-# Google Cloud Tasks (for triggering enrichment)
-google-cloud-tasks>=2.14.0,<3.0.0
 
 # Machine Learning - SSCD embeddings for duplicate detection
 # Note: PyTorch is heavy but necessary for accurate deduplication

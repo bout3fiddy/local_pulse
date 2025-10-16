@@ -1,0 +1,21 @@
+# Frontend Web Application Dependencies
+# Minimal dependencies for FastAPI frontend serving event pages
+
+# Web Framework
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.23.2,<1.0.0
+
+# Database
+asyncpg>=0.30.0,<1.0.0
+
+# Google Cloud
+google-cloud-storage>=2.10.0,<3.0.0
+google-cloud-secret-manager>=2.16.0,<3.0.0
+
+# Configuration & Settings
+pydantic-settings>=2.0.0,<3.0.0
+python-dotenv>=1.0.0,<2.0.0
+
+# Templating
+jinja2>=3.1.2,<4.0.0
+

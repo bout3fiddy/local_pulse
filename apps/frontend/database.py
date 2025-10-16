@@ -88,32 +88,28 @@ class Database:
     
     def get_signed_url(self, gcs_path: str) -> str:
         """
-        Generate signed URL for poster image.
+        Generate public URL for poster image.
+        
+        Note: Bucket is publicly readable, so we use direct public URLs
+        instead of signed URLs (simpler and faster for public websites).
         
         @type gcs_path: str
         @param gcs_path: GCS path (gs://bucket/path/to/file.jpg)
         
         @rtype: str
-        @return: Signed URL valid for 1 hour
+        @return: Public URL to the image
         """
         try:
-            # Remove gs:// prefix and bucket name
+            # Remove gs:// prefix and bucket name to get the blob path
             blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
             
-            bucket = self.gcs_client.bucket(settings.gcs_bucket)
-            blob = bucket.blob(blob_path)
+            # Public URL format: https://storage.googleapis.com/bucket/path
+            public_url = f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
             
-            # Generate signed URL valid for 1 hour
-            url = blob.generate_signed_url(
-                version="v4",
-                expiration=timedelta(hours=1),
-                method="GET"
-            )
-            
-            return url
+            return public_url
             
         except Exception as e:
-            logger.error(f"Failed to generate signed URL for {gcs_path}: {e}")
+            logger.error(f"Failed to generate public URL for {gcs_path}: {e}")
             return ""
     
     async def get_all_events(self, limit: int = 50) -> List[EventSummary]:

@@ -48,7 +48,6 @@ import numpy as np
 from asyncpg import Pool
 
 from apps.ingestion.core.storage import get_storage_backend
-from apps.ingestion.core.tasks import get_enrichment_trigger
 from apps.ingestion.extractors.moondream_detector import MoondreamPosterDetector
 from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
 
@@ -413,13 +412,29 @@ class PosterIngestionPipeline:
             logger.info(f"   Original: {Path(image_path).name}")
             logger.info(f"   Cropped:  {Path(stored_path).name}")
             
-            # Trigger enrichment via Cloud Tasks
+            # Trigger enrichment via direct HTTP call
             try:
-                trigger = get_enrichment_trigger()
-                await trigger.trigger_enrichment(poster_id)
+                enrichment_url = os.getenv('ENRICHMENT_WORKER_URL')
+                if enrichment_url:
+                    import httpx
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        try:
+                            response = await client.post(
+                                f"{enrichment_url}/process",
+                                json={"poster_id": poster_id},
+                                headers={"Content-Type": "application/json"}
+                            )
+                            if response.status_code == 200:
+                                logger.info(f"✅ Triggered enrichment via HTTP: {poster_id}")
+                            else:
+                                logger.warning(f"⚠️  Enrichment HTTP trigger failed: {response.status_code}")
+                        except Exception as http_err:
+                            logger.warning(f"⚠️  HTTP trigger failed: {http_err}")
+                else:
+                    logger.warning(f"⚠️  ENRICHMENT_WORKER_URL not configured, skipping enrichment trigger")
             except Exception as e:
                 logger.warning(f"⚠️  Failed to trigger enrichment: {e}")
-                # Don't fail ingestion if task creation fails
+                # Don't fail ingestion if trigger fails
             
             return IngestionResult(
                 accepted=True,
