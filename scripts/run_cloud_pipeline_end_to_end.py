@@ -18,9 +18,15 @@ Usage:
     If no path provided, picks a random poster from images/ folder.
 
 Prerequisites:
-    - gcloud CLI authenticated
+    - gcloud CLI authenticated (gcloud auth login)
     - google-cloud-secret-manager installed (pip install google-cloud-secret-manager)
     - Access to localpulse-469114 GCP project
+    - Cloud SQL Proxy running (recommended for local testing):
+        cloud-sql-proxy localpulse-469114:europe-west1:de-onderbuik-db --port 5433
+    
+Environment Variables:
+    USE_CLOUD_SQL_PROXY=true - Connect via Cloud SQL Proxy instead of direct IP
+    CLOUD_SQL_PROXY_PORT=5433 - Port where proxy is running (default: 5433)
 """
 
 import asyncio
@@ -194,14 +200,27 @@ class CloudPipelineTester:
         
         self.db_config = parse_database_url(database_url)
         
+        # Override to use Cloud SQL Proxy if enabled
+        if os.environ.get('USE_CLOUD_SQL_PROXY', '').lower() == 'true':
+            logger.info("🔌 Using Cloud SQL Proxy connection...")
+            proxy_port = int(os.environ.get('CLOUD_SQL_PROXY_PORT', '5433'))
+            self.db_config['host'] = 'localhost'
+            self.db_config['port'] = proxy_port
+        
         # Connect to database
-        logger.info(f"📊 Connecting to Cloud SQL at {self.db_config['host']}...")
-        self.db_pool = await asyncpg.create_pool(
+        logger.info(f"📊 Connecting to Cloud SQL at {self.db_config['host']}:{self.db_config['port']}...")
+        
+        # Disable SSL when using Cloud SQL Proxy (proxy handles encryption)
+        connection_kwargs = {
             **self.db_config,
-            min_size=1,
-            max_size=3,
-            command_timeout=60
-        )
+            'min_size': 1,
+            'max_size': 3,
+            'command_timeout': 60
+        }
+        if os.environ.get('USE_CLOUD_SQL_PROXY', '').lower() == 'true':
+            connection_kwargs['ssl'] = False
+        
+        self.db_pool = await asyncpg.create_pool(**connection_kwargs)
         
         # Test connection
         async with self.db_pool.acquire() as conn:
