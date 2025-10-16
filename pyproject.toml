@@ -40,6 +40,7 @@ httpx = "^0.27.0"
 python-multipart = "^0.0.6"
 tavily-python = "^0.7.12"
 google-cloud-tasks = "^2.14.0"
+google-cloud-secret-manager = "^2.16.0"
 # ChromaDB for vector storage with built-in embeddings
 chromadb = "^1.0.20"
 # Direct OpenRouter API for structured extraction with JSON mode
