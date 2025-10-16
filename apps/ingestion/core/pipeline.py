@@ -413,29 +413,44 @@ class PosterIngestionPipeline:
             logger.info(f"   Cropped:  {Path(stored_path).name}")
             
             # Trigger enrichment via direct HTTP call
-            try:
-                enrichment_url = os.getenv('ENRICHMENT_WORKER_URL')
-                if enrichment_url:
-                    import httpx
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        try:
-                            response = await client.post(
-                                f"{enrichment_url}/process",
-                                json={"poster_id": poster_id},
-                                headers={"Content-Type": "application/json"}
-                            )
-                            if response.status_code == 200:
-                                logger.info(f"✅ Triggered enrichment via HTTP: {poster_id}")
-                            else:
-                                logger.warning(f"⚠️  Enrichment HTTP trigger failed: {response.status_code}")
-                        except Exception as http_err:
-                            logger.warning(f"⚠️  HTTP trigger failed: {http_err}")
-                else:
-                    logger.warning(f"⚠️  ENRICHMENT_WORKER_URL not configured, skipping enrichment trigger")
-            except Exception as e:
-                logger.warning(f"⚠️  Failed to trigger enrichment: {e}")
-                # Don't fail ingestion if trigger fails
+            enrichment_url = os.getenv('ENRICHMENT_WORKER_URL')
+            if not enrichment_url:
+                logger.warning(f"⚠️  ENRICHMENT_WORKER_URL not configured, skipping enrichment trigger")
+                return IngestionResult(
+                    accepted=True,
+                    is_event_poster=True,
+                    stored_path=stored_path,
+                    processing_time=processing_time
+                )
+
+            import httpx
             
+            # Get authentication token for Cloud Run service-to-service auth
+            headers = {"Content-Type": "application/json"}
+            
+            from google.auth.transport.requests import Request
+            from google.oauth2 import id_token
+            
+            # Get ID token with the target audience (enrichment worker URL)
+            auth_req = Request()
+            token = id_token.fetch_id_token(auth_req, enrichment_url)
+            
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+                logger.debug(f"🔑 Added authentication token for enrichment trigger")
+            
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
+                    f"{enrichment_url}/process",
+                    json={"poster_id": poster_id},
+                    headers=headers
+                )
+                if response.status_code == 200:
+                    logger.info(f"✅ Triggered enrichment via HTTP: {poster_id}")
+                else:
+                    logger.error(f"⚠️  Enrichment HTTP trigger failed: {response.status_code}")
+                    raise RuntimeError(f"Enrichment trigger failed with status {response.status_code}")
+
             return IngestionResult(
                 accepted=True,
                 is_event_poster=True,
