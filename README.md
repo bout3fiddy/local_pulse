@@ -1,11 +1,24 @@
 # Local Pulse - Event Poster Analysis Platform
 
-A comprehensive cloud-native platform for event poster ingestion, analysis, entity extraction, and multi-source enrichment.
+A comprehensive cloud-native platform for event poster ingestion, analysis, entity extraction, and multi-source enrichment. Send poster images via Telegram, and they automatically appear on your website with full event details, artist information, venue data, and more!
+
+## 🚀 Quick Start: Send Your First Poster
+
+The easiest way to add events to Local Pulse:
+
+1. **Open Telegram** and search for your bot
+2. **Send a poster image** (event flyer, concert poster, etc.)
+3. **Get instant confirmation**: "✅ Image received! Processing will take about a minute..."
+4. **Wait ~60 seconds** for AI analysis and enrichment
+5. **Refresh your website** to see the new event with full details!
+
+That's it! The entire pipeline runs automatically in the cloud.
 
 ## Architecture
 
 ### Production Deployment (GCP)
 
+- **Telegram Bot** (Cloud Run): Webhook service for receiving images from Telegram, spam isolation
 - **Ingestion API** (Cloud Run): Poster detection, cropping, SSCD deduplication, Cloud Storage upload
 - **Enrichment Worker** (Cloud Run): Vision analysis, entity extraction, multi-provider enrichment
 - **Database**: Cloud SQL PostgreSQL for structured data storage
@@ -14,6 +27,7 @@ A comprehensive cloud-native platform for event poster ingestion, analysis, enti
 
 ### Key Features
 
+- 📱 **Telegram Bot**: Send poster images directly via Telegram for instant ingestion
 - 🎨 **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
 - 🎭 **Entity Extraction**: Automatic identification of performers, venues, events, and organizers
 - 🎵 **Spotify Integration**: Rich music metadata (popularity, followers, genres, discography)
@@ -23,6 +37,7 @@ A comprehensive cloud-native platform for event poster ingestion, analysis, enti
 - 📱 **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok profiles
 - 🔒 **Security**: All credentials in Google Secret Manager, no hardcoded secrets
 - 🔄 **Deduplication**: SSCD embeddings for visual similarity detection
+- 🛡️ **Spam Isolation**: Telegram bot runs in separate container to protect core APIs
 
 ## Quick Start
 
@@ -76,7 +91,95 @@ MULTIMODAL_MODEL=google/gemini-2.0-flash-lite
 GCS_BUCKET_NAME=localpulse-posters
 ```
 
-## Usage
+## 📱 Complete Usage Guide
+
+### The Automatic Pipeline: How It Works
+
+When you send an image to the Telegram bot, here's the complete flow:
+
+```
+User sends image via Telegram
+          ↓
+┌─────────────────────┐
+│   Telegram Bot      │  Receives webhook → Downloads image → Forwards
+│   (Cloud Run)       │  Returns: "✅ Image received!"
+└──────────┬──────────┘
+           ↓
+┌─────────────────────┐
+│   Ingestion API     │  Detects poster → Crops → Deduplicates
+│   (Cloud Run)       │  Stores in GCS → Saves to DB → Triggers enrichment
+└──────────┬──────────┘
+           ↓ (HTTP POST)
+┌─────────────────────┐
+│  Enrichment Worker  │  Vision analysis → Entity extraction
+│   (Cloud Run)       │  Multi-provider enrichment → Updates DB
+└──────────┬──────────┘
+           ↓
+┌─────────────────────┐
+│   Your Website      │  Shows enriched events with full details
+└─────────────────────┘
+```
+
+**Processing Time**: ~60 seconds from upload to website
+
+### Step-by-Step: Sending Your First Poster
+
+#### 1. Find Your Telegram Bot
+
+- Open Telegram (mobile or desktop)
+- Search for your bot or use the creation link
+- Start a chat
+
+#### 2. Send a Poster Image
+
+- Photo of event poster/flyer
+- Any image format (JPEG, PNG, etc.)
+- Max size: 20MB
+- **Only images** - text messages are ignored
+
+#### 3. Get Confirmation
+
+Within seconds:
+
+```
+✅ Image received! Processing will take about a minute. Check back soon.
+```
+
+#### 4. Wait for Processing
+
+- **Ingestion**: ~5-10 seconds
+- **Enrichment**: ~30-60 seconds
+- **Total**: ~1 minute
+
+#### 5. View on Website
+
+Refresh your website to see the new event with:
+
+- 🎨 Poster image
+- 🎭 Event details
+- 👥 Artist/performer bios
+- 📍 Venue information
+- 🔗 Social media links
+
+### What Happens If...
+
+#### ❌ Duplicate Image?
+
+- Detected via SSCD visual similarity (95%+ threshold)
+- Not processed (saves costs)
+- Prevents duplicate events
+
+#### ❌ Not a Poster?
+
+- Moondream AI rejects non-posters
+- Selfies, landscapes, etc. filtered out
+- Saves processing time
+
+#### ✅ Multiple Events on One Poster?
+
+- All events extracted separately
+- Each gets own page
+- Entities linked across events
 
 ### Testing Cloud Pipeline from Local Machine
 
@@ -145,15 +248,110 @@ python scripts/validate_setup.py
 - Google Cloud SDK authenticated
 - Access to `localpulse-469114` project
 
-### Deploy Ingestion API
+### Deploy Telegram Bot
 
 ```bash
-# Set Moondream API key
-export MOONDREAM_API_KEY="your_key_here"
+# Setup secrets (one-time)
+bash deployment/setup_telegram_secrets.sh
 
+# Build and deploy
+bash deployment/deploy_telegram.sh
+```
+
+Service URL: `https://telegram-bot-adwymjh2pa-ew.a.run.app`
+
+**Features:**
+
+- Receives images via Telegram webhook
+- Automatically registers webhook URL on startup
+- Forwards only images to ingestion API
+- Sends confirmation messages to users
+- Isolates spam traffic from core APIs
+- Lightweight container (512Mi RAM, scales to zero)
+
+**Testing:**
+
+1. Send an image to your Telegram bot
+2. Receive confirmation: "✅ Image received! Processing will take about a minute..."
+3. Check ingestion API logs to verify forwarding
+
+### Deploy Ingestion API
+
+The ingestion API handles poster detection, cropping, deduplication, and storage. It also triggers the enrichment worker via HTTP.
+
+#### Prerequisites
+
+1. **Get Moondream API Key**: https://console.moondream.ai/
+2. **Set Environment Variable**:
+   ```bash
+   export MOONDREAM_API_KEY="your_moondream_api_key"
+   ```
+
+#### Deploy
+
+```bash
 # Build and deploy
 bash deployment/deploy_ingestion.sh
 ```
+
+This configures:
+
+- **MOONDREAM_API_KEY**: For poster detection and classification
+- **ENRICHMENT_WORKER_URL**: For automatic enrichment triggering
+- **GCS_BUCKET_NAME**: Cloud Storage bucket for poster images
+- **DATABASE_URL**: From Secret Manager
+
+#### Verify Deployment
+
+```bash
+# Check health
+curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health | jq .
+
+# Expected output:
+# {
+#   "status": "healthy",
+#   "database_connected": true,
+#   "moondream_api_configured": true
+# }
+
+# Check stats
+curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/stats | jq .
+```
+
+#### Test
+
+```bash
+# Send a test image via API
+curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/ingest \
+  -F "file=@images/sample_poster.jpg"
+
+# Expected output:
+# {
+#   "accepted": true,
+#   "is_event_poster": true,
+#   "poster_id": "uuid-here",
+#   "processing_time": 5.2
+# }
+```
+
+**How It Works:**
+
+1. Receives image upload (multipart/form-data)
+2. Saves to temporary file
+3. **Step 1**: Moondream AI detects and crops poster
+4. **Step 2**: Extracts SSCD embedding for deduplication
+5. **Step 3**: Checks for visual duplicates in database (95%+ similarity)
+6. **Step 4**: Stores cropped poster in Cloud Storage
+7. **Step 5**: Saves metadata + embedding to database (status: pending_enrichment)
+8. **Step 6**: **Triggers enrichment worker via HTTP POST**
+9. Returns acceptance status
+
+**Automatic Enrichment Trigger:**
+
+- Uses simple HTTP POST to enrichment worker
+- No complex Cloud Tasks setup
+- Fire-and-forget (doesn't wait for enrichment to complete)
+- Returns response to user immediately
 
 Service URL: `https://ingestion-api-940133235587.europe-west1.run.app`
 
@@ -170,6 +368,7 @@ Service URL: `https://enrichment-worker-940133235587.europe-west1.run.app`
 
 All sensitive credentials are stored in Google Secret Manager:
 
+- `TELEGRAM_BOT_TOKEN`: Telegram Bot API token
 - `DATABASE_URL`: Cloud SQL connection string
 - `OPENROUTER_API_KEY`: OpenRouter API key
 - `MOONDREAM_API_KEY`: Moondream API key
@@ -184,6 +383,23 @@ All sensitive credentials are stored in Google Secret Manager:
 Services automatically fetch secrets on startup using Google Secret Manager.
 
 ## API Endpoints
+
+### Telegram Bot
+
+**POST** `/webhook`
+
+- Receives Telegram webhook updates
+- Filters for photo messages only
+- Downloads and forwards images to ingestion API
+- Sends confirmation to users
+
+**GET** `/health`
+
+- Health check endpoint
+
+**GET** `/`
+
+- Service information and webhook status
 
 ### Ingestion API
 
@@ -254,6 +470,11 @@ The project follows strict code quality standards:
 ```
 local_pulse/
 ├── apps/
+│   ├── telegram_bot/       # Telegram Bot (Cloud Run)
+│   │   ├── main.py        # FastAPI webhook app
+│   │   ├── webhook.py     # Telegram webhook handler
+│   │   ├── config.py      # Configuration loader
+│   │   └── requirements.txt # Minimal dependencies
 │   ├── ingestion/          # Ingestion API (Cloud Run)
 │   │   ├── api/           # FastAPI routes and dependencies
 │   │   ├── core/          # Pipeline, database, storage
@@ -268,9 +489,13 @@ local_pulse/
 │       ├── enrichment/    # Provider integrations
 │       └── extractors/    # Entity extraction
 ├── deployment/            # Docker and deployment scripts
+│   ├── Dockerfile.telegram      # Telegram bot container
+│   ├── deploy_telegram.sh       # Telegram bot deployment
+│   └── setup_telegram_secrets.sh # Secret Manager setup
 ├── migrations/           # Database schema migrations
 ├── scripts/             # Utility scripts
 ├── tests/              # Test suite
+│   └── test_telegram_bot.py # Telegram bot tests (18 tests)
 ├── outputs/            # Generated JSON outputs
 └── storage/           # Local poster storage
 ```
@@ -309,6 +534,9 @@ local_pulse/
 ### Check Service Status
 
 ```bash
+# Telegram Bot
+curl https://telegram-bot-adwymjh2pa-ew.a.run.app/health
+
 # Ingestion API
 curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
 
@@ -319,11 +547,24 @@ curl https://enrichment-worker-940133235587.europe-west1.run.app/health
 ### View Logs
 
 ```bash
+# Telegram Bot logs
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=telegram-bot" --project=localpulse-469114 --limit=50
+
 # Ingestion API logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=ingestion-api" --project=localpulse-469114 --limit=50
 
 # Enrichment Worker logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=enrichment-worker" --project=localpulse-469114 --limit=50
+```
+
+### Check Telegram Webhook
+
+```bash
+# Verify webhook is registered with Telegram
+curl "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getWebhookInfo"
+
+# Or check via bot service
+curl https://telegram-bot-adwymjh2pa-ew.a.run.app/ | jq .webhook
 ```
 
 ### Database Queries
@@ -336,36 +577,233 @@ gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
 SELECT status, COUNT(*) FROM posters GROUP BY status;
 ```
 
-## Troubleshooting
+## 🔧 Troubleshooting
 
-### Common Issues
+### Telegram Bot Issues
 
-**Import Errors**
+#### **Bot doesn't respond to images**
 
-```bash
-# Ensure PYTHONPATH includes project root
-export PYTHONPATH=/path/to/local_pulse:$PYTHONPATH
+1. **Check webhook is configured**:
+
+   ```bash
+   curl https://telegram-bot-adwymjh2pa-ew.a.run.app/ | jq .webhook
+   ```
+
+   Should show: `"configured": true`
+
+2. **Check bot logs**:
+
+   ```bash
+   gcloud logging read "resource.labels.service_name=telegram-bot" \
+     --project=localpulse-469114 --limit=20
+   ```
+
+   Look for: "📸 Received photo from chat_id=..."
+
+3. **Verify webhook with Telegram**:
+   ```bash
+   curl "https://api.telegram.org/bot<YOUR_TOKEN>/getWebhookInfo"
+   ```
+   Should show your webhook URL
+
+#### **Bot receives image but ingestion fails**
+
+1. **Check ingestion API health**:
+
+   ```bash
+   curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
+   ```
+
+2. **Check ingestion logs**:
+
+   ```bash
+   gcloud logging read "resource.labels.service_name=ingestion-api" \
+     --project=localpulse-469114 --limit=20
+   ```
+
+   Look for errors after "📥 Received poster upload"
+
+3. **Common causes**:
+   - Moondream API key expired/invalid
+   - Database connection issue
+   - Image too large (>20MB)
+
+### Enrichment Issues
+
+#### **Image ingested but never appears on website**
+
+This means enrichment hasn't run or failed.
+
+1. **Check poster status in database**:
+
+   ```bash
+   # Connect to database
+   gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
+
+   # Query latest poster
+   SELECT poster_id, created_at, processing_date, enriched_at
+   FROM posters
+   ORDER BY created_at DESC
+   LIMIT 5;
+   ```
+
+   If `processing_date` is NULL → enrichment never ran
+   If `enriched_at` is NULL → enrichment failed
+
+2. **Manually trigger enrichment**:
+
+   ```bash
+   curl -X POST "https://enrichment-worker-940133235587.europe-west1.run.app/process" \
+     -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+     -H "Content-Type: application/json"
+   ```
+
+3. **Check enrichment logs**:
+
+   ```bash
+   gcloud logging read "resource.labels.service_name=enrichment-worker" \
+     --project=localpulse-469114 --limit=20
+   ```
+
+   Look for: "✅ Enrichment complete"
+
+4. **Common causes**:
+   - API keys expired (Spotify, Google Places, etc.)
+   - Vision model errors
+   - Database connection issues
+   - OCR failures (acceptable, events still created)
+
+#### **Enrichment triggered but HTTP trigger fails**
+
+Check ingestion logs for:
+
+```
+⚠️  Enrichment HTTP trigger failed: 403
 ```
 
-**Database Connection Issues**
+**Fix**: Grant enrichment worker invoker permissions:
 
 ```bash
-# Check Cloud SQL authorized networks
+gcloud run services add-iam-policy-binding enrichment-worker \
+  --region=europe-west1 \
+  --member="serviceAccount:940133235587-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker" \
+  --project=localpulse-469114
+```
+
+### Frontend Issues
+
+#### **Frontend shows no events**
+
+1. **Check database has enriched posters**:
+
+   ```sql
+   SELECT COUNT(*) FROM posters WHERE enriched_at IS NOT NULL;
+   ```
+
+   If 0 → No enriched posters yet
+
+2. **Check frontend query**:
+   The frontend only shows posters with `enriched_at IS NOT NULL`
+3. **Verify GCS signed URLs work**:
+   Frontend generates signed URLs for poster images
+   Check console for CORS or permission errors
+
+4. **Restart frontend**:
+   ```bash
+   # Stop current frontend (Ctrl+C)
+   bash apps/frontend/start.sh
+   ```
+
+### Duplicate Detection Issues
+
+#### **Same image keeps getting accepted**
+
+This shouldn't happen - SSCD embeddings are very accurate.
+
+1. **Check SSCD embeddings exist**:
+
+   ```sql
+   SELECT poster_id, sscd_embedding IS NOT NULL as has_embedding
+   FROM posters
+   ORDER BY created_at DESC
+   LIMIT 10;
+   ```
+
+2. **Manually check similarity**:
+   Use the deduplication checker in code
+
+3. **To force duplicate re-ingestion**:
+   Delete the old poster:
+   ```sql
+   DELETE FROM entities WHERE poster_id = 'uuid-here';
+   DELETE FROM events WHERE poster_id = 'uuid-here';
+   DELETE FROM posters WHERE poster_id = 'uuid-here';
+   ```
+
+### Database Connection Issues
+
+```bash
+# Check Cloud SQL is running
 gcloud sql instances describe de-onderbuik-db --project=localpulse-469114
+
+# Test connection
+gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
 
 # Verify credentials in Secret Manager
 gcloud secrets versions access latest --secret=DATABASE_URL --project=localpulse-469114
 ```
 
-**Deployment Failures**
+### Deployment Failures
 
 ```bash
 # Check recent logs for errors
-gcloud logging read "resource.type=cloud_run_revision" --project=localpulse-469114 --limit=100
+gcloud logging read "resource.type=cloud_run_revision" \
+  --project=localpulse-469114 --limit=100
 
 # Verify secrets are accessible
 gcloud secrets list --project=localpulse-469114
+
+# Check service account permissions
+gcloud projects get-iam-policy localpulse-469114 \
+  --flatten="bindings[].members" \
+  --filter="bindings.members:940133235587-compute@developer.gserviceaccount.com"
 ```
+
+### Getting Help
+
+If you're still stuck:
+
+1. **Collect logs from all services**:
+
+   ```bash
+   # Create a log bundle
+   mkdir -p debug_logs
+   gcloud logging read "resource.labels.service_name=telegram-bot" \
+     --limit=50 > debug_logs/telegram.log
+   gcloud logging read "resource.labels.service_name=ingestion-api" \
+     --limit=50 > debug_logs/ingestion.log
+   gcloud logging read "resource.labels.service_name=enrichment-worker" \
+     --limit=50 > debug_logs/enrichment.log
+   ```
+
+2. **Check service status**:
+
+   ```bash
+   curl https://telegram-bot-adwymjh2pa-ew.a.run.app/health
+   curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
+   curl https://enrichment-worker-940133235587.europe-west1.run.app/health
+   ```
+
+3. **Database state**:
+   ```sql
+   -- Check poster counts by status
+   SELECT processing_date IS NOT NULL as processed,
+          enriched_at IS NOT NULL as enriched,
+          COUNT(*)
+   FROM posters
+   GROUP BY processed, enriched;
+   ```
 
 ## Contributing
 

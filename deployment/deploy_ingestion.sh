@@ -26,6 +26,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --set-secrets="DATABASE_URL=DATABASE_URL:latest" \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
   --set-env-vars="MOONDREAM_API_KEY=${MOONDREAM_API_KEY}" \
+  --set-env-vars="ENRICHMENT_WORKER_URL=https://enrichment-worker-940133235587.europe-west1.run.app" \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 2Gi \
   --cpu 2 \
@@ -35,4 +36,9 @@ gcloud run deploy ${SERVICE_NAME} \
 
 echo "✅ Ingestion API deployed!"
 echo "   Database credentials loaded from Secret Manager"
+
+# Cleanup: Remove local images since they're already in GCR
+echo "🧹 Cleaning up local Docker images..."
+docker image prune -af --filter "label!=keep"
+docker builder prune -f
 
