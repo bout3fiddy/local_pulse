@@ -1,0 +1,119 @@
+{% extends "base.html.j2" %}
+
+{% block title %}Events - {{ site_name }}{% endblock %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb">
+    <span>~/events</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="event-header-box">
+        <h1 class="event-title-large">▓▓ UPCOMING EVENTS ▓▓</h1>
+        <p class="event-subtitle">Discover live events in Utrecht</p>
+    </div>
+
+    {% if events %}
+    <div style="display: grid; gap: 2em; margin-top: 2em;">
+        {% for event in events %}
+        <a href="/event/{{ event.poster_id }}" style="text-decoration: none; color: inherit;">
+            <div class="artist-card" style="cursor: pointer; transition: transform 0.2s;">
+                <div class="grid-2">
+                    <!-- Poster Image -->
+                    <div style="min-height: 300px; display: flex; align-items: center; justify-content: center; background: var(--bg-tertiary); border: 1px solid var(--border-color);">
+                        {% if event.poster_url %}
+                        <img src="{{ event.poster_url }}" 
+                             alt="{{ event.title }}"
+                             style="max-width: 100%; max-height: 400px; object-fit: contain;">
+                        {% else %}
+                        <div class="poster-placeholder">
+                            <p style="font-size: 3rem;">🎵</p>
+                            <p>Event Poster</p>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Event Info -->
+                    <div style="padding: 1.5em;">
+                        <h2 style="font-size: 1.8em; font-weight: 700; color: var(--accent-cyan); margin-bottom: 0.5em;">
+                            {{ event.title }}
+                        </h2>
+
+                        {% if event.schedule %}
+                        <div style="margin: 1em 0;">
+                            <strong style="color: var(--accent-green);">📅 DATE:</strong>
+                            <p style="color: var(--fg-secondary); margin-top: 0.5em;">
+                                {{ event.schedule|join(', ') }}
+                            </p>
+                        </div>
+                        {% endif %}
+
+                        {% if event.location %}
+                        <div style="margin: 1em 0;">
+                            <strong style="color: var(--accent-green);">📍 VENUE:</strong>
+                            <p style="color: var(--fg-secondary); margin-top: 0.5em;">
+                                {{ event.location }}
+                            </p>
+                        </div>
+                        {% endif %}
+
+                        {% if event.performers %}
+                        <div style="margin: 1em 0;">
+                            <strong style="color: var(--accent-green);">🎤 PERFORMERS:</strong>
+                            <div class="tag-container" style="margin-top: 0.5em;">
+                                {% for performer in event.performers[:5] %}
+                                <span class="tag tag-purple">{{ performer }}</span>
+                                {% endfor %}
+                                {% if event.performers|length > 5 %}
+                                <span class="tag">+{{ event.performers|length - 5 }} more</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if event.atmosphere %}
+                        <div style="margin: 1em 0;">
+                            <strong style="color: var(--accent-yellow);">✨ ATMOSPHERE:</strong>
+                            <p style="color: var(--fg-secondary); margin-top: 0.5em; font-style: italic;">
+                                {{ event.atmosphere }}
+                            </p>
+                        </div>
+                        {% endif %}
+
+                        <div style="margin-top: 1.5em;">
+                            <span class="btn" style="display: inline-block;">VIEW DETAILS ▶</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 4em 2em;">
+        <p style="font-size: 1.5em; color: var(--fg-tertiary);">
+            No events found. Check back soon!
+        </p>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Add hover effect to event cards
+document.querySelectorAll('.artist-card').forEach(card => {
+    card.addEventListener('mouseenter', function() {
+        this.style.transform = 'translateY(-4px)';
+        this.style.boxShadow = '0 8px 16px rgba(149, 230, 203, 0.3)';
+    });
+    card.addEventListener('mouseleave', function() {
+        this.style.transform = 'translateY(0)';
+        this.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+    });
+});
+</script>
+{% endblock %}
+
