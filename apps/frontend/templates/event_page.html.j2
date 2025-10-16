@@ -21,53 +21,110 @@
         <p class="event-subtitle">{{ event.description }}</p>
         {% endif %}
         
-        <table class="info-table">
-            {% if event.schedule %}
-            <tr>
-                <td>DATE</td>
-                <td>{{ event.schedule|join(' | ') }}</td>
-            </tr>
-            {% endif %}
-            
-            {% if event.location %}
-            <tr>
-                <td>VENUE</td>
-                <td>{{ event.location }}</td>
-            </tr>
-            {% endif %}
-            
-            {% if event.pricing %}
-            <tr>
-                <td>PRICE</td>
-                <td>
-                    {% if event.pricing is mapping %}
-                        {% for key, value in event.pricing.items() %}
-                            <span class="tag">{{ key }}: {{ value }}</span>
-                        {% endfor %}
-                    {% elif event.pricing is string %}
-                        {{ event.pricing }}
-                    {% elif event.pricing is sequence %}
-                        {{ event.pricing|join(', ') }}
-                    {% else %}
-                        {{ event.pricing }}
+        <div class="grid-2" style="gap: 3em; margin-top: 2em;">
+            <!-- Event Details (Left) -->
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ EVENT INFORMATION ]
+                </strong>
+                <table class="info-table">
+                    {% if event.schedule %}
+                    <tr>
+                        <td>DATE</td>
+                        <td>{{ event.schedule|join(' | ') }}</td>
+                    </tr>
                     {% endif %}
-                </td>
-            </tr>
-            {% endif %}
+                    
+                    {% if event.pricing %}
+                    <tr>
+                        <td>PRICE</td>
+                        <td>
+                            {% if event.pricing is mapping %}
+                                {% for key, value in event.pricing.items() %}
+                                    <span class="tag">{{ key }}: {{ value }}</span>
+                                {% endfor %}
+                            {% elif event.pricing is string %}
+                                {{ event.pricing }}
+                            {% elif event.pricing is sequence %}
+                                {{ event.pricing|join(', ') }}
+                            {% else %}
+                                {{ event.pricing }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
 
-            {% if event.performers %}
-            <tr>
-                <td>PERFORMERS</td>
-                <td>
-                    <div class="tag-container">
-                        {% for performer in event.performers %}
-                        <span class="tag tag-purple">{{ performer }}</span>
-                        {% endfor %}
-                    </div>
-                </td>
-            </tr>
+                    {% if event.performers %}
+                    <tr>
+                        <td>PERFORMERS</td>
+                        <td>{{ event.performers|length }} artists</td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+
+            <!-- Venue Details (Right) -->
+            {% if venue %}
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ VENUE ]
+                </strong>
+                <h3 class="venue-name" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
+                
+                {% if venue.google_places and venue.google_places.rating %}
+                <p class="rating" style="margin-bottom: 1em;">
+                    ★★★★☆ {{ venue.google_places.rating }}/5
+                    {% if venue.google_places.user_rating_count %}
+                    ({{ venue.google_places.user_rating_count }} reviews)
+                    {% endif %}
+                </p>
+                {% endif %}
+                
+                <table class="info-table">
+                    {% if venue.google_places and venue.google_places.address %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ venue.google_places.address }}</td>
+                    </tr>
+                    {% elif event.location %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ event.location }}</td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% if venue.google_places and venue.google_places.phone %}
+                    <tr>
+                        <td>PHONE</td>
+                        <td>{{ venue.google_places.phone }}</td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% if venue.google_places and venue.google_places.website %}
+                    <tr>
+                        <td>WEBSITE</td>
+                        <td><a href="{{ venue.google_places.website }}" target="_blank">{{ venue.google_places.website }}</a></td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+            {% else %}
+            <!-- Fallback if no venue entity -->
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ LOCATION ]
+                </strong>
+                <table class="info-table">
+                    {% if event.location %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ event.location }}</td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
             {% endif %}
-        </table>
+        </div>
     </div>
 
     <!-- Event Details + Poster -->
@@ -223,86 +280,6 @@
             </div>
         </div>
         {% endfor %}
-    </section>
-    {% endif %}
-
-    {% if venue and venue.google_places %}
-    <div class="separator"></div>
-
-    <!-- Venue Section -->
-    <section>
-        <h2 class="section-header">VENUE INFORMATION</h2>
-        
-        <div class="venue-section">
-            <h3 class="venue-name">▓ {{ venue.name|upper }}</h3>
-            
-            {% if venue.google_places.rating %}
-            <p class="rating">
-                ★★★★☆ {{ venue.google_places.rating }}/5 
-                {% if venue.google_places.user_rating_count %}
-                ({{ venue.google_places.user_rating_count }} reviews)
-                {% endif %}
-            </p>
-            {% endif %}
-            
-            {% if venue.google_places.business_status %}
-            <p class="status-active">{{ venue.google_places.business_status }}</p>
-            {% endif %}
-
-            <table class="info-table" style="margin-top: 2em;">
-                {% if venue.google_places.address %}
-                <tr>
-                    <td>ADDRESS</td>
-                    <td>{{ venue.google_places.address }}</td>
-                </tr>
-                {% endif %}
-                
-                {% if venue.google_places.phone %}
-                <tr>
-                    <td>PHONE</td>
-                    <td>{{ venue.google_places.phone }}</td>
-                </tr>
-                {% endif %}
-                
-                {% if venue.google_places.website %}
-                <tr>
-                    <td>WEBSITE</td>
-                    <td><a href="{{ venue.google_places.website }}" target="_blank">{{ venue.google_places.website }}</a></td>
-                </tr>
-                {% endif %}
-
-                {% if venue.google_places.location %}
-                <tr>
-                    <td>COORDINATES</td>
-                    <td>{{ venue.google_places.location.latitude }}, {{ venue.google_places.location.longitude }}</td>
-                </tr>
-                {% endif %}
-            </table>
-
-            {% if venue.google_places.types %}
-            <div style="margin-top: 2em;">
-                <strong style="color: var(--accent-purple); display: block; margin-bottom: 1em;">
-                    [ VENUE TYPES ]
-                </strong>
-                <div class="tag-container">
-                    {% for type in venue.google_places.types[:7] %}
-                    <span class="tag tag-purple">{{ type|upper|replace('_', ' ') }}</span>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-
-            {% if venue.description %}
-            <div style="margin-top: 2em; padding: 1.5em; background: var(--bg-primary); border: 1px solid var(--border-color);">
-                <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.5em;">
-                    [ ABOUT {{ venue.name|upper }} ]
-                </strong>
-                <p style="color: var(--fg-secondary); line-height: 1.8;">
-                    {{ venue.description }}
-                </p>
-            </div>
-            {% endif %}
-        </div>
     </section>
     {% endif %}
 
