@@ -1,0 +1,92 @@
+{% extends "base.html.j2" %}
+
+{% block title %}Events - {{ site_name }}{% endblock %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb">
+    <span>~/events</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="event-header-box">
+        <h1 class="event-title-large">▓▓ UPCOMING EVENTS ▓▓</h1>
+        <p class="event-subtitle">Discover live events in Utrecht</p>
+    </div>
+
+    {% if events %}
+    <!-- Poster Wall Grid -->
+    <div class="poster-wall">
+        {% for event in events %}
+        <a href="/event/{{ event.poster_id }}" style="text-decoration: none; color: inherit;">
+            <div class="poster-card">
+                <!-- Poster Image (main focus) -->
+                <div class="poster-card-image">
+                    {% if event.poster_url %}
+                    <img src="{{ event.poster_url }}" 
+                         alt="{{ event.title }}">
+                    
+                    <!-- Hover overlay with quick info -->
+                    <div class="poster-card-overlay">
+                        <h3 style="color: var(--accent-yellow); font-size: 1.1em; font-weight: 700;">
+                            {{ event.title }}
+                        </h3>
+                        {% if event.schedule %}
+                        <p style="color: var(--fg-secondary); font-size: 0.9em; margin-top: 0.5em;">
+                            📅 {{ event.schedule[0] }}
+                        </p>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div style="font-size: 4rem; color: var(--border-color);">
+                        ╔═══╗<br>║ ? ║<br>╚═══╝
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Event Info Below -->
+                <div class="poster-card-info">
+                    <h3 class="poster-card-title">{{ event.title }}</h3>
+                    
+                    <div class="poster-card-meta">
+                        {% if event.schedule %}
+                        <div class="poster-card-meta-item">
+                            <span class="poster-card-meta-label">📅</span>
+                            <span>{{ event.schedule[0] }}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if event.location %}
+                        <div class="poster-card-meta-item">
+                            <span class="poster-card-meta-label">📍</span>
+                            <span>{{ event.location }}</span>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {% if event.performers and event.performers|length > 0 %}
+                    <div class="poster-card-tags">
+                        {% for performer in event.performers[:3] %}
+                        <span class="tag tag-purple" style="font-size: 0.75em;">{{ performer }}</span>
+                        {% endfor %}
+                        {% if event.performers|length > 3 %}
+                        <span class="tag" style="font-size: 0.75em;">+{{ event.performers|length - 3 }}</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 4em 2em;">
+        <p style="font-size: 1.5em; color: var(--fg-tertiary);">
+            No events found. Check back soon!
+        </p>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}
+

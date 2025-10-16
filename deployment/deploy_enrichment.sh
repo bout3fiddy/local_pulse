@@ -36,3 +36,8 @@ gcloud run deploy ${SERVICE_NAME} \
 echo "✅ Enrichment Worker deployed!"
 echo "   Application will fetch secrets from Secret Manager on startup"
 
+# Cleanup: Remove local images since they're already in GCR
+echo "🧹 Cleaning up local Docker images..."
+docker image prune -af --filter "label!=keep"
+docker builder prune -f
+
