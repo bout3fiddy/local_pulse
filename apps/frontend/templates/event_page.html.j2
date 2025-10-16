@@ -1,0 +1,288 @@
+{% extends "base.html.j2" %}
+
+{% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb">
+    <a href="/" class="breadcrumb-link">~/events</a>
+    <span class="breadcrumb-sep">›</span>
+    <span>{{ event.title|lower|replace(' ', '_') }}</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+    
+    <!-- Event Hero -->
+    <div class="event-header-box">
+        <h1 class="event-title-large">▓▓ {{ event.title|upper }} ▓▓</h1>
+        
+        {% if event.description %}
+        <p class="event-subtitle">{{ event.description }}</p>
+        {% endif %}
+        
+        <div class="grid-2" style="gap: 3em; margin-top: 2em;">
+            <!-- Event Details (Left) -->
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ EVENT INFORMATION ]
+                </strong>
+                <table class="info-table">
+                    {% if event.schedule %}
+                    <tr>
+                        <td>DATE</td>
+                        <td>{{ event.schedule|join(' | ') }}</td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% if event.pricing %}
+                    <tr>
+                        <td>PRICE</td>
+                        <td>
+                            {% if event.pricing is mapping %}
+                                {% for key, value in event.pricing.items() %}
+                                    <span class="tag">{{ key }}: {{ value }}</span>
+                                {% endfor %}
+                            {% elif event.pricing is string %}
+                                {{ event.pricing }}
+                            {% elif event.pricing is sequence %}
+                                {{ event.pricing|join(', ') }}
+                            {% else %}
+                                {{ event.pricing }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+
+                    {% if event.performers %}
+                    <tr>
+                        <td>PERFORMERS</td>
+                        <td>{{ event.performers|length }} artists</td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+
+            <!-- Venue Details (Right) -->
+            {% if venue %}
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ VENUE ]
+                </strong>
+                <h3 class="venue-name" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
+                
+                {% if venue.google_places and venue.google_places.rating %}
+                <p class="rating" style="margin-bottom: 1em;">
+                    ★★★★☆ {{ venue.google_places.rating }}/5
+                    {% if venue.google_places.user_rating_count %}
+                    ({{ venue.google_places.user_rating_count }} reviews)
+                    {% endif %}
+                </p>
+                {% endif %}
+                
+                <table class="info-table">
+                    {% if venue.google_places and venue.google_places.address %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ venue.google_places.address }}</td>
+                    </tr>
+                    {% elif event.location %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ event.location }}</td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% if venue.google_places and venue.google_places.phone %}
+                    <tr>
+                        <td>PHONE</td>
+                        <td>{{ venue.google_places.phone }}</td>
+                    </tr>
+                    {% endif %}
+                    
+                    {% if venue.google_places and venue.google_places.website %}
+                    <tr>
+                        <td>WEBSITE</td>
+                        <td><a href="{{ venue.google_places.website }}" target="_blank">{{ venue.google_places.website }}</a></td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+            {% else %}
+            <!-- Fallback if no venue entity -->
+            <div>
+                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                    [ LOCATION ]
+                </strong>
+                <table class="info-table">
+                    {% if event.location %}
+                    <tr>
+                        <td>ADDRESS</td>
+                        <td>{{ event.location }}</td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Event Details + Poster -->
+    <div class="grid-2">
+        <div>
+            <div class="box" data-title="[ EVENT DETAILS ]">
+                <div class="box-content">
+                    {% if poster.overall_theme %}
+                    <p style="color: var(--fg-secondary); line-height: 1.8;">
+                        {{ poster.overall_theme }}
+                    </p>
+                    {% endif %}
+                    
+                    {% if poster.atmosphere %}
+                    <div style="margin-top: 2em;">
+                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
+                            [ ATMOSPHERE ]
+                        </strong>
+                        <div class="tag-container">
+                            {% for word in poster.atmosphere.split(',') %}
+                            <span class="tag tag-cyan">{{ word.strip() }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                    {% if poster.target_audience %}
+                    <div style="margin-top: 1.5em;">
+                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
+                            [ TARGET AUDIENCE ]
+                        </strong>
+                        <div class="tag-container">
+                            {% for word in poster.target_audience.split(',') %}
+                            <span class="tag tag-blue">{{ word.strip() }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="poster-box">
+                {% if poster_url %}
+                <img src="{{ poster_url }}" 
+                     alt="{{ event.title }}"
+                     style="max-width: 100%; max-height: 500px; object-fit: contain;">
+                {% else %}
+                <div class="poster-ascii">
+                    ╔═══════════════╗
+                    ║   ♪  ♫  ♪   ║
+                    ║   POSTER    ║
+                    ║   IMAGE     ║
+                    ║   ♫  ♪  ♫   ║
+                    ╚═══════════════╝
+                </div>
+                <p class="poster-desc">Event Poster</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if performers %}
+    <div class="separator"></div>
+
+    <!-- Performers Section -->
+    <section>
+        <h2 class="section-header">PERFORMING ARTISTS</h2>
+        
+        {% for artist in performers %}
+        <div class="artist-card">
+            <div class="artist-header">
+                <h3 class="artist-name">◆ {{ artist.name|upper }}</h3>
+                <p class="artist-genre">{{ artist.entity_type }}</p>
+                
+                {# Dynamic tags from enrichment data #}
+                {% if artist.spotify and artist.spotify.get('genres') %}
+                <div class="tag-container" style="margin-top: 1em;">
+                    {% for genre in artist.spotify.genres[:6] %}
+                    <span class="tag tag-purple">{{ genre }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+
+            {% if artist.description %}
+            <p class="artist-bio">{{ artist.description }}</p>
+            {% endif %}
+
+            <div class="artist-content-row">
+                {# Social Links - only if they exist #}
+                {% if artist.social_media %}
+                <div class="artist-links-section">
+                    <div class="social-links">
+                        {% if artist.social_media.get('website') and artist.social_media.website.get('url') %}
+                        <a href="{{ artist.social_media.website.url }}" target="_blank" class="social-link">
+                            [WEB]
+                        </a>
+                        {% endif %}
+                        
+                        {% if artist.social_media.get('instagram') and artist.social_media.instagram.get('url') %}
+                        <a href="{{ artist.social_media.instagram.url }}" target="_blank" class="social-link">
+                            [INSTAGRAM]
+                        </a>
+                        {% endif %}
+                        
+                        {% if artist.social_media.get('facebook') and artist.social_media.facebook.get('url') %}
+                        <a href="{{ artist.social_media.facebook.url }}" target="_blank" class="social-link">
+                            [FACEBOOK]
+                        </a>
+                        {% endif %}
+
+                        {% if artist.social_media.get('youtube') and artist.social_media.youtube.get('url') %}
+                        <a href="{{ artist.social_media.youtube.url }}" target="_blank" class="social-link">
+                            [YOUTUBE]
+                        </a>
+                        {% endif %}
+                        
+                        {% if artist.spotify and artist.spotify.get('url') %}
+                        <a href="{{ artist.spotify.url }}" target="_blank" class="social-link">
+                            [SPOTIFY]
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {# Spotify Embed - only if spotify.url exists #}
+                {% if artist.spotify and artist.spotify.get('url') %}
+                <div class="artist-spotify-section">
+                    <div class="spotify-container-compact">
+                        <div class="spotify-header">
+                            <span class="spotify-title">[ LISTEN ON SPOTIFY ]</span>
+                        </div>
+                        <div class="spotify-embed-wrapper">
+                            {% set spotify_embed_url = artist.spotify.url.replace('open.spotify.com', 'open.spotify.com/embed') %}
+                            <iframe 
+                                src="{{ spotify_embed_url }}?utm_source=generator&theme=0"
+                                width="100%" 
+                                height="152" 
+                                frameBorder="0" 
+                                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" 
+                                loading="lazy">
+                            </iframe>
+                        </div>
+                        <div class="spotify-footer">
+                            <span class="spotify-status">STREAMING</span> · {{ artist.name|upper }}
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+</main>
+{% endblock %}
+
