@@ -40,7 +40,7 @@ async def init_app_state():
     _ingestion_pipeline = PosterIngestionPipeline(
         db_pool=_db_pool,
         storage_dir=os.getenv("POSTER_STORAGE_DIR", "storage/posters"),
-        similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.80"))
+        similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.90"))
     )
     logger.info("✅ Ingestion pipeline initialized")
 
