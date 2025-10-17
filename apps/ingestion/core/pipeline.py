@@ -134,7 +134,7 @@ class SSCDDeduplicationChecker:
     SSCD-based duplicate detection with database similarity search.
     """
     
-    def __init__(self, db_pool: Pool, similarity_threshold: float = 0.80):
+    def __init__(self, db_pool: Pool, similarity_threshold: float = 0.90):
         """
         Initialize SSCD deduplication checker.
         
@@ -257,7 +257,7 @@ class PosterIngestionPipeline:
         self,
         db_pool: Pool,
         storage_dir: str = "storage/posters",
-        similarity_threshold: float = 0.80,
+        similarity_threshold: float = 0.90,
         moondream_api_key: Optional[str] = None
     ):
         """
