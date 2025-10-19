@@ -127,8 +127,19 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                 website_url, website_source, perceptual_hash,
                 sscd_embedding, embedding_model, embedding_extracted_at,
                 failed_reason, atmosphere_tags, audience_tags,
-                website_content, enrichment_providers, created_at, updated_at
+                website_content, enrichment_providers, created_at, updated_at,
+                vision_status, vision_completed_at
             FROM posters
+            WHERE poster_id = $1
+        """, poster_id)
+        
+        # Fetch vision_analysis data (new three-stage pipeline)
+        vision_analysis = await conn.fetchrow("""
+            SELECT 
+                vision_model, prompt_version, vision_result, poster_text,
+                extracted_entities, extracted_events, vision_context,
+                event_type, processing_time, created_at
+            FROM vision_analysis
             WHERE poster_id = $1
         """, poster_id)
         
@@ -141,7 +152,8 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
             SELECT 
                 entity_id, name, entity_type, confidence, insights, is_musical,
                 description, search_query, social_media, google_places, spotify, 
-                google_cse, google_kg, tavily, enriched_at, enrichment_version,
+                google_cse, google_kg, tavily, enrichment_queries,
+                enriched_at, enrichment_version,
                 created_at, updated_at
             FROM entities
             WHERE poster_id = $1
@@ -163,11 +175,23 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                 "total_processing_time": str(poster['total_processing_time']) if poster['total_processing_time'] else None,
                 "vision_model": poster['vision_model'],
                 "status": poster['status'],
+                "vision_status": poster.get('vision_status'),
+                "vision_completed_at": poster['vision_completed_at'].isoformat() if poster.get('vision_completed_at') else None,
                 "enriched_at": poster['enriched_at'].isoformat() if poster['enriched_at'] else None,
                 "failed_reason": poster['failed_reason'],
                 "enrichment_providers": poster['enrichment_providers'] or [],
                 "created_at": poster['created_at'].isoformat() if poster['created_at'] else None,
                 "updated_at": poster['updated_at'].isoformat() if poster['updated_at'] else None
+            },
+            "vision_analysis_v3": None if not vision_analysis else {
+                "vision_model": vision_analysis['vision_model'],
+                "prompt_version": vision_analysis['prompt_version'],
+                "event_type": vision_analysis['event_type'],
+                "extracted_entities": json.loads(vision_analysis['extracted_entities']) if vision_analysis['extracted_entities'] else [],
+                "extracted_events": json.loads(vision_analysis['extracted_events']) if vision_analysis['extracted_events'] else [],
+                "vision_context": json.loads(vision_analysis['vision_context']) if vision_analysis['vision_context'] else {},
+                "processing_time": vision_analysis['processing_time'],
+                "created_at": vision_analysis['created_at'].isoformat() if vision_analysis['created_at'] else None
             },
             "cpu_ocr": {
                 "text_hash": poster['text_hash'] or "",
@@ -279,6 +303,13 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                     entity_data['tavily'] = json.loads(entity['tavily'])
                 else:
                     entity_data['tavily'] = entity['tavily']
+            
+            # Add enrichment_queries (new three-stage pipeline)
+            if entity.get('enrichment_queries'):
+                if isinstance(entity['enrichment_queries'], str):
+                    entity_data['enrichment_queries'] = json.loads(entity['enrichment_queries'])
+                else:
+                    entity_data['enrichment_queries'] = entity['enrichment_queries']
             
             compiled["entities"].append(entity_data)
         

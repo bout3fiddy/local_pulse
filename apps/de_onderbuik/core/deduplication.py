@@ -554,6 +554,7 @@ class DatabaseStorage:
         # Extract vision analysis data and tag arrays
         vision_analysis = vision_result.get('vision_analysis', {})
         website = vision_result.get('website', {})
+        website_content = vision_result.get('website_content', '')
         
         # Extract tag arrays (new fields)
         atmosphere_tags = vision_analysis.get('atmosphere_tags', [])
@@ -571,10 +572,10 @@ class DatabaseStorage:
                     vision_model, enrichment_providers, extracted_text, word_count,
                     ocr_confidence, ocr_processing_time, ocr_strategy, overall_theme,
                     visual_style, target_audience, atmosphere, notable_clues,
-                    poster_text, website_url, website_source,
+                    poster_text, website_url, website_source, website_content,
                     atmosphere_tags, audience_tags
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
                 )
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
@@ -595,6 +596,7 @@ class DatabaseStorage:
                     poster_text = EXCLUDED.poster_text,
                     website_url = EXCLUDED.website_url,
                     website_source = EXCLUDED.website_source,
+                    website_content = EXCLUDED.website_content,
                     atmosphere_tags = EXCLUDED.atmosphere_tags,
                     audience_tags = EXCLUDED.audience_tags,
                     updated_at = NOW()
@@ -608,10 +610,10 @@ class DatabaseStorage:
                     vision_model, enrichment_providers, extracted_text, word_count,
                     ocr_confidence, ocr_processing_time, ocr_strategy, overall_theme,
                     visual_style, target_audience, atmosphere, notable_clues,
-                    poster_text, website_url, website_source,
+                    poster_text, website_url, website_source, website_content,
                     atmosphere_tags, audience_tags
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
                 )
                 RETURNING poster_id
             """
@@ -638,6 +640,7 @@ class DatabaseStorage:
                 vision_result.get('poster_text'),
                 website.get('url'),
                 website.get('source'),
+                website_content,
                 atmosphere_tags,
                 audience_tags
             )
