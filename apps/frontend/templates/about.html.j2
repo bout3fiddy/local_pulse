@@ -1,0 +1,133 @@
+{% extends "base.html.j2" %}
+
+{% block title %}About - {{ site_name }}{% endblock %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb">
+    <span>~/about</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<main class="container">
+    <!-- Mission and Core Values Section -->
+    <div class="box" data-title="MISSION & VALUES">
+        <div class="box-content">
+            <h1 class="event-title-large">▓▓ A LIVELY CITY AT A GLANCE ▓▓</h1>
+            <p class="event-subtitle">Transforming posters into discoverable events</p>
+            
+            <div style="margin-top: 2em;">
+                <h2 style="color: var(--accent-cyan); font-size: 1.2em; margin-bottom: 1em;">Our Mission</h2>
+                <p style="margin-bottom: 1.5em; line-height: 1.7;">
+                    Local Pulse helps people feel their city is alive and waiting for them. We transform scattered event posters into a centralized, discoverable platform that makes cities feel welcoming, vibrant, and connected.
+                </p>
+                
+                <div style="background: var(--bg-tertiary); padding: 1.5em; border-radius: 8px; border-left: 4px solid var(--accent-yellow); margin: 1.5em 0;">
+                    <h3 style="color: var(--accent-yellow); font-size: 1em; margin-bottom: 1em;">The Story Behind Local Pulse</h3>
+                    <p style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
+                        Picture this: you're biking through Utrecht on a Friday evening, passing cafes and community boards plastered with colorful posters. Jazz nights, art exhibitions, poetry readings, community gatherings—each one promising connection and discovery. But here's the problem: these gems are scattered across dozens of platforms, buried in social media feeds, or simply invisible to anyone not walking past that specific cafe.
+                    </p>
+                    <p style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
+                        Local Pulse was born from this frustration. As someone who moved between cities, constantly building new connections, I realized that the most interesting events were right there on the walls—but there was no way to discover them digitally. The solution? Turn posters into discoverable events. No complex profiles, no multiple platform management, no fragmentation. Just take a picture of a poster, and suddenly the whole city becomes searchable.
+                    </p>
+                    <p style="line-height: 1.7; font-size: 0.95em;">
+                        Our vision is simple: eliminate the fragmentation in event discovery. Help event organizers reach audiences effortlessly, and help event seekers discover what's happening around them. Because every Friday evening should feel like the city is inviting you out.
+                    </p>
+                </div>
+                
+                <h2 style="color: var(--accent-cyan); font-size: 1.2em; margin-bottom: 1em;">Core Values</h2>
+                <div class="values-grid" style="display: grid; gap: 1.5em; margin-top: 1em; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+                    <div class="value-card" data-color="green">
+                        <div class="value-icon">📸</div>
+                        <h3 class="value-title">Posters-First Approach</h3>
+                        <p class="value-description">Minimal friction for event organizers. Just take a picture of your poster - no complex profiles, no multiple platform management.</p>
+                        <div class="value-glow"></div>
+                    </div>
+                    
+                    <div class="value-card" data-color="blue">
+                        <div class="value-icon">🛡️</div>
+                        <h3 class="value-title">Privacy & Respect</h3>
+                        <p class="value-description">Minimal user data collection. We avoid exploitative attention farming and respect user privacy above all.</p>
+                        <div class="value-glow"></div>
+                    </div>
+                    
+                    <div class="value-card" data-color="yellow">
+                        <div class="value-icon">🤝</div>
+                        <h3 class="value-title">Community Connection</h3>
+                        <p class="value-description">Building welcoming spaces where people feel connected to their city and each other. Making lonely Friday evenings feel inviting.</p>
+                        <div class="value-glow"></div>
+                    </div>
+                    
+                    <div class="value-card" data-color="purple">
+                        <div class="value-icon">⚡</div>
+                        <h3 class="value-title">Simplicity & Accessibility</h3>
+                        <p class="value-description">Clear, legible presentation over complexity. Fast loading, mobile responsive, and easy to use for everyone.</p>
+                        <div class="value-glow"></div>
+                    </div>
+                    
+                    <div class="value-card" data-color="cyan">
+                        <div class="value-icon">🌱</div>
+                        <h3 class="value-title">Sustainable Operations</h3>
+                        <p class="value-description">Cost-conscious and efficient operations. Building a lean system that can sustain itself while serving the community.</p>
+                        <div class="value-glow"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- About the Founder Section -->
+    <div class="box" data-title="ABOUT THE FOUNDER" style="margin-top: 2em;">
+        <div class="box-content">
+            <div style="display: flex; gap: 2em; align-items: flex-start; flex-wrap: wrap;">
+                <div style="flex: 0 0 200px;">
+                    <div class="portrait-container">
+                        <img src="/static/images/NANDA-333 copy 2.jpg" 
+                             alt="Portrait of Swadhin Nanda - serious" 
+                             class="portrait-image portrait-serious"
+                             style="width: 100%; border-radius: 8px; border: 2px solid var(--border-color);">
+                        <img src="/static/images/NANDA-347 copy 3.jpg" 
+                             alt="Portrait of Swadhin Nanda - laughing" 
+                             class="portrait-image portrait-laughing"
+                             style="width: 100%; border-radius: 8px; border: 2px solid var(--border-color); position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 0.3s ease;">
+                    </div>
+                    <p style="text-align: center; font-size: 0.8em; color: var(--fg-tertiary); margin-top: 0.5em;">
+                        Hover to see the real me! 😄
+                    </p>
+                </div>
+                
+                <div style="flex: 1; min-width: 300px;">
+                    <h2 style="color: var(--accent-cyan); font-size: 1.2em; margin-bottom: 1em;">Swadhin Nanda</h2>
+                    
+                    <p style="margin-bottom: 1em; line-height: 1.7;">
+                        Swadhin Nanda is the founder of Local Pulse, driven by a personal journey of connection and community building. Born and raised in India, he moved to the Netherlands at 21 and has since relocated multiple times within the country, constantly creating new friendships and connections.
+                    </p>
+                    
+                    <p style="margin-bottom: 1em; line-height: 1.7;">
+                        The inspiration for Local Pulse came from noticing the abundance of event posters throughout cities - posters filled with cool and interesting events that lacked a central aggregation point. As someone who has experienced the challenges of moving between cities and making new connections, Swadhin recognized the power of events in helping people feel connected to their community.
+                    </p>
+                    
+                    <p style="margin-bottom: 1em; line-height: 1.7;">
+                        His philosophy centers on creating frictionless experiences for event organizers while building welcoming spaces for event seekers. He believes in the power of community to combat loneliness and create vibrant, culturally rich cities where people know each other and feel connected.
+                    </p>
+                    
+                    <p style="margin-bottom: 1em; line-height: 1.7;">
+                        Swadhin's values emphasize helpfulness, community harmony, and deriving satisfaction from building something that makes people happy and connected. He is committed to creating a platform that serves the community without exploiting user attention or data.
+                    </p>
+                    
+                    <div style="margin-top: 1.5em; padding: 1em; background: var(--bg-tertiary); border-radius: 4px;">
+                        <p style="font-size: 0.9em; margin-bottom: 0.5em;">
+                            <strong style="color: var(--accent-yellow);">Learn more:</strong>
+                        </p>
+                        <a href="https://fiddyresearch.com" 
+                           target="_blank" 
+                           style="color: var(--accent-blue); text-decoration: none; font-weight: 600;">
+                            → fiddyresearch.com
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}

@@ -122,7 +122,12 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                 poster_id, file_path, processing_date, total_processing_time,
                 vision_model, status, extracted_text, poster_text,
                 overall_theme, visual_style, target_audience, atmosphere,
-                notable_clues, enriched_at, text_hash
+                notable_clues, enriched_at, text_hash, word_count,
+                ocr_confidence, ocr_processing_time, ocr_strategy,
+                website_url, website_source, perceptual_hash,
+                sscd_embedding, embedding_model, embedding_extracted_at,
+                failed_reason, atmosphere_tags, audience_tags,
+                website_content, enrichment_providers, created_at, updated_at
             FROM posters
             WHERE poster_id = $1
         """, poster_id)
@@ -134,8 +139,10 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
         # Fetch entities
         entities = await conn.fetch("""
             SELECT 
-                name, entity_type, confidence, insights, is_musical,
-                description, search_query, social_media, google_places, spotify, google_cse
+                entity_id, name, entity_type, confidence, insights, is_musical,
+                description, search_query, social_media, google_places, spotify, 
+                google_cse, google_kg, tavily, enriched_at, enrichment_version,
+                created_at, updated_at
             FROM entities
             WHERE poster_id = $1
             ORDER BY confidence DESC
@@ -143,7 +150,8 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
         
         # Fetch events
         events = await conn.fetch("""
-            SELECT title, description, schedule, location, performers, pricing
+            SELECT event_id, title, description, schedule, location, performers, 
+                   pricing, event_datetime, event_datetimes, created_at, updated_at
             FROM events
             WHERE poster_id = $1
         """, poster_id)
@@ -154,46 +162,79 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                 "processing_date": poster['processing_date'].isoformat() if poster['processing_date'] else None,
                 "total_processing_time": str(poster['total_processing_time']) if poster['total_processing_time'] else None,
                 "vision_model": poster['vision_model'],
-                "enrichment_providers": ["spotify", "google_places", "google_kg", "google_cse"] if entities else []
+                "status": poster['status'],
+                "enriched_at": poster['enriched_at'].isoformat() if poster['enriched_at'] else None,
+                "failed_reason": poster['failed_reason'],
+                "enrichment_providers": poster['enrichment_providers'] or [],
+                "created_at": poster['created_at'].isoformat() if poster['created_at'] else None,
+                "updated_at": poster['updated_at'].isoformat() if poster['updated_at'] else None
             },
             "cpu_ocr": {
                 "text_hash": poster['text_hash'] or "",
-                "extracted_text": poster['extracted_text'] or ""
+                "extracted_text": poster['extracted_text'] or "",
+                "word_count": poster['word_count'],
+                "ocr_confidence": poster['ocr_confidence'],
+                "ocr_processing_time": str(poster['ocr_processing_time']) if poster['ocr_processing_time'] else None,
+                "ocr_strategy": poster['ocr_strategy']
             },
             "vision_analysis": {
                 "overall_theme": poster['overall_theme'],
                 "visual_style": poster['visual_style'],
                 "target_audience": poster['target_audience'],
                 "atmosphere": poster['atmosphere'],
-                "notable_clues": poster['notable_clues'] or []
+                "notable_clues": poster['notable_clues'] or [],
+                "atmosphere_tags": poster['atmosphere_tags'] or [],
+                "audience_tags": poster['audience_tags'] or []
             },
             "poster_text": poster['poster_text'] or "",
+            "poster_metadata": {
+                "file_path": poster['file_path'],
+                "perceptual_hash": poster['perceptual_hash'],
+                "sscd_embedding": poster['sscd_embedding'],
+                "embedding_model": poster['embedding_model'],
+                "embedding_extracted_at": poster['embedding_extracted_at'].isoformat() if poster['embedding_extracted_at'] else None
+            },
+            "website": {
+                "url": poster['website_url'],
+                "source": poster['website_source'],
+                "content": poster['website_content']
+            },
             "events": [],
-            "website": {},
             "entities": []
         }
         
         # Add events
         for event in events:
-            compiled["events"].append({
+            event_data = {
+                "event_id": str(event['event_id']),
                 "title": event['title'],
                 "description": event['description'],
                 "schedule": event['schedule'] or [],
                 "location": event['location'],
                 "performers": event['performers'] or [],
-                "pricing": json.loads(event['pricing']) if isinstance(event['pricing'], str) else event['pricing']
-            })
+                "pricing": json.loads(event['pricing']) if isinstance(event['pricing'], str) else event['pricing'],
+                "event_datetime": event['event_datetime'].isoformat() if event['event_datetime'] else None,
+                "event_datetimes": [dt.isoformat() for dt in event['event_datetimes']] if event['event_datetimes'] else [],
+                "created_at": event['created_at'].isoformat() if event['created_at'] else None,
+                "updated_at": event['updated_at'].isoformat() if event['updated_at'] else None
+            }
+            compiled["events"].append(event_data)
         
         # Add entities
         for entity in entities:
             entity_data = {
+                "entity_id": str(entity['entity_id']),
                 "name": entity['name'],
                 "entity_type": entity['entity_type'],
                 "confidence": float(entity['confidence']),
                 "insights": entity['insights'],
                 "is_musical": entity['is_musical'],
                 "description": entity['description'],
-                "search_query": entity['search_query']
+                "search_query": entity['search_query'],
+                "enriched_at": entity['enriched_at'].isoformat() if entity['enriched_at'] else None,
+                "enrichment_version": entity['enrichment_version'],
+                "created_at": entity['created_at'].isoformat() if entity['created_at'] else None,
+                "updated_at": entity['updated_at'].isoformat() if entity['updated_at'] else None
             }
             
             # Add social media (parse from JSONB)
@@ -224,6 +265,20 @@ async def compile_enriched_json(poster_id: str, db_config: dict) -> dict:
                     entity_data['enrichment_data'] = json.loads(entity['google_cse'])
                 else:
                     entity_data['enrichment_data'] = entity['google_cse']
+            
+            # Add google_kg data if present
+            if entity['google_kg']:
+                if isinstance(entity['google_kg'], str):
+                    entity_data['google_kg'] = json.loads(entity['google_kg'])
+                else:
+                    entity_data['google_kg'] = entity['google_kg']
+            
+            # Add tavily data if present
+            if entity['tavily']:
+                if isinstance(entity['tavily'], str):
+                    entity_data['tavily'] = json.loads(entity['tavily'])
+                else:
+                    entity_data['tavily'] = entity['tavily']
             
             compiled["entities"].append(entity_data)
         

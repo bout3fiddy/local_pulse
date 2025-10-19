@@ -160,7 +160,8 @@ async def run_migrations():
         '003_add_spotify.sql',
         '004_add_sscd_embeddings_simple.sql',
         '005_add_status_field.sql',
-        '006_add_provider_columns.sql'
+        '006_add_provider_columns.sql',
+        '007_remove_enriched_at.sql'
     ]
     
     for migration_file in migrations:
