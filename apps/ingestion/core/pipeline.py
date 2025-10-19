@@ -214,9 +214,9 @@ class SSCDDeduplicationChecker:
         query = """
             INSERT INTO posters (
                 text_hash, file_path, processing_date, total_processing_time,
-                vision_model, enrichment_providers, status,
+                vision_model, enrichment_providers, status, vision_status,
                 sscd_embedding, embedding_model, embedding_extracted_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING poster_id
         """
         
@@ -231,7 +231,8 @@ class SSCDDeduplicationChecker:
                 time_interval,
                 "moondream",  # Actual vision model used for detection
                 [],
-                "pending_enrichment",  # Status field
+                "pending_enrichment",  # Legacy status field (for backwards compatibility)
+                "pending_vision",  # New vision_status field for three-stage pipeline
                 embedding_list,
                 "resnet50",
                 datetime.now()

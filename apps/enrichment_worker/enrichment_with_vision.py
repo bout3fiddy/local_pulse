@@ -1,0 +1,417 @@
+"""
+Enrichment Worker - Stage 3 with Pre-Computed Vision Data
+
+Purpose:
+    Enrichment logic that loads vision analysis from database
+    instead of running vision analysis itself.
+    
+    Uses smart search query generation and LLM consolidation.
+"""
+
+import json
+import logging
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+import asyncpg
+
+from apps.de_onderbuik.enrichment.smart_search import SmartSearchQueryBuilder
+from apps.de_onderbuik.enrichment.consolidator import EnrichmentConsolidator
+
+logger = logging.getLogger(__name__)
+
+
+class EnrichmentWithVision:
+    """
+    Enrichment processor for Stage 3.
+    
+    Loads pre-computed vision data and runs smart enrichment.
+    """
+    
+    def __init__(self, db_pool: asyncpg.Pool):
+        """
+        Initialize enrichment processor.
+        
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        """
+        self.db_pool = db_pool
+        self.query_builder = SmartSearchQueryBuilder()
+        self.consolidator = EnrichmentConsolidator()
+    
+    async def load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Load vision analysis data from database.
+        
+        @param poster_id: Poster UUID
+        @type poster_id: str
+        @return: Vision analysis data
+        @rtype: Optional[Dict[str, Any]]
+        """
+        query = """
+            SELECT 
+                vision_model,
+                prompt_version,
+                vision_result,
+                poster_text,
+                extracted_entities,
+                extracted_events,
+                vision_context,
+                processing_time,
+                website_content
+            FROM vision_analysis
+            WHERE poster_id = $1
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(query, poster_id)
+        
+        if not row:
+            logger.warning(f"No vision data found for poster_id={poster_id}")
+            return None
+        
+        # Parse JSONB fields
+        vision_data = {
+            'vision_model': row['vision_model'],
+            'prompt_version': row['prompt_version'],
+            'poster_text': row['poster_text'],
+            'entities': json.loads(row['extracted_entities']) if row['extracted_entities'] else [],
+            'events': json.loads(row['extracted_events']) if row['extracted_events'] else [],
+            'vision_context': json.loads(row['vision_context']) if row['vision_context'] else {},
+            'processing_time': row['processing_time'],
+            'website_content': row['website_content'] or ''
+        }
+        
+        logger.info(
+            f"Loaded vision data for poster_id={poster_id}: "
+            f"{len(vision_data['entities'])} entities, "
+            f"{len(vision_data['events'])} events, "
+            f"website_content: {len(vision_data['website_content'])} chars"
+        )
+        
+        return vision_data
+    
+    async def enrich_poster(self, poster_id: str) -> Tuple[bool, Optional[Dict], Optional[str]]:
+        """
+        Enrich poster using pre-computed vision data.
+        
+        @param poster_id: Poster UUID
+        @type poster_id: str
+        @return: Tuple of (success, enrichment_data, error_message)
+        @rtype: Tuple[bool, Optional[Dict], Optional[str]]
+        """
+        try:
+            logger.info(f"📸 Enriching poster_id={poster_id}")
+            
+            # Load vision data from database
+            vision_data = await self.load_vision_data(poster_id)
+            
+            if not vision_data:
+                return False, None, "No vision data found - run Stage 2 first"
+            
+            logger.info(f"   Vision model: {vision_data['vision_model']}")
+            logger.info(f"   Prompt version: {vision_data['prompt_version']}")
+            
+            # Extract data
+            entities = vision_data['entities']
+            poster_text = vision_data['poster_text']
+            vision_context = vision_data['vision_context']
+            events = vision_data['events']
+            website_content = vision_data.get('website_content', '')
+            
+            # Enhance event descriptions with website content if available
+            if website_content and events:
+                for event in events:
+                    existing_desc = event.get('description', '')
+                    if existing_desc:
+                        # Append website content to existing description
+                        event['description'] = f"{existing_desc}\n\n{website_content}"
+                    else:
+                        # Use website content as description
+                        event['description'] = website_content
+                
+                logger.info(f"✅ Enhanced {len(events)} event(s) with website content")
+            
+            if not entities:
+                logger.warning("No entities to enrich")
+                return True, {
+                    'entities': [],
+                    'events': events,
+                    'already_stored': False
+                }, None
+            
+            logger.info(f"   Enriching {len(entities)} entities...")
+            
+            # Entity types that should not be enriched (festivals, organizers, etc.)
+            SKIP_ENTITY_TYPES = [
+                "Event Organizer",
+                "Festival",
+                "Festival Name",
+                "Event Series",
+                "Organizing Collective",
+                "Event Organizer/Festival Name",
+                "Festival/Event Series"
+            ]
+            
+            # Enrich each entity
+            enriched_entities = []
+            total_api_calls = 0
+            
+            for entity in entities:
+                entity_name = entity['name']
+                entity_type = entity['entity_type']
+                entity_confidence = entity.get('confidence', 0.9)
+                entity_insights = entity.get('insights', '')
+                
+                logger.info(f"   Processing: {entity_name} ({entity_type})")
+                
+                # Skip festival/event organizer entities
+                if entity_type in SKIP_ENTITY_TYPES:
+                    logger.info(f"   ⏭️  Skipping: {entity_type} (not a performer)")
+                    continue
+                
+                # Step 1: Generate smart search queries
+                queries = self.query_builder.generate_contextual_query(
+                    entity_name,
+                    entity_type,
+                    vision_context,
+                    poster_text,
+                    entity_confidence,
+                    entity_insights
+                )
+                
+                logger.info(f"     Queries: CSE={queries.get('google_cse_query', 'N/A')[:50]}")
+                
+                # Step 2: Run enrichment providers
+                raw_results = await self._run_enrichment_providers(
+                    entity,
+                    queries
+                )
+                
+                api_calls = sum([
+                    1 if raw_results.get('spotify') else 0,
+                    1 if raw_results.get('google_cse') else 0,
+                    1 if raw_results.get('google_places') else 0
+                ])
+                total_api_calls += api_calls
+                
+                # Step 3: Consolidate with LLM
+                consolidated = self.consolidator.consolidate_enrichment(
+                    entity_name,
+                    entity_type,
+                    entity_confidence,
+                    entity_insights,
+                    vision_context,
+                    raw_results
+                )
+                
+                # Store consolidated data
+                enriched_entity = {
+                    'name': entity_name,
+                    'entity_type': entity_type,
+                    'confidence': entity_confidence,
+                    'is_relevant': consolidated.get('is_relevant', False),
+                    'description': consolidated.get('consolidated_description', ''),
+                    'search_query': queries.get('google_cse_query', ''),
+                    'enrichment_queries': queries,  # Store all generated queries
+                    'social_media': consolidated.get('filtered_data', {}).get('social_media', {}),
+                    'spotify': consolidated.get('filtered_data', {}).get('spotify', {}),
+                    'google_places': consolidated.get('filtered_data', {}).get('google_places', {})
+                }
+                
+                enriched_entities.append(enriched_entity)
+                
+                if consolidated.get('is_relevant'):
+                    logger.info(f"     ✅ Relevant (confidence={consolidated.get('confidence', 0):.2f})")
+                else:
+                    logger.info(f"     ❌ Rejected: {consolidated.get('rejection_reason', 'Unknown')}")
+            
+            processing_time = time.time()
+            
+            logger.info(f"✅ Enrichment complete: {total_api_calls} API calls")
+            
+            enrichment_data = {
+                'entities': enriched_entities,
+                'events': events,
+                'poster_text': poster_text,
+                'vision_context': vision_context,
+                'total_api_calls': total_api_calls,
+                'already_stored': False
+            }
+            
+            return True, enrichment_data, None
+            
+        except Exception as e:
+            error_msg = f"Enrichment failed: {str(e)}"
+            logger.error(f"❌ {error_msg}", exc_info=True)
+            return False, None, error_msg
+    
+    async def _run_enrichment_providers(
+        self,
+        entity: Dict[str, Any],
+        queries: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Run enrichment providers with generated queries.
+        
+        @param entity: Entity to enrich
+        @type entity: Dict[str, Any]
+        @param queries: Generated search queries
+        @type queries: Dict[str, Any]
+        @return: Raw enrichment results
+        @rtype: Dict[str, Any]
+        """
+        results = {}
+        
+        entity_name = entity['name']
+        entity_type = entity['entity_type']
+        is_musical = entity.get('is_musical', False)
+        
+        # Spotify for musical entities
+        if is_musical and queries.get('spotify_query'):
+            try:
+                from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
+                spotify = SpotifyExtractor()
+                artists = spotify.search_artists(queries['spotify_query'], limit=5)
+                if artists:
+                    # Extract web URL instead of URI
+                    artist = artists[0]
+                    artist_data = {
+                        'url': artist.get('external_urls', {}).get('spotify', ''),
+                        'uri': artist.get('uri', ''),
+                        'genres': artist.get('genres', []),
+                        'followers': artist.get('followers', {}).get('total', 0),
+                        'popularity': artist.get('popularity', 0),
+                        'name': artist.get('name', entity_name)
+                    }
+                    results['spotify'] = artist_data
+            except Exception as e:
+                logger.warning(f"Spotify search failed: {e}")
+        
+        # Google CSE for all entities
+        if queries.get('google_cse_query'):
+            try:
+                from apps.de_onderbuik.extractors.google_custom_search_extractor import (
+                    GoogleCustomSearchExtractor
+                )
+                cse = GoogleCustomSearchExtractor()
+                search_results = cse.search_with_ai_synthesis(
+                    query=queries['google_cse_query'],
+                    entity_name=entity_name,
+                    entity_type=entity_type
+                )
+                results['google_cse'] = search_results
+            except Exception as e:
+                logger.warning(f"Google CSE search failed: {e}")
+        
+        # Google Places for venues
+        if entity_type == "Venue" and queries.get('google_places_query'):
+            try:
+                from apps.de_onderbuik.extractors.google_places_extractor import (
+                    GooglePlacesExtractor
+                )
+                places = GooglePlacesExtractor()
+                places_results = places.search_places(queries['google_places_query'])
+                if places_results:
+                    results['google_places'] = places_results[0]
+            except Exception as e:
+                logger.warning(f"Google Places search failed: {e}")
+        
+        return results
+    
+    async def store_enrichment_results(
+        self,
+        poster_id: str,
+        enrichment_data: Dict[str, Any]
+    ) -> bool:
+        """
+        Store enrichment results in database.
+        
+        @param poster_id: Poster UUID
+        @type poster_id: str
+        @param enrichment_data: Enrichment results
+        @type enrichment_data: Dict[str, Any]
+        @return: Success status
+        @rtype: bool
+        """
+        try:
+            async with self.db_pool.acquire() as conn:
+                async with conn.transaction():
+                    # Store entities
+                    entities = enrichment_data.get('entities', [])
+                    for entity in entities:
+                        # Only store relevant entities
+                        if not entity.get('is_relevant', False):
+                            continue
+                        
+                        await conn.execute("""
+                            INSERT INTO entities (
+                                poster_id, name, entity_type, confidence,
+                                description, search_query,
+                                social_media, spotify, google_places,
+                                enrichment_queries,
+                                enriched_at, enrichment_version
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
+                            ON CONFLICT (name, entity_type) DO UPDATE SET
+                                description = EXCLUDED.description,
+                                search_query = EXCLUDED.search_query,
+                                social_media = EXCLUDED.social_media,
+                                spotify = EXCLUDED.spotify,
+                                google_places = EXCLUDED.google_places,
+                                enrichment_queries = EXCLUDED.enrichment_queries,
+                                enriched_at = EXCLUDED.enriched_at,
+                                enrichment_version = EXCLUDED.enrichment_version,
+                                updated_at = NOW()
+                        """,
+                            poster_id,
+                            entity['name'],
+                            entity['entity_type'],
+                            entity['confidence'],
+                            entity.get('description', ''),
+                            entity.get('search_query', ''),
+                            json.dumps(entity.get('social_media', {})),
+                            json.dumps(entity.get('spotify', {})),
+                            json.dumps(entity.get('google_places', {})),
+                            json.dumps(entity.get('enrichment_queries', {})),
+                            'v3_strategy_based'
+                        )
+                    
+                    # Store events
+                    events = enrichment_data.get('events', [])
+                    for event in events:
+                        await conn.execute("""
+                            INSERT INTO events (
+                                poster_id, title, description, schedule,
+                                location, performers, pricing
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                        """,
+                            poster_id,
+                            event.get('title', 'Untitled Event'),
+                            event.get('description', ''),
+                            event.get('schedule', []),
+                            event.get('location', ''),
+                            event.get('performers', []),
+                            json.dumps(event.get('pricing', {}))
+                        )
+                    
+                    # Update poster status
+                    await conn.execute("""
+                        UPDATE posters
+                        SET status = 'enriched',
+                            enriched_at = NOW(),
+                            poster_text = $2,
+                            overall_theme = $3
+                        WHERE poster_id = $1
+                    """,
+                        poster_id,
+                        enrichment_data.get('poster_text', ''),
+                        enrichment_data.get('vision_context', {}).get('overall_theme', '')
+                    )
+            
+            logger.info(f"💾 Stored enrichment results for poster_id={poster_id}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to store enrichment results: {e}", exc_info=True)
+            return False
+
