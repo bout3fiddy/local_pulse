@@ -12,6 +12,11 @@
 # For background mode: ./scripts/start_cloud_sql_proxy.sh &
 #
 
+if lsof -Pi :5433 -sTCP:LISTEN -t >/dev/null 2>&1 ; then
+    echo "✅ Cloud SQL Proxy already running on port 5433"
+    exit 0
+fi
+
 echo "🔌 Starting Cloud SQL Proxy..."
 echo ""
 echo "   Instance: localpulse-469114:europe-west1:de-onderbuik-db"

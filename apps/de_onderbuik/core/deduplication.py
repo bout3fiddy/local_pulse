@@ -74,6 +74,9 @@ class EntityDeduplicationService:
     """
     Entity-level deduplication with fuzzy matching.
     """
+    
+    # Confidence threshold for enrichment (MAK-27)
+    MIN_ENRICHMENT_CONFIDENCE = 0.90
 
     def __init__(self, db_pool: Pool):
         self.db_pool = db_pool
@@ -82,6 +85,8 @@ class EntityDeduplicationService:
     async def resolve_entities(self, entities: List[Dict], force_enrichment: bool = False) -> List[Dict]:
         """
         Resolve entities against database, returning enriched or cached data.
+        
+        Filters out low-confidence entities (< 0.75) to save API calls.
         
         @param force_enrichment: If True, force re-enrichment even for cached entities
         """
@@ -92,13 +97,24 @@ class EntityDeduplicationService:
         for entity in entities:
             entity_name = entity['name'].strip()
             entity_type = entity['entity_type']
+            
+            # Extract confidence (ensure it's numeric)
+            confidence = float(entity.get('confidence', 0.0))
 
-            logger.info(f"Processing entity: {entity_name} ({entity_type})")
+            logger.info(f"Processing entity: {entity_name} ({entity_type}, confidence={confidence:.2f})")
 
             # CRITICAL: Always filter out irrelevant entity types (dates, addresses, schedules)
             # Even in force mode, we should never store these as entities
             if not self._should_enrich_entity_type(entity_type):
                 logger.info(f"🗑️  Entity completely filtered out (irrelevant type): {entity_name} ({entity_type})")
+                continue
+            
+            # CONFIDENCE FILTERING (MAK-27): Skip low-confidence entities
+            if confidence < self.MIN_ENRICHMENT_CONFIDENCE:
+                logger.info(
+                    f"⏭️  Skipping low-confidence entity: {entity_name} "
+                    f"(confidence={confidence:.2f} < {self.MIN_ENRICHMENT_CONFIDENCE})"
+                )
                 continue
 
             if force_enrichment:
@@ -535,6 +551,18 @@ class DatabaseStorage:
         ocr_time_seconds = float(cpu_ocr_result.processing_time) if isinstance(cpu_ocr_result.processing_time, (int, float)) else 0.0
         ocr_time_interval = timedelta(seconds=ocr_time_seconds)
 
+        # Extract vision analysis data and tag arrays
+        vision_analysis = vision_result.get('vision_analysis', {})
+        website = vision_result.get('website', {})
+        
+        # Extract tag arrays (new fields)
+        atmosphere_tags = vision_analysis.get('atmosphere_tags', [])
+        audience_tags = vision_analysis.get('audience_tags', [])
+        
+        # Backward compatibility: if old format used, keep it in old fields
+        target_audience = vision_analysis.get('target_audience', '')
+        atmosphere = vision_analysis.get('atmosphere', '')
+
         if force_update:
             # Update existing poster or insert if not exists
             query = """
@@ -543,9 +571,10 @@ class DatabaseStorage:
                     vision_model, enrichment_providers, extracted_text, word_count,
                     ocr_confidence, ocr_processing_time, ocr_strategy, overall_theme,
                     visual_style, target_audience, atmosphere, notable_clues,
-                    poster_text, website_url, website_source
+                    poster_text, website_url, website_source,
+                    atmosphere_tags, audience_tags
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
                 )
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
@@ -566,6 +595,8 @@ class DatabaseStorage:
                     poster_text = EXCLUDED.poster_text,
                     website_url = EXCLUDED.website_url,
                     website_source = EXCLUDED.website_source,
+                    atmosphere_tags = EXCLUDED.atmosphere_tags,
+                    audience_tags = EXCLUDED.audience_tags,
                     updated_at = NOW()
                 RETURNING poster_id
             """
@@ -577,16 +608,13 @@ class DatabaseStorage:
                     vision_model, enrichment_providers, extracted_text, word_count,
                     ocr_confidence, ocr_processing_time, ocr_strategy, overall_theme,
                     visual_style, target_audience, atmosphere, notable_clues,
-                    poster_text, website_url, website_source
+                    poster_text, website_url, website_source,
+                    atmosphere_tags, audience_tags
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
                 )
                 RETURNING poster_id
             """
-
-        # Extract vision analysis data
-        vision_analysis = vision_result.get('vision_analysis', {})
-        website = vision_result.get('website', {})
 
         async with self.db_pool.acquire() as conn:
             poster_id = await conn.fetchval(
@@ -604,12 +632,14 @@ class DatabaseStorage:
                 cpu_ocr_result.strategy.value if hasattr(cpu_ocr_result.strategy, 'value') else str(cpu_ocr_result.strategy),
                 vision_analysis.get('overall_theme'),
                 vision_analysis.get('visual_style'),
-                vision_analysis.get('target_audience'),
-                vision_analysis.get('atmosphere'),
+                target_audience,
+                atmosphere,
                 vision_analysis.get('notable_clues', []),
                 vision_result.get('poster_text'),
                 website.get('url'),
-                website.get('source')
+                website.get('source'),
+                atmosphere_tags,
+                audience_tags
             )
 
         return str(poster_id)
@@ -666,18 +696,24 @@ class DatabaseStorage:
                 )
 
     async def _store_events(self, poster_id: str, events: List[Dict]) -> None:
-        """Store events for a poster."""
+        """Store events for a poster with structured datetimes."""
         if not events:
             return
 
         query = """
             INSERT INTO events (
-                poster_id, title, description, schedule, location, performers, pricing
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                poster_id, title, description, schedule, location, performers, pricing,
+                event_datetime, event_datetimes
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         """
 
         async with self.db_pool.acquire() as conn:
             for event in events:
+                # Parse structured datetimes
+                event_datetime = self._parse_datetime(event.get('datetime'))
+                event_datetimes_raw = event.get('datetimes', [])
+                event_datetimes = [self._parse_datetime(dt) for dt in event_datetimes_raw if dt]
+                
                 await conn.execute(
                     query,
                     poster_id,
@@ -686,8 +722,30 @@ class DatabaseStorage:
                     event.get('schedule', []),
                     event.get('location', ''),
                     event.get('performers', []),
-                    json.dumps(event.get('pricing', []))
+                    json.dumps(event.get('pricing', [])),
+                    event_datetime,
+                    event_datetimes if event_datetimes else None
                 )
+    
+    def _parse_datetime(self, dt_str: str) -> Optional[datetime]:
+        """
+        Parse ISO 8601 datetime with timezone.
+        
+        @param dt_str: ISO 8601 datetime string
+        @type dt_str: str
+        @return: Parsed datetime or None if invalid
+        @rtype: Optional[datetime]
+        """
+        if not dt_str or not isinstance(dt_str, str):
+            return None
+        
+        try:
+            # Handle both 'Z' and explicit timezone formats
+            cleaned = dt_str.replace('Z', '+00:00')
+            return datetime.fromisoformat(cleaned)
+        except (ValueError, AttributeError) as e:
+            logger.warning(f"Failed to parse datetime '{dt_str}': {e}")
+            return None
 
 class DatabaseReconstructor:
     """

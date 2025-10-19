@@ -94,8 +94,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
   "vision_context": {
     "overall_theme": str,
     "visual_style": str,
-    "target_audience": str,
-    "atmosphere": str,
+    "atmosphere_tags": [str],
+    "audience_tags": [str],
     "notable_clues": [str],
     "genre_hints": [str]
   },
@@ -104,6 +104,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     {
       "title": str,
       "description": str,
+      "datetime": str,
+      "datetimes": [str],
       "schedule": [str],
       "location": str,
       "performers": [str],
@@ -132,8 +134,58 @@ Rules:
 - Provide empty strings or empty lists when data is missing.
 - Poster text must be concise and faithful to the poster typography (one logical segment per line).
 - Use entity insights to infer roles using poster context (not external knowledge).
-- Ensure "confidence" is a numeric value between 0 and 1.
+- Ensure "confidence" is a numeric value between 0 and 1 (NOT a string).
 - Set "is_musical" to true for performers/artists in music events, false for art markets, exhibitions, etc.
+
+DATETIME EXTRACTION (NEW):
+- Extract "datetime": Primary event datetime in ISO 8601 format with timezone
+  * Format: "2025-08-30T14:00:00+02:00" (YYYY-MM-DDTHH:MM:SS+TZ)
+  * Use Europe/Amsterdam timezone (+01:00 or +02:00 depending on DST)
+  * If only date visible, use T00:00:00+02:00
+  * If time visible (like "19:00" or "7 PM"), include it: T19:00:00+02:00
+- Extract "datetimes": Array of ALL datetimes for multi-day events
+  * For single-day event: Use same datetime as "datetime" field
+  * For multi-day: Include ALL dates/times in array
+  * Examples: ["2025-08-30T14:00:00+02:00", "2025-08-31T14:00:00+02:00"]
+- Keep "schedule": Human-readable strings for display (existing behavior)
+  * Examples: ["30 AUGUSTUS", "31 AUGUSTUS", "19:00"]
+  
+DATETIME PARSING EXAMPLES:
+- "30 AUGUSTUS" → "datetime": "2025-08-30T00:00:00+02:00"
+- "18.10.2025" → "datetime": "2025-10-18T00:00:00+02:00"  
+- "30 AUG 19:00" → "datetime": "2025-08-30T19:00:00+02:00"
+- "13 september 2025" → "datetime": "2025-09-13T00:00:00+02:00"
+- "May 16 to October 25" → "datetime": "2025-05-16T00:00:00+02:00", "datetimes": ["2025-05-16T00:00:00+02:00", "2025-10-25T00:00:00+02:00"]
+
+ATMOSPHERE & AUDIENCE TAGS (NEW):
+- "atmosphere_tags": Array of atmosphere descriptors (NOT sentences!)
+  * ✅ GOOD: ["energetic", "underground", "chaotic", "intimate"]
+  * ❌ BAD: "Energetic, contemporary, and slightly underground"
+  * Use single words or short phrases (2-3 words max)
+  * 3-5 tags that describe the vibe/mood
+- "audience_tags": Array of audience descriptors (NOT sentences!)
+  * ✅ GOOD: ["young adults", "alternative music fans", "punk scene", "students"]
+  * ❌ BAD: "Young adults interested in experimental music"
+  * Use demographic segments and interest groups
+  * 3-5 tags describing target audience
+
+EVENT DESCRIPTION REQUIREMENTS (UPDATED):
+- Write 2-3 sentences describing this SPECIFIC event
+- Include: (1) What type of event, (2) Who is performing/presenting, (3) What makes it special
+- Use ACTUAL details from poster - specific performers, venue character, genre, occasion
+- DO NOT copy these instructions into the description
+- DO NOT write generic placeholder text
+
+EVENT DESCRIPTION EXAMPLES:
+✅ GOOD:
+- "DUISTER COLLECTIEF brings two days of underground heaviness to dB's Studio's with 10+ bands spanning doom metal, black metal, and experimental noise. Headliners TERZIJ DE HORDE and BRIQUEVILLE lead a carefully curated lineup designed to shake the foundations of Utrecht's heavy music scene."
+- "VIXEL celebrates the release of their debut EP with an intimate night of experimental electronic music at VOGELFREI. Supporting acts from Utrecht's underground scene join for genre-bending performances starting at 19:30."
+
+❌ BAD (DO NOT DO THIS):
+- "EP release party featuring multiple acts"
+- "Rich, context-aware description combining all available context"
+- Generic text that could apply to any event
+
 - For "genre_hints": Infer specific genre/style keywords from the poster's visual and textual context:
   * For music events: Look at band names, visual style, typography to infer specific subgenres
   * Examples: ["doom metal", "black metal"], ["indie rock", "alternative"], ["techno", "electronic"], ["punk", "hardcore"]
