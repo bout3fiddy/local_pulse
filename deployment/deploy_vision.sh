@@ -82,7 +82,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --min-instances 0 \
   --max-instances 5 \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
-  --set-env-vars="VISION_MODEL=${VISION_MODEL},PROMPT_VERSION=${PROMPT_VERSION},GCS_BUCKET=localpulse-posters" \
+  --set-env-vars="VISION_MODEL=${VISION_MODEL},PROMPT_VERSION=${PROMPT_VERSION},GCS_BUCKET=localpulse-posters,ENRICHMENT_WORKER_URL=https://enrichment-worker-adwymjh2pa-ew.a.run.app" \
   --set-secrets=DATABASE_URL=DATABASE_URL:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest \
   --allow-unauthenticated
 
