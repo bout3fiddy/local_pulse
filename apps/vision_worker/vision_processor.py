@@ -585,4 +585,29 @@ Return ONLY the synthesized text, no JSON, no explanations."""
                 """, poster_id, vision_result.poster_text)
         
         logger.info(f"Stored vision analysis for poster_id={poster_id}")
+        
+        # Auto-trigger enrichment worker
+        enrichment_url = os.getenv('ENRICHMENT_WORKER_URL', 
+                                   'https://enrichment-worker-940133235587.europe-west1.run.app')
+        
+        if enrichment_url:
+            try:
+                import httpx
+                logger.info(f"🚀 Auto-triggering enrichment for poster_id={poster_id}")
+                
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    response = await client.post(
+                        f"{enrichment_url}/process",
+                        json={"poster_id": poster_id}
+                    )
+                    
+                    if response.status_code == 200:
+                        logger.info(f"✅ Enrichment auto-triggered for {poster_id}")
+                    else:
+                        logger.warning(f"⚠️  Enrichment trigger returned {response.status_code}")
+                        
+            except Exception as e:
+                logger.warning(f"⚠️  Failed to auto-trigger enrichment: {e}")
+        else:
+            logger.warning(f"⚠️  ENRICHMENT_WORKER_URL not set, enrichment not auto-triggered")
 

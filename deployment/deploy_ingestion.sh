@@ -10,8 +10,8 @@ IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Ingestion API..."
 
-# Build and push image (no cache to ensure code changes are picked up)
-docker buildx build --no-cache --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.ingestion . --push
+# Build and push image
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.ingestion . --push
 
 echo "🚀 Deploying to Cloud Run..."
 echo "   Secrets will be fetched from Secret Manager"
@@ -25,7 +25,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --allow-unauthenticated \
   --set-secrets="DATABASE_URL=DATABASE_URL:latest,MOONDREAM_API_KEY=MOONDREAM_API_KEY:latest" \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
-  --set-env-vars="ENRICHMENT_WORKER_URL=https://enrichment-worker-940133235587.europe-west1.run.app" \
+  --set-env-vars="VISION_WORKER_URL=https://vision-worker-adwymjh2pa-ew.a.run.app" \
   --set-env-vars="SSCD_THRESHOLD=0.90" \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 2Gi \
