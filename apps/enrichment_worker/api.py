@@ -84,7 +84,7 @@ async def process_posters(request: ProcessRequest = ProcessRequest()):
         if has_vision_table:
             # Three-stage mode: Use vision data from database
             logger.info("Using three-stage enrichment (with pre-computed vision data)")
-            from apps.enrichment_worker.enrichment_with_vision import EnrichmentWithVision
+            from apps.de_onderbuik.enrichment.enrichment_with_vision import EnrichmentWithVision
             
             enricher = EnrichmentWithVision(_worker.db_pool)
             

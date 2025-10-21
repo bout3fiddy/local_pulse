@@ -119,18 +119,8 @@ class EnrichmentWithVision:
             events = vision_data['events']
             website_content = vision_data.get('website_content', '')
             
-            # Enhance event descriptions with website content if available
-            if website_content and events:
-                for event in events:
-                    existing_desc = event.get('description', '')
-                    if existing_desc:
-                        # Append website content to existing description
-                        event['description'] = f"{existing_desc}\n\n{website_content}"
-                    else:
-                        # Use website content as description
-                        event['description'] = website_content
-                
-                logger.info(f"✅ Enhanced {len(events)} event(s) with website content")
+            # Note: Event description enhancement happens after entity enrichment
+            # to utilize all enriched entity data (see below)
             
             if not entities:
                 logger.warning("No entities to enrich")
@@ -232,6 +222,29 @@ class EnrichmentWithVision:
             processing_time = time.time()
             
             logger.info(f"✅ Enrichment complete: {total_api_calls} API calls")
+            
+            # Enhance event descriptions with all enriched context (MAK-32)
+            logger.info(f"🎨 Enhancing event descriptions with enriched context...")
+            
+            from apps.de_onderbuik.enrichment.description_enhancer import EventDescriptionEnhancer
+            
+            try:
+                enhancer = EventDescriptionEnhancer()
+                
+                for event in events:
+                    enhanced_desc = enhancer.enhance_description(
+                        event=event,
+                        enriched_entities=enriched_entities,
+                        vision_context=vision_context,
+                        poster_text=poster_text,
+                        website_content=website_content
+                    )
+                    event['description'] = enhanced_desc
+                    logger.info(f"   ✅ Enhanced '{event.get('title', 'Untitled')}': {len(enhanced_desc)} chars")
+                
+            except Exception as e:
+                logger.error(f"⚠️  Description enhancement failed: {e}", exc_info=True)
+                logger.warning("Continuing with original descriptions")
             
             enrichment_data = {
                 'entities': enriched_entities,
