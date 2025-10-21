@@ -23,7 +23,7 @@ query_generation:
 
   google_places:
     enabled_for_types: ["Venue"]
-    query_template: "{entity_name} venue concert hall"
+    query_template: "{entity_name} Netherlands"
 
 consolidation:
   prompt: |

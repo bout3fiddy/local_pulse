@@ -23,8 +23,8 @@ gcloud run deploy ${SERVICE_NAME} \
   --platform managed \
   --region ${REGION} \
   --no-allow-unauthenticated \
-  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
-  --set-env-vars="STORAGE_DIR=/app/storage/posters" \
+  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,STORAGE_DIR=/app/storage/posters" \
+  --set-secrets=BATCH_SIZE=BATCH_SIZE:latest \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 4Gi \
   --cpu 2 \

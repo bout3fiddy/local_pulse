@@ -40,7 +40,7 @@ class WorkerConfig:
     """
     database_url: str
     polling_interval: int = 60
-    batch_size: int = 5
+    batch_size: int = 40
     storage_dir: str = "/app/storage/posters"
     
     # Required API keys
@@ -109,7 +109,7 @@ def load_config() -> WorkerConfig:
     config = WorkerConfig(
         database_url=secrets.get("DATABASE_URL", ""),
         polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
-        batch_size=int(os.getenv("BATCH_SIZE", "5")),
+        batch_size=int(secrets.get("BATCH_SIZE", "40")),
         storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
         
         # API keys from Secret Manager or .env

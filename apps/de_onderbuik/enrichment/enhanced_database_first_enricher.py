@@ -701,7 +701,7 @@ class EnhancedEntityEnricher:
             # Use search query from any result
             entity_updates[result.entity_name]['search_query'] = result.search_query
 
-        # Update entities in database
+        # Update entities in database (persist low-confidence metadata)
         # Match by name only (entity_type might differ between vision and enrichment)
         update_query = """
             UPDATE entities 
@@ -711,10 +711,11 @@ class EnhancedEntityEnricher:
                 google_places = $4,
                 spotify = $5,
                 google_cse = $6,
+                consolidation_flags = COALESCE($7, consolidation_flags),
                 enriched_at = NOW(),
                 enrichment_version = 'enhanced_v1.0',
                 updated_at = NOW()
-            WHERE UPPER(TRIM(name)) = UPPER(TRIM($7))
+            WHERE UPPER(TRIM(name)) = UPPER(TRIM($8))
         """
 
         async with db_pool.acquire() as conn:
@@ -735,6 +736,15 @@ class EnhancedEntityEnricher:
                         google_places_json,
                         spotify_json,
                         enrichment_json,  # Store rich enrichment data from social_media provider
+                        json.dumps({
+                            'is_relevant': update_data['enrichment_data']
+                            .get('google_places', {})
+                            .get('is_relevant'),
+                            'rejection_reason': update_data['enrichment_data']
+                            .get('google_places', {})
+                            .get('rejection_reason'),
+                            'source': 'enhanced_database_first_enricher'
+                        }),
                         entity_name  # Match by name only (case-insensitive)
                     )
                     

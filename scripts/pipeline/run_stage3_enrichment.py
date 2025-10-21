@@ -46,8 +46,9 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # Load environment
 load_dotenv()
 
-# Override with local database for testing
-os.environ['DATABASE_URL'] = os.getenv('DATABASE_URL_LOCAL', 'postgresql://swadhinnanda@localhost:5432/de_onderbuik_db')
+# Use DATABASE_URL from environment if set, otherwise use local database
+if 'DATABASE_URL' not in os.environ:
+    os.environ['DATABASE_URL'] = os.getenv('DATABASE_URL_LOCAL', 'postgresql://swadhinnanda@localhost:5432/de_onderbuik_db')
 
 # Setup logging
 logging.basicConfig(
@@ -396,8 +397,8 @@ class Stage3EnrichmentRunner:
             except Exception as e:
                 logger.warning(f"Google CSE search failed for {entity_name}: {e}")
         
-        # Run Google Places if venue
-        if entity_type == "Venue" and queries.get('google_places_query'):
+        # Run Google Places if venue (case-insensitive)
+        if entity_type.lower() == "venue" and queries.get('google_places_query'):
             try:
                 from apps.de_onderbuik.extractors.google_places_extractor import (
                     GooglePlacesExtractor
