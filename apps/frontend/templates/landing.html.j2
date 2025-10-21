@@ -50,7 +50,12 @@
                     <h3 class="poster-card-title">{{ event.title }}</h3>
                     
                     <div class="poster-card-meta">
-                        {% if event.schedule %}
+                        {% if event.event_datetime %}
+                        <div class="poster-card-meta-item">
+                            <span class="poster-card-meta-label">📅</span>
+                            <span>{{ event.event_datetime.strftime('%a %d %b %Y') }}</span>
+                        </div>
+                        {% elif event.schedule %}
                         <div class="poster-card-meta-item">
                             <span class="poster-card-meta-label">📅</span>
                             <span>{{ event.schedule[0] }}</span>
@@ -65,7 +70,39 @@
                         {% endif %}
                     </div>
 
-                    {% if event.performers and event.performers|length > 0 %}
+                    {# Vision Context Tags #}
+                    {% if event.vision_context %}
+                    <div class="poster-card-tags">
+                        {# Event Type Badge #}
+                        {% if event.vision_context.event_type %}
+                        <span class="tag tag-type-{{ event.vision_context.event_type }}" style="font-size: 0.75em; font-weight: 700;">
+                            {{ event.vision_context.event_type|upper }}
+                        </span>
+                        {% endif %}
+                        
+                        {# Genre Tags (Music) #}
+                        {% if event.vision_context.genre_hints %}
+                            {% for genre in event.vision_context.genre_hints[:3] %}
+                            <span class="tag tag-purple" style="font-size: 0.75em;">{{ genre }}</span>
+                            {% endfor %}
+                        {% endif %}
+                        
+                        {# Art Style Tags (Art) #}
+                        {% if event.vision_context.art_style_tags %}
+                            {% for style in event.vision_context.art_style_tags[:3] %}
+                            <span class="tag tag-cyan" style="font-size: 0.75em;">{{ style }}</span>
+                            {% endfor %}
+                        {% endif %}
+                        
+                        {# Movement Tags (Activism) #}
+                        {% if event.vision_context.movement_tags %}
+                            {% for movement in event.vision_context.movement_tags[:3] %}
+                            <span class="tag tag-yellow" style="font-size: 0.75em;">{{ movement }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                    {% elif event.performers and event.performers|length > 0 %}
+                    {# Fallback: Show performers if no vision context #}
                     <div class="poster-card-tags">
                         {% for performer in event.performers[:3] %}
                         <span class="tag tag-purple" style="font-size: 0.75em;">{{ performer }}</span>

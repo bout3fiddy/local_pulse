@@ -214,9 +214,9 @@ class SSCDDeduplicationChecker:
         query = """
             INSERT INTO posters (
                 text_hash, file_path, processing_date, total_processing_time,
-                vision_model, enrichment_providers, status,
+                vision_model, enrichment_providers, status, vision_status,
                 sscd_embedding, embedding_model, embedding_extracted_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING poster_id
         """
         
@@ -231,7 +231,8 @@ class SSCDDeduplicationChecker:
                 time_interval,
                 "moondream",  # Actual vision model used for detection
                 [],
-                "pending_enrichment",  # Status field
+                "pending_enrichment",  # Legacy status field (for backwards compatibility)
+                "pending_vision",  # New vision_status field for three-stage pipeline
                 embedding_list,
                 "resnet50",
                 datetime.now()
@@ -412,10 +413,12 @@ class PosterIngestionPipeline:
             logger.info(f"   Original: {Path(image_path).name}")
             logger.info(f"   Cropped:  {Path(stored_path).name}")
             
-            # Trigger enrichment via direct HTTP call
-            enrichment_url = os.getenv('ENRICHMENT_WORKER_URL')
-            if not enrichment_url:
-                logger.warning(f"⚠️  ENRICHMENT_WORKER_URL not configured, skipping enrichment trigger")
+            # Trigger vision worker (Stage 2) which will auto-trigger enrichment (Stage 3)
+            vision_url = os.getenv('VISION_WORKER_URL', 
+                                  'https://vision-worker-940133235587.europe-west1.run.app')
+            
+            if not vision_url:
+                logger.warning(f"⚠️  VISION_WORKER_URL not configured, skipping vision trigger")
                 return IngestionResult(
                     accepted=True,
                     is_event_poster=True,
@@ -425,31 +428,23 @@ class PosterIngestionPipeline:
 
             import httpx
             
-            # Get authentication token for Cloud Run service-to-service auth
-            headers = {"Content-Type": "application/json"}
-            
-            from google.auth.transport.requests import Request
-            from google.oauth2 import id_token
-            
-            # Get ID token with the target audience (enrichment worker URL)
-            auth_req = Request()
-            token = id_token.fetch_id_token(auth_req, enrichment_url)
-            
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-                logger.debug(f"🔑 Added authentication token for enrichment trigger")
-            
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.post(
-                    f"{enrichment_url}/process",
-                    json={"poster_id": poster_id},
-                    headers=headers
-                )
-                if response.status_code == 200:
-                    logger.info(f"✅ Triggered enrichment via HTTP: {poster_id}")
-                else:
-                    logger.error(f"⚠️  Enrichment HTTP trigger failed: {response.status_code}")
-                    raise RuntimeError(f"Enrichment trigger failed with status {response.status_code}")
+            try:
+                logger.info(f"🚀 Auto-triggering vision worker for poster_id={poster_id}")
+                
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    response = await client.post(
+                        f"{vision_url}/process",
+                        json={"poster_id": poster_id},
+                        headers={"Content-Type": "application/json"}
+                    )
+                    
+                    if response.status_code == 200:
+                        logger.info(f"✅ Vision worker auto-triggered for {poster_id}")
+                    else:
+                        logger.warning(f"⚠️  Vision trigger returned {response.status_code}")
+                        
+            except Exception as e:
+                logger.warning(f"⚠️  Failed to auto-trigger vision worker: {e}")
 
             return IngestionResult(
                 accepted=True,

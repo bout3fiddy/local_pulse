@@ -62,8 +62,9 @@ class ProcessRequest(BaseModel):
 @app.post("/process")
 async def process_posters(request: ProcessRequest = ProcessRequest()):
     """
-    Process pending posters.
+    Process pending posters for enrichment (Stage 3).
     
+    NEW: Uses pre-computed vision data from vision_analysis table.
     Can be triggered by Cloud Tasks with specific poster_id,
     or processes a batch of pending posters.
     """
@@ -71,17 +72,71 @@ async def process_posters(request: ProcessRequest = ProcessRequest()):
         raise HTTPException(status_code=503, detail="Worker not initialized")
     
     try:
-        # Process one batch
-        processed = await _worker.process_batch()
+        # Check if vision_analysis table exists (three-stage mode)
+        async with _worker.db_pool.acquire() as conn:
+            has_vision_table = await conn.fetchval("""
+                SELECT EXISTS (
+                    SELECT FROM information_schema.tables 
+                    WHERE table_name = 'vision_analysis'
+                )
+            """)
         
-        return {
-            "status": "success",
-            "processed": processed,
-            "stats": {
-                "successful": _worker.stats['successful'],
-                "failed": _worker.stats['failed']
+        if has_vision_table:
+            # Three-stage mode: Use vision data from database
+            logger.info("Using three-stage enrichment (with pre-computed vision data)")
+            from apps.de_onderbuik.enrichment.enrichment_with_vision import EnrichmentWithVision
+            
+            enricher = EnrichmentWithVision(_worker.db_pool)
+            
+            # Fetch posters with pending_enrichment status and completed vision
+            async with _worker.db_pool.acquire() as conn:
+                posters = await conn.fetch("""
+                    SELECT p.poster_id
+                    FROM posters p
+                    JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    WHERE p.status = 'pending_enrichment'
+                    ORDER BY p.processing_date ASC
+                    LIMIT $1
+                    FOR UPDATE SKIP LOCKED
+                """, _worker.config.batch_size)
+            
+            processed = 0
+            for poster_row in posters:
+                poster_id = str(poster_row['poster_id'])
+                success, enrichment_data, error = await enricher.enrich_poster(poster_id)
+                
+                if success and enrichment_data:
+                    await enricher.store_enrichment_results(poster_id, enrichment_data)
+                    _worker.stats['successful'] += 1
+                    processed += 1
+                else:
+                    _worker.stats['failed'] += 1
+                    await _worker.mark_failed(poster_id, error or "Unknown error")
+            
+            return {
+                "status": "success",
+                "mode": "three_stage",
+                "processed": processed,
+                "stats": {
+                    "successful": _worker.stats['successful'],
+                    "failed": _worker.stats['failed']
+                }
             }
-        }
+        else:
+            # Legacy mode: Full pipeline
+            logger.info("Using legacy enrichment (full vision + enrichment)")
+            processed = await _worker.process_batch()
+            
+            return {
+                "status": "success",
+                "mode": "legacy",
+                "processed": processed,
+                "stats": {
+                    "successful": _worker.stats['successful'],
+                    "failed": _worker.stats['failed']
+                }
+            }
+            
     except Exception as e:
         logger.error(f"❌ Processing failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))

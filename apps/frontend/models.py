@@ -93,7 +93,13 @@ class Event(BaseModel):
     @ivar description: Event description
     
     @type schedule: Optional[List[str]]
-    @ivar schedule: Event dates/times
+    @ivar schedule: Event dates/times (legacy text)
+    
+    @type event_datetime: Optional[datetime]
+    @ivar event_datetime: Primary event datetime (structured)
+    
+    @type event_datetimes: Optional[List[datetime]]
+    @ivar event_datetimes: All event datetimes (structured)
     
     @type location: Optional[str]
     @ivar location: Event location
@@ -108,12 +114,56 @@ class Event(BaseModel):
     title: str
     description: Optional[str] = None
     schedule: Optional[List[str]] = None
+    event_datetime: Optional[datetime] = None
+    event_datetimes: Optional[List[datetime]] = None
     location: Optional[str] = None
     performers: Optional[List[str]] = None
     pricing: Optional[Any] = None  # Can be dict, list, or string
     
     class Config:
         arbitrary_types_allowed = True
+
+
+class VisionContext(BaseModel):
+    """
+    Vision context from vision_analysis table.
+    
+    @type event_type: Optional[str]
+    @ivar event_type: Event type (music/art/activism/etc)
+    
+    @type overall_theme: Optional[str]
+    @ivar overall_theme: Overall theme description
+    
+    @type visual_style: Optional[str]
+    @ivar visual_style: Visual style description
+    
+    @type atmosphere_tags: Optional[List[str]]
+    @ivar atmosphere_tags: Atmosphere descriptors
+    
+    @type audience_tags: Optional[List[str]]
+    @ivar audience_tags: Target audience descriptors
+    
+    @type genre_hints: Optional[List[str]]
+    @ivar genre_hints: Musical genre hints (for music events)
+    
+    @type movement_tags: Optional[List[str]]
+    @ivar movement_tags: Movement tags (for activism events)
+    
+    @type art_style_tags: Optional[List[str]]
+    @ivar art_style_tags: Art style tags (for art events)
+    
+    @type notable_clues: Optional[List[str]]
+    @ivar notable_clues: Notable visual clues from poster
+    """
+    event_type: Optional[str] = None
+    overall_theme: Optional[str] = None
+    visual_style: Optional[str] = None
+    atmosphere_tags: Optional[List[str]] = None
+    audience_tags: Optional[List[str]] = None
+    genre_hints: Optional[List[str]] = None
+    movement_tags: Optional[List[str]] = None
+    art_style_tags: Optional[List[str]] = None
+    notable_clues: Optional[List[str]] = None
 
 
 class Poster(BaseModel):
@@ -136,10 +186,22 @@ class Poster(BaseModel):
     @ivar visual_style: Visual style description
     
     @type atmosphere: Optional[str]
-    @ivar atmosphere: Event atmosphere
+    @ivar atmosphere: Event atmosphere (legacy comma-separated)
+    
+    @type atmosphere_tags: Optional[List[str]]
+    @ivar atmosphere_tags: Event atmosphere (array)
     
     @type target_audience: Optional[str]
-    @ivar target_audience: Target audience description
+    @ivar target_audience: Target audience (legacy comma-separated)
+    
+    @type audience_tags: Optional[List[str]]
+    @ivar audience_tags: Target audience (array)
+    
+    @type website_url: Optional[str]
+    @ivar website_url: Website URL (from QR codes, etc.)
+    
+    @type website_source: Optional[str]
+    @ivar website_source: Source of website URL
     """
     poster_id: str
     file_path: str
@@ -148,7 +210,13 @@ class Poster(BaseModel):
     overall_theme: Optional[str] = None
     visual_style: Optional[str] = None
     atmosphere: Optional[str] = None
+    atmosphere_tags: Optional[List[str]] = None
     target_audience: Optional[str] = None
+    audience_tags: Optional[List[str]] = None
+    website_url: Optional[str] = None
+    website_source: Optional[str] = None
+    vision_status: Optional[str] = None
+    vision_completed_at: Optional[datetime] = None
     enriched_at: Optional[datetime] = None
 
 
@@ -170,12 +238,16 @@ class EventDetail(BaseModel):
     
     @type poster_url: str
     @ivar poster_url: Signed GCS URL for poster image
+    
+    @type vision_context: Optional[VisionContext]
+    @ivar vision_context: Vision analysis context
     """
     poster: Poster
     event: Event
     performers: List[Entity]
     venue: Optional[Entity] = None
     poster_url: str
+    vision_context: Optional[VisionContext] = None
 
 
 class EventSummary(BaseModel):
@@ -189,7 +261,10 @@ class EventSummary(BaseModel):
     @ivar title: Event title
     
     @type schedule: Optional[List[str]]
-    @ivar schedule: Event dates
+    @ivar schedule: Event dates (legacy text)
+    
+    @type event_datetime: Optional[datetime]
+    @ivar event_datetime: Primary event datetime (structured)
     
     @type location: Optional[str]
     @ivar location: Event location
@@ -200,15 +275,24 @@ class EventSummary(BaseModel):
     @type overall_theme: Optional[str]
     @ivar overall_theme: Theme description
     
+    @type atmosphere_tags: Optional[List[str]]
+    @ivar atmosphere_tags: Atmosphere tags
+    
     @type poster_url: str
     @ivar poster_url: Signed GCS URL
+    
+    @type vision_context: Optional[VisionContext]
+    @ivar vision_context: Vision analysis context
     """
     poster_id: str
     title: str
     schedule: Optional[List[str]] = None
+    event_datetime: Optional[datetime] = None
     location: Optional[str] = None
     performers: Optional[List[str]] = None
     overall_theme: Optional[str] = None
     atmosphere: Optional[str] = None
+    atmosphere_tags: Optional[List[str]] = None
     poster_url: str
+    vision_context: Optional[VisionContext] = None
 

@@ -1,0 +1,35 @@
+event_type: general
+description: "Fallback for unclear event types"
+
+query_generation:
+  spotify:
+    enabled: false # Conservative approach for unclear events
+
+  google_cse:
+    enabled: true
+    query_template: "{entity_name} {entity_type}"
+    add_location: true
+
+  google_places:
+    enabled_for_types: ["Venue"]
+    query_template: "{entity_name} Netherlands"
+
+consolidation:
+  prompt: |
+    You are consolidating data for an entity of unclear type.
+
+    GENERAL RULES:
+    1. Be conservative - only extract clearly relevant information
+    2. Extract basic social media if found
+    3. Focus on factual, verifiable information
+    4. Avoid making assumptions about entity purpose
+
+    CRITICAL: Extract social media platforms from google_cse data:
+    1. Look in entity.social_media field in the Google CSE response
+    2. Extract any platform links found (Instagram, Facebook, Twitter, website)
+    3. Include in filtered_data.social_media as: {"platform_name": "full_url"}
+
+  relevance_criteria:
+    must_match_domains: []
+    reject_domains: []
+    min_confidence: 0.4

@@ -39,6 +39,13 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 # Setup templates
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
+# Add custom Jinja filters
+def safe_dict(value):
+    """Return value if it's a dict, otherwise None"""
+    return value if isinstance(value, dict) else None
+
+templates.env.filters['safe_dict'] = safe_dict
+
 
 @app.on_event("startup")
 async def startup_event():
@@ -131,14 +138,15 @@ async def event_page(request: Request, poster_id: str):
                 "performers": event_detail.performers,
                 "venue": event_detail.venue,
                 "poster_url": event_detail.poster_url,
+                "vision_context": event_detail.vision_context,
                 "site_name": settings.app_name
             }
         )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error rendering event page: {e}")
-        raise HTTPException(status_code=500, detail="Failed to load event")
+        logger.error(f"Error rendering event page for {poster_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 
 @app.get("/health")

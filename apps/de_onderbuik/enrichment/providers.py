@@ -298,11 +298,16 @@ class SpotifyEnrichmentProvider:
                     }
                     top_tracks.append(track_data)
 
-            # Return data structure
+            # Return data structure with genres
             spotify_url = best_match.get('external_urls', {}).get('spotify', '')
+            genres = artist_details.get('genres', [])
+            
             return {
-                'spotify_url': spotify_url,
-                'top_tracks': top_tracks
+                'url': spotify_url,
+                'top_tracks': top_tracks,
+                'genres': genres,
+                'followers': artist_details.get('followers', {}).get('total', 0),
+                'popularity': artist_details.get('popularity', 0)
             }
 
         except Exception as e:
