@@ -75,8 +75,8 @@ class EntityDeduplicationService:
     Entity-level deduplication with fuzzy matching.
     """
     
-    # Confidence threshold for enrichment (MAK-27)
-    MIN_ENRICHMENT_CONFIDENCE = 0.90
+    # Confidence threshold for enrichment (relaxed to retain valuable context)
+    MIN_ENRICHMENT_CONFIDENCE = 0.60
 
     def __init__(self, db_pool: Pool):
         self.db_pool = db_pool
@@ -109,13 +109,12 @@ class EntityDeduplicationService:
                 logger.info(f"🗑️  Entity completely filtered out (irrelevant type): {entity_name} ({entity_type})")
                 continue
             
-            # CONFIDENCE FILTERING (MAK-27): Skip low-confidence entities
+            # Allow enrichment for medium-confidence entities, but log anything below minimum
             if confidence < self.MIN_ENRICHMENT_CONFIDENCE:
                 logger.info(
-                    f"⏭️  Skipping low-confidence entity: {entity_name} "
+                    f"⚠️  Allowing lower-confidence entity through: {entity_name} "
                     f"(confidence={confidence:.2f} < {self.MIN_ENRICHMENT_CONFIDENCE})"
                 )
-                continue
 
             if force_enrichment:
                 # Force mode: always mark for enrichment
@@ -227,21 +226,22 @@ class EntityDeduplicationService:
             
         entity_type_lower = entity_type.lower()
         
-        # Entity types that should be enriched (venues, events, performers)
         enrichable_types = {
             # Venues and locations
-            'venue', 'location', 'place',
-            
-            # Events
+            'venue', 'location', 'place', 'club', 'bar', 'museum', 'gallery',
+
+            # Events and recurring series
             'event', 'festival', 'conference', 'workshop', 'show', 'concert',
-            
+            'tour', 'series', 'residency', 'installation',
+
             # Performers and people
             'artist', 'musician', 'performer', 'band', 'dj', 'mc',
             'speaker', 'author', 'activist', 'entrepreneur', 'designer',
             'illustrator', 'photographer', 'director', 'producer',
-            
-            # Organizations
-            'organization', 'collective', 'company', 'group'
+
+            # Organizations and sponsors
+            'organization', 'collective', 'company', 'group', 'sponsor',
+            'promoter', 'label', 'agency', 'foundation'
         }
         
         # Entity types that should NOT be enriched (metadata)
@@ -260,9 +260,8 @@ class EntityDeduplicationService:
         if entity_type_lower in enrichable_types:
             return True
             
-        # For unknown types, be conservative and don't enrich
-        # This prevents enriching random metadata entities
-        return False
+        # For unknown types, fall back to allowing enrichment so Stage 3 can decide
+        return True
 
 class EnrichmentCacheManager:
     """

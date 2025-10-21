@@ -205,18 +205,21 @@ class EnrichmentWithVision:
                     raw_results
                 )
                 
-                # Store consolidated data
+                # Store consolidated data (retain raw provider payload for re-evaluation)
                 enriched_entity = {
                     'name': entity_name,
                     'entity_type': entity_type,
                     'confidence': entity_confidence,
                     'is_relevant': consolidated.get('is_relevant', False),
+                    'rejection_reason': consolidated.get('rejection_reason'),
+                    'consolidation_confidence': consolidated.get('confidence'),
                     'description': consolidated.get('consolidated_description', ''),
                     'search_query': queries.get('google_cse_query', ''),
                     'enrichment_queries': queries,  # Store all generated queries
                     'social_media': consolidated.get('filtered_data', {}).get('social_media', {}),
                     'spotify': consolidated.get('filtered_data', {}).get('spotify', {}),
-                    'google_places': consolidated.get('filtered_data', {}).get('google_places', {})
+                    'google_places': consolidated.get('filtered_data', {}).get('google_places', {}),
+                    'raw_enrichment': consolidated
                 }
                 
                 enriched_entities.append(enriched_entity)
@@ -304,8 +307,8 @@ class EnrichmentWithVision:
             except Exception as e:
                 logger.warning(f"Google CSE search failed: {e}")
         
-        # Google Places for venues
-        if entity_type == "Venue" and queries.get('google_places_query'):
+        # Google Places for venues (case-insensitive)
+        if entity_type.lower() == "venue" and queries.get('google_places_query'):
             try:
                 from apps.de_onderbuik.extractors.google_places_extractor import (
                     GooglePlacesExtractor
@@ -337,21 +340,18 @@ class EnrichmentWithVision:
         try:
             async with self.db_pool.acquire() as conn:
                 async with conn.transaction():
-                    # Store entities
+                    # Store entities (persist even when consolidator marks them low confidence)
                     entities = enrichment_data.get('entities', [])
                     for entity in entities:
-                        # Only store relevant entities
-                        if not entity.get('is_relevant', False):
-                            continue
-                        
                         await conn.execute("""
                             INSERT INTO entities (
                                 poster_id, name, entity_type, confidence,
                                 description, search_query,
                                 social_media, spotify, google_places,
                                 enrichment_queries,
+                                consolidation_flags,
                                 enriched_at, enrichment_version
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), $12)
                             ON CONFLICT (name, entity_type) DO UPDATE SET
                                 description = EXCLUDED.description,
                                 search_query = EXCLUDED.search_query,
@@ -359,6 +359,7 @@ class EnrichmentWithVision:
                                 spotify = EXCLUDED.spotify,
                                 google_places = EXCLUDED.google_places,
                                 enrichment_queries = EXCLUDED.enrichment_queries,
+                                consolidation_flags = EXCLUDED.consolidation_flags,
                                 enriched_at = EXCLUDED.enriched_at,
                                 enrichment_version = EXCLUDED.enrichment_version,
                                 updated_at = NOW()
@@ -373,6 +374,12 @@ class EnrichmentWithVision:
                             json.dumps(entity.get('spotify', {})),
                             json.dumps(entity.get('google_places', {})),
                             json.dumps(entity.get('enrichment_queries', {})),
+                            json.dumps({
+                                'is_relevant': entity.get('is_relevant', False),
+                                'rejection_reason': entity.get('rejection_reason'),
+                                'consolidation_confidence': entity.get('consolidation_confidence'),
+                                'raw_enrichment': entity.get('raw_enrichment')
+                            }),
                             'v3_strategy_based'
                         )
                     

@@ -35,7 +35,7 @@ class VisionConfig:
     database_url: str
     vision_model: str = "google/gemini-2.5-flash-lite-preview-09-2025"
     vision_api_key: Optional[str] = None
-    batch_size: int = 5
+    batch_size: int = 40
     gcs_bucket: str = "localpulse-posters"
     prompt_version: str = "v1"
     
@@ -82,7 +82,7 @@ def load_config() -> VisionConfig:
         database_url=os.getenv("DATABASE_URL", ""),
         vision_model=os.getenv("MULTIMODAL_MODEL") or os.getenv("VISION_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025"),
         vision_api_key=os.getenv("OPENROUTER_API_KEY") or os.getenv("MOONSHOT_API_KEY"),
-        batch_size=int(os.getenv("BATCH_SIZE", "5")),
+        batch_size=int(os.getenv("BATCH_SIZE", "40")),
         gcs_bucket=os.getenv("GCS_BUCKET_NAME", "localpulse-posters"),
         prompt_version=os.getenv("PROMPT_VERSION", "v1")
     )

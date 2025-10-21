@@ -20,7 +20,7 @@ query_generation:
 
   google_places:
     enabled_for_types: ["Venue", "Gallery"]
-    query_template: "{entity_name} gallery art space"
+    query_template: "{entity_name} Netherlands"
 
 consolidation:
   prompt: |

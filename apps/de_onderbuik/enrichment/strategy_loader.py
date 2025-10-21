@@ -98,10 +98,11 @@ class EnrichmentStrategy:
             logger.debug(f"Provider '{provider}' disabled for event_type='{self.event_type}'")
             return False
             
-        # Check entity type restrictions
+        # Check entity type restrictions (case-insensitive)
         if entity_type and 'enabled_for_types' in config:
             enabled_types = config['enabled_for_types']
-            is_enabled = entity_type in enabled_types
+            enabled_types_lower = [t.lower() for t in enabled_types]
+            is_enabled = entity_type.lower() in enabled_types_lower
             logger.debug(
                 f"Provider '{provider}' for entity_type='{entity_type}': "
                 f"{'enabled' if is_enabled else 'disabled'} "

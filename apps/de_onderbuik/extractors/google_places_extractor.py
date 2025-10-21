@@ -151,7 +151,8 @@ class GooglePlacesExtractor:
         query: str,
         max_results: int = DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
-        include_only_open: bool = False
+        include_only_open: bool = False,
+        region_code: str = "NL"
     ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
@@ -174,7 +175,7 @@ class GooglePlacesExtractor:
 
         try:
             headers = self._build_request_headers(field_mask)
-            payload = self._build_request_payload(query, max_results, include_only_open)
+            payload = self._build_request_payload(query, max_results, include_only_open, region_code)
 
             logger.info(f"Searching places with query: {query[:50]}...")
 
@@ -268,7 +269,8 @@ class GooglePlacesExtractor:
         self,
         query: str,
         max_results: int,
-        include_only_open: bool
+        include_only_open: bool,
+        region_code: str = "NL"
     ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.
@@ -276,11 +278,13 @@ class GooglePlacesExtractor:
         @param query: Search query text
         @param max_results: Maximum results to return
         @param include_only_open: Filter for open places only
+        @param region_code: Two-letter region code for biasing results (ISO 3166-1 alpha-2)
         @return: Request payload dictionary
         """
         payload = {
             "textQuery": query,
-            "maxResultCount": min(max_results, 20)  # API maximum
+            "maxResultCount": min(max_results, 20),  # API maximum
+            "regionCode": region_code  # Bias results to Netherlands by default
         }
 
         if include_only_open:
