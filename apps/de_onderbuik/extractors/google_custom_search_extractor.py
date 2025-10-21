@@ -540,11 +540,11 @@ class GoogleCustomSearchExtractor:
 
 Analyze ONLY information specifically about "{entity_name}" from these search results.
 
-CRITICAL SOCIAL MEDIA RULES:
-- ONLY include social media accounts that explicitly mention "{entity_name}" in the URL, profile name, or content
-- If an Instagram/social media account belongs to someone else (different name), DO NOT include it
-- If you cannot verify that a social media account belongs to "{entity_name}", leave it empty
-- Personal websites must be clearly associated with "{entity_name}" specifically
+CRITICAL EXTRACTION RULES:
+- URLs must clearly belong to the entity (name appears in URL or content)
+- Reject URLs about different people/entities
+- Personal websites preferred over article pages
+- If uncertain, leave empty rather than guess
 
 ENTITY FOCUS: Only extract information that is clearly and directly about "{entity_name}".
 EXCLUDE: Information about other people, even if mentioned in the same articles/pages.
@@ -580,12 +580,19 @@ Search Results:
             "List of people, organizations, or events specifically associated with {entity_name}"
         ],
         "social_media": {{
-            "instagram": "Full Instagram profile URL (e.g. https://instagram.com/username) or empty string",
-            "tiktok": "Full TikTok profile URL (e.g. https://tiktok.com/@username) or empty string",
-            "youtube": "Full YouTube channel URL (e.g. https://youtube.com/@channel) or empty string",
-            "facebook": "Full Facebook profile URL (e.g. https://facebook.com/username) or empty string",
-            "website": "Personal/official website URL (e.g. https://artistname.com) or empty string - NOT news articles"
-        }}
+            "instagram": "Full profile URL or empty",
+            "tiktok": "Full profile URL or empty",
+            "youtube": "Full channel URL or empty",
+            "facebook": "Full profile URL or empty",
+            "website": "Personal/official website URL or empty"
+        }},
+        "articles": [
+            {{
+                "url": "Article URL",
+                "title": "Article title",
+                "source": "Domain name"
+            }}
+        ]
     }},
     "search_quality": {{
         "sources_analyzed": {len(snippets)},
@@ -600,28 +607,31 @@ SOCIAL MEDIA EXTRACTION TASK:
 Your job is to extract social media and website URLs for {entity_name} from the search results above.
 
 WHAT TO EXTRACT:
-- Instagram profile URL for {entity_name} (if found in results)
-- Personal/official website for {entity_name} (if found in results)  
-- TikTok, YouTube, Facebook profiles for {entity_name} (if found in results)
+- Personal/official website (domain matching entity name)
+- Social media profiles (Instagram, TikTok, YouTube, Facebook)
+- Relevant articles or features about the entity
 
 URL FORMAT:
-- Must be complete URLs: https://instagram.com/username NOT just "username"
-- Must be profile URLs: https://instagram.com/nastiacistakova NOT https://instagram.com/p/ABC123
-- Must be personal sites: https://nastiacistakova.nl NOT https://creativeboom.com/article-about-nastia
+- Complete URLs with protocol (https://...)
+- Profile pages, not individual posts
+- Personal domains, not third-party aggregators
 
-EXTRACTION INSTRUCTIONS:
-1. Look through ALL search results for URLs belonging to {entity_name}
-2. For each social media platform, extract the profile URL if you see it mentioned
-3. For website: Look for personal domain URLs (artistname.com, artistname.nl, etc.)
-4. Extract the URL even if the site says "under construction" or has minimal content
-5. The URL itself is what matters, not the site's current status
+WEBSITE SELECTION PRINCIPLES:
+1. Prefer domains containing the entity name (personal/official sites)
+2. Reject file downloads (PDFs, documents)
+3. Reject third-party article aggregators unless no personal site exists
+4. Check first search result - often the primary online presence
 
-SPECIFIC EXAMPLES FOR {entity_name}:
-- If you see "nastiacistakova.nl" or "@nastiacistakova" → EXTRACT IT
-- If you see "instagram.com/nastiacistakova" → "instagram": "https://instagram.com/nastiacistakova/"
-- If you see a personal domain with their name → "website": "https://[that-domain]/"
-- Be thorough: extract Instagram, website, and any other platforms you find
-- Better to include a likely-correct URL than leave it empty"""
+EXTRACTION PRIORITIES:
+1. Personal websites: Domains matching the entity name
+2. Social profiles: Direct profile URLs (not posts or groups)
+3. Related articles: Features, interviews, or significant coverage
+
+FORMAT REQUIREMENTS:
+- URLs must be complete (https://...)
+- Profiles not posts (profile pages, not individual content)
+- Articles separate from official website
+- Include article metadata when available"""
 
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
@@ -705,6 +715,27 @@ SPECIFIC EXAMPLES FOR {entity_name}:
             # Fall back to URL extraction if LLM returned empty/invalid but URL extractor found something
             elif url_value:
                 social_media[platform] = url_value
+        
+        # Add articles from both LLM and URL extraction
+        articles = []
+        
+        # Get articles from LLM
+        llm_articles = entity_analysis.get("articles", [])
+        if isinstance(llm_articles, list):
+            articles.extend(llm_articles)
+        
+        # Get articles from URL fallback
+        url_articles = social_media_from_urls.get("articles", [])
+        if isinstance(url_articles, list):
+            # Avoid duplicates
+            existing_urls = {a.get("url") for a in articles if isinstance(a, dict)}
+            for article in url_articles:
+                if article.get("url") not in existing_urls:
+                    articles.append(article)
+        
+        # Add articles to social_media if any found
+        if articles:
+            social_media["articles"] = articles[:5]  # Limit to 5
 
         return {
             "query": query,
@@ -786,30 +817,42 @@ SPECIFIC EXAMPLES FOR {entity_name}:
                 if any(indicator in url_lower for indicator in ["/people/", "/profile.php"]) or url_lower.endswith("facebook.com/"):
                     if self._is_social_url_likely_for_entity(url, entity_name, "facebook"):
                         social_media["facebook"] = url
-            # Official websites (prefer personal domains with entity name)
+            # Official websites and articles
             elif any(domain in url_lower for domain in [".com", ".nl", ".be", ".de"]) and not any(platform in url_lower for platform in ["instagram", "facebook", "twitter", "tiktok", "youtube", "linkedin"]):
-                # Skip known article/portfolio sites
-                article_sites = ['creativeboom.com', 'behance.net', 'pinterest.com', 'artstation.com', 
-                                'linkedin.com', 'wikipedia.org', 'reddit.com', 'youtube.com']
-                if any(site in url_lower for site in article_sites):
-                    continue  # Skip article/portfolio sites
-                
-                # Prefer URLs that contain the entity name in the domain
+                # Categorize URLs into personal sites vs articles
                 entity_name_clean = entity_name.lower().replace(" ", "").replace("-", "")
                 url_domain = url_lower.split('/')[2] if len(url_lower.split('/')) > 2 else url_lower
                 
-                # Check if entity name is in the domain
+                # Check if entity name is in the domain (personal website)
                 has_entity_name = any(
                     part in url_domain 
                     for part in entity_name.lower().split() 
                     if len(part) > 3  # Skip short words
                 )
                 
-                # Always accept if entity name in domain, otherwise only if no website yet
-                if has_entity_name or not social_media.get("website"):
-                    social_media["website"] = url
-                    if has_entity_name:
-                        break  # Found the personal domain, stop looking
+                # Also check concatenated name
+                if not has_entity_name:
+                    has_entity_name = entity_name_clean in url_domain.replace("www.", "").replace("-", "").replace("_", "")
+                
+                # Personal website - highest priority (domain matches entity name)
+                if has_entity_name and not '.pdf' in url_lower:
+                    if not social_media.get("website"):
+                        social_media["website"] = url
+                
+                # Collect articles - URLs that don't match entity name but are about them
+                elif not has_entity_name and '.pdf' not in url_lower:
+                    # Article if it's not a social media platform and not the personal site
+                    if "articles" not in social_media:
+                        social_media["articles"] = []
+                    
+                    # Limit to 5 most relevant articles
+                    if len(social_media["articles"]) < 5:
+                        title = item.get('title', 'Article')
+                        social_media["articles"].append({
+                            "url": url,
+                            "title": title,
+                            "source": url_domain
+                        })
 
         return social_media
 

@@ -94,8 +94,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
   "vision_context": {
     "overall_theme": str,
     "visual_style": str,
-    "target_audience": str,
-    "atmosphere": str,
+    "atmosphere_tags": [str],
+    "audience_tags": [str],
     "notable_clues": [str],
     "genre_hints": [str]
   },
@@ -104,6 +104,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     {
       "title": str,
       "description": str,
+      "datetime": str,
+      "datetimes": [str],
       "schedule": [str],
       "location": str,
       "performers": [str],
@@ -132,8 +134,58 @@ Rules:
 - Provide empty strings or empty lists when data is missing.
 - Poster text must be concise and faithful to the poster typography (one logical segment per line).
 - Use entity insights to infer roles using poster context (not external knowledge).
-- Ensure "confidence" is a numeric value between 0 and 1.
+- Ensure "confidence" is a numeric value between 0 and 1 (NOT a string).
 - Set "is_musical" to true for performers/artists in music events, false for art markets, exhibitions, etc.
+
+DATETIME EXTRACTION (NEW):
+- Extract "datetime": Primary event datetime in ISO 8601 format with timezone
+  * Format: "2025-08-30T14:00:00+02:00" (YYYY-MM-DDTHH:MM:SS+TZ)
+  * Use Europe/Amsterdam timezone (+01:00 or +02:00 depending on DST)
+  * If only date visible, use T00:00:00+02:00
+  * If time visible (like "19:00" or "7 PM"), include it: T19:00:00+02:00
+- Extract "datetimes": Array of ALL datetimes for multi-day events
+  * For single-day event: Use same datetime as "datetime" field
+  * For multi-day: Include ALL dates/times in array
+  * Examples: ["2025-08-30T14:00:00+02:00", "2025-08-31T14:00:00+02:00"]
+- Keep "schedule": Human-readable strings for display (existing behavior)
+  * Examples: ["30 AUGUSTUS", "31 AUGUSTUS", "19:00"]
+  
+DATETIME PARSING EXAMPLES:
+- "30 AUGUSTUS" → "datetime": "2025-08-30T00:00:00+02:00"
+- "18.10.2025" → "datetime": "2025-10-18T00:00:00+02:00"  
+- "30 AUG 19:00" → "datetime": "2025-08-30T19:00:00+02:00"
+- "13 september 2025" → "datetime": "2025-09-13T00:00:00+02:00"
+- "May 16 to October 25" → "datetime": "2025-05-16T00:00:00+02:00", "datetimes": ["2025-05-16T00:00:00+02:00", "2025-10-25T00:00:00+02:00"]
+
+ATMOSPHERE & AUDIENCE TAGS (NEW):
+- "atmosphere_tags": Array of atmosphere descriptors (NOT sentences!)
+  * ✅ GOOD: ["energetic", "underground", "chaotic", "intimate"]
+  * ❌ BAD: "Energetic, contemporary, and slightly underground"
+  * Use single words or short phrases (2-3 words max)
+  * 3-5 tags that describe the vibe/mood
+- "audience_tags": Array of audience descriptors (NOT sentences!)
+  * ✅ GOOD: ["young adults", "alternative music fans", "punk scene", "students"]
+  * ❌ BAD: "Young adults interested in experimental music"
+  * Use demographic segments and interest groups
+  * 3-5 tags describing target audience
+
+EVENT DESCRIPTION REQUIREMENTS (UPDATED):
+- Write 2-3 sentences describing this SPECIFIC event
+- Include: (1) What type of event, (2) Who is performing/presenting, (3) What makes it special
+- Use ACTUAL details from poster - specific performers, venue character, genre, occasion
+- DO NOT copy these instructions into the description
+- DO NOT write generic placeholder text
+
+EVENT DESCRIPTION EXAMPLES:
+✅ GOOD:
+- "DUISTER COLLECTIEF brings two days of underground heaviness to dB's Studio's with 10+ bands spanning doom metal, black metal, and experimental noise. Headliners TERZIJ DE HORDE and BRIQUEVILLE lead a carefully curated lineup designed to shake the foundations of Utrecht's heavy music scene."
+- "VIXEL celebrates the release of their debut EP with an intimate night of experimental electronic music at VOGELFREI. Supporting acts from Utrecht's underground scene join for genre-bending performances starting at 19:30."
+
+❌ BAD (DO NOT DO THIS):
+- "EP release party featuring multiple acts"
+- "Rich, context-aware description combining all available context"
+- Generic text that could apply to any event
+
 - For "genre_hints": Infer specific genre/style keywords from the poster's visual and textual context:
   * For music events: Look at band names, visual style, typography to infer specific subgenres
   * Examples: ["doom metal", "black metal"], ["indie rock", "alternative"], ["techno", "electronic"], ["punk", "hardcore"]
@@ -179,8 +231,14 @@ CONTEXT CLUES FOR ENTITY TYPES:
 - Business events → likely "Entrepreneur", "CEO", "Founder"
 - Use the poster's visual and textual context to make intelligent inferences
 
-- For website: if explicit URL found in poster text, use it; if QR code present but no URL, set source to "qr_code" and url to empty string for later extraction; if neither, set both to empty string.
-- Do NOT include website URLs as entities - handle them separately in the website section.
+QR CODE AND WEBSITE DETECTION:
+- Look carefully for QR code patterns (black and white square grids, typically in corners or bottom of poster)
+- If QR code is visible, READ and DECODE it to extract the full URL
+- If explicit URL found in poster text (without QR), extract it directly
+- Return the URL in website.url field
+- Set source to "qr_code" if from QR code, "poster_text" if from visible text
+- If no QR code and no URL visible, leave both url and source as empty strings
+- Do NOT include website URLs as entities - handle them separately in the website section
 - For events: Create a SINGLE event object per poster, even if it spans multiple days. Combine all dates/times into the schedule array. Only create multiple events if they are TRULY DISTINCT events (e.g., two completely different concerts on different days, not an opening + ongoing exhibition).
 - Respond with ONLY the JSON payload, no prose.
 """
@@ -196,6 +254,7 @@ class CombinedVisionOCRResult:
     @ivar poster_text: Cleaned OCR output with contextual enhancements.
     @ivar events: List of structured event objects for multi-event posters.
     @ivar entities: Named entities with inferred roles and insights.
+    @ivar website_content: LLM-synthesized event context from scraped website.
     """
 
     raw_json: dict[str, Any]
@@ -204,6 +263,7 @@ class CombinedVisionOCRResult:
     events: list[dict[str, Any]] = field(default_factory=list)
     entities: list[dict[str, Any]] = field(default_factory=list)
     website: dict[str, str] = field(default_factory=dict)
+    website_content: str = ""
 
     @staticmethod
     def from_payload(payload: dict[str, Any]) -> "CombinedVisionOCRResult":
@@ -216,6 +276,7 @@ class CombinedVisionOCRResult:
             events=payload.get("events", []),
             entities=payload.get("entities", []),
             website=payload.get("website", {}),
+            website_content=payload.get("website_content", "")
         )
 
 # ============================================================================
@@ -381,7 +442,7 @@ class Extractor:
                     style="magenta"
                 )
 
-            combined_result = self._combined_vision_ocr(
+            combined_result = await self._combined_vision_ocr(
                 image_source,
                 display_progress=display_progress
             )
@@ -401,7 +462,8 @@ class Extractor:
                 'poster_text': combined_result.poster_text,
                 'events': combined_result.events,
                 'entities': combined_result.entities,
-                'website': combined_result.website
+                'website': combined_result.website,
+                'website_content': combined_result.website_content
             }
             
             # Populate mock OCR from vision text (for database compatibility)
@@ -974,7 +1036,7 @@ class Extractor:
 
         return sanitized.strip()
 
-    def _combined_vision_ocr(
+    async def _combined_vision_ocr(
         self,
         image_source: str,
         display_progress: bool = False
@@ -1056,11 +1118,21 @@ class Extractor:
 
             result = CombinedVisionOCRResult.from_payload(parsed_payload)
 
-            # Handle QR code extraction if needed
-            if result.website.get("source") == "qr_code" and not result.website.get("url"):
-                qr_url = self._extract_qr_url(image_source)
+            # Handle QR code decoding if vision detected QR but no URL
+            if result.website.get('source') == 'qr_code' and not result.website.get('url'):
+                logger.info("🔍 QR code detected but not decoded - using QReader with LLM fallback...")
+                
+                # Use robust QR decoder (QReader + LLM fallback)
+                from apps.de_onderbuik.scrapers.qr_decoder import decode_qr_code
+                
+                qr_url = await decode_qr_code(
+                    image_source,
+                    api_key=self.vision_ingestor.openrouter_client.api_key,
+                    vision_model=self.vision_model
+                )
+                
                 if qr_url:
-                    # Update the website info with extracted URL
+                    result.raw_json['website']['url'] = qr_url
                     updated_website = {"url": qr_url, "source": "qr_code"}
                     result = CombinedVisionOCRResult(
                         raw_json=result.raw_json,
@@ -1068,8 +1140,39 @@ class Extractor:
                         poster_text=result.poster_text,
                         events=result.events,
                         entities=result.entities,
-                        website=updated_website
+                        website=updated_website,
+                        website_content=result.website_content
                     )
+                    logger.info(f"✅ QR code decoded: {qr_url}")
+            
+            # Scrape and synthesize website content if URL was detected
+            website_content = ""
+            if result.website.get("url"):
+                website_url = result.website["url"]
+                logger.info(f"🌐 Website detected from vision: {website_url}")
+                
+                # Scrape and synthesize website content
+                website_content = self._scrape_and_synthesize_website(
+                    website_url,
+                    result.poster_text,
+                    result.vision_context
+                )
+                
+                if website_content:
+                    logger.info(f"✅ Website content synthesized ({len(website_content)} chars)")
+                    
+                    # Update result with website content
+                    result = CombinedVisionOCRResult(
+                        raw_json=result.raw_json,
+                        vision_context=result.vision_context,
+                        poster_text=result.poster_text,
+                        events=result.events,
+                        entities=result.entities,
+                        website=result.website,
+                        website_content=website_content
+                    )
+                else:
+                    logger.warning(f"⚠️ Failed to scrape/synthesize website content")
 
             # Basic validation
             if not result.poster_text.strip():
@@ -1087,31 +1190,105 @@ class Extractor:
             logger.exception(error_msg)
             raise VisionAnalysisError(error_msg) from exc
 
-    def _extract_qr_url(self, image_source: str) -> Optional[str]:
-        """Extract URL from QR code using the QR extractor utility."""
+    def _scrape_and_synthesize_website(
+        self,
+        url: str,
+        poster_text: str,
+        vision_context: dict[str, Any]
+    ) -> str:
+        """
+        Scrape website and synthesize content into event context.
+        
+        @param url: Website URL to scrape
+        @type url: str
+        @param poster_text: Poster text for context
+        @type poster_text: str
+        @param vision_context: Vision analysis context
+        @type vision_context: dict[str, Any]
+        @return: Synthesized event context from website
+        @rtype: str
+        """
         try:
-            # Import QR extractor from the extractors module
-            from apps.de_onderbuik.extractors.qr_extractor import QRExtractor
+            import requests
+            from bs4 import BeautifulSoup
+            
+            logger.info(f"🌐 Scraping website: {url}")
+            
+            # Scrape website with redirects
+            response = requests.get(
+                url,
+                timeout=10,
+                allow_redirects=True,
+                headers={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'}
+            )
+            response.raise_for_status()
+            
+            logger.info(f"✅ Website loaded (final URL: {response.url})")
+            
+            # Parse HTML
+            soup = BeautifulSoup(response.content, 'html.parser')
+            
+            # Remove script, style, nav, footer elements
+            for element in soup(['script', 'style', 'nav', 'footer', 'header']):
+                element.decompose()
+            
+            # Extract text content
+            page_text = soup.get_text(separator=' ', strip=True)
+            
+            # Clean up whitespace
+            page_text = ' '.join(page_text.split())
+            
+            # Limit to first 3000 chars for LLM processing
+            page_text = page_text[:3000]
+            
+            logger.info(f"📄 Scraped {len(page_text)} characters from website")
+            
+            # Synthesize with LLM
+            from apps.de_onderbuik.core.openrouter import OpenRouterClient
+            
+            openrouter = OpenRouterClient()
+            
+            synthesis_prompt = f"""You are synthesizing website content into event context.
 
-            qr_extractor = QRExtractor()
-            results = qr_extractor.extract_qr_codes(image_source)
+POSTER CONTEXT:
+{poster_text}
 
-            if results['success'] and results['qr_codes']:
-                # Find the first valid URL
-                for qr in results['qr_codes']:
-                    if qr.get('is_url', False):
-                        logger.info(f"Extracted QR URL: {qr['data']}")
-                        return qr['data']
+POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
-            logger.info("No valid URLs found in QR codes")
-            return None
+WEBSITE CONTENT:
+{page_text}
 
-        except ImportError as e:
-            logger.warning(f"QR extractor import failed: {e}")
-            return None
+YOUR TASK:
+Extract and synthesize event-relevant information from the website that adds value beyond what's on the poster.
+
+Focus on:
+- Event background and purpose
+- Organizer information and mission
+- Additional context about performers/participants
+- Important details not visible on poster
+- Practical information for attendees
+
+Create a concise 2-3 paragraph summary that enriches understanding of this event.
+Write in clear, informative prose suitable for event descriptions.
+
+Return ONLY the synthesized text, no JSON, no explanations."""
+
+            synthesized = openrouter.generate_text(
+                synthesis_prompt,
+                max_tokens=500,
+                temperature=0.3
+            )
+            
+            logger.info(f"✅ Synthesized {len(synthesized)} characters from website content")
+            
+            return synthesized.strip()
+            
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"Failed to scrape website {url}: {e}")
+            return ""
         except Exception as e:
-            logger.warning(f"QR extraction failed: {e}")
-            return None
+            logger.error(f"Website scraping/synthesis failed: {e}")
+            return ""
 
     def _enrich_with_context(
         self,
@@ -1884,10 +2061,11 @@ Examples:
 
         if args.mode == "combined":
             # Just run combined vision+OCR analysis
-            combined = extractor._combined_vision_ocr(
+            import asyncio
+            combined = asyncio.run(extractor._combined_vision_ocr(
                 args.image_source,
                 display_progress=display_progress
-            )
+            ))
 
             if args.quiet:
                 # Output structured JSON for scripting
@@ -1957,7 +2135,8 @@ def run_combined_analysis_cli(image_source: str, display_progress: bool = True) 
     print_panel("🎯 [bold]Combined Vision + OCR Analyzer[/bold]", style="bold magenta")
 
     extractor = Extractor()
-    combined = extractor._combined_vision_ocr(image_source, display_progress=display_progress)
+    import asyncio
+    combined = asyncio.run(extractor._combined_vision_ocr(image_source, display_progress=display_progress))
 
     print_panel(json.dumps(combined.vision_context, indent=2), title="📊 Vision Context", style="cyan")
     print_panel(combined.poster_text, title="📝 Poster Text", style="green")

@@ -366,6 +366,83 @@ body {
     color: var(--bg-primary);
 }
 
+.tag-yellow {
+    color: var(--accent-yellow);
+    border-color: var(--accent-yellow);
+}
+
+.tag-yellow:hover {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+/* Event Type Badges (distinct styling with solid backgrounds) */
+.tag-type-music {
+    background: #8b5cf6;
+    color: white;
+    border-color: #8b5cf6;
+}
+
+.tag-type-art {
+    background: #06b6d4;
+    color: white;
+    border-color: #06b6d4;
+}
+
+.tag-type-activism {
+    background: #eab308;
+    color: #1e293b;
+    border-color: #eab308;
+}
+
+.tag-type-educational {
+    background: #10b981;
+    color: white;
+    border-color: #10b981;
+}
+
+.tag-type-community {
+    background: #f97316;
+    color: white;
+    border-color: #f97316;
+}
+
+.tag-type-general {
+    background: #64748b;
+    color: white;
+    border-color: #64748b;
+}
+
+.tag-type-market {
+    background: #f59e0b;
+    color: white;
+    border-color: #f59e0b;
+}
+
+/* Confidence Badges */
+.confidence-badge {
+    font-size: 0.75em;
+    padding: 0.35em 0.7em;
+    border-radius: 4px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+}
+
+.confidence-high {
+    background-color: #10b981;
+    color: white;
+}
+
+.confidence-medium {
+    background-color: #eab308;
+    color: #1e293b;
+}
+
+.confidence-low {
+    background-color: #ef4444;
+    color: white;
+}
+
 /* Tag Container */
 .tag-container {
     margin: 1em 0;
