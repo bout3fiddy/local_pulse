@@ -383,25 +383,8 @@
             </p>
             {% endif %}
             
-            {# Spotify Stats (Followers, Popularity) #}
-            {% if artist.spotify is mapping %}
-            <div style="margin-top: 1em; padding: 1em; background: var(--bg-tertiary); border-left: 3px solid var(--accent-purple);">
-                <div style="display: flex; gap: 2em; flex-wrap: wrap; font-size: 0.9em;">
-                    {% if artist.spotify.get('followers') and artist.spotify.followers %}
-                    <div>
-                        <strong style="color: var(--accent-purple);">Spotify Followers:</strong>
-                        <span style="color: var(--fg-secondary);">{{ "{:,}".format(artist.spotify.followers) }}</span>
-                    </div>
-                    {% endif %}
-                    {% if artist.spotify.get('popularity') and artist.spotify.popularity %}
-                    <div>
-                        <strong style="color: var(--accent-purple);">Popularity:</strong>
-                        <span style="color: var(--fg-secondary);">{{ artist.spotify.popularity }}/100</span>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-            {% endif %}
+            {# Spotify Stats - Hidden (kept in DB for backend sorting/filtering) #}
+            {# Followers and popularity not shown to users but used for ranking #}
             
             {# Google Places Data (for venues) #}
             {% if artist.google_places is mapping %}

@@ -22,6 +22,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy vision worker code (includes qr_decoder.py)
 COPY apps/vision_worker/ /app/apps/vision_worker/
 
+# Copy shared module (EntityType enum)
+COPY apps/shared/ /app/apps/shared/
+
 # Copy dependencies from de_onderbuik (minimal - needed for OpenRouter, utils, etc.)
 COPY apps/de_onderbuik/__init__.py /app/apps/de_onderbuik/
 COPY apps/de_onderbuik/core/ /app/apps/de_onderbuik/core/

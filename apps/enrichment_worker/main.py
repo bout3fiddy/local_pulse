@@ -35,6 +35,7 @@ from typing import Optional
 import asyncpg
 from dotenv import load_dotenv
 
+from apps.shared.entity_types import EntityType
 from apps.enrichment_worker.config import load_config
 from apps.de_onderbuik.scrapers.extract import Extractor
 

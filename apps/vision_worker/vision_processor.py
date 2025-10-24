@@ -22,18 +22,30 @@ import asyncpg
 from google.cloud import storage
 
 from apps.de_onderbuik.scrapers.ingest_image import ImageIngestor
+from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 
 
-# Vision prompt for Stage 2 (simplified from extract.py)
-VISION_ANALYSIS_PROMPT = """
+# Build vision prompt dynamically with valid entity types from enum
+def _build_vision_prompt() -> str:
+    """Build vision analysis prompt with valid entity types from EntityType enum."""
+    valid_types = [
+        EntityType.MUSICAL_PERFORMER.value,
+        EntityType.VISUAL_ARTIST.value,
+        EntityType.VENUE.value,
+        EntityType.ORGANIZATION.value,
+        EntityType.EVENT.value
+    ]
+    entity_types_list = ", ".join(valid_types)
+    
+    return f"""
 You are an expert poster analyst combining computer vision, OCR, and entity reasoning.
 
 Focus STRICTLY on the main poster content and produce a rich, structured JSON object with the following keys:
 
-{
-  "vision_context": {
+{{
+  "vision_context": {{
     "overall_theme": str,
     "event_type": str,
     "visual_style": str,
@@ -43,10 +55,10 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     "genre_hints": [str],
     "movement_tags": [str],
     "art_style_tags": [str]
-  },
+  }},
   "poster_text": str,
   "events": [
-    {
+    {{
       "title": str,
       "description": str,
       "datetime": str,
@@ -55,30 +67,35 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
       "location": str,
       "performers": [str],
       "pricing": [str]
-    }
+    }}
   ],
   "entities": [
-    {
+    {{
       "name": str,
-      "entity_type": str,
+      "entity_type": str,  # MUST be one of: {entity_types_list}
       "confidence": float,
       "insights": str,
-      "is_musical": bool,
       "search_query": str
-    }
+    }}
   ],
-  "website": {
+  "website": {{
     "url": str,
     "source": str
-  }
-}
+  }}
+}}
 
 Rules:
 - NEVER include text from outside the main poster
 - Keep JSON strictly valid (double quotes, lowercase true/false)
 - Provide empty strings or empty lists when data is missing
 - Ensure "confidence" is a numeric value between 0 and 1
-- Set "is_musical" to true for performers/artists in music events
+
+For "entity_type": Classify each entity using EXACTLY one of these types:
+  * "musical_performer" - Bands, DJs, musicians, musical acts (use for ALL music performers)
+  * "visual_artist" - Illustrators, designers, visual artists, non-musical performers
+  * "venue" - Physical locations (clubs, theaters, galleries, pubs, cultural centers)
+  * "organization" - NGOs, collectives, activist groups, sponsors, funders
+  * "event" - Event series, festivals, recurring event brands
 
 For "event_type": Detect the primary event category based on visual cues and content:
   * "music" - Concerts, festivals, band names, music venues, musical instruments
@@ -341,6 +358,17 @@ class VisionProcessor:
         try:
             # Parse JSON
             vision_json = json.loads(sanitized)
+            
+            # Normalize entity types to standard enum values
+            for entity in vision_json.get('entities', []):
+                raw_type = entity.get('entity_type', '')
+                if raw_type:
+                    normalized = EntityType.normalize(raw_type)
+                    entity['entity_type'] = normalized.value
+                    
+                    if raw_type.lower() != normalized.value:
+                        logger.info(f"🔄 Normalized entity type: '{raw_type}' → '{normalized.value}' for entity '{entity.get('name', 'unknown')}'")
+            
             return vision_json
             
         except json.JSONDecodeError as e:
