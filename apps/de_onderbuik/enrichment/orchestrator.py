@@ -57,6 +57,7 @@ import logging
 import time
 from typing import Any, Optional
 
+from apps.shared.entity_types import EntityType
 from apps.de_onderbuik.core.context_manager import ContextBuilder, ContextFormatter, ContextValidator
 from apps.de_onderbuik.enrichment.contracts import (
     EnrichmentConfig,
@@ -906,7 +907,6 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
             # Use vision model's structured analysis for targeted enrichment
             for seed_entity in seed_entities:
                 entity_name = seed_entity.get('name', '')
-                is_musical = seed_entity.get('is_musical', False)
                 entity_type = seed_entity.get('entity_type', 'entity')
 
                 # Find corresponding EntityData object
@@ -920,17 +920,18 @@ class ParallelizedTextEnrichmentOrchestrator(TextEnrichmentOrchestrator):
                     # Add to appropriate categories
                     all_entities_for_social.append(matching_entity)
 
-                    if is_musical:
+                    # Use entity_type to determine enrichment routing
+                    if EntityType.normalize(entity_type).is_musical:
                         musical_entities.append(matching_entity)
 
-                    if entity_type in ['venue', 'location']:
+                    if EntityType.normalize(entity_type).is_venue:
                         venue_entities.append(matching_entity)
         else:
-            # Fallback: use all entities for social media, filter by type for others
+            # Fallback: use all entities for social media, filter by type using enum
             all_entities_for_social = entities
-            # FIXED: Only include entities that are explicitly musical (Musician, Band) - not visual Artists
-            musical_entities = [e for e in entities if e.entity_type.lower() in ['performer', 'musician', 'band']]
-            venue_entities = [e for e in entities if e.entity_type.lower() in ['venue', 'location']]
+            # Use enum-based filtering for clean, consistent routing
+            musical_entities = [e for e in entities if EntityType.normalize(e.entity_type).is_musical]
+            venue_entities = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
 
         # Prepare enrichment tasks
         enrichment_tasks = []

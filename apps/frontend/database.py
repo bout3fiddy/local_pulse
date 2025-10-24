@@ -13,6 +13,7 @@ from google.cloud import storage
 
 from apps.frontend.models import EventDetail, EventSummary, Poster, Event, Entity, VisionContext
 from apps.frontend.config import get_settings
+from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -348,10 +349,10 @@ class Database:
                     enriched_at=row.get('enriched_at')
                 ))
             
-            # Separate performers and venue
+            # Separate performers and venue using enum normalization
             # Performers = any entity that's NOT a venue (flexible for all event types)
-            venues = [e for e in entities if e.entity_type == 'Venue']
-            performers = [e for e in entities if e.entity_type != 'Venue']
+            venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
+            performers = [e for e in entities if not EntityType.normalize(e.entity_type).is_venue]
             
             logger.info(f"📊 Event detail loaded: {len(entities)} entities total, {len(performers)} performers, {len(venues)} venues")
             logger.info(f"   Confidence threshold: >= {CONFIDENCE_THRESHOLD}")
