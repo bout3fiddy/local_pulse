@@ -113,11 +113,11 @@ For "entity_type": Classify each entity using EXACTLY one of these types:
 For "event_type": Detect the primary event category based on visual cues and content:
   * "music" - Concerts, festivals, band names, music venues, musical instruments
   * "activism" - Protests, demonstrations, political messaging, QR codes, activist organizations
-  * "art" - Exhibitions, galleries, artist names, illustration markets, visual art
+  * "art" - Exhibitions, galleries, artist names, illustration markets, art fairs, visual art, design markets
   * "educational" - Workshops, seminars, talks, classes, lectures
-  * "market" - Fairs, bazaars, vendor events, craft markets
-  * "community" - Neighborhood gatherings, community events, local celebrations
   * "general" - If unclear or doesn't fit above categories
+
+IMPORTANT: Illustration markets, art fairs, and design markets are ALWAYS "art" (not "market")
 
 For "genre_hints": Only populate for MUSIC events (punk, metal, jazz, electronic, etc.)
 For "movement_tags": Only populate for ACTIVISM events (environmental, social justice, etc.)
