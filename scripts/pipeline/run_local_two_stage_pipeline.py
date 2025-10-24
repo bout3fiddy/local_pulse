@@ -78,41 +78,30 @@ class TwoStagePipelineTester:
     
     async def cleanup_existing_entries(self):
         """
-        Delete any existing poster entries for this image from the database.
-        This allows re-running the pipeline on the same image without duplicates.
+        Delete ALL existing posters from database for clean test runs.
+        WARNING: This deletes EVERYTHING - only use for local testing!
         """
-        image_filename = Path(self.image_path).name
-        
-        logger.info("🧹 Cleaning up existing database entries...")
-        logger.info(f"   Looking for posters from: {image_filename}")
+        logger.info("🧹 Cleaning up ALL existing posters (TEST MODE)...")
         
         try:
             async with self.db_pool.acquire() as conn:
-                # Find posters with matching file_path
-                posters = await conn.fetch("""
-                    SELECT poster_id, file_path 
-                    FROM posters 
-                    WHERE file_path LIKE $1
-                """, f"%{image_filename}%")
+                # For local testing, delete EVERYTHING
+                # This ensures clean state for each pipeline run
+                result = await conn.execute("DELETE FROM posters")
                 
-                if not posters:
-                    logger.info("   ✅ No existing entries found - database is clean")
-                    return
+                # Parse DELETE result to get count
+                deleted_count = int(result.split()[-1]) if result else 0
                 
-                logger.info(f"   Found {len(posters)} existing poster(s) to delete:")
-                for poster in posters:
-                    logger.info(f"      - {poster['poster_id']} ({poster['file_path']})")
+                if deleted_count == 0:
+                    logger.info("   ✅ Database was already clean")
+                else:
+                    logger.info(f"   ✅ Deleted {deleted_count} poster(s) for clean test")
                 
-                # Delete all found posters (cascade will handle related records)
-                for poster in posters:
-                    await conn.execute('DELETE FROM posters WHERE poster_id = $1', poster['poster_id'])
-                
-                logger.info(f"   ✅ Deleted {len(posters)} poster(s) and related data")
                 logger.info("")
                 
         except Exception as e:
-            logger.warning(f"⚠️  Cleanup failed (continuing anyway): {e}")
-            logger.info("")
+            logger.error(f"❌ Cleanup failed: {e}")
+            raise  # Don't continue if cleanup fails
     
     async def shutdown(self):
         """Cleanup resources."""
