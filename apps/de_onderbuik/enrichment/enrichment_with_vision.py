@@ -196,6 +196,25 @@ class EnrichmentWithVision:
                 )
                 
                 # Store consolidated data (retain raw provider payload for re-evaluation)
+                # FIX: Hybrid approach - merge consolidator's validated data with raw Google CSE (MAK-52)
+                # This preserves social media links while keeping consolidator's domain filtering
+                raw_social_media = raw_results.get('google_cse', {}).get('entity', {}).get('social_media', {})
+                consolidated_social_media = consolidated.get('filtered_data', {}).get('social_media', {})
+                
+                # Merge: Use consolidator for validation, but preserve ALL raw social links
+                merged_social_media = {}
+                for platform in ['website', 'instagram', 'facebook', 'twitter', 'tiktok', 'youtube', 'linkedin']:
+                    # Prefer raw Google CSE data (has more complete extraction)
+                    if raw_social_media.get(platform):
+                        merged_social_media[platform] = raw_social_media[platform]
+                    # Fall back to consolidator if raw is empty
+                    elif consolidated_social_media.get(platform):
+                        merged_social_media[platform] = consolidated_social_media[platform]
+                
+                # Also include articles if present in raw data
+                if raw_social_media.get('articles'):
+                    merged_social_media['articles'] = raw_social_media['articles']
+                
                 enriched_entity = {
                     'name': entity_name,
                     'entity_type': entity_type,
@@ -206,7 +225,7 @@ class EnrichmentWithVision:
                     'description': consolidated.get('consolidated_description', ''),
                     'search_query': queries.get('google_cse_query', ''),
                     'enrichment_queries': queries,  # Store all generated queries
-                    'social_media': consolidated.get('filtered_data', {}).get('social_media', {}),
+                    'social_media': merged_social_media,
                     'spotify': consolidated.get('filtered_data', {}).get('spotify', {}),
                     'google_places': consolidated.get('filtered_data', {}).get('google_places', {}),
                     'raw_enrichment': consolidated
