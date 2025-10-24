@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 import asyncpg
 from google.cloud import storage
 
-from apps.de_onderbuik.scrapers.ingest_image import ImageIngestor
+from apps.shared.image_ingestor import ImageIngestor
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)

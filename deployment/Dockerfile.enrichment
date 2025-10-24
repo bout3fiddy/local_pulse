@@ -25,8 +25,17 @@ COPY apps/enrichment_worker/requirements.txt ./enrichment_requirements.txt
 # Install Python dependencies directly in runtime image
 RUN pip install --no-cache-dir -r enrichment_requirements.txt
 
-# Copy application source code
-COPY apps/ ./apps/
+# Copy application source code (selective - only what enrichment needs)
+COPY apps/__init__.py ./apps/
+COPY apps/shared/ ./apps/shared/
+COPY apps/enrichment_worker/ ./apps/enrichment_worker/
+COPY apps/de_onderbuik/__init__.py ./apps/de_onderbuik/
+COPY apps/de_onderbuik/enrichment/ ./apps/de_onderbuik/enrichment/
+COPY apps/de_onderbuik/extractors/ ./apps/de_onderbuik/extractors/
+COPY apps/de_onderbuik/core/ ./apps/de_onderbuik/core/
+COPY apps/de_onderbuik/utils/ ./apps/de_onderbuik/utils/
+COPY apps/de_onderbuik/scrapers/website_scraper.py ./apps/de_onderbuik/scrapers/website_scraper.py
+COPY apps/de_onderbuik/scrapers/__init__.py ./apps/de_onderbuik/scrapers/__init__.py
 COPY migrations/ ./migrations/
 
 # Create storage directories and non-root user

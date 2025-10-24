@@ -1,29 +1,24 @@
 """
-Core Package - Main Application Services and Interfaces
+Core Package - OpenRouter LLM Client
 
 Purpose:
-    Contains core application services, main interfaces, and primary
-    business logic coordination.
+    Contains core OpenRouter client for LLM text generation.
+    Used by enrichment modules for query generation, consolidation, and synthesis.
 
 Components:
     - OpenRouterClient: LLM API client and text generation service
-    - TextEnricher: Main text enrichment interface and facade
 
 Design Principles:
-    - Primary application interfaces
-    - Business logic coordination
-    - Clean API facades over complex subsystems
+    - Simple, focused API client
     - Comprehensive error handling
-    - Integration point for all services
+    - Cost tracking integration
 
 Usage:
-    from apps.de_onderbuik.core import OpenRouterClient
-    from apps.de_onderbuik.core.enrich_text import TextEnricher
+    from apps.de_onderbuik.core.openrouter import OpenRouterClient
 """
 
 from .openrouter import OpenRouterClient
 
 __all__ = [
     'OpenRouterClient'
-    # TextEnricher imports moved to avoid circular dependencies
 ]
