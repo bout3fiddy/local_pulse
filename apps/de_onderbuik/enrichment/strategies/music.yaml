@@ -4,14 +4,12 @@ description: "Music events with bands, concerts, festivals"
 query_generation:
   spotify:
     enabled: true
-    query_template: "{entity_name} musician band artist"
-    add_genre_hints: true
+    query_template: "{entity_name}"
     add_location: false
 
   google_cse:
     enabled: true
-    query_template: "{entity_name} band musician music"
-    add_genre_hints: true
+    query_template: "{entity_name} {entity_type} {location}"
     add_location: true
 
   google_news:

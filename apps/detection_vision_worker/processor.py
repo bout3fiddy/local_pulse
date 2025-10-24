@@ -123,13 +123,27 @@ For "genre_hints": Only populate for MUSIC events (punk, metal, jazz, electronic
 For "movement_tags": Only populate for ACTIVISM events (environmental, social justice, etc.)
 For "art_style_tags": Only populate for ART events (illustration, contemporary, abstract, etc.)
 
-For "search_query" (per entity): Create a context-aware search query using:
-  * Entity name (always)
-  * Entity type (musician, illustrator, organization, etc.)  
-  * 1-2 relevant tags based on event_type (genre_hints, movement_tags, or art_style_tags)
-  * Location if helpful for disambiguation
-  * Example: "ORTEGA musician doom metal" or "Jane Smith illustrator contemporary art"
-  * Keep concise (4-6 words) but SPECIFIC enough to disambiguate
+For "search_query" (per entity): Create SMART, context-aware search queries:
+  
+  CRITICAL LOCATION RULES:
+  * Extract city from poster text (addresses, venue names, "in Amsterdam", etc.)
+  * For VENUES and ORGANIZATIONS: ALWAYS add city if found ("Kapitaal Utrecht")
+  * For PEOPLE (artists, musicians): Add city ONLY if they're explicitly local or it helps disambiguation
+  * If no city found, use country ("Netherlands") for venues/orgs, nothing for people
+  
+  QUERY STRATEGY BY ENTITY TYPE:
+  * Venues/Organizations: "{{name}} {{city}}" (e.g., "Kapitaal Utrecht", "Vogelfrei Utrecht")
+  * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Amsterdam")
+  * People with unique names: Just "{{name}}" (e.g., "Zuza Loch", "Bob Mollema")
+  * Ambiguous names: "{{name}} {{type}}" (e.g., "ORTEGA musician")
+  
+  EXAMPLES:
+  * "Kapitaal Utrecht" → finds print studio, not financial capital
+  * "Zuza Loch" → unique name, no extra words needed
+  * "Vogelfrei Utrecht" → venue needs city
+  * "John Smith illustrator Rotterdam" → common name needs disambiguation
+  
+  Keep queries SHORT (2-4 words). More keywords = worse results.
 
 CRITICAL: DO NOT extract these as entities (metadata only):
 - Dates, times, schedules

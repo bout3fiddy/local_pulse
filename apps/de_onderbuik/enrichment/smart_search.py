@@ -181,7 +181,8 @@ class SmartSearchQueryBuilder:
         vision_context: Dict[str, Any]
     ) -> str:
         """
-        Build query using strategy template and context.
+        Build SHORT, focused query using strategy template.
+        Uses OLD pipeline logic: {name} {type} {location} - no keyword spam.
         
         @param strategy: Enrichment strategy
         @type strategy: EnrichmentStrategy
@@ -202,58 +203,92 @@ class SmartSearchQueryBuilder:
         if not template:
             return f"{entity_name} {entity_type}"
         
-        # Build query from template
-        query = template.format(
-            entity_name=entity_name,
-            entity_type=entity_type,
-            location=""  # Will be extracted if needed
+        # Map entity types to search-friendly terms (from OLD pipeline logic)
+        entity_type_for_search = self._map_entity_type_for_search(
+            entity_type, 
+            strategy.event_type
         )
         
-        # Add genre hints if strategy specifies
-        if strategy.should_add_genre_hints(provider):
-            genre_hints = vision_context.get('genre_hints', [])
-            if genre_hints:
-                query += " " + " ".join(genre_hints[:2])
-        
-        # Add movement tags if strategy specifies (for activism)
-        if strategy.should_add_movement_tags(provider):
-            movement_tags = vision_context.get('movement_tags', [])
-            if movement_tags:
-                query += " " + " ".join(movement_tags[:2])
-        
-        # Add art style tags if strategy specifies (for art)
-        if strategy.should_add_art_style_tags(provider):
-            art_style_tags = vision_context.get('art_style_tags', [])
-            if art_style_tags:
-                query += " " + " ".join(art_style_tags[:2])
-        
-        # Add location if strategy specifies
+        # Extract location
+        location = ""
         if strategy.should_add_location(provider):
-            # Try to extract location from vision context
             location = self._extract_location(vision_context)
-            if location:
-                query += f" {location}"
+            if not location:
+                location = "Netherlands"  # Default fallback
+        
+        # Build SHORT query from template (no keyword spam)
+        query = template.format(
+            entity_name=entity_name,
+            entity_type=entity_type_for_search,
+            location=location
+        )
         
         return query.strip()
     
+    def _map_entity_type_for_search(self, entity_type: str, event_type: str) -> str:
+        """
+        Map entity type to search-friendly term (from OLD pipeline).
+        
+        @param entity_type: Raw entity type
+        @type entity_type: str
+        @param event_type: Event type from strategy
+        @type event_type: str
+        @return: Search-friendly type
+        @rtype: str
+        """
+        entity_type_lower = entity_type.lower()
+        
+        # Map based on event type and entity type
+        if "artist" in entity_type_lower:
+            if event_type == "art":
+                return "illustrator"
+            elif event_type == "music":
+                return "artist"
+            else:
+                return "artist"
+        elif "musician" in entity_type_lower or "band" in entity_type_lower:
+            return "musician"
+        elif "venue" in entity_type_lower or "location" in entity_type_lower:
+            return "venue"
+        elif "organization" in entity_type_lower or "collective" in entity_type_lower:
+            return "organization"
+        elif "activist" in entity_type_lower:
+            return "activist"
+        else:
+            # Clean up the raw type
+            return entity_type.replace("/", " ").lower()
+    
     def _extract_location(self, vision_context: Dict[str, Any]) -> str:
         """
-        Extract location from vision context.
+        Extract location from vision context using pattern matching.
+        Looks for city/location patterns in notable_clues without hardcoding.
         
         @param vision_context: Vision analysis context
         @type vision_context: Dict[str, Any]
         @return: Location string or empty
         @rtype: str
         """
-        # Check notable clues for city names
+        import re
+        
         notable_clues = vision_context.get('notable_clues', [])
-        common_cities = ['utrecht', 'amsterdam', 'rotterdam', 'den haag', 'eindhoven']
+        
+        # Pattern: Look for capitalized place names
+        # Common patterns: "City Name", "at Location", "in CityName", etc.
+        location_patterns = [
+            r'\bin\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)',  # "in Amsterdam", "in Den Haag"
+            r'\bat\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)',  # "at Rotterdam"
+            r'([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?),\s+(?:Netherlands|NL|Holland)',  # "Utrecht, Netherlands"
+            r'^([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)$',  # Just a capitalized name
+        ]
         
         for clue in notable_clues:
-            clue_lower = clue.lower()
-            for city in common_cities:
-                if city in clue_lower:
-                    return city.title()
+            for pattern in location_patterns:
+                match = re.search(pattern, clue)
+                if match:
+                    location = match.group(1).strip()
+                    # Filter out common non-location words
+                    if location.lower() not in ['the', 'a', 'an', 'on', 'at', 'in']:
+                        return location
         
         return ""
     

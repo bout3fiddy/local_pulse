@@ -7,8 +7,7 @@ query_generation:
 
   google_cse:
     enabled: true
-    query_template: "{entity_name} artist illustrator visual art"
-    add_art_style_tags: true
+    query_template: "{entity_name} {entity_type} {location}"
     add_location: true
 
   google_news:
@@ -27,17 +26,18 @@ consolidation:
     You are consolidating data for an ART entity from an art exhibition/market/gallery event.
 
     CRITICAL ART-SPECIFIC RULES:
-    1. VERIFY DOMAIN: Is this a visual artist? Look for:
-       - Visual art context (paintings, illustrations, sculptures, photography)
-       - Art portfolios, exhibitions, galleries mentioned
+    1. VERIFY DOMAIN: Is this related to visual art? ACCEPT:
+       - Visual artists (painters, illustrators, designers, photographers)
+       - Art venues (galleries, studios, cultural spaces, art markets)
+       - Art organizations (print studios, collectives, art schools, workshops)
        - Art platforms (Behance, DeviantArt, ArtStation)
-       - Art style descriptions (contemporary, abstract, figurative, etc.)
+       - Print studios relevant to art; Art Businesses
        
-       REJECT if the entity is about:
-       - Musicians or bands (even with artistic album covers)
+       REJECT ONLY if clearly wrong domain:
+       - Musicians or bands (unless also visual artists)
        - Actors, performers in non-visual-art contexts
        - Writers, poets (unless also visual artists)
-       - Non-art businesses or products
+       - Financial/business entities unrelated to art
        
     2. Instagram and portfolio websites are CRITICAL for visual artists
     3. NO Spotify (unless it's performance art with music component)

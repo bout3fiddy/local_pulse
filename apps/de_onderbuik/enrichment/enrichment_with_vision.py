@@ -160,22 +160,25 @@ class EnrichmentWithVision:
                     logger.info(f"   ⏭️  Skipping: {entity_type} (not a performer)")
                     continue
                 
-                # Step 1: Generate smart search queries
-                queries = self.query_builder.generate_contextual_query(
-                    entity_name,
-                    entity_type,
-                    vision_context,
-                    poster_text,
-                    entity_confidence,
-                    entity_insights
-                )
+                # USE VISION-GENERATED QUERY (Stage 1 already did the smart work!)
+                # Vision sees full poster and generates context-aware queries per entity
+                vision_search_query = entity.get('search_query', '').strip()
                 
-                logger.info(f"     Queries: CSE={queries.get('google_cse_query', 'N/A')[:50]}")
+                # Fallback: Generate query if vision didn't provide one
+                if not vision_search_query:
+                    queries = self.query_builder.generate_contextual_query(
+                        entity_name, entity_type, vision_context, poster_text,
+                        entity_confidence, entity_insights
+                    )
+                    vision_search_query = queries.get('google_cse_query', entity_name.title())
                 
-                # Step 2: Run enrichment providers
+                logger.info(f"     Search query: {vision_search_query}")
+                
+                # Step 2: Run enrichment providers with vision query
                 raw_results = await self._run_enrichment_providers(
                     entity,
-                    queries
+                    vision_search_query,  # Pass the actual query string
+                    vision_context
                 )
                 
                 api_calls = sum([
@@ -203,7 +206,7 @@ class EnrichmentWithVision:
                 
                 # Merge: Use consolidator for validation, but preserve ALL raw social links
                 merged_social_media = {}
-                for platform in ['website', 'instagram', 'facebook', 'twitter', 'tiktok', 'youtube', 'linkedin']:
+                for platform in ['website', 'instagram', 'facebook', 'twitter', 'tiktok', 'youtube', 'linkedin', 'behance', 'pinterest', 'dribbble']:
                     # Prefer raw Google CSE data (has more complete extraction)
                     if raw_social_media.get(platform):
                         merged_social_media[platform] = raw_social_media[platform]
@@ -211,9 +214,25 @@ class EnrichmentWithVision:
                     elif consolidated_social_media.get(platform):
                         merged_social_media[platform] = consolidated_social_media[platform]
                 
-                # Also include articles if present in raw data
+                # Merge news articles from BOTH sources (raw CSE + consolidator)
+                articles = []
+                
+                # Get articles from raw Google CSE
                 if raw_social_media.get('articles'):
-                    merged_social_media['articles'] = raw_social_media['articles']
+                    articles.extend(raw_social_media['articles'])
+                
+                # Get news articles from consolidator (often has better metadata)
+                consolidated_news = consolidated.get('filtered_data', {}).get('news_articles', [])
+                if consolidated_news:
+                    # Deduplicate by URL
+                    existing_urls = {a.get('url') for a in articles if isinstance(a, dict)}
+                    for article in consolidated_news:
+                        if article.get('url') not in existing_urls:
+                            articles.append(article)
+                
+                # Store merged articles if any found
+                if articles:
+                    merged_social_media['articles'] = articles[:10]  # Keep top 10
                 
                 enriched_entity = {
                     'name': entity_name,
@@ -223,8 +242,7 @@ class EnrichmentWithVision:
                     'rejection_reason': consolidated.get('rejection_reason'),
                     'consolidation_confidence': consolidated.get('confidence'),
                     'description': consolidated.get('consolidated_description', ''),
-                    'search_query': queries.get('google_cse_query', ''),
-                    'enrichment_queries': queries,  # Store all generated queries
+                    'search_query': raw_results.get('search_query_used', vision_search_query),
                     'social_media': merged_social_media,
                     'spotify': consolidated.get('filtered_data', {}).get('spotify', {}),
                     'google_places': consolidated.get('filtered_data', {}).get('google_places', {}),
@@ -284,30 +302,33 @@ class EnrichmentWithVision:
     async def _run_enrichment_providers(
         self,
         entity: Dict[str, Any],
-        queries: Dict[str, Any]
+        search_query: str,
+        vision_context: Dict[str, Any]
     ) -> Dict[str, Any]:
         """
-        Run enrichment providers with generated queries.
+        Run enrichment providers with search query.
         
         @param entity: Entity to enrich
         @type entity: Dict[str, Any]
-        @param queries: Generated search queries
-        @type queries: Dict[str, Any]
-        @return: Raw enrichment results
+        @param search_query: Search query to use (from vision or fallback)
+        @type search_query: str
+        @param vision_context: Vision analysis context
+        @type vision_context: Dict[str, Any]
+        @return: Raw enrichment results including the query used
         @rtype: Dict[str, Any]
         """
-        results = {}
+        results = {'search_query_used': search_query}
         
         entity_name = entity['name']
         entity_type = entity['entity_type']
         is_musical = entity.get('is_musical', False)
         
-        # Spotify for musical entities
-        if is_musical and queries.get('spotify_query'):
+        # Spotify for musical entities (use simple name query)
+        if is_musical:
             try:
                 from apps.de_onderbuik.extractors.spotify_extractor import SpotifyExtractor
                 spotify = SpotifyExtractor()
-                artists = spotify.search_artists(queries['spotify_query'], limit=5)
+                artists = spotify.search_artists(entity_name, limit=5)
                 if artists:
                     # Extract web URL instead of URI
                     artist = artists[0]
@@ -323,30 +344,47 @@ class EnrichmentWithVision:
             except Exception as e:
                 logger.warning(f"Spotify search failed: {e}")
         
-        # Google CSE for all entities
-        if queries.get('google_cse_query'):
+        # Google CSE - Use vision-generated or fallback query
+        if search_query:
             try:
                 from apps.de_onderbuik.extractors.google_custom_search_extractor import (
                     GoogleCustomSearchExtractor
                 )
                 cse = GoogleCustomSearchExtractor()
+                
+                # USE VISION-GENERATED SEARCH QUERY (Stage 1 is smarter!)
+                # Vision sees full poster context and generates optimal queries per entity
+                # Examples: "Kapitaal Utrecht", "Zuza Loch", "Vogelfrei Utrecht"
+                vision_query = entity.get('search_query', '').strip()
+                
+                # Fallback: Use simple name if vision didn't provide query
+                search_query = vision_query if vision_query else entity_name.title()
+                
+                logger.info(f"   🔍 Search query: {search_query} {'(vision)' if vision_query else '(fallback)'}")
+                
                 search_results = cse.search_with_ai_synthesis(
-                    query=queries['google_cse_query'],
+                    query=search_query,
                     entity_name=entity_name,
-                    entity_type=entity_type
+                    entity_type=entity_type,
+                    num_results=10,
+                    language="nl",
+                    country="NL"
                 )
+                
                 results['google_cse'] = search_results
             except Exception as e:
                 logger.warning(f"Google CSE search failed: {e}")
         
-        # Google Places for venues (case-insensitive)
-        if entity_type.lower() == "venue" and queries.get('google_places_query'):
+        # Google Places for venues
+        if entity_type.lower() == "venue":
             try:
                 from apps.de_onderbuik.extractors.google_places_extractor import (
                     GooglePlacesExtractor
                 )
                 places = GooglePlacesExtractor()
-                places_results = places.search_places(queries['google_places_query'])
+                # Use search_query or fallback to name + Netherlands
+                places_query = search_query if search_query else f"{entity_name} Netherlands"
+                places_results = places.search_places(places_query)
                 if places_results:
                     results['google_places'] = places_results[0]
             except Exception as e:

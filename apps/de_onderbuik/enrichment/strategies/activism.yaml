@@ -7,8 +7,7 @@ query_generation:
 
   google_cse:
     enabled: true
-    query_template: "{entity_name} organization activism protest movement"
-    add_movement_tags: true
+    query_template: "{entity_name} {entity_type} {location}"
     add_location: true
 
   google_news:
