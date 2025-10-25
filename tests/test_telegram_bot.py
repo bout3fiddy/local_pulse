@@ -13,9 +13,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from apps.telegram_bot.config import Config
-from apps.telegram_bot.main import app
-from apps.telegram_bot.webhook import TelegramWebhookHandler
+from apps.feed_in.config import Config
+from apps.feed_in.main import app
+from apps.feed_in.webhook import TelegramWebhookHandler
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def test_config():
     @return: Test configuration instance
     @rtype: Config
     """
-    from apps.telegram_bot.config import Config
+    from apps.feed_in.config import Config
     
     with patch.dict('os.environ', {
         'TELEGRAM_BOT_TOKEN': 'test_token_123',

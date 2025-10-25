@@ -19,13 +19,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy minimal requirements (only what telegram bot needs)
-COPY apps/telegram_bot/requirements.txt ./
+# Copy minimal requirements (only what feed in service needs)
+COPY apps/feed_in/requirements.txt ./
 
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application source code (only telegram bot)
+# Copy application source code (only feed in service)
 COPY apps/ ./apps/
 
 # ====================================================================================
@@ -61,5 +61,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT:-8080}/health || exit 1
 
 # Run the application (use shell form for variable expansion)
-CMD sh -c "python -m uvicorn apps.telegram_bot.main:app --host 0.0.0.0 --port ${PORT:-8080}"
+CMD sh -c "python -m uvicorn apps.feed_in.main:app --host 0.0.0.0 --port ${PORT:-8080}"
 

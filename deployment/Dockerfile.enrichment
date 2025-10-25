@@ -19,14 +19,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy enrichment worker requirements
-COPY apps/enrichment_worker/requirements.txt ./enrichment_requirements.txt
+# Copy enrichment service requirements
+COPY apps/enrichment/requirements.txt ./enrichment_requirements.txt
 
 # Install Python dependencies directly in runtime image
 RUN pip install --no-cache-dir -r enrichment_requirements.txt
 
-# Copy application source code
-COPY apps/ ./apps/
+# Copy application source code (selective - only what enrichment needs)
+COPY apps/__init__.py ./apps/
+COPY apps/shared/ ./apps/shared/
+COPY apps/enrichment/ ./apps/enrichment/
 COPY migrations/ ./migrations/
 
 # Create storage directories and non-root user
@@ -43,5 +45,5 @@ USER worker
 
 EXPOSE 8080
 
-CMD ["uvicorn", "apps.enrichment_worker.api:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "apps.enrichment.api:app", "--host", "0.0.0.0", "--port", "8080"]
 

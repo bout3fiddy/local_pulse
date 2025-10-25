@@ -1,16 +1,17 @@
 """
-Container 1: Poster Ingestion Service
+Ingestion Service - Poster Detection, Vision Analysis, and Deduplication
 
-Consolidated service for poster detection and deduplication.
-Zero dependencies on enrichment pipeline (de_onderbuik).
-Assumes all detected posters are event posters.
+Consolidated service combining detection, vision analysis, and deduplication.
+Provides two endpoints:
+    - /ingest: Legacy detection + deduplication only
+    - /upload: Full pipeline (detection + vision + deduplication)
 
 Structure:
     - main.py: FastAPI application entry point
     - api/: Web layer (routes, models, dependencies, migrations)
-    - core/: Business logic (pipeline, database)
-    - extractors/: Detection, SSCD deduplication
+    - core/: Business logic (pipeline, combined_processor, database, storage)
+    - extractors/: Moondream detection, SSCD deduplication, QR decoding
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
