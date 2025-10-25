@@ -321,28 +321,28 @@ class EnrichmentWithVision:
         
         entity_name = entity['name']
         entity_type = entity['entity_type']
-        is_musical = entity.get('is_musical', False)
+        
+        # Use EntityType enum to check if entity is musical
+        from apps.shared.entity_types import EntityType
+        normalized_type = EntityType.normalize(entity_type)
         
         # Spotify for musical entities (use simple name query)
-        if is_musical:
-            try:
-                from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
-                spotify = SpotifyExtractor()
-                artists = spotify.search_artists(entity_name, limit=5)
-                if artists:
-                    # Extract web URL instead of URI
-                    artist = artists[0]
-                    artist_data = {
-                        'url': artist.get('external_urls', {}).get('spotify', ''),
-                        'uri': artist.get('uri', ''),
-                        'genres': artist.get('genres', []),
-                        'followers': artist.get('followers', {}).get('total', 0),
-                        'popularity': artist.get('popularity', 0),
-                        'name': artist.get('name', entity_name)
-                    }
-                    results['spotify'] = artist_data
-            except Exception as e:
-                logger.warning(f"Spotify search failed: {e}")
+        if normalized_type.is_musical:
+            from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+            spotify = SpotifyExtractor()
+            artists = spotify.search_artists(entity_name, limit=5)
+            if artists:
+                # Extract web URL instead of URI
+                artist = artists[0]
+                artist_data = {
+                    'url': artist.get('external_urls', {}).get('spotify', ''),
+                    'uri': artist.get('uri', ''),
+                    'genres': artist.get('genres', []),
+                    'followers': artist.get('followers', {}).get('total', 0),
+                    'popularity': artist.get('popularity', 0),
+                    'name': artist.get('name', entity_name)
+                }
+                results['spotify'] = artist_data
         
         # Google CSE - Use vision-generated or fallback query
         if search_query:
@@ -376,7 +376,7 @@ class EnrichmentWithVision:
                 logger.warning(f"Google CSE search failed: {e}")
         
         # Google Places for venues
-        if entity_type.lower() == "venue":
+        if normalized_type.is_venue:
             try:
                 from apps.enrichment.extractors.google_places_extractor import (
                     GooglePlacesExtractor
