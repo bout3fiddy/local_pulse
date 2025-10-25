@@ -362,7 +362,7 @@
                     {% endif %}
                 </div>
                 
-                <p class="artist-genre">{{ artist.entity_type }}</p>
+                <p class="artist-genre">{{ artist.entity_type|format_entity_type }}</p>
                 
                 {# Dynamic tags from enrichment data #}
                 {% if artist.spotify is mapping and artist.spotify.get('genres') %}
@@ -383,67 +383,102 @@
             </p>
             {% endif %}
             
-            {# Spotify Stats - Hidden (kept in DB for backend sorting/filtering) #}
-            {# Followers and popularity not shown to users but used for ranking #}
-            
-            {# Google Places Data (for venues) #}
-            {% if artist.google_places is mapping %}
-            <div style="margin-top: 1em; padding: 1em; background: var(--bg-tertiary); border-left: 3px solid var(--accent-cyan);">
-                <div style="font-size: 0.9em;">
-                    {% if artist.google_places.get('rating') and artist.google_places.rating %}
-                    <div style="margin-bottom: 0.5em;">
-                        <strong style="color: var(--accent-cyan);">Rating:</strong>
-                        <span style="color: var(--accent-yellow);">★ {{ artist.google_places.rating }}/5</span>
-                        {% if artist.google_places.get('user_rating_count') and artist.google_places.user_rating_count %}
-                        <span style="color: var(--fg-tertiary);">({{ artist.google_places.user_rating_count }} reviews)</span>
+            {# News & Articles Section #}
+            {% if artist.social_media is mapping and artist.social_media.get('articles') and artist.social_media.articles|length > 0 %}
+            <div style="margin-top: 1.5em; padding: 1em; background: var(--bg-tertiary); border-left: 3px solid var(--accent-yellow);">
+                <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em; font-size: 0.95em;">
+                    [ RECENT NEWS & MENTIONS ]
+                </strong>
+                <div style="font-size: 0.85em; line-height: 1.6;">
+                    {% for article in artist.social_media.articles[:5] %}
+                    {% if article.url %}
+                    <div style="margin-bottom: 0.8em; padding-bottom: 0.8em; {% if not loop.last %}border-bottom: 1px solid var(--border-color);{% endif %}">
+                        <a href="{{ article.url }}" target="_blank" style="color: var(--accent-cyan); text-decoration: none; font-weight: 500;">
+                            {{ article.title }}
+                        </a>
+                        {% if article.date or article.source %}
+                        <div style="color: var(--fg-tertiary); font-size: 0.9em; margin-top: 0.3em;">
+                            {% if article.date %}
+                            <span>📅 {{ article.date }}</span>
+                            {% endif %}
+                            {% if article.source %}
+                            <span style="margin-left: 0.5em;">📰 {{ article.source }}</span>
+                            {% endif %}
+                        </div>
                         {% endif %}
                     </div>
                     {% endif %}
-                    {% if artist.google_places.get('address') and artist.google_places.address %}
-                    <div style="margin-bottom: 0.5em;">
-                        <strong style="color: var(--accent-cyan);">Address:</strong>
-                        <span style="color: var(--fg-secondary);">{{ artist.google_places.address }}</span>
-                    </div>
-                    {% endif %}
-                    {% if artist.google_places.get('phone') and artist.google_places.phone %}
-                    <div>
-                        <strong style="color: var(--accent-cyan);">Phone:</strong>
-                        <span style="color: var(--fg-secondary);">{{ artist.google_places.phone }}</span>
-                    </div>
-                    {% endif %}
+                    {% endfor %}
                 </div>
             </div>
             {% endif %}
+            
+            {# Spotify Stats - Hidden (kept in DB for backend sorting/filtering) #}
+            {# Followers and popularity not shown to users but used for ranking #}
+            
+            {# NOTE: Google Places data (address/phone) is NOT shown for performers #}
+            {# This data should only appear for venues in the venue section above #}
 
+            {# Social Links - Display if ANY exist #}
+            {% set has_social = (artist.social_media is mapping and (artist.social_media.get('website') or artist.social_media.get('instagram') or artist.social_media.get('facebook') or artist.social_media.get('youtube'))) or (artist.spotify is mapping and artist.spotify.get('url')) %}
+            
+            {% if has_social %}
             <div class="artist-content-row">
-                {# Social Links - only if they exist #}
-                {% if (artist.social_media and artist.social_media is mapping) or (artist.spotify and artist.spotify is mapping) %}
                 <div class="artist-links-section">
                     <div class="social-links">
-                        {% if artist.social_media is mapping and artist.social_media.get('website') and artist.social_media.website is mapping and artist.social_media.website.get('url') %}
-                        <a href="{{ artist.social_media.website.url }}" target="_blank" class="social-link">
-                            [WEB]
-                        </a>
+                        {# Website - check for both nested dict and direct URL #}
+                        {% if artist.social_media is mapping and artist.social_media.get('website') %}
+                            {% if artist.social_media.website is mapping and artist.social_media.website.get('url') %}
+                            <a href="{{ artist.social_media.website.url }}" target="_blank" class="social-link">
+                                [WEBSITE]
+                            </a>
+                            {% elif artist.social_media.website is string %}
+                            <a href="{{ artist.social_media.website }}" target="_blank" class="social-link">
+                                [WEBSITE]
+                            </a>
+                            {% endif %}
                         {% endif %}
                         
-                        {% if artist.social_media is mapping and artist.social_media.get('instagram') and artist.social_media.instagram is mapping and artist.social_media.instagram.get('url') %}
-                        <a href="{{ artist.social_media.instagram.url }}" target="_blank" class="social-link">
-                            [INSTAGRAM]
-                        </a>
+                        {# Instagram #}
+                        {% if artist.social_media is mapping and artist.social_media.get('instagram') %}
+                            {% if artist.social_media.instagram is mapping and artist.social_media.instagram.get('url') %}
+                            <a href="{{ artist.social_media.instagram.url }}" target="_blank" class="social-link">
+                                [INSTAGRAM]
+                            </a>
+                            {% elif artist.social_media.instagram is string %}
+                            <a href="{{ artist.social_media.instagram }}" target="_blank" class="social-link">
+                                [INSTAGRAM]
+                            </a>
+                            {% endif %}
                         {% endif %}
                         
-                        {% if artist.social_media is mapping and artist.social_media.get('facebook') and artist.social_media.facebook is mapping and artist.social_media.facebook.get('url') %}
-                        <a href="{{ artist.social_media.facebook.url }}" target="_blank" class="social-link">
-                            [FACEBOOK]
-                        </a>
+                        {# Facebook #}
+                        {% if artist.social_media is mapping and artist.social_media.get('facebook') %}
+                            {% if artist.social_media.facebook is mapping and artist.social_media.facebook.get('url') %}
+                            <a href="{{ artist.social_media.facebook.url }}" target="_blank" class="social-link">
+                                [FACEBOOK]
+                            </a>
+                            {% elif artist.social_media.facebook is string %}
+                            <a href="{{ artist.social_media.facebook }}" target="_blank" class="social-link">
+                                [FACEBOOK]
+                            </a>
+                            {% endif %}
                         {% endif %}
 
-                        {% if artist.social_media is mapping and artist.social_media.get('youtube') and artist.social_media.youtube is mapping and artist.social_media.youtube.get('url') %}
-                        <a href="{{ artist.social_media.youtube.url }}" target="_blank" class="social-link">
-                            [YOUTUBE]
-                        </a>
+                        {# YouTube #}
+                        {% if artist.social_media is mapping and artist.social_media.get('youtube') %}
+                            {% if artist.social_media.youtube is mapping and artist.social_media.youtube.get('url') %}
+                            <a href="{{ artist.social_media.youtube.url }}" target="_blank" class="social-link">
+                                [YOUTUBE]
+                            </a>
+                            {% elif artist.social_media.youtube is string %}
+                            <a href="{{ artist.social_media.youtube }}" target="_blank" class="social-link">
+                                [YOUTUBE]
+                            </a>
+                            {% endif %}
                         {% endif %}
                         
+                        {# Spotify #}
                         {% if artist.spotify is mapping and artist.spotify.get('url') %}
                         <a href="{{ artist.spotify.url }}" target="_blank" class="social-link">
                             [SPOTIFY]
@@ -451,7 +486,6 @@
                         {% endif %}
                     </div>
                 </div>
-                {% endif %}
 
                 {# Spotify Embed - only if spotify.url exists #}
                 {% if artist.spotify is mapping and artist.spotify.get('url') %}
@@ -478,6 +512,7 @@
                 </div>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
         {% endfor %}
     </section>

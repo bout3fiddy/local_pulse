@@ -2,15 +2,31 @@
 
 ## System Overview
 
-Complete end-to-end pipeline for ingesting event posters via messaging apps, detecting and cropping posters, enriching metadata with multi-provider APIs, and storing structured event data in Google Cloud SQL.
+Complete end-to-end pipeline for ingesting event posters via messaging apps, detecting and cropping posters, enriching metadata with multi-provider APIs, and displaying events on a public website. Uses a **two-stage architecture** for efficient processing and cost optimization.
 
 **Current Status:** ✅ Fully operational on Google Cloud Platform
 
-- Ingestion API deployed on Cloud Run
-- Enrichment Worker deployed on Cloud Run
-- Cloud Storage for poster files
-- Cloud SQL (PostgreSQL 17) for structured data
-- **Successfully enriching 20+ entities per poster with Spotify, Google Places, and social media data**
+- **Stage 1 (Combined)**: Detection + Vision + Entity Extraction deployed on Cloud Run
+- **Stage 2**: Multi-provider enrichment deployed on Cloud Run
+- **Frontend**: Event discovery website (local dev + Cloud Run ready)
+- Cloud SQL (PostgreSQL 17) for structured data storage
+- Cloud Storage for poster images
+- **Successfully enriching 2-24 entities per poster with Spotify, Google Places, and social media data**
+
+## Two-Stage Architecture
+
+### Why Two Stages?
+
+**Problem with Single Pipeline:**
+- Vision prompt changes required full re-enrichment ($0.039 per poster)
+- Enrichment logic changes required re-running vision ($0.002 wasted)
+- No separation between extraction and enrichment concerns
+
+**Solution with Two Stages:**
+- **Stage 1**: Vision + Entity Extraction (run once, cache forever)
+- **Stage 2**: Multi-provider Enrichment (iterate independently)
+- **Cost Savings**: 95% cheaper to iterate on vision, 87% cheaper to iterate on enrichment
+- **Quality Improvement**: Context-aware smart queries prevent wrong-domain matches
 
 ## Architecture Diagram
 
@@ -23,7 +39,7 @@ Complete end-to-end pipeline for ingesting event posters via messaging apps, det
                     │                               │
             ┌───────▼────────┐             ┌───────▼────────┐
             │   WhatsApp Bot │             │  Telegram Bot  │
-           │   (Twilio)     │             │   (Future)     │
+           │   (Twilio)     │             │  (Cloud Run)   │
             └───────┬────────┘             └───────┬────────┘
                     │                               │
                     └───────────────┬───────────────┘
@@ -31,7 +47,7 @@ Complete end-to-end pipeline for ingesting event posters via messaging apps, det
                                    │ HTTP POST with image
                                     │
 ┌─────────────────────────────────────────────────────────────────────┐
-│         COMPONENT 1: POSTER INGESTION API (Cloud Run)                │
+│    STAGE 1: COMBINED DETECTION + VISION (Cloud Run)                 │
 │         URL: ingestion-api-*.europe-west1.run.app                    │
 │         Resources: 1 CPU, 1GB RAM, 300s timeout                      │
 └─────────────────────────────────────────────────────────────────────┘
@@ -231,40 +247,42 @@ Complete end-to-end pipeline for ingesting event posters via messaging apps, det
                                    │ Query enriched data via API
                                     │
 ┌─────────────────────────────────────────────────────────────────────┐
-│              COMPONENT 3: PUBLIC WEBSITE (Future)                    │
-│                    (Cloud Run or Vercel)                             │
+│              COMPONENT 3: FRONTEND WEBSITE (Cloud Run)               │
+│                    URL: localhost:8000 (local dev)                   │
+│                    Resources: 512Mi RAM, scales to zero              │
 └─────────────────────────────────────────────────────────────────────┘
                                     │
                     ┌───────────────▼───────────────────────────────┐
-                    │ Web Frontend (Options):                       │
+                    │ FastAPI + Jinja2 Templates                    │
                     │                                               │
-                    │ A. Static site + API (Vercel/Netlify)        │
-                    │    - Frontend: Next.js / React                │
-                    │    - API: Railway backend serves events       │
+                    │ Stack:                                        │
+                    │  - FastAPI web server                         │
+                    │  - Jinja2 server-side rendering               │
+                    │  - Berkeley Mono terminal UI                  │
+                    │  - asyncpg for Cloud SQL                      │
+                    │  - Cloud SQL Proxy (local dev)                │
                     │                                               │
-                    │ B. Server-side rendering (Railway)            │
-                    │    - FastAPI + Jinja2 templates               │
-                    │    - Render HTML directly                     │
-                    │                                               │
-                    │ C. Simple HTML + HTMX (Railway)               │
-                    │    - Lightweight, minimal JS                  │
-                    │    - Server-side partial rendering            │
+                    │ Routes:                                       │
+                    │  GET  /              → Landing page           │
+                    │  GET  /event/{id}    → Event detail page      │
+                    │  GET  /health        → Health check           │
                     └───────────────┬───────────────────────────────┘
                                     │
                     ┌───────────────▼───────────────────────────────┐
                     │ Display Features:                             │
                     │                                               │
-                    │ - Scrollable event feed                       │
-                    │ - Poster image + metadata side-by-side        │
-                    │ - Filter by: date, venue, genre               │
-                    │ - Search by: artist, venue, keywords          │
-                    │ - Map view (venue coordinates)                │
-                    │ - Share buttons (social media)                │
+                    │ ✅ Event feed with poster images              │
+                    │ ✅ Conditional rendering (music, talks, etc.) │
+                    │ ✅ Spotify embeds when available              │
+                    │ ✅ Venue details from Google Places           │
+                    │ ✅ Atmosphere & genre tags                    │
+                    │ ✅ Responsive design (mobile/tablet/desktop)  │
+                    │ ✅ Terminal aesthetic with Berkeley Mono      │
                     │                                               │
                     │ Image Source:                                 │
-                    │ - Serve from Railway Volume via API           │
-                    │ - OR proxy through CDN                        │
-                    │ - GET /api/poster-image/{poster_id}           │
+                    │  - Public URLs from GCS bucket                │
+                    │  - Format: storage.googleapis.com/bucket/path │
+                    │  - Bucket: localpulse-posters (public read)   │
                     └───────────────────────────────────────────────┘
 ```
 
@@ -1104,9 +1122,97 @@ Note: Costs decrease per poster due to:
 
 ---
 
-## Current Deployment Status (October 13, 2025)
+## Frontend Architecture
 
-### ✅ Phase 1-4: COMPLETED
+### Technology Stack
+
+**Server-side Rendering:**
+- FastAPI web framework
+- Jinja2 templates
+- asyncpg for PostgreSQL connections
+- Cloud SQL Proxy for local development
+
+**Database Access:**
+- Reads enriched data from Cloud SQL PostgreSQL 17
+- Queries `posters`, `events`, `entities`, `vision_analysis` tables
+- Filters entities by confidence threshold (≥0.80)
+- Generates public URLs for GCS poster images
+
+**UI Design:**
+- Terminal-style aesthetic with Berkeley Mono font
+- Conditional rendering adapts to event types
+- Spotify embeds for musical entities
+- Google Maps integration for venues
+- Responsive CSS for all screen sizes
+
+### Local Development Setup
+
+**Prerequisites:**
+1. Google Cloud SDK authenticated
+2. Cloud SQL Proxy installed
+3. Access to `localpulse-469114` project
+
+**Start the frontend:**
+```bash
+cd apps/frontend
+./start.sh
+```
+
+**What the script does:**
+1. Checks if Cloud SQL Proxy is running on port 5433
+2. Starts proxy if needed (connects to `localpulse-469114:europe-west1:de-onderbuik-db`)
+3. Fetches `DATABASE_URL` from Secret Manager
+4. Rebuilds connection URL for `localhost:5433`
+5. Launches FastAPI server on port 8000
+
+**Access:**
+- Landing page: http://localhost:8000
+- Event detail: http://localhost:8000/event/{poster_id}
+- Health check: http://localhost:8000/health
+
+### Database Queries
+
+**Landing Page** (`GET /`):
+- Fetches enriched events with vision context
+- Shows only first event per poster (avoids duplicate images)
+- Orders by `event_datetime` DESC
+- Limit: 50 events
+
+**Event Detail** (`GET /event/{poster_id}`):
+- Fetches poster, event, entities, venue data
+- Filters entities by confidence ≥ 0.80
+- Separates performers from venues using `EntityType` enum
+- Includes vision context for tagging
+
+### Production Deployment (Ready)
+
+**Dockerfile:**
+```dockerfile
+FROM python:3.11-slim
+WORKDIR /app
+COPY pyproject.toml poetry.lock ./
+RUN pip install poetry && poetry install --no-dev
+COPY apps/frontend apps/frontend
+COPY apps/shared apps/shared
+CMD ["uvicorn", "apps.frontend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+**Cloud Run Configuration:**
+- Region: europe-west1 (collocated with Cloud SQL)
+- Resources: 512Mi RAM, 0.5 CPU
+- Min instances: 0 (scales to zero when idle)
+- Max instances: 10
+- Environment: Production DATABASE_URL from Secret Manager
+- IAM: Cloud SQL Client, Secret Manager Accessor
+
+**Deploy:**
+```bash
+bash deployment/deploy_frontend.sh
+```
+
+## Current Deployment Status (October 25, 2025)
+
+### ✅ Phase 1-5: COMPLETED
 
 **Ingestion Pipeline (Cloud Run):**
 

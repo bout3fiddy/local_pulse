@@ -18,10 +18,33 @@ That's it! The entire pipeline runs automatically in the cloud.
 
 ### Production Deployment (GCP)
 
-- **Telegram Bot** (Cloud Run): Webhook service for receiving images from Telegram, spam isolation
-- **Ingestion API** (Cloud Run): Poster detection, cropping, SSCD deduplication, Cloud Storage upload
-- **Enrichment Worker** (Cloud Run): Vision analysis, entity extraction, multi-provider enrichment
-- **Database**: Cloud SQL PostgreSQL for structured data storage
+Local Pulse uses a **two-stage pipeline** architecture deployed on Google Cloud Platform:
+
+**Stage 1: Combined Detection + Vision (Cloud Run)**
+- Poster detection, cropping, SSCD deduplication
+- QR code decoding and vision analysis
+- Entity extraction with vision context
+- Writes to Cloud SQL with `status='pending_enrichment'`
+
+**Stage 2: Enrichment (Cloud Run)**
+- Website scraping from QR codes
+- Context-aware smart query generation
+- Multi-provider API enrichment (Spotify, Google Places, Google KG)
+- LLM-based relevance filtering and consolidation
+- Updates to `status='enriched'`
+
+**Frontend (Local/Cloud Run)**
+- FastAPI web server with Jinja2 templates
+- Displays enriched events from Cloud SQL
+- Serves poster images from Google Cloud Storage
+- Terminal-style UI with Berkeley Mono font
+
+**Infrastructure**
+- **Telegram Bot** (Cloud Run): Webhook service for receiving images, spam isolation
+- **Ingestion Worker** (Cloud Run): Combined detection and vision processing
+- **Enrichment Worker** (Cloud Run): Multi-provider entity enrichment
+- **Frontend** (Cloud Run): Public-facing event discovery website
+- **Database**: Cloud SQL PostgreSQL 17 for structured data storage
 - **Storage**: Google Cloud Storage for poster images
 - **Secrets**: Google Secret Manager for secure credential management
 
@@ -100,24 +123,30 @@ When you send an image to the Telegram bot, here's the complete flow:
 ```
 User sends image via Telegram
           ↓
-┌─────────────────────┐
-│   Telegram Bot      │  Receives webhook → Downloads image → Forwards
-│   (Cloud Run)       │  Returns: "✅ Image received!"
-└──────────┬──────────┘
-           ↓
-┌─────────────────────┐
-│   Ingestion API     │  Detects poster → Crops → Deduplicates
-│   (Cloud Run)       │  Stores in GCS → Saves to DB → Triggers enrichment
-└──────────┬──────────┘
-           ↓ (HTTP POST)
-┌─────────────────────┐
-│  Enrichment Worker  │  Vision analysis → Entity extraction
-│   (Cloud Run)       │  Multi-provider enrichment → Updates DB
-└──────────┬──────────┘
-           ↓
-┌─────────────────────┐
-│   Your Website      │  Shows enriched events with full details
-└─────────────────────┘
+┌───────────────────────────────┐
+│      Telegram Bot             │  Receives webhook → Downloads image → Forwards
+│      (Cloud Run)              │  Returns: "✅ Image received!"
+└───────────┬───────────────────┘
+            ↓
+┌───────────────────────────────┐
+│  Stage 1: Detection + Vision  │  Detects poster → Crops → Deduplicates
+│  (Cloud Run)                  │  QR decode → Vision LLM → Entity extract
+│                               │  Stores in GCS → Saves to DB
+│  Status: pending_enrichment   │
+└───────────┬───────────────────┘
+            ↓ (HTTP POST)
+┌───────────────────────────────┐
+│  Stage 2: Enrichment          │  Website scrape → Smart queries
+│  (Cloud Run)                  │  Multi-provider APIs → LLM consolidation
+│                               │  Updates DB with enriched data
+│  Status: enriched             │
+└───────────┬───────────────────┘
+            ↓
+┌───────────────────────────────┐
+│       Frontend                │  Reads enriched events from Cloud SQL
+│  (Local/Cloud Run)            │  Serves poster images from GCS
+│                               │  Terminal-style event discovery UI
+└───────────────────────────────┘
 ```
 
 **Processing Time**: ~60 seconds from upload to website
@@ -432,6 +461,43 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 - Admin endpoint to update poster statuses to pending_enrichment
 
 ## Development
+
+## Frontend
+
+### Running the Frontend Locally
+
+The frontend displays enriched events from Cloud SQL with a terminal-style UI.
+
+**Prerequisites:**
+- Google Cloud SDK authenticated (`gcloud auth application-default login`)
+- Cloud SQL Proxy installed
+- Access to Local Pulse GCP project
+
+**Start the frontend:**
+
+```bash
+cd apps/frontend
+./start.sh
+```
+
+This script automatically:
+1. Checks if Cloud SQL Proxy is running (port 5433)
+2. Starts it if needed
+3. Fetches DATABASE_URL from Secret Manager
+4. Launches FastAPI server on port 8000
+
+**Access the frontend:**
+- Landing page: http://localhost:8000
+- Health check: http://localhost:8000/health
+- Event details: http://localhost:8000/event/{poster_id}
+
+**Features:**
+- 🎨 Poster images from GCS with signed URLs
+- 🎭 Conditional rendering for different event types
+- 🎵 Spotify embeds when available
+- 📍 Venue details with Google Maps
+- 🏷️ Atmosphere and genre tags
+- 📱 Responsive design (mobile, tablet, desktop)
 
 ### Running Tests
 

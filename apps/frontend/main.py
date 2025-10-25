@@ -44,7 +44,14 @@ def safe_dict(value):
     """Return value if it's a dict, otherwise None"""
     return value if isinstance(value, dict) else None
 
+def format_entity_type(value):
+    """Format entity type: visual_artist → Visual Artist"""
+    if not value:
+        return value
+    return value.replace('_', ' ').title()
+
 templates.env.filters['safe_dict'] = safe_dict
+templates.env.filters['format_entity_type'] = format_entity_type
 
 
 @app.on_event("startup")
