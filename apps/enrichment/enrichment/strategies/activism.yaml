@@ -1,0 +1,72 @@
+event_type: activism
+description: "Activism events, protests, demonstrations, political movements"
+
+query_generation:
+  spotify:
+    enabled: false # No Spotify for activism events!
+
+  google_cse:
+    enabled: true
+    query_template: "{entity_name} {entity_type} {location}"
+    add_location: true
+
+  google_news:
+    enabled: true
+    query_template: "{entity_name} activism protest movement news"
+    add_movement_tags: true
+    max_results: 5
+    time_range: "1y" # Recent activism news
+
+  google_places:
+    enabled_for_types: ["Venue", "Organization"]
+    query_template: "{entity_name} Netherlands"
+
+consolidation:
+  prompt: |
+    You are consolidating data for an ACTIVISM entity from a protest/demonstration/political event.
+
+    CRITICAL ACTIVISM-SPECIFIC RULES:
+    1. VERIFY DOMAIN: Is this an activist organization/movement? Look for:
+       - Political/social causes (climate, human rights, housing, etc.)
+       - Protests, demonstrations, campaigns mentioned
+       - Activist language (movement, solidarity, resistance)
+       - NGO/non-profit structure
+       
+       REJECT if the entity is about:
+       - Music bands (even with activist themes)
+       - Commercial products or services
+       - Art exhibitions (use art strategy instead)
+       - Generic organizations without activism focus
+       
+    2. Extract organization websites and social media (critical for activism!)
+    3. NO Spotify data (not a music event)
+    4. Look for protest/demonstration information, campaign goals
+    5. QR codes often link to organization websites or petition pages
+    6. Context about the cause/movement is important
+    7. BE STRICT: When in doubt, REJECT. Activism requires clear political/social action context.
+
+    CRITICAL: Extract ALL social media platforms from google_cse data:
+    1. Look in entity.social_media field in the Google CSE response
+    2. Look for organization websites, Instagram, Facebook, Twitter, YouTube
+    3. Extract petition links, campaign pages, donation links
+    4. Include in filtered_data.social_media as: {"platform_name": "full_url"}
+    5. DO NOT skip platforms - these are critical for activism
+
+    Focus on extracting:
+    - Organization mission and goals
+    - Current campaigns or movements
+    - Social/political context
+    - Contact information and ways to get involved
+
+    For News Articles extraction:
+    - Extract recent news about protests, demonstrations, campaigns
+    - Include article title, URL, source, and publication date
+    - Focus on movement progress, event coverage, policy impacts
+    - Include in filtered_data.news_articles as array of objects
+    - Limit to 3-5 most relevant recent articles
+
+  relevance_criteria:
+    must_match_domains:
+      ["activism", "organization", "movement", "protest", "campaign"]
+    reject_domains: ["band", "musician", "music", "product"]
+    min_confidence: 0.5

@@ -1,7 +1,10 @@
 """
-Applications package
+Local Pulse Applications - Microservices Architecture
 
-Contains:
-    - ingestion_api/: FastAPI web service for poster ingestion
-    - ingestion_service/: Core ingestion business logic (standalone from enrichment)
+Four consolidated microservices:
+    - ingestion/: Poster detection, vision analysis, and deduplication service
+    - enrichment/: Entity enrichment and event description enhancement service
+    - frontend/: Web UI for event discovery
+    - feed_in/: External input gateway (Telegram bot implementation)
+    - shared/: Common utilities (entity types, image processing)
 """

@@ -30,8 +30,8 @@ logging.basicConfig(
 # Create FastAPI app
 app = FastAPI(
     title="Local Pulse Ingestion API",
-    description="Poster ingestion service with detection and deduplication. Assumes all detected posters are event posters.",
-    version="1.0.0"
+    description="Poster ingestion service with detection, vision analysis, and deduplication. Provides /ingest (legacy) and /upload (full pipeline) endpoints.",
+    version="2.0.0"
 )
 
 # Add CORS middleware (allow web frontend to call API)
@@ -66,9 +66,10 @@ async def root():
     """Root endpoint with API information."""
     return {
         "service": "Local Pulse Ingestion API",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "endpoints": {
-            "ingest": "POST /api/v1/ingest",
+            "ingest": "POST /api/v1/ingest - Detection + deduplication only (legacy)",
+            "upload": "POST /api/v1/upload - Full pipeline (detection + vision + deduplication)",
             "health": "GET /api/v1/health",
             "stats": "GET /api/v1/stats"
         }
