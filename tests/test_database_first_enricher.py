@@ -17,14 +17,14 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from datetime import datetime
 
-from apps.de_onderbuik.enrichment.database_first_enricher import (
+from apps.enrichment.enrichment.database_first_enricher import (
     EnrichmentCache,
     ProviderManager,
     EntityEnricher,
     EnrichmentResult,
     EnrichmentStats
 )
-from apps.de_onderbuik.enrichment.contracts import EntityData
+from apps.enrichment.enrichment.contracts import EntityData
 
 
 class TestEnrichmentCache:

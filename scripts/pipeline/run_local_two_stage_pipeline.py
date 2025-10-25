@@ -122,11 +122,22 @@ class TwoStagePipelineTester:
         start_time = time.time()
         
         try:
-            from apps.detection_vision_worker.config import load_config
-            from apps.detection_vision_worker.processor import CombinedProcessor
+            from apps.ingestion.core.combined_processor import CombinedProcessor
+            from dataclasses import dataclass
             
-            # Load config
-            config = load_config()
+            # Create config inline
+            @dataclass
+            class CombinedConfig:
+                database_url: str = os.getenv("DATABASE_URL", "")
+                vision_model: str = os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025")
+                vision_api_key: str = os.getenv("OPENROUTER_API_KEY")
+                moondream_api_key: str = os.getenv("MOONDREAM_API_KEY")
+                storage_dir: str = "storage/posters"
+                similarity_threshold: float = 0.90
+                batch_size: int = 40
+                gcs_bucket: str = os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
+            
+            config = CombinedConfig()
             
             # Create processor
             processor = CombinedProcessor(db_pool=self.db_pool, config=config)
@@ -170,7 +181,7 @@ class TwoStagePipelineTester:
         start_time = time.time()
         
         try:
-            from apps.de_onderbuik.enrichment.enrichment_with_vision import EnrichmentWithVision
+            from apps.enrichment.enrichment.enrichment_with_vision import EnrichmentWithVision
             
             # Create enricher
             enricher = EnrichmentWithVision(self.db_pool)

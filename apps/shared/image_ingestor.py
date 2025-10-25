@@ -36,7 +36,7 @@ Dependencies:
     - External: OpenRouter API with multimodal model support
 
 Example Usage:
-    from apps.de_onderbuik.ingest_image import ImageIngestor
+    from apps.enrichment.ingest_image import ImageIngestor
 
     # From URL
     ingestor = ImageIngestor()
@@ -63,11 +63,11 @@ import requests
 from dotenv import load_dotenv
 from PIL import Image
 
-from apps.de_onderbuik.core.openrouter import (
+from apps.enrichment.core.openrouter import (
     OpenRouterAPIError,
     OpenRouterClient,
 )
-from apps.de_onderbuik.utils.rich_utils import (
+from apps.enrichment.utils.rich_utils import (
     format_file_size,
     print_error,
     print_extraction_summary,
