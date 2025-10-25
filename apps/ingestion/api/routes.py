@@ -13,13 +13,15 @@ from pathlib import Path
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from apps.ingestion.api.dependencies import get_db_pool, get_ingestion_pipeline
+from apps.ingestion.api.dependencies import get_db_pool, get_ingestion_pipeline, get_combined_processor
 from apps.ingestion.api.models import (
     HealthResponse,
     IngestionResponse,
     StatsResponse,
+    UploadResponse,
 )
 from apps.ingestion.core.pipeline import PosterIngestionPipeline
+from apps.ingestion.core.combined_processor import CombinedProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +95,90 @@ async def ingest_poster(
             detail=f"Ingestion failed: {str(e)}"
         )
 
+    finally:
+        # Cleanup temp file
+        if temp_file and os.path.exists(temp_file.name):
+            os.remove(temp_file.name)
+            logger.debug(f"🗑️  Deleted temp file: {temp_file.name}")
+
+
+@router.post("/upload", response_model=UploadResponse)
+async def upload_poster(
+    file: UploadFile = File(...),
+    processor: CombinedProcessor = Depends(get_combined_processor)
+):
+    """
+    Upload and process a poster through complete pipeline.
+    
+    Runs: Detection → Crop → Dedupe → QR Decode → Vision Analysis
+    
+    This is the combined endpoint that runs both detection/deduplication
+    AND vision analysis in a single call.
+    
+    - **file**: Image file (JPEG, PNG) max 20MB
+    - **Returns**: UploadResponse with acceptance and vision completion status
+    """
+    logger.info(f"📥 Received combined upload: {file.filename}")
+    
+    # Validate file type
+    if not file.content_type.startswith('image/'):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid file type: {file.content_type}. Must be image."
+        )
+    
+    temp_file = None
+    try:
+        # Create temp file with original extension
+        suffix = Path(file.filename).suffix or '.jpg'
+        temp_file = tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=suffix,
+            dir='/tmp'
+        )
+        
+        # Write uploaded file
+        content = await file.read()
+        temp_file.write(content)
+        temp_file.close()
+        
+        logger.info(f"💾 Saved to temp file: {temp_file.name}")
+        
+        # Run combined pipeline
+        import time
+        start_time = time.time()
+        result = await processor.process_image(temp_file.name)
+        processing_time = time.time() - start_time
+        
+        # Build response
+        response = UploadResponse(
+            accepted=result.accepted,
+            poster_id=result.poster_id,
+            rejection_reason=result.rejection_reason,
+            is_duplicate=result.is_duplicate,
+            duplicate_poster_id=result.duplicate_poster_id,
+            sscd_similarity=result.sscd_similarity,
+            processing_time=processing_time,
+            vision_completed=result.vision_completed
+        )
+        
+        logger.info(
+            f"✅ Combined pipeline complete: "
+            f"accepted={result.accepted}, "
+            f"duplicate={result.is_duplicate}, "
+            f"vision={result.vision_completed}, "
+            f"time={processing_time:.2f}s"
+        )
+        
+        return response
+        
+    except Exception as e:
+        logger.error(f"❌ Combined pipeline failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Pipeline failed: {str(e)}"
+        )
+    
     finally:
         # Cleanup temp file
         if temp_file and os.path.exists(temp_file.name):

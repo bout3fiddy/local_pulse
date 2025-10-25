@@ -19,7 +19,7 @@ import requests
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from apps.de_onderbuik.extractors.google_places_extractor import (
+from apps.enrichment.extractors.google_places_extractor import (
     APIKeyMissingError,
     APIRequestError,
     GooglePlacesExtractor,
@@ -568,7 +568,7 @@ def test_main_function_with_valid_query():
                 mock_console = Mock()
                 mock_get_console.return_value = mock_console
 
-                from apps.de_onderbuik.extractors.google_places_extractor import main
+                from apps.enrichment.extractors.google_places_extractor import main
                 main()
 
                 # Verify rich components used for output
@@ -598,7 +598,7 @@ def test_main_function_with_api_error():
             mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
 
             with pytest.raises(SystemExit) as exc_info, patch('builtins.print'):
-                from apps.de_onderbuik.extractors.google_places_extractor import main
+                from apps.enrichment.extractors.google_places_extractor import main
                 main()
 
             assert exc_info.value.code == 1

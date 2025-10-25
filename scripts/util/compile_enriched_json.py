@@ -331,41 +331,39 @@ async def main():
     group.add_argument("--file-path", help="GCS file path (gs://...)")
     
     parser.add_argument("--output", help="Output file path (optional)")
-    parser.add_argument("--local", action="store_true", help="Use local Cloud SQL Proxy (port 5433)")
-    parser.add_argument("--tcp-host", help="Use direct TCP connection with this host")
-    parser.add_argument("--tcp-port", type=int, default=5432, help="TCP port (default: 5432)")
+    parser.add_argument("--use-proxy", action="store_true", help="Use Cloud SQL Proxy on localhost:5432 (recommended)")
     
     args = parser.parse_args()
     
     # Fetch database credentials from Secret Manager
+    print("🔐 Fetching database credentials from Secret Manager...", file=sys.stderr)
     database_url = get_secret_from_gcp("DATABASE_URL")
     db_config = parse_database_url(database_url)
     
-    # Override for local development using Cloud SQL Proxy
-    if args.local:
-        print(f"🔹 Using local Cloud SQL Proxy on port 5433", file=sys.stderr)
-        db_config = {
-            'host': 'localhost',
-            'port': 5433,
-            'user': 'postgres',
-            'password': db_config['password'],
-            'database': db_config['database']
-        }
-    elif args.tcp_host:
-        print(f"🔹 Using direct TCP connection to {args.tcp_host}:{args.tcp_port}", file=sys.stderr)
-        db_config = {
-            'host': args.tcp_host,
-            'port': args.tcp_port,
-            'user': 'postgres',
-            'password': db_config['password'],
-            'database': db_config['database']
-        }
+    # Check if we should use Cloud SQL Proxy
+    if args.use_proxy:
+        print("🔹 Using Cloud SQL Proxy on localhost:5433", file=sys.stderr)
+        print("   Using existing proxy (port 5433)", file=sys.stderr)
+        # Keep the original user from DATABASE_URL, just override host and port
+        db_config['host'] = 'localhost'
+        db_config['port'] = 5433
+    elif '?host=/cloudsql/' in database_url:
+        # Running in Cloud environment with Unix socket
+        print("🔹 Using Cloud SQL Unix socket connection", file=sys.stderr)
+        pass  # db_config already set correctly
+    else:
+        # Attempt direct TCP connection
+        print(f"🔹 Attempting direct connection to {db_config.get('host', 'Cloud SQL')}...", file=sys.stderr)
+        print("   Note: If this fails, use --use-proxy flag with Cloud SQL Proxy", file=sys.stderr)
     
     try:
-        conn = await asyncpg.connect(**db_config)
+        print("🔌 Connecting to database...", file=sys.stderr)
+        conn = await asyncpg.connect(**db_config, timeout=10)
+        print("✅ Database connection established", file=sys.stderr)
         
         # Determine poster_id
         if args.latest:
+            print("🔍 Finding latest enriched poster...", file=sys.stderr)
             poster_id = await conn.fetchval("""
                 SELECT poster_id FROM posters 
                 WHERE status = 'enriched'
@@ -373,23 +371,28 @@ async def main():
             """)
             if not poster_id:
                 print("❌ No enriched posters found", file=sys.stderr)
+                await conn.close()
                 sys.exit(1)
-            print(f"🔍 Latest enriched poster: {poster_id}", file=sys.stderr)
+            print(f"✅ Latest enriched poster: {poster_id}", file=sys.stderr)
             
         elif args.file_path:
+            print(f"🔍 Looking up poster with file_path: {args.file_path}", file=sys.stderr)
             poster_id = await conn.fetchval("""
                 SELECT poster_id FROM posters WHERE file_path = $1
             """, args.file_path)
             if not poster_id:
                 print(f"❌ Poster not found with file_path: {args.file_path}", file=sys.stderr)
+                await conn.close()
                 sys.exit(1)
+            print(f"✅ Found poster: {poster_id}", file=sys.stderr)
         else:
             poster_id = args.poster_id
+            print(f"🔍 Fetching poster: {poster_id}", file=sys.stderr)
         
         await conn.close()
         
         # Compile JSON
-        print(f"📦 Compiling enriched data for {poster_id}...", file=sys.stderr)
+        print(f"📦 Compiling enriched data...", file=sys.stderr)
         compiled = await compile_enriched_json(poster_id, db_config)
         
         if compiled:
@@ -404,8 +407,34 @@ async def main():
         else:
             sys.exit(1)
             
+    except asyncpg.exceptions.InvalidPasswordError as e:
+        print(f"❌ Authentication failed: Invalid password", file=sys.stderr)
+        print(f"   Check your database credentials in Secret Manager", file=sys.stderr)
+        sys.exit(1)
+    except asyncpg.exceptions.CannotConnectNowError as e:
+        print(f"❌ Database connection refused", file=sys.stderr)
+        print(f"   The database might be starting up or unavailable", file=sys.stderr)
+        sys.exit(1)
+    except asyncio.TimeoutError:
+        print(f"❌ Connection timeout", file=sys.stderr)
+        print(f"   Could not reach the database within 10 seconds", file=sys.stderr)
+        if not args.use_proxy:
+            print(f"   💡 Try using Cloud SQL Proxy: --use-proxy", file=sys.stderr)
+            print(f"      Run: cloud-sql-proxy localpulse-469114:europe-west1:de-onderbuik-db", file=sys.stderr)
+        sys.exit(1)
+    except ConnectionRefusedError:
+        print(f"❌ Connection refused", file=sys.stderr)
+        if args.use_proxy:
+            print(f"   Cloud SQL Proxy is not running on localhost:5432", file=sys.stderr)
+            print(f"   Start it with: cloud-sql-proxy localpulse-469114:europe-west1:de-onderbuik-db", file=sys.stderr)
+        else:
+            print(f"   Direct connection to Cloud SQL failed", file=sys.stderr)
+            print(f"   💡 Use Cloud SQL Proxy instead: --use-proxy", file=sys.stderr)
+        sys.exit(1)
     except Exception as e:
-        print(f"❌ Error: {e}", file=sys.stderr)
+        print(f"❌ Unexpected error: {type(e).__name__}: {e}", file=sys.stderr)
+        import traceback
+        print(traceback.format_exc(), file=sys.stderr)
         sys.exit(1)
 
 

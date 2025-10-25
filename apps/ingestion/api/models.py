@@ -51,3 +51,26 @@ class ErrorResponse(BaseModel):
     detail: Optional[str] = None
 
 
+class UploadResponse(BaseModel):
+    """
+    Response model for combined detection+vision upload endpoint.
+    
+    @param accepted: Whether poster was accepted
+    @param poster_id: Database ID (if accepted)
+    @param rejection_reason: Reason for rejection (if rejected)
+    @param is_duplicate: Whether duplicate detected
+    @param duplicate_poster_id: ID of existing duplicate
+    @param sscd_similarity: Similarity score if duplicate
+    @param processing_time: Total processing time in seconds
+    @param vision_completed: Whether vision analysis succeeded
+    """
+    accepted: bool
+    poster_id: Optional[str] = None
+    rejection_reason: Optional[str] = None
+    is_duplicate: bool = False
+    duplicate_poster_id: Optional[str] = None
+    sscd_similarity: Optional[float] = None
+    processing_time: float
+    vision_completed: bool = False
+
+

@@ -131,3 +131,6 @@ storage/
 
 docs/
 .cursor/
+
+# sql stuff
+migration/
