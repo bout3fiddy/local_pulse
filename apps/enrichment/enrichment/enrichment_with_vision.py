@@ -140,6 +140,7 @@ class EnrichmentWithVision:
                             # Augment first event with structured data from website
                             events[0].update(parsed_event_data)
                             logger.info(f"✅ Augmented event with parsed website data: {parsed_event_data.get('event_datetime', 'no datetime')}")
+                            logger.info(f"   Event now has: title={events[0].get('title')}, event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}")
                         else:
                             # Create new event from website data
                             events = [parsed_event_data]
@@ -259,9 +260,37 @@ class EnrichmentWithVision:
                         if article.get('url') not in existing_urls:
                             articles.append(article)
                 
-                # Store merged articles if any found
-                if articles:
-                    merged_social_media['articles'] = articles[:10]  # Keep top 10
+                # Validate and filter articles - only keep those with valid URLs
+                def is_valid_url(url: str) -> bool:
+                    """
+                    Check if a URL is valid (not placeholder text).
+                    
+                    @param url: URL string to validate
+                    @return: True if URL is valid, False otherwise
+                    """
+                    if not url or not isinstance(url, str):
+                        return False
+                    # Check if URL starts with http/https and is not placeholder text
+                    url_lower = url.lower().strip()
+                    if not (url_lower.startswith('http://') or url_lower.startswith('https://')):
+                        return False
+                    # Reject obvious placeholder patterns like "Source 1", "Source 2"
+                    if 'source' in url_lower and any(c.isdigit() for c in url_lower[:20]):
+                        return False
+                    return True
+                
+                # Filter articles to only valid ones
+                valid_articles = [
+                    article for article in articles 
+                    if isinstance(article, dict) and is_valid_url(article.get('url'))
+                ]
+                
+                if articles and len(articles) != len(valid_articles):
+                    logger.warning(f"     ⚠️  Filtered out {len(articles) - len(valid_articles)} articles with invalid URLs")
+                
+                # Store filtered articles if any found
+                if valid_articles:
+                    merged_social_media['articles'] = valid_articles[:10]  # Keep top 10
                 
                 enriched_entity = {
                     'name': entity_name,
@@ -493,9 +522,15 @@ class EnrichmentWithVision:
                             'v3_strategy_based'
                         )
                     
+                    # Delete existing events for this poster (critical for re-enrichment)
+                    await conn.execute('DELETE FROM events WHERE poster_id = $1', poster_id)
+                    logger.info(f"🗑️  Deleted existing events for re-enrichment")
+                    
                     # Store events
                     events = enrichment_data.get('events', [])
-                    for event in events:
+                    logger.info(f"📝 Storing {len(events)} events...")
+                    for i, event in enumerate(events):
+                        logger.info(f"   Event {i+1}: title={event.get('title')}, event_datetime={event.get('event_datetime')}, schedule={event.get('schedule')}")
                         # Parse event_datetime if provided as string (from website parser)
                         event_datetime = event.get('event_datetime')
                         if event_datetime and isinstance(event_datetime, str):
