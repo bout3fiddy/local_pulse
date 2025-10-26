@@ -61,9 +61,12 @@ consolidation:
 
     For News Articles extraction:
     - Extract recent news about exhibitions, awards, collaborations
-    - Include article title, URL, source, and publication date
+    - For each article, extract: title, URL, source (domain name only), date
+    - Source should be the clean domain name (e.g., "nytimes.com", "artforum.com")
+    - Extract domain by parsing the URL - DO NOT use placeholder text
     - Focus on show openings, art features, artist interviews
     - Include in filtered_data.news_articles as array of objects
+    - Example format: [{"title": "Artist Opens Solo Show", "url": "https://artforum.com/news/artist-opens-solo-show", "source": "artforum.com", "date": "2024-03-15"}]
     - Limit to 3-5 most relevant recent articles
 
   relevance_criteria:

@@ -25,8 +25,9 @@ COPY apps/frontend/requirements.txt ./
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application source code (only frontend)
+# Copy application source code (frontend + shared dependencies)
 COPY apps/__init__.py ./apps/__init__.py
+COPY apps/shared/ ./apps/shared/
 COPY apps/frontend/ ./apps/frontend/
 
 # ====================================================================================
