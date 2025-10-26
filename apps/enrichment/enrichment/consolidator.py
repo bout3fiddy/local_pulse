@@ -201,21 +201,31 @@ class EnrichmentConsolidator:
         movement_tags = ', '.join(vision_context.get('movement_tags', []))
         art_style_tags = ', '.join(vision_context.get('art_style_tags', []))
         
-        # Serialize enrichment data for prompt
-        spotify_data = json.dumps(
-            raw_enrichment_results.get('spotify', {}),
-            indent=2
-        ) if raw_enrichment_results.get('spotify') else "No Spotify data found"
+        # Serialize enrichment data for prompt (with truncation to prevent token limit)
+        def truncate_json_string(data: Any, max_chars: int = 5000) -> str:
+            """Truncate JSON data to prevent token limit issues."""
+            if not data:
+                return "No data found"
+            json_str = json.dumps(data, indent=2)
+            if len(json_str) > max_chars:
+                logger.warning(f"Truncating large JSON data: {len(json_str)} chars -> {max_chars} chars")
+                return json_str[:max_chars] + "\n... (truncated)"
+            return json_str
         
-        google_cse_data = json.dumps(
-            raw_enrichment_results.get('google_cse', {}),
-            indent=2
-        ) if raw_enrichment_results.get('google_cse') else "No Google CSE data found"
+        spotify_data = truncate_json_string(
+            raw_enrichment_results.get('spotify'),
+            max_chars=3000
+        )
         
-        google_places_data = json.dumps(
-            raw_enrichment_results.get('google_places', {}),
-            indent=2
-        ) if raw_enrichment_results.get('google_places') else "No Google Places data found"
+        google_cse_data = truncate_json_string(
+            raw_enrichment_results.get('google_cse'),
+            max_chars=8000  # CSE data can be larger but must be capped
+        )
+        
+        google_places_data = truncate_json_string(
+            raw_enrichment_results.get('google_places'),
+            max_chars=3000
+        )
         
         # Build full prompt with strategy-specific base + context data
         prompt = f"""{base_prompt}

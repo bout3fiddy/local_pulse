@@ -12,7 +12,7 @@
 <main class="container">
     <div class="event-header-box">
         <h1 class="event-title-large">▓▓ UPCOMING EVENTS ▓▓</h1>
-        <p class="event-subtitle">Discover live events in Utrecht</p>
+        <p class="event-subtitle">Discover live events</p>
     </div>
 
     {% if events %}
@@ -62,10 +62,13 @@
                         </div>
                         {% endif %}
                         
-                        {% if event.location %}
+                        {% if event.venue_name or event.location %}
                         <div class="poster-card-meta-item">
                             <span class="poster-card-meta-label">📍</span>
-                            <span>{{ event.location }}</span>
+                            <span>{{ event.venue_name or event.location }}</span>
+                            {% if event.venue_city %}
+                            <span class="tag" style="font-size: 0.7em; padding: 0.3em 0.7em; margin-left: 0.5em; background: {{ event.venue_city.upper()|city_to_color }}; color: white; border-color: {{ event.venue_city.upper()|city_to_color }};">{{ event.venue_city.upper() }}</span>
+                            {% endif %}
                         </div>
                         {% endif %}
                     </div>
