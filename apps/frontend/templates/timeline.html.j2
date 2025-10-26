@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ site_name }} - Timeline</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://unpkg.com/split-type"></script>
+    <link rel="stylesheet" href="/static/css/terminal.css">
     <style>
         * {
             margin: 0;
@@ -581,7 +583,7 @@
                     {% endif %}
                     
                     <!-- Description -->
-                    <div class="details-description">
+                    <div class="details-description hover-effect">
                         {{ panel.description }}
                         {% if panel.overall_theme %}
                         <div class="details-theme">{{ panel.overall_theme }}</div>
@@ -593,8 +595,8 @@
                     <div class="section-title">Performers</div>
                     <div class="performers-grid">
                         {% for performer in panel.performers %}
-                        <div class="performer-card">
-                            <div class="performer-name">{{ performer.name }}</div>
+                        <div class="performer-card hover-group">
+                            <div class="performer-name hover-effect">{{ performer.name }}</div>
                             <div class="performer-type">{{ performer.entity_type }}</div>
                             
                             {% if performer.genres %}
@@ -606,7 +608,7 @@
                             {% endif %}
                             
                             {% if performer.description %}
-                            <div class="performer-description">{{ performer.description }}</div>
+                            <div class="performer-description hover-effect">{{ performer.description }}</div>
                             {% endif %}
                             
                             {% if performer.social_links %}
@@ -633,8 +635,8 @@
                     <!-- Venue -->
                     {% if panel.venue %}
                     <div class="section-title">Venue</div>
-                    <div class="venue-card">
-                        <div class="venue-name">{{ panel.venue.name }}</div>
+                    <div class="venue-card hover-group">
+                        <div class="venue-name hover-effect">{{ panel.venue.name }}</div>
                         
                         {% if panel.venue.address %}
                         <div class="venue-detail">📍 {{ panel.venue.address }}</div>
@@ -652,7 +654,7 @@
                         {% endif %}
                         
                         {% if panel.venue.description %}
-                        <div class="venue-detail" style="margin-top: 0.8rem;">{{ panel.venue.description }}</div>
+                        <div class="venue-detail hover-effect" style="margin-top: 0.8rem;">{{ panel.venue.description }}</div>
                         {% endif %}
                         
                         <div class="performer-links" style="margin-top: 0.8rem;">
@@ -851,5 +853,8 @@
         console.log('Events loaded:', {{ events|length }});
         console.log('Panel events:', Object.keys({{ panel_events|tojson }}).length);
     </script>
+    
+    <!-- Hover Effect -->
+    <script src="/static/js/hover-effect-standalone.js?v=3"></script>
 </body>
 </html>
