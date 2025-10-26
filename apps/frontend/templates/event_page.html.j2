@@ -2,6 +2,11 @@
 
 {% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
 
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://unpkg.com/split-type"></script>
+{% endblock %}
+
 {% block breadcrumb %}
 <nav class="breadcrumb">
     <a href="/" class="breadcrumb-link">~/events</a>
@@ -15,10 +20,10 @@
     
     <!-- Event Hero -->
     <div class="event-header-box">
-        <h1 class="event-title-large">▓▓ {{ event.title|upper }} ▓▓</h1>
+        <h1 class="event-title-large hover-effect">▓▓ {{ event.title|upper }} ▓▓</h1>
         
         {% if event.description %}
-        <p class="event-subtitle">{{ event.description }}</p>
+        <p class="event-subtitle hover-effect">{{ event.description }}</p>
         {% endif %}
         
         <div class="grid-2" style="gap: 3em; margin-top: 2em;">
@@ -67,9 +72,17 @@
                         <td>PRICE</td>
                         <td>
                             {% if event.pricing is mapping %}
-                                {% for key, value in event.pricing.items() %}
-                                    <span class="tag">{{ key }}: {{ value }}</span>
-                                {% endfor %}
+                                {% if event.pricing.free %}
+                                    <span class="tag">Free</span>
+                                {% elif event.pricing.min and event.pricing.max %}
+                                    <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.min }} - {{ event.pricing.currency or '€' }}{{ event.pricing.max }}</span>
+                                {% elif event.pricing.amount %}
+                                    <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.amount }}</span>
+                                {% else %}
+                                    {% for key, value in event.pricing.items() %}
+                                        <span class="tag">{{ key }}: {{ value }}</span>
+                                    {% endfor %}
+                                {% endif %}
                             {% elif event.pricing is string %}
                                 {{ event.pricing }}
                             {% elif event.pricing is sequence %}
@@ -96,7 +109,7 @@
                 <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
                     [ VENUE ]
                 </strong>
-                <h3 class="venue-name" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
+                <h3 class="venue-name hover-effect" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
                 
                 {# Venue Confidence Badge #}
                 {% if venue.confidence %}
@@ -123,11 +136,11 @@
                 
                 {# Venue Description from Google KG or description field #}
                 {% if venue.description %}
-                <p style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
+                <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
                     {{ venue.description }}
                 </p>
                 {% elif venue.google_kg is mapping and venue.google_kg.get('description') %}
-                <p style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
+                <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
                     {{ venue.google_kg.description }}
                 </p>
                 {% endif %}
@@ -200,7 +213,7 @@
             <div class="box" data-title="[ EVENT DETAILS ]">
                 <div class="box-content">
                     {% if poster.overall_theme %}
-                    <p style="color: var(--fg-secondary); line-height: 1.8;">
+                    <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.8;">
                         {{ poster.overall_theme }}
                     </p>
                     {% endif %}
@@ -345,10 +358,10 @@
         <h2 class="section-header">PERFORMING ARTISTS</h2>
         
         {% for artist in performers %}
-        <div class="artist-card">
+        <div class="artist-card hover-group">
             <div class="artist-header">
                 <div style="display: flex; align-items: center; gap: 1em; flex-wrap: wrap;">
-                    <h3 class="artist-name" style="margin: 0;">◆ {{ artist.name|upper }}</h3>
+                    <h3 class="artist-name hover-effect" style="margin: 0;">◆ {{ artist.name|upper }}</h3>
                     
                     {# Confidence Badge #}
                     {% if artist.confidence %}
@@ -376,9 +389,9 @@
 
             {# Artist Description (from enrichment or Google KG) #}
             {% if artist.description %}
-            <p class="artist-bio">{{ artist.description }}</p>
+            <p class="artist-bio hover-effect">{{ artist.description }}</p>
             {% elif artist.google_kg is mapping and artist.google_kg.get('description') %}
-            <p class="artist-bio" style="color: var(--fg-secondary);">
+            <p class="artist-bio hover-effect" style="color: var(--fg-secondary);">
                 {{ artist.google_kg.description }}
             </p>
             {% endif %}
@@ -521,3 +534,6 @@
 </main>
 {% endblock %}
 
+{% block extra_scripts %}
+<script src="/static/js/hover-effect-standalone.js?v=3"></script>
+{% endblock %}

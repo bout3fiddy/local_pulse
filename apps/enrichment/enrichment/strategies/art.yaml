@@ -68,6 +68,13 @@ consolidation:
     - Include in filtered_data.news_articles as array of objects
     - Example format: [{"title": "Artist Opens Solo Show", "url": "https://artforum.com/news/artist-opens-solo-show", "source": "artforum.com", "date": "2024-03-15"}]
     - Limit to 3-5 most relevant recent articles
+    
+    CRITICAL RULES FOR ARTICLES:
+    - ONLY include articles where you have the COMPLETE URL starting with http:// or https://
+    - If you cannot extract a valid URL for an article, DO NOT include that article at all
+    - NEVER use placeholder text like "Source 1", "Source 2", or similar patterns
+    - NEVER fabricate or guess URLs
+    - An article without a valid URL is WORTHLESS - exclude it entirely
 
   relevance_criteria:
     must_match_domains: ["art", "artist", "illustrator", "gallery", "painter"]

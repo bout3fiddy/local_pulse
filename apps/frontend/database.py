@@ -320,6 +320,13 @@ class Database:
                 logger.warning(f"Event not found: {poster_id}")
                 return None
             
+            # DEBUG: Log raw event fields from query
+            logger.info(f"🔍 Raw event_row data:")
+            logger.info(f"   event_id: {event_row.get('event_id')}")
+            logger.info(f"   title: {event_row.get('title')}")
+            logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
+            logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
+            
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
             entity_rows = await conn.fetch("""
@@ -404,6 +411,7 @@ class Database:
                     performers=event_row.get('performers'),
                     pricing=pricing_value
                 )
+                logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
                 # No event record exists - create a minimal placeholder
                 logger.warning(f"No event record found for poster {poster_id}")

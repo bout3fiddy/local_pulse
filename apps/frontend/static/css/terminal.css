@@ -849,6 +849,27 @@ body {
     }
 }
 
+/* Hover Effect for Text Animation */
+.hover-effect {
+    font-kerning: none;
+    position: relative;
+    cursor: pointer;
+}
+
+.hover-effect .word {
+    display: inline-block;
+}
+
+.hover-effect .char {
+    position: relative;
+    display: inline-block;
+}
+
+/* Hover Group - triggers animation for all children */
+.hover-group {
+    cursor: pointer;
+}
+
 /* Animations */
 @keyframes blink {
     0%, 50% { opacity: 1; }
