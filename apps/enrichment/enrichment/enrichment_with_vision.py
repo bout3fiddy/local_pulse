@@ -119,6 +119,36 @@ class EnrichmentWithVision:
             events = vision_data['events']
             website_content = vision_data.get('website_content', '')
             
+            # Parse website content for structured event data (dates, times, pricing)
+            if website_content and len(website_content) > 100:
+                logger.info(f"🌐 Parsing website content for structured event data...")
+                from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
+                import os
+                
+                try:
+                    parsed_event_data = await parse_website_for_event_data(
+                        website_content=website_content,
+                        poster_text=poster_text,
+                        vision_context=vision_context,
+                        api_key=os.getenv('OPENROUTER_API_KEY'),
+                        model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite')
+                    )
+                    
+                    if parsed_event_data:
+                        # Merge parsed data with vision-extracted events
+                        if events:
+                            # Augment first event with structured data from website
+                            events[0].update(parsed_event_data)
+                            logger.info(f"✅ Augmented event with parsed website data: {parsed_event_data.get('event_datetime', 'no datetime')}")
+                            logger.info(f"   Event now has: title={events[0].get('title')}, event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}")
+                        else:
+                            # Create new event from website data
+                            events = [parsed_event_data]
+                            logger.info(f"✅ Created event from parsed website data: {parsed_event_data.get('title', 'Untitled')}")
+                except Exception as e:
+                    logger.error(f"⚠️  Website parsing failed: {e}", exc_info=True)
+                    logger.warning("Continuing with vision-extracted event data")
+            
             # Note: Event description enhancement happens after entity enrichment
             # to utilize all enriched entity data (see below)
             
@@ -230,9 +260,37 @@ class EnrichmentWithVision:
                         if article.get('url') not in existing_urls:
                             articles.append(article)
                 
-                # Store merged articles if any found
-                if articles:
-                    merged_social_media['articles'] = articles[:10]  # Keep top 10
+                # Validate and filter articles - only keep those with valid URLs
+                def is_valid_url(url: str) -> bool:
+                    """
+                    Check if a URL is valid (not placeholder text).
+                    
+                    @param url: URL string to validate
+                    @return: True if URL is valid, False otherwise
+                    """
+                    if not url or not isinstance(url, str):
+                        return False
+                    # Check if URL starts with http/https and is not placeholder text
+                    url_lower = url.lower().strip()
+                    if not (url_lower.startswith('http://') or url_lower.startswith('https://')):
+                        return False
+                    # Reject obvious placeholder patterns like "Source 1", "Source 2"
+                    if 'source' in url_lower and any(c.isdigit() for c in url_lower[:20]):
+                        return False
+                    return True
+                
+                # Filter articles to only valid ones
+                valid_articles = [
+                    article for article in articles 
+                    if isinstance(article, dict) and is_valid_url(article.get('url'))
+                ]
+                
+                if articles and len(articles) != len(valid_articles):
+                    logger.warning(f"     ⚠️  Filtered out {len(articles) - len(valid_articles)} articles with invalid URLs")
+                
+                # Store filtered articles if any found
+                if valid_articles:
+                    merged_social_media['articles'] = valid_articles[:10]  # Keep top 10
                 
                 enriched_entity = {
                     'name': entity_name,
@@ -321,10 +379,13 @@ class EnrichmentWithVision:
         
         entity_name = entity['name']
         entity_type = entity['entity_type']
-        is_musical = entity.get('is_musical', False)
+        
+        # Use EntityType enum to check if entity is musical
+        from apps.shared.entity_types import EntityType
+        normalized_type = EntityType.normalize(entity_type)
         
         # Spotify for musical entities (use simple name query)
-        if is_musical:
+        if normalized_type.is_musical:
             try:
                 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
                 spotify = SpotifyExtractor()
@@ -332,8 +393,14 @@ class EnrichmentWithVision:
                 if artists:
                     # Extract web URL instead of URI
                     artist = artists[0]
+                    
+                    # Construct Spotify web URL from artist ID
+                    # Search API doesn't return external_urls, so we build it from the ID
+                    artist_id = artist.get('id', '')
+                    spotify_url = f"https://open.spotify.com/artist/{artist_id}" if artist_id else ''
+                    
                     artist_data = {
-                        'url': artist.get('external_urls', {}).get('spotify', ''),
+                        'url': spotify_url,
                         'uri': artist.get('uri', ''),
                         'genres': artist.get('genres', []),
                         'followers': artist.get('followers', {}).get('total', 0),
@@ -341,8 +408,10 @@ class EnrichmentWithVision:
                         'name': artist.get('name', entity_name)
                     }
                     results['spotify'] = artist_data
+                    logger.info(f"   🎵 Spotify: Found {artist_data['name']} ({artist_data['followers']} followers, {spotify_url})")
             except Exception as e:
-                logger.warning(f"Spotify search failed: {e}")
+                logger.error(f"❌ Spotify search failed: {e}", exc_info=True)
+                raise
         
         # Google CSE - Use vision-generated or fallback query
         if search_query:
@@ -376,7 +445,7 @@ class EnrichmentWithVision:
                 logger.warning(f"Google CSE search failed: {e}")
         
         # Google Places for venues
-        if entity_type.lower() == "venue":
+        if normalized_type.is_venue:
             try:
                 from apps.enrichment.extractors.google_places_extractor import (
                     GooglePlacesExtractor
@@ -453,19 +522,52 @@ class EnrichmentWithVision:
                             'v3_strategy_based'
                         )
                     
+                    # Delete existing events for this poster (critical for re-enrichment)
+                    await conn.execute('DELETE FROM events WHERE poster_id = $1', poster_id)
+                    logger.info(f"🗑️  Deleted existing events for re-enrichment")
+                    
                     # Store events
                     events = enrichment_data.get('events', [])
-                    for event in events:
+                    logger.info(f"📝 Storing {len(events)} events...")
+                    for i, event in enumerate(events):
+                        logger.info(f"   Event {i+1}: title={event.get('title')}, event_datetime={event.get('event_datetime')}, schedule={event.get('schedule')}")
+                        # Parse event_datetime if provided as string (from website parser)
+                        event_datetime = event.get('event_datetime')
+                        if event_datetime and isinstance(event_datetime, str):
+                            from dateutil import parser as dateutil_parser
+                            try:
+                                event_datetime = dateutil_parser.isoparse(event_datetime)
+                            except (ValueError, TypeError):
+                                logger.warning(f"Failed to parse event_datetime: {event_datetime}")
+                                event_datetime = None
+                        
+                        # Parse event_datetimes array if provided
+                        event_datetimes = event.get('event_datetimes', [])
+                        parsed_datetimes = []
+                        if event_datetimes:
+                            from dateutil import parser as dateutil_parser
+                            for dt_str in event_datetimes:
+                                try:
+                                    if isinstance(dt_str, str):
+                                        parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                    else:
+                                        parsed_datetimes.append(dt_str)
+                                except (ValueError, TypeError):
+                                    continue
+                        
                         await conn.execute("""
                             INSERT INTO events (
                                 poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
                                 location, performers, pricing
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                         """,
                             poster_id,
                             event.get('title', 'Untitled Event'),
                             event.get('description', ''),
                             event.get('schedule', []),
+                            event_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
                             event.get('location', ''),
                             event.get('performers', []),
                             json.dumps(event.get('pricing', {}))

@@ -1,0 +1,301 @@
+"""
+Website Event Parser - Extract Structured Event Data from Scraped Websites
+
+Purpose:
+    Parse scraped website content to extract structured event information
+    including dates, times, location, pricing, and description.
+    
+    Bridges the gap between unstructured website_content (text) and
+    structured event fields (event_datetime, schedule, pricing, etc.).
+    
+Critical Features:
+    - LLM-based extraction of structured event data from website content
+    - Handles various date/time formats and multilingual content
+    - Extracts pricing, location, and description
+    - Returns structured JSON that maps to events table schema
+    
+Navigation:
+    - parse_website_for_event_data(): Main entry point
+    - _build_extraction_prompt(): Creates LLM prompt for data extraction
+    - _validate_and_normalize(): Validates and normalizes extracted data
+    
+Design Decisions:
+    - Uses LLM for flexible parsing (handles any website format)
+    - Returns data matching events table schema (title, description, schedule, etc.)
+    - Graceful degradation (returns minimal data if parsing fails)
+    - Combines website content with poster text for better context
+    
+Dependencies:
+    - apps.enrichment.core.openrouter: LLM client for parsing
+    - dateutil.parser: Date parsing for validation
+    
+Example Usage:
+    from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
+    
+    event_data = await parse_website_for_event_data(
+        website_content="Event on September 28, 2025 at 11:00-17:00...",
+        poster_text="ILLUSTRATIEMARKT IN VOGELFREI",
+        vision_context={"overall_theme": "Art market"},
+        api_key=os.getenv('OPENROUTER_API_KEY'),
+        model="google/gemini-2.5-flash-lite-preview-09-2025"
+    )
+    # Returns: {
+    #     "title": "Illustratiemarkt",
+    #     "description": "...",
+    #     "event_datetime": "2025-09-28T11:00:00+00:00",
+    #     "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht",
+    #     "pricing": {"free": true},
+    #     ...
+    # }
+
+Performance Notes:
+    - LLM call: 1-2 seconds (300 tokens)
+    - Memory: ~2-5MB per parse
+    - Cost: ~$0.0001 per event (using Gemini Flash Lite)
+"""
+
+import json
+import logging
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+
+async def parse_website_for_event_data(
+    website_content: str,
+    poster_text: str,
+    vision_context: Dict[str, Any],
+    api_key: str,
+    model: str
+) -> Optional[Dict[str, Any]]:
+    """
+    Parse website content into structured event data.
+    
+    Extracts dates, times, location, pricing, and description from
+    unstructured website text using LLM.
+    
+    @param website_content: Scraped and synthesized website content
+    @type website_content: str
+    @param poster_text: Poster text for context
+    @type poster_text: str
+    @param vision_context: Vision analysis context
+    @type vision_context: Dict[str, Any]
+    @param api_key: OpenRouter API key
+    @type api_key: str
+    @param model: Model identifier
+    @type model: str
+    @return: Structured event data matching events table schema
+    @rtype: Optional[Dict[str, Any]]
+    """
+    if not website_content or len(website_content) < 50:
+        logger.warning("Insufficient website content for parsing")
+        return None
+    
+    try:
+        from apps.enrichment.core.openrouter import OpenRouterClient
+        
+        logger.info(f"🔍 Parsing website content for structured event data...")
+        
+        openrouter = OpenRouterClient(
+            api_key=api_key,
+            model=model
+        )
+        
+        prompt = _build_extraction_prompt(
+            website_content=website_content,
+            poster_text=poster_text,
+            vision_context=vision_context
+        )
+        
+        response = openrouter.generate_text(
+            prompt,
+            max_tokens=500,  # Increased to prevent truncation
+            temperature=0.1  # Lower temp for more deterministic JSON
+        )
+        
+        # Parse JSON response
+        try:
+            # Extract JSON from response (handle various formats)
+            json_str = response.strip()
+            
+            # Remove markdown code blocks if present
+            if '```json' in json_str:
+                json_str = json_str.split('```json')[1].split('```')[0].strip()
+            elif '```' in json_str:
+                json_str = json_str.split('```')[1].split('```')[0].strip()
+            
+            # Find JSON object boundaries (handle trailing text)
+            # Look for the outermost { }
+            start_idx = json_str.find('{')
+            if start_idx == -1:
+                logger.error(f"No JSON object found in response")
+                logger.error(f"Response was: {response[:300]}")
+                return None
+            
+            # Find matching closing brace
+            brace_count = 0
+            end_idx = -1
+            for i, char in enumerate(json_str[start_idx:], start=start_idx):
+                if char == '{':
+                    brace_count += 1
+                elif char == '}':
+                    brace_count -= 1
+                    if brace_count == 0:
+                        end_idx = i + 1
+                        break
+            
+            if end_idx == -1:
+                logger.error(f"No closing brace found for JSON object")
+                logger.error(f"Response was: {response[:300]}")
+                return None
+            
+            json_str = json_str[start_idx:end_idx]
+            
+            event_data = json.loads(json_str)
+            
+            # Validate and normalize
+            event_data = _validate_and_normalize(event_data)
+            
+            logger.info(f"✅ Parsed event data: {event_data.get('title', 'Untitled')}, {event_data.get('event_datetime', 'no datetime')}")
+            
+            return event_data
+            
+        except (json.JSONDecodeError, ValueError) as e:
+            logger.error(f"Failed to parse LLM response as JSON: {e}")
+            logger.error(f"Full response (first 500 chars): {response[:500]}")
+            logger.error(f"Extracted JSON string: {json_str[:500] if 'json_str' in locals() else 'N/A'}")
+            # Return None to let enrichment continue without website data
+            return None
+    
+    except Exception as e:
+        logger.error(f"Website event parsing failed: {e}", exc_info=True)
+        return None
+
+
+def _build_extraction_prompt(
+    website_content: str,
+    poster_text: str,
+    vision_context: Dict[str, Any]
+) -> str:
+    """
+    Build LLM prompt for extracting structured event data.
+    
+    @param website_content: Scraped website text
+    @type website_content: str
+    @param poster_text: Poster text for context
+    @type poster_text: str
+    @param vision_context: Vision analysis context
+    @type vision_context: Dict[str, Any]
+    @return: Extraction prompt
+    @rtype: str
+    """
+    return f"""Extract structured event information from the following website content.
+
+POSTER TEXT:
+{poster_text[:500]}
+
+POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+
+WEBSITE CONTENT:
+{website_content}
+
+YOUR TASK:
+Extract and structure the event information into JSON format.
+
+REQUIRED FIELDS:
+- title: Event title (string)
+- description: Event description (string, 1-3 paragraphs)
+- event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-09-28T11:00:00+00:00")
+- event_end_datetime: Event end datetime if available (string, ISO 8601 format)
+- location: Full venue address (string)
+- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
+- schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
+
+CRITICAL JSON RULES:
+1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)
+2. Always include timezone (use +00:00 for UTC, +01:00 for CET, +02:00 for CEST)
+3. Extract exact times if available, otherwise use 00:00:00 for date-only events
+4. If event is free/gratis, use {{"free": true}} for pricing
+5. If pricing is a range, use {{"min": 10, "max": 20, "currency": "EUR"}}
+6. Schedule array is for DISPLAY only, structured datetime goes in event_datetime
+7. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
+8. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
+9. Return ONLY valid, parseable JSON with NO markdown formatting
+
+EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
+{{
+  "title": "Illustratiemarkt",
+  "description": "An illustration market featuring work from Dutch and Belgian illustrators. Multiple artists showcase prints, originals, and screen prints.",
+  "event_datetime": "2025-09-28T11:00:00+02:00",
+  "event_end_datetime": "2025-09-28T17:00:00+02:00",
+  "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht, 3534 AM, Netherlands",
+  "pricing": {{"free": true}},
+  "schedule": ["Sunday, September 28, 2025", "11:00 - 17:00"]
+}}
+
+CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
+
+
+def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Validate and normalize extracted event data.
+    
+    Ensures data matches events table schema and handles edge cases.
+    
+    @param event_data: Raw event data from LLM
+    @type event_data: Dict[str, Any]
+    @return: Validated and normalized event data
+    @rtype: Dict[str, Any]
+    """
+    # Ensure required fields exist
+    normalized = {
+        'title': event_data.get('title', 'Untitled Event'),
+        'description': event_data.get('description', ''),
+        'location': event_data.get('location', ''),
+        'schedule': event_data.get('schedule', []),
+        'pricing': event_data.get('pricing', {}),
+        'performers': event_data.get('performers', [])
+    }
+    
+    # Parse and validate event_datetime
+    event_datetime_str = event_data.get('event_datetime')
+    if event_datetime_str:
+        try:
+            from dateutil import parser as dateutil_parser
+            # Parse datetime string
+            dt = dateutil_parser.isoparse(event_datetime_str)
+            normalized['event_datetime'] = dt.isoformat()
+            
+            # Also store in event_datetimes array
+            normalized['event_datetimes'] = [dt.isoformat()]
+            
+            # Add end datetime if available
+            event_end_datetime_str = event_data.get('event_end_datetime')
+            if event_end_datetime_str:
+                try:
+                    end_dt = dateutil_parser.isoparse(event_end_datetime_str)
+                    normalized['event_datetimes'].append(end_dt.isoformat())
+                except (ValueError, TypeError):
+                    pass
+        
+        except (ValueError, TypeError) as e:
+            logger.warning(f"Failed to parse event_datetime '{event_datetime_str}': {e}")
+            normalized['event_datetime'] = None
+            normalized['event_datetimes'] = []
+    else:
+        normalized['event_datetime'] = None
+        normalized['event_datetimes'] = []
+    
+    # Ensure schedule is an array
+    if isinstance(normalized['schedule'], str):
+        normalized['schedule'] = [normalized['schedule']]
+    elif not isinstance(normalized['schedule'], list):
+        normalized['schedule'] = []
+    
+    # Ensure pricing is a dict
+    if not isinstance(normalized['pricing'], dict):
+        normalized['pricing'] = {}
+    
+    return normalized
+
