@@ -133,16 +133,17 @@ class Database:
         Get all enriched events for landing page.
         
         Shows only the first event per poster to avoid duplicate poster images.
-        Includes vision_context for rich tagging.
+        Includes vision_context for rich tagging and venue city information.
         
         @type limit: int
         @param limit: Maximum number of events to return
         
         @rtype: List[EventSummary]
-        @return: List of event summaries
+        @return: List of event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
             # Use subquery to get only the first event per poster, then order by date
+            # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
                 WITH first_events AS (
                     SELECT DISTINCT ON (p.poster_id)
@@ -157,12 +158,17 @@ class Database:
                         e.event_datetime,
                         e.location,
                         e.performers,
-                        v.vision_context
+                        v.vision_context,
+                        ven.name as venue_name,
+                        ven.google_places::text as venue_google_places
                     FROM posters p
                     JOIN events e ON p.poster_id = e.poster_id
                     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
+                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                        AND (ven.confidence IS NULL OR ven.confidence >= $2)
                     WHERE p.status = 'enriched'
-                    ORDER BY p.poster_id, e.event_id
+                    ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
                 )
                 SELECT * FROM first_events
                 ORDER BY 
@@ -171,7 +177,7 @@ class Database:
                          ELSE enriched_at 
                     END DESC
                 LIMIT $1
-            """, limit)
+            """, limit, CONFIDENCE_THRESHOLD)
             
             events = []
             for row in rows:
@@ -188,12 +194,83 @@ class Database:
                         except Exception as e:
                             logger.warning(f"Failed to parse vision_context in summary: {e}")
                 
+                # Extract city from venue google_places data
+                venue_city = None
+                venue_google_places_raw = row.get('venue_google_places')
+                if venue_google_places_raw:
+                    google_places = self._parse_json(venue_google_places_raw)
+                    if google_places and isinstance(google_places, dict):
+                        logger.debug(f"Google Places data keys: {list(google_places.keys())}")
+                        
+                        # Try multiple strategies to extract city
+                        
+                        # Strategy 1: Try addressComponents (New API format)
+                        address_components = google_places.get('addressComponents', [])
+                        if address_components:
+                            logger.debug(f"Found {len(address_components)} address components")
+                            for component in address_components:
+                                types = component.get('types', [])
+                                if 'locality' in types:
+                                    venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                                    logger.info(f"✅ Extracted city from addressComponents: {venue_city}")
+                                    break
+                        
+                        # Strategy 2: Try address_components (old format)
+                        if not venue_city:
+                            address_components_old = google_places.get('address_components', [])
+                            if address_components_old:
+                                logger.debug(f"Found {len(address_components_old)} old format address components")
+                                for component in address_components_old:
+                                    types = component.get('types', [])
+                                    if 'locality' in types:
+                                        venue_city = component.get('longText') or component.get('long_name')
+                                        logger.info(f"✅ Extracted city from old address_components: {venue_city}")
+                                        break
+                        
+                        # Strategy 3: Parse from formatted address (extract city part)
+                        if not venue_city:
+                            address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+                            if address:
+                                logger.info(f"🔍 Full address to parse: '{address}'")
+                                # Split by comma and look for city pattern
+                                # Format: "Street Number, PostalCode City" or "Street Number, PostalCode City, Country"
+                                parts = [p.strip() for p in address.split(',')]
+                                
+                                # Skip first part (street address), look at subsequent parts
+                                for i, part in enumerate(parts[1:], start=1):  # Start from index 1, skip street
+                                    words = part.split()
+                                    if not words:
+                                        continue
+                                    
+                                    # Look for postal code + city pattern
+                                    # Postal code typically starts with digits (e.g., "3511 WC")
+                                    # City comes after the postal code
+                                    if words[0] and any(c.isdigit() for c in words[0]):
+                                        # First word looks like postal code, rest is likely the city
+                                        # Skip postal code components (words with digits)
+                                        city_words = []
+                                        for word in words:
+                                            # Skip words that are part of postal code (contain digits)
+                                            # or common postal code letters (like "WC", "AR", etc - 1-2 uppercase letters)
+                                            if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                                                city_words.append(word)
+                                        
+                                        if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                                            venue_city = ' '.join(city_words)
+                                            logger.info(f"✅ Extracted city: {venue_city} from part: {part}")
+                                            break
+                        
+                        if not venue_city:
+                            logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}, address: {google_places.get('address', 'N/A')}")
+                
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=row['event_datetime'],
                     location=row['location'],
+                    venue_name=row.get('venue_name'),
+                    venue_city=venue_city,
                     performers=row['performers'],
                     overall_theme=row['overall_theme'],
                     atmosphere=row['atmosphere'],
@@ -313,17 +390,34 @@ class Database:
                         logger.warning(f"Failed to parse vision_context: {e}, data: {vc_data}")
             
             # Build Event object with new datetime fields (safe access)
-            event = Event(
-                event_id=str(event_row['event_id']),
-                title=event_row['title'],
-                description=event_row.get('description'),
-                schedule=event_row.get('schedule'),
-                event_datetime=event_row.get('event_datetime'),
-                event_datetimes=event_row.get('event_datetimes'),
-                location=event_row.get('location'),
-                performers=event_row.get('performers'),
-                pricing=pricing_value
-            )
+            # Handle case where no event exists (LEFT JOIN returns NULL)
+            event = None
+            if event_row['event_id'] is not None and event_row['title'] is not None:
+                event = Event(
+                    event_id=str(event_row['event_id']),
+                    title=event_row['title'],
+                    description=event_row.get('description'),
+                    schedule=event_row.get('schedule'),
+                    event_datetime=event_row.get('event_datetime'),
+                    event_datetimes=event_row.get('event_datetimes'),
+                    location=event_row.get('location'),
+                    performers=event_row.get('performers'),
+                    pricing=pricing_value
+                )
+            else:
+                # No event record exists - create a minimal placeholder
+                logger.warning(f"No event record found for poster {poster_id}")
+                event = Event(
+                    event_id='placeholder',
+                    title='Event Information Pending',
+                    description='Event details are being processed.',
+                    schedule=None,
+                    event_datetime=None,
+                    event_datetimes=None,
+                    location=None,
+                    performers=None,
+                    pricing=None
+                )
             
             # Build Entity objects - parse JSONB strings (safe parsing)
             entities = []

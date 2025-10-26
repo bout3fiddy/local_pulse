@@ -1,5 +1,5 @@
 """
-De Onderbuik Frontend Web Application.
+Local Pulse Frontend Web Application.
 
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 import logging
+import hashlib
 from pathlib import Path
 
 from apps.frontend.database import db
@@ -41,17 +42,76 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 # Add custom Jinja filters
 def safe_dict(value):
-    """Return value if it's a dict, otherwise None"""
+    """
+    Return value if it's a dict, otherwise None.
+    
+    @type value: any
+    @param value: Value to check
+    
+    @rtype: dict or None
+    @return: Value if dict, otherwise None
+    """
     return value if isinstance(value, dict) else None
 
+
 def format_entity_type(value):
-    """Format entity type: visual_artist → Visual Artist"""
+    """
+    Format entity type: visual_artist → Visual Artist.
+    
+    @type value: str
+    @param value: Entity type string
+    
+    @rtype: str
+    @return: Formatted entity type
+    """
     if not value:
         return value
     return value.replace('_', ' ').title()
 
+
+def city_to_color(city):
+    """
+    Generate a consistent color for a city using hash-based color generation.
+    
+    Uses MD5 hash to ensure same city always gets same color.
+    Returns a color from a curated palette of distinct, readable colors.
+    
+    @type city: str
+    @param city: City name
+    
+    @rtype: str
+    @return: CSS color value (hex or color name)
+    """
+    if not city:
+        return "#64748b"  # Default gray
+    
+    # Curated palette of distinct, vibrant colors for terminal theme
+    color_palette = [
+        "#8b5cf6",  # Purple (like music tag)
+        "#06b6d4",  # Cyan (like art tag)
+        "#10b981",  # Green
+        "#f97316",  # Orange
+        "#ec4899",  # Pink
+        "#eab308",  # Yellow
+        "#ef4444",  # Red
+        "#3b82f6",  # Blue
+        "#14b8a6",  # Teal
+        "#f59e0b",  # Amber
+        "#8b5cf6",  # Violet
+        "#84cc16",  # Lime
+    ]
+    
+    # Generate hash from city name
+    hash_value = int(hashlib.md5(city.encode()).hexdigest(), 16)
+    
+    # Select color from palette based on hash
+    color_index = hash_value % len(color_palette)
+    return color_palette[color_index]
+
+
 templates.env.filters['safe_dict'] = safe_dict
 templates.env.filters['format_entity_type'] = format_entity_type
+templates.env.filters['city_to_color'] = city_to_color
 
 
 @app.on_event("startup")

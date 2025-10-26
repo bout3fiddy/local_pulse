@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     gcs_bucket: str = "localpulse-posters"
     
     # Application
-    app_name: str = "De Onderbuik"
+    app_name: str = "Local Pulse"
     debug: bool = True
     
     class Config:

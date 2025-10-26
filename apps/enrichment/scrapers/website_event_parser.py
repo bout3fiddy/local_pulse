@@ -110,20 +110,49 @@ async def parse_website_for_event_data(
         
         response = openrouter.generate_text(
             prompt,
-            max_tokens=300,
-            temperature=0.2
+            max_tokens=500,  # Increased to prevent truncation
+            temperature=0.1  # Lower temp for more deterministic JSON
         )
         
         # Parse JSON response
         try:
-            # Extract JSON from response (handle markdown code blocks)
+            # Extract JSON from response (handle various formats)
             json_str = response.strip()
-            if '```json' in json_str:
-                json_str = json_str.split('```json')[1].split('```')[0]
-            elif '```' in json_str:
-                json_str = json_str.split('```')[1].split('```')[0]
             
-            event_data = json.loads(json_str.strip())
+            # Remove markdown code blocks if present
+            if '```json' in json_str:
+                json_str = json_str.split('```json')[1].split('```')[0].strip()
+            elif '```' in json_str:
+                json_str = json_str.split('```')[1].split('```')[0].strip()
+            
+            # Find JSON object boundaries (handle trailing text)
+            # Look for the outermost { }
+            start_idx = json_str.find('{')
+            if start_idx == -1:
+                logger.error(f"No JSON object found in response")
+                logger.error(f"Response was: {response[:300]}")
+                return None
+            
+            # Find matching closing brace
+            brace_count = 0
+            end_idx = -1
+            for i, char in enumerate(json_str[start_idx:], start=start_idx):
+                if char == '{':
+                    brace_count += 1
+                elif char == '}':
+                    brace_count -= 1
+                    if brace_count == 0:
+                        end_idx = i + 1
+                        break
+            
+            if end_idx == -1:
+                logger.error(f"No closing brace found for JSON object")
+                logger.error(f"Response was: {response[:300]}")
+                return None
+            
+            json_str = json_str[start_idx:end_idx]
+            
+            event_data = json.loads(json_str)
             
             # Validate and normalize
             event_data = _validate_and_normalize(event_data)
@@ -134,7 +163,9 @@ async def parse_website_for_event_data(
             
         except (json.JSONDecodeError, ValueError) as e:
             logger.error(f"Failed to parse LLM response as JSON: {e}")
-            logger.error(f"Response was: {response[:200]}")
+            logger.error(f"Full response (first 500 chars): {response[:500]}")
+            logger.error(f"Extracted JSON string: {json_str[:500] if 'json_str' in locals() else 'N/A'}")
+            # Return None to let enrichment continue without website data
             return None
     
     except Exception as e:
@@ -181,19 +212,21 @@ REQUIRED FIELDS:
 - pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
 - schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
 
-CRITICAL RULES:
+CRITICAL JSON RULES:
 1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)
 2. Always include timezone (use +00:00 for UTC, +01:00 for CET, +02:00 for CEST)
 3. Extract exact times if available, otherwise use 00:00:00 for date-only events
 4. If event is free/gratis, use {{"free": true}} for pricing
 5. If pricing is a range, use {{"min": 10, "max": 20, "currency": "EUR"}}
 6. Schedule array is for DISPLAY only, structured datetime goes in event_datetime
-7. Return ONLY valid JSON, no explanations
+7. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
+8. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
+9. Return ONLY valid, parseable JSON with NO markdown formatting
 
-EXAMPLE OUTPUT:
+EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
 {{
   "title": "Illustratiemarkt",
-  "description": "An illustration market featuring work from Dutch and Belgian illustrators...",
+  "description": "An illustration market featuring work from Dutch and Belgian illustrators. Multiple artists showcase prints, originals, and screen prints.",
   "event_datetime": "2025-09-28T11:00:00+02:00",
   "event_end_datetime": "2025-09-28T17:00:00+02:00",
   "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht, 3534 AM, Netherlands",
@@ -201,7 +234,7 @@ EXAMPLE OUTPUT:
   "schedule": ["Sunday, September 28, 2025", "11:00 - 17:00"]
 }}
 
-Return ONLY the JSON, nothing else."""
+CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
 
 
 def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
