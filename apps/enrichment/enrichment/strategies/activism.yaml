@@ -60,9 +60,12 @@ consolidation:
 
     For News Articles extraction:
     - Extract recent news about protests, demonstrations, campaigns
-    - Include article title, URL, source, and publication date
+    - For each article, extract: title, URL, source (domain name only), date
+    - Source should be the clean domain name (e.g., "theguardian.com", "bbc.com")
+    - Extract domain by parsing the URL - DO NOT use placeholder text
     - Focus on movement progress, event coverage, policy impacts
     - Include in filtered_data.news_articles as array of objects
+    - Example format: [{"title": "Protest Draws Thousands", "url": "https://theguardian.com/world/protest-thousands", "source": "theguardian.com", "date": "2024-05-10"}]
     - Limit to 3-5 most relevant recent articles
 
   relevance_criteria:
