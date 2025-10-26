@@ -558,7 +558,6 @@ Search Results:
         "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
         "confidence": 0.0-1.0,
         "insights": "Brief insights about what {entity_name} specifically is and does",
-        "is_musical": true/false,
         "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context",
         "key_facts": [
             "List of 3-5 key factual points specifically about {entity_name}"
@@ -753,7 +752,6 @@ FORMAT REQUIREMENTS:
                 "entity_type": entity_analysis.get("entity_type", entity_type),
                 "confidence": entity_analysis.get("confidence", 0.8),
                 "insights": entity_analysis.get("insights", ""),
-                "is_musical": entity_analysis.get("is_musical", False),
                 "social_media": social_media,
                 "description": entity_analysis.get("description", ""),
                 "enrichment_data": {
