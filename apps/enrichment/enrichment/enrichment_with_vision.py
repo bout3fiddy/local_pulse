@@ -119,6 +119,35 @@ class EnrichmentWithVision:
             events = vision_data['events']
             website_content = vision_data.get('website_content', '')
             
+            # Parse website content for structured event data (dates, times, pricing)
+            if website_content and len(website_content) > 100:
+                logger.info(f"🌐 Parsing website content for structured event data...")
+                from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
+                import os
+                
+                try:
+                    parsed_event_data = await parse_website_for_event_data(
+                        website_content=website_content,
+                        poster_text=poster_text,
+                        vision_context=vision_context,
+                        api_key=os.getenv('OPENROUTER_API_KEY'),
+                        model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite')
+                    )
+                    
+                    if parsed_event_data:
+                        # Merge parsed data with vision-extracted events
+                        if events:
+                            # Augment first event with structured data from website
+                            events[0].update(parsed_event_data)
+                            logger.info(f"✅ Augmented event with parsed website data: {parsed_event_data.get('event_datetime', 'no datetime')}")
+                        else:
+                            # Create new event from website data
+                            events = [parsed_event_data]
+                            logger.info(f"✅ Created event from parsed website data: {parsed_event_data.get('title', 'Untitled')}")
+                except Exception as e:
+                    logger.error(f"⚠️  Website parsing failed: {e}", exc_info=True)
+                    logger.warning("Continuing with vision-extracted event data")
+            
             # Note: Event description enhancement happens after entity enrichment
             # to utilize all enriched entity data (see below)
             
@@ -467,16 +496,43 @@ class EnrichmentWithVision:
                     # Store events
                     events = enrichment_data.get('events', [])
                     for event in events:
+                        # Parse event_datetime if provided as string (from website parser)
+                        event_datetime = event.get('event_datetime')
+                        if event_datetime and isinstance(event_datetime, str):
+                            from dateutil import parser as dateutil_parser
+                            try:
+                                event_datetime = dateutil_parser.isoparse(event_datetime)
+                            except (ValueError, TypeError):
+                                logger.warning(f"Failed to parse event_datetime: {event_datetime}")
+                                event_datetime = None
+                        
+                        # Parse event_datetimes array if provided
+                        event_datetimes = event.get('event_datetimes', [])
+                        parsed_datetimes = []
+                        if event_datetimes:
+                            from dateutil import parser as dateutil_parser
+                            for dt_str in event_datetimes:
+                                try:
+                                    if isinstance(dt_str, str):
+                                        parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                    else:
+                                        parsed_datetimes.append(dt_str)
+                                except (ValueError, TypeError):
+                                    continue
+                        
                         await conn.execute("""
                             INSERT INTO events (
                                 poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
                                 location, performers, pricing
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                         """,
                             poster_id,
                             event.get('title', 'Untitled Event'),
                             event.get('description', ''),
                             event.get('schedule', []),
+                            event_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
                             event.get('location', ''),
                             event.get('performers', []),
                             json.dumps(event.get('pricing', {}))
