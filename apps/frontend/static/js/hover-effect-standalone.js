@@ -1,6 +1,12 @@
 /**
  * Standalone hover effect implementation (no ES6 modules)
  * All code in one file for maximum compatibility
+ * 
+ * Features:
+ * - Character-by-character animation with random substitution
+ * - Adaptive animation speed based on text length
+ * - Skips animation for long text (>100 characters) to avoid annoying effects on paragraphs
+ * - Uses GSAP and SplitType for smooth animations
  */
 
 (function() {
@@ -129,6 +135,18 @@
     }
     
     /**
+     * Check if text is too long for animation (short paragraph or above)
+     * @param {HTMLElement} element - Element to check
+     * @returns {boolean} - True if text is short enough to animate
+     */
+    function shouldAnimateText(element) {
+        const text = element.textContent || '';
+        const charCount = text.trim().length;
+        // Skip animation for text longer than 100 characters (short paragraph threshold)
+        return charCount <= 100;
+    }
+    
+    /**
      * Initialize hover effects
      */
     function init() {
@@ -140,7 +158,8 @@
             console.log(`   Found ${hoverGroups.length} hover groups`);
             
             hoverGroups.forEach(group => {
-                const targets = Array.from(group.querySelectorAll('.hover-effect'));
+                const targets = Array.from(group.querySelectorAll('.hover-effect'))
+                    .filter(shouldAnimateText);
                 const animators = targets.map(target => new TextAnimator(target));
                 
                 group.addEventListener('mouseenter', () => {
@@ -153,6 +172,9 @@
             console.log(`   Found ${standaloneEffects.length} standalone effects`);
             
             standaloneEffects.forEach(element => {
+                if (!shouldAnimateText(element)) {
+                    return; // Skip long text elements
+                }
                 const animator = new TextAnimator(element);
                 element.addEventListener('mouseenter', () => {
                     animator.animate();
