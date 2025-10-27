@@ -216,6 +216,32 @@ async def event_page(request: Request, poster_id: str):
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 
+@app.get("/about", response_class=HTMLResponse)
+async def about_page(request: Request):
+    """
+    About page with mission, values, and founder information.
+    
+    @type request: Request
+    @param request: FastAPI request object
+    
+    @rtype: HTMLResponse
+    @return: Rendered about page HTML
+    """
+    try:
+        logger.info("📖 Rendering about page")
+        
+        return templates.TemplateResponse(
+            "about.html.j2",
+            {
+                "request": request,
+                "site_name": settings.app_name
+            }
+        )
+    except Exception as e:
+        logger.error(f"Error rendering about page: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load about page: {str(e)}")
+
+
 @app.get("/health")
 async def health_check():
     """
