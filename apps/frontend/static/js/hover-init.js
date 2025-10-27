@@ -5,6 +5,7 @@
  * Key Components:
  * - Applies TextAnimator to all elements with .hover-effect class
  * - Handles both individual elements and grouped hover targets
+ * - Skips animation for long text (>100 characters) to avoid annoying effects on paragraphs
  * 
  * Navigation:
  * - Used in event_page.html.j2 for artist/venue cards
@@ -13,10 +14,23 @@
  * Design Choices:
  * - Automatic initialization on page load
  * - Supports both standalone and grouped hover triggers
+ * - Text length filtering: only short text (<= 100 chars) gets animated
  * - Non-blocking initialization with proper error handling
  */
 
 import { TextAnimator } from './text-animator.js';
+
+/**
+ * Check if text is too long for animation (short paragraph or above)
+ * @param {HTMLElement} element - Element to check
+ * @returns {boolean} - True if text is short enough to animate
+ */
+const shouldAnimateText = (element) => {
+  const text = element.textContent || '';
+  const charCount = text.trim().length;
+  // Skip animation for text longer than 100 characters (short paragraph threshold)
+  return charCount <= 100;
+};
 
 /**
  * Initialize hover effects on all elements with hover-effect class
@@ -25,7 +39,8 @@ const init = () => {
   try {
     // Find all hover groups (e.g., artist cards, performer cards)
     document.querySelectorAll('.hover-group').forEach(group => {
-      const targets = Array.from(group.querySelectorAll('.hover-effect'));
+      const targets = Array.from(group.querySelectorAll('.hover-effect'))
+        .filter(shouldAnimateText);
       const animators = targets.map(target => new TextAnimator(target));
 
       group.addEventListener('mouseenter', () => {
@@ -35,6 +50,9 @@ const init = () => {
 
     // Find all standalone hover effects (links, standalone text)
     document.querySelectorAll('.hover-effect:not(.hover-group .hover-effect)').forEach(element => {
+      if (!shouldAnimateText(element)) {
+        return; // Skip long text elements
+      }
       const animator = new TextAnimator(element);
       element.addEventListener('mouseenter', () => {
         animator.animate();
