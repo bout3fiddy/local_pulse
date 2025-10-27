@@ -2,6 +2,11 @@
 
 {% block title %}About - {{ site_name }}{% endblock %}
 
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://unpkg.com/split-type"></script>
+{% endblock %}
+
 {% block breadcrumb %}
 <nav class="breadcrumb">
     <span>~/about</span>
@@ -11,7 +16,7 @@
 {% block content %}
 <main class="container">
     <!-- Mission and Core Values Section -->
-    <div class="box" data-title="MISSION & VALUES">
+    <div class="box" data-title="OUR STORY">
         <div class="box-content">
             <h1 class="event-title-large">▓▓ A LIVELY CITY AT A GLANCE ▓▓</h1>
             <p class="event-subtitle">Transforming posters into discoverable events</p>
@@ -24,53 +29,15 @@
                 
                 <div style="background: var(--bg-tertiary); padding: 1.5em; border-radius: 8px; border-left: 4px solid var(--accent-yellow); margin: 1.5em 0;">
                     <h3 style="color: var(--accent-yellow); font-size: 1em; margin-bottom: 1em;">The Story Behind Local Pulse</h3>
-                    <p style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
-                        Picture this: you're biking through Utrecht on a Friday evening, passing cafes and community boards plastered with colorful posters. Jazz nights, art exhibitions, poetry readings, community gatherings—each one promising connection and discovery. But here's the problem: these gems are scattered across dozens of platforms, buried in social media feeds, or simply invisible to anyone not walking past that specific cafe.
+                    <p class="hover-effect" style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
+                        Picture this: you're biking through your city on a Friday evening, passing cafes and community boards plastered with colorful posters. Jazz nights, art exhibitions, poetry readings, community gatherings—each one promising connection and discovery. But here's the problem: these gems are scattered across dozens of platforms, buried in social media feeds, or simply invisible to anyone not walking past that specific cafe.
                     </p>
-                    <p style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
-                        Local Pulse was born from this frustration. As someone who moved between cities, constantly building new connections, I realized that the most interesting events were right there on the walls—but there was no way to discover them digitally. The solution? Turn posters into discoverable events. No complex profiles, no multiple platform management, no fragmentation. Just take a picture of a poster, and suddenly the whole city becomes searchable.
+                    <p class="hover-effect" style="margin-bottom: 1em; line-height: 1.7; font-size: 0.95em;">
+                        Local Pulse was born from this frustration. As people who moved between cities, constantly building new connections, we realized that the most interesting events were right there on the walls; but there was no way to discover them digitally. The solution? Turn posters into discoverable events. No complex profiles, no multiple platform management, no fragmentation. Just take a picture of a poster, and suddenly the whole city becomes searchable.
                     </p>
-                    <p style="line-height: 1.7; font-size: 0.95em;">
-                        Our vision is simple: eliminate the fragmentation in event discovery. Help event organizers reach audiences effortlessly, and help event seekers discover what's happening around them. Because every Friday evening should feel like the city is inviting you out.
+                    <p class="hover-effect" style="line-height: 1.7; font-size: 0.95em;">
+                        Our vision is simple: eliminate the fragmentation in event discovery. Help event organizers reach audiences effortlessly, and help event seekers discover what's happening around them. Because every evening should feel like the city is inviting you out.
                     </p>
-                </div>
-                
-                <h2 style="color: var(--accent-cyan); font-size: 1.2em; margin-bottom: 1em;">Core Values</h2>
-                <div class="values-grid" style="display: grid; gap: 1.5em; margin-top: 1em; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
-                    <div class="value-card" data-color="green">
-                        <div class="value-icon">📸</div>
-                        <h3 class="value-title">Posters-First Approach</h3>
-                        <p class="value-description">Minimal friction for event organizers. Just take a picture of your poster - no complex profiles, no multiple platform management.</p>
-                        <div class="value-glow"></div>
-                    </div>
-                    
-                    <div class="value-card" data-color="blue">
-                        <div class="value-icon">🛡️</div>
-                        <h3 class="value-title">Privacy & Respect</h3>
-                        <p class="value-description">Minimal user data collection. We avoid exploitative attention farming and respect user privacy above all.</p>
-                        <div class="value-glow"></div>
-                    </div>
-                    
-                    <div class="value-card" data-color="yellow">
-                        <div class="value-icon">🤝</div>
-                        <h3 class="value-title">Community Connection</h3>
-                        <p class="value-description">Building welcoming spaces where people feel connected to their city and each other. Making lonely Friday evenings feel inviting.</p>
-                        <div class="value-glow"></div>
-                    </div>
-                    
-                    <div class="value-card" data-color="purple">
-                        <div class="value-icon">⚡</div>
-                        <h3 class="value-title">Simplicity & Accessibility</h3>
-                        <p class="value-description">Clear, legible presentation over complexity. Fast loading, mobile responsive, and easy to use for everyone.</p>
-                        <div class="value-glow"></div>
-                    </div>
-                    
-                    <div class="value-card" data-color="cyan">
-                        <div class="value-icon">🌱</div>
-                        <h3 class="value-title">Sustainable Operations</h3>
-                        <p class="value-description">Cost-conscious and efficient operations. Building a lean system that can sustain itself while serving the community.</p>
-                        <div class="value-glow"></div>
-                    </div>
                 </div>
             </div>
         </div>
@@ -84,12 +51,10 @@
                     <div class="portrait-container">
                         <img src="/static/images/NANDA-333 copy 2.jpg" 
                              alt="Portrait of Swadhin Nanda - serious" 
-                             class="portrait-image portrait-serious"
-                             style="width: 100%; border-radius: 8px; border: 2px solid var(--border-color);">
+                             class="portrait-image portrait-serious">
                         <img src="/static/images/NANDA-347 copy 3.jpg" 
                              alt="Portrait of Swadhin Nanda - laughing" 
-                             class="portrait-image portrait-laughing"
-                             style="width: 100%; border-radius: 8px; border: 2px solid var(--border-color); position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 0.3s ease;">
+                             class="portrait-image portrait-laughing">
                     </div>
                     <p style="text-align: center; font-size: 0.8em; color: var(--fg-tertiary); margin-top: 0.5em;">
                         Hover to see the real me! 😄
@@ -129,5 +94,86 @@
             </div>
         </div>
     </div>
+
+    <!-- Contact Form Section -->
+    <div class="box" data-title="GET IN TOUCH" style="margin-top: 2em;">
+        <div class="box-content">
+            <div class="contact-container">
+                <div class="contact-intro">
+                    <h2 style="color: var(--accent-cyan); font-size: 1.5em; margin-bottom: 0.5em;">
+                        💬 Let's Connect
+                    </h2>
+                    <p style="color: var(--fg-secondary); line-height: 1.7; margin-bottom: 2em;">
+                        Have questions, feedback, or want to collaborate? We'd love to hear from you. 
+                        Fill out the form below and we'll get back to you as soon as possible.
+                    </p>
+                </div>
+
+                <!-- Custom Styled Contact Form -->
+                <form 
+                    action="https://docs.google.com/forms/d/e/1FAIpQLSeZ8xyObSZGC8E_ZSppxkmQfrUeBXaJ46rDNLGJeltOa-Tzfg/formResponse"
+                    target="hidden_iframe"
+                    onsubmit="submitted=true;"
+                    class="contact-form">
+                    
+                    <div class="form-group">
+                        <label for="entry.1820578280" class="form-label">Name</label>
+                        <input type="text" 
+                               id="entry.1820578280" 
+                               name="entry.1820578280" 
+                               class="form-input" 
+                               required 
+                               placeholder="Your name">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="entry.2100823859" class="form-label">Email</label>
+                        <input type="email" 
+                               id="entry.2100823859" 
+                               name="entry.2100823859" 
+                               class="form-input" 
+                               required 
+                               placeholder="your@email.com">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="entry.1269452770" class="form-label">Message</label>
+                        <textarea id="entry.1269452770" 
+                                  name="entry.1269452770" 
+                                  class="form-textarea" 
+                                  required 
+                                  rows="6" 
+                                  placeholder="Your message..."></textarea>
+                    </div>
+
+                    <input type="hidden" name="fvv" value="1">
+                    <input type="hidden" name="fbzx" value="-2976391756312205131">
+                    <input type="hidden" name="pageHistory" value="0">
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn-submit">
+                            <span class="btn-text">Send Message</span>
+                            <span class="btn-icon">→</span>
+                        </button>
+                    </div>
+                </form>
+                
+                <iframe name="hidden_iframe" id="hidden_iframe" style="display:none;" 
+                        onload="if(submitted) { document.getElementById('thankYouMessage').style.display='block'; document.querySelector('.contact-form').reset(); }"></iframe>
+                
+                <div id="thankYouMessage" class="form-message success" style="display: none; margin-top: 1.5em;">
+                    ✓ Message sent! We'll get back to you soon.
+                </div>
+            </div>
+        </div>
+    </div>
 </main>
+
+{% block extra_scripts %}
+<script src="/static/js/hover-effect-standalone.js"></script>
+<script>
+var submitted = false;
+</script>
+{% endblock %}
+
 {% endblock %}
