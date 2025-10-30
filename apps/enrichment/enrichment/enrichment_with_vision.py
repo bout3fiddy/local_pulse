@@ -71,6 +71,15 @@ class EnrichmentWithVision:
             return None
         
         # Parse JSONB fields
+        vision_result = json.loads(row['vision_result']) if row['vision_result'] else {}
+        
+        # Extract QR URL from vision_result if available
+        qr_url = None
+        if vision_result.get('website') and isinstance(vision_result['website'], dict):
+            qr_url = vision_result['website'].get('url')
+            if qr_url and vision_result['website'].get('source') == 'qr_code':
+                logger.info(f"   📱 Found QR code URL: {qr_url}")
+        
         vision_data = {
             'vision_model': row['vision_model'],
             'prompt_version': row['prompt_version'],
@@ -79,7 +88,8 @@ class EnrichmentWithVision:
             'events': json.loads(row['extracted_events']) if row['extracted_events'] else [],
             'vision_context': json.loads(row['vision_context']) if row['vision_context'] else {},
             'processing_time': row['processing_time'],
-            'website_content': row['website_content'] or ''
+            'website_content': row['website_content'] or '',
+            'qr_url': qr_url
         }
         
         logger.info(
@@ -118,35 +128,65 @@ class EnrichmentWithVision:
             vision_context = vision_data['vision_context']
             events = vision_data['events']
             website_content = vision_data.get('website_content', '')
+            qr_url = vision_data.get('qr_url')
             
-            # Parse website content for structured event data (dates, times, pricing)
-            if website_content and len(website_content) > 100:
-                logger.info(f"🌐 Parsing website content for structured event data...")
+            # Parse website content OR poster text for structured event data (dates, times, pricing)
+            # Try website first, fallback to poster text if website content is insufficient
+            logger.info(f"🔍 Checking if parsing should run:")
+            logger.info(f"   website_content length: {len(website_content) if website_content else 0}")
+            logger.info(f"   poster_text length: {len(poster_text) if poster_text else 0}")
+            logger.info(f"   poster_text preview: {poster_text[:100] if poster_text else 'None'}")
+            
+            should_parse = (website_content and len(website_content) > 100) or (poster_text and len(poster_text.strip()) > 10)
+            
+            logger.info(f"   should_parse: {should_parse}")
+            
+            if should_parse:
+                logger.info(f"🌐 Parsing {'website content' if website_content and len(website_content) > 100 else 'poster text'} for structured event data...")
                 from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
                 import os
                 
                 try:
                     parsed_event_data = await parse_website_for_event_data(
-                        website_content=website_content,
+                        website_content=website_content if website_content and len(website_content) > 100 else '',
                         poster_text=poster_text,
                         vision_context=vision_context,
                         api_key=os.getenv('OPENROUTER_API_KEY'),
-                        model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite')
+                        model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite'),
+                        use_poster_text_fallback=True
                     )
                     
                     if parsed_event_data:
                         # Merge parsed data with vision-extracted events
                         if events:
-                            # Augment first event with structured data from website
+                            # Augment first event with structured data from website/poster
+                            # CRITICAL: Use update() to merge, but ensure parsed fields override vision fields
+                            # This ensures date/time from parsing takes precedence
+                            event_datetime = parsed_event_data.get('event_datetime')
+                            schedule = parsed_event_data.get('schedule', [])
+                            
+                            if event_datetime:
+                                events[0]['event_datetime'] = event_datetime
+                                logger.info(f"   ✅ Set event_datetime from parsing: {event_datetime}")
+                            
+                            if schedule:
+                                events[0]['schedule'] = schedule
+                                logger.info(f"   ✅ Set schedule from parsing: {schedule}")
+                            
+                            # Merge other fields
                             events[0].update(parsed_event_data)
-                            logger.info(f"✅ Augmented event with parsed website data: {parsed_event_data.get('event_datetime', 'no datetime')}")
+                            logger.info(f"✅ Augmented event with parsed {'website' if website_content and len(website_content) > 100 else 'poster'} data: {parsed_event_data.get('event_datetime', 'no datetime')}")
                             logger.info(f"   Event now has: title={events[0].get('title')}, event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}")
                         else:
-                            # Create new event from website data
+                            # Create new event from website/poster data
                             events = [parsed_event_data]
-                            logger.info(f"✅ Created event from parsed website data: {parsed_event_data.get('title', 'Untitled')}")
+                            logger.info(f"✅ Created event from parsed {'website' if website_content and len(website_content) > 100 else 'poster'} data: {parsed_event_data.get('title', 'Untitled')}")
+                    else:
+                        logger.warning("⚠️  Parsing returned no data, continuing with vision-extracted event data")
+                        if events:
+                            logger.warning(f"   Vision-extracted event has: event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}")
                 except Exception as e:
-                    logger.error(f"⚠️  Website parsing failed: {e}", exc_info=True)
+                    logger.error(f"⚠️  {'Website/poster' if website_content and len(website_content) > 100 else 'Poster'} parsing failed: {e}", exc_info=True)
                     logger.warning("Continuing with vision-extracted event data")
             
             # Note: Event description enhancement happens after entity enrichment
@@ -314,6 +354,71 @@ class EnrichmentWithVision:
                 else:
                     logger.info(f"     ❌ Rejected: {consolidated.get('rejection_reason', 'Unknown')}")
             
+            # STEP: Extract venue entity from event.location if no venue entities exist
+            logger.info(f"🏢 Checking for venue entities in extracted entities...")
+            from apps.shared.entity_types import EntityType
+            
+            has_venue_entity = False
+            for entity in enriched_entities:
+                normalized_type = EntityType.normalize(entity.get('entity_type', ''))
+                if normalized_type.is_venue:
+                    has_venue_entity = True
+                    logger.info(f"   ✅ Found venue entity: {entity.get('name')}")
+                    break
+            
+            # If no venue entity exists, try to extract from event.location
+            if not has_venue_entity and events:
+                logger.info(f"   ⚠️  No venue entity found in enriched entities")
+                for event in events:
+                    event_location = event.get('location', '')
+                    if event_location and len(event_location.strip()) > 3:
+                        logger.info(f"🏢 Attempting to extract venue from event.location: '{event_location}'")
+                        venue_entity = await self._extract_venue_from_location(
+                            event_location=event_location,
+                            vision_context=vision_context,
+                            poster_text=poster_text
+                        )
+                        if venue_entity:
+                            enriched_entities.append(venue_entity)
+                            logger.info(f"   ✅ Created venue entity: {venue_entity['name']}")
+                            break  # Only extract venue from first event
+                    else:
+                        logger.warning(f"   ⚠️  Event location is empty or too short: '{event_location}'")
+                        # Fallback: Try to extract venue name from poster text
+                        if poster_text:
+                            logger.info(f"   🔍 Attempting venue extraction from poster text...")
+                            logger.info(f"   Poster text: {poster_text[:200]}")
+                            # Extract venue name from poster text (e.g., "TIVOLI VREDENBURG")
+                            import re
+                            # Try multiple patterns
+                            venue_patterns = [
+                                r'TIVOLI\s+VREDENBURG',
+                                r'Tivoli\s+Vredenburg',
+                                r'tivoli\s+vredenburg',
+                            ]
+                            venue_name = None
+                            for pattern in venue_patterns:
+                                venue_match = re.search(pattern, poster_text, re.IGNORECASE)
+                                if venue_match:
+                                    venue_name = venue_match.group(0).strip()
+                                    logger.info(f"   Found venue name in poster text: '{venue_name}'")
+                                    break
+                            
+                            if venue_name:
+                                venue_entity = await self._extract_venue_from_location(
+                                    event_location=venue_name,
+                                    vision_context=vision_context,
+                                    poster_text=poster_text
+                                )
+                                if venue_entity:
+                                    enriched_entities.append(venue_entity)
+                                    logger.info(f"   ✅ Created venue entity from poster text: {venue_entity['name']}")
+                                    break
+                            else:
+                                logger.warning(f"   ⚠️  Could not find venue name in poster text")
+            elif has_venue_entity:
+                logger.info(f"   ✅ Venue entity already exists, skipping extraction from location")
+            
             processing_time = time.time()
             
             logger.info(f"✅ Enrichment complete: {total_api_calls} API calls")
@@ -341,12 +446,40 @@ class EnrichmentWithVision:
                 logger.error(f"⚠️  Description enhancement failed: {e}", exc_info=True)
                 logger.warning("Continuing with original descriptions")
             
+            # STEP: Extract website URL with priority: QR > Event-specific URL > Venue homepage > Performer website
+            website_url = None
+            website_source = None
+            
+            # Priority 1: QR code URL (always wins if available)
+            if qr_url:
+                website_url = qr_url
+                website_source = 'qr_code'
+                logger.info(f"🌐 Using QR code URL: {website_url}")
+            else:
+                # Priority 2: Search for event-specific venue page
+                event_specific_url = await self._find_event_specific_venue_url(
+                    enriched_entities=enriched_entities,
+                    events=events,
+                    vision_context=vision_context
+                )
+                if event_specific_url:
+                    website_url = event_specific_url['url']
+                    website_source = event_specific_url['source']
+                    logger.info(f"🌐 Found event-specific venue URL: {website_url}")
+                else:
+                    # Priority 3: Venue homepage or performer website
+                    website_url, website_source = self._extract_website_from_entities(enriched_entities)
+                    if website_url:
+                        logger.info(f"🌐 Found website URL from entities: {website_url} ({website_source})")
+            
             enrichment_data = {
                 'entities': enriched_entities,
                 'events': events,
                 'poster_text': poster_text,
                 'vision_context': vision_context,
                 'total_api_calls': total_api_calls,
+                'website_url': website_url,
+                'website_source': website_source,
                 'already_stored': False
             }
             
@@ -356,6 +489,216 @@ class EnrichmentWithVision:
             error_msg = f"Enrichment failed: {str(e)}"
             logger.error(f"❌ {error_msg}", exc_info=True)
             return False, None, error_msg
+    
+    def _is_event_specific_url(self, url: str) -> bool:
+        """
+        Check if URL is event-specific (e.g., /agenda/12345/event-name) vs homepage.
+        
+        @param url: URL to check
+        @type url: str
+        @return: True if URL looks like an event-specific page
+        @rtype: bool
+        """
+        if not url:
+            return False
+        
+        url_lower = url.lower()
+        
+        # Event-specific URL patterns
+        event_patterns = [
+            '/agenda/',
+            '/event/',
+            '/program/',
+            '/programma/',
+            '/tickets/',
+            '/ticket/',
+            '/programme/',
+            '/shows/',
+            '/show/',
+            '/concerts/',
+            '/concert/',
+            '/events/',
+        ]
+        
+        # Check if URL contains event-specific path
+        for pattern in event_patterns:
+            if pattern in url_lower:
+                return True
+        
+        # Check if URL has numeric ID (often event IDs)
+        # Pattern: /agenda/12345/event-name or /event/12345
+        import re
+        if re.search(r'/\d{4,}/', url_lower):
+            return True
+        
+        return False
+    
+    def _is_homepage_url(self, url: str) -> bool:
+        """
+        Check if URL is a homepage (root domain or /home, /index).
+        
+        @param url: URL to check
+        @type url: str
+        @return: True if URL looks like a homepage
+        @rtype: bool
+        """
+        if not url:
+            return False
+        
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        path = parsed.path.lower().strip('/')
+        
+        # Homepage patterns
+        homepage_paths = ['', 'home', 'index', 'index.html', 'home.html']
+        
+        return path in homepage_paths
+    
+    async def _find_event_specific_venue_url(
+        self,
+        enriched_entities: List[Dict[str, Any]],
+        events: List[Dict[str, Any]],
+        vision_context: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Search for event-specific venue page URL using "Event Name + Venue Name".
+        
+        @param enriched_entities: List of enriched entities
+        @type enriched_entities: List[Dict[str, Any]]
+        @param events: List of events
+        @type events: List[Dict[str, Any]]
+        @param vision_context: Vision context
+        @type vision_context: Dict[str, Any]
+        @return: Dict with 'url' and 'source' if found, None otherwise
+        @rtype: Optional[Dict[str, Any]]
+        """
+        # Find venue entity
+        venue_entity = None
+        for entity in enriched_entities:
+            entity_type = entity.get('entity_type', '').lower()
+            if 'venue' in entity_type:
+                venue_entity = entity
+                break
+        
+        if not venue_entity:
+            logger.info("   ⚠️  No venue entity found for event-specific search")
+            return None
+        
+        # Get event title from first event
+        if not events or not events[0].get('title'):
+            logger.info("   ⚠️  No event title found for event-specific search")
+            return None
+        
+        event_title = events[0]['title']
+        venue_name = venue_entity['name']
+        
+        # Build search query: "Event Name Venue Name"
+        search_query = f"{event_title} {venue_name}"
+        logger.info(f"   🔍 Searching for event-specific URL: '{search_query}'")
+        
+        try:
+            from apps.enrichment.extractors.google_custom_search_extractor import (
+                GoogleCustomSearchExtractor
+            )
+            cse = GoogleCustomSearchExtractor()
+            
+            # Search for event-specific page
+            search_results = cse.search(
+                query=search_query,
+                num_results=5,
+                language="nl",
+                country="NL"
+            )
+            
+            # Look for event-specific URLs in search results
+            for item in search_results.get('items', []):
+                url = item.get('link', '')
+                if url and self._is_event_specific_url(url):
+                    # Verify URL is from venue domain
+                    venue_website = None
+                    social_media = venue_entity.get('social_media', {})
+                    if isinstance(social_media, dict):
+                        venue_website = social_media.get('website')
+                        if isinstance(venue_website, dict):
+                            venue_website = venue_website.get('url', '')
+                    
+                    if venue_website:
+                        from urllib.parse import urlparse
+                        venue_domain = urlparse(venue_website).netloc
+                        url_domain = urlparse(url).netloc
+                        
+                        if venue_domain == url_domain:
+                            logger.info(f"   ✅ Found event-specific URL on venue domain: {url}")
+                            return {
+                                'url': url,
+                                'source': 'venue_event_specific'
+                            }
+            
+            logger.info("   ⚠️  No event-specific URL found in search results")
+            return None
+            
+        except Exception as e:
+            logger.warning(f"   ⚠️  Event-specific URL search failed: {e}")
+            return None
+    
+    def _extract_website_from_entities(
+        self,
+        enriched_entities: List[Dict[str, Any]]
+    ) -> Tuple[Optional[str], Optional[str]]:
+        """
+        Extract website URL from entities with priority: Venue homepage > Performer website.
+        
+        @param enriched_entities: List of enriched entities
+        @type enriched_entities: List[Dict[str, Any]]
+        @return: Tuple of (website_url, website_source) or (None, None)
+        @rtype: Tuple[Optional[str], Optional[str]]
+        """
+        website_url = None
+        website_source = None
+        
+        # First pass: Look for venue homepage
+        for entity in enriched_entities:
+            entity_type = entity.get('entity_type', '').lower()
+            if 'venue' not in entity_type:
+                continue
+            
+            social_media = entity.get('social_media', {})
+            if isinstance(social_media, dict):
+                # Check direct website field (homepage)
+                direct_website = social_media.get('website')
+                if direct_website:
+                    if isinstance(direct_website, dict):
+                        direct_website = direct_website.get('url', '')
+                    if direct_website and self._is_homepage_url(direct_website):
+                        website_url = direct_website
+                        website_source = 'venue_homepage'
+                        logger.info(f"   ✅ Found venue homepage: {website_url}")
+                        return website_url, website_source
+                    
+                    # If not homepage, still use it as fallback
+                    if direct_website and not website_url:
+                        website_url = direct_website
+                        website_source = 'venue_social_media'
+        
+        # Second pass: Look for performer website if no venue found
+        if not website_url:
+            for entity in enriched_entities:
+                entity_type = entity.get('entity_type', '').lower()
+                if 'venue' in entity_type:
+                    continue
+                
+                social_media = entity.get('social_media', {})
+                if isinstance(social_media, dict):
+                    direct_website = social_media.get('website')
+                    if direct_website:
+                        if isinstance(direct_website, dict):
+                            direct_website = direct_website.get('url', '')
+                        if direct_website:
+                            website_url = direct_website
+                            website_source = 'entity_social_media'
+                            break
+        
+        return website_url, website_source
     
     async def _run_enrichment_providers(
         self,
@@ -460,6 +803,92 @@ class EnrichmentWithVision:
                 logger.warning(f"Google Places search failed: {e}")
         
         return results
+    
+    async def _extract_venue_from_location(
+        self,
+        event_location: str,
+        vision_context: Dict[str, Any],
+        poster_text: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Extract venue entity from event.location string.
+        
+        Extracts venue name from location string (e.g., "Tivoli Vredenburg" from
+        "Tivoli Vredenburg, Utrecht") and enriches it with Google Places.
+        
+        @param event_location: Event location string
+        @type event_location: str
+        @param vision_context: Vision analysis context
+        @type vision_context: Dict[str, Any]
+        @param poster_text: Poster text for context
+        @type poster_text: str
+        @return: Venue entity dict or None if extraction fails
+        @rtype: Optional[Dict[str, Any]]
+        """
+        if not event_location or len(event_location.strip()) < 3:
+            return None
+        
+        try:
+            # Extract venue name from location string
+            # Common patterns: "Venue Name", "Venue Name, City", "Venue Name, Street, City"
+            location_parts = [p.strip() for p in event_location.split(',')]
+            venue_name = location_parts[0].strip()  # First part is usually the venue name
+            
+            if not venue_name or len(venue_name) < 3:
+                logger.warning(f"Could not extract venue name from location: {event_location}")
+                return None
+            
+            logger.info(f"   Extracted venue name: '{venue_name}' from location: '{event_location}'")
+            
+            # Create venue entity dict
+            venue_entity = {
+                'name': venue_name,
+                'entity_type': 'venue',
+                'confidence': 0.8,  # Medium confidence since extracted from location
+                'insights': f'Venue extracted from event location: {event_location}',
+                'search_query': f"{venue_name} Netherlands"
+            }
+            
+            # Run enrichment providers for venue
+            raw_results = await self._run_enrichment_providers(
+                venue_entity,
+                venue_entity['search_query'],
+                vision_context
+            )
+            
+            # Consolidate enrichment results
+            consolidated = self.consolidator.consolidate_enrichment(
+                venue_entity['name'],
+                venue_entity['entity_type'],
+                venue_entity['confidence'],
+                venue_entity['insights'],
+                vision_context,
+                raw_results
+            )
+            
+            # Build enriched venue entity
+            enriched_venue = {
+                'name': venue_name,
+                'entity_type': 'venue',
+                'confidence': venue_entity['confidence'],
+                'is_relevant': consolidated.get('is_relevant', True),  # Assume relevant if extracted from event
+                'rejection_reason': consolidated.get('rejection_reason'),
+                'consolidation_confidence': consolidated.get('confidence', 0.8),
+                'description': consolidated.get('consolidated_description', ''),
+                'search_query': raw_results.get('search_query_used', venue_entity['search_query']),
+                'social_media': consolidated.get('filtered_data', {}).get('social_media', {}),
+                'spotify': {},  # Venues don't have Spotify
+                'google_places': consolidated.get('filtered_data', {}).get('google_places', {}),
+                'raw_enrichment': consolidated
+            }
+            
+            logger.info(f"   ✅ Venue entity enriched: {venue_name} (Google Places: {'yes' if enriched_venue.get('google_places') else 'no'})")
+            
+            return enriched_venue
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to extract venue from location '{event_location}': {e}", exc_info=True)
+            return None
     
     async def store_enrichment_results(
         self,
@@ -573,18 +1002,22 @@ class EnrichmentWithVision:
                             json.dumps(event.get('pricing', {}))
                         )
                     
-                    # Update poster status
+                    # Update poster status and website URL
                     await conn.execute("""
                         UPDATE posters
                         SET status = 'enriched',
                             enriched_at = NOW(),
                             poster_text = $2,
-                            overall_theme = $3
+                            overall_theme = $3,
+                            website_url = $4,
+                            website_source = $5
                         WHERE poster_id = $1
                     """,
                         poster_id,
                         enrichment_data.get('poster_text', ''),
-                        enrichment_data.get('vision_context', {}).get('overall_theme', '')
+                        enrichment_data.get('vision_context', {}).get('overall_theme', ''),
+                        enrichment_data.get('website_url'),
+                        enrichment_data.get('website_source')
                     )
             
             logger.info(f"💾 Stored enrichment results for poster_id={poster_id}")

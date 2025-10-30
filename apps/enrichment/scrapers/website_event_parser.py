@@ -67,17 +67,19 @@ async def parse_website_for_event_data(
     poster_text: str,
     vision_context: Dict[str, Any],
     api_key: str,
-    model: str
+    model: str,
+    use_poster_text_fallback: bool = True
 ) -> Optional[Dict[str, Any]]:
     """
     Parse website content into structured event data.
     
     Extracts dates, times, location, pricing, and description from
-    unstructured website text using LLM.
+    unstructured website text using LLM. Falls back to poster text
+    parsing if website content is insufficient.
     
     @param website_content: Scraped and synthesized website content
     @type website_content: str
-    @param poster_text: Poster text for context
+    @param poster_text: Poster text for context (also used as fallback source)
     @type poster_text: str
     @param vision_context: Vision analysis context
     @type vision_context: Dict[str, Any]
@@ -85,10 +87,21 @@ async def parse_website_for_event_data(
     @type api_key: str
     @param model: Model identifier
     @type model: str
+    @param use_poster_text_fallback: If True, parse poster_text when website_content is insufficient
+    @type use_poster_text_fallback: bool
     @return: Structured event data matching events table schema
     @rtype: Optional[Dict[str, Any]]
     """
-    if not website_content or len(website_content) < 50:
+    # Fallback to poster text if website content is insufficient
+    if use_poster_text_fallback and (not website_content or len(website_content) < 50):
+        if poster_text and len(poster_text.strip()) > 10:
+            logger.info(f"🌐 Insufficient website content ({len(website_content) if website_content else 0} chars), falling back to poster text parsing...")
+            # Use poster text as primary source
+            website_content = ""  # Empty to trigger poster_text-first mode
+        else:
+            logger.warning("Insufficient website content and poster text for parsing")
+            return None
+    elif not website_content or len(website_content) < 50:
         logger.warning("Insufficient website content for parsing")
         return None
     
@@ -102,10 +115,18 @@ async def parse_website_for_event_data(
             model=model
         )
         
+        # Determine if we're using poster_text as primary source
+        use_poster_text_as_primary = (not website_content or len(website_content) < 50) and poster_text and len(poster_text.strip()) > 10
+        
+        if use_poster_text_as_primary:
+            logger.info(f"📅 Using poster text as primary source for date parsing")
+            logger.info(f"   Poster text: {poster_text[:200]}")
+        
         prompt = _build_extraction_prompt(
             website_content=website_content,
             poster_text=poster_text,
-            vision_context=vision_context
+            vision_context=vision_context,
+            poster_text_first=use_poster_text_as_primary
         )
         
         response = openrouter.generate_text(
@@ -154,10 +175,17 @@ async def parse_website_for_event_data(
             
             event_data = json.loads(json_str)
             
+            # Log parsed data for debugging
+            logger.info(f"📅 Parsed event data:")
+            logger.info(f"   event_datetime: {event_data.get('event_datetime')}")
+            logger.info(f"   schedule: {event_data.get('schedule')}")
+            logger.info(f"   location: {event_data.get('location')}")
+            
             # Validate and normalize
             event_data = _validate_and_normalize(event_data)
             
             logger.info(f"✅ Parsed event data: {event_data.get('title', 'Untitled')}, {event_data.get('event_datetime', 'no datetime')}")
+            logger.info(f"   After normalization: event_datetime={event_data.get('event_datetime')}, schedule={event_data.get('schedule')}")
             
             return event_data
             
@@ -176,20 +204,75 @@ async def parse_website_for_event_data(
 def _build_extraction_prompt(
     website_content: str,
     poster_text: str,
-    vision_context: Dict[str, Any]
+    vision_context: Dict[str, Any],
+    poster_text_first: bool = False
 ) -> str:
     """
     Build LLM prompt for extracting structured event data.
     
     @param website_content: Scraped website text
     @type website_content: str
-    @param poster_text: Poster text for context
+    @param poster_text: Poster text for context (or primary source if poster_text_first=True)
     @type poster_text: str
     @param vision_context: Vision analysis context
     @type vision_context: Dict[str, Any]
+    @param poster_text_first: If True, poster_text is the primary source (website_content is empty/insufficient)
+    @type poster_text_first: bool
     @return: Extraction prompt
     @rtype: str
     """
+    if poster_text_first:
+        return f"""Extract structured event information from the following POSTER TEXT.
+
+CRITICAL: The poster text is the PRIMARY source of information. Extract dates, times, location, pricing, and other event details directly from the poster text below.
+
+POSTER TEXT:
+{poster_text[:1000]}
+
+POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+
+DATE/TIME PARSING RULES:
+- Dutch day names: MAANDAG=Monday, DINSDAG=Tuesday, WOENSDAG=Wednesday, DONDERDAG=Thursday, VRIDAG=Friday, ZATERDAG=Saturday, ZONDAG=Sunday
+- Dutch month names: JANUARI=January, FEBRUARI=February, MAART=March, APRIL=April, MEI=May, JUNI=June, JULI=July, AUGUSTUS=August, SEPTEMBER=September, OKTOBER=October, NOVEMBER=November, DECEMBER=December
+- If only date is available (no time), use 00:00:00 for event_datetime
+- Use timezone +01:00 for CET (winter) or +02:00 for CEST (summer) in Netherlands
+- Assume current year if year is not specified
+
+YOUR TASK:
+Extract and structure the event information into JSON format.
+
+REQUIRED FIELDS:
+- title: Event title (string)
+- description: Event description (string, 1-2 paragraphs)
+- event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-11-26T00:00:00+01:00")
+- event_end_datetime: Event end datetime if available (string, ISO 8601 format)
+- location: Full venue address (string)
+- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
+- schedule: Array of human-readable date/time strings for display (e.g., ["Wednesday, November 26, 2025"])
+
+CRITICAL JSON RULES:
+1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)
+2. Always include timezone (use +01:00 for CET, +02:00 for CEST)
+3. Extract exact times if available, otherwise use 00:00:00 for date-only events
+4. If event is free/gratis, use {{"free": true}} for pricing
+5. If pricing is a range, use {{"min": 10, "max": 20, "currency": "EUR"}}
+6. Schedule array is for DISPLAY only, structured datetime goes in event_datetime
+7. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
+8. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
+9. Return ONLY valid, parseable JSON with NO markdown formatting
+
+EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
+{{
+  "title": "Joan as Police Woman",
+  "description": "Concert featuring Joan as Police Woman performing rock and alternative music.",
+  "event_datetime": "2025-11-26T20:00:00+01:00",
+  "location": "Tivoli Vredenburg",
+  "pricing": {{}},
+  "schedule": ["Wednesday, November 26, 2025"]
+}}
+
+CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
+    
     return f"""Extract structured event information from the following website content.
 
 POSTER TEXT:
@@ -211,6 +294,13 @@ REQUIRED FIELDS:
 - location: Full venue address (string)
 - pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
 - schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
+
+DATE/TIME PARSING RULES (for Dutch content):
+- Dutch day names: MAANDAG=Monday, DINSDAG=Tuesday, WOENSDAG=Wednesday, DONDERDAG=Thursday, VRIDAG=Friday, ZATERDAG=Saturday, ZONDAG=Sunday
+- Dutch month names: JANUARI=January, FEBRUARI=February, MAART=March, APRIL=April, MEI=May, JUNI=June, JULI=July, AUGUSTUS=August, SEPTEMBER=September, OKTOBER=October, NOVEMBER=November, DECEMBER=December
+- If only date is available (no time), use 00:00:00 for event_datetime
+- Use timezone +01:00 for CET (winter) or +02:00 for CEST (summer) in Netherlands
+- Assume current year if year is not specified
 
 CRITICAL JSON RULES:
 1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)

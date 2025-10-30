@@ -18,336 +18,324 @@
 {% block content %}
 <main class="container">
     
-    <!-- Event Hero -->
+    <!-- Consolidated Event Header: Description + Info + Poster -->
     <div class="event-header-box">
         <h1 class="event-title-large hover-effect">▓▓ {{ event.title|upper }} ▓▓</h1>
         
         {% if event.description %}
-        <p class="event-subtitle hover-effect">{{ event.description }}</p>
+        <p class="event-subtitle hover-effect" style="margin-bottom: 2em;">{{ event.description }}</p>
         {% endif %}
         
-        <div class="grid-2" style="gap: 3em; margin-top: 2em;">
-            <!-- Event Details (Left) -->
-            <div>
-                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
-                    [ EVENT INFORMATION ]
-                </strong>
-                <table class="info-table">
-                    {% if event.event_datetime %}
-                    <tr>
-                        <td>DATE</td>
-                        <td>{{ event.event_datetime.strftime('%A, %d %B %Y') }}</td>
-                    </tr>
-                    {% if event.event_datetime.hour > 0 or event.event_datetime.minute > 0 %}
-                    <tr>
-                        <td>TIME</td>
-                        <td>{{ event.event_datetime.strftime('%H:%M') }}</td>
-                    </tr>
-                    {% endif %}
-                    {% elif event.schedule %}
-                    <tr>
-                        <td>DATE</td>
-                        <td>{{ event.schedule|join(' | ') }}</td>
-                    </tr>
-                    {% endif %}
-                    
-                    {% if poster.website_url %}
-                    <tr>
-                        <td>WEBSITE</td>
-                        <td>
-                            <a href="{{ poster.website_url }}" target="_blank" style="color: var(--accent-cyan);">
-                                {{ poster.website_url }}
-                            </a>
-                            {% if poster.website_source %}
-                            <span style="color: var(--fg-tertiary); font-size: 0.85em;">
-                                ({{ poster.website_source }})
-                            </span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endif %}
-                    
-                    {% if event.pricing %}
-                    <tr>
-                        <td>PRICE</td>
-                        <td>
-                            {% if event.pricing is mapping %}
-                                {% if event.pricing.free %}
-                                    <span class="tag">Free</span>
-                                {% elif event.pricing.min and event.pricing.max %}
-                                    <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.min }} - {{ event.pricing.currency or '€' }}{{ event.pricing.max }}</span>
-                                {% elif event.pricing.amount %}
-                                    <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.amount }}</span>
+        <div class="grid-2" style="gap: 3em; align-items: start;">
+            <!-- Left: Event Information + Venue Details -->
+            <div style="min-width: 0; flex: 1;">
+                <!-- Event Information -->
+                <div style="margin-bottom: 2em;">
+                    <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                        [ EVENT INFORMATION ]
+                    </strong>
+                    <table class="info-table">
+                        {% if event.event_datetime %}
+                        <tr>
+                            <td>DATE</td>
+                            <td>{{ event.event_datetime.strftime('%A, %d %B %Y') }}</td>
+                        </tr>
+                        {% if event.event_datetime.hour > 0 or event.event_datetime.minute > 0 %}
+                        <tr>
+                            <td>TIME</td>
+                            <td>{{ event.event_datetime.strftime('%H:%M') }}</td>
+                        </tr>
+                        {% endif %}
+                        {% elif event.schedule %}
+                        <tr>
+                            <td>DATE</td>
+                            <td>{{ event.schedule|join(' | ') }}</td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if poster.website_url %}
+                        <tr>
+                            <td>WEBSITE</td>
+                            <td>
+                                <a href="{{ poster.website_url }}" target="_blank" style="color: var(--accent-cyan); word-break: break-all;">
+                                    {{ poster.website_url }}
+                                </a>
+                            </td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if event.pricing %}
+                        <tr>
+                            <td>PRICE</td>
+                            <td>
+                                {% if event.pricing is mapping %}
+                                    {% if event.pricing.free %}
+                                        <span class="tag">Free</span>
+                                    {% elif event.pricing.min and event.pricing.max %}
+                                        <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.min }} - {{ event.pricing.currency or '€' }}{{ event.pricing.max }}</span>
+                                    {% elif event.pricing.amount %}
+                                        <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.amount }}</span>
+                                    {% else %}
+                                        {% for key, value in event.pricing.items() %}
+                                            <span class="tag">{{ key }}: {{ value }}</span>
+                                        {% endfor %}
+                                    {% endif %}
+                                {% elif event.pricing is string %}
+                                    {{ event.pricing }}
+                                {% elif event.pricing is sequence %}
+                                    {{ event.pricing|join(', ') }}
                                 {% else %}
-                                    {% for key, value in event.pricing.items() %}
-                                        <span class="tag">{{ key }}: {{ value }}</span>
-                                    {% endfor %}
+                                    {{ event.pricing }}
                                 {% endif %}
-                            {% elif event.pricing is string %}
-                                {{ event.pricing }}
-                            {% elif event.pricing is sequence %}
-                                {{ event.pricing|join(', ') }}
-                            {% else %}
-                                {{ event.pricing }}
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endif %}
+                            </td>
+                        </tr>
+                        {% endif %}
 
-                    {% if event.performers %}
-                    <tr>
-                        <td>PERFORMERS</td>
-                        <td>{{ event.performers|length }} artists</td>
-                    </tr>
-                    {% endif %}
-                </table>
-            </div>
+                        {% if vision_context and vision_context.event_type %}
+                        <tr>
+                            <td>EVENT TYPE</td>
+                            <td>
+                                <span class="tag tag-type-{{ vision_context.event_type }}" style="font-size: 0.9em; font-weight: 700;">
+                                    {{ vision_context.event_type|upper }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if vision_context and vision_context.genre_hints and vision_context.genre_hints|length > 0 %}
+                        <tr>
+                            <td>GENRES</td>
+                            <td>
+                                <div class="tag-container" style="display: inline-flex; flex-wrap: wrap; gap: 0.5em;">
+                                    {% for genre in vision_context.genre_hints %}
+                                    <span class="tag tag-purple">{{ genre }}</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if vision_context and vision_context.art_style_tags and vision_context.art_style_tags|length > 0 %}
+                        <tr>
+                            <td>ART STYLES</td>
+                            <td>
+                                <div class="tag-container" style="display: inline-flex; flex-wrap: wrap; gap: 0.5em;">
+                                    {% for style in vision_context.art_style_tags %}
+                                    <span class="tag tag-cyan">{{ style }}</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if vision_context and vision_context.movement_tags and vision_context.movement_tags|length > 0 %}
+                        <tr>
+                            <td>MOVEMENTS</td>
+                            <td>
+                                <div class="tag-container" style="display: inline-flex; flex-wrap: wrap; gap: 0.5em;">
+                                    {% for movement in vision_context.movement_tags %}
+                                    <span class="tag tag-yellow" style="font-size: 0.9em; font-weight: 600;">{{ movement }}</span>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </table>
+                </div>
 
-            <!-- Venue Details (Right) -->
-            {% if venue %}
-            <div>
-                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
-                    [ VENUE ]
-                </strong>
-                <h3 class="venue-name hover-effect" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
-                
-                {# Venue Confidence Badge #}
-                {% if venue.confidence %}
-                <span class="confidence-badge 
-                    {% if venue.confidence >= 0.95 %}confidence-high
-                    {% elif venue.confidence >= 0.85 %}confidence-medium
-                    {% else %}confidence-low{% endif %}"
-                    style="font-size: 0.7em;">
-                    {{ (venue.confidence * 100)|int }}% match
-                </span>
-                {% endif %}
-                
-                {% if venue.google_places is mapping and venue.google_places.get('rating') and venue.google_places.rating %}
-                <p class="rating" style="margin-top: 1em; margin-bottom: 1em;">
-                    <span style="color: var(--accent-yellow); font-size: 1.2em;">
-                        {% for i in range((venue.google_places.rating | round | int)) %}★{% endfor %}{% for i in range(5 - (venue.google_places.rating | round | int)) %}☆{% endfor %}
+                <!-- Venue Details -->
+                {% if venue %}
+                <div style="margin-top: 2em; padding-top: 2em; border-top: 1px solid var(--border-color);">
+                    <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                        [ VENUE ]
+                    </strong>
+                    <h3 class="venue-name hover-effect" style="margin-bottom: 0.5em;">▓ {{ venue.name|upper }}</h3>
+                    
+                    {# Venue Confidence Badge #}
+                    {% if venue.confidence %}
+                    <span class="confidence-badge 
+                        {% if venue.confidence >= 0.95 %}confidence-high
+                        {% elif venue.confidence >= 0.85 %}confidence-medium
+                        {% else %}confidence-low{% endif %}"
+                        style="font-size: 0.7em;">
+                        {{ (venue.confidence * 100)|int }}% match
                     </span>
-                    <span style="color: var(--fg-primary);">{{ venue.google_places.rating }}/5</span>
-                    {% if venue.google_places.get('user_rating_count') and venue.google_places.user_rating_count %}
-                    <span style="color: var(--fg-tertiary); font-size: 0.85em;">({{ venue.google_places.user_rating_count }} reviews)</span>
-                    {% endif %}
-                </p>
-                {% endif %}
-                
-                {# Venue Description from Google KG or description field #}
-                {% if venue.description %}
-                <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
-                    {{ venue.description }}
-                </p>
-                {% elif venue.google_kg is mapping and venue.google_kg.get('description') %}
-                <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
-                    {{ venue.google_kg.description }}
-                </p>
-                {% endif %}
-                
-                <table class="info-table">
-                    {% if venue.google_places is mapping and venue.google_places.get('address') %}
-                    <tr>
-                        <td>ADDRESS</td>
-                        <td>{{ venue.google_places.address }}</td>
-                    </tr>
-                    {% elif event.location %}
-                    <tr>
-                        <td>ADDRESS</td>
-                        <td>{{ event.location }}</td>
-                    </tr>
                     {% endif %}
                     
-                    {% if venue.google_places is mapping and venue.google_places.get('phone') %}
-                    <tr>
-                        <td>PHONE</td>
-                        <td><a href="tel:{{ venue.google_places.phone }}" style="color: var(--accent-cyan);">{{ venue.google_places.phone }}</a></td>
-                    </tr>
-                    {% endif %}
-                    
-                    {% if venue.google_places is mapping and venue.google_places.get('website') %}
-                    <tr>
-                        <td>WEBSITE</td>
-                        <td><a href="{{ venue.google_places.website }}" target="_blank" style="color: var(--accent-cyan);">{{ venue.google_places.website }}</a></td>
-                    </tr>
-                    {% endif %}
-                    
-                    {# Venue Social Media #}
-                    {% if venue.social_media is mapping and venue.social_media.get('website') and venue.social_media.website is mapping and venue.social_media.website.get('url') %}
-                    <tr>
-                        <td>VENUE SITE</td>
-                        <td><a href="{{ venue.social_media.website.url }}" target="_blank" style="color: var(--accent-cyan);">{{ venue.social_media.website.url }}</a></td>
-                    </tr>
-                    {% endif %}
-                    
-                    {% if venue.google_places is mapping and venue.google_places.get('opening_hours') %}
-                    <tr>
-                        <td>HOURS</td>
-                        <td style="color: var(--fg-secondary); font-size: 0.85em;">{{ venue.google_places.opening_hours }}</td>
-                    </tr>
-                    {% endif %}
-                </table>
-            </div>
-            {% else %}
-            <!-- Fallback if no venue entity -->
-            <div>
-                <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
-                    [ LOCATION ]
-                </strong>
-                <table class="info-table">
-                    {% if event.location %}
-                    <tr>
-                        <td>ADDRESS</td>
-                        <td>{{ event.location }}</td>
-                    </tr>
-                    {% endif %}
-                </table>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- Event Details + Poster -->
-    <div class="grid-2">
-        <div>
-            <div class="box" data-title="[ EVENT DETAILS ]">
-                <div class="box-content">
-                    {% if poster.overall_theme %}
-                    <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.8;">
-                        {{ poster.overall_theme }}
+                    {% if venue.google_places is mapping and venue.google_places.get('rating') and venue.google_places.rating %}
+                    <p class="rating" style="margin-top: 1em; margin-bottom: 1em;">
+                        <span style="color: var(--accent-yellow); font-size: 1.2em;">
+                            {% for i in range((venue.google_places.rating | round | int)) %}★{% endfor %}{% for i in range(5 - (venue.google_places.rating | round | int)) %}☆{% endfor %}
+                        </span>
+                        <span style="color: var(--fg-primary);">{{ venue.google_places.rating }}/5</span>
+                        {% if venue.google_places.get('user_rating_count') and venue.google_places.user_rating_count %}
+                        <span style="color: var(--fg-tertiary); font-size: 0.85em;">({{ venue.google_places.user_rating_count }} reviews)</span>
+                        {% endif %}
                     </p>
                     {% endif %}
                     
-                    {# Vision Context: Event Type & Genre/Style Tags #}
-                    {% if vision_context %}
-                        {% if vision_context.event_type %}
-                        <div style="margin-top: 2em;">
-                            <strong style="color: var(--accent-cyan); display: block; margin-bottom: 0.8em;">
-                                [ EVENT TYPE ]
-                            </strong>
-                            <span class="tag tag-type-{{ vision_context.event_type }}" style="font-size: 1em; font-weight: 700;">
-                                {{ vision_context.event_type|upper }}
-                            </span>
-                        </div>
-                        {% endif %}
-                        
-                        {# Genre Tags (Music Events) #}
-                        {% if vision_context.genre_hints and vision_context.genre_hints|length > 0 %}
-                        <div style="margin-top: 1.5em;">
-                            <strong style="color: var(--accent-purple); display: block; margin-bottom: 0.8em;">
-                                [ GENRES ]
-                            </strong>
-                            <div class="tag-container">
-                                {% for genre in vision_context.genre_hints %}
-                                <span class="tag tag-purple">{{ genre }}</span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endif %}
-                        
-                        {# Art Style Tags (Art Events) #}
-                        {% if vision_context.art_style_tags and vision_context.art_style_tags|length > 0 %}
-                        <div style="margin-top: 1.5em;">
-                            <strong style="color: var(--accent-cyan); display: block; margin-bottom: 0.8em;">
-                                [ ART STYLES ]
-                            </strong>
-                            <div class="tag-container">
-                                {% for style in vision_context.art_style_tags %}
-                                <span class="tag tag-cyan">{{ style }}</span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endif %}
-                        
-                        {# Movement Tags (Activism Events) #}
-                        {% if vision_context.movement_tags and vision_context.movement_tags|length > 0 %}
-                        <div style="margin-top: 1.5em;">
-                            <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
-                                [ MOVEMENTS ]
-                            </strong>
-                            <div class="tag-container">
-                                {% for movement in vision_context.movement_tags %}
-                                <span class="tag tag-yellow" style="font-size: 0.9em; font-weight: 600;">{{ movement }}</span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endif %}
+                    {# Venue Description from Google KG or description field #}
+                    {% if venue.description %}
+                    <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
+                        {{ venue.description }}
+                    </p>
+                    {% elif venue.google_kg is mapping and venue.google_kg.get('description') %}
+                    <p class="hover-effect" style="color: var(--fg-secondary); line-height: 1.6; margin-bottom: 1em; font-size: 0.9em;">
+                        {{ venue.google_kg.description }}
+                    </p>
                     {% endif %}
                     
-                    {# Atmosphere Tags (from posters table) #}
-                    {% if poster.atmosphere_tags and poster.atmosphere_tags|length > 0 %}
-                    <div style="margin-top: 2em;">
-                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
-                            [ ATMOSPHERE ]
-                        </strong>
-                        <div class="tag-container">
-                            {% for tag in poster.atmosphere_tags %}
-                            <span class="tag tag-cyan">{{ tag }}</span>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% elif poster.atmosphere %}
-                    {# Fallback for legacy comma-separated field #}
-                    <div style="margin-top: 2em;">
-                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
-                            [ ATMOSPHERE ]
-                        </strong>
-                        <div class="tag-container">
-                            {% for word in poster.atmosphere.split(',') %}
-                            <span class="tag tag-cyan">{{ word.strip() }}</span>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% endif %}
-                    
-                    {# Audience Tags #}
-                    {% if poster.audience_tags and poster.audience_tags|length > 0 %}
-                    <div style="margin-top: 1.5em;">
-                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
-                            [ TARGET AUDIENCE ]
-                        </strong>
-                        <div class="tag-container">
-                            {% for tag in poster.audience_tags %}
-                            <span class="tag tag-blue">{{ tag }}</span>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% elif poster.target_audience %}
-                    {# Fallback for legacy comma-separated field #}
-                    <div style="margin-top: 1.5em;">
-                        <strong style="color: var(--accent-yellow); display: block; margin-bottom: 0.8em;">
-                            [ TARGET AUDIENCE ]
-                        </strong>
-                        <div class="tag-container">
-                            {% for word in poster.target_audience.split(',') %}
-                            <span class="tag tag-blue">{{ word.strip() }}</span>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% endif %}
+                    <table class="info-table">
+                        {% if venue.google_places is mapping and venue.google_places.get('address') %}
+                        <tr>
+                            <td>ADDRESS</td>
+                            <td style="word-break: break-word;">{{ venue.google_places.address }}</td>
+                        </tr>
+                        {% elif event.location %}
+                        <tr>
+                            <td>ADDRESS</td>
+                            <td style="word-break: break-word;">{{ event.location }}</td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if venue.google_places is mapping and venue.google_places.get('phone') %}
+                        <tr>
+                            <td>PHONE</td>
+                            <td><a href="tel:{{ venue.google_places.phone }}" style="color: var(--accent-cyan);">{{ venue.google_places.phone }}</a></td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if venue.google_places is mapping and venue.google_places.get('website') %}
+                        <tr>
+                            <td>WEBSITE</td>
+                            <td><a href="{{ venue.google_places.website }}" target="_blank" style="color: var(--accent-cyan); word-break: break-all;">{{ venue.google_places.website }}</a></td>
+                        </tr>
+                        {% endif %}
+                        
+                        {# Venue Social Media #}
+                        {% if venue.social_media is mapping and venue.social_media.get('website') and venue.social_media.website is mapping and venue.social_media.website.get('url') %}
+                        <tr>
+                            <td>VENUE SITE</td>
+                            <td><a href="{{ venue.social_media.website.url }}" target="_blank" style="color: var(--accent-cyan); word-break: break-all;">{{ venue.social_media.website.url }}</a></td>
+                        </tr>
+                        {% endif %}
+                        
+                        {% if venue.google_places is mapping and venue.google_places.get('opening_hours') %}
+                        <tr>
+                            <td>HOURS</td>
+                            <td style="color: var(--fg-secondary); font-size: 0.85em;">{{ venue.google_places.opening_hours }}</td>
+                        </tr>
+                        {% endif %}
+                    </table>
                 </div>
-            </div>
-        </div>
-
-        <div>
-            <div class="poster-box">
-                {% if poster_url %}
-                <img src="{{ poster_url }}" 
-                     alt="{{ event.title }}"
-                     style="max-width: 100%; max-height: 500px; object-fit: contain;">
                 {% else %}
-                <div class="poster-ascii">
-                    ╔═══════════════╗
-                    ║   ♪  ♫  ♪   ║
-                    ║   POSTER    ║
-                    ║   IMAGE     ║
-                    ║   ♫  ♪  ♫   ║
-                    ╚═══════════════╝
+                <!-- Fallback if no venue entity -->
+                <div style="margin-top: 2em; padding-top: 2em; border-top: 1px solid var(--border-color);">
+                    <strong style="color: var(--accent-cyan); display: block; margin-bottom: 1em; font-size: 1.1em;">
+                        [ LOCATION ]
+                    </strong>
+                    <table class="info-table">
+                        {% if event.location %}
+                        <tr>
+                            <td>ADDRESS</td>
+                            <td style="word-break: break-word;">{{ event.location }}</td>
+                        </tr>
+                        {% endif %}
+                    </table>
                 </div>
-                <p class="poster-desc">Event Poster</p>
                 {% endif %}
             </div>
+
+            <!-- Right: Poster Image -->
+            <div style="min-width: 0; flex: 0 0 auto; max-width: 400px;">
+                <div class="poster-box" style="position: sticky; top: 2em;">
+                    {% if poster_url %}
+                    <img src="{{ poster_url }}" 
+                         alt="{{ event.title }}"
+                         id="poster-image"
+                         class="poster-image-clickable"
+                         style="width: 100%; max-width: 100%; height: auto; object-fit: contain; display: block; cursor: pointer; transition: transform 0.2s ease;">
+                    {% else %}
+                    <div class="poster-ascii">
+                        ╔═══════════════╗
+                        ║   ♪  ♫  ♪   ║
+                        ║   POSTER    ║
+                        ║   IMAGE     ║
+                        ║   ♫  ♪  ♫   ║
+                        ╚═══════════════╝
+                    </div>
+                    <p class="poster-desc">Event Poster</p>
+                    {% endif %}
+                </div>
+            </div>
         </div>
+    </div>
+
+    <!-- Poster Modal -->
+    {% if poster_url %}
+    <div id="poster-modal" class="poster-modal" style="display: none;">
+        <div class="poster-modal-overlay"></div>
+        <div class="poster-modal-content">
+            <button class="poster-modal-close" aria-label="Close">&times;</button>
+            <img src="{{ poster_url }}" 
+                 alt="{{ event.title }}"
+                 class="poster-modal-image">
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Additional Tags Below -->
+    <div class="grid-2" style="margin-top: 2em; gap: 2em;">
+        <div>
+            {# Atmosphere Tags (from posters table) #}
+            {% if poster.atmosphere_tags and poster.atmosphere_tags|length > 0 %}
+            <div class="box" data-title="[ ATMOSPHERE ]">
+                <div class="box-content">
+                    <div class="tag-container">
+                        {% for tag in poster.atmosphere_tags %}
+                        <span class="tag tag-cyan">{{ tag }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% elif poster.atmosphere %}
+            {# Fallback for legacy comma-separated field #}
+            <div class="box" data-title="[ ATMOSPHERE ]">
+                <div class="box-content">
+                    <div class="tag-container">
+                        {% for word in poster.atmosphere.split(',') %}
+                        <span class="tag tag-cyan">{{ word.strip() }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            
+            {# Audience Tags #}
+            {% if poster.audience_tags and poster.audience_tags|length > 0 %}
+            <div class="box" data-title="[ TARGET AUDIENCE ]" style="margin-top: 1.5em;">
+                <div class="box-content">
+                    <div class="tag-container">
+                        {% for tag in poster.audience_tags %}
+                        <span class="tag tag-blue">{{ tag }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% elif poster.target_audience %}
+            {# Fallback for legacy comma-separated field #}
+            <div class="box" data-title="[ TARGET AUDIENCE ]" style="margin-top: 1.5em;">
+                <div class="box-content">
+                    <div class="tag-container">
+                        {% for word in poster.target_audience.split(',') %}
+                        <span class="tag tag-blue">{{ word.strip() }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        <div></div>
     </div>
 
     {% if performers %}
@@ -536,4 +524,157 @@
 
 {% block extra_scripts %}
 <script src="/static/js/hover-effect-standalone.js?v=4"></script>
+<script>
+// Poster modal functionality
+document.addEventListener('DOMContentLoaded', function() {
+    const posterImage = document.getElementById('poster-image');
+    const modal = document.getElementById('poster-modal');
+    const overlay = modal?.querySelector('.poster-modal-overlay');
+    const closeBtn = modal?.querySelector('.poster-modal-close');
+    
+    if (!posterImage || !modal) return;
+    
+    // Open modal
+    posterImage.addEventListener('click', function(e) {
+        e.preventDefault();
+        modal.style.display = 'flex';
+        // Trigger animation
+        requestAnimationFrame(() => {
+            modal.classList.add('modal-open');
+        });
+        // Prevent body scroll
+        document.body.style.overflow = 'hidden';
+    });
+    
+    // Close modal
+    function closeModal() {
+        modal.classList.remove('modal-open');
+        setTimeout(() => {
+            modal.style.display = 'none';
+            document.body.style.overflow = '';
+        }, 300); // Match CSS transition duration
+    }
+    
+    if (overlay) {
+        overlay.addEventListener('click', closeModal);
+    }
+    
+    if (closeBtn) {
+        closeBtn.addEventListener('click', closeModal);
+    }
+    
+    // Close on Escape key
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && modal.classList.contains('modal-open')) {
+            closeModal();
+        }
+    });
+    
+    // Hover effect on poster
+    posterImage.addEventListener('mouseenter', function() {
+        this.style.transform = 'scale(1.02)';
+    });
+    
+    posterImage.addEventListener('mouseleave', function() {
+        this.style.transform = 'scale(1)';
+    });
+});
+</script>
+<style>
+.poster-image-clickable:hover {
+    transform: scale(1.02);
+    box-shadow: 0 4px 12px rgba(0, 255, 255, 0.2);
+}
+
+.poster-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.poster-modal.modal-open {
+    opacity: 1;
+    visibility: visible;
+}
+
+.poster-modal-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.9);
+    backdrop-filter: blur(4px);
+}
+
+.poster-modal-content {
+    position: relative;
+    z-index: 1;
+    max-width: 90%;
+    max-height: 90%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: scale(0.8);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.poster-modal.modal-open .poster-modal-content {
+    transform: scale(1);
+}
+
+.poster-modal-image {
+    max-width: 100%;
+    max-height: 90vh;
+    object-fit: contain;
+    border-radius: 4px;
+    box-shadow: 0 8px 32px rgba(0, 255, 255, 0.3);
+}
+
+.poster-modal-close {
+    position: absolute;
+    top: -40px;
+    right: 0;
+    background: transparent;
+    border: none;
+    color: var(--accent-cyan, #00ffff);
+    font-size: 2.5em;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, color 0.2s ease;
+    z-index: 2;
+}
+
+.poster-modal-close:hover {
+    transform: rotate(90deg);
+    color: var(--accent-yellow, #ffff00);
+}
+
+@media (max-width: 768px) {
+    .poster-modal-content {
+        max-width: 95%;
+        max-height: 85%;
+    }
+    
+    .poster-modal-close {
+        top: -35px;
+        font-size: 2em;
+    }
+}
+</style>
 {% endblock %}
