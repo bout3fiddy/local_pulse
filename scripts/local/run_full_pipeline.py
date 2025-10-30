@@ -79,13 +79,13 @@ async def run_full_pipeline(poster_id: str):
         local_file = await download_poster_module.download_poster(poster_id)
         logger.info("")
         
-        # Step 3: Run Stage 1
+        # Step 3: Run Stage 1 (bypass duplicate detection for re-enrichment)
         logger.info("STEP 3: Running Stage 1 (Detection + Vision)...")
         run_stage1_path = Path(__file__).parent / "run_stage1.py"
         spec = importlib.util.spec_from_file_location("run_stage1", run_stage1_path)
         run_stage1_module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(run_stage1_module)
-        stage1_poster_id = await run_stage1_module.run_stage1(local_file)
+        stage1_poster_id = await run_stage1_module.run_stage1(local_file, bypass_duplicate_detection=True)
         
         if not stage1_poster_id:
             logger.error("❌ Stage 1 failed")

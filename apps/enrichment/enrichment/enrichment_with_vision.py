@@ -731,11 +731,48 @@ class EnrichmentWithVision:
         if normalized_type.is_musical:
             try:
                 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+                import difflib
+                
                 spotify = SpotifyExtractor()
                 artists = spotify.search_artists(entity_name, limit=5)
                 if artists:
-                    # Extract web URL instead of URI
-                    artist = artists[0]
+                    # Find best matching artist instead of just taking the first result
+                    # This prevents mismatches like "HENGE" -> "Don Henley"
+                    entity_name_lower = entity_name.lower().strip()
+                    
+                    best_artist = None
+                    best_score = 0.0
+                    
+                    for artist in artists:
+                        artist_name = artist.get('name', '').lower().strip()
+                        
+                        # Exact match (case-insensitive)
+                        if artist_name == entity_name_lower:
+                            best_artist = artist
+                            best_score = 1.0
+                            logger.info(f"   🎯 Exact match found: {artist.get('name')}")
+                            break
+                        
+                        # Calculate similarity ratio
+                        similarity = difflib.SequenceMatcher(None, entity_name_lower, artist_name).ratio()
+                        
+                        # Also check if entity name is contained in artist name (but not vice versa)
+                        # This handles cases like "HENGE" matching "HENGE" but not "Don Henley"
+                        if entity_name_lower in artist_name:
+                            similarity = max(similarity, 0.8)  # Boost for substring match
+                        
+                        if similarity > best_score:
+                            best_score = similarity
+                            best_artist = artist
+                    
+                    # Only use result if similarity is reasonable (>= 0.5)
+                    # Lower threshold may match "HENGE" to "Henley" (0.5 similarity), so we require 0.6+
+                    if best_artist and best_score >= 0.6:
+                        artist = best_artist
+                    elif artists:
+                        # Fallback to first result if no good match, but log warning
+                        artist = artists[0]
+                        logger.warning(f"   ⚠️  No good Spotify match (best: {best_score:.2f}), using first result: {artist.get('name')}")
                     
                     # Construct Spotify web URL from artist ID
                     # Search API doesn't return external_urls, so we build it from the ID
@@ -751,7 +788,9 @@ class EnrichmentWithVision:
                         'name': artist.get('name', entity_name)
                     }
                     results['spotify'] = artist_data
-                    logger.info(f"   🎵 Spotify: Found {artist_data['name']} ({artist_data['followers']} followers, {spotify_url})")
+                    logger.info(f"   🎵 Spotify: Found {artist_data['name']} (match: {best_score:.2f}, {artist_data['followers']} followers, {spotify_url})")
+                else:
+                    logger.warning(f"   ⚠️  No Spotify results found for: {entity_name}")
             except Exception as e:
                 logger.error(f"❌ Spotify search failed: {e}", exc_info=True)
                 raise

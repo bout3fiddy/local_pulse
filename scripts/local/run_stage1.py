@@ -35,12 +35,14 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-async def run_stage1(image_path: str):
+async def run_stage1(image_path: str, bypass_duplicate_detection: bool = False):
     """
     Run Stage 1 pipeline: Detection + Vision Analysis.
     
     @param image_path: Path to poster image file
     @type image_path: str
+    @param bypass_duplicate_detection: If True, bypass duplicate detection (useful for re-enrichment)
+    @type bypass_duplicate_detection: bool
     @return: Poster ID if successful
     @rtype: Optional[str]
     """
@@ -52,6 +54,8 @@ async def run_stage1(image_path: str):
     logger.info("")
     logger.info(f"📸 Image: {image_path}")
     logger.info(f"📊 Database: {database_url.split('@')[1]}")
+    if bypass_duplicate_detection:
+        logger.info("⚠️  Duplicate detection: BYPASSED (for re-enrichment)")
     logger.info("")
     
     # Validate image exists
@@ -79,6 +83,9 @@ async def run_stage1(image_path: str):
         from apps.ingestion.core.combined_processor import CombinedProcessor
         from dataclasses import dataclass
         
+        # Set similarity threshold: 1.1 is impossible to match (similarity is 0-1.0)
+        similarity_threshold_value = 1.1 if bypass_duplicate_detection else 0.90
+        
         @dataclass
         class CombinedConfig:
             database_url: str = ""  # Will be set below
@@ -86,7 +93,7 @@ async def run_stage1(image_path: str):
             vision_api_key: str = os.getenv("OPENROUTER_API_KEY")
             moondream_api_key: str = os.getenv("MOONDREAM_API_KEY")
             storage_dir: str = "storage/posters"
-            similarity_threshold: float = 0.90
+            similarity_threshold: float = similarity_threshold_value
             batch_size: int = 40
             gcs_bucket: str = os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
         

@@ -232,23 +232,40 @@ POSTER TEXT:
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
 DATE/TIME PARSING RULES:
-- Dutch day names: MAANDAG=Monday, DINSDAG=Tuesday, WOENSDAG=Wednesday, DONDERDAG=Thursday, VRIDAG=Friday, ZATERDAG=Saturday, ZONDAG=Sunday
-- Dutch month names: JANUARI=January, FEBRUARI=February, MAART=March, APRIL=April, MEI=May, JUNI=June, JULI=July, AUGUSTUS=August, SEPTEMBER=September, OKTOBER=October, NOVEMBER=November, DECEMBER=December
+- Support multiple languages: Detect and parse dates in the language used on the poster/website
 - If only date is available (no time), use 00:00:00 for event_datetime
-- Use timezone +01:00 for CET (winter) or +02:00 for CEST (summer) in Netherlands
-- Assume current year if year is not specified
+- Use appropriate timezone based on location context (e.g., +01:00 for CET, +02:00 for CEST, +00:00 for UTC, etc.)
+- **CRITICAL YEAR DETECTION**: If year is not specified:
+  1. Current date is {datetime.now().strftime('%Y-%m-%d')} (today is {datetime.now().strftime('%A, %B %d, %Y')})
+  2. If poster includes a day name (e.g., "ZATERDAG 13 DECEMBER", "Saturday 13 December"), you MUST validate the day of week matches:
+     - Check if the date in the CURRENT year matches the stated day of week
+     - If it matches → use current year
+     - If it doesn't match → try NEXT year (current year + 1)
+     - Example: "ZATERDAG 13 DECEMBER" - if December 13 in current year is Saturday, use current year; if it's Friday, use next year
+  3. If no day name is provided, use current year
+- Events can be in the past, present, or future - parse the date exactly as stated on the poster/website
 
 YOUR TASK:
 Extract and structure the event information into JSON format.
 
 REQUIRED FIELDS:
-- title: Event title (string)
+- title: Event title (string) - MUST be attractive and descriptive (see TITLE RULES below)
 - description: Event description (string, 1-2 paragraphs)
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-11-26T00:00:00+01:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
 - location: Full venue address (string)
 - pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
 - schedule: Array of human-readable date/time strings for display (e.g., ["Wednesday, November 26, 2025"])
+
+CRITICAL TITLE GENERATION RULES:
+- The "title" field MUST be an attractive, descriptive event name that people would want to click on
+- Format: "Artist/Performer at Venue" or "Event Name" (e.g., "HENGE at Tivoli Vredenburg", "Joan as Police Woman", "Illustratiemarkt")
+- NEVER use generic descriptions like "Music performance with a theatrical, costumed group" or "Concert featuring..."
+- ALWAYS prioritize the actual performer/artist name if visible on the poster or website
+- If multiple performers, use the main headliner or combine them: "Artist A & Artist B at Venue"
+- If no clear performer name, use the event name from the poster/website (e.g., "Illustratiemarkt", "Jazz Night")
+- The title should be SHORT (max 60 characters) and immediately recognizable
+- Generic descriptions belong in the "description" field, NOT the title
 
 CRITICAL JSON RULES:
 1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)
@@ -287,7 +304,7 @@ YOUR TASK:
 Extract and structure the event information into JSON format.
 
 REQUIRED FIELDS:
-- title: Event title (string)
+- title: Event title (string) - MUST be attractive and descriptive (see TITLE RULES below)
 - description: Event description (string, 1-3 paragraphs)
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-09-28T11:00:00+00:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
@@ -295,12 +312,31 @@ REQUIRED FIELDS:
 - pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
 - schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
 
-DATE/TIME PARSING RULES (for Dutch content):
-- Dutch day names: MAANDAG=Monday, DINSDAG=Tuesday, WOENSDAG=Wednesday, DONDERDAG=Thursday, VRIDAG=Friday, ZATERDAG=Saturday, ZONDAG=Sunday
-- Dutch month names: JANUARI=January, FEBRUARI=February, MAART=March, APRIL=April, MEI=May, JUNI=June, JULI=July, AUGUSTUS=August, SEPTEMBER=September, OKTOBER=October, NOVEMBER=November, DECEMBER=December
+CRITICAL TITLE GENERATION RULES:
+- The "title" field MUST be an attractive, descriptive event name that people would want to click on
+- Format: "Artist/Performer at Venue" or "Event Name" (e.g., "HENGE at Tivoli Vredenburg", "Joan as Police Woman", "Illustratiemarkt")
+- NEVER use generic descriptions like "Music performance with a theatrical, costumed group" or "Concert featuring..."
+- ALWAYS prioritize the actual performer/artist name if visible on the poster or website
+- If multiple performers, use the main headliner or combine them: "Artist A & Artist B at Venue"
+- If no clear performer name, use the event name from the poster/website (e.g., "Illustratiemarkt", "Jazz Night")
+- The title should be SHORT (max 60 characters) and immediately recognizable
+- Generic descriptions belong in the "description" field, NOT the title
+
+DATE/TIME PARSING RULES (for multilingual content):
+- Support multiple languages: Detect and parse dates in the language used on the poster/website
+- Common day names: Monday/MAANDAG, Tuesday/DINSDAG, Wednesday/WOENSDAG, Thursday/DONDERDAG, Friday/VRIDAG, Saturday/ZATERDAG, Sunday/ZONDAG
+- Common month names: January/JANUARI, February/FEBRUARI, March/MAART, April/APRIL, May/MEI, June/JUNI, July/JULI, August/AUGUSTUS, September/SEPTEMBER, October/OKTOBER, November/NOVEMBER, December/DECEMBER
 - If only date is available (no time), use 00:00:00 for event_datetime
-- Use timezone +01:00 for CET (winter) or +02:00 for CEST (summer) in Netherlands
-- Assume current year if year is not specified
+- Use appropriate timezone based on location context (e.g., +01:00 for CET, +02:00 for CEST, +00:00 for UTC, -05:00 for EST, etc.)
+- **CRITICAL YEAR DETECTION**: If year is not specified:
+  1. Current date is {datetime.now().strftime('%Y-%m-%d')} (today is {datetime.now().strftime('%A, %B %d, %Y')})
+  2. If poster includes a day name (e.g., "ZATERDAG 13 DECEMBER", "Saturday 13 December"), you MUST validate the day of week matches:
+     - Check if the date in the CURRENT year matches the stated day of week
+     - If it matches → use current year
+     - If it doesn't match → try NEXT year (current year + 1)
+     - Example: "ZATERDAG 13 DECEMBER" - if December 13 in current year is Saturday, use current year; if it's Friday, use next year
+  3. If no day name is provided, use current year
+- Events can be in the past, present, or future - parse the date exactly as stated on the poster/website
 
 CRITICAL JSON RULES:
 1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)

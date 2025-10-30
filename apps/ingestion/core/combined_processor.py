@@ -103,6 +103,16 @@ Rules:
 - Provide empty strings or empty lists when data is missing
 - Ensure "confidence" is a numeric value between 0 and 1
 
+CRITICAL TITLE GENERATION RULES:
+- The "title" field MUST be an attractive, descriptive event name that people would want to click on
+- Format: "Artist/Performer at Venue" or "Event Name" (e.g., "HENGE at Tivoli Vredenburg", "Joan as Police Woman", "Illustratiemarkt")
+- NEVER use generic descriptions like "Music performance with a theatrical, costumed group" or "Concert featuring..."
+- ALWAYS prioritize the actual performer/artist name if visible on the poster
+- If multiple performers, use the main headliner or combine them: "Artist A & Artist B at Venue"
+- If no clear performer name, use the event name from the poster (e.g., "Illustratiemarkt", "Jazz Night")
+- The title should be SHORT (max 60 characters) and immediately recognizable
+- Generic descriptions belong in the "description" field, NOT the title
+
 For "entity_type": Classify each entity using EXACTLY one of these types:
   * "musical_performer" - Bands, DJs, musicians, musical acts (use for ALL music performers)
   * "visual_artist" - Illustrators, designers, visual artists, non-musical performers
@@ -590,78 +600,90 @@ class CombinedProcessor:
         @param website_content: Scraped and synthesized website content
         @return: Created poster_id
         """
-        embedding_list = embedding.tolist()
-        embedding_bytes = embedding.tobytes()
-        text_hash = hashlib.md5(embedding_bytes).hexdigest()
-        time_interval = timedelta(seconds=processing_time)
-        
         async with self.db_pool.acquire() as conn:
-            async with conn.transaction():
-                # Insert poster record
-                poster_query = """
-                    INSERT INTO posters (
-                        text_hash, file_path, processing_date, total_processing_time,
-                        vision_model, enrichment_providers, status,
-                        sscd_embedding, embedding_model, embedding_extracted_at,
-                        poster_text, overall_theme, visual_style
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                    RETURNING poster_id
-                """
-                
-                poster_id = await conn.fetchval(
-                    poster_query,
-                    text_hash,
-                    stored_path,
-                    datetime.now(),
-                    time_interval,
-                    self.config.vision_model,
-                    [],
-                    "pending_enrichment",  # Direct to enrichment, no vision_status
-                    embedding_list,
-                    "resnet50",
-                    datetime.now(),
-                    vision_result.get('poster_text', ''),
-                    vision_result.get('vision_context', {}).get('overall_theme', ''),
-                    vision_result.get('vision_context', {}).get('visual_style', '')
-                )
-                
-                # Insert vision_analysis record
-                # Note: website_url/website_source stored in vision_result JSON for now
-                vision_query = """
-                    INSERT INTO vision_analysis (
-                        poster_id, vision_model, prompt_version, vision_result,
-                        poster_text, text_hash, extracted_entities, extracted_events,
-                        vision_context, processing_time, website_content,
-                        created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-                """
-                
-                import json
-                
-                # Add QR URL to vision_result JSON (since no dedicated columns yet)
-                vision_result_with_qr = vision_result.copy()
-                if qr_url:
-                    vision_result_with_qr['website'] = {
-                        'url': qr_url,
-                        'source': 'qr_code'
-                    }
-                
+            # First, check if poster with this text_hash already exists
+            embedding_bytes = embedding.tobytes()
+            text_hash = hashlib.md5(embedding_bytes).hexdigest()
+            existing_poster_id = await conn.fetchval(
+                "SELECT poster_id FROM posters WHERE text_hash = $1",
+                text_hash
+            )
+            
+            if existing_poster_id:
+                logger.warning(f"⚠️  Poster with text_hash already exists (poster_id={existing_poster_id}), using existing poster and updating vision data...")
+                poster_id = existing_poster_id
+                # Delete existing vision_analysis to replace with new data
                 await conn.execute(
-                    vision_query,
-                    poster_id,
-                    self.config.vision_model,
-                    "v1",
-                    json.dumps(vision_result_with_qr),
-                    vision_result.get('poster_text', ''),
-                    text_hash,
-                    json.dumps(vision_result.get('entities', [])),
-                    json.dumps(vision_result.get('events', [])),
-                    json.dumps(vision_result.get('vision_context', {})),
-                    processing_time,
-                    website_content,  # Scraped website content from QR URL
-                    datetime.now(),
-                    datetime.now()
+                    "DELETE FROM vision_analysis WHERE poster_id = $1",
+                    poster_id
                 )
+            else:
+                # Insert new poster record
+                async with conn.transaction():
+                    poster_query = """
+                        INSERT INTO posters (
+                            text_hash, file_path, processing_date, total_processing_time,
+                            vision_model, enrichment_providers, status,
+                            sscd_embedding, embedding_model, embedding_extracted_at,
+                            poster_text, overall_theme, visual_style
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                        RETURNING poster_id
+                    """
+                    
+                    poster_id = await conn.fetchval(
+                        poster_query,
+                        text_hash,
+                        stored_path,
+                        datetime.now(),
+                        time_interval,
+                        self.config.vision_model,
+                        [],
+                        "pending_enrichment",  # Direct to enrichment, no vision_status
+                        embedding_list,
+                        "resnet50",
+                        datetime.now(),
+                        vision_result.get('poster_text', ''),
+                        vision_result.get('vision_context', {}).get('overall_theme', ''),
+                        vision_result.get('vision_context', {}).get('visual_style', '')
+                    )
+            
+            # Insert vision_analysis record (outside transaction if we're updating existing poster)
+            # Note: website_url/website_source stored in vision_result JSON for now
+            vision_query = """
+                INSERT INTO vision_analysis (
+                    poster_id, vision_model, prompt_version, vision_result,
+                    poster_text, text_hash, extracted_entities, extracted_events,
+                    vision_context, processing_time, website_content,
+                    created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            """
+            
+            import json
+            
+            # Add QR URL to vision_result JSON (since no dedicated columns yet)
+            vision_result_with_qr = vision_result.copy()
+            if qr_url:
+                vision_result_with_qr['website'] = {
+                    'url': qr_url,
+                    'source': 'qr_code'
+                }
+            
+            await conn.execute(
+                vision_query,
+                poster_id,
+                self.config.vision_model,
+                "v1",
+                json.dumps(vision_result_with_qr),
+                vision_result.get('poster_text', ''),
+                text_hash,
+                json.dumps(vision_result.get('entities', [])),
+                json.dumps(vision_result.get('events', [])),
+                json.dumps(vision_result.get('vision_context', {})),
+                processing_time,
+                website_content,  # Scraped website content from QR URL
+                datetime.now(),
+                datetime.now()
+            )
         
         logger.info(f"💾 Created poster_id={poster_id} with vision analysis")
         return str(poster_id)
