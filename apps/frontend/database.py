@@ -263,11 +263,19 @@ class Database:
                         if not venue_city:
                             logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}, address: {google_places.get('address', 'N/A')}")
                 
+                # Convert UTC datetime to Europe/Amsterdam timezone for display
+                event_datetime = row.get('event_datetime')
+                if event_datetime and hasattr(event_datetime, 'tzinfo'):
+                    from zoneinfo import ZoneInfo
+                    if event_datetime.tzinfo is None:
+                        event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
+                    event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
                     title=row['title'],
                     schedule=row['schedule'],
-                    event_datetime=row['event_datetime'],
+                    event_datetime=event_datetime,
                     location=row['location'],
                     venue_name=row.get('venue_name'),
                     venue_city=venue_city,
@@ -400,13 +408,39 @@ class Database:
             # Handle case where no event exists (LEFT JOIN returns NULL)
             event = None
             if event_row['event_id'] is not None and event_row['title'] is not None:
+                # Convert UTC datetime to Europe/Amsterdam timezone for display
+                event_datetime = event_row.get('event_datetime')
+                if event_datetime and hasattr(event_datetime, 'tzinfo'):
+                    from zoneinfo import ZoneInfo
+                    # Convert UTC to Europe/Amsterdam (CET/CEST)
+                    if event_datetime.tzinfo is None:
+                        # If no timezone, assume UTC
+                        event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
+                    event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                
+                # Convert event_datetimes array if present
+                event_datetimes = event_row.get('event_datetimes')
+                if event_datetimes:
+                    from zoneinfo import ZoneInfo
+                    converted_datetimes = []
+                    for dt in event_datetimes:
+                        if dt and hasattr(dt, 'tzinfo'):
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=ZoneInfo('UTC'))
+                            converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
+                        else:
+                            converted_datetimes.append(dt)
+                    event_datetimes = converted_datetimes
+                else:
+                    event_datetimes = None
+                
                 event = Event(
                     event_id=str(event_row['event_id']),
                     title=event_row['title'],
                     description=event_row.get('description'),
                     schedule=event_row.get('schedule'),
-                    event_datetime=event_row.get('event_datetime'),
-                    event_datetimes=event_row.get('event_datetimes'),
+                    event_datetime=event_datetime,
+                    event_datetimes=event_datetimes,
                     location=event_row.get('location'),
                     performers=event_row.get('performers'),
                     pricing=pricing_value

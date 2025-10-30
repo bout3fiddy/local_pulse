@@ -57,6 +57,12 @@ async def clear_poster(poster_id: str):
                 return False
             
             # Delete in order (respecting foreign keys)
+            # First, get text_hash to clear any duplicates
+            text_hash = await conn.fetchval(
+                "SELECT text_hash FROM posters WHERE poster_id = $1",
+                poster_id
+            )
+            
             entities_deleted = await conn.execute(
                 "DELETE FROM entities WHERE poster_id = $1",
                 poster_id
@@ -73,6 +79,22 @@ async def clear_poster(poster_id: str):
                 "DELETE FROM posters WHERE poster_id = $1",
                 poster_id
             )
+            
+            # If text_hash exists, also clear any other posters with the same text_hash
+            # (This handles cases where duplicate detection was bypassed)
+            if text_hash:
+                duplicate_posters = await conn.fetch(
+                    "SELECT poster_id FROM posters WHERE text_hash = $1",
+                    text_hash
+                )
+                if duplicate_posters:
+                    for dup in duplicate_posters:
+                        dup_id = dup['poster_id']
+                        await conn.execute("DELETE FROM entities WHERE poster_id = $1", dup_id)
+                        await conn.execute("DELETE FROM events WHERE poster_id = $1", dup_id)
+                        await conn.execute("DELETE FROM vision_analysis WHERE poster_id = $1", dup_id)
+                        await conn.execute("DELETE FROM posters WHERE poster_id = $1", dup_id)
+                    logger.info(f"   Also cleared {len(duplicate_posters)} duplicate poster(s) with same text_hash")
             
             logger.info(f"✅ Cleared poster data:")
             logger.info(f"   Poster: {poster_deleted.split()[-1] if poster_deleted else '0'} rows")
