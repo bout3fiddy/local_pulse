@@ -113,6 +113,24 @@ def get_settings() -> Settings:
     @rtype: Settings
     @return: Application settings instance
     """
+    # If DATABASE_URL_LOCAL is set, use it directly (for local development)
+    # This bypasses Cloud SQL Proxy and Secret Manager
+    # Check environment variable BEFORE creating Settings instance to override .env
+    database_url_local = os.getenv('DATABASE_URL_LOCAL')
+    if database_url_local:
+        # Temporarily unset DATABASE_URL to prevent BaseSettings from loading it from .env
+        original_db_url = os.environ.pop('DATABASE_URL', None)
+        try:
+            settings = Settings()
+            settings.database_url = database_url_local
+            settings.use_cloud_sql_proxy = False  # Disable Cloud SQL Proxy for local DB
+            logger.info(f"✅ Using DATABASE_URL_LOCAL: {database_url_local.split('@')[1] if '@' in database_url_local else 'local'}")
+            return settings
+        finally:
+            # Restore original DATABASE_URL if it existed
+            if original_db_url:
+                os.environ['DATABASE_URL'] = original_db_url
+    
     settings = Settings()
     
     # Try to get DATABASE_URL from environment first, then Secret Manager
