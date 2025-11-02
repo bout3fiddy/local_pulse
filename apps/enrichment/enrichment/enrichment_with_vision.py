@@ -727,72 +727,44 @@ class EnrichmentWithVision:
         from apps.shared.entity_types import EntityType
         normalized_type = EntityType.normalize(entity_type)
         
-        # Spotify for musical entities (use simple name query)
+        # Music extractor for musical entities (Spotify + SoundCloud fallback)
         if normalized_type.is_musical:
             try:
-                from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
-                import difflib
+                from apps.enrichment.extractors.music_extractor import MusicExtractor
                 
-                spotify = SpotifyExtractor()
-                artists = spotify.search_artists(entity_name, limit=5)
-                if artists:
-                    # Find best matching artist instead of just taking the first result
-                    # This prevents mismatches like "HENGE" -> "Don Henley"
-                    entity_name_lower = entity_name.lower().strip()
+                music_extractor = MusicExtractor()
+                artist_result = music_extractor.search_artists(entity_name, min_similarity=0.6, limit=5)
+                
+                if artist_result:
+                    # Extract source provider
+                    source = artist_result.get('source', 'spotify')
+                    similarity = artist_result.get('_similarity', 0.0)
                     
-                    best_artist = None
-                    best_score = 0.0
-                    
-                    for artist in artists:
-                        artist_name = artist.get('name', '').lower().strip()
-                        
-                        # Exact match (case-insensitive)
-                        if artist_name == entity_name_lower:
-                            best_artist = artist
-                            best_score = 1.0
-                            logger.info(f"   🎯 Exact match found: {artist.get('name')}")
-                            break
-                        
-                        # Calculate similarity ratio
-                        similarity = difflib.SequenceMatcher(None, entity_name_lower, artist_name).ratio()
-                        
-                        # Also check if entity name is contained in artist name (but not vice versa)
-                        # This handles cases like "HENGE" matching "HENGE" but not "Don Henley"
-                        if entity_name_lower in artist_name:
-                            similarity = max(similarity, 0.8)  # Boost for substring match
-                        
-                        if similarity > best_score:
-                            best_score = similarity
-                            best_artist = artist
-                    
-                    # Only use result if similarity is reasonable (>= 0.5)
-                    # Lower threshold may match "HENGE" to "Henley" (0.5 similarity), so we require 0.6+
-                    if best_artist and best_score >= 0.6:
-                        artist = best_artist
-                    elif artists:
-                        # Fallback to first result if no good match, but log warning
-                        artist = artists[0]
-                        logger.warning(f"   ⚠️  No good Spotify match (best: {best_score:.2f}), using first result: {artist.get('name')}")
-                    
-                    # Construct Spotify web URL from artist ID
-                    # Search API doesn't return external_urls, so we build it from the ID
-                    artist_id = artist.get('id', '')
-                    spotify_url = f"https://open.spotify.com/artist/{artist_id}" if artist_id else ''
+                    # Construct URL based on source
+                    if source == 'spotify':
+                        artist_id = artist_result.get('id', '')
+                        url = f"https://open.spotify.com/artist/{artist_id}" if artist_id else ''
+                    else:  # soundcloud
+                        url = artist_result.get('external_urls', {}).get('soundcloud', '')
                     
                     artist_data = {
-                        'url': spotify_url,
-                        'uri': artist.get('uri', ''),
-                        'genres': artist.get('genres', []),
-                        'followers': artist.get('followers', {}).get('total', 0),
-                        'popularity': artist.get('popularity', 0),
-                        'name': artist.get('name', entity_name)
+                        'url': url,
+                        'uri': artist_result.get('uri', ''),
+                        'genres': artist_result.get('genres', []),
+                        'followers': artist_result.get('followers', {}).get('total', 0),
+                        'popularity': artist_result.get('popularity', 0),
+                        'name': artist_result.get('name', entity_name),
+                        'source': source,
+                        'description': artist_result.get('description', ''),  # Artist bio/description
+                        'embed_urls': artist_result.get('embed_urls', {})  # Embed URLs for both Spotify and SoundCloud
                     }
-                    results['spotify'] = artist_data
-                    logger.info(f"   🎵 Spotify: Found {artist_data['name']} (match: {best_score:.2f}, {artist_data['followers']} followers, {spotify_url})")
+                    
+                    results['spotify'] = artist_data  # Keep 'spotify' key for backward compatibility
+                    logger.info(f"   🎵 {source.upper()}: Found {artist_data['name']} (match: {similarity:.2f}, {artist_data['followers']} followers, {url})")
                 else:
-                    logger.warning(f"   ⚠️  No Spotify results found for: {entity_name}")
+                    logger.warning(f"   ⚠️  No music results found for: {entity_name}")
             except Exception as e:
-                logger.error(f"❌ Spotify search failed: {e}", exc_info=True)
+                logger.error(f"❌ Music search failed: {e}", exc_info=True)
                 raise
         
         # Google CSE - Use vision-generated or fallback query
