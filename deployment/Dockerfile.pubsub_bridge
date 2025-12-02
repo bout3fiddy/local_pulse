@@ -1,0 +1,27 @@
+# Dockerfile for Pub/Sub Bridge Service
+# Lightweight FastAPI service that triggers Cloud Run Job on Pub/Sub messages
+
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Install Python dependencies
+RUN pip install --no-cache-dir \
+    fastapi>=0.110.0 \
+    uvicorn[standard]>=0.23.2 \
+    google-cloud-run>=0.10.0
+
+# Copy application source code
+COPY apps/frontend/pubsub_bridge.py ./pubsub_bridge.py
+
+# Expose port (Cloud Run dynamically assigns PORT)
+EXPOSE 8080
+
+# Run the bridge service (use shell form for PORT variable expansion)
+CMD sh -c "python -m uvicorn pubsub_bridge:app --host 0.0.0.0 --port ${PORT:-8080}"
+
