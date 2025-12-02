@@ -734,35 +734,28 @@ document.addEventListener('DOMContentLoaded', function() {
         {% endif %}
     {% endif %}
     
-    // Build share text with all event details
-    {% set share_parts = [] %}
-    {% set _ = share_parts.append("Check this " ~ event_type ~ " event") %}
+    // Build share text with all event details (continuous sentence, like OG description)
+    {% set full_share_text = "Check this " ~ event_type ~ " event" %}
     {% if venue %}
-        {% set _ = share_parts.append("at " ~ venue.name) %}
+        {% set full_share_text = full_share_text ~ " at " ~ venue.name %}
     {% endif %}
-    {% set _ = share_parts.append("on " ~ date_str) %}
+    {% set full_share_text = full_share_text ~ " on " ~ date_str %}
     {% if time_str %}
-        {% set _ = share_parts.append("at " ~ time_str) %}
+        {% set full_share_text = full_share_text ~ " at " ~ time_str %}
     {% endif %}
     {% if pricing_str %}
-        {% set _ = share_parts.append(pricing_str) %}
+        {% set full_share_text = full_share_text ~ ". " ~ pricing_str %}
     {% endif %}
-    {% set share_text_base = share_parts|join('. ') %}
+    {% set full_share_text = full_share_text ~ "." %}
     {% if canonical_url %}
-        {% set full_share_text = share_text_base ~ '. ' ~ canonical_url %}
-    {% else %}
-        {% set full_share_text = share_text_base %}
+        {% set full_share_text = full_share_text ~ " " ~ canonical_url %}
     {% endif %}
     
     const shareData = {
-        title: "{{ event.title|replace('"', '\\"') }}",
-        text: "{{ full_share_text|replace('"', '\\"') }}",
-        url: "{{ canonical_url or '' }}"
+        title: {{ event.title|tojson }},
+        text: {{ full_share_text|tojson }},
+        url: {{ (canonical_url or '')|tojson }}
     };
-    
-    // Debug: log share data to verify URL is included
-    console.log('Share data:', shareData);
-    console.log('Share text includes URL:', shareData.text.includes(shareData.url));
     
     // Open share modal
     function openShareModal() {
