@@ -296,11 +296,11 @@ async def generate_static_site():
                 
                 # Generate canonical URL - prefer slug format if we have city
                 if city_slug:
-                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}"
+                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}/"
                     # Create slug-based directory structure
                     event_dir = OUTPUT_DIR / "events" / city_slug / event_slug
                 else:
-                    canonical_url = f"{settings.site_url}/event/{poster_id}"
+                    canonical_url = f"{settings.site_url}/event/{poster_id}/"
                     # Fallback to UUID-based directory structure
                     event_dir = OUTPUT_DIR / "event" / poster_id
                 

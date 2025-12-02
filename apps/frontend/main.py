@@ -245,7 +245,7 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
             raise HTTPException(status_code=404, detail="Event not found")
         
         # Generate canonical URL with slug format
-        canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}"
+        canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}/"
         
         logger.info(f"🎫 Rendering event (slug): {event_detail.event.title}")
         logger.info(f"   Performers: {len(event_detail.performers)}")
@@ -299,7 +299,7 @@ async def event_page(request: Request, poster_id: str):
             raise HTTPException(status_code=404, detail="Event not found")
         
         # Generate canonical URL - prefer slug format if we have city
-        canonical_url = f"{settings.site_url}/event/{poster_id}"
+        canonical_url = f"{settings.site_url}/event/{poster_id}/"
         if event_detail.venue:
             # Extract city from venue
             venue_city = None
@@ -331,7 +331,7 @@ async def event_page(request: Request, poster_id: str):
             if venue_city:
                 city_slug_url = create_slug(venue_city)
                 event_slug_url = create_slug(event_detail.event.title)
-                canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}"
+                canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}/"
         
         logger.info(f"🎫 Rendering event (UUID): {event_detail.event.title}")
         logger.info(f"   Performers: {len(event_detail.performers)}")
