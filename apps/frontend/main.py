@@ -305,6 +305,7 @@ async def event_page(request: Request, poster_id: str):
             venue_city = None
             google_places = event_detail.venue.google_places
             if google_places and isinstance(google_places, dict):
+                # Strategy 1: Try addressComponents (New API format)
                 address_components = google_places.get('addressComponents', [])
                 if address_components:
                     for component in address_components:
@@ -313,6 +314,17 @@ async def event_page(request: Request, poster_id: str):
                             venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
                             break
                 
+                # Strategy 2: Try address_components (old format)
+                if not venue_city:
+                    address_components_old = google_places.get('address_components', [])
+                    if address_components_old:
+                        for component in address_components_old:
+                            types = component.get('types', [])
+                            if 'locality' in types:
+                                venue_city = component.get('longText') or component.get('long_name')
+                                break
+                
+                # Strategy 3: Parse from formatted address
                 if not venue_city:
                     address = google_places.get('address', '') or google_places.get('formattedAddress', '')
                     if address:

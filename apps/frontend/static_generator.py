@@ -156,7 +156,15 @@ def extract_city_from_venue(venue_google_places: Optional[dict]) -> Optional[str
             if 'locality' in types:
                 return component.get('longText') or component.get('longName') or component.get('long_name')
     
-    # Strategy 2: Parse from formatted address
+    # Strategy 2: Try address_components (old format)
+    address_components_old = venue_google_places.get('address_components', [])
+    if address_components_old:
+        for component in address_components_old:
+            types = component.get('types', [])
+            if 'locality' in types:
+                return component.get('longText') or component.get('long_name')
+    
+    # Strategy 3: Parse from formatted address
     address = venue_google_places.get('address', '') or venue_google_places.get('formattedAddress', '')
     if address:
         parts = [p.strip() for p in address.split(',')]
@@ -274,6 +282,10 @@ async def generate_static_site():
         logger.info("📄 Generating event detail pages...")
         event_count = 0
         
+        # Track slug combinations to detect collisions
+        # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
+        slug_usage: dict[tuple[str | None, str], list[str]] = {}
+        
         for event_summary in events:
             poster_id = event_summary.poster_id
             
@@ -294,11 +306,53 @@ async def generate_static_site():
                     if city_name:
                         city_slug = create_slug(city_name)
                 
+                # Check for slug collision
+                slug_key = (city_slug, event_slug)
+                if slug_key in slug_usage:
+                    # Collision detected - append poster_id suffix for uniqueness
+                    slug_usage[slug_key].append(poster_id)
+                    collision_count = len(slug_usage[slug_key])
+                    
+                    logger.warning(
+                        f"⚠️  Slug collision detected for '{event_detail.event.title}' "
+                        f"(city: {city_slug or 'None'}, slug: {event_slug}). "
+                        f"This is collision #{collision_count}. "
+                        f"Previous poster_ids: {slug_usage[slug_key][:-1]}. "
+                        f"Appending poster_id suffix to ensure uniqueness."
+                    )
+                    
+                    # Generate unique slug by appending poster_id suffix
+                    # Keep trying until we find a unique combination
+                    poster_suffix = poster_id[:8]
+                    event_slug_unique = f"{event_slug}-{poster_suffix}"
+                    unique_slug_key = (city_slug, event_slug_unique)
+                    suffix_counter = 1
+                    
+                    # If the unique slug is also taken (rare but possible), append counter
+                    while unique_slug_key in slug_usage:
+                        event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
+                        unique_slug_key = (city_slug, event_slug_unique)
+                        suffix_counter += 1
+                        if suffix_counter > 1000:  # Safety limit
+                            logger.error(
+                                f"❌ Unable to generate unique slug after 1000 attempts for "
+                                f"poster_id {poster_id}. This should never happen."
+                            )
+                            raise RuntimeError(f"Failed to generate unique slug for {poster_id}")
+                    
+                    # Track the unique slug
+                    slug_key = unique_slug_key
+                    slug_usage[slug_key] = [poster_id]
+                else:
+                    # First use of this slug combination
+                    slug_usage[slug_key] = [poster_id]
+                    event_slug_unique = event_slug
+                
                 # Generate canonical URL - prefer slug format if we have city
                 if city_slug:
-                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}/"
+                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug_unique}/"
                     # Create slug-based directory structure
-                    event_dir = OUTPUT_DIR / "events" / city_slug / event_slug
+                    event_dir = OUTPUT_DIR / "events" / city_slug / event_slug_unique
                 else:
                     canonical_url = f"{settings.site_url}/event/{poster_id}/"
                     # Fallback to UUID-based directory structure
@@ -349,6 +403,25 @@ async def generate_static_site():
                 # This must fail loudly so operators know the site is incomplete.
                 logger.error(f"❌ Failed to generate event page for {poster_id}: {e}", exc_info=True)
                 raise
+        
+        # Report collision statistics
+        collisions = [
+            (key, poster_ids) 
+            for key, poster_ids in slug_usage.items() 
+            if len(poster_ids) > 1
+        ]
+        if collisions:
+            logger.warning(
+                f"⚠️  Slug collision summary: {len(collisions)} slug combinations had collisions. "
+                f"All collisions were resolved by appending poster_id suffixes."
+            )
+            for (city_slug, event_slug), poster_ids in collisions:
+                logger.warning(
+                    f"   Collision: city='{city_slug or 'None'}', slug='{event_slug}', "
+                    f"affected {len(poster_ids)} events: {poster_ids}"
+                )
+        else:
+            logger.info("✅ No slug collisions detected - all event slugs are unique")
         
         logger.info(f"✅ Generated {event_count} event detail pages")
         

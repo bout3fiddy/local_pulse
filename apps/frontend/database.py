@@ -580,10 +580,89 @@ class Database:
                 
                 return text
             
+            # Check if event_slug contains a poster_id suffix (for collision resolution)
+            # Format: "event-slug-12345678" or "event-slug-12345678-1" where 12345678 is first 8 chars of poster_id
+            poster_id_from_slug = None
+            base_event_slug = event_slug
+            if '-' in event_slug:
+                # Try to extract poster_id suffix
+                # Handle formats: "slug-12345678" or "slug-12345678-1" (with counter)
+                parts = event_slug.rsplit('-', 2)
+                
+                # Check if last part is a counter (numeric)
+                if len(parts) >= 2:
+                    last_part = parts[-1]
+                    second_last = parts[-2] if len(parts) >= 2 else None
+                    
+                    # Case 1: "slug-12345678-1" (with counter)
+                    if last_part.isdigit() and second_last and len(second_last) == 8:
+                        if all(c in '0123456789abcdef' for c in second_last.lower()):
+                            poster_id_from_slug = second_last
+                            base_event_slug = '-'.join(parts[:-2])
+                    # Case 2: "slug-12345678" (without counter)
+                    elif len(parts) == 2:
+                        suffix = parts[1]
+                        if len(suffix) == 8 and all(c in '0123456789abcdef' for c in suffix.lower()):
+                            poster_id_from_slug = suffix
+                            base_event_slug = parts[0]
+            
             for row in rows:
+                row_poster_id = str(row['poster_id'])
+                
+                # If we extracted a poster_id from the slug, try direct match first
+                if poster_id_from_slug and row_poster_id.startswith(poster_id_from_slug):
+                    # Verify city matches
+                    venue_city = None
+                    venue_google_places_raw = row.get('venue_google_places_text')
+                    if venue_google_places_raw:
+                        google_places = self._parse_json(venue_google_places_raw)
+                        if google_places and isinstance(google_places, dict):
+                            # Extract city using same logic as get_all_events
+                            # Strategy 1: Try addressComponents (New API format)
+                            address_components = google_places.get('addressComponents', [])
+                            if address_components:
+                                for component in address_components:
+                                    types = component.get('types', [])
+                                    if 'locality' in types:
+                                        venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                                        break
+                            
+                            # Strategy 2: Try address_components (old format)
+                            if not venue_city:
+                                address_components_old = google_places.get('address_components', [])
+                                if address_components_old:
+                                    for component in address_components_old:
+                                        types = component.get('types', [])
+                                        if 'locality' in types:
+                                            venue_city = component.get('longText') or component.get('long_name')
+                                            break
+                            
+                            # Strategy 3: Parse from formatted address
+                            if not venue_city:
+                                address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+                                if address:
+                                    parts = [p.strip() for p in address.split(',')]
+                                    for part in parts[1:]:
+                                        words = part.split()
+                                        if words and any(c.isdigit() for c in words[0]):
+                                            city_words = []
+                                            for word in words:
+                                                if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                                                    city_words.append(word)
+                                            if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                                                venue_city = ' '.join(city_words)
+                                                break
+                    
+                    city_slug_check = create_slug(venue_city) if venue_city else ''
+                    if city_slug_check == city_slug:
+                        # Found matching event by poster_id suffix, get full detail
+                        return await self.get_event_detail(row_poster_id)
+                    continue
+                
+                # Normal slug matching (for events without collision suffix)
                 # Check event title slug
                 event_title_slug = create_slug(row.get('title', ''))
-                if event_title_slug != event_slug:
+                if event_title_slug != base_event_slug:
                     continue
                 
                 # Check city slug from venue
@@ -593,6 +672,7 @@ class Database:
                     google_places = self._parse_json(venue_google_places_raw)
                     if google_places and isinstance(google_places, dict):
                         # Extract city using same logic as get_all_events
+                        # Strategy 1: Try addressComponents (New API format)
                         address_components = google_places.get('addressComponents', [])
                         if address_components:
                             for component in address_components:
@@ -601,6 +681,17 @@ class Database:
                                     venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
                                     break
                         
+                        # Strategy 2: Try address_components (old format)
+                        if not venue_city:
+                            address_components_old = google_places.get('address_components', [])
+                            if address_components_old:
+                                for component in address_components_old:
+                                    types = component.get('types', [])
+                                    if 'locality' in types:
+                                        venue_city = component.get('longText') or component.get('long_name')
+                                        break
+                        
+                        # Strategy 3: Parse from formatted address
                         if not venue_city:
                             address = google_places.get('address', '') or google_places.get('formattedAddress', '')
                             if address:
@@ -619,7 +710,7 @@ class Database:
                 city_slug_check = create_slug(venue_city) if venue_city else ''
                 if city_slug_check == city_slug:
                     # Found matching event, get full detail
-                    return await self.get_event_detail(str(row['poster_id']))
+                    return await self.get_event_detail(row_poster_id)
             
             return None
 
