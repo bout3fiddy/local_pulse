@@ -10,6 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 import logging
 import hashlib
+import re
+import unicodedata
 from pathlib import Path
 
 from apps.frontend.database import db
@@ -69,6 +71,50 @@ def format_entity_type(value):
     return value.replace('_', ' ').title()
 
 
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+    
+    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
+    Handles Unicode characters by normalizing them.
+    
+    @type text: str
+    @param text: Text to convert to slug
+    
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+    
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+    
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize('NFKD', text)
+    
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode('ascii').lower()
+    
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r'[\s_]+', '-', text)
+    
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r'[^a-z0-9\-]', '', text)
+    
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r'-+', '-', text)
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip('-')
+    
+    return text
+
+
 def city_to_color(city):
     """
     Generate a consistent color for a city using hash-based color generation.
@@ -112,6 +158,7 @@ def city_to_color(city):
 templates.env.filters['safe_dict'] = safe_dict
 templates.env.filters['format_entity_type'] = format_entity_type
 templates.env.filters['city_to_color'] = city_to_color
+templates.env.filters['create_slug'] = create_slug
 
 
 @app.on_event("startup")
@@ -170,10 +217,70 @@ async def landing_page(request: Request):
         raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}")
 
 
+@app.get("/events/{city_slug}/{event_slug}", response_class=HTMLResponse)
+async def event_page_slug(request: Request, city_slug: str, event_slug: str):
+    """
+    Individual event detail page using slug format.
+    
+    URL format: /events/{city_slug}/{event_slug}
+    Example: /events/utrecht/charlot-nebula-at-ekko
+    
+    @type request: Request
+    @param request: FastAPI request object
+    
+    @type city_slug: str
+    @param city_slug: City name slug (e.g., "utrecht")
+    
+    @type event_slug: str
+    @param event_slug: Event title slug (e.g., "charlot-nebula-at-ekko")
+    
+    @rtype: HTMLResponse
+    @return: Rendered event page HTML
+    
+    @raise HTTPException: 404 if event not found
+    """
+    try:
+        event_detail = await db.get_event_by_slug(city_slug, event_slug)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        # Generate canonical URL with slug format
+        canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}"
+        
+        logger.info(f"🎫 Rendering event (slug): {event_detail.event.title}")
+        logger.info(f"   Performers: {len(event_detail.performers)}")
+        logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
+        logger.info(f"   Canonical URL: {canonical_url}")
+        
+        return templates.TemplateResponse(
+            "event_page.html.j2",
+            {
+                "request": request,
+                "poster": event_detail.poster,
+                "event": event_detail.event,
+                "performers": event_detail.performers,
+                "venue": event_detail.venue,
+                "poster_url": event_detail.poster_url,
+                "vision_context": event_detail.vision_context,
+                "site_name": settings.app_name,
+                "site_url": settings.site_url,
+                "canonical_url": canonical_url
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error rendering event page for {city_slug}/{event_slug}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
+
+
 @app.get("/event/{poster_id}", response_class=HTMLResponse)
 async def event_page(request: Request, poster_id: str):
     """
-    Individual event detail page.
+    Individual event detail page using UUID format (backwards compatibility).
+    
+    URL format: /event/{poster_id}
+    Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
     
     @type request: Request
     @param request: FastAPI request object
@@ -188,13 +295,48 @@ async def event_page(request: Request, poster_id: str):
     """
     try:
         event_detail = await db.get_event_detail(poster_id)
-        
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
-        logger.info(f"🎫 Rendering event: {event_detail.event.title}")
+        # Generate canonical URL - prefer slug format if we have city
+        canonical_url = f"{settings.site_url}/event/{poster_id}"
+        if event_detail.venue:
+            # Extract city from venue
+            venue_city = None
+            google_places = event_detail.venue.google_places
+            if google_places and isinstance(google_places, dict):
+                address_components = google_places.get('addressComponents', [])
+                if address_components:
+                    for component in address_components:
+                        types = component.get('types', [])
+                        if 'locality' in types:
+                            venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                            break
+                
+                if not venue_city:
+                    address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+                    if address:
+                        parts = [p.strip() for p in address.split(',')]
+                        for part in parts[1:]:
+                            words = part.split()
+                            if words and any(c.isdigit() for c in words[0]):
+                                city_words = []
+                                for word in words:
+                                    if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                                        city_words.append(word)
+                                if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                                    venue_city = ' '.join(city_words)
+                                    break
+            
+            if venue_city:
+                city_slug_url = create_slug(venue_city)
+                event_slug_url = create_slug(event_detail.event.title)
+                canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}"
+        
+        logger.info(f"🎫 Rendering event (UUID): {event_detail.event.title}")
         logger.info(f"   Performers: {len(event_detail.performers)}")
         logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
+        logger.info(f"   Canonical URL: {canonical_url}")
         
         return templates.TemplateResponse(
             "event_page.html.j2",
@@ -206,13 +348,15 @@ async def event_page(request: Request, poster_id: str):
                 "venue": event_detail.venue,
                 "poster_url": event_detail.poster_url,
                 "vision_context": event_detail.vision_context,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "site_url": settings.site_url,
+                "canonical_url": canonical_url
             }
         )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error rendering event page for {poster_id}: {e}", exc_info=True)
+        logger.error(f"Error rendering event page: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 

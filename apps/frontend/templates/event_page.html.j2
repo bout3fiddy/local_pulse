@@ -2,6 +2,58 @@
 
 {% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
 
+{% block og_meta %}
+{{ super() }}
+<meta property="og:title" content="{{ event.title }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ canonical_url }}">
+{% if poster_url %}
+<meta property="og:image" content="{{ poster_url }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ event.title }} poster">
+{% endif %}
+{% if event.description %}
+<meta property="og:description" content="{{ event.description }}">
+{% else %}
+{% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
+{% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
+{% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
+{% set pricing_str = "" %}
+{% if event.pricing %}
+    {% if event.pricing is mapping %}
+        {% if event.pricing.free %}
+            {% set pricing_str = "Free entry" %}
+        {% elif event.pricing.min and event.pricing.max %}
+            {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
+        {% elif event.pricing.amount %}
+            {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
+        {% endif %}
+    {% elif event.pricing is string %}
+        {% set pricing_str = event.pricing %}
+    {% endif %}
+{% endif %}
+{% set share_description = event_type ~ " event on " ~ date_str %}
+{% if time_str %}
+    {% set share_description = share_description ~ " at " ~ time_str %}
+{% endif %}
+{% if pricing_str %}
+    {% set share_description = share_description ~ ". " ~ pricing_str ~ "." %}
+{% else %}
+    {% set share_description = share_description ~ "." %}
+{% endif %}
+<meta property="og:description" content="{{ share_description }}">
+{% endif %}
+<meta name="twitter:card" content="summary_large_image">
+{% if poster_url %}
+<meta name="twitter:image" content="{{ poster_url }}">
+{% endif %}
+<meta name="twitter:title" content="{{ event.title }}">
+{% if event.description %}
+<meta name="twitter:description" content="{{ event.description }}">
+{% endif %}
+{% endblock %}
+
 {% block extra_head %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script src="https://unpkg.com/split-type"></script>
@@ -20,7 +72,13 @@
     
     <!-- Consolidated Event Header: Description + Info + Poster -->
     <div class="event-header-box">
-        <h1 class="event-title-large hover-effect">▓▓ {{ event.title|upper }} ▓▓</h1>
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; margin-bottom: 1em;">
+            <h1 class="event-title-large hover-effect" style="flex: 1; margin: 0;">▓▓ {{ event.title|upper }} ▓▓</h1>
+            <button id="share-button" class="share-button" aria-label="Share event">
+                <span class="share-button-icon">📤</span>
+                <span class="share-button-text">SHARE</span>
+            </button>
+        </div>
         
         {% if event.description %}
         <p class="event-subtitle hover-effect" style="margin-bottom: 2em;">{{ event.description }}</p>
@@ -283,6 +341,37 @@
         </div>
     </div>
     {% endif %}
+
+    <!-- Share Modal -->
+    <div id="share-modal" class="share-modal" style="display: none;">
+        <div class="share-modal-overlay"></div>
+        <div class="share-modal-content">
+            <button class="share-modal-close" aria-label="Close">&times;</button>
+            <h2 class="share-modal-title">[ SHARE EVENT ]</h2>
+            <div class="share-options">
+                <button class="share-option" data-platform="whatsapp" aria-label="Share on WhatsApp">
+                    <span class="share-option-icon">💬</span>
+                    <span class="share-option-label">WhatsApp</span>
+                </button>
+                <button class="share-option" data-platform="twitter" aria-label="Share on Twitter">
+                    <span class="share-option-icon">🐦</span>
+                    <span class="share-option-label">Twitter</span>
+                </button>
+                <button class="share-option" data-platform="facebook" aria-label="Share on Facebook">
+                    <span class="share-option-icon">📘</span>
+                    <span class="share-option-label">Facebook</span>
+                </button>
+                <button class="share-option" data-platform="copy" aria-label="Copy link">
+                    <span class="share-option-icon">📋</span>
+                    <span class="share-option-label">Copy Link</span>
+                </button>
+            </div>
+            <button class="share-option share-option-native" data-platform="native" aria-label="Share via system" id="native-share-option" style="display: none;">
+                <span class="share-option-icon">📤</span>
+                <span class="share-option-label">More Options</span>
+            </button>
+        </div>
+    </div>
 
     <!-- Additional Tags Below -->
     <div class="grid-2" style="margin-top: 2em; gap: 2em;">
@@ -577,6 +666,181 @@ document.addEventListener('DOMContentLoaded', function() {
     
     posterImage.addEventListener('mouseleave', function() {
         this.style.transform = 'scale(1)';
+    });
+    
+    // Share modal functionality
+    const shareButton = document.getElementById('share-button');
+    const shareModal = document.getElementById('share-modal');
+    const shareModalOverlay = shareModal?.querySelector('.share-modal-overlay');
+    const shareModalClose = shareModal?.querySelector('.share-modal-close');
+    const nativeShareOption = document.getElementById('native-share-option');
+    
+    // Show native share option if available
+    if (nativeShareOption && navigator.share) {
+        nativeShareOption.style.display = 'flex';
+    }
+    
+    // Generate share text with all event details
+    {% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
+    {% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
+    {% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
+    {% set pricing_str = "" %}
+    {% if event.pricing %}
+        {% if event.pricing is mapping %}
+            {% if event.pricing.free %}
+                {% set pricing_str = "Free entry" %}
+            {% elif event.pricing.min and event.pricing.max %}
+                {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
+            {% elif event.pricing.amount %}
+                {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
+            {% endif %}
+        {% elif event.pricing is string %}
+            {% set pricing_str = event.pricing %}
+        {% endif %}
+    {% endif %}
+    
+    // Build share text with all event details
+    {% set share_parts = [] %}
+    {% set _ = share_parts.append("Check this " ~ event_type ~ " event") %}
+    {% if venue %}
+        {% set _ = share_parts.append("at " ~ venue.name) %}
+    {% endif %}
+    {% set _ = share_parts.append("on " ~ date_str) %}
+    {% if time_str %}
+        {% set _ = share_parts.append("at " ~ time_str) %}
+    {% endif %}
+    {% if pricing_str %}
+        {% set _ = share_parts.append(pricing_str) %}
+    {% endif %}
+    {% set share_text_base = share_parts|join('. ') %}
+    {% if canonical_url %}
+        {% set full_share_text = share_text_base ~ '. ' ~ canonical_url %}
+    {% else %}
+        {% set full_share_text = share_text_base %}
+    {% endif %}
+    
+    const shareData = {
+        title: "{{ event.title|replace('"', '\\"') }}",
+        text: "{{ full_share_text|replace('"', '\\"') }}",
+        url: "{{ canonical_url or '' }}"
+    };
+    
+    // Debug: log share data to verify URL is included
+    console.log('Share data:', shareData);
+    console.log('Share text includes URL:', shareData.text.includes(shareData.url));
+    
+    // Open share modal
+    function openShareModal() {
+        if (!shareModal) return;
+        shareModal.style.display = 'flex';
+        requestAnimationFrame(() => {
+            shareModal.classList.add('modal-open');
+        });
+        document.body.style.overflow = 'hidden';
+    }
+    
+    // Close share modal
+    function closeShareModal() {
+        if (!shareModal) return;
+        shareModal.classList.remove('modal-open');
+        setTimeout(() => {
+            shareModal.style.display = 'none';
+            document.body.style.overflow = '';
+        }, 300);
+    }
+    
+    // Share button click
+    if (shareButton) {
+        shareButton.addEventListener('click', function(e) {
+            e.preventDefault();
+            openShareModal();
+        });
+    }
+    
+    // Close modal handlers
+    if (shareModalOverlay) {
+        shareModalOverlay.addEventListener('click', closeShareModal);
+    }
+    
+    if (shareModalClose) {
+        shareModalClose.addEventListener('click', closeShareModal);
+    }
+    
+    // Close on Escape key
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && shareModal && shareModal.classList.contains('modal-open')) {
+            closeShareModal();
+        }
+    });
+    
+    // Share option handlers
+    const shareOptions = document.querySelectorAll('.share-option');
+    shareOptions.forEach(option => {
+        option.addEventListener('click', async function() {
+            const platform = this.dataset.platform;
+            const encodedText = encodeURIComponent(shareData.text);
+            const encodedUrl = encodeURIComponent(shareData.url);
+            const encodedTitle = encodeURIComponent(shareData.title);
+            
+            let shareUrl = '';
+            
+            switch(platform) {
+                case 'whatsapp':
+                    shareUrl = `https://wa.me/?text=${encodedText}`;
+                    window.open(shareUrl, '_blank');
+                    break;
+                    
+                case 'twitter':
+                    shareUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+                    window.open(shareUrl, '_blank');
+                    break;
+                    
+                case 'facebook':
+                    shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`;
+                    window.open(shareUrl, '_blank');
+                    break;
+                    
+                case 'copy':
+                    try {
+                        // Ensure URL is included in copied text
+                        const textToCopy = shareData.text || `${shareData.title} - ${shareData.url}`;
+                        await navigator.clipboard.writeText(textToCopy);
+                        const copyBtn = this;
+                        const originalLabel = copyBtn.querySelector('.share-option-label').textContent;
+                        copyBtn.querySelector('.share-option-label').textContent = 'COPIED!';
+                        copyBtn.classList.add('share-option-copied');
+                        setTimeout(() => {
+                            copyBtn.querySelector('.share-option-label').textContent = originalLabel;
+                            copyBtn.classList.remove('share-option-copied');
+                        }, 2000);
+                        closeShareModal();
+                    } catch (err) {
+                        console.error('Failed to copy:', err);
+                        // Fallback: show URL in alert
+                        alert('Share URL: ' + shareData.url);
+                    }
+                    break;
+                    
+                case 'native':
+                    // This would be shown if navigator.share is available
+                    if (navigator.share) {
+                        try {
+                            await navigator.share(shareData);
+                            closeShareModal();
+                        } catch (err) {
+                            if (err.name !== 'AbortError') {
+                                console.error('Share failed:', err);
+                            }
+                        }
+                    }
+                    break;
+            }
+            
+            // Close modal after sharing (except for copy which handles it)
+            if (platform !== 'copy' && platform !== 'native') {
+                setTimeout(() => closeShareModal(), 500);
+            }
+        });
     });
 });
 </script>
