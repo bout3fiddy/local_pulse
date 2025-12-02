@@ -35,8 +35,10 @@ import asyncio
 import logging
 import os
 import shutil
+import re
+import unicodedata
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from google.cloud import storage
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -90,6 +92,85 @@ def format_entity_type(value):
     if not value:
         return value
     return value.replace('_', ' ').title()
+
+
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+    
+    @type text: str
+    @param text: Text to convert to slug
+    
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+    
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+    
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize('NFKD', text)
+    
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode('ascii').lower()
+    
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r'[\s_]+', '-', text)
+    
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r'[^a-z0-9\-]', '', text)
+    
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r'-+', '-', text)
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip('-')
+    
+    return text
+
+
+def extract_city_from_venue(venue_google_places: Optional[dict]) -> Optional[str]:
+    """
+    Extract city name from venue Google Places data.
+    
+    @type venue_google_places: Optional[dict]
+    @param venue_google_places: Google Places data dictionary
+    
+    @rtype: Optional[str]
+    @return: City name or None if not found
+    """
+    if not venue_google_places or not isinstance(venue_google_places, dict):
+        return None
+    
+    # Strategy 1: Try addressComponents (New API format)
+    address_components = venue_google_places.get('addressComponents', [])
+    if address_components:
+        for component in address_components:
+            types = component.get('types', [])
+            if 'locality' in types:
+                return component.get('longText') or component.get('longName') or component.get('long_name')
+    
+    # Strategy 2: Parse from formatted address
+    address = venue_google_places.get('address', '') or venue_google_places.get('formattedAddress', '')
+    if address:
+        parts = [p.strip() for p in address.split(',')]
+        for part in parts[1:]:
+            words = part.split()
+            if words and any(c.isdigit() for c in words[0]):
+                city_words = []
+                for word in words:
+                    if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                        city_words.append(word)
+                if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                    return ' '.join(city_words)
+    
+    return None
 
 
 def city_to_color(city):
@@ -157,10 +238,12 @@ async def generate_static_site():
         env.filters['safe_dict'] = safe_dict
         env.filters['format_entity_type'] = format_entity_type
         env.filters['city_to_color'] = city_to_color
+        env.filters['create_slug'] = create_slug
         
         # Create output directory structure
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        (OUTPUT_DIR / "event").mkdir(parents=True, exist_ok=True)
+        (OUTPUT_DIR / "events").mkdir(parents=True, exist_ok=True)
+        (OUTPUT_DIR / "event").mkdir(parents=True, exist_ok=True)  # Keep for backwards compatibility
         (OUTPUT_DIR / "about").mkdir(parents=True, exist_ok=True)
         (OUTPUT_DIR / "static").mkdir(parents=True, exist_ok=True)
         
@@ -201,8 +284,26 @@ async def generate_static_site():
                     logger.warning(f"⚠️  No event detail found for {poster_id}, skipping")
                     continue
                 
-                # Create event directory
-                event_dir = OUTPUT_DIR / "event" / poster_id
+                # Generate slug-based URL
+                city_slug = None
+                event_slug = create_slug(event_detail.event.title)
+                
+                # Extract city from venue
+                if event_detail.venue and event_detail.venue.google_places:
+                    city_name = extract_city_from_venue(event_detail.venue.google_places)
+                    if city_name:
+                        city_slug = create_slug(city_name)
+                
+                # Generate canonical URL - prefer slug format if we have city
+                if city_slug:
+                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}"
+                    # Create slug-based directory structure
+                    event_dir = OUTPUT_DIR / "events" / city_slug / event_slug
+                else:
+                    canonical_url = f"{settings.site_url}/event/{poster_id}"
+                    # Fallback to UUID-based directory structure
+                    event_dir = OUTPUT_DIR / "event" / poster_id
+                
                 event_dir.mkdir(parents=True, exist_ok=True)
                 
                 # Render event page
@@ -215,12 +316,33 @@ async def generate_static_site():
                     venue=event_detail.venue,
                     poster_url=event_detail.poster_url,
                     vision_context=event_detail.vision_context,
-                    site_name=settings.app_name
+                    site_name=settings.app_name,
+                    site_url=settings.site_url,
+                    canonical_url=canonical_url
                 )
                 
-                # Write to event/{poster_id}/index.html
+                # Write to events/{city}/{event}/index.html or event/{poster_id}/index.html
                 (event_dir / "index.html").write_text(event_html, encoding='utf-8')
                 event_count += 1
+                
+                # Also create UUID-based redirect for backwards compatibility (if using slug format)
+                if city_slug:
+                    uuid_dir = OUTPUT_DIR / "event" / poster_id
+                    uuid_dir.mkdir(parents=True, exist_ok=True)
+                    redirect_html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="refresh" content="0; url={canonical_url}">
+    <link rel="canonical" href="{canonical_url}">
+    <title>Redirecting...</title>
+</head>
+<body>
+    <p>Redirecting to <a href="{canonical_url}">{canonical_url}</a></p>
+    <script>window.location.href = "{canonical_url}";</script>
+</body>
+</html>"""
+                    (uuid_dir / "index.html").write_text(redirect_html, encoding='utf-8')
                 
             except Exception as e:
                 # CRITICAL: If event page generation fails, we're producing an incomplete static site.
