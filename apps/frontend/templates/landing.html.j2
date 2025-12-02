@@ -22,9 +22,9 @@
         {% set event_slug = event.title|create_slug %}
         {% if event.venue_city %}
             {% set city_slug = event.venue_city|create_slug %}
-            {% set event_url = "/events/" ~ city_slug ~ "/" ~ event_slug %}
+            {% set event_url = "/events/" ~ city_slug ~ "/" ~ event_slug ~ "/" %}
         {% else %}
-            {% set event_url = "/event/" ~ event.poster_id %}
+            {% set event_url = "/event/" ~ event.poster_id ~ "/" %}
         {% endif %}
         <a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
             <div class="poster-card">
