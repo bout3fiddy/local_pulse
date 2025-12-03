@@ -35,8 +35,10 @@ import asyncio
 import logging
 import os
 import shutil
+import re
+import unicodedata
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from google.cloud import storage
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -90,6 +92,93 @@ def format_entity_type(value):
     if not value:
         return value
     return value.replace('_', ' ').title()
+
+
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+    
+    @type text: str
+    @param text: Text to convert to slug
+    
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+    
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+    
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize('NFKD', text)
+    
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode('ascii').lower()
+    
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r'[\s_]+', '-', text)
+    
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r'[^a-z0-9\-]', '', text)
+    
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r'-+', '-', text)
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip('-')
+    
+    return text
+
+
+def extract_city_from_venue(venue_google_places: Optional[dict]) -> Optional[str]:
+    """
+    Extract city name from venue Google Places data.
+    
+    @type venue_google_places: Optional[dict]
+    @param venue_google_places: Google Places data dictionary
+    
+    @rtype: Optional[str]
+    @return: City name or None if not found
+    """
+    if not venue_google_places or not isinstance(venue_google_places, dict):
+        return None
+    
+    # Strategy 1: Try addressComponents (New API format)
+    address_components = venue_google_places.get('addressComponents', [])
+    if address_components:
+        for component in address_components:
+            types = component.get('types', [])
+            if 'locality' in types:
+                return component.get('longText') or component.get('longName') or component.get('long_name')
+    
+    # Strategy 2: Try address_components (old format)
+    address_components_old = venue_google_places.get('address_components', [])
+    if address_components_old:
+        for component in address_components_old:
+            types = component.get('types', [])
+            if 'locality' in types:
+                return component.get('longText') or component.get('long_name')
+    
+    # Strategy 3: Parse from formatted address
+    address = venue_google_places.get('address', '') or venue_google_places.get('formattedAddress', '')
+    if address:
+        parts = [p.strip() for p in address.split(',')]
+        for part in parts[1:]:
+            words = part.split()
+            if words and any(c.isdigit() for c in words[0]):
+                city_words = []
+                for word in words:
+                    if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                        city_words.append(word)
+                if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                    return ' '.join(city_words)
+    
+    return None
 
 
 def city_to_color(city):
@@ -157,10 +246,12 @@ async def generate_static_site():
         env.filters['safe_dict'] = safe_dict
         env.filters['format_entity_type'] = format_entity_type
         env.filters['city_to_color'] = city_to_color
+        env.filters['create_slug'] = create_slug
         
         # Create output directory structure
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        (OUTPUT_DIR / "event").mkdir(parents=True, exist_ok=True)
+        (OUTPUT_DIR / "events").mkdir(parents=True, exist_ok=True)
+        (OUTPUT_DIR / "event").mkdir(parents=True, exist_ok=True)  # Keep for backwards compatibility
         (OUTPUT_DIR / "about").mkdir(parents=True, exist_ok=True)
         (OUTPUT_DIR / "static").mkdir(parents=True, exist_ok=True)
         
@@ -172,22 +263,79 @@ async def generate_static_site():
                 self.url = None
                 self.base_url = None
         
-        # 1. Generate landing page (index.html)
-        logger.info("📄 Generating landing page...")
+        # 1. Fetch all events
+        logger.info("📄 Fetching events...")
         events = await db.get_all_events(limit=50)
         logger.info(f"   Found {len(events)} events")
         
+        # 2. Compute collision-resolved slugs for all events (before generating pages)
+        # This ensures landing page URLs match event detail page URLs
+        logger.info("🔗 Computing collision-resolved slugs...")
+        slug_usage: dict[tuple[str | None, str], list[str]] = {}
+        resolved_slugs: dict[str, str] = {}
+        
+        for event_summary in events:
+            # Generate base slug from title
+            event_slug = create_slug(event_summary.title)
+            city_slug = None
+            
+            # Extract city slug if available
+            if event_summary.venue_city:
+                city_slug = create_slug(event_summary.venue_city)
+            
+            # Check for slug collision
+            slug_key = (city_slug, event_slug)
+            if slug_key in slug_usage:
+                # Collision detected - append poster_id suffix for uniqueness
+                slug_usage[slug_key].append(event_summary.poster_id)
+                
+                # Generate unique slug by appending poster_id suffix
+                poster_suffix = event_summary.poster_id[:8]
+                event_slug_unique = f"{event_slug}-{poster_suffix}"
+                unique_slug_key = (city_slug, event_slug_unique)
+                suffix_counter = 1
+                
+                # If the unique slug is also taken (rare but possible), append counter
+                while unique_slug_key in slug_usage:
+                    event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
+                    unique_slug_key = (city_slug, event_slug_unique)
+                    suffix_counter += 1
+                    if suffix_counter > 1000:  # Safety limit
+                        logger.error(
+                            f"❌ Unable to generate unique slug after 1000 attempts for "
+                            f"poster_id {event_summary.poster_id}. This should never happen."
+                        )
+                        raise RuntimeError(f"Failed to generate unique slug for {event_summary.poster_id}")
+                
+                # Track the unique slug
+                slug_key = unique_slug_key
+                slug_usage[slug_key] = [event_summary.poster_id]
+            else:
+                # First use of this slug combination
+                slug_usage[slug_key] = [event_summary.poster_id]
+                event_slug_unique = event_slug
+            
+            # Store resolved slug for this poster_id
+            resolved_slugs[event_summary.poster_id] = event_slug_unique
+        
+        if len(slug_usage) < len(events):
+            collisions = len(events) - len(slug_usage)
+            logger.info(f"   Resolved {collisions} slug collision(s)")
+        
+        # 3. Generate landing page (index.html) with resolved slugs
+        logger.info("📄 Generating landing page...")
         landing_template = env.get_template("landing.html.j2")
         landing_html = landing_template.render(
             request=MockRequest(),
             events=events,
+            resolved_slugs=resolved_slugs,
             site_name=settings.app_name
         )
         
         (OUTPUT_DIR / "index.html").write_text(landing_html, encoding='utf-8')
         logger.info("✅ Generated index.html")
         
-        # 2. Generate event detail pages
+        # 4. Generate event detail pages
         logger.info("📄 Generating event detail pages...")
         event_count = 0
         
@@ -201,8 +349,31 @@ async def generate_static_site():
                     logger.warning(f"⚠️  No event detail found for {poster_id}, skipping")
                     continue
                 
-                # Create event directory
-                event_dir = OUTPUT_DIR / "event" / poster_id
+                # Use pre-computed resolved slug (from collision resolution above)
+                event_slug_unique = resolved_slugs.get(poster_id)
+                
+                # Generate city slug if available
+                city_slug = None
+                if event_detail.venue and event_detail.venue.google_places:
+                    city_name = extract_city_from_venue(event_detail.venue.google_places)
+                    if city_name:
+                        city_slug = create_slug(city_name)
+                
+                # Fallback: if resolved slug not found (shouldn't happen), compute it
+                if not event_slug_unique:
+                    logger.warning(f"⚠️  No resolved slug found for {poster_id}, computing fallback slug")
+                    event_slug_unique = create_slug(event_detail.event.title)
+                
+                # Generate canonical URL - prefer slug format if we have city
+                if city_slug:
+                    canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug_unique}/"
+                    # Create slug-based directory structure
+                    event_dir = OUTPUT_DIR / "events" / city_slug / event_slug_unique
+                else:
+                    canonical_url = f"{settings.site_url}/event/{poster_id}/"
+                    # Fallback to UUID-based directory structure
+                    event_dir = OUTPUT_DIR / "event" / poster_id
+                
                 event_dir.mkdir(parents=True, exist_ok=True)
                 
                 # Render event page
@@ -215,18 +386,74 @@ async def generate_static_site():
                     venue=event_detail.venue,
                     poster_url=event_detail.poster_url,
                     vision_context=event_detail.vision_context,
-                    site_name=settings.app_name
+                    site_name=settings.app_name,
+                    site_url=settings.site_url,
+                    canonical_url=canonical_url
                 )
                 
-                # Write to event/{poster_id}/index.html
+                # Write to events/{city}/{event}/index.html or event/{poster_id}/index.html
                 (event_dir / "index.html").write_text(event_html, encoding='utf-8')
                 event_count += 1
+                
+                # Also create UUID-based redirect for backwards compatibility (if using slug format)
+                if city_slug:
+                    uuid_dir = OUTPUT_DIR / "event" / poster_id
+                    uuid_dir.mkdir(parents=True, exist_ok=True)
+                    redirect_html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="refresh" content="0; url={canonical_url}">
+    <link rel="canonical" href="{canonical_url}">
+    <title>Redirecting...</title>
+</head>
+<body>
+    <p>Redirecting to <a href="{canonical_url}">{canonical_url}</a></p>
+    <script>window.location.href = "{canonical_url}";</script>
+</body>
+</html>"""
+                    (uuid_dir / "index.html").write_text(redirect_html, encoding='utf-8')
                 
             except Exception as e:
                 # CRITICAL: If event page generation fails, we're producing an incomplete static site.
                 # This must fail loudly so operators know the site is incomplete.
                 logger.error(f"❌ Failed to generate event page for {poster_id}: {e}", exc_info=True)
                 raise
+        
+        # Report collision statistics
+        # Count collisions by checking which resolved slugs contain poster_id suffixes
+        collisions = []
+        for poster_id, resolved_slug in resolved_slugs.items():
+            # Check if resolved slug contains a poster_id suffix (indicates collision resolution)
+            if '-' in resolved_slug:
+                parts = resolved_slug.split('-')
+                # Check if last part or second-to-last part is 8-char hex (poster_id suffix)
+                if len(parts) >= 2:
+                    last_part = parts[-1]
+                    if len(last_part) == 8 and all(c in '0123456789abcdef' for c in last_part.lower()):
+                        # This slug was collision-resolved
+                        base_slug = '-'.join(parts[:-1])
+                        collisions.append((poster_id, base_slug, resolved_slug))
+        
+        if collisions:
+            logger.warning(
+                f"⚠️  Slug collision summary: {len(collisions)} events had slug collisions. "
+                f"All collisions were resolved by appending poster_id suffixes."
+            )
+            # Group by base slug to show which events collided
+            from collections import defaultdict
+            collision_groups = defaultdict(list)
+            for poster_id, base_slug, resolved_slug in collisions:
+                collision_groups[base_slug].append((poster_id, resolved_slug))
+            
+            for base_slug, events_list in collision_groups.items():
+                if len(events_list) > 1:
+                    logger.warning(
+                        f"   Collision group: base_slug='{base_slug}', "
+                        f"affected {len(events_list)} events: {[pid for pid, _ in events_list]}"
+                    )
+        else:
+            logger.info("✅ No slug collisions detected - all event slugs are unique")
         
         logger.info(f"✅ Generated {event_count} event detail pages")
         
