@@ -19,7 +19,15 @@
     <!-- Poster Wall Grid -->
     <div class="poster-wall">
         {% for event in events %}
-        <a href="/event/{{ event.poster_id }}" style="text-decoration: none; color: inherit;">
+        {% if event.venue_city %}
+            {% set city_slug = event.venue_city|create_slug %}
+            {# Use collision-resolved slug from resolved_slugs dict #}
+            {% set event_slug_resolved = resolved_slugs.get(event.poster_id, event.title|create_slug) %}
+            {% set event_url = "/events/" ~ city_slug ~ "/" ~ event_slug_resolved ~ "/" %}
+        {% else %}
+            {% set event_url = "/event/" ~ event.poster_id ~ "/" %}
+        {% endif %}
+        <a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
             <div class="poster-card">
                 <!-- Poster Image (main focus) -->
                 <div class="poster-card-image">

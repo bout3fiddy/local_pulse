@@ -10,6 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 import logging
 import hashlib
+import re
+import unicodedata
 from pathlib import Path
 
 from apps.frontend.database import db
@@ -69,6 +71,118 @@ def format_entity_type(value):
     return value.replace('_', ' ').title()
 
 
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+    
+    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
+    Handles Unicode characters by normalizing them.
+    
+    @type text: str
+    @param text: Text to convert to slug
+    
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+    
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+    
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize('NFKD', text)
+    
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode('ascii').lower()
+    
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r'[\s_]+', '-', text)
+    
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r'[^a-z0-9\-]', '', text)
+    
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r'-+', '-', text)
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip('-')
+    
+    return text
+
+
+def compute_resolved_slugs(events) -> tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]:
+    """
+    Compute collision-resolved slugs for all events.
+    
+    When multiple events share the same title and city, their slugs are made
+    unique by appending a poster_id suffix (e.g., "event-title-12345678").
+    This ensures each event has a unique URL path.
+    
+    @type events: list
+    @param events: List of event summary objects with poster_id, title, venue_city
+    
+    @rtype: tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]
+    @return: Tuple of (resolved_slugs dict, slug_usage dict)
+        - resolved_slugs: Dictionary mapping poster_id -> resolved event slug
+        - slug_usage: Dictionary mapping (city_slug, event_slug) -> list of poster_ids
+    """
+    # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
+    slug_usage: dict[tuple[str | None, str], list[str]] = {}
+    # Map poster_id -> resolved event slug
+    resolved_slugs: dict[str, str] = {}
+    
+    for event in events:
+        # Generate base slug from title
+        event_slug = create_slug(event.title)
+        city_slug = None
+        
+        # Extract city slug if available
+        if event.venue_city:
+            city_slug = create_slug(event.venue_city)
+        
+        # Check for slug collision
+        slug_key = (city_slug, event_slug)
+        if slug_key in slug_usage:
+            # Collision detected - append poster_id suffix for uniqueness
+            slug_usage[slug_key].append(event.poster_id)
+            
+            # Generate unique slug by appending poster_id suffix
+            poster_suffix = event.poster_id[:8]
+            event_slug_unique = f"{event_slug}-{poster_suffix}"
+            unique_slug_key = (city_slug, event_slug_unique)
+            suffix_counter = 1
+            
+            # If the unique slug is also taken (rare but possible), append counter
+            while unique_slug_key in slug_usage:
+                event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
+                unique_slug_key = (city_slug, event_slug_unique)
+                suffix_counter += 1
+                if suffix_counter > 1000:  # Safety limit
+                    logger.error(
+                        f"❌ Unable to generate unique slug after 1000 attempts for "
+                        f"poster_id {event.poster_id}. This should never happen."
+                    )
+                    raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
+            
+            # Track the unique slug
+            slug_key = unique_slug_key
+            slug_usage[slug_key] = [event.poster_id]
+        else:
+            # First use of this slug combination
+            slug_usage[slug_key] = [event.poster_id]
+            event_slug_unique = event_slug
+        
+        # Store resolved slug for this poster_id
+        resolved_slugs[event.poster_id] = event_slug_unique
+    
+    return resolved_slugs, slug_usage
+
+
 def city_to_color(city):
     """
     Generate a consistent color for a city using hash-based color generation.
@@ -112,6 +226,7 @@ def city_to_color(city):
 templates.env.filters['safe_dict'] = safe_dict
 templates.env.filters['format_entity_type'] = format_entity_type
 templates.env.filters['city_to_color'] = city_to_color
+templates.env.filters['create_slug'] = create_slug
 
 
 @app.on_event("startup")
@@ -146,6 +261,10 @@ async def landing_page(request: Request):
     """
     Landing page with all events.
     
+    Computes collision-resolved slugs for all events to ensure URLs match
+    those generated by static_generator.py. This prevents broken links when
+    multiple events share the same title and city.
+    
     @type request: Request
     @param request: FastAPI request object
     
@@ -155,13 +274,20 @@ async def landing_page(request: Request):
     try:
         events = await db.get_all_events(limit=50)
         
+        # Compute collision-resolved slugs (same logic as static_generator.py)
+        resolved_slugs, slug_usage = compute_resolved_slugs(events)
+        
         logger.info(f"📋 Rendering landing page with {len(events)} events")
+        if len(slug_usage) < len(events):
+            collisions = len(events) - len(slug_usage)
+            logger.info(f"   Resolved {collisions} slug collision(s)")
         
         return templates.TemplateResponse(
             "landing.html.j2",
             {
                 "request": request,
                 "events": events,
+                "resolved_slugs": resolved_slugs,
                 "site_name": settings.app_name
             }
         )
@@ -170,10 +296,70 @@ async def landing_page(request: Request):
         raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}")
 
 
+@app.get("/events/{city_slug}/{event_slug}", response_class=HTMLResponse)
+async def event_page_slug(request: Request, city_slug: str, event_slug: str):
+    """
+    Individual event detail page using slug format.
+    
+    URL format: /events/{city_slug}/{event_slug}
+    Example: /events/utrecht/charlot-nebula-at-ekko
+    
+    @type request: Request
+    @param request: FastAPI request object
+    
+    @type city_slug: str
+    @param city_slug: City name slug (e.g., "utrecht")
+    
+    @type event_slug: str
+    @param event_slug: Event title slug (e.g., "charlot-nebula-at-ekko")
+    
+    @rtype: HTMLResponse
+    @return: Rendered event page HTML
+    
+    @raise HTTPException: 404 if event not found
+    """
+    try:
+        event_detail = await db.get_event_by_slug(city_slug, event_slug)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        # Generate canonical URL with slug format
+        canonical_url = f"{settings.site_url}/events/{city_slug}/{event_slug}/"
+        
+        logger.info(f"🎫 Rendering event (slug): {event_detail.event.title}")
+        logger.info(f"   Performers: {len(event_detail.performers)}")
+        logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
+        logger.info(f"   Canonical URL: {canonical_url}")
+        
+        return templates.TemplateResponse(
+            "event_page.html.j2",
+            {
+                "request": request,
+                "poster": event_detail.poster,
+                "event": event_detail.event,
+                "performers": event_detail.performers,
+                "venue": event_detail.venue,
+                "poster_url": event_detail.poster_url,
+                "vision_context": event_detail.vision_context,
+                "site_name": settings.app_name,
+                "site_url": settings.site_url,
+                "canonical_url": canonical_url
+            }
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error rendering event page for {city_slug}/{event_slug}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
+
+
 @app.get("/event/{poster_id}", response_class=HTMLResponse)
 async def event_page(request: Request, poster_id: str):
     """
-    Individual event detail page.
+    Individual event detail page using UUID format (backwards compatibility).
+    
+    URL format: /event/{poster_id}
+    Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
     
     @type request: Request
     @param request: FastAPI request object
@@ -188,13 +374,66 @@ async def event_page(request: Request, poster_id: str):
     """
     try:
         event_detail = await db.get_event_detail(poster_id)
-        
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
-        logger.info(f"🎫 Rendering event: {event_detail.event.title}")
+        # Generate canonical URL - prefer slug format if we have city
+        canonical_url = f"{settings.site_url}/event/{poster_id}/"
+        if event_detail.venue:
+            # Extract city from venue
+            venue_city = None
+            google_places = event_detail.venue.google_places
+            if google_places and isinstance(google_places, dict):
+                # Strategy 1: Try addressComponents (New API format)
+                address_components = google_places.get('addressComponents', [])
+                if address_components:
+                    for component in address_components:
+                        types = component.get('types', [])
+                        if 'locality' in types:
+                            venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                            break
+                
+                # Strategy 2: Try address_components (old format)
+                if not venue_city:
+                    address_components_old = google_places.get('address_components', [])
+                    if address_components_old:
+                        for component in address_components_old:
+                            types = component.get('types', [])
+                            if 'locality' in types:
+                                venue_city = component.get('longText') or component.get('long_name')
+                                break
+                
+                # Strategy 3: Parse from formatted address
+                if not venue_city:
+                    address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+                    if address:
+                        parts = [p.strip() for p in address.split(',')]
+                        for part in parts[1:]:
+                            words = part.split()
+                            if words and any(c.isdigit() for c in words[0]):
+                                city_words = []
+                                for word in words:
+                                    if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                                        city_words.append(word)
+                                if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                                    venue_city = ' '.join(city_words)
+                                    break
+            
+            if venue_city:
+                # Fetch all events to compute collision-resolved slugs
+                # This ensures canonical URL matches the actual slug-based URL
+                all_events = await db.get_all_events(limit=50)
+                resolved_slugs, _ = compute_resolved_slugs(all_events)
+                
+                # Get collision-resolved slug for this event
+                city_slug_url = create_slug(venue_city)
+                event_slug_url = resolved_slugs.get(poster_id, create_slug(event_detail.event.title))
+                canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}/"
+        
+        logger.info(f"🎫 Rendering event (UUID): {event_detail.event.title}")
         logger.info(f"   Performers: {len(event_detail.performers)}")
         logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
+        logger.info(f"   Canonical URL: {canonical_url}")
         
         return templates.TemplateResponse(
             "event_page.html.j2",
@@ -206,13 +445,15 @@ async def event_page(request: Request, poster_id: str):
                 "venue": event_detail.venue,
                 "poster_url": event_detail.poster_url,
                 "vision_context": event_detail.vision_context,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "site_url": settings.site_url,
+                "canonical_url": canonical_url
             }
         )
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error rendering event page for {poster_id}: {e}", exc_info=True)
+        logger.error(f"Error rendering event page: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 

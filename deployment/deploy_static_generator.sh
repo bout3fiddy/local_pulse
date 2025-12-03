@@ -1,5 +1,6 @@
 #!/bin/bash
 # Deploy Static Site Generator as Cloud Run Job
+# Optionally triggers the job and invalidates CDN cache
 
 set -e
 
@@ -8,6 +9,34 @@ JOB_NAME="static-site-generator"
 REGION="europe-west1"
 IMAGE_NAME="gcr.io/${PROJECT_ID}/${JOB_NAME}:latest"
 TOPIC_NAME="site-rebuild"
+URL_MAP_NAME="localpulse-static-url-map"
+
+# Parse command line arguments
+TRIGGER_JOB=false
+INVALIDATE_CACHE=false
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --trigger)
+            TRIGGER_JOB=true
+            shift
+            ;;
+        --invalidate-cache)
+            INVALIDATE_CACHE=true
+            shift
+            ;;
+        --trigger-and-invalidate)
+            TRIGGER_JOB=true
+            INVALIDATE_CACHE=true
+            shift
+            ;;
+        *)
+            echo "Unknown option: $1"
+            echo "Usage: $0 [--trigger] [--invalidate-cache] [--trigger-and-invalidate]"
+            exit 1
+            ;;
+    esac
+done
 
 echo "🔨 Building and deploying Static Site Generator..."
 
@@ -39,13 +68,48 @@ gcloud run jobs deploy ${JOB_NAME} \
 echo "✅ Static Site Generator Job deployed!"
 echo "   Job name: ${JOB_NAME}"
 echo "   Region: ${REGION}"
+
+# Optionally trigger the job
+if [ "$TRIGGER_JOB" = true ]; then
+    echo ""
+    echo "🚀 Triggering static site generation..."
+    echo "   Waiting for completion (this may take a few minutes)..."
+    
+    EXECUTION_OUTPUT=$(gcloud run jobs execute ${JOB_NAME} \
+        --region=${REGION} \
+        --project=${PROJECT_ID} \
+        --wait 2>&1)
+    
+    EXECUTION_NAME=$(echo "$EXECUTION_OUTPUT" | grep -oP 'Execution \[\K[^\]]+' || echo "")
+    
+    if [ -n "$EXECUTION_NAME" ]; then
+        echo "✅ Site generation completed: ${EXECUTION_NAME}"
+    else
+        echo "✅ Site generation completed"
+    fi
+fi
+
+# Optionally invalidate CDN cache
+if [ "$INVALIDATE_CACHE" = true ]; then
+    echo ""
+    echo "🔄 Invalidating CDN cache..."
+    gcloud compute url-maps invalidate-cdn-cache ${URL_MAP_NAME} \
+        --path="/*" \
+        --project=${PROJECT_ID} > /dev/null 2>&1
+    echo "✅ CDN cache invalidated for all paths"
+fi
+
 echo ""
 echo "📝 Next steps:"
 echo "   1. Deploy the Pub/Sub bridge service: ./deployment/deploy_pubsub_bridge.sh"
 echo "   2. Create Pub/Sub push subscription pointing to bridge service"
 echo "   3. Or manually trigger: gcloud run jobs execute ${JOB_NAME} --region=${REGION} --project=${PROJECT_ID}"
+if [ "$INVALIDATE_CACHE" = false ]; then
+    echo "   4. Invalidate CDN cache: gcloud compute url-maps invalidate-cdn-cache ${URL_MAP_NAME} --path='/*' --project=${PROJECT_ID}"
+fi
 
 # Cleanup: Remove local images since they're already in GCR
+echo ""
 echo "🧹 Cleaning up local Docker images..."
 docker image prune -af --filter "label!=keep"
 docker builder prune -f
