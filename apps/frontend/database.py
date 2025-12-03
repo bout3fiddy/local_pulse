@@ -543,6 +543,11 @@ class Database:
                     AND (ent.confidence IS NULL OR ent.confidence >= $1)
                 WHERE p.status = 'enriched'
                 AND e.title IS NOT NULL
+                ORDER BY 
+                    CASE WHEN e.event_datetime IS NOT NULL 
+                         THEN e.event_datetime 
+                         ELSE p.enriched_at 
+                    END DESC
             """, CONFIDENCE_THRESHOLD)
             
             # Filter results by matching slugs
