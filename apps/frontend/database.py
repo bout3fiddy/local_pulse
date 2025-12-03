@@ -582,29 +582,28 @@ class Database:
             
             # Check if event_slug contains a poster_id suffix (for collision resolution)
             # Format: "event-slug-12345678" or "event-slug-12345678-1" where 12345678 is first 8 chars of poster_id
+            # Examples: "jazz-night-12345678" or "jazz-night-12345678-1"
             poster_id_from_slug = None
             base_event_slug = event_slug
             if '-' in event_slug:
-                # Try to extract poster_id suffix
-                # Handle formats: "slug-12345678" or "slug-12345678-1" (with counter)
-                parts = event_slug.rsplit('-', 2)
+                # Split into parts to analyze suffix pattern
+                parts = event_slug.split('-')
                 
-                # Check if last part is a counter (numeric)
-                if len(parts) >= 2:
+                # Check if last part is a counter (numeric) - indicates format: "base-slug-posterid-counter"
+                if len(parts) >= 3 and parts[-1].isdigit():
+                    # Format: "base-slug-posterid-counter"
+                    # Check if second-to-last part is 8-char hex (poster_id suffix)
+                    poster_suffix_candidate = parts[-2]
+                    if len(poster_suffix_candidate) == 8 and all(c in '0123456789abcdef' for c in poster_suffix_candidate.lower()):
+                        poster_id_from_slug = poster_suffix_candidate
+                        base_event_slug = '-'.join(parts[:-2])  # Everything before posterid-counter
+                elif len(parts) >= 2:
+                    # Format: "base-slug-posterid" (no counter)
+                    # Check if last part is 8-char hex (poster_id suffix)
                     last_part = parts[-1]
-                    second_last = parts[-2] if len(parts) >= 2 else None
-                    
-                    # Case 1: "slug-12345678-1" (with counter)
-                    if last_part.isdigit() and second_last and len(second_last) == 8:
-                        if all(c in '0123456789abcdef' for c in second_last.lower()):
-                            poster_id_from_slug = second_last
-                            base_event_slug = '-'.join(parts[:-2])
-                    # Case 2: "slug-12345678" (without counter)
-                    elif len(parts) == 2:
-                        suffix = parts[1]
-                        if len(suffix) == 8 and all(c in '0123456789abcdef' for c in suffix.lower()):
-                            poster_id_from_slug = suffix
-                            base_event_slug = parts[0]
+                    if len(last_part) == 8 and all(c in '0123456789abcdef' for c in last_part.lower()):
+                        poster_id_from_slug = last_part
+                        base_event_slug = '-'.join(parts[:-1])  # Everything before posterid
             
             for row in rows:
                 row_poster_id = str(row['poster_id'])
