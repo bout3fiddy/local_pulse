@@ -115,6 +115,72 @@ def create_slug(text: str, max_length: int = 50) -> str:
     return text
 
 
+def compute_resolved_slugs(events) -> dict[str, str]:
+    """
+    Compute collision-resolved slugs for all events.
+    
+    When multiple events share the same title and city, their slugs are made
+    unique by appending a poster_id suffix (e.g., "event-title-12345678").
+    This ensures each event has a unique URL path.
+    
+    @type events: list
+    @param events: List of event summary objects with poster_id, title, venue_city
+    
+    @rtype: dict[str, str]
+    @return: Dictionary mapping poster_id -> resolved event slug
+    """
+    # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
+    slug_usage: dict[tuple[str | None, str], list[str]] = {}
+    # Map poster_id -> resolved event slug
+    resolved_slugs: dict[str, str] = {}
+    
+    for event in events:
+        # Generate base slug from title
+        event_slug = create_slug(event.title)
+        city_slug = None
+        
+        # Extract city slug if available
+        if event.venue_city:
+            city_slug = create_slug(event.venue_city)
+        
+        # Check for slug collision
+        slug_key = (city_slug, event_slug)
+        if slug_key in slug_usage:
+            # Collision detected - append poster_id suffix for uniqueness
+            slug_usage[slug_key].append(event.poster_id)
+            
+            # Generate unique slug by appending poster_id suffix
+            poster_suffix = event.poster_id[:8]
+            event_slug_unique = f"{event_slug}-{poster_suffix}"
+            unique_slug_key = (city_slug, event_slug_unique)
+            suffix_counter = 1
+            
+            # If the unique slug is also taken (rare but possible), append counter
+            while unique_slug_key in slug_usage:
+                event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
+                unique_slug_key = (city_slug, event_slug_unique)
+                suffix_counter += 1
+                if suffix_counter > 1000:  # Safety limit
+                    logger.error(
+                        f"❌ Unable to generate unique slug after 1000 attempts for "
+                        f"poster_id {event.poster_id}. This should never happen."
+                    )
+                    raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
+            
+            # Track the unique slug
+            slug_key = unique_slug_key
+            slug_usage[slug_key] = [event.poster_id]
+        else:
+            # First use of this slug combination
+            slug_usage[slug_key] = [event.poster_id]
+            event_slug_unique = event_slug
+        
+        # Store resolved slug for this poster_id
+        resolved_slugs[event.poster_id] = event_slug_unique
+    
+    return resolved_slugs
+
+
 def city_to_color(city):
     """
     Generate a consistent color for a city using hash-based color generation.
@@ -207,58 +273,11 @@ async def landing_page(request: Request):
         events = await db.get_all_events(limit=50)
         
         # Compute collision-resolved slugs (same logic as static_generator.py)
-        # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
-        slug_usage: dict[tuple[str | None, str], list[str]] = {}
-        # Map poster_id -> resolved event slug
-        resolved_slugs: dict[str, str] = {}
-        
-        for event in events:
-            # Generate base slug from title
-            event_slug = create_slug(event.title)
-            city_slug = None
-            
-            # Extract city slug if available
-            if event.venue_city:
-                city_slug = create_slug(event.venue_city)
-            
-            # Check for slug collision
-            slug_key = (city_slug, event_slug)
-            if slug_key in slug_usage:
-                # Collision detected - append poster_id suffix for uniqueness
-                slug_usage[slug_key].append(event.poster_id)
-                
-                # Generate unique slug by appending poster_id suffix
-                poster_suffix = event.poster_id[:8]
-                event_slug_unique = f"{event_slug}-{poster_suffix}"
-                unique_slug_key = (city_slug, event_slug_unique)
-                suffix_counter = 1
-                
-                # If the unique slug is also taken (rare but possible), append counter
-                while unique_slug_key in slug_usage:
-                    event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
-                    unique_slug_key = (city_slug, event_slug_unique)
-                    suffix_counter += 1
-                    if suffix_counter > 1000:  # Safety limit
-                        logger.error(
-                            f"❌ Unable to generate unique slug after 1000 attempts for "
-                            f"poster_id {event.poster_id}. This should never happen."
-                        )
-                        raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
-                
-                # Track the unique slug
-                slug_key = unique_slug_key
-                slug_usage[slug_key] = [event.poster_id]
-            else:
-                # First use of this slug combination
-                slug_usage[slug_key] = [event.poster_id]
-                event_slug_unique = event_slug
-            
-            # Store resolved slug for this poster_id
-            resolved_slugs[event.poster_id] = event_slug_unique
+        resolved_slugs = compute_resolved_slugs(events)
         
         logger.info(f"📋 Rendering landing page with {len(events)} events")
-        if len(slug_usage) < len(events):
-            collisions = len(events) - len(slug_usage)
+        if len(resolved_slugs) < len(events):
+            collisions = len(events) - len(resolved_slugs)
             logger.info(f"   Resolved {collisions} slug collision(s)")
         
         return templates.TemplateResponse(
@@ -399,8 +418,14 @@ async def event_page(request: Request, poster_id: str):
                                     break
             
             if venue_city:
+                # Fetch all events to compute collision-resolved slugs
+                # This ensures canonical URL matches the actual slug-based URL
+                all_events = await db.get_all_events(limit=50)
+                resolved_slugs = compute_resolved_slugs(all_events)
+                
+                # Get collision-resolved slug for this event
                 city_slug_url = create_slug(venue_city)
-                event_slug_url = create_slug(event_detail.event.title)
+                event_slug_url = resolved_slugs.get(poster_id, create_slug(event_detail.event.title))
                 canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}/"
         
         logger.info(f"🎫 Rendering event (UUID): {event_detail.event.title}")
