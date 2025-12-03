@@ -115,7 +115,7 @@ def create_slug(text: str, max_length: int = 50) -> str:
     return text
 
 
-def compute_resolved_slugs(events) -> dict[str, str]:
+def compute_resolved_slugs(events) -> tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]:
     """
     Compute collision-resolved slugs for all events.
     
@@ -126,8 +126,10 @@ def compute_resolved_slugs(events) -> dict[str, str]:
     @type events: list
     @param events: List of event summary objects with poster_id, title, venue_city
     
-    @rtype: dict[str, str]
-    @return: Dictionary mapping poster_id -> resolved event slug
+    @rtype: tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]
+    @return: Tuple of (resolved_slugs dict, slug_usage dict)
+        - resolved_slugs: Dictionary mapping poster_id -> resolved event slug
+        - slug_usage: Dictionary mapping (city_slug, event_slug) -> list of poster_ids
     """
     # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
     slug_usage: dict[tuple[str | None, str], list[str]] = {}
@@ -178,7 +180,7 @@ def compute_resolved_slugs(events) -> dict[str, str]:
         # Store resolved slug for this poster_id
         resolved_slugs[event.poster_id] = event_slug_unique
     
-    return resolved_slugs
+    return resolved_slugs, slug_usage
 
 
 def city_to_color(city):
@@ -273,11 +275,11 @@ async def landing_page(request: Request):
         events = await db.get_all_events(limit=50)
         
         # Compute collision-resolved slugs (same logic as static_generator.py)
-        resolved_slugs = compute_resolved_slugs(events)
+        resolved_slugs, slug_usage = compute_resolved_slugs(events)
         
         logger.info(f"📋 Rendering landing page with {len(events)} events")
-        if len(resolved_slugs) < len(events):
-            collisions = len(events) - len(resolved_slugs)
+        if len(slug_usage) < len(events):
+            collisions = len(events) - len(slug_usage)
             logger.info(f"   Resolved {collisions} slug collision(s)")
         
         return templates.TemplateResponse(
@@ -421,7 +423,7 @@ async def event_page(request: Request, poster_id: str):
                 # Fetch all events to compute collision-resolved slugs
                 # This ensures canonical URL matches the actual slug-based URL
                 all_events = await db.get_all_events(limit=50)
-                resolved_slugs = compute_resolved_slugs(all_events)
+                resolved_slugs, _ = compute_resolved_slugs(all_events)
                 
                 # Get collision-resolved slug for this event
                 city_slug_url = create_slug(venue_city)
