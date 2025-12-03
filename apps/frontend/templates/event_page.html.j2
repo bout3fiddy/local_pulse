@@ -24,7 +24,7 @@
     {% if event.pricing is mapping %}
         {% if event.pricing.free %}
             {% set pricing_str = "Free entry" %}
-        {% elif event.pricing.min and event.pricing.max %}
+        {% elif event.pricing.min is not none and event.pricing.max is not none %}
             {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
         {% elif event.pricing.amount %}
             {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
@@ -129,7 +129,7 @@
                                 {% if event.pricing is mapping %}
                                     {% if event.pricing.free %}
                                         <span class="tag">Free</span>
-                                    {% elif event.pricing.min and event.pricing.max %}
+                                    {% elif event.pricing.min is not none and event.pricing.max is not none %}
                                         <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.min }} - {{ event.pricing.currency or '€' }}{{ event.pricing.max }}</span>
                                     {% elif event.pricing.amount %}
                                         <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.amount }}</span>
@@ -724,7 +724,7 @@ document.addEventListener('DOMContentLoaded', function() {
         {% if event.pricing is mapping %}
             {% if event.pricing.free %}
                 {% set pricing_str = "Free entry" %}
-            {% elif event.pricing.min and event.pricing.max %}
+            {% elif event.pricing.min is not none and event.pricing.max is not none %}
                 {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
             {% elif event.pricing.amount %}
                 {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
