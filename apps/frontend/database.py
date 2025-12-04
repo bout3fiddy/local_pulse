@@ -539,7 +539,7 @@ class Database:
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 LEFT JOIN entities ent ON p.poster_id = ent.poster_id 
-                    AND ent.entity_type = 'Venue'
+                    AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
                     AND (ent.confidence IS NULL OR ent.confidence >= $1)
                 WHERE p.status = 'enriched'
                 AND e.title IS NOT NULL
