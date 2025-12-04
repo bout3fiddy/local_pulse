@@ -1491,3 +1491,275 @@ a:hover {
     }
 }
 
+/* Filter Box - Event Filter UI */
+.filter-box {
+    background: var(--bg-secondary);
+    border: 2px solid var(--border-color);
+    padding: 1.5em;
+    margin-bottom: 2em;
+}
+
+.filter-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5em;
+    padding-bottom: 1em;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.filter-title {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    font-size: 1.1em;
+    letter-spacing: 0.1em;
+}
+
+.filter-clear {
+    color: var(--accent-red);
+    font-size: 0.85em;
+    text-decoration: none;
+    padding: 0.4em 0.8em;
+    border: 1px solid var(--accent-red);
+    transition: all 0.2s ease;
+}
+
+.filter-clear:hover {
+    background: var(--accent-red);
+    color: var(--bg-primary);
+}
+
+.filter-section {
+    display: flex;
+    align-items: flex-start;
+    gap: 1em;
+    margin-bottom: 1em;
+}
+
+.filter-section:last-child {
+    margin-bottom: 0;
+}
+
+.filter-label {
+    color: var(--accent-green);
+    font-weight: 700;
+    font-size: 0.85em;
+    min-width: 5em;
+    padding-top: 0.5em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.filter-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+}
+
+.filter-tag {
+    display: inline-block;
+    padding: 0.4em 0.9em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 0.8em;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.filter-tag:hover {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+    background: var(--bg-secondary);
+    transform: translateY(-1px);
+}
+
+.filter-tag-active {
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+.filter-tag-active:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    transform: translateY(-1px);
+}
+
+/* Filter Tag Type Variants */
+.filter-tag-type-music {
+    border-color: #8b5cf6;
+    color: #8b5cf6;
+}
+
+.filter-tag-type-music:hover {
+    background: #8b5cf6;
+    color: white;
+}
+
+.filter-tag-type-music.filter-tag-active {
+    background: #8b5cf6;
+    border-color: #8b5cf6;
+    color: white;
+}
+
+.filter-tag-type-art {
+    border-color: #06b6d4;
+    color: #06b6d4;
+}
+
+.filter-tag-type-art:hover {
+    background: #06b6d4;
+    color: white;
+}
+
+.filter-tag-type-art.filter-tag-active {
+    background: #06b6d4;
+    border-color: #06b6d4;
+    color: white;
+}
+
+.filter-tag-type-activism {
+    border-color: #eab308;
+    color: #eab308;
+}
+
+.filter-tag-type-activism:hover {
+    background: #eab308;
+    color: #1e293b;
+}
+
+.filter-tag-type-activism.filter-tag-active {
+    background: #eab308;
+    border-color: #eab308;
+    color: #1e293b;
+}
+
+.filter-tag-type-educational {
+    border-color: #10b981;
+    color: #10b981;
+}
+
+.filter-tag-type-educational:hover {
+    background: #10b981;
+    color: white;
+}
+
+.filter-tag-type-educational.filter-tag-active {
+    background: #10b981;
+    border-color: #10b981;
+    color: white;
+}
+
+.filter-tag-type-community {
+    border-color: #f97316;
+    color: #f97316;
+}
+
+.filter-tag-type-community:hover {
+    background: #f97316;
+    color: white;
+}
+
+.filter-tag-type-community.filter-tag-active {
+    background: #f97316;
+    border-color: #f97316;
+    color: white;
+}
+
+.filter-tag-type-market {
+    border-color: #f59e0b;
+    color: #f59e0b;
+}
+
+.filter-tag-type-market:hover {
+    background: #f59e0b;
+    color: white;
+}
+
+.filter-tag-type-market.filter-tag-active {
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: white;
+}
+
+.filter-tag-type-general {
+    border-color: #64748b;
+    color: #64748b;
+}
+
+.filter-tag-type-general:hover {
+    background: #64748b;
+    color: white;
+}
+
+.filter-tag-type-general.filter-tag-active {
+    background: #64748b;
+    border-color: #64748b;
+    color: white;
+}
+
+/* Genre tags - purple accent */
+.filter-tag-genre {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.filter-tag-genre:hover {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+.filter-tag-genre.filter-tag-active {
+    background: var(--accent-purple);
+    border-color: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+/* Venue tags - blue accent */
+.filter-tag-venue {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.filter-tag-venue:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+.filter-tag-venue.filter-tag-active {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+/* Filter Responsive */
+@media (max-width: 768px) {
+    .filter-box {
+        padding: 1em;
+    }
+    
+    .filter-section {
+        flex-direction: column;
+        gap: 0.5em;
+    }
+    
+    .filter-label {
+        min-width: auto;
+        padding-top: 0;
+    }
+    
+    .filter-tag {
+        font-size: 0.75em;
+        padding: 0.35em 0.7em;
+    }
+    
+    .filter-header {
+        flex-direction: column;
+        gap: 0.75em;
+        align-items: flex-start;
+    }
+}
+

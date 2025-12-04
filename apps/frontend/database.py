@@ -11,7 +11,7 @@ import json
 from datetime import timedelta
 from google.cloud import storage
 
-from apps.frontend.models import EventDetail, EventSummary, Poster, Event, Entity, VisionContext
+from apps.frontend.models import EventDetail, EventSummary, Poster, Event, Entity, VisionContext, FilterOptions
 from apps.frontend.config import get_settings
 from apps.shared.entity_types import EntityType
 
@@ -20,6 +20,66 @@ settings = get_settings()
 
 # Confidence threshold for entity filtering (filter out low-confidence entities)
 CONFIDENCE_THRESHOLD = 0.80
+
+
+def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[str]:
+    """
+    Extract city name from Google Places data.
+    
+    Tries multiple strategies to extract the city:
+    1. addressComponents (New API format)
+    2. address_components (old format)
+    3. Parse from formatted address
+    
+    @type google_places: Dict[str, Any]
+    @param google_places: Google Places data dict
+    
+    @rtype: Optional[str]
+    @return: City name or None if not found
+    """
+    if not google_places or not isinstance(google_places, dict):
+        return None
+    
+    venue_city = None
+    
+    # Strategy 1: Try addressComponents (New API format)
+    address_components = google_places.get('addressComponents', [])
+    if address_components:
+        for component in address_components:
+            types = component.get('types', [])
+            if 'locality' in types:
+                venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                break
+    
+    # Strategy 2: Try address_components (old format)
+    if not venue_city:
+        address_components_old = google_places.get('address_components', [])
+        if address_components_old:
+            for component in address_components_old:
+                types = component.get('types', [])
+                if 'locality' in types:
+                    venue_city = component.get('longText') or component.get('long_name')
+                    break
+    
+    # Strategy 3: Parse from formatted address (extract city part)
+    if not venue_city:
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+        if address:
+            parts = [p.strip() for p in address.split(',')]
+            for part in parts[1:]:
+                words = part.split()
+                if not words:
+                    continue
+                if words[0] and any(c.isdigit() for c in words[0]):
+                    city_words = []
+                    for word in words:
+                        if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                            city_words.append(word)
+                    if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                        venue_city = ' '.join(city_words)
+                        break
+    
+    return venue_city
 
 
 class Database:
@@ -128,18 +188,108 @@ class Database:
             logger.error(f"Failed to generate public URL for {gcs_path}: {e}")
             return ""
     
-    async def get_all_events(self, limit: int = 50) -> List[EventSummary]:
+    async def get_filter_options(self) -> FilterOptions:
         """
-        Get all enriched events for landing page.
+        Get unique filter options from all enriched events.
+        
+        Fetches distinct values for cities, event types, genres, and venues
+        to populate filter UI on the landing page.
+        
+        @rtype: FilterOptions
+        @return: FilterOptions with unique values for each filter category
+        """
+        async with self.pool.acquire() as conn:
+            # Fetch all enriched events with venue and vision context data
+            rows = await conn.fetch("""
+                SELECT DISTINCT
+                    v.vision_context,
+                    ven.name as venue_name,
+                    ven.google_places::text as venue_google_places
+                FROM posters p
+                JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
+                    AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                    AND (ven.confidence IS NULL OR ven.confidence >= $1)
+                WHERE p.status = 'enriched'
+            """, CONFIDENCE_THRESHOLD)
+            
+            cities_set: set = set()
+            event_types_set: set = set()
+            genres_set: set = set()
+            venues_set: set = set()
+            
+            for row in rows:
+                # Extract city from venue google_places data
+                venue_google_places_raw = row.get('venue_google_places')
+                if venue_google_places_raw:
+                    google_places = self._parse_json(venue_google_places_raw)
+                    if google_places:
+                        city = extract_city_from_google_places(google_places)
+                        if city:
+                            cities_set.add(city)
+                
+                # Extract venue name
+                venue_name = row.get('venue_name')
+                if venue_name:
+                    venues_set.add(venue_name)
+                
+                # Extract event type and genres from vision_context
+                vc_raw = row.get('vision_context')
+                if vc_raw:
+                    vc_data = self._parse_json(vc_raw)
+                    if vc_data and isinstance(vc_data, dict):
+                        event_type = vc_data.get('event_type')
+                        if event_type:
+                            event_types_set.add(event_type)
+                        
+                        genre_hints = vc_data.get('genre_hints', [])
+                        if genre_hints and isinstance(genre_hints, list):
+                            for genre in genre_hints:
+                                if genre:
+                                    genres_set.add(genre)
+            
+            logger.info(f"📊 Filter options loaded: {len(cities_set)} cities, {len(event_types_set)} event types, {len(genres_set)} genres, {len(venues_set)} venues")
+            
+            return FilterOptions(
+                cities=sorted(cities_set),
+                event_types=sorted(event_types_set),
+                genres=sorted(genres_set),
+                venues=sorted(venues_set)
+            )
+    
+    async def get_all_events(
+        self,
+        limit: int = 50,
+        city: Optional[str] = None,
+        event_type: Optional[str] = None,
+        genre: Optional[str] = None,
+        venue: Optional[str] = None
+    ) -> List[EventSummary]:
+        """
+        Get all enriched events for landing page with optional filtering.
         
         Shows only the first event per poster to avoid duplicate poster images.
         Includes vision_context for rich tagging and venue city information.
+        Filters are applied in Python after data retrieval due to complex city extraction.
         
         @type limit: int
         @param limit: Maximum number of events to return
         
+        @type city: Optional[str]
+        @param city: Filter by city name (case-insensitive)
+        
+        @type event_type: Optional[str]
+        @param event_type: Filter by event type (music, art, activism, etc.)
+        
+        @type genre: Optional[str]
+        @param genre: Filter by genre hint (case-insensitive)
+        
+        @type venue: Optional[str]
+        @param venue: Filter by venue name (case-insensitive)
+        
         @rtype: List[EventSummary]
-        @return: List of event summaries with venue cities
+        @return: List of filtered event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
             # Use subquery to get only the first event per poster, then order by date
@@ -166,7 +316,7 @@ class Database:
                     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                     LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
                         AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ven.confidence IS NULL OR ven.confidence >= $2)
+                        AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
                     ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
                 )
@@ -176,8 +326,7 @@ class Database:
                          THEN event_datetime 
                          ELSE enriched_at 
                     END DESC
-                LIMIT $1
-            """, limit, CONFIDENCE_THRESHOLD)
+            """, CONFIDENCE_THRESHOLD)
             
             events = []
             for row in rows:
@@ -185,6 +334,7 @@ class Database:
                 
                 # Parse vision_context (asyncpg returns JSONB as dict)
                 vision_context = None
+                vc_data = None
                 vc_raw = row.get('vision_context')
                 if vc_raw:
                     vc_data = self._parse_json(vc_raw)
@@ -194,74 +344,41 @@ class Database:
                         except Exception as e:
                             logger.warning(f"Failed to parse vision_context in summary: {e}")
                 
-                # Extract city from venue google_places data
+                # Extract city from venue google_places data using helper function
                 venue_city = None
                 venue_google_places_raw = row.get('venue_google_places')
                 if venue_google_places_raw:
                     google_places = self._parse_json(venue_google_places_raw)
-                    if google_places and isinstance(google_places, dict):
-                        logger.debug(f"Google Places data keys: {list(google_places.keys())}")
-                        
-                        # Try multiple strategies to extract city
-                        
-                        # Strategy 1: Try addressComponents (New API format)
-                        address_components = google_places.get('addressComponents', [])
-                        if address_components:
-                            logger.debug(f"Found {len(address_components)} address components")
-                            for component in address_components:
-                                types = component.get('types', [])
-                                if 'locality' in types:
-                                    venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
-                                    logger.info(f"✅ Extracted city from addressComponents: {venue_city}")
-                                    break
-                        
-                        # Strategy 2: Try address_components (old format)
+                    if google_places:
+                        venue_city = extract_city_from_google_places(google_places)
                         if not venue_city:
-                            address_components_old = google_places.get('address_components', [])
-                            if address_components_old:
-                                logger.debug(f"Found {len(address_components_old)} old format address components")
-                                for component in address_components_old:
-                                    types = component.get('types', [])
-                                    if 'locality' in types:
-                                        venue_city = component.get('longText') or component.get('long_name')
-                                        logger.info(f"✅ Extracted city from old address_components: {venue_city}")
-                                        break
-                        
-                        # Strategy 3: Parse from formatted address (extract city part)
-                        if not venue_city:
-                            address = google_places.get('address', '') or google_places.get('formattedAddress', '')
-                            if address:
-                                logger.info(f"🔍 Full address to parse: '{address}'")
-                                # Split by comma and look for city pattern
-                                # Format: "Street Number, PostalCode City" or "Street Number, PostalCode City, Country"
-                                parts = [p.strip() for p in address.split(',')]
-                                
-                                # Skip first part (street address), look at subsequent parts
-                                for i, part in enumerate(parts[1:], start=1):  # Start from index 1, skip street
-                                    words = part.split()
-                                    if not words:
-                                        continue
-                                    
-                                    # Look for postal code + city pattern
-                                    # Postal code typically starts with digits (e.g., "3511 WC")
-                                    # City comes after the postal code
-                                    if words[0] and any(c.isdigit() for c in words[0]):
-                                        # First word looks like postal code, rest is likely the city
-                                        # Skip postal code components (words with digits)
-                                        city_words = []
-                                        for word in words:
-                                            # Skip words that are part of postal code (contain digits)
-                                            # or common postal code letters (like "WC", "AR", etc - 1-2 uppercase letters)
-                                            if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
-                                                city_words.append(word)
-                                        
-                                        if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
-                                            venue_city = ' '.join(city_words)
-                                            logger.info(f"✅ Extracted city: {venue_city} from part: {part}")
-                                            break
-                        
-                        if not venue_city:
-                            logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}, address: {google_places.get('address', 'N/A')}")
+                            logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}")
+                
+                # Apply filters (case-insensitive matching)
+                # Filter by city
+                if city and (not venue_city or city.lower() != venue_city.lower()):
+                    continue
+                
+                # Filter by venue name
+                venue_name = row.get('venue_name')
+                if venue and (not venue_name or venue.lower() != venue_name.lower()):
+                    continue
+                
+                # Filter by event type from vision_context
+                if event_type:
+                    if not vc_data:
+                        continue
+                    vc_event_type = vc_data.get('event_type', '')
+                    if not vc_event_type or event_type.lower() != vc_event_type.lower():
+                        continue
+                
+                # Filter by genre from vision_context.genre_hints
+                if genre:
+                    if not vc_data:
+                        continue
+                    genre_hints = vc_data.get('genre_hints', [])
+                    if not genre_hints or not any(genre.lower() == g.lower() for g in genre_hints):
+                        continue
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
                 event_datetime = row.get('event_datetime')
@@ -277,7 +394,7 @@ class Database:
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
                     location=row['location'],
-                    venue_name=row.get('venue_name'),
+                    venue_name=venue_name,
                     venue_city=venue_city,
                     performers=row['performers'],
                     overall_theme=row['overall_theme'],
@@ -286,7 +403,12 @@ class Database:
                     poster_url=poster_url,
                     vision_context=vision_context
                 ))
+                
+                # Apply limit after filtering
+                if len(events) >= limit:
+                    break
             
+            logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue})")
             return events
     
     async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
