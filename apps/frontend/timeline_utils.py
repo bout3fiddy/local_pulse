@@ -8,11 +8,114 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime, time, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
 
 
 logger = logging.getLogger(__name__)
+
+
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+    
+    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
+    Handles Unicode characters by normalizing them.
+    
+    @type text: str
+    @param text: Text to convert to slug
+    
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+    
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+    
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize('NFKD', text)
+    
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode('ascii', 'ignore').decode('ascii').lower()
+    
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r'[\s_]+', '-', text)
+    
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r'[^a-z0-9\-]', '', text)
+    
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r'-+', '-', text)
+    
+    # Remove leading/trailing hyphens
+    text = text.strip('-')
+    
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip('-')
+    
+    return text
+
+
+def extract_city_from_google_places(google_places: Optional[Dict[str, Any]]) -> Optional[str]:
+    """
+    Extract city name from Google Places data.
+    
+    Uses multiple strategies to find the city:
+    1. addressComponents (new API format)
+    2. address_components (old format)
+    3. Parse from formatted address
+    
+    @type google_places: Optional[Dict[str, Any]]
+    @param google_places: Google Places data dictionary
+    
+    @rtype: Optional[str]
+    @return: City name or None if not found
+    """
+    if not google_places or not isinstance(google_places, dict):
+        return None
+    
+    venue_city = None
+    
+    # Strategy 1: Try addressComponents (New API format)
+    address_components = google_places.get('addressComponents', [])
+    if address_components:
+        for component in address_components:
+            types = component.get('types', [])
+            if 'locality' in types:
+                venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+                break
+    
+    # Strategy 2: Try address_components (old format)
+    if not venue_city:
+        address_components_old = google_places.get('address_components', [])
+        if address_components_old:
+            for component in address_components_old:
+                types = component.get('types', [])
+                if 'locality' in types:
+                    venue_city = component.get('longText') or component.get('long_name')
+                    break
+    
+    # Strategy 3: Parse from formatted address
+    if not venue_city:
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+        if address:
+            parts = [p.strip() for p in address.split(',')]
+            for part in parts[1:]:
+                words = part.split()
+                if words and any(c.isdigit() for c in words[0]):
+                    city_words = []
+                    for word in words:
+                        if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
+                            city_words.append(word)
+                    if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                        venue_city = ' '.join(city_words)
+                        break
+    
+    return venue_city
 
 MONTH_KEYWORDS = {
     "jan", "january", "januari",
@@ -737,15 +840,20 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
 
     performer_payloads: List[TimelinePerformer] = []
     venue_payload: Optional[TimelineVenue] = None
+    venue_city: Optional[str] = None
 
     entities_raw = raw_event.get("entities")
     if isinstance(entities_raw, list):
         for entity in entities_raw:
             if not isinstance(entity, dict):
                 continue
-            entity_type = entity.get("entity_type")
-            if entity_type == "Venue" and venue_payload is None:
+            entity_type = entity.get("entity_type", "").lower()
+            if entity_type == "venue" and venue_payload is None:
                 venue_payload = _build_venue(entity)
+                # Extract city from venue's Google Places data for slug generation
+                google_places = entity.get("google_places")
+                if google_places:
+                    venue_city = extract_city_from_google_places(google_places)
             else:
                 performer_payloads.append(_build_performer(entity))
     else:
@@ -762,13 +870,23 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
     earliest_dt = schedule.get("parsed_datetime")
     sort_key = earliest_dt or schedule["sort_key"]
 
+    # Generate URL - prefer slug format when venue city is available
+    poster_id = raw_event.get('poster_id')
+    if venue_city and title:
+        city_slug = create_slug(venue_city)
+        event_slug = create_slug(title)
+        event_url = f"/events/{city_slug}/{event_slug}/"
+    else:
+        # Fallback to UUID-based URL if no city available
+        event_url = f"/event/{poster_id}"
+
     row: TimelineRow = {
-        "id": raw_event["poster_id"],
+        "id": poster_id,
         "date": schedule["date_label"],
         "time": schedule["time_label"],
         "title": title,
         "location": location,
-        "url": f"/event/{raw_event.get('poster_id')}",
+        "url": event_url,
         "sort_key": sort_key,
     }
     
@@ -796,7 +914,7 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
             genre_tags.append(normalised)
 
     panel: TimelinePanelData = {
-        "id": raw_event["poster_id"],
+        "id": poster_id,
         "title": title,
         "description": description,
         "time": schedule["time_label"],
@@ -814,8 +932,8 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
         "schedule_lines": _normalise_schedule(raw_event.get("schedule")),
         "performers": performer_payloads,
         "venue": venue_payload,
-        "event_id": str(raw_event.get("event_id")) if raw_event.get("event_id") else raw_event["poster_id"],
-        "detail_url": f"/event/{raw_event.get('poster_id')}",
+        "event_id": str(raw_event.get("event_id")) if raw_event.get("event_id") else poster_id,
+        "detail_url": event_url,
     }
 
     return row, panel
