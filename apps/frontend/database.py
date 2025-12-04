@@ -190,18 +190,20 @@ class Database:
     
     async def get_filter_options(self) -> FilterOptions:
         """
-        Get unique filter options from all enriched events.
+        Get unique filter options from all enriched events, sorted by event count.
         
         Fetches distinct values for cities, event types, genres, and venues
-        to populate filter UI on the landing page.
+        to populate filter UI on the landing page. Sorted by popularity (event count)
+        to show most relevant options first.
         
         @rtype: FilterOptions
-        @return: FilterOptions with unique values for each filter category
+        @return: FilterOptions with unique values for each filter category, sorted by event count
         """
         async with self.pool.acquire() as conn:
             # Fetch all enriched events with venue and vision context data
             rows = await conn.fetch("""
                 SELECT DISTINCT
+                    p.poster_id,
                     v.vision_context,
                     ven.name as venue_name,
                     ven.google_places::text as venue_google_places
@@ -214,10 +216,11 @@ class Database:
                 WHERE p.status = 'enriched'
             """, CONFIDENCE_THRESHOLD)
             
-            cities_set: set = set()
-            event_types_set: set = set()
-            genres_set: set = set()
-            venues_set: set = set()
+            # Count occurrences for sorting
+            cities_count: dict[str, int] = {}
+            event_types_count: dict[str, int] = {}
+            genres_count: dict[str, int] = {}
+            venues_count: dict[str, int] = {}
             
             for row in rows:
                 # Extract city from venue google_places data
@@ -227,12 +230,12 @@ class Database:
                     if google_places:
                         city = extract_city_from_google_places(google_places)
                         if city:
-                            cities_set.add(city)
+                            cities_count[city] = cities_count.get(city, 0) + 1
                 
                 # Extract venue name
                 venue_name = row.get('venue_name')
                 if venue_name:
-                    venues_set.add(venue_name)
+                    venues_count[venue_name] = venues_count.get(venue_name, 0) + 1
                 
                 # Extract event type and genres from vision_context
                 vc_raw = row.get('vision_context')
@@ -241,21 +244,27 @@ class Database:
                     if vc_data and isinstance(vc_data, dict):
                         event_type = vc_data.get('event_type')
                         if event_type:
-                            event_types_set.add(event_type)
+                            event_types_count[event_type] = event_types_count.get(event_type, 0) + 1
                         
                         genre_hints = vc_data.get('genre_hints', [])
                         if genre_hints and isinstance(genre_hints, list):
                             for genre in genre_hints:
                                 if genre:
-                                    genres_set.add(genre)
+                                    genres_count[genre] = genres_count.get(genre, 0) + 1
             
-            logger.info(f"📊 Filter options loaded: {len(cities_set)} cities, {len(event_types_set)} event types, {len(genres_set)} genres, {len(venues_set)} venues")
+            # Sort by count (descending), then alphabetically for ties
+            cities_sorted = sorted(cities_count.keys(), key=lambda x: (-cities_count[x], x.lower()))
+            event_types_sorted = sorted(event_types_count.keys(), key=lambda x: (-event_types_count[x], x.lower()))
+            genres_sorted = sorted(genres_count.keys(), key=lambda x: (-genres_count[x], x.lower()))
+            venues_sorted = sorted(venues_count.keys(), key=lambda x: (-venues_count[x], x.lower()))
+            
+            logger.info(f"📊 Filter options loaded: {len(cities_sorted)} cities, {len(event_types_sorted)} event types, {len(genres_sorted)} genres, {len(venues_sorted)} venues")
             
             return FilterOptions(
-                cities=sorted(cities_set),
-                event_types=sorted(event_types_set),
-                genres=sorted(genres_set),
-                venues=sorted(venues_set)
+                cities=cities_sorted,
+                event_types=event_types_sorted,
+                genres=genres_sorted,
+                venues=venues_sorted
             )
     
     async def get_all_events(
@@ -264,7 +273,8 @@ class Database:
         city: Optional[str] = None,
         event_type: Optional[str] = None,
         genre: Optional[str] = None,
-        venue: Optional[str] = None
+        venue: Optional[str] = None,
+        date_bucket: Optional[str] = None
     ) -> List[EventSummary]:
         """
         Get all enriched events for landing page with optional filtering.
@@ -283,10 +293,13 @@ class Database:
         @param event_type: Filter by event type (music, art, activism, etc.)
         
         @type genre: Optional[str]
-        @param genre: Filter by genre hint (case-insensitive)
+        @param genre: Filter by genre hint(s) - comma-separated for multi-select (case-insensitive)
         
         @type venue: Optional[str]
         @param venue: Filter by venue name (case-insensitive)
+        
+        @type date_bucket: Optional[str]
+        @param date_bucket: Filter by date bucket: 'today', 'this_weekend', 'next_week', 'later'
         
         @rtype: List[EventSummary]
         @return: List of filtered event summaries with venue cities
@@ -372,12 +385,17 @@ class Database:
                     if not vc_event_type or event_type.lower() != vc_event_type.lower():
                         continue
                 
-                # Filter by genre from vision_context.genre_hints
+                # Filter by genre from vision_context.genre_hints (supports multi-select)
                 if genre:
                     if not vc_data:
                         continue
                     genre_hints = vc_data.get('genre_hints', [])
-                    if not genre_hints or not any(genre.lower() == g.lower() for g in genre_hints):
+                    if not genre_hints:
+                        continue
+                    # Support comma-separated genres (multi-select)
+                    requested_genres = [g.strip().lower() for g in genre.split(',')]
+                    # Event must match at least one requested genre
+                    if not any(req_genre in [g.lower() for g in genre_hints] for req_genre in requested_genres):
                         continue
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
@@ -387,6 +405,78 @@ class Database:
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                
+                # Filter by date bucket
+                if date_bucket:
+                    if not event_datetime:
+                        # Events without dates are excluded from date bucket filtering
+                        continue
+                    
+                    from datetime import datetime, timedelta
+                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+                    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+                    event_date = event_datetime.date()
+                    
+                    if date_bucket == 'today':
+                        if event_date != today_start.date():
+                            continue
+                    elif date_bucket == 'this_weekend':
+                        # Get this weekend (Saturday and Sunday)
+                        # If today is Saturday or Sunday, include today
+                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                        if today_weekday == 5:  # Today is Saturday
+                            saturday = today_start
+                            sunday = saturday + timedelta(days=1)
+                        elif today_weekday == 6:  # Today is Sunday
+                            saturday = today_start - timedelta(days=1)
+                            sunday = today_start
+                        else:
+                            # Find next Saturday
+                            days_until_saturday = (5 - today_weekday) % 7
+                            if days_until_saturday == 0:
+                                days_until_saturday = 7
+                            saturday = today_start + timedelta(days=days_until_saturday)
+                            sunday = saturday + timedelta(days=1)
+                        if event_date not in [saturday.date(), sunday.date()]:
+                            continue
+                    elif date_bucket == 'next_week':
+                        # Next week: Monday through Sunday after this weekend
+                        today_weekday = today_start.weekday()
+                        if today_weekday == 5:  # Today is Saturday
+                            saturday = today_start
+                            sunday = saturday + timedelta(days=1)
+                        elif today_weekday == 6:  # Today is Sunday
+                            saturday = today_start - timedelta(days=1)
+                            sunday = today_start
+                        else:
+                            days_until_saturday = (5 - today_weekday) % 7
+                            if days_until_saturday == 0:
+                                days_until_saturday = 7
+                            saturday = today_start + timedelta(days=days_until_saturday)
+                            sunday = saturday + timedelta(days=1)
+                        week_start = sunday + timedelta(days=1)  # Monday after weekend
+                        week_end = week_start + timedelta(days=6)  # Sunday of next week
+                        if not (week_start.date() <= event_date <= week_end.date()):
+                            continue
+                    elif date_bucket == 'later':
+                        # Events more than a week away (after next week)
+                        today_weekday = today_start.weekday()
+                        if today_weekday == 5:  # Today is Saturday
+                            saturday = today_start
+                            sunday = saturday + timedelta(days=1)
+                        elif today_weekday == 6:  # Today is Sunday
+                            saturday = today_start - timedelta(days=1)
+                            sunday = today_start
+                        else:
+                            days_until_saturday = (5 - today_weekday) % 7
+                            if days_until_saturday == 0:
+                                days_until_saturday = 7
+                            saturday = today_start + timedelta(days=days_until_saturday)
+                            sunday = saturday + timedelta(days=1)
+                        week_start = sunday + timedelta(days=1)
+                        week_end = week_start + timedelta(days=6)
+                        if not (event_date > week_end.date()):
+                            continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
@@ -408,7 +498,7 @@ class Database:
                 if len(events) >= limit:
                     break
             
-            logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue})")
+            logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})")
             return events
     
     async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
