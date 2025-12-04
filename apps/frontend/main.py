@@ -7,7 +7,7 @@ Local Pulse Frontend Web Application.
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 import logging
 import hashlib
 import re
@@ -353,13 +353,19 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 
-@app.get("/event/{poster_id}", response_class=HTMLResponse)
+@app.get("/event/{poster_id}")
 async def event_page(request: Request, poster_id: str):
     """
-    Individual event detail page using UUID format (backwards compatibility).
+    Individual event detail page using UUID format - redirects to slug-based URL.
     
     URL format: /event/{poster_id}
     Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
+    
+    When venue city is available, this endpoint performs a 301 redirect to the
+    human-readable slug-based URL (e.g., /events/utrecht/event-name/). This ensures
+    users always see and share readable URLs in their browser address bar.
+    
+    If no city is available, falls back to rendering the page directly with UUID URL.
     
     @type request: Request
     @param request: FastAPI request object
@@ -367,8 +373,8 @@ async def event_page(request: Request, poster_id: str):
     @type poster_id: str
     @param poster_id: Poster UUID
     
-    @rtype: HTMLResponse
-    @return: Rendered event page HTML
+    @rtype: RedirectResponse or HTMLResponse
+    @return: 301 redirect to slug URL if city available, otherwise rendered event page
     
     @raise HTTPException: 404 if event not found
     """
@@ -377,11 +383,9 @@ async def event_page(request: Request, poster_id: str):
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
-        # Generate canonical URL - prefer slug format if we have city
-        canonical_url = f"{settings.site_url}/event/{poster_id}/"
+        # Try to extract city from venue for slug-based redirect
+        venue_city = None
         if event_detail.venue:
-            # Extract city from venue
-            venue_city = None
             google_places = event_detail.venue.google_places
             if google_places and isinstance(google_places, dict):
                 # Strategy 1: Try addressComponents (New API format)
@@ -418,19 +422,25 @@ async def event_page(request: Request, poster_id: str):
                                 if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
                                     venue_city = ' '.join(city_words)
                                     break
-            
-            if venue_city:
-                # Fetch all events to compute collision-resolved slugs
-                # This ensures canonical URL matches the actual slug-based URL
-                all_events = await db.get_all_events(limit=50)
-                resolved_slugs, _ = compute_resolved_slugs(all_events)
-                
-                # Get collision-resolved slug for this event
-                city_slug_url = create_slug(venue_city)
-                event_slug_url = resolved_slugs.get(poster_id, create_slug(event_detail.event.title))
-                canonical_url = f"{settings.site_url}/events/{city_slug_url}/{event_slug_url}/"
         
-        logger.info(f"🎫 Rendering event (UUID): {event_detail.event.title}")
+        # If we have venue city, redirect to slug-based URL for human-readable URLs
+        if venue_city:
+            # Fetch all events to compute collision-resolved slugs
+            all_events = await db.get_all_events(limit=50)
+            resolved_slugs, _ = compute_resolved_slugs(all_events)
+            
+            # Get collision-resolved slug for this event
+            city_slug_url = create_slug(venue_city)
+            event_slug_url = resolved_slugs.get(poster_id, create_slug(event_detail.event.title))
+            slug_url = f"/events/{city_slug_url}/{event_slug_url}/"
+            
+            logger.info(f"🔄 Redirecting UUID to slug: /event/{poster_id} -> {slug_url}")
+            return RedirectResponse(url=slug_url, status_code=301)
+        
+        # Fallback: No city available, render page directly with UUID-based canonical URL
+        canonical_url = f"{settings.site_url}/event/{poster_id}/"
+        
+        logger.info(f"🎫 Rendering event (UUID, no city): {event_detail.event.title}")
         logger.info(f"   Performers: {len(event_detail.performers)}")
         logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
         logger.info(f"   Canonical URL: {canonical_url}")
