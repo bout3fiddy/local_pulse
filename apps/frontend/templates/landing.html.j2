@@ -2,98 +2,91 @@
 
 {% block title %}Events - {{ site_name }}{% endblock %}
 
-{% block breadcrumb %}
-<nav class="breadcrumb">
-    <span>~/events</span>
-</nav>
-{% endblock %}
-
 {% block content %}
 <main class="container">
     <div class="event-header-box">
         <h1 class="event-title-large">▓▓ UPCOMING EVENTS ▓▓</h1>
-        <p class="event-subtitle">Discover live events</p>
-    </div>
 
-    {# Filter Section #}
-    {% if filter_options %}
-    <div class="filter-box">
-        <div class="filter-header">
-            <span class="filter-title">[ FILTER ]</span>
-            {% if has_active_filters %}
-            <a href="/" class="filter-clear">✕ Clear all</a>
+        {# Filter Section #}
+        {% if filter_options %}
+        <div class="filter-box">
+            <div class="filter-header">
+                <span class="filter-title">[ FILTER ]</span>
+                {% if has_active_filters %}
+                <a href="/" class="filter-clear">✕ Clear all</a>
+                {% endif %}
+            </div>
+            
+            {# Cities Filter #}
+            {% if filter_options.cities %}
+            <div class="filter-section">
+                <span class="filter-label">CITY:</span>
+                <div class="filter-tags">
+                    {% for city in filter_options.cities %}
+                    <a href="?city={{ city }}" 
+                       class="filter-tag{% if active_filters.city == city %} filter-tag-active{% endif %}"
+                       data-filter-type="city"
+                       data-filter-value="{{ city }}">
+                        {{ city|upper }}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            
+            {# Event Type Filter #}
+            {% if filter_options.event_types %}
+            <div class="filter-section">
+                <span class="filter-label">TYPE:</span>
+                <div class="filter-tags">
+                    {% for etype in filter_options.event_types %}
+                    <a href="?event_type={{ etype }}" 
+                       class="filter-tag filter-tag-type-{{ etype }}{% if active_filters.event_type == etype %} filter-tag-active{% endif %}"
+                       data-filter-type="event_type"
+                       data-filter-value="{{ etype }}">
+                        {{ etype|upper }}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            
+            {# Genres Filter #}
+            {% if filter_options.genres %}
+            <div class="filter-section">
+                <span class="filter-label">GENRE:</span>
+                <div class="filter-tags">
+                    {% for genre in filter_options.genres %}
+                    <a href="?genre={{ genre }}" 
+                       class="filter-tag filter-tag-genre{% if active_filters.genre == genre %} filter-tag-active{% endif %}"
+                       data-filter-type="genre"
+                       data-filter-value="{{ genre }}">
+                        {{ genre }}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            
+            {# Venues Filter #}
+            {% if filter_options.venues %}
+            <div class="filter-section">
+                <span class="filter-label">VENUE:</span>
+                <div class="filter-tags">
+                    {% for vn in filter_options.venues %}
+                    <a href="?venue={{ vn }}" 
+                       class="filter-tag filter-tag-venue{% if active_filters.venue == vn %} filter-tag-active{% endif %}"
+                       data-filter-type="venue"
+                       data-filter-value="{{ vn }}">
+                        {{ vn }}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
             {% endif %}
         </div>
-        
-        {# Cities Filter #}
-        {% if filter_options.cities %}
-        <div class="filter-section">
-            <span class="filter-label">CITY:</span>
-            <div class="filter-tags">
-                {% for city in filter_options.cities %}
-                <a href="?city={{ city }}" 
-                   class="filter-tag{% if active_filters.city == city %} filter-tag-active{% endif %}"
-                   data-filter-type="city"
-                   data-filter-value="{{ city }}">
-                    {{ city|upper }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        
-        {# Event Type Filter #}
-        {% if filter_options.event_types %}
-        <div class="filter-section">
-            <span class="filter-label">TYPE:</span>
-            <div class="filter-tags">
-                {% for etype in filter_options.event_types %}
-                <a href="?event_type={{ etype }}" 
-                   class="filter-tag filter-tag-type-{{ etype }}{% if active_filters.event_type == etype %} filter-tag-active{% endif %}"
-                   data-filter-type="event_type"
-                   data-filter-value="{{ etype }}">
-                    {{ etype|upper }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        
-        {# Genres Filter #}
-        {% if filter_options.genres %}
-        <div class="filter-section">
-            <span class="filter-label">GENRE:</span>
-            <div class="filter-tags">
-                {% for genre in filter_options.genres %}
-                <a href="?genre={{ genre }}" 
-                   class="filter-tag filter-tag-genre{% if active_filters.genre == genre %} filter-tag-active{% endif %}"
-                   data-filter-type="genre"
-                   data-filter-value="{{ genre }}">
-                    {{ genre }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        
-        {# Venues Filter #}
-        {% if filter_options.venues %}
-        <div class="filter-section">
-            <span class="filter-label">VENUE:</span>
-            <div class="filter-tags">
-                {% for vn in filter_options.venues %}
-                <a href="?venue={{ vn }}" 
-                   class="filter-tag filter-tag-venue{% if active_filters.venue == vn %} filter-tag-active{% endif %}"
-                   data-filter-type="venue"
-                   data-filter-value="{{ vn }}">
-                    {{ vn }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
         {% endif %}
     </div>
-    {% endif %}
 
     {% if events %}
     <!-- Poster Wall Grid -->
