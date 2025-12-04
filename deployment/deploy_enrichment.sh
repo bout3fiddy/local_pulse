@@ -29,7 +29,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --memory 4Gi \
   --cpu 2 \
   --timeout 3600 \
-  --min-instances 1 \
+  --min-instances 0 \
   --max-instances 1 \
   --project=${PROJECT_ID}
 

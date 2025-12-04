@@ -55,6 +55,7 @@ async def pubsub_push_handler(request: Request):
     """
     try:
         body = await request.json()
+        logger.info(f"📨 Received Pub/Sub push: {body}")  # Log full message for debugging
         
         # Extract poster_id from Pub/Sub message attributes (optional)
         poster_id = body.get('message', {}).get('attributes', {}).get('poster_id')
@@ -77,7 +78,7 @@ async def pubsub_push_handler(request: Request):
             )
             
             operation = client.run_job(request=request_obj)
-            logger.info(f"✅ Job execution started: {operation.name}")
+            logger.info(f"✅ Job execution started: {operation}")
         else:
             # Fallback: use gcloud CLI
             import subprocess
@@ -103,10 +104,17 @@ async def pubsub_push_handler(request: Request):
         }
         
     except Exception as e:
+        error_details = {
+            "error": str(e),
+            "error_type": type(e).__name__,
+            "job_name": JOB_NAME,
+            "project": PROJECT_ID,
+            "region": REGION
+        }
         if "NotFound" in str(type(e)) or "not found" in str(e).lower():
             logger.error(f"❌ Job not found: {JOB_NAME}")
             raise HTTPException(status_code=404, detail=f"Job {JOB_NAME} not found")
-        logger.error(f"❌ Failed to trigger job: {e}", exc_info=True)
+        logger.error(f"❌ Failed to trigger job: {error_details}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 
