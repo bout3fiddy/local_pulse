@@ -7,6 +7,8 @@ asyncpg>=0.30.0,<1.0.0
 # Google Cloud
 google-cloud-storage>=2.10.0,<3.0.0
 google-cloud-secret-manager>=2.16.0,<3.0.0
+google-auth>=2.26.0,<3.0.0
+requests>=2.31.0,<3.0.0
 
 # Configuration & Settings
 pydantic-settings>=2.0.0,<3.0.0

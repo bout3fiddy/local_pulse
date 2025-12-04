@@ -37,10 +37,13 @@ import os
 import shutil
 import re
 import unicodedata
+import json
 from pathlib import Path
 from typing import List, Optional
 
 from google.cloud import storage
+from google.auth import default
+from google.auth.transport.requests import Request
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from apps.frontend.database import Database
@@ -547,6 +550,61 @@ def upload_to_gcs(bucket_name: str, source_dir: Path):
     logger.info(f"✅ Uploaded {uploaded_count} files to GCS bucket")
 
 
+def invalidate_cdn_cache(url_map_name: str = "localpulse-static-url-map"):
+    """
+    Invalidate Cloud CDN cache to serve fresh content immediately.
+    
+    Uses Google Cloud Compute API to invalidate CDN cache.
+    
+    @type url_map_name: str
+    @param url_map_name: URL map name for cache invalidation
+    
+    @raise Exception: If invalidation fails
+    """
+    project_id = os.getenv("PROJECT_ID", "localpulse-469114")
+    
+    logger.info(f"🔄 Invalidating CDN cache for {url_map_name}...")
+    
+    try:
+        # Use REST API to invalidate CDN cache (simpler than protobuf client)
+        from google.auth import default
+        from google.auth.transport.requests import Request
+        import requests
+        
+        # Get default credentials
+        credentials, _ = default()
+        
+        # Refresh credentials if needed
+        if not credentials.valid:
+            credentials.refresh(Request())
+        
+        # Use REST API to invalidate cache
+        url = f"https://compute.googleapis.com/compute/v1/projects/{project_id}/global/urlMaps/{url_map_name}/invalidateCache"
+        
+        headers = {
+            "Authorization": f"Bearer {credentials.token}",
+            "Content-Type": "application/json"
+        }
+        
+        # The API expects "path" (singular string), not "paths"
+        payload = {
+            "path": "/*"
+        }
+        
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        
+        result = response.json()
+        operation_name = result.get('name', 'unknown')
+        logger.info(f"✅ CDN cache invalidation request accepted: {operation_name}")
+        logger.info("   Note: Cache invalidation is asynchronous and may take a few minutes to complete")
+    except Exception as e:
+        logger.error(f"❌ CDN cache invalidation failed: {e}", exc_info=True)
+        # Don't raise - cache invalidation failure shouldn't fail the whole job
+        # The files are uploaded, cache will expire naturally
+        logger.warning("⚠️  Continuing despite cache invalidation failure - files are uploaded to GCS")
+
+
 async def main():
     """
     Main entry point for static site generation.
@@ -571,7 +629,10 @@ async def main():
             # Upload to GCS
             upload_to_gcs(bucket_name, OUTPUT_DIR)
             
-            logger.info("🎉 Static site generation and upload complete!")
+            # Invalidate CDN cache
+            invalidate_cdn_cache()
+            
+            logger.info("🎉 Static site generation, upload, and cache invalidation complete!")
         
     except Exception as e:
         logger.error(f"❌ Static site generation failed: {e}", exc_info=True)

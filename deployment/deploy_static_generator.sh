@@ -58,6 +58,7 @@ gcloud run jobs deploy ${JOB_NAME} \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters" \
   --set-env-vars="STATIC_SITE_BUCKET=localpulse-static" \
   --set-env-vars="USE_CLOUD_SQL_PROXY=false" \
+  --set-env-vars="PROJECT_ID=${PROJECT_ID}" \
   --set-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 512Mi \
   --cpu 1 \

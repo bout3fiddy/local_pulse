@@ -22,7 +22,6 @@ SERVICE_URL=$(gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
-  --allow-unauthenticated \
   --set-env-vars="PROJECT_ID=${PROJECT_ID}" \
   --set-env-vars="REGION=${REGION}" \
   --set-env-vars="JOB_NAME=static-site-generator" \
@@ -42,16 +41,27 @@ echo "🔗 Creating Pub/Sub push subscription..."
 gcloud pubsub topics describe ${TOPIC_NAME} --project=${PROJECT_ID} 2>/dev/null || \
     gcloud pubsub topics create ${TOPIC_NAME} --project=${PROJECT_ID}
 
+# Grant Pub/Sub service agent permission to invoke Cloud Run FIRST
+# This must happen before subscription creation to avoid timing issues
+echo "🔐 Granting Pub/Sub permissions to invoke bridge service..."
+PROJECT_NUMBER="940133235587"
+PUBSUB_SA="service-${PROJECT_NUMBER}@gcp-sa-pubsub.iam.gserviceaccount.com"
+
+gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
+  --member="serviceAccount:${PUBSUB_SA}" \
+  --role="roles/run.invoker" \
+  --region=${REGION} \
+  --project=${PROJECT_ID}
+
 # Delete existing subscription if it exists
 gcloud pubsub subscriptions delete ${SUBSCRIPTION_NAME} --project=${PROJECT_ID} 2>/dev/null || true
 
 # Create push subscription pointing to Cloud Run Service
-# Use Cloud Run's default service account for authentication
-CLOUD_RUN_SA="${PROJECT_ID}@${PROJECT_ID}.iam.gserviceaccount.com"
+# Pub/Sub will use its service agent for authentication
+# Permissions are already granted above, so subscription can work immediately
 gcloud pubsub subscriptions create ${SUBSCRIPTION_NAME} \
   --topic=${TOPIC_NAME} \
   --push-endpoint="${SERVICE_URL}/pubsub-push" \
-  --push-auth-service-account="${CLOUD_RUN_SA}" \
   --project=${PROJECT_ID} || \
   echo "⚠️  Subscription creation failed. You may need to create it manually or grant permissions."
 
