@@ -1735,6 +1735,169 @@ a:hover {
     color: var(--bg-primary);
 }
 
+/* Date filter tags - yellow accent */
+.filter-tag-date {
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+}
+
+.filter-tag-date:hover {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.filter-tag-date.filter-tag-active {
+    background: var(--accent-yellow);
+    border-color: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+/* Multi-select tags - show checkmark when active */
+.filter-tag-multiselect.filter-tag-active {
+    position: relative;
+}
+
+/* Dropdown toggle button */
+.filter-dropdown-toggle {
+    display: inline-block;
+    padding: 0.4em 0.9em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 0.8em;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    font-family: 'Berkeley Mono', monospace;
+}
+
+.filter-dropdown-toggle:hover {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+    background: var(--bg-secondary);
+    transform: translateY(-1px);
+}
+
+/* Dropdown container */
+.filter-dropdown {
+    position: relative;
+    margin-top: 0.5em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    max-height: 300px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.filter-dropdown-content {
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 0.5em;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+}
+
+.filter-dropdown-item {
+    display: inline-block;
+    padding: 0.35em 0.8em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 0.8em;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.filter-dropdown-item:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+    background: var(--bg-tertiary);
+}
+
+.filter-dropdown-item-active {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+.filter-dropdown-item-active:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+/* Search input */
+.filter-search-input {
+    width: 100%;
+    padding: 0.6em 1em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-bottom: 2px solid var(--accent-cyan);
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.filter-search-input:focus {
+    border-bottom-color: var(--accent-yellow);
+}
+
+.filter-search-input::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.7;
+}
+
+/* Expandable section (for genres) */
+.filter-expand-toggle {
+    display: inline-block;
+    padding: 0.4em 0.9em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--accent-purple);
+    font-size: 0.8em;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    font-family: 'Berkeley Mono', monospace;
+    margin-left: 0.5em;
+}
+
+.filter-expand-toggle:hover {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+    background: var(--bg-secondary);
+    transform: translateY(-1px);
+}
+
+.filter-expandable {
+    margin-top: 1em;
+    padding: 1em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+}
+
+.filter-expandable-content {
+    margin-top: 0.8em;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+/* Genre section specific styling */
+.filter-section-genre {
+    position: relative;
+}
+
 /* Filter Responsive */
 @media (max-width: 768px) {
     .filter-box {
@@ -1760,6 +1923,33 @@ a:hover {
         flex-direction: column;
         gap: 0.75em;
         align-items: flex-start;
+    }
+    
+    .filter-dropdown {
+        max-height: 250px;
+    }
+    
+    .filter-dropdown-content {
+        max-height: 200px;
+    }
+    
+    .filter-expandable {
+        padding: 0.8em;
+    }
+    
+    .filter-expandable-content {
+        max-height: 300px;
+    }
+    
+    .filter-dropdown-toggle,
+    .filter-expand-toggle {
+        font-size: 0.75em;
+        padding: 0.35em 0.7em;
+    }
+    
+    /* Mobile: Stack date filters vertically if needed */
+    .filter-tags {
+        flex-wrap: wrap;
     }
 }
 

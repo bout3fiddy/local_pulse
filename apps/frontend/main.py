@@ -263,8 +263,9 @@ async def landing_page(
     request: Request,
     city: Optional[str] = Query(None, description="Filter by city name"),
     event_type: Optional[str] = Query(None, description="Filter by event type (music, art, activism)"),
-    genre: Optional[str] = Query(None, description="Filter by genre"),
-    venue: Optional[str] = Query(None, description="Filter by venue name")
+    genre: Optional[str] = Query(None, description="Filter by genre(s) - comma-separated for multi-select"),
+    venue: Optional[str] = Query(None, description="Filter by venue name"),
+    date_bucket: Optional[str] = Query(None, description="Filter by date bucket: today, this_weekend, next_week, later")
 ):
     """
     Landing page with all events and filter support.
@@ -301,7 +302,8 @@ async def landing_page(
             city=city,
             event_type=event_type,
             genre=genre,
-            venue=venue
+            venue=venue,
+            date_bucket=date_bucket
         )
         
         # Compute collision-resolved slugs (same logic as static_generator.py)
@@ -312,7 +314,8 @@ async def landing_page(
             "city": city,
             "event_type": event_type,
             "genre": genre,
-            "venue": venue
+            "venue": venue,
+            "date_bucket": date_bucket
         }
         has_active_filters = any(v for v in active_filters.values())
         
