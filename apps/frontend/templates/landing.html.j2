@@ -15,6 +15,86 @@
         <p class="event-subtitle">Discover live events</p>
     </div>
 
+    {# Filter Section #}
+    {% if filter_options %}
+    <div class="filter-box">
+        <div class="filter-header">
+            <span class="filter-title">[ FILTER ]</span>
+            {% if has_active_filters %}
+            <a href="/" class="filter-clear">✕ Clear all</a>
+            {% endif %}
+        </div>
+        
+        {# Cities Filter #}
+        {% if filter_options.cities %}
+        <div class="filter-section">
+            <span class="filter-label">CITY:</span>
+            <div class="filter-tags">
+                {% for city in filter_options.cities %}
+                <a href="?city={{ city }}" 
+                   class="filter-tag{% if active_filters.city == city %} filter-tag-active{% endif %}"
+                   data-filter-type="city"
+                   data-filter-value="{{ city }}">
+                    {{ city|upper }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        
+        {# Event Type Filter #}
+        {% if filter_options.event_types %}
+        <div class="filter-section">
+            <span class="filter-label">TYPE:</span>
+            <div class="filter-tags">
+                {% for etype in filter_options.event_types %}
+                <a href="?event_type={{ etype }}" 
+                   class="filter-tag filter-tag-type-{{ etype }}{% if active_filters.event_type == etype %} filter-tag-active{% endif %}"
+                   data-filter-type="event_type"
+                   data-filter-value="{{ etype }}">
+                    {{ etype|upper }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        
+        {# Genres Filter #}
+        {% if filter_options.genres %}
+        <div class="filter-section">
+            <span class="filter-label">GENRE:</span>
+            <div class="filter-tags">
+                {% for genre in filter_options.genres %}
+                <a href="?genre={{ genre }}" 
+                   class="filter-tag filter-tag-genre{% if active_filters.genre == genre %} filter-tag-active{% endif %}"
+                   data-filter-type="genre"
+                   data-filter-value="{{ genre }}">
+                    {{ genre }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        
+        {# Venues Filter #}
+        {% if filter_options.venues %}
+        <div class="filter-section">
+            <span class="filter-label">VENUE:</span>
+            <div class="filter-tags">
+                {% for vn in filter_options.venues %}
+                <a href="?venue={{ vn }}" 
+                   class="filter-tag filter-tag-venue{% if active_filters.venue == vn %} filter-tag-active{% endif %}"
+                   data-filter-type="venue"
+                   data-filter-value="{{ vn }}">
+                    {{ vn }}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
     {% if events %}
     <!-- Poster Wall Grid -->
     <div class="poster-wall">
@@ -130,11 +210,101 @@
     </div>
     {% else %}
     <div style="text-align: center; padding: 4em 2em;">
+        {% if has_active_filters %}
+        <p style="font-size: 1.5em; color: var(--fg-tertiary);">
+            No events match your filters.
+        </p>
+        <a href="/" class="btn" style="margin-top: 1em;">Clear filters</a>
+        {% else %}
         <p style="font-size: 1.5em; color: var(--fg-tertiary);">
             No events found. Check back soon!
         </p>
+        {% endif %}
     </div>
     {% endif %}
 </main>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+/**
+ * Event Filter System
+ * 
+ * Handles multi-filter URL management for the landing page.
+ * Allows combining multiple filters (city + event_type + genre + venue)
+ * while preserving existing filters when adding new ones.
+ */
+(function() {
+    'use strict';
+    
+    /**
+     * Get current URL parameters as an object.
+     * 
+     * @returns {Object} Key-value pairs of current URL parameters
+     */
+    function getUrlParams() {
+        const params = {};
+        const searchParams = new URLSearchParams(window.location.search);
+        for (const [key, value] of searchParams) {
+            params[key] = value;
+        }
+        return params;
+    }
+    
+    /**
+     * Build URL with updated filter parameters.
+     * 
+     * @param {string} filterType - The filter type (city, event_type, genre, venue)
+     * @param {string} filterValue - The filter value to set or toggle
+     * @returns {string} New URL with updated parameters
+     */
+    function buildFilterUrl(filterType, filterValue) {
+        const params = getUrlParams();
+        
+        // Toggle filter: if same value is clicked, remove it (deselect)
+        if (params[filterType] === filterValue) {
+            delete params[filterType];
+        } else {
+            params[filterType] = filterValue;
+        }
+        
+        // Build query string
+        const queryString = Object.keys(params)
+            .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
+            .join('&');
+        
+        return queryString ? `/?${queryString}` : '/';
+    }
+    
+    /**
+     * Initialize filter tag click handlers.
+     * Intercepts clicks to enable multi-filter combining and toggle behavior.
+     */
+    function initFilterTags() {
+        const filterTags = document.querySelectorAll('.filter-tag');
+        
+        filterTags.forEach(tag => {
+            tag.addEventListener('click', function(e) {
+                e.preventDefault();
+                
+                const filterType = this.dataset.filterType;
+                const filterValue = this.dataset.filterValue;
+                
+                if (filterType && filterValue) {
+                    const newUrl = buildFilterUrl(filterType, filterValue);
+                    window.location.href = newUrl;
+                }
+            });
+        });
+    }
+    
+    // Initialize when DOM is ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initFilterTags);
+    } else {
+        initFilterTags();
+    }
+})();
+</script>
 {% endblock %}
 
