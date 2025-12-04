@@ -961,7 +961,8 @@ class EnrichmentWithVision:
                                 consolidation_flags,
                                 enriched_at, enrichment_version
                             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), $12)
-                            ON CONFLICT (name, entity_type) DO UPDATE SET
+                            ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
+                                confidence = EXCLUDED.confidence,
                                 description = EXCLUDED.description,
                                 search_query = EXCLUDED.search_query,
                                 social_media = EXCLUDED.social_media,
