@@ -5,16 +5,19 @@
 {% block content %}
 <main class="container">
     <div class="event-header-box">
-        <h1 class="event-title-large">▓▓ UPCOMING EVENTS ▓▓</h1>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1em;">
+            <h1 class="event-title-large" style="margin: 0;">▓▓ UPCOMING EVENTS ▓▓</h1>
+            <button class="btn" onclick="window.openUploadModal()" style="margin: 0;">
+                ▶ Add Your Event
+            </button>
+        </div>
 
     {# Filter Section #}
     {% if filter_options %}
     <div class="filter-box">
         <div class="filter-header">
             <span class="filter-title">[ FILTER ]</span>
-            {% if has_active_filters %}
-            <a href="/" class="filter-clear">✕ Clear all</a>
-            {% endif %}
+            <a href="#" class="filter-clear" id="filter-clear-all" style="display: none;">✕ Clear all</a>
         </div>
         
         {# Date Filter #}
@@ -213,8 +216,14 @@
     </div>
 
     {% if events %}
+    <!-- No Results Message (shown by JS when filters hide all events) -->
+    <div id="filter-no-results" class="filter-no-results" style="display: none;">
+        <p>No events match your filters.</p>
+        <a href="#" class="btn" id="filter-no-results-clear">Clear filters</a>
+    </div>
+    
     <!-- Poster Wall Grid -->
-    <div class="poster-wall">
+    <div class="poster-wall" id="poster-wall">
         {% for event in events %}
         {% if event.venue_city %}
             {% set city_slug = event.venue_city|create_slug %}
@@ -225,7 +234,12 @@
             {% set event_url = "/event/" ~ event.poster_id ~ "/" %}
         {% endif %}
         <a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
-            <div class="poster-card">
+            <div class="poster-card"
+                 data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
+                 data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
+                 data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
+                 data-venue="{{ event.venue_name|lower if event.venue_name else '' }}"
+                 data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}">
                 <!-- Poster Image (main focus) -->
                 <div class="poster-card-image">
                     {% if event.poster_url %}
@@ -345,82 +359,290 @@
 {% block extra_scripts %}
 <script>
 /**
- * Event Filter System
+ * Client-Side Event Filter System
  * 
- * Handles multi-filter URL management for the landing page.
+ * Filters events by showing/hiding DOM elements - works on static sites.
  * Supports multi-select genres, dropdowns, expandable search, and date buckets.
+ * Uses URL hash for shareable filter state.
  */
 (function() {
     'use strict';
     
+    // Current filter state
+    const activeFilters = {
+        city: null,
+        event_type: null,
+        genre: [],  // Multi-select
+        venue: null,
+        date_bucket: null
+    };
+    
+    // DOM references
+    const posterWall = document.getElementById('poster-wall');
+    const noResults = document.getElementById('filter-no-results');
+    const clearAllBtn = document.getElementById('filter-clear-all');
+    const noResultsClearBtn = document.getElementById('filter-no-results-clear');
+    
     /**
-     * Get current URL parameters as an object.
-     * 
-     * @returns {Object} Key-value pairs of current URL parameters
+     * Parse filters from URL hash.
+     * Format: #city=amsterdam&genre=techno,house
      */
-    function getUrlParams() {
-        const params = {};
-        const searchParams = new URLSearchParams(window.location.search);
-        for (const [key, value] of searchParams) {
-            params[key] = value;
+    function parseHashFilters() {
+        const hash = window.location.hash.slice(1);
+        if (!hash) return;
+        
+        const params = new URLSearchParams(hash);
+        
+        if (params.has('city')) activeFilters.city = params.get('city').toLowerCase();
+        if (params.has('event_type')) activeFilters.event_type = params.get('event_type').toLowerCase();
+        if (params.has('venue')) activeFilters.venue = params.get('venue').toLowerCase();
+        if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
+        if (params.has('genre')) {
+            activeFilters.genre = params.get('genre').toLowerCase().split(',').filter(g => g);
         }
-        return params;
     }
     
     /**
-     * Build URL with updated filter parameters.
-     * Supports multi-select for genres (comma-separated).
-     * 
-     * @param {string} filterType - The filter type (city, event_type, genre, venue, date_bucket)
-     * @param {string} filterValue - The filter value to set or toggle
-     * @param {boolean} isMultiSelect - Whether this filter supports multi-select (genres)
-     * @returns {string} New URL with updated parameters
+     * Update URL hash from current filter state.
      */
-    function buildFilterUrl(filterType, filterValue, isMultiSelect = false) {
-        const params = getUrlParams();
+    function updateHash() {
+        const params = new URLSearchParams();
         
-        if (isMultiSelect && filterType === 'genre') {
-            // Multi-select: add/remove from comma-separated list
-            const currentGenres = params[filterType] ? params[filterType].split(',').map(g => g.trim()) : [];
-            const index = currentGenres.indexOf(filterValue);
-            
-            if (index > -1) {
-                // Remove genre
-                currentGenres.splice(index, 1);
-                if (currentGenres.length === 0) {
-                    delete params[filterType];
-                } else {
-                    params[filterType] = currentGenres.join(',');
-                }
-            } else {
-                // Add genre
-                currentGenres.push(filterValue);
-                params[filterType] = currentGenres.join(',');
-            }
+        if (activeFilters.city) params.set('city', activeFilters.city);
+        if (activeFilters.event_type) params.set('event_type', activeFilters.event_type);
+        if (activeFilters.venue) params.set('venue', activeFilters.venue);
+        if (activeFilters.date_bucket) params.set('date_bucket', activeFilters.date_bucket);
+        if (activeFilters.genre.length > 0) params.set('genre', activeFilters.genre.join(','));
+        
+        const hashString = params.toString();
+        if (hashString) {
+            history.replaceState(null, '', '#' + hashString);
         } else {
-            // Single-select: toggle (if same value clicked, remove it)
-            if (params[filterType] === filterValue) {
-                delete params[filterType];
-            } else {
-                params[filterType] = filterValue;
+            history.replaceState(null, '', window.location.pathname);
+        }
+    }
+    
+    /**
+     * Check if any filters are active.
+     */
+    function hasActiveFilters() {
+        return activeFilters.city || 
+               activeFilters.event_type || 
+               activeFilters.venue || 
+               activeFilters.date_bucket ||
+               activeFilters.genre.length > 0;
+    }
+    
+    /**
+     * Compute date bucket for an event date.
+     * @param {string} dateStr - ISO date string (YYYY-MM-DD)
+     * @returns {string} Date bucket: 'today', 'this_weekend', 'next_week', 'later', or ''
+     */
+    function computeDateBucket(dateStr) {
+        if (!dateStr) return '';
+        
+        const eventDate = new Date(dateStr + 'T00:00:00');
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        
+        // Calculate days difference
+        const diffTime = eventDate.getTime() - today.getTime();
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        
+        // Past events don't match any bucket
+        if (diffDays < 0) return '';
+        
+        // Today
+        if (diffDays === 0) return 'today';
+        
+        // This weekend (Saturday and Sunday of current week)
+        const dayOfWeek = today.getDay(); // 0=Sunday, 6=Saturday
+        const daysUntilSaturday = (6 - dayOfWeek + 7) % 7 || 7;
+        const daysUntilSunday = daysUntilSaturday + 1;
+        
+        // If today is weekend, check if event is today or tomorrow (within this weekend)
+        if (dayOfWeek === 0) { // Sunday
+            if (diffDays === 0) return 'today';
+        } else if (dayOfWeek === 6) { // Saturday
+            if (diffDays <= 1) return 'this_weekend';
+        } else {
+            // Weekday - this_weekend means upcoming Sat/Sun
+            if (diffDays >= daysUntilSaturday && diffDays <= daysUntilSunday) {
+                return 'this_weekend';
             }
         }
         
-        // Build query string
-        const queryString = Object.keys(params)
-            .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
-            .join('&');
+        // Next week (7-14 days from now)
+        if (diffDays >= 1 && diffDays <= 14) return 'next_week';
         
-        return queryString ? `/?${queryString}` : '/';
+        // Later (more than 14 days)
+        return 'later';
+    }
+    
+    /**
+     * Check if an event card matches current filters.
+     */
+    function cardMatchesFilters(card) {
+        // City filter
+        if (activeFilters.city) {
+            const cardCity = card.dataset.city || '';
+            if (cardCity !== activeFilters.city) return false;
+        }
+        
+        // Event type filter
+        if (activeFilters.event_type) {
+            const cardType = card.dataset.eventType || '';
+            if (cardType !== activeFilters.event_type) return false;
+        }
+        
+        // Venue filter
+        if (activeFilters.venue) {
+            const cardVenue = card.dataset.venue || '';
+            if (cardVenue !== activeFilters.venue) return false;
+        }
+        
+        // Date bucket filter (computed client-side)
+        if (activeFilters.date_bucket) {
+            const eventDate = card.dataset.eventDate || '';
+            const cardDateBucket = computeDateBucket(eventDate);
+            if (cardDateBucket !== activeFilters.date_bucket) return false;
+        }
+        
+        // Genre filter (multi-select - card must have ALL selected genres)
+        if (activeFilters.genre.length > 0) {
+            const cardGenres = (card.dataset.genres || '').split(',').filter(g => g);
+            const hasAllGenres = activeFilters.genre.every(g => cardGenres.includes(g));
+            if (!hasAllGenres) return false;
+        }
+        
+        return true;
+    }
+    
+    /**
+     * Apply filters to all event cards.
+     */
+    function applyFilters() {
+        if (!posterWall) return;
+        
+        const cards = posterWall.querySelectorAll('.poster-card');
+        let visibleCount = 0;
+        
+        cards.forEach(card => {
+            const cardLink = card.parentElement; // The <a> wrapper
+            if (cardMatchesFilters(card)) {
+                cardLink.style.display = '';
+                visibleCount++;
+            } else {
+                cardLink.style.display = 'none';
+            }
+        });
+        
+        // Show/hide no results message
+        if (noResults) {
+            noResults.style.display = (visibleCount === 0 && hasActiveFilters()) ? 'block' : 'none';
+        }
+        
+        // Show/hide clear all button
+        if (clearAllBtn) {
+            clearAllBtn.style.display = hasActiveFilters() ? 'inline' : 'none';
+        }
+        
+        // Update filter tag active states
+        updateFilterTagStates();
+        
+        // Update URL hash
+        updateHash();
+    }
+    
+    /**
+     * Update active state of all filter tags.
+     */
+    function updateFilterTagStates() {
+        document.querySelectorAll('.filter-tag').forEach(tag => {
+            const filterType = tag.dataset.filterType;
+            const filterValue = (tag.dataset.filterValue || '').toLowerCase();
+            let isActive = false;
+            
+            if (filterType === 'genre') {
+                isActive = activeFilters.genre.includes(filterValue);
+            } else if (filterType === 'city') {
+                isActive = activeFilters.city === filterValue;
+            } else if (filterType === 'event_type') {
+                isActive = activeFilters.event_type === filterValue;
+            } else if (filterType === 'venue') {
+                isActive = activeFilters.venue === filterValue;
+            } else if (filterType === 'date_bucket') {
+                isActive = activeFilters.date_bucket === filterValue;
+            }
+            
+            tag.classList.toggle('filter-tag-active', isActive);
+            
+            // Update checkmark for genre tags
+            if (filterType === 'genre') {
+                const text = tag.textContent.replace(' ✓', '');
+                tag.textContent = isActive ? text + ' ✓' : text;
+            }
+        });
+        
+        // Update dropdown items too
+        document.querySelectorAll('.filter-dropdown-item').forEach(item => {
+            const filterType = item.dataset.filterType;
+            const filterValue = (item.dataset.filterValue || '').toLowerCase();
+            let isActive = false;
+            
+            if (filterType === 'city') {
+                isActive = activeFilters.city === filterValue;
+            } else if (filterType === 'venue') {
+                isActive = activeFilters.venue === filterValue;
+            }
+            
+            item.classList.toggle('filter-dropdown-item-active', isActive);
+        });
+    }
+    
+    /**
+     * Toggle a filter value.
+     */
+    function toggleFilter(filterType, filterValue, isMultiSelect = false) {
+        filterValue = filterValue.toLowerCase();
+        
+        if (isMultiSelect && filterType === 'genre') {
+            const index = activeFilters.genre.indexOf(filterValue);
+            if (index > -1) {
+                activeFilters.genre.splice(index, 1);
+            } else {
+                activeFilters.genre.push(filterValue);
+            }
+        } else {
+            // Single-select: toggle off if same value
+            if (activeFilters[filterType] === filterValue) {
+                activeFilters[filterType] = null;
+            } else {
+                activeFilters[filterType] = filterValue;
+            }
+        }
+        
+        applyFilters();
+    }
+    
+    /**
+     * Clear all filters.
+     */
+    function clearAllFilters() {
+        activeFilters.city = null;
+        activeFilters.event_type = null;
+        activeFilters.venue = null;
+        activeFilters.date_bucket = null;
+        activeFilters.genre = [];
+        
+        applyFilters();
     }
     
     /**
      * Initialize filter tag click handlers.
      */
     function initFilterTags() {
-        const filterTags = document.querySelectorAll('.filter-tag');
-        
-        filterTags.forEach(tag => {
+        document.querySelectorAll('.filter-tag').forEach(tag => {
             tag.addEventListener('click', function(e) {
                 e.preventDefault();
                 
@@ -429,20 +651,54 @@
                 const isMultiSelect = this.classList.contains('filter-tag-multiselect');
                 
                 if (filterType && filterValue) {
-                    const newUrl = buildFilterUrl(filterType, filterValue, isMultiSelect);
-                    window.location.href = newUrl;
+                    toggleFilter(filterType, filterValue, isMultiSelect);
+                }
+            });
+        });
+        
+        // Dropdown items
+        document.querySelectorAll('.filter-dropdown-item').forEach(item => {
+            item.addEventListener('click', function(e) {
+                e.preventDefault();
+                
+                const filterType = this.dataset.filterType;
+                const filterValue = this.dataset.filterValue;
+                
+                if (filterType && filterValue) {
+                    toggleFilter(filterType, filterValue, false);
+                    
+                    // Close dropdown after selection
+                    const dropdown = this.closest('.filter-dropdown');
+                    if (dropdown) dropdown.style.display = 'none';
                 }
             });
         });
     }
     
     /**
+     * Initialize clear buttons.
+     */
+    function initClearButtons() {
+        if (clearAllBtn) {
+            clearAllBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                clearAllFilters();
+            });
+        }
+        
+        if (noResultsClearBtn) {
+            noResultsClearBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                clearAllFilters();
+            });
+        }
+    }
+    
+    /**
      * Initialize dropdown toggles.
      */
     function initDropdowns() {
-        const dropdownToggles = document.querySelectorAll('.filter-dropdown-toggle');
-        
-        dropdownToggles.forEach(toggle => {
+        document.querySelectorAll('.filter-dropdown-toggle').forEach(toggle => {
             toggle.addEventListener('click', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -453,12 +709,9 @@
                 if (dropdown) {
                     // Close all other dropdowns
                     document.querySelectorAll('.filter-dropdown').forEach(d => {
-                        if (d !== dropdown) {
-                            d.style.display = 'none';
-                        }
+                        if (d !== dropdown) d.style.display = 'none';
                     });
                     
-                    // Toggle this dropdown
                     dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
                 }
             });
@@ -467,9 +720,7 @@
         // Close dropdowns when clicking outside
         document.addEventListener('click', function(e) {
             if (!e.target.closest('.filter-dropdown') && !e.target.closest('.filter-dropdown-toggle')) {
-                document.querySelectorAll('.filter-dropdown').forEach(d => {
-                    d.style.display = 'none';
-                });
+                document.querySelectorAll('.filter-dropdown').forEach(d => d.style.display = 'none');
             }
         });
     }
@@ -478,9 +729,7 @@
      * Initialize expandable sections (genres).
      */
     function initExpandables() {
-        const expandToggles = document.querySelectorAll('.filter-expand-toggle');
-        
-        expandToggles.forEach(toggle => {
+        document.querySelectorAll('.filter-expand-toggle').forEach(toggle => {
             toggle.addEventListener('click', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -499,23 +748,16 @@
      * Initialize search inputs for filtering dropdown/expandable content.
      */
     function initSearchInputs() {
-        const searchInputs = document.querySelectorAll('.filter-search-input');
-        
-        searchInputs.forEach(input => {
+        document.querySelectorAll('.filter-search-input').forEach(input => {
             input.addEventListener('input', function() {
                 const searchTerm = this.value.toLowerCase().trim();
                 const targetList = this.dataset.searchTarget;
                 const content = document.querySelector(`[data-search-list="${targetList}"]`);
                 
                 if (content) {
-                    const items = content.querySelectorAll('.filter-dropdown-item, .filter-tag');
-                    items.forEach(item => {
+                    content.querySelectorAll('.filter-dropdown-item, .filter-tag').forEach(item => {
                         const text = item.textContent.toLowerCase();
-                        if (text.includes(searchTerm)) {
-                            item.style.display = '';
-                        } else {
-                            item.style.display = 'none';
-                        }
+                        item.style.display = text.includes(searchTerm) ? '' : 'none';
                     });
                 }
             });
@@ -526,10 +768,31 @@
      * Initialize all filter functionality.
      */
     function initFilters() {
+        // Parse filters from URL hash first
+        parseHashFilters();
+        
+        // Initialize UI handlers
         initFilterTags();
+        initClearButtons();
         initDropdowns();
         initExpandables();
         initSearchInputs();
+        
+        // Apply initial filters
+        applyFilters();
+        
+        // Listen for hash changes (browser back/forward)
+        window.addEventListener('hashchange', function() {
+            // Reset filters and reparse from hash
+            activeFilters.city = null;
+            activeFilters.event_type = null;
+            activeFilters.venue = null;
+            activeFilters.date_bucket = null;
+            activeFilters.genre = [];
+            
+            parseHashFilters();
+            applyFilters();
+        });
     }
     
     // Initialize when DOM is ready

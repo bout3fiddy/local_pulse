@@ -23,7 +23,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --platform managed \
   --region ${REGION} \
   --allow-unauthenticated \
-  --set-secrets="DATABASE_URL=DATABASE_URL:latest,MOONDREAM_API_KEY=MOONDREAM_API_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest" \
+  --set-secrets="DATABASE_URL=DATABASE_URL:latest,MOONDREAM_API_KEY=MOONDREAM_API_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,UPLOAD_ALLOWED_EMAILS=UPLOAD_ALLOWED_EMAILS:latest" \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,GCP_PROJECT_ID=localpulse-469114,ENRICHMENT_TOPIC=poster-enrichment,SSCD_THRESHOLD=0.90" \
   --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
   --memory 2Gi \

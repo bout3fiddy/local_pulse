@@ -38,3 +38,6 @@ opencv-python-headless>=4.8.1,<5.0.0
 # YAML for strategy loading (needed by enrichment scrapers)
 pyyaml>=6.0.0,<7.0.0
 
+# Firebase Admin SDK for authentication
+firebase-admin>=6.0.0,<7.0.0
+

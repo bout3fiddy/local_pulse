@@ -600,6 +600,10 @@ class CombinedProcessor:
         @param website_content: Scraped and synthesized website content
         @return: Created poster_id
         """
+        # Convert processing time to interval for database
+        time_interval = timedelta(seconds=processing_time)
+        embedding_list = embedding.tolist()
+        
         async with self.db_pool.acquire() as conn:
             # First, check if poster with this text_hash already exists
             embedding_bytes = embedding.tobytes()

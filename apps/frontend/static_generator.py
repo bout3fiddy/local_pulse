@@ -325,13 +325,20 @@ async def generate_static_site():
             collisions = len(events) - len(slug_usage)
             logger.info(f"   Resolved {collisions} slug collision(s)")
         
-        # 3. Generate landing page (index.html) with resolved slugs
+        # 3. Fetch filter options for UI
+        logger.info("📄 Fetching filter options...")
+        filter_options = await db.get_filter_options()
+        
+        # 4. Generate landing page (index.html) with resolved slugs
         logger.info("📄 Generating landing page...")
         landing_template = env.get_template("landing.html.j2")
         landing_html = landing_template.render(
             request=MockRequest(),
             events=events,
             resolved_slugs=resolved_slugs,
+            filter_options=filter_options,
+            active_filters={},  # No active filters for static page
+            has_active_filters=False,
             site_name=settings.app_name
         )
         

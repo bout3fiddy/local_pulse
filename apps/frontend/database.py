@@ -734,7 +734,7 @@ class Database:
             # Find poster_id by matching city and event title slug
             # We need to search through events and entities to find matching city and title
             rows = await conn.fetch("""
-                SELECT DISTINCT
+                SELECT 
                     p.poster_id, p.file_path, p.status,
                     p.poster_text, p.overall_theme, p.visual_style,
                     p.target_audience, p.atmosphere, 
@@ -746,13 +746,18 @@ class Database:
                     e.location, e.performers, 
                     e.pricing,
                     v.vision_context,
-                    ent.google_places::text as venue_google_places_text
+                    (
+                        SELECT ent.google_places::text 
+                        FROM entities ent 
+                        WHERE ent.poster_id = p.poster_id 
+                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
+                        AND (ent.confidence IS NULL OR ent.confidence >= $1)
+                        ORDER BY ent.confidence DESC NULLS LAST
+                        LIMIT 1
+                    ) as venue_google_places_text
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                LEFT JOIN entities ent ON p.poster_id = ent.poster_id 
-                    AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
-                    AND (ent.confidence IS NULL OR ent.confidence >= $1)
                 WHERE p.status = 'enriched'
                 AND e.title IS NOT NULL
                 ORDER BY 

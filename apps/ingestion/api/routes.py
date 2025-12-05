@@ -13,7 +13,12 @@ from pathlib import Path
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from apps.ingestion.api.dependencies import get_db_pool, get_ingestion_pipeline, get_combined_processor
+from apps.ingestion.api.dependencies import (
+    get_db_pool, 
+    get_ingestion_pipeline, 
+    get_combined_processor,
+    verify_firebase_token,
+)
 from apps.ingestion.api.models import (
     HealthResponse,
     IngestionResponse,
@@ -105,20 +110,24 @@ async def ingest_poster(
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),
-    processor: CombinedProcessor = Depends(get_combined_processor)
+    processor: CombinedProcessor = Depends(get_combined_processor),
+    user_email: str = Depends(verify_firebase_token)
 ):
     """
     Upload and process a poster through complete pipeline.
+    
+    Requires Firebase authentication - only whitelisted emails can upload.
     
     Runs: Detection → Crop → Dedupe → QR Decode → Vision Analysis
     
     This is the combined endpoint that runs both detection/deduplication
     AND vision analysis in a single call.
     
+    - **Authorization**: Bearer <firebase_id_token>
     - **file**: Image file (JPEG, PNG) max 20MB
     - **Returns**: UploadResponse with acceptance and vision completion status
     """
-    logger.info(f"📥 Received combined upload: {file.filename}")
+    logger.info(f"📥 Received upload from {user_email}: {file.filename}")
     
     # Validate file type
     if not file.content_type.startswith('image/'):
@@ -150,10 +159,18 @@ async def upload_poster(
         result = await processor.process_image(temp_file.name)
         processing_time = time.time() - start_time
         
+        # Build event URL if accepted
+        event_url = None
+        if result.accepted and result.poster_id:
+            site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
+            event_url = f"{site_url}/event/{result.poster_id}/"
+        
         # Build response
         response = UploadResponse(
+            success=result.accepted,  # Frontend expects 'success' field
             accepted=result.accepted,
             poster_id=result.poster_id,
+            event_url=event_url,
             rejection_reason=result.rejection_reason,
             is_duplicate=result.is_duplicate,
             duplicate_poster_id=result.duplicate_poster_id,
@@ -163,7 +180,7 @@ async def upload_poster(
         )
         
         logger.info(
-            f"✅ Combined pipeline complete: "
+            f"✅ Upload by {user_email} complete: "
             f"accepted={result.accepted}, "
             f"duplicate={result.is_duplicate}, "
             f"vision={result.vision_completed}, "
