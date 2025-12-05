@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     
     # Application
     app_name: str = "Local Pulse"
-    site_url: str = "https://www.localpulse.nl"
+    site_url: str = os.getenv("SITE_URL", "https://www.localpulse.nl")
     debug: bool = True
     
     class Config:

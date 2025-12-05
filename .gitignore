@@ -52,6 +52,7 @@ ehthumbs.db
 Thumbs.db
 
 # Project specific - exclude data directories and temp files
+assets/
 gcp/
 secrets/
 images/
