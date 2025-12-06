@@ -222,7 +222,6 @@ class CombinedProcessor:
         crops_dir = os.path.join(config.storage_dir, "poster_crops")
         self.poster_detector = MoondreamPosterDetector(
             api_key=config.moondream_api_key,
-            padding_percent=0.03,
             storage_dir=crops_dir
         )
         
@@ -246,10 +245,10 @@ class CombinedProcessor:
         }
         
         logger.info("🚀 Combined processor initialized")
-        logger.info(f"   Detection: Moondream (3% padding)")
+        logger.info("   Detection: Moondream (no padding)")
         logger.info(f"   Deduplication: SSCD ResNet50 (threshold: {config.similarity_threshold})")
         logger.info(f"   Vision: {config.vision_model}")
-        logger.info(f"   QR: QReader + LLM fallback")
+        logger.info("   QR: QReader + LLM fallback")
     
     async def process_image(self, image_path: str) -> ProcessingResult:
         """

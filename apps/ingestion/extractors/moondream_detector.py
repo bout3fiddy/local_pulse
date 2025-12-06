@@ -4,7 +4,7 @@ Moondream Poster Detection and Cropping
 Purpose:
     Detect and crop event posters from images using Moondream's /detect API.
     Handles images with multiple posters, surrounding text, and complex layouts.
-    Crops to poster boundaries with configurable padding to exclude edge artifacts.
+    Crops exactly to detected poster boundaries (no padding).
 
 Critical Components:
     - MoondreamPosterDetector: Main detection class
@@ -18,7 +18,7 @@ Navigation:
 
 Design Decisions:
     - Detects "event poster" specifically (not just "poster")
-    - 3% padding on all sides to exclude edge text and artifacts
+    - No padding - crops exactly to detected boundaries
     - Saves cropped images to storage/poster_crops/ by default
     - Handles single and multiple poster scenarios
     - Comprehensive error handling and logging
@@ -94,17 +94,16 @@ class MoondreamPosterDetectorError(Exception):
 
 class MoondreamPosterDetector:
     """
-    Moondream-based poster detector with cropping and padding.
+    Moondream-based poster detector with cropping.
     
     Uses Moondream's /detect API to find "event poster" objects in images,
-    then crops with configurable padding to exclude edge artifacts.
+    then crops exactly to detected boundaries (no padding by default).
     """
     
     def __init__(
         self,
         api_key: Optional[str] = None,
         api_url: str = "https://api.moondream.ai/v1/detect",
-        padding_percent: float = 0.03,
         storage_dir: str = "storage/poster_crops",
         timeout: float = 30.0
     ):
@@ -115,8 +114,6 @@ class MoondreamPosterDetector:
         @type api_key: Optional[str]
         @param api_url: Moondream detect API endpoint
         @type api_url: str
-        @param padding_percent: Padding to crop inward (default: 3% = 0.03)
-        @type padding_percent: float
         @param storage_dir: Directory to save cropped posters
         @type storage_dir: str
         @param timeout: Request timeout in seconds
@@ -132,7 +129,6 @@ class MoondreamPosterDetector:
             )
         
         self.api_url = api_url
-        self.padding_percent = padding_percent
         self.storage_dir = Path(storage_dir)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         self.timeout = timeout
@@ -145,7 +141,7 @@ class MoondreamPosterDetector:
             'api_failures': 0
         }
         
-        logger.info(f"✅ Moondream poster detector initialized (padding: {padding_percent*100:.1f}%)")
+        logger.info("✅ Moondream poster detector initialized (no padding)")
     
     def detect_posters(self, image_path: str) -> dict:
         """
@@ -200,51 +196,33 @@ class MoondreamPosterDetector:
             logger.error(f"❌ Moondream detection failed: {e}")
             raise MoondreamPosterDetectorError(f"Detection API failed: {e}")
     
-    def crop_with_padding(
+    def crop_to_bounds(
         self,
         image: Image.Image,
-        bounding_box: dict,
-        padding_percent: Optional[float] = None
+        bounding_box: dict
     ) -> Image.Image:
         """
-        Crop image to bounding box with padding.
+        Crop image exactly to bounding box (no padding).
         
         @param image: PIL Image to crop
         @type image: Image.Image
         @param bounding_box: Normalized bounding box (x_min, y_min, x_max, y_max)
         @type bounding_box: dict
-        @param padding_percent: Override default padding (optional)
-        @type padding_percent: Optional[float]
         @return: Cropped PIL Image
         @rtype: Image.Image
         """
-        padding = padding_percent if padding_percent is not None else self.padding_percent
-        
         # Convert normalized coordinates to pixels
         x_min = int(bounding_box["x_min"] * image.width)
         y_min = int(bounding_box["y_min"] * image.height)
         x_max = int(bounding_box["x_max"] * image.width)
         y_max = int(bounding_box["y_max"] * image.height)
         
-        # Calculate padding in pixels
-        width = x_max - x_min
-        height = y_max - y_min
-        padding_x = int(width * padding)
-        padding_y = int(height * padding)
-        
-        # Apply padding (crop inward)
-        x_min_padded = max(0, x_min + padding_x)
-        y_min_padded = max(0, y_min + padding_y)
-        x_max_padded = min(image.width, x_max - padding_x)
-        y_max_padded = min(image.height, y_max - padding_y)
-        
         logger.debug(
-            f"  Cropping with {padding*100:.1f}% padding: "
-            f"{padding_x}px horizontal, {padding_y}px vertical"
+            f"  Cropping to bounds: ({x_min}, {y_min}) -> ({x_max}, {y_max})"
         )
         
-        # Crop
-        cropped = image.crop((x_min_padded, y_min_padded, x_max_padded, y_max_padded))
+        # Crop exactly to detected boundaries
+        cropped = image.crop((x_min, y_min, x_max, y_max))
         
         return cropped
     
@@ -286,7 +264,7 @@ class MoondreamPosterDetector:
     
     def detect_and_crop(self, image_path: str) -> PosterCropResult:
         """
-        Detect event posters and crop them with padding.
+        Detect event posters and crop them to exact boundaries.
         
         Main entry point for poster detection and cropping pipeline.
         
@@ -333,7 +311,7 @@ class MoondreamPosterDetector:
             # Step 3: Crop each detected poster
             cropped_paths = []
             for i, bbox in enumerate(objects, 1):
-                cropped = self.crop_with_padding(image, bbox)
+                cropped = self.crop_to_bounds(image, bbox)
                 crop_path = self.save_cropped_poster(cropped, image_path, i)
                 cropped_paths.append(crop_path)
             
