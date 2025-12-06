@@ -171,6 +171,8 @@ async def upload_poster(
             accepted=result.accepted,
             poster_id=result.poster_id,
             event_url=event_url,
+            event_title=result.event_title,
+            venue_name=result.venue_name,
             rejection_reason=result.rejection_reason,
             is_duplicate=result.is_duplicate,
             duplicate_poster_id=result.duplicate_poster_id,

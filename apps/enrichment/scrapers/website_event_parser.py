@@ -242,8 +242,11 @@ DATE/TIME PARSING RULES:
      - If it matches → use current year
      - If it doesn't match → try NEXT year (current year + 1)
      - Example: "ZATERDAG 13 DECEMBER" - if December 13 in current year is Saturday, use current year; if it's Friday, use next year
-  3. If no day name is provided, use current year
-- Events can be in the past, present, or future - parse the date exactly as stated on the poster/website
+  3. If no day name is provided:
+     - Start with current year
+     - **CRITICAL**: Events are ALWAYS in the future. If the resolved date (month + day in current year) is in the past, use NEXT year (current year + 1)
+     - Example: If today is October 2025 and poster says "14 March", resolve to March 14, 2026 (not March 14, 2025 which is in the past)
+- Users only upload future events - never resolve dates to the past
 
 YOUR TASK:
 Extract and structure the event information into JSON format.
@@ -335,8 +338,11 @@ DATE/TIME PARSING RULES (for multilingual content):
      - If it matches → use current year
      - If it doesn't match → try NEXT year (current year + 1)
      - Example: "ZATERDAG 13 DECEMBER" - if December 13 in current year is Saturday, use current year; if it's Friday, use next year
-  3. If no day name is provided, use current year
-- Events can be in the past, present, or future - parse the date exactly as stated on the poster/website
+  3. If no day name is provided:
+     - Start with current year
+     - **CRITICAL**: Events are ALWAYS in the future. If the resolved date (month + day in current year) is in the past, use NEXT year (current year + 1)
+     - Example: If today is October 2025 and poster says "14 March", resolve to March 14, 2026 (not March 14, 2025 which is in the past)
+- Users only upload future events - never resolve dates to the past
 
 CRITICAL JSON RULES:
 1. Use ISO 8601 format for event_datetime (YYYY-MM-DDTHH:MM:SS+TZ)
@@ -389,8 +395,18 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
     if event_datetime_str:
         try:
             from dateutil import parser as dateutil_parser
+            from datetime import timezone
             # Parse datetime string
             dt = dateutil_parser.isoparse(event_datetime_str)
+            
+            # Safety net: If date is in the past, roll forward 1 year
+            # Users only upload future events, so past dates are always incorrect
+            now = datetime.now(dt.tzinfo if dt.tzinfo else timezone.utc)
+            if dt < now:
+                logger.info(f"📅 Date {dt.isoformat()} is in past, rolling forward 1 year")
+                dt = dt.replace(year=dt.year + 1)
+                logger.info(f"   Corrected to: {dt.isoformat()}")
+            
             normalized['event_datetime'] = dt.isoformat()
             
             # Also store in event_datetimes array
@@ -401,6 +417,11 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
             if event_end_datetime_str:
                 try:
                     end_dt = dateutil_parser.isoparse(event_end_datetime_str)
+                    # Also check end datetime for past dates
+                    if end_dt < now:
+                        logger.info(f"📅 End date {end_dt.isoformat()} is in past, rolling forward 1 year")
+                        end_dt = end_dt.replace(year=end_dt.year + 1)
+                        logger.info(f"   Corrected to: {end_dt.isoformat()}")
                     normalized['event_datetimes'].append(end_dt.isoformat())
                 except (ValueError, TypeError):
                     pass

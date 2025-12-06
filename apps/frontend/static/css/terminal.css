@@ -2068,6 +2068,37 @@ a:hover {
     line-height: 1.6;
 }
 
+/* Upload success event title */
+.upload-success-event-title {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-yellow);
+    margin-bottom: 1em;
+    font-style: italic;
+}
+
+.upload-success-url-label {
+    font-size: 0.9em;
+    color: var(--fg-secondary);
+    margin-bottom: 0.5em;
+}
+
+.upload-success-url {
+    color: var(--accent-green);
+    text-decoration: none;
+    font-weight: 600;
+    display: block;
+    margin-bottom: 0.5em;
+}
+
+.upload-success-url:hover {
+    text-decoration: underline;
+}
+
+.upload-success-note {
+    color: var(--fg-muted);
+}
+
 /* Google Auth Button */
 .btn-google-auth {
     display: inline-flex;

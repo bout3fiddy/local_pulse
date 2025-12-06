@@ -451,9 +451,24 @@
                 // Build event URL
                 const eventUrl = result.event_url || `https://www.localpulse.nl/event/${result.poster_id}/`;
                 
+                // Display event title if available
+                const eventTitleEl = document.getElementById('upload-success-event-title');
+                if (result.event_title && eventTitleEl) {
+                    eventTitleEl.textContent = `"${result.event_title}"`;
+                    if (result.venue_name) {
+                        eventTitleEl.textContent += ` at ${result.venue_name}`;
+                    }
+                    eventTitleEl.style.display = 'block';
+                }
+                
                 setTimeout(() => {
                     successUrl.href = eventUrl;
-                    successUrl.textContent = eventUrl;
+                    // Show a shorter, friendlier URL text
+                    if (result.event_title) {
+                        successUrl.textContent = `View "${result.event_title}" →`;
+                    } else {
+                        successUrl.textContent = eventUrl;
+                    }
                     showStep('success');
                 }, 500);
             } else {

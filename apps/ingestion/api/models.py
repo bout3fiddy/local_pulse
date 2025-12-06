@@ -59,6 +59,8 @@ class UploadResponse(BaseModel):
     @param accepted: Whether poster was accepted
     @param poster_id: Database ID (if accepted)
     @param event_url: URL to view the event (if accepted)
+    @param event_title: Event title extracted from vision (for display)
+    @param venue_name: Venue name extracted from vision (may include city)
     @param rejection_reason: Reason for rejection (if rejected)
     @param is_duplicate: Whether duplicate detected
     @param duplicate_poster_id: ID of existing duplicate
@@ -70,6 +72,8 @@ class UploadResponse(BaseModel):
     accepted: bool
     poster_id: Optional[str] = None
     event_url: Optional[str] = None
+    event_title: Optional[str] = None
+    venue_name: Optional[str] = None
     rejection_reason: Optional[str] = None
     is_duplicate: bool = False
     duplicate_poster_id: Optional[str] = None
