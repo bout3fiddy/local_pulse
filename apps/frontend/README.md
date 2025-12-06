@@ -25,11 +25,11 @@ Frontend (Local Dev)
 
 **Production:**
 ```
-Static Site Generation
-├─ Cloud Run Job (generates HTML from database)
-├─ GCS Bucket (serves static HTML/CSS/JS)
-├─ Cloud CDN (global edge caching)
-└─ HTTPS Load Balancer (localpulse.nl)
+Dynamic Frontend (Cloud Run)
+├─ FastAPI Service (min-instances=1)
+├─ Cloud SQL Database (via Cloud SQL instance)
+├─ GCS Bucket (poster images)
+└─ HTTPS Load Balancer / Domain Mapping (localpulse.nl)
 ```
 
 ## Setup
@@ -214,50 +214,30 @@ curl http://localhost:8000/event/<poster_id>
 
 ## Deployment
 
-The frontend is deployed as a **static site** generated from database content and served via GCS + Cloud CDN.
+The frontend is deployed as a **dynamic FastAPI service** on Cloud Run with `min-instances=1` to eliminate cold starts. Static HTML generation, Pub/Sub triggers, and the GCS-hosted site are removed.
 
-### Static Site Generation
+### Deploy to Cloud Run
 
-The site is generated using `static_generator.py`, which:
-1. Connects to Cloud SQL database
-2. Fetches all events using existing `Database` queries
-3. Renders HTML pages using existing Jinja2 templates
-4. Uploads static files to GCS bucket
-5. Served globally via Cloud CDN
-
-### Deployment Components
-
-**1. Static Site Generator (Cloud Run Job)**
 ```bash
-./deployment/deploy_static_generator.sh
+./deployment/deploy_frontend.sh
 ```
-- Generates static HTML files from database
-- Runs on-demand when triggered via Pub/Sub
 
-**2. Pub/Sub Bridge Service (Cloud Run Service)**
-```bash
-./deployment/deploy_pubsub_bridge.sh
-```
-- Listens to `site-rebuild` Pub/Sub topic
-- Triggers static generator job when enrichment completes
+Key settings in the deploy script:
+- `--min-instances 1` (always warm)
+- `--max-instances 10`
+- `--concurrency 80`
+- `--set-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db`
+- `--set-env-vars GCS_BUCKET_NAME=localpulse-posters`
+- `--set-env-vars SITE_URL=https://localpulse.nl`
+- `--set-secrets DATABASE_URL=DATABASE_URL:latest`
 
-**3. Infrastructure Setup**
-```bash
-./scripts/infrastructure/setup_static_hosting.sh
-```
-- Creates GCS bucket for static files
-- Sets up Cloud CDN + Load Balancer
-- Configures SSL certificates
+### Domain / Load Balancer
+- Either map the custom domain directly to the Cloud Run service via `gcloud run domain-mappings create`.
+- Or update the existing load balancer URL map to route to the Cloud Run backend (serverless NEG).
 
-### Automatic Regeneration
-
-When enrichment completes, it automatically:
-1. Publishes message to `site-rebuild` Pub/Sub topic
-2. Bridge service triggers static generator job
-3. New static HTML files uploaded to GCS
-4. Cloud CDN serves updated content globally
-
-**Cost**: ~€1-2/month (vs ~€33/month for Cloud Run with cold starts)
+### Cost
+- Cloud Run (min=1, 512Mi, 1 vCPU): ~€10-15/month
+- GCS posters + bandwidth as before
 
 ## Troubleshooting
 

@@ -15,7 +15,6 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import asyncpg
-from google.cloud import pubsub_v1
 
 from apps.enrichment.enrichment.smart_search import SmartSearchQueryBuilder
 from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
@@ -1063,26 +1062,7 @@ class EnrichmentWithVision:
                     )
             
             logger.info(f"💾 Stored enrichment results for poster_id={poster_id}")
-            
-            # Trigger static site regeneration via Pub/Sub
-            # CRITICAL: If Pub/Sub publish fails, the site won't regenerate and users won't see new content.
-            # This is a critical failure that must be logged and raised to ensure visibility.
-            project_id = os.getenv("PROJECT_ID", "localpulse-469114")
-            topic_name = os.getenv("SITE_REBUILD_TOPIC", "site-rebuild")
-            publisher = pubsub_v1.PublisherClient()
-            topic_path = publisher.topic_path(project_id, topic_name)
-            
-            # Publish message with poster_id attribute
-            future = publisher.publish(
-                topic_path,
-                b"rebuild",
-                poster_id=poster_id
-            )
-            message_id = future.result()
-            logger.info(f"📨 Published site-rebuild message (ID: {message_id}) for poster_id={poster_id}")
-            
             return True
-            
         except Exception as e:
             logger.error(f"❌ Failed to store enrichment results: {e}", exc_info=True)
             return False
