@@ -3,7 +3,7 @@ Poster Ingestion Pipeline - Detection, Cropping, and Deduplication
 
 Purpose:
     Ingests poster images with two-stage filtering:
-    1. Moondream poster detection + cropping with 3% padding (removes edge artifacts)
+    1. Moondream poster detection + cropping (exact boundaries, no padding)
     2. SSCD duplicate detection on cropped image (100% accuracy)
     
     This pipeline ensures only unique, cleanly-cropped posters are accepted
@@ -12,7 +12,7 @@ Purpose:
 
 Critical Components:
     - PosterIngestionPipeline: Main pipeline orchestrator
-    - MoondreamPosterDetector: Detect and crop posters with padding (Step 1)
+    - MoondreamPosterDetector: Detect and crop posters (Step 1)
     - SSCDDeduplicationChecker: Duplicate detection (Step 2)
     - PosterStorageManager: Local image storage for cropped posters
     - IngestionResult: Rich result container with statistics
@@ -26,7 +26,7 @@ Navigation:
 
 Design Decisions:
     - Moondream /detect API for "event poster" detection (free tier: 5000/day)
-    - 3% padding on all sides removes edge text and artifacts
+    - Cropping to exact boundaries (no padding)
     - Cropping prevents models from reading surrounding text (addresses LLM leakage)
     - SSCD ResNet50 embeddings for duplicate detection (100% F1 score)
     - Cosine similarity threshold: 0.80 (optimal from testing)
@@ -277,7 +277,6 @@ class PosterIngestionPipeline:
         crops_dir = os.path.join(storage_dir, "poster_crops")
         self.poster_detector = MoondreamPosterDetector(
             api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY'),
-            padding_percent=0.03,
             storage_dir=crops_dir
         )
         
@@ -299,7 +298,7 @@ class PosterIngestionPipeline:
         }
         
         logger.info("🚀 Ingestion pipeline initialized")
-        logger.info("   1. Poster detection: Moondream /detect (3% padding)")
+        logger.info("   1. Poster detection: Moondream /detect (no padding)")
         logger.info(f"   2. Duplicate detection: SSCD (threshold: {similarity_threshold})")
     
     async def ingest(self, image_path: str) -> IngestionResult:
@@ -330,7 +329,7 @@ class PosterIngestionPipeline:
         
         try:
             # Step 1: Detect and crop poster
-            logger.info("📐 Step 1: Detecting and cropping poster (3% padding)...")
+            logger.info("📐 Step 1: Detecting and cropping poster...")
             crop_result = self.poster_detector.detect_and_crop(image_path)
             
             if crop_result.num_posters == 0:
