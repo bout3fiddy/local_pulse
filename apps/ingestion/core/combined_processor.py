@@ -161,6 +161,24 @@ CRITICAL: DO NOT extract these as entities (metadata only):
 - Prices, costs
 - Website URLs, emails, phone numbers
 
+DATE/TIME PARSING RULES (for events.datetime field):
+- Extract dates exactly as shown on the poster
+- Support multiple languages: Detect and parse dates in the language used on the poster
+- Common day names: Monday/MAANDAG, Tuesday/DINSDAG, Wednesday/WOENSDAG, Thursday/DONDERDAG, Friday/VRIDAG, Saturday/ZATERDAG, Sunday/ZONDAG
+- Common month names: January/JANUARI, February/FEBRUARI, March/MAART, April/APRIL, May/MEI, June/JUNI, July/JULI, August/AUGUSTUS, September/SEPTEMBER, October/OKTOBER, November/NOVEMBER, December/DECEMBER
+- **CRITICAL YEAR DETECTION**: If year is not specified:
+  1. Current date is {datetime.now().strftime('%Y-%m-%d')} (today is {datetime.now().strftime('%A, %B %d, %Y')})
+  2. If poster includes a day name (e.g., "ZATERDAG 13 DECEMBER", "Saturday 13 December"), validate the day of week matches:
+     - Check if the date in the CURRENT year matches the stated day of week
+     - If it matches → use current year
+     - If it doesn't match → try NEXT year (current year + 1)
+  3. If no day name is provided:
+     - Start with current year
+     - **CRITICAL**: Events are ALWAYS in the future. If the resolved date (month + day in current year) is in the past, use NEXT year (current year + 1)
+     - Example: If today is October 2025 and poster says "14 March", resolve to March 14, 2026 (not March 14, 2025 which is in the past)
+- Users only upload future events - never resolve dates to the past
+- Format datetime as ISO 8601 string (e.g., "2026-03-14T20:00:00+01:00")
+
 QR CODE AND WEBSITE DETECTION:
 - Look carefully for QR code patterns (black and white square grids, typically in corners or bottom of poster)
 - If QR code is visible, READ and DECODE it to extract the full URL
@@ -187,6 +205,8 @@ class ProcessingResult:
     @param vision_completed: Whether vision analysis succeeded
     @param processing_time: Total processing time
     @param qr_url: Detected QR URL if present
+    @param event_title: Event title from vision (for URL slug)
+    @param venue_name: Venue name from vision (may include city)
     """
     accepted: bool
     poster_id: Optional[str] = None
@@ -195,8 +215,50 @@ class ProcessingResult:
     duplicate_poster_id: Optional[str] = None
     sscd_similarity: Optional[float] = None
     vision_completed: bool = False
+    event_title: Optional[str] = None
+    venue_name: Optional[str] = None
     processing_time: float = 0.0
     qr_url: Optional[str] = None
+
+
+def _extract_event_info_from_vision(vision_result: dict) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Extract event title and venue name from vision result for URL slug generation.
+    
+    Searches entities for Event and Venue types to build human-readable URLs.
+    
+    @param vision_result: Vision analysis JSON with entities
+    @return: Tuple of (event_title, venue_name), either can be None
+    """
+    event_title = None
+    venue_name = None
+    
+    entities = vision_result.get('entities', [])
+    
+    for entity in entities:
+        entity_type = entity.get('entity_type', '').lower()
+        name = entity.get('name', '')
+        
+        if not name:
+            continue
+            
+        # Look for event entity
+        if entity_type == 'event' and not event_title:
+            event_title = name
+            
+        # Look for venue entity
+        if entity_type == 'venue' and not venue_name:
+            venue_name = name
+    
+    # Fallback: try events array if no event entity found
+    if not event_title:
+        events = vision_result.get('events', [])
+        if events and isinstance(events, list) and len(events) > 0:
+            first_event = events[0]
+            if isinstance(first_event, dict):
+                event_title = first_event.get('name') or first_event.get('title')
+    
+    return event_title, venue_name
 
 
 class CombinedProcessor:
@@ -382,12 +444,18 @@ class CombinedProcessor:
             # Step 8: Trigger enrichment via Pub/Sub
             await self._trigger_enrichment_pubsub(poster_id)
             
+            # Extract event info for URL slug generation
+            event_title, venue_name = _extract_event_info_from_vision(vision_result)
+            logger.info(f"📝 Extracted for slug: title='{event_title}', venue='{venue_name}'")
+            
             return ProcessingResult(
                 accepted=True,
                 poster_id=poster_id,
                 vision_completed=True,
                 processing_time=time.time() - start_time,
-                qr_url=qr_url
+                qr_url=qr_url,
+                event_title=event_title,
+                venue_name=venue_name
             )
             
         except Exception as e:
