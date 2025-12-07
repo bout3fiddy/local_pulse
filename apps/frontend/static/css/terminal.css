@@ -42,6 +42,13 @@
     --shadow: rgba(0, 0, 0, 0.5);
     
     --char-width: 0.6em;
+    
+    /* Filter Design System */
+    --filter-height: 36px;
+    --filter-font-size: 0.85rem;
+    --filter-padding-x: 0.8em;
+    --filter-padding-y: 0.4em;
+    --filter-gap: 0.5em;
 }
 
 * {
@@ -57,6 +64,57 @@ body {
     color: var(--fg-primary);
     background: var(--bg-primary);
     overflow-x: hidden;
+    position: relative;
+}
+
+/* Background Hero Text Decoration */
+.bg-hero-decoration {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.03;
+    overflow: hidden;
+}
+
+.bg-hero-title {
+    position: absolute;
+    top: 15%;
+    left: 5%;
+    font-size: 18vw;
+    font-weight: 800;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    line-height: 0.9;
+    transform: rotate(-5deg);
+    white-space: nowrap;
+    font-family: 'Berkeley Mono', monospace;
+}
+
+.bg-hero-subtitle {
+    position: absolute;
+    top: 35%;
+    right: 8%;
+    font-size: 4vw;
+    font-weight: 500;
+    color: var(--accent-purple);
+    letter-spacing: 0.05em;
+    transform: rotate(3deg);
+    white-space: nowrap;
+    font-family: 'Berkeley Mono', monospace;
+    max-width: 40vw;
+}
+
+/* Ensure content sits above background */
+main.container,
+.terminal-header,
+footer.footer {
+    position: relative;
+    z-index: 1;
 }
 
 /* ASCII Box Drawing */
@@ -81,16 +139,66 @@ body {
     padding: 1.5em;
 }
 
-/* Terminal Header */
+/* Terminal Header - Chromatic Status Bar */
 .terminal-header {
-    background: var(--bg-secondary);
-    border-bottom: 2px solid var(--accent-cyan);
-    padding: 1em 0;
+    background: var(--bg-primary);
+    border-bottom: none;
+    padding: 0;
     position: sticky;
     top: 0;
     z-index: 100;
 }
 
+.header-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1;
+}
+
+.header-statusbar .status-block {
+    padding: 1.2em 1.5em; /* Thicker header */
+    transition: all 0.2s ease;
+    font-weight: 800;
+    position: relative;
+}
+
+/* Hard Brutalist Button Style - Mechanical & Tactile */
+.header-statusbar a.status-block {
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    /* Hard black shadow offset - no blur, pure brutalist */
+    box-shadow: 4px 4px 0 0 #000000;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    border: 2px solid #000000; /* Hard black border for definition */
+}
+
+.header-statusbar a.status-block:hover {
+    /* Button shifts down to cover shadow - mechanical press */
+    transform: translate(4px, 4px);
+    box-shadow: 0 0 0 0 #000000; /* Shadow disappears as button covers it */
+    filter: brightness(1.1); /* Slight glow on hover */
+}
+
+.header-statusbar a.status-block:active {
+    /* Pressed state - fully down */
+    transform: translate(4px, 4px);
+    box-shadow: 0 0 0 0 #000000;
+    filter: brightness(0.95); /* Slightly dimmed when pressed */
+}
+
+/* Static spans in header remain flat */
+.header-statusbar span.status-block {
+    cursor: default;
+}
+
+/* Legacy classes kept for compatibility */
 .header-content {
     display: flex;
     justify-content: space-between;
@@ -105,17 +213,9 @@ body {
     color: var(--accent-cyan);
     letter-spacing: 0.1em;
     margin: 0;
+    font-weight: 700;
 }
 
-.terminal-title::before {
-    content: '[ ';
-}
-
-.terminal-title::after {
-    content: ' ]';
-}
-
-/* Header Navigation */
 .header-nav {
     display: flex;
     gap: 1.5em;
@@ -819,17 +919,121 @@ body {
 .footer {
     background: var(--bg-secondary);
     border-top: 2px solid var(--accent-cyan);
-    padding: 2em 0;
+    padding: 0; /* Remove padding to let status bar fill */
     text-align: center;
     color: var(--fg-tertiary);
     margin-top: 4em;
 }
 
-.footer-ascii {
-    font-size: 0.8em;
-    color: var(--border-color);
-    margin-bottom: 1em;
-    line-height: 1.2;
+.footer-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1;
+}
+
+.status-block {
+    padding: 0.8em 1.2em;
+    color: #000000 !important; /* Pure black - override inline styles */
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1; /* Distribute space */
+    min-width: max-content;
+    font-weight: 900; /* Extra bold for maximum visibility */
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); /* Stronger shadow for depth */
+}
+
+/* Footer blocks remain flat/informational (no button effects) */
+.footer-statusbar .status-block {
+    border-top: none;
+    border-bottom: none;
+    box-shadow: none;
+    cursor: default;
+}
+
+.footer-statusbar .status-block:hover {
+    transform: none;
+    filter: brightness(1.05); /* Subtle hover only */
+    box-shadow: none;
+}
+
+/* Complementary color pairs for maximum contrast */
+.block-yellow { 
+    background: var(--accent-yellow); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #8b6914; /* Darker yellow border */
+    border-right: 2px solid #8b6914;
+    font-weight: 900;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.block-cyan { 
+    background: var(--accent-cyan); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #0d7377; /* Darker cyan border */
+    border-right: 2px solid #0d7377;
+    font-weight: 900;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.block-purple { 
+    background: var(--accent-purple); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #6d28d9; /* Darker purple border */
+    border-right: 2px solid #6d28d9;
+    font-weight: 900; /* Extra bold for readability */
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); /* Subtle shadow for depth */
+}
+.block-green { 
+    background: var(--accent-green); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #047857; /* Darker green border */
+    border-right: 2px solid #047857;
+    font-weight: 900; /* Extra bold for readability */
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.block-blue { 
+    background: var(--accent-blue); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #0369a1; /* Darker blue border */
+    border-right: 2px solid #0369a1;
+    font-weight: 900;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.block-red { 
+    background: var(--accent-red); 
+    color: #000000 !important; /* Pure black - override inline styles */
+    border-left: 2px solid #991b1b; /* Darker red border */
+    border-right: 2px solid #991b1b;
+    font-weight: 900;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.block-dark { 
+    background: var(--bg-tertiary); 
+    color: var(--accent-cyan); /* Cyan text for better visibility */
+    border-left: 2px solid var(--accent-cyan); /* Cyan border */
+    border-right: 2px solid var(--accent-cyan); /* Cyan border */
+    flex-grow: 0;
+    font-weight: 700;
+}
+
+/* Adjacent spans to dark blocks get cyan border where they touch */
+.status-block.block-dark + .status-block:not(.block-dark) {
+    border-left: 2px solid var(--accent-cyan);
+}
+
+.status-block:not(.block-dark) + .status-block.block-dark {
+    border-left: 2px solid var(--accent-cyan);
+}
+
+.status-block:hover {
+    filter: brightness(1.1);
+    cursor: default;
 }
 
 /* Scrollbar */
@@ -863,6 +1067,21 @@ body {
     .nav-link {
         font-size: 0.85em;
         padding: 0.4em 0.8em;
+    }
+    
+    .header-statusbar .status-block {
+        padding: 1em 1.2em; /* Still thicker than footer on mobile */
+        font-size: 0.8em;
+    }
+    
+    .bg-hero-title {
+        font-size: 25vw;
+        top: 10%;
+    }
+    
+    .bg-hero-subtitle {
+        font-size: 5vw;
+        top: 40%;
     }
     
     .grid-2 {
@@ -1493,10 +1712,77 @@ a:hover {
 
 /* Filter Box - Event Filter UI */
 .filter-box {
-    background: var(--bg-secondary);
-    border: 2px solid var(--border-color);
-    padding: 1.5em;
+    background: transparent;
+    border: none;
+    padding: 1em 0;
     margin-bottom: 2em;
+    text-align: center;
+}
+
+.hero-banner {
+    background: linear-gradient(135deg, rgba(149, 230, 203, 0.08), rgba(89, 194, 255, 0.08));
+    border: 2px solid var(--border-color);
+    padding: 2em;
+    margin-bottom: 2em;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.hero-header {
+    text-align: center;
+    margin-bottom: 1.5em;
+    padding: 1em 0;
+}
+
+.hero-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+}
+
+.hero-title {
+    font-size: 2.2em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    margin-bottom: 0.4em;
+}
+
+.hero-subtitle {
+    color: var(--fg-primary);
+    font-size: 1.2em;
+    font-weight: 500;
+    max-width: 720px;
+    margin: 0 auto;
+    opacity: 0.9;
+}
+
+.hero-actions {
+    display: flex;
+    gap: 0.75em;
+    flex-wrap: wrap;
+}
+
+.btn-primary {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    border: 1px solid var(--accent-cyan);
+}
+
+.btn-primary:hover {
+    background: transparent;
+    color: var(--accent-cyan);
+}
+
+.btn-secondary {
+    background: transparent;
+    color: var(--accent-yellow);
+    border: 1px solid var(--accent-yellow);
+}
+
+.btn-secondary:hover {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
 }
 
 .filter-header {
@@ -1516,17 +1802,21 @@ a:hover {
 }
 
 .filter-clear {
-    color: var(--accent-red);
-    font-size: 0.85em;
+    color: var(--fg-tertiary);
+    font-size: 1rem;
     text-decoration: none;
-    padding: 0.4em 0.8em;
-    border: 1px solid var(--accent-red);
+    padding: 0.25em 0.5em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
     transition: all 0.2s ease;
+    margin-left: 0.5em;
 }
 
 .filter-clear:hover {
-    background: var(--accent-red);
-    color: var(--bg-primary);
+    color: var(--accent-red);
+    opacity: 1;
 }
 
 /* No results message for client-side filtering */
@@ -1554,6 +1844,714 @@ a:hover {
     margin-bottom: 0;
 }
 
+/* Filter Sentence - unified center alignment */
+.filter-sentence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--filter-gap);
+    align-items: center;
+    line-height: var(--filter-height);
+    justify-content: center;
+}
+
+.filter-sentence-text {
+    color: var(--fg-secondary);
+    font-weight: 600;
+    font-size: var(--filter-font-size);
+    letter-spacing: 0.03em;
+    line-height: var(--filter-height);
+}
+
+.filter-selected-display {
+    background: none;
+    border: none;
+    color: var(--accent-yellow);
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 0;
+    text-transform: capitalize;
+    text-shadow: 0 0 10px rgba(255, 195, 50, 0.2);
+}
+
+.filter-selected-display-active {
+    text-shadow: 0 0 18px rgba(255, 195, 50, 0.5);
+    color: var(--accent-yellow);
+}
+
+/* Share button inline */
+.share-button-inline {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-family: var(--font-mono);
+    font-size: 1.2em;
+    font-weight: 400;
+    padding: 0.3em 0.5em;
+    margin-left: 0.5em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--filter-height);
+    height: var(--filter-height);
+    transition: all 0.2s ease;
+    opacity: 0.7;
+}
+
+.share-button-inline:hover {
+    background: var(--bg-tertiary);
+    color: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    opacity: 1;
+    transform: translateY(-1px);
+}
+
+.share-button-inline .share-button-text {
+    display: none;
+}
+
+/* Go button */
+.filter-tag-go {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+    border: 1px solid var(--accent-green);
+    font-weight: 800;
+    margin-left: 0.5em;
+}
+
+.filter-tag-go:hover {
+    background: transparent;
+    color: var(--accent-green);
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
+}
+
+.filter-box-summary {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding-top: 0.25em;
+    padding-bottom: 2em;
+}
+
+.filter-box-summary .filter-sentence {
+    justify-content: center;
+    text-align: center;
+    gap: 0.85em;
+}
+
+.filter-box-summary .filter-tag,
+.filter-box-summary .filter-clear,
+.filter-box-summary .filter-sentence-text,
+.filter-box-summary .filter-input-sentence {
+    background: transparent;
+    border-color: transparent;
+}
+
+/* Ensure selected tags (MUSIC/ART) keep their accent color even in summary mode */
+.filter-box-summary .filter-tag.filter-tag-selected {
+    /* Keep the background color defined by the specific type class */
+    border-color: transparent; 
+}
+/* Re-assert type colors because the above generic rule might override them if not careful */
+.filter-box-summary .filter-tag-type-music.filter-tag-selected { color: #8b5cf6; background: transparent; }
+.filter-box-summary .filter-tag-type-art.filter-tag-selected { color: #06b6d4; background: transparent; }
+
+/* Hide unselected type tags in summary mode to reduce clutter? User said "centered sentence of user choice" */
+/* If I select Music, Art should probably disappear or be dim? Let's just keep them clean text */
+.filter-box-summary .filter-tag-type:not(.filter-tag-selected) {
+    opacity: 0.5;
+}
+
+
+/* Hide date buckets when summary mode (month selected) is active */
+.filter-box-summary .filter-tag-date[data-filter-type="date_bucket"] {
+    display: none !important;
+}
+
+.filter-box-summary .filter-city-tag {
+    background: linear-gradient(120deg, #8b5cf6, #22d3ee);
+    color: var(--bg-primary);
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+}
+
+.filter-box-summary .filter-tag-go,
+.filter-box-summary .share-button-inline {
+    /* Keep buttons visible/styled even in summary mode */
+    background: var(--accent-green);
+    border-color: var(--accent-green); 
+    /* Share button reset to default style override if needed, but for now this ensures visibility */
+}
+
+.filter-box-summary .share-button-inline {
+   background: transparent;
+   border: 1px dashed var(--accent-cyan);
+   color: var(--accent-cyan);
+}
+
+.filter-box-summary .share-button-inline:hover {
+   background: var(--accent-cyan);
+   color: var(--bg-primary);
+   border-style: solid;
+}
+
+/* Ensure GO button is always solid */
+.filter-box-summary .filter-tag-go {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+    border: 1px solid var(--accent-green);
+}
+
+/* Filter rows */
+.filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--filter-gap);
+    align-items: center;
+    margin-top: 0.75em;
+}
+
+
+.filter-tags-inline {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--filter-gap);
+    align-items: center;
+}
+
+
+
+.filter-autocomplete {
+    position: relative;
+    min-width: 180px;
+}
+
+/* Inline autocomplete in sentence - no margins */
+.filter-autocomplete-inline {
+    display: inline-block;
+    min-width: auto;
+}
+
+/* Ghost text typeahead - no dropdown! */
+.filter-typeahead {
+    position: relative;
+    display: inline-block;
+}
+
+.filter-typeahead .filter-input-sentence {
+    position: relative;
+    z-index: 2;
+    background: transparent;
+}
+
+.filter-typeahead-ghost {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    pointer-events: none;
+    color: var(--accent-cyan);
+    opacity: 0.4;
+    font-family: var(--font-mono);
+    font-size: var(--filter-font-size);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: var(--filter-height);
+    height: var(--filter-height);
+    padding: 0;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    text-transform: uppercase;
+}
+
+/* City container for multiple city tags */
+.filter-city-container {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35em;
+}
+
+/* City tag styling - colorful pill */
+.filter-city-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    height: var(--filter-height);
+    padding: 0 0.6em;
+    font-family: var(--font-mono);
+    font-size: var(--filter-font-size);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border: none;
+    cursor: default;
+    text-transform: uppercase;
+    animation: tagPop 0.2s ease-out;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+}
+
+@keyframes tagPop {
+    0% { transform: scale(0.8); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+.filter-city-tag-remove {
+    cursor: pointer;
+    opacity: 0.7;
+    font-size: 0.9em;
+    margin-left: 0.2em;
+    transition: opacity 0.15s;
+}
+
+.filter-city-tag-remove:hover {
+    opacity: 1;
+}
+
+.filter-date-tag-remove {
+    cursor: pointer;
+    opacity: 0.7;
+    font-size: 0.9em;
+    margin-left: 0.3em;
+    transition: opacity 0.15s;
+    display: inline-flex;
+    align-items: center;
+}
+
+.filter-date-tag-remove:hover {
+    opacity: 1;
+}
+
+/* City tag color variations */
+.filter-city-tag:nth-child(4n+1) { background: var(--accent-cyan); color: var(--bg-primary); }
+.filter-city-tag:nth-child(4n+2) { background: var(--accent-green); color: var(--bg-primary); }
+.filter-city-tag:nth-child(4n+3) { background: var(--accent-yellow); color: var(--bg-primary); }
+.filter-city-tag:nth-child(4n) { background: var(--accent-red); color: var(--bg-primary); }
+
+/* Selected state - hide other options */
+.filter-tag-selected {
+    /* Keep visible and highlighted */
+}
+
+.filter-tag.filter-tag-hidden {
+    display: none !important;
+}
+
+/* Type tags when one is selected */
+.filter-tag-type.filter-tag-selected {
+    background: var(--accent-purple);
+    border-color: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+/* Date tags when one is selected */
+.filter-tag-date.filter-tag-selected {
+    background: var(--accent-yellow);
+    border-color: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+
+.filter-input {
+    padding: 0.55em 0.75em;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--fg-primary);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    width: 100%;
+    min-width: 180px;
+}
+
+.filter-input:focus {
+    outline: 1px solid var(--accent-cyan);
+    border-color: var(--accent-cyan);
+}
+
+.filter-suggestions {
+    position: absolute;
+    top: 105%;
+    left: 0;
+    right: 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-cyan);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    z-index: 100;
+    display: none;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.filter-suggestion {
+    width: 100%;
+    text-align: left;
+    padding: 0.55em 0.8em;
+    background: transparent;
+    border: none;
+    color: var(--fg-primary);
+    cursor: pointer;
+    border-bottom: 1px solid var(--border-color);
+    transition: background 0.15s ease;
+}
+
+.filter-suggestion:hover {
+    background: var(--bg-tertiary);
+    color: var(--accent-cyan);
+}
+
+.filter-calendar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    flex-wrap: wrap;
+}
+
+/* Selected month display */
+#selected-month-display {
+    gap: 0.5em;
+}
+
+.filter-month-clear {
+    cursor: pointer;
+    opacity: 0.7;
+    font-size: 0.85em;
+    transition: opacity 0.15s;
+}
+
+.filter-month-clear:hover {
+    opacity: 1;
+}
+
+/* Custom Calendar Picker - Headfirst inspired */
+.calendar-picker {
+    /* Position relative to the filter box */
+    position: absolute; 
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%) scaleY(0); /* Start collapsed */
+    transform-origin: top center;
+    z-index: 100;
+    
+    margin-top: 1em;
+    padding: 1em;
+    background: var(--bg-secondary);
+    /* Border handled by pseudo-element for shimmer */
+    border: 1px solid transparent; 
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(34, 211, 238, 0.1);
+    max-width: 350px;
+    width: 90vw;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.calendar-picker.is-visible {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1);
+    pointer-events: auto;
+}
+
+/* Ensure filter box has relative positioning for absolute calendar */
+.filter-box {
+    position: relative;
+}
+
+/* Deprecated simple animation
+@keyframes calendarSlideIn {
+    0% { opacity: 0; transform: translateY(-10px); }
+    100% { opacity: 1; transform: translateY(0); }
+} */
+
+.calendar-select-month {
+    width: 100%;
+    margin-top: 0.75em;
+    padding: 0.65em 0.8em;
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+    border: 1px solid var(--accent-yellow);
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.calendar-select-month:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.calendar-select-month:active {
+    transform: translateY(0);
+    opacity: 0.9;
+}
+
+@keyframes calendarSlideIn {
+    0% { opacity: 0; transform: translateY(-10px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+.calendar-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75em;
+    padding: 0.5em;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+}
+
+.calendar-nav-btn {
+    background: transparent;
+    border: none;
+    color: var(--fg-secondary);
+    font-size: 1.5rem;
+    cursor: pointer;
+    padding: 0.25em 0.5em;
+    transition: color 0.15s;
+}
+
+.calendar-nav-btn:hover {
+    color: var(--accent-cyan);
+}
+
+.calendar-nav-spacer {
+    flex: 1;
+}
+
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75em;
+    padding: 0 0.25em;
+}
+
+.calendar-month-name {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--fg-primary);
+}
+
+.calendar-year {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    color: var(--fg-tertiary);
+}
+
+.calendar-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    margin-bottom: 0.5em;
+    text-align: center;
+}
+
+.calendar-weekdays span {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--fg-tertiary);
+    padding: 0.5em 0;
+}
+
+.calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+}
+
+.calendar-day {
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    background: var(--bg-tertiary);
+    color: var(--fg-secondary);
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.calendar-day:hover {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+.calendar-day.has-events {
+    background: rgba(187, 134, 252, 0.3);
+    color: var(--fg-primary);
+}
+
+.calendar-day.has-events:hover {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+.calendar-day.today {
+    border: 2px solid var(--accent-yellow);
+}
+
+.calendar-day.selected {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.calendar-day.empty {
+    background: transparent;
+    cursor: default;
+}
+
+.calendar-day.past {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.calendar-day.past:hover {
+    background: var(--bg-tertiary);
+    color: var(--fg-secondary);
+}
+
+.filter-label-inline {
+    color: var(--fg-tertiary);
+    font-size: 0.85em;
+}
+
+.filter-input-compact {
+    max-width: 260px;
+}
+
+/* Sentence-style underline inputs for "Mad Libs" UI */
+.filter-input-sentence {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid var(--fg-tertiary);
+    border-radius: 0;
+    padding: 0 0.3em;
+    height: var(--filter-height);
+    line-height: var(--filter-height);
+    color: var(--fg-primary);
+    font-family: inherit;
+    font-size: var(--filter-font-size);
+    font-weight: 700;
+    width: auto;
+    min-width: 100px;
+    transition: border-color 0.2s ease;
+}
+
+/* Remove border when in "plus" mode (adding more items) */
+.filter-input-sentence.input-plus-mode {
+    border: 1px dashed var(--border-color);
+    border-radius: 4px;
+    width: auto;
+    min-width: 5ch;
+    padding: 0 0.5em;
+    text-align: left;
+    opacity: 0.6;
+    background: transparent;
+}
+
+.filter-input-sentence.input-plus-mode:focus {
+    opacity: 1;
+    border-color: var(--accent-cyan);
+    border-style: solid;
+}
+
+.filter-input-sentence:focus {
+    outline: none;
+    border-bottom-color: var(--accent-cyan);
+}
+
+.filter-input-sentence::placeholder {
+    color: var(--fg-tertiary);
+    font-weight: 400;
+}
+
+.filter-input-sentence.input-plus-mode::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.7;
+}
+
+/* Contextual focus colors for sentence inputs */
+#type-input.filter-input-sentence:focus {
+    border-bottom-color: var(--accent-purple);
+}
+
+#city-input.filter-input-sentence:focus {
+    border-bottom-color: var(--accent-cyan);
+}
+
+
+
+/* filter-clear inherits unified sizing from base class */
+
+.btn-ghost {
+    background: var(--bg-tertiary);
+    color: var(--accent-yellow);
+    border: 1px dashed var(--accent-yellow);
+    padding: 0.5em 0.9em;
+}
+
+.btn-ghost:hover {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+/* Quick types - subtle styling */
+.filter-quick-types {
+    gap: var(--filter-gap);
+}
+
+.filter-quick-types .filter-tag {
+    opacity: 0.8;
+}
+
+.filter-quick-types .filter-tag:hover {
+    opacity: 1;
+}
+
+.filter-tag-ghost {
+    background: transparent;
+    border-style: dashed;
+}
+
+.filter-suggestions {
+    border-color: var(--accent-cyan);
+}
+
+.filter-suggestion:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+.filter-panel {
+    position: relative;
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 1200px;
+    transition:
+        opacity 0.25s ease,
+        transform 0.25s ease,
+        max-height 0.3s ease;
+}
+
+.filter-panel.is-hidden {
+    opacity: 0;
+    transform: translateY(-6px);
+    max-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+}
+
 .filter-label {
     color: var(--accent-green);
     font-weight: 700;
@@ -1567,20 +2565,24 @@ a:hover {
 .filter-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5em;
+    gap: var(--filter-gap);
 }
 
 .filter-tag {
-    display: inline-block;
-    padding: 0.4em 0.9em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--filter-height);
+    padding: 0 var(--filter-padding-x);
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     color: var(--fg-secondary);
-    font-size: 0.8em;
+    font-size: var(--filter-font-size);
     font-weight: 600;
     text-decoration: none;
     transition: all 0.2s ease;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .filter-tag:hover {
@@ -1588,6 +2590,16 @@ a:hover {
     color: var(--accent-cyan);
     background: var(--bg-secondary);
     transform: translateY(-1px);
+}
+
+.filter-option-dim {
+    opacity: 0.45;
+    filter: grayscale(0.3);
+}
+
+.filter-option-dim:hover {
+    opacity: 0.6;
+    filter: grayscale(0.2);
 }
 
 .filter-tag-active {
@@ -1606,33 +2618,43 @@ a:hover {
 .filter-tag-type-music {
     border-color: #8b5cf6;
     color: #8b5cf6;
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(139, 92, 246, 0.15);
 }
 
 .filter-tag-type-music:hover {
     background: #8b5cf6;
     color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
 }
 
 .filter-tag-type-music.filter-tag-active {
     background: #8b5cf6;
     border-color: #8b5cf6;
     color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.5);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .filter-tag-type-art {
     border-color: #06b6d4;
     color: #06b6d4;
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(6, 182, 212, 0.15);
 }
 
 .filter-tag-type-art:hover {
     background: #06b6d4;
     color: white;
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
 }
 
 .filter-tag-type-art.filter-tag-active {
     background: #06b6d4;
     border-color: #06b6d4;
     color: white;
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.5);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .filter-tag-type-activism {
@@ -1715,22 +2737,6 @@ a:hover {
     color: white;
 }
 
-/* Genre tags - purple accent */
-.filter-tag-genre {
-    border-color: var(--accent-purple);
-    color: var(--accent-purple);
-}
-
-.filter-tag-genre:hover {
-    background: var(--accent-purple);
-    color: var(--bg-primary);
-}
-
-.filter-tag-genre.filter-tag-active {
-    background: var(--accent-purple);
-    border-color: var(--accent-purple);
-    color: var(--bg-primary);
-}
 
 /* Venue tags - blue accent */
 .filter-tag-venue {
@@ -1753,6 +2759,9 @@ a:hover {
 .filter-tag-date {
     border-color: var(--accent-yellow);
     color: var(--accent-yellow);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
 }
 
 .filter-tag-date:hover {
@@ -1763,6 +2772,10 @@ a:hover {
 .filter-tag-date.filter-tag-active {
     background: var(--accent-yellow);
     border-color: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.filter-tag-date.filter-tag-active .filter-date-tag-remove {
     color: var(--bg-primary);
 }
 
@@ -1868,27 +2881,29 @@ a:hover {
     opacity: 0.7;
 }
 
-/* Expandable section (for genres) */
+/* Expandable section */
 .filter-expand-toggle {
-    display: inline-block;
-    padding: 0.4em 0.9em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--filter-height);
+    padding: 0 var(--filter-padding-x);
     background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--accent-purple);
     color: var(--accent-purple);
-    font-size: 0.8em;
+    font-size: var(--filter-font-size);
     font-weight: 600;
     text-decoration: none;
     transition: all 0.2s ease;
     cursor: pointer;
-    font-family: 'Berkeley Mono', monospace;
-    margin-left: 0.5em;
+    font-family: inherit;
+    white-space: nowrap;
 }
 
 .filter-expand-toggle:hover {
     border-color: var(--accent-purple);
-    color: var(--accent-purple);
-    background: var(--bg-secondary);
-    transform: translateY(-1px);
+    color: var(--bg-primary);
+    background: var(--accent-purple);
 }
 
 .filter-expandable {
@@ -1907,10 +2922,6 @@ a:hover {
     overflow-y: auto;
 }
 
-/* Genre section specific styling */
-.filter-section-genre {
-    position: relative;
-}
 
 /* Filter Responsive */
 @media (max-width: 768px) {
