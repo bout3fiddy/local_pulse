@@ -4,215 +4,122 @@
 
 {% block content %}
 <main class="container">
-    <div class="event-header-box">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1em;">
-            <h1 class="event-title-large" style="margin: 0;">▓▓ UPCOMING EVENTS ▓▓</h1>
-            <button class="btn" onclick="window.openUploadModal()" style="margin: 0;">
-                ▶ Add Your Event
+    <div class="hero-header">
+        <h1 class="hero-title hover-effect">LOCAL PULSE</h1>
+        <p class="hero-subtitle">
+            <span style="color: var(--accent-cyan); font-weight: 600; letter-spacing: 0.05em;">Discover</span> 
+            <span style="color: var(--fg-secondary);">the</span> 
+            <span style="color: var(--accent-red); font-weight: 700; text-shadow: 0 0 10px rgba(240, 113, 120, 0.5);">beating</span> 
+            <span style="color: var(--accent-yellow); font-weight: 600;">heart</span> 
+            <span style="color: var(--fg-secondary);">of</span> 
+            <span style="color: var(--accent-green); font-weight: 600;">your</span> 
+            <span style="color: var(--accent-purple); font-weight: 600; letter-spacing: 0.03em;">city</span>.
+        </p>
+    </div>
+
+    {# Filter Section - sentence style #}
+    {% if filter_options %}
+    <div class="filter-box" id="filters">
+        {# One seamless sentence with all filters #}
+        <div class="filter-sentence">
+            <a href="#" class="filter-tag filter-tag-type filter-tag-type-music{% if active_filters.event_type == 'music' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="music">MUSIC</a>
+            <a href="#" class="filter-tag filter-tag-type filter-tag-type-art{% if active_filters.event_type == 'art' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="art">ART</a>
+            <span class="filter-sentence-text">in</span>
+            <div class="filter-city-container" id="city-container">
+                {# Selected city tags will be inserted here by JS #}
+                <div class="filter-typeahead">
+                    <span class="filter-typeahead-ghost" id="city-ghost"></span>
+                    <input id="city-input" class="filter-input-sentence" type="text" placeholder="+ City" autocomplete="off">
+                </div>
+            </div>
+            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'today' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="today">TODAY</a>
+            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'this_weekend' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="this_weekend">THIS WEEKEND</a>
+            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
+            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'later' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="later">LATER</a>
+            <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
+            <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
+            <button id="go-button" class="filter-tag filter-tag-go">GO</button>
+            <button id="share-plan-button" class="share-button-inline" aria-label="Share plan">
+                <span class="share-button-icon">📤</span>
             </button>
         </div>
 
-    {# Filter Section #}
-    {% if filter_options %}
-    <div class="filter-box">
-        <div class="filter-header">
-            <span class="filter-title">[ FILTER ]</span>
-            <a href="#" class="filter-clear" id="filter-clear-all" style="display: none;">✕ Clear all</a>
-        </div>
-        
-        {# Date Filter #}
-        <div class="filter-section">
-            <span class="filter-label">WHEN:</span>
-            <div class="filter-tags">
-                <a href="#" 
-                   class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'today' %} filter-tag-active{% endif %}"
-                   data-filter-type="date_bucket"
-                   data-filter-value="today">
-                    TODAY
-                </a>
-                <a href="#" 
-                   class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'this_weekend' %} filter-tag-active{% endif %}"
-                   data-filter-type="date_bucket"
-                   data-filter-value="this_weekend">
-                    THIS WEEKEND
-                </a>
-                <a href="#" 
-                   class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active{% endif %}"
-                   data-filter-type="date_bucket"
-                   data-filter-value="next_week">
-                    NEXT WEEK
-                </a>
-                <a href="#" 
-                   class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'later' %} filter-tag-active{% endif %}"
-                   data-filter-type="date_bucket"
-                   data-filter-value="later">
-                    LATER
-                </a>
+        {# Custom Calendar Picker #}
+        <div id="calendar-picker" class="calendar-picker" style="display: none;">
+            <div class="calendar-nav">
+                <button class="calendar-nav-btn" id="calendar-prev">←</button>
+                <div class="calendar-nav-spacer"></div>
+                <button class="calendar-nav-btn" id="calendar-next">→</button>
+            </div>
+            <div class="calendar-header">
+                <span class="calendar-month-name" id="calendar-month-name"></span>
+                <span class="calendar-year" id="calendar-year"></span>
+            </div>
+            <div class="calendar-weekdays">
+                <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+            </div>
+            <div class="calendar-days" id="calendar-days"></div>
+            <div class="calendar-footer">
+                <button class="calendar-select-month" id="calendar-select-month">Select entire month</button>
             </div>
         </div>
-        
-        {# Cities Filter - Top cities + dropdown #}
-        {% if filter_options.cities %}
-        <div class="filter-section">
-            <span class="filter-label">CITY:</span>
-            <div class="filter-tags">
-                {% set top_cities = filter_options.cities[:4] %}
-                {% set more_cities = filter_options.cities[4:] %}
-                {% for city in top_cities %}
-                <a href="#" 
-                   class="filter-tag{% if active_filters.city == city %} filter-tag-active{% endif %}"
-                   data-filter-type="city"
-                   data-filter-value="{{ city }}">
-                    {{ city|upper }}
-                </a>
-                {% endfor %}
-                {% if more_cities|length > 0 %}
-                <button class="filter-dropdown-toggle" data-dropdown="cities">
-                    ▼ More ({{ more_cities|length }})
-                </button>
-                <div class="filter-dropdown" id="dropdown-cities" style="display: none;">
-                    <input type="text" class="filter-search-input" placeholder="🔍 Search cities..." data-search-target="cities">
-                    <div class="filter-dropdown-content" data-search-list="cities">
-                        {% for city in more_cities %}
-                        <a href="#" 
-                           class="filter-dropdown-item{% if active_filters.city == city %} filter-dropdown-item-active{% endif %}"
-                           data-filter-type="city"
-                           data-filter-value="{{ city }}">
-                            {{ city|upper }}
-                        </a>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
-        
-        {# Event Type Filter #}
-        {% if filter_options.event_types %}
-        <div class="filter-section">
-            <span class="filter-label">TYPE:</span>
-            <div class="filter-tags">
-                {% for etype in filter_options.event_types %}
-                <a href="#" 
-                   class="filter-tag filter-tag-type-{{ etype }}{% if active_filters.event_type == etype %} filter-tag-active{% endif %}"
-                   data-filter-type="event_type"
-                   data-filter-value="{{ etype }}">
-                    {{ etype|upper }}
-                </a>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        
-        {# Genres Filter - Top genres + expandable search (multi-select) #}
-        {% if filter_options.genres %}
-        <div class="filter-section filter-section-genre">
-            <span class="filter-label">GENRE:</span>
-            <div class="filter-tags">
-                {% set top_genres = filter_options.genres[:6] %}
-                {% set all_genres = filter_options.genres %}
-                {% set active_genres_list = [] %}
-                {% if active_filters.genre %}
-                    {% for g in active_filters.genre.split(',') %}
-                        {% set _ = active_genres_list.append(g.strip()) %}
-                    {% endfor %}
-                {% endif %}
-                
-                {# Show selected genres first #}
-                {% for genre in all_genres %}
-                    {% set is_active = genre in active_genres_list %}
-                    {% if is_active %}
-                    <a href="#" 
-                       class="filter-tag filter-tag-genre filter-tag-active filter-tag-multiselect"
-                       data-filter-type="genre"
-                       data-filter-value="{{ genre }}">
-                        {{ genre }} ✓
-                    </a>
-                    {% endif %}
-                {% endfor %}
-                
-                {# Show top genres that aren't selected #}
-                {% for genre in top_genres %}
-                    {% set is_active = genre in active_genres_list %}
-                    {% if not is_active %}
-                    <a href="#" 
-                       class="filter-tag filter-tag-genre filter-tag-multiselect"
-                       data-filter-type="genre"
-                       data-filter-value="{{ genre }}">
-                        {{ genre }}
-                    </a>
-                    {% endif %}
-                {% endfor %}
-                
-                {% if all_genres|length > 6 %}
-                <button class="filter-expand-toggle" data-expand="genres">
-                    ▼ Show all ({{ all_genres|length }})
-                </button>
-                {% endif %}
-            </div>
-            
-            {# Expandable genre search #}
-            {% if all_genres|length > 6 %}
-            <div class="filter-expandable" id="expand-genres" style="display: none;">
-                <input type="text" class="filter-search-input" placeholder="🔍 Search genres..." data-search-target="genres">
-                <div class="filter-expandable-content" data-search-list="genres">
-                    {% for genre in all_genres %}
-                    {% set is_active = genre in active_genres_list %}
-                    <a href="#" 
-                       class="filter-tag filter-tag-genre filter-tag-multiselect{% if is_active %} filter-tag-active{% endif %}"
-                       data-filter-type="genre"
-                       data-filter-value="{{ genre }}">
-                        {{ genre }}{% if is_active %} ✓{% endif %}
-                    </a>
-                    {% endfor %}
-                </div>
-                <button class="filter-expand-toggle" data-expand="genres" style="margin-top: 0.5em;">
-                    ▲ Show less
-                </button>
-            </div>
-            {% endif %}
-        </div>
-        {% endif %}
-        
-        {# Venues Filter - Top venues + dropdown #}
-        {% if filter_options.venues %}
-        <div class="filter-section">
-            <span class="filter-label">VENUE:</span>
-            <div class="filter-tags">
-                {% set top_venues = filter_options.venues[:4] %}
-                {% set more_venues = filter_options.venues[4:] %}
-                {% for vn in top_venues %}
-                <a href="#" 
-                   class="filter-tag filter-tag-venue{% if active_filters.venue == vn %} filter-tag-active{% endif %}"
-                   data-filter-type="venue"
-                   data-filter-value="{{ vn }}">
-                    {{ vn }}
-                </a>
-                {% endfor %}
-                {% if more_venues|length > 0 %}
-                <button class="filter-dropdown-toggle" data-dropdown="venues">
-                    ▼ Search ({{ more_venues|length }})
-                </button>
-                <div class="filter-dropdown" id="dropdown-venues" style="display: none;">
-                    <input type="text" class="filter-search-input" placeholder="🔍 Search venues..." data-search-target="venues">
-                    <div class="filter-dropdown-content" data-search-list="venues">
-                        {% for vn in more_venues %}
-                        <a href="#" 
-                           class="filter-dropdown-item{% if active_filters.venue == vn %} filter-dropdown-item-active{% endif %}"
-                           data-filter-type="venue"
-                           data-filter-value="{{ vn }}">
-                            {{ vn }}
-                        </a>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
     </div>
     {% endif %}
+
+    <!-- Share Modal -->
+    <div id="share-modal" class="share-modal" style="display: none;">
+        <div class="share-modal-overlay"></div>
+        <div class="share-modal-content">
+            <button class="share-modal-close" aria-label="Close">&times;</button>
+            <h2 class="share-modal-title">[ SHARE PLAN ]</h2>
+            <div class="share-options">
+                <button class="share-option" data-platform="whatsapp" aria-label="Share on WhatsApp">
+                    <span class="share-option-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
+                        </svg>
+                    </span>
+                    <span class="share-option-label">WhatsApp</span>
+                </button>
+                <button class="share-option" data-platform="twitter" aria-label="Share on Twitter">
+                    <span class="share-option-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/>
+                        </svg>
+                    </span>
+                    <span class="share-option-label">Twitter</span>
+                </button>
+                <button class="share-option" data-platform="facebook" aria-label="Share on Facebook">
+                    <span class="share-option-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                        </svg>
+                    </span>
+                    <span class="share-option-label">Facebook</span>
+                </button>
+                <button class="share-option" data-platform="copy" aria-label="Copy link">
+                    <span class="share-option-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                    </span>
+                    <span class="share-option-label">Copy Link</span>
+                </button>
+                <button class="share-option share-option-native" data-platform="native" aria-label="Share via system" id="native-share-option" style="display: none;">
+                    <span class="share-option-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <circle cx="6" cy="12" r="3"></circle>
+                            <circle cx="18" cy="19" r="3"></circle>
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                        </svg>
+                    </span>
+                    <span class="share-option-label">More Options</span>
+                </button>
+            </div>
+        </div>
     </div>
 
     {% if events %}
@@ -238,7 +145,6 @@
                  data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
                  data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
                  data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
-                 data-venue="{{ event.venue_name|lower if event.venue_name else '' }}"
                  data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}">
                 <!-- Poster Image (main focus) -->
                 <div class="poster-card-image">
@@ -357,12 +263,24 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<!-- Initialize hover animations for glitch effect -->
+<script src="/static/js/hover-effect-standalone.js"></script>
+<script>
+    // Ensure hero title gets the glitch effect
+    document.addEventListener('DOMContentLoaded', function() {
+        const heroTitle = document.querySelector('.hero-title.hover-effect');
+        if (heroTitle) {
+            heroTitle.style.cursor = 'pointer';
+            console.log('✅ Hero title ready for glitch effect');
+        }
+    });
+</script>
 <script>
 /**
  * Client-Side Event Filter System
  * 
  * Filters events by showing/hiding DOM elements - works on static sites.
- * Supports multi-select genres, dropdowns, expandable search, and date buckets.
+ * Supports multi-select cities, dropdowns, and date filtering.
  * Uses URL hash for shareable filter state.
  */
 (function() {
@@ -370,14 +288,17 @@
     
     // Current filter state
     const activeFilters = {
-        city: null,
+        city: [],  // Multi-select cities
         event_type: null,
-        genre: [],  // Multi-select
-        venue: null,
-        date_bucket: null
+        date_bucket: null,
+        date_month: null,
+        dates: []  // Multi-select specific dates (YYYY-MM-DD format)
     };
+
+    const allCities = {{ filter_options.cities | tojson | safe }};
     
     // DOM references
+    const filterBox = document.getElementById('filters');
     const posterWall = document.getElementById('poster-wall');
     const noResults = document.getElementById('filter-no-results');
     const clearAllBtn = document.getElementById('filter-clear-all');
@@ -385,7 +306,7 @@
     
     /**
      * Parse filters from URL hash.
-     * Format: #city=amsterdam&genre=techno,house
+     * Format: #city=amsterdam&event_type=music&date_month=2025-01
      */
     function parseHashFilters() {
         const hash = window.location.hash.slice(1);
@@ -393,13 +314,293 @@
         
         const params = new URLSearchParams(hash);
         
-        if (params.has('city')) activeFilters.city = params.get('city').toLowerCase();
-        if (params.has('event_type')) activeFilters.event_type = params.get('event_type').toLowerCase();
-        if (params.has('venue')) activeFilters.venue = params.get('venue').toLowerCase();
-        if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
-        if (params.has('genre')) {
-            activeFilters.genre = params.get('genre').toLowerCase().split(',').filter(g => g);
+        if (params.has('city')) {
+            activeFilters.city = params.get('city').toLowerCase().split(',').filter(c => c.trim());
         }
+        if (params.has('event_type')) activeFilters.event_type = params.get('event_type').toLowerCase();
+        if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
+        if (params.has('date_month')) activeFilters.date_month = params.get('date_month');
+    }
+
+    // Custom Calendar Picker
+    const monthToggle = document.getElementById('filter-month-toggle');
+    const calendarPicker = document.getElementById('calendar-picker');
+    const calendarDays = document.getElementById('calendar-days');
+    const calendarMonthName = document.getElementById('calendar-month-name');
+    const calendarYear = document.getElementById('calendar-year');
+    const calendarPrev = document.getElementById('calendar-prev');
+    const calendarNext = document.getElementById('calendar-next');
+    const selectedDateDisplay = document.getElementById('selected-date-display');
+    const calendarSelectMonth = document.getElementById('calendar-select-month');
+    const cityTypeahead = document.querySelector('.filter-typeahead');
+    
+    let calendarViewDate = new Date();
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
+                        'July', 'August', 'September', 'October', 'November', 'December'];
+    const shortMonthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 
+                             'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    
+    function getEventDatesForMonth(year, month) {
+        const dates = new Set();
+        eventsData.forEach(evt => {
+            if (evt.event_date) {
+                const evtDate = new Date(evt.event_date);
+                if (evtDate.getFullYear() === year && evtDate.getMonth() === month) {
+                    dates.add(evtDate.getDate());
+                }
+            }
+        });
+        return dates;
+    }
+    
+    function formatDateStr(dateStr) {
+        const [year, month, day] = dateStr.split('-').map(Number);
+        return `${shortMonthNames[month - 1]} ${day}`;
+    }
+    
+    let currentFiltersState = null; // Store applied state to compare against
+
+    function checkDirty() {
+        if (!currentFiltersState) return false;
+        
+        const isDirty = 
+            JSON.stringify(activeFilters.city.sort()) !== JSON.stringify(currentFiltersState.city.sort()) ||
+            activeFilters.event_type !== currentFiltersState.event_type ||
+            activeFilters.date_bucket !== currentFiltersState.date_bucket ||
+            activeFilters.date_month !== currentFiltersState.date_month ||
+            JSON.stringify(activeFilters.dates.sort()) !== JSON.stringify(currentFiltersState.dates.sort());
+            
+        const goBtn = document.getElementById('go-button');
+        const clearAllBtn = document.getElementById('filter-clear-all');
+        
+        if (goBtn) {
+            goBtn.style.display = isDirty ? 'inline-block' : 'none';
+        }
+        
+        // Toggle Clear button visibility or semantics?
+        // User said "else there should just be a x to reset or clear all".
+        // Let's keep X always visible if there are any active filters (dirty or not), 
+        // but maybe position it differently? 
+        // For now, GO appears when dirty. X is for clearing.
+        
+        return isDirty;
+    }
+
+    function saveCurrentState() {
+        currentFiltersState = JSON.parse(JSON.stringify(activeFilters));
+        checkDirty();
+    }
+
+    function updateDateDisplay() {
+        const hasMonth = !!activeFilters.date_month;
+        const hasSpecificDates = activeFilters.dates.length > 0;
+        const hasDateSelection = hasMonth || hasSpecificDates;
+
+        let labelText = "PICK A DATE";
+        let isActive = false;
+
+        if (hasMonth) {
+            const [year, month] = activeFilters.date_month.split('-').map(Number);
+            labelText = `${monthNames[month - 1]} ${year}`;
+            isActive = true;
+        } else if (hasSpecificDates) {
+            if (activeFilters.dates.length === 1) {
+                labelText = formatDateStr(activeFilters.dates[0]);
+            } else if (activeFilters.dates.length <= 3) {
+                labelText = activeFilters.dates.map(formatDateStr).join(', ');
+            } else {
+                labelText = `${activeFilters.dates.length} dates`;
+            }
+            isActive = true;
+        }
+
+        if (monthToggle) {
+            // Keep it visible unless some other bucket is selected AND no date selection
+            const bucketSelected = activeFilters.date_bucket !== null;
+            
+            if (bucketSelected && !hasDateSelection) {
+                monthToggle.classList.add('filter-tag-hidden');
+            } else {
+                monthToggle.classList.remove('filter-tag-hidden');
+            }
+            
+            // Update text and add remove button if active
+            if (isActive) {
+                monthToggle.innerHTML = `${labelText}<span class="filter-date-tag-remove">✕</span>`;
+                monthToggle.classList.add('filter-tag-active');
+                
+                // Add click handler to remove button (remove old listeners first)
+                const existingRemoveBtn = monthToggle.querySelector('.filter-date-tag-remove');
+                if (existingRemoveBtn) {
+                    const newRemoveBtn = existingRemoveBtn.cloneNode(true);
+                    existingRemoveBtn.replaceWith(newRemoveBtn);
+                    newRemoveBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        clearDateSelection();
+                    });
+                }
+            } else {
+                monthToggle.textContent = labelText;
+                monthToggle.classList.remove('filter-tag-active');
+            }
+        }
+
+        if (filterBox) {
+            // Only apply summary style if a WHOLE month is selected
+            filterBox.classList.toggle('filter-box-summary', hasMonth);
+        }
+        
+        // We no longer use selectedDateDisplay separate element for the label
+        if (selectedDateDisplay) {
+            selectedDateDisplay.style.display = 'none'; 
+        }
+        
+        checkDirty();
+    }
+    
+    function renderCalendar() {
+        if (!calendarDays) return;
+        
+        const year = calendarViewDate.getFullYear();
+        const month = calendarViewDate.getMonth();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        calendarMonthName.textContent = monthNames[month];
+        calendarYear.textContent = year;
+        
+        // Get first day of month (0 = Sunday, we want Monday = 0)
+        const firstDay = new Date(year, month, 1);
+        let startDay = firstDay.getDay() - 1;
+        if (startDay < 0) startDay = 6; // Sunday becomes 6
+        
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const eventDates = getEventDatesForMonth(year, month);
+        
+        // Selected month for comparison
+        const selectedMonth = activeFilters.date_month;
+        const [selYear, selMonth] = selectedMonth ? selectedMonth.split('-').map(Number) : [null, null];
+        
+        calendarDays.innerHTML = '';
+        
+        // Empty cells before first day
+        for (let i = 0; i < startDay; i++) {
+            const empty = document.createElement('div');
+            empty.className = 'calendar-day empty';
+            calendarDays.appendChild(empty);
+        }
+        
+        // Day cells
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dayEl = document.createElement('button');
+            dayEl.className = 'calendar-day';
+            dayEl.textContent = day;
+            
+            const cellDate = new Date(year, month, day);
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            
+            // Check if past
+            if (cellDate < today) {
+                dayEl.classList.add('past');
+            } else {
+                // Check if has events
+                if (eventDates.has(day)) {
+                    dayEl.classList.add('has-events');
+                }
+                
+                // Click to toggle date selection
+                dayEl.addEventListener('click', () => toggleDateSelection(dateStr));
+            }
+            
+            // Check if today
+            if (cellDate.toDateString() === today.toDateString()) {
+                dayEl.classList.add('today');
+            }
+            
+            // Check if selected (month or specific date)
+            if (selYear === year && selMonth === month + 1) {
+                dayEl.classList.add('selected');
+            } else if (activeFilters.dates.includes(dateStr)) {
+                dayEl.classList.add('selected');
+            }
+            
+            calendarDays.appendChild(dayEl);
+        }
+    }
+    
+    function toggleDateSelection(dateStr) {
+        // Clear month selection if picking individual dates
+        activeFilters.date_month = null;
+        activeFilters.date_bucket = null;
+        
+        const index = activeFilters.dates.indexOf(dateStr);
+        if (index > -1) {
+            activeFilters.dates.splice(index, 1);
+        } else {
+            activeFilters.dates.push(dateStr);
+            activeFilters.dates.sort(); // Keep dates sorted
+        }
+        
+        // Re-render calendar to show selection
+        renderCalendar();
+        updateDateDisplay();
+        
+        // Clear other date selections
+        document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]').forEach(tag => {
+            tag.classList.remove('filter-tag-active', 'filter-tag-selected', 'filter-tag-hidden');
+        });
+        
+        // If dates are selected, hide bucket filters
+        if (activeFilters.dates.length > 0) {
+            document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]').forEach(tag => {
+                tag.classList.add('filter-tag-hidden');
+            });
+        }
+        
+        // Do NOT applyFilters() here. Wait for GO.
+        updateFilterTagStates();
+        checkDirty();
+    }
+    
+    function selectMonth(year, month) {
+        const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
+        activeFilters.date_month = monthStr;
+        activeFilters.date_bucket = null;
+        activeFilters.dates = []; // Clear individual dates
+        
+        updateDateDisplay();
+        if (calendarPicker) {
+            calendarPicker.classList.remove('is-visible');
+            setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
+        }
+        
+        // Clear other date selections but keep chips visible for switching
+        document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]').forEach(tag => {
+            tag.classList.remove('filter-tag-active', 'filter-tag-selected', 'filter-tag-hidden');
+        });
+        
+        // Do NOT applyFilters() here. Wait for GO.
+        updateFilterTagStates();
+        checkDirty();
+    }
+    
+    function clearDateSelection() {
+        activeFilters.date_month = null;
+        activeFilters.dates = [];
+        updateDateDisplay();
+        if (calendarPicker) {
+            calendarPicker.classList.remove('is-visible');
+            setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
+        }
+        
+        // Show bucket filters again
+        document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]').forEach(tag => {
+            tag.classList.remove('filter-tag-hidden');
+        });
+        
+        // applyFilters(); // WAIT FOR GO
+        updateFilterTagStates();
     }
     
     /**
@@ -408,11 +609,10 @@
     function updateHash() {
         const params = new URLSearchParams();
         
-        if (activeFilters.city) params.set('city', activeFilters.city);
+        if (activeFilters.city && activeFilters.city.length > 0) params.set('city', activeFilters.city.join(','));
         if (activeFilters.event_type) params.set('event_type', activeFilters.event_type);
-        if (activeFilters.venue) params.set('venue', activeFilters.venue);
         if (activeFilters.date_bucket) params.set('date_bucket', activeFilters.date_bucket);
-        if (activeFilters.genre.length > 0) params.set('genre', activeFilters.genre.join(','));
+        if (activeFilters.date_month) params.set('date_month', activeFilters.date_month);
         
         const hashString = params.toString();
         if (hashString) {
@@ -426,11 +626,11 @@
      * Check if any filters are active.
      */
     function hasActiveFilters() {
-        return activeFilters.city || 
+        return (activeFilters.city && activeFilters.city.length > 0) || 
                activeFilters.event_type || 
-               activeFilters.venue || 
                activeFilters.date_bucket ||
-               activeFilters.genre.length > 0;
+               activeFilters.date_month ||
+               (activeFilters.dates && activeFilters.dates.length > 0);
     }
     
     /**
@@ -493,63 +693,138 @@
         return '';
     }
     
+    // Precompute all event data for interdependent filtering
+    const eventsData = posterWall ? Array.from(posterWall.querySelectorAll('.poster-card')).map(card => {
+        const city = (card.dataset.city || '').toLowerCase();
+        const eventType = (card.dataset.eventType || '').toLowerCase();
+        const genres = (card.dataset.genres || '').split(',').filter(g => g);
+        const eventDate = card.dataset.eventDate || '';
+        
+        return {
+            node: card,
+            city,
+            event_type: eventType,
+            genres,
+            event_date: eventDate,
+            date_bucket: computeDateBucket(eventDate)
+        };
+    }) : [];
+    
     /**
-     * Check if an event card matches current filters.
+     * Check if a precomputed event matches the active filters.
+     * @param {Object} eventData - Precomputed event data
+     * @param {Object} filters - Active filter state
+     * @returns {boolean} Whether the event satisfies all filters
      */
-    function cardMatchesFilters(card) {
-        // City filter
-        if (activeFilters.city) {
-            const cardCity = card.dataset.city || '';
-            if (cardCity !== activeFilters.city) return false;
+    function eventMatchesFilters(eventData, filters) {
+        // City filter: if any cities selected, event must be in one of them
+        if (filters.city && filters.city.length > 0) {
+            if (!filters.city.includes(eventData.city)) return false;
         }
-        
-        // Event type filter
-        if (activeFilters.event_type) {
-            const cardType = card.dataset.eventType || '';
-            if (cardType !== activeFilters.event_type) return false;
+        if (filters.event_type && eventData.event_type !== filters.event_type) return false;
+        if (filters.date_bucket && eventData.date_bucket !== filters.date_bucket) return false;
+        if (filters.date_month) {
+            const monthStr = (eventData.event_date || '').slice(0, 7); // YYYY-MM
+            if (monthStr !== filters.date_month) return false;
         }
-        
-        // Venue filter
-        if (activeFilters.venue) {
-            const cardVenue = card.dataset.venue || '';
-            if (cardVenue !== activeFilters.venue) return false;
-        }
-        
-        // Date bucket filter (computed client-side)
-        if (activeFilters.date_bucket) {
-            const eventDate = card.dataset.eventDate || '';
-            const cardDateBucket = computeDateBucket(eventDate);
-            if (cardDateBucket !== activeFilters.date_bucket) return false;
-        }
-        
-        // Genre filter (multi-select - card must have ALL selected genres)
-        if (activeFilters.genre.length > 0) {
-            const cardGenres = (card.dataset.genres || '').split(',').filter(g => g);
-            const hasAllGenres = activeFilters.genre.every(g => cardGenres.includes(g));
-            if (!hasAllGenres) return false;
+        if (filters.dates && filters.dates.length > 0) {
+            // Check if event date matches any of the selected dates
+            if (!eventData.event_date || !filters.dates.includes(eventData.event_date)) return false;
         }
         
         return true;
     }
     
     /**
-     * Apply filters to all event cards.
+     * Compute available option sets from a filtered event list.
+     * @param {Array} filteredEvents - Events that match current filters
+     * @returns {Object} Sets of allowed values per filter type
+     */
+    function computeAvailableOptions(filteredEvents) {
+        const available = {
+            cities: new Set(),
+            event_types: new Set()
+        };
+        
+        filteredEvents.forEach(evt => {
+            if (evt.city) available.cities.add(evt.city);
+            if (evt.event_type) available.event_types.add(evt.event_type);
+        });
+        
+        return available;
+    }
+    
+    /**
+     * Show/hide filter options based on availability while keeping active selections visible.
+     * @param {string} filterType - Filter category (city, event_type)
+     * @param {Set} allowedSet - Allowed values for the category
+     */
+    function updateOptionVisibility(filterType, allowedSet) {
+        document.querySelectorAll(`[data-filter-type="${filterType}"]`).forEach(item => {
+            const value = (item.dataset.filterValue || '').toLowerCase();
+            const searchHidden = item.dataset.searchHidden === 'true';
+            const hasAvailability = allowedSet.size === 0 || allowedSet.has(value);
+            
+            item.style.display = searchHidden ? 'none' : '';
+            item.classList.toggle('filter-option-dim', !hasAvailability && !searchHidden);
+        });
+    }
+    
+    /**
+     * Update option visibility for all dependent filters.
+     * @param {Array} matchingEvents - Events currently matching filters
+     */
+    function updateAvailableOptions(matchingEvents) {
+        const available = computeAvailableOptions(matchingEvents);
+        updateOptionVisibility('city', available.cities);
+        updateOptionVisibility('event_type', available.event_types);
+    }
+    
+    /**
+     * Toggle panel visibility with animation classes.
+     * @param {Element} panel - Panel element
+     * @param {boolean} show - Whether to show the panel
+     */
+    function togglePanel(panel, show) {
+        panel.classList.toggle('is-hidden', !show);
+        panel.classList.toggle('is-visible', show);
+    }
+    
+    /**
+     * Control panel visibility based on selection dependencies.
+     */
+    function updateSectionVisibility() {
+        const typePanel = document.querySelector('[data-filter-panel="type"]');
+        if (typePanel) togglePanel(typePanel, true);
+    }
+    
+    /**
+     * Apply filters to all event cards and update dependent UI.
      */
     function applyFilters() {
         if (!posterWall) return;
         
-        const cards = posterWall.querySelectorAll('.poster-card');
-        let visibleCount = 0;
+        // Update visibility of filter options (hide unselected when one is selected)
+        updateFilterVisibility();
         
-        cards.forEach(card => {
-            const cardLink = card.parentElement; // The <a> wrapper
-            if (cardMatchesFilters(card)) {
+        let visibleCount = 0;
+        const matchingEvents = [];
+        
+        eventsData.forEach(evt => {
+            const matches = eventMatchesFilters(evt, activeFilters);
+            const cardLink = evt.node.parentElement; // The <a> wrapper
+            
+            if (matches) {
                 cardLink.style.display = '';
                 visibleCount++;
+                matchingEvents.push(evt);
             } else {
                 cardLink.style.display = 'none';
             }
         });
+        
+        updateAvailableOptions(matchingEvents);
+        updateSectionVisibility();
         
         // Show/hide no results message
         if (noResults) {
@@ -577,25 +852,15 @@
             const filterValue = (tag.dataset.filterValue || '').toLowerCase();
             let isActive = false;
             
-            if (filterType === 'genre') {
-                isActive = activeFilters.genre.includes(filterValue);
-            } else if (filterType === 'city') {
-                isActive = activeFilters.city === filterValue;
+            if (filterType === 'city') {
+                isActive = activeFilters.city && activeFilters.city.includes(filterValue);
             } else if (filterType === 'event_type') {
                 isActive = activeFilters.event_type === filterValue;
-            } else if (filterType === 'venue') {
-                isActive = activeFilters.venue === filterValue;
             } else if (filterType === 'date_bucket') {
                 isActive = activeFilters.date_bucket === filterValue;
             }
             
             tag.classList.toggle('filter-tag-active', isActive);
-            
-            // Update checkmark for genre tags
-            if (filterType === 'genre') {
-                const text = tag.textContent.replace(' ✓', '');
-                tag.textContent = isActive ? text + ' ✓' : text;
-            }
         });
         
         // Update dropdown items too
@@ -606,8 +871,6 @@
             
             if (filterType === 'city') {
                 isActive = activeFilters.city === filterValue;
-            } else if (filterType === 'venue') {
-                isActive = activeFilters.venue === filterValue;
             }
             
             item.classList.toggle('filter-dropdown-item-active', isActive);
@@ -620,36 +883,220 @@
     function toggleFilter(filterType, filterValue, isMultiSelect = false) {
         filterValue = filterValue.toLowerCase();
         
-        if (isMultiSelect && filterType === 'genre') {
-            const index = activeFilters.genre.indexOf(filterValue);
-            if (index > -1) {
-                activeFilters.genre.splice(index, 1);
-            } else {
-                activeFilters.genre.push(filterValue);
-            }
+        // Single-select: toggle off if same value
+        if (activeFilters[filterType] === filterValue) {
+            activeFilters[filterType] = null;
         } else {
-            // Single-select: toggle off if same value
-            if (activeFilters[filterType] === filterValue) {
-                activeFilters[filterType] = null;
-            } else {
-                activeFilters[filterType] = filterValue;
+            activeFilters[filterType] = filterValue;
+        }
+        
+        // If date bucket selected, clear month and vice versa
+        if (filterType === 'date_bucket' && activeFilters[filterType]) {
+            activeFilters.date_month = null;
+            activeFilters.dates = [];
+            if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
+            if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
+            if (calendarPicker) {
+                calendarPicker.classList.remove('is-visible');
+                setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
             }
         }
         
-        applyFilters();
+        // Do NOT applyFilters() here. Wait for GO.
+        updateFilterTagStates();
+        updateFilterVisibility(); // Ensure dependent UI updates (like hiding other buckets)
+        checkDirty();
     }
+
+    /**
+     * City typeahead with ghost text autocomplete - supports multiple cities.
+     */
+    const cityInput = document.getElementById('city-input');
+    const cityGhost = document.getElementById('city-ghost');
+    const cityContainer = document.getElementById('city-container');
+    let currentCityMatch = null;
+
+    function renderCityTags() {
+        if (!cityContainer) return;
+        // Remove existing city tags
+        cityContainer.querySelectorAll('.filter-city-tag').forEach(t => t.remove());
+        
+        // Add tags for each selected city
+        const typeahead = cityContainer.querySelector('.filter-typeahead');
+        activeFilters.city.forEach(city => {
+            const tag = document.createElement('span');
+            tag.className = 'filter-city-tag';
+            tag.innerHTML = `${city.toUpperCase()}<span class="filter-city-tag-remove">✕</span>`;
+            tag.querySelector('.filter-city-tag-remove').addEventListener('click', () => {
+                removeCity(city);
+            });
+            cityContainer.insertBefore(tag, typeahead);
+        });
+
+        if (activeFilters.city.length > 0) {
+            cityInput.placeholder = "+ City";
+            cityInput.classList.add('input-plus-mode');
+        } else {
+            cityInput.placeholder = "+ City";
+            cityInput.classList.remove('input-plus-mode');
+        }
+        
+        typeahead.style.display = 'inline-block';
+        if(cityInput) resizeInput(cityInput);
+    }
+
+    function addCity(city) {
+        const normalized = city.toLowerCase().trim();
+        if (!activeFilters.city.includes(normalized) && allCities.some(c => c.toLowerCase() === normalized)) {
+            activeFilters.city.push(normalized);
+            renderCityTags();
+            // applyFilters(); // WAIT FOR GO
+            checkDirty();
+        }
+    }
+
+    function removeCity(city) {
+        const normalized = city.toLowerCase().trim();
+        activeFilters.city = activeFilters.city.filter(c => c !== normalized);
+        renderCityTags();
+        // applyFilters(); // WAIT FOR GO
+        checkDirty();
+        
+        // Ensure input is visible and focused after removing
+        if (cityInput) {
+             // force display update in case renderCityTags logic needs a nudge
+             const typeahead = document.querySelector('.filter-typeahead');
+             if(typeahead) typeahead.style.display = 'inline-block';
+             cityInput.focus();
+        }
+    }
+
+    function updateCityGhost() {
+        if (!cityInput || !cityGhost) return;
+        const term = cityInput.value.toLowerCase().trim();
+        
+        if (!term) {
+            cityGhost.textContent = '';
+            currentCityMatch = null;
+            return;
+        }
+        
+        // Find first city that starts with the typed text and isn't already selected
+        const match = allCities.find(c => 
+            c.toLowerCase().startsWith(term) && 
+            !activeFilters.city.includes(c.toLowerCase())
+        );
+        
+        if (match) {
+            cityGhost.textContent = match.toUpperCase();
+            currentCityMatch = match;
+        } else {
+            cityGhost.textContent = '';
+            currentCityMatch = null;
+        }
+    }
+
+    function acceptCityCompletion() {
+        if (!cityInput || !currentCityMatch) return;
+        addCity(currentCityMatch);
+        cityInput.value = '';
+        cityGhost.textContent = '';
+        currentCityMatch = null;
+        resizeInput(cityInput);
+    }
+
+    function handleCityKeydown(e) {
+        // Backspace on empty input removes last city
+        if (e.key === 'Backspace' && cityInput.value === '' && activeFilters.city.length > 0) {
+            removeCity(activeFilters.city[activeFilters.city.length - 1]);
+            return;
+        }
+        
+        // Tab, Enter, or Right Arrow to accept completion
+        if (currentCityMatch && (e.key === 'Tab' || e.key === 'Enter' || e.key === 'ArrowRight')) {
+            if (e.key === 'ArrowRight' && cityInput.selectionStart !== cityInput.value.length) {
+                return;
+            }
+            e.preventDefault();
+            acceptCityCompletion();
+        }
+    }
+
+    /**
+     * Hide/show filter options based on selection.
+     * When one is selected, hide the others in the same group.
+     */
+    function updateFilterVisibility() {
+        // Type filters: hide unselected when one is selected
+        const typeTags = document.querySelectorAll('.filter-tag-type');
+        const hasTypeSelected = activeFilters.event_type !== null;
+        typeTags.forEach(tag => {
+            const isSelected = tag.dataset.filterValue === activeFilters.event_type;
+            tag.classList.toggle('filter-tag-selected', isSelected);
+            tag.classList.toggle('filter-tag-hidden', hasTypeSelected && !isSelected);
+        });
+        
+        // Date filters: hide unselected when one is selected (but not month toggle/display)
+        const dateTags = document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]');
+        const hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
+        
+        // If a whole month is selected, we want to hide the date buckets completely via CSS (handled by .filter-box-summary),
+        // but for logic consistency here:
+        const isMonthMode = !!activeFilters.date_month;
+
+        dateTags.forEach(tag => {
+            const isSelected = tag.dataset.filterValue === activeFilters.date_bucket;
+            tag.classList.toggle('filter-tag-selected', isSelected);
+            // If month is selected, .filter-box-summary css rule hides these. 
+            // Otherwise, we toggle hidden if something else (like specific dates or another bucket) is active.
+            if (!isMonthMode) {
+                 // Logic fix: activeFilters.dates.length > 0 also counts as hasDateSelected
+                 // We only want to hide other buckets if A BUCKET is selected.
+                 // If specific dates are selected, we might still want to see buckets? 
+                 // Actually, usually picking specific dates overrides buckets.
+                 tag.classList.toggle('filter-tag-hidden', hasDateSelected && !isSelected);
+            }
+        });
+        
+        // Month toggle visibility
+        if (monthToggle) {
+             // Hide "PICK A DATE" if we have a full month selected (since it's replaced by the big month text)
+            // OR if we have buckets selected.
+            // But if we have specific dates, we might want to keep it or handle differently.
+            // For now: hide if month is active (replaced by text) or bucket active.
+             monthToggle.classList.toggle('filter-tag-hidden', isMonthMode || activeFilters.date_bucket !== null);
+        }
+    }
+
     
     /**
      * Clear all filters.
      */
     function clearAllFilters() {
-        activeFilters.city = null;
+        activeFilters.city = [];
         activeFilters.event_type = null;
-        activeFilters.venue = null;
         activeFilters.date_bucket = null;
-        activeFilters.genre = [];
+        activeFilters.date_month = null;
+        activeFilters.dates = [];
+        if (cityInput) cityInput.value = '';
+        if (cityGhost) cityGhost.textContent = '';
+        currentCityMatch = null;
+        renderCityTags();
+        updateDateDisplay();
         
-        applyFilters();
+        // Clear month selection UI
+        if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
+        if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
+        if (calendarPicker) {
+            calendarPicker.classList.remove('is-visible');
+            setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
+        }
+        
+        // applyFilters(); // WAIT FOR GO - Or should clear all be immediate? 
+        // "commit state only when go is hit". Let's stick to it.
+        updateFilterTagStates();
+        updateFilterVisibility();
+        checkDirty();
     }
     
     /**
@@ -687,6 +1134,39 @@
                 }
             });
         });
+
+        // City typeahead events
+        if (cityInput) {
+            cityInput.addEventListener('input', updateCityGhost);
+            cityInput.addEventListener('keydown', handleCityKeydown);
+            cityInput.addEventListener('blur', () => {
+                // If there's a match and user typed the full thing, accept it
+                if (currentCityMatch && cityInput.value.toLowerCase() === currentCityMatch.toLowerCase()) {
+                    acceptCityCompletion();
+                } else if (cityInput.value.trim()) {
+                    // Check if typed value exactly matches a city
+                    const exactMatch = allCities.find(c => c.toLowerCase() === cityInput.value.toLowerCase());
+                    if (exactMatch && !activeFilters.city.includes(exactMatch.toLowerCase())) {
+                        addCity(exactMatch);
+                        cityInput.value = '';
+                    }
+                }
+                cityGhost.textContent = '';
+                currentCityMatch = null;
+            });
+        }
+        
+        // Render initial city tags
+        renderCityTags();
+        
+        if (activeFilters.city && activeFilters.city.length > 0 && cityInput) {
+            cityInput.placeholder = "+ City";
+            cityInput.classList.add('input-plus-mode');
+            resizeInput(cityInput);
+        } else if (cityInput) {
+            cityInput.placeholder = "+ City";
+            cityInput.classList.remove('input-plus-mode');
+        }
     }
     
     /**
@@ -771,13 +1251,129 @@
                 if (content) {
                     content.querySelectorAll('.filter-dropdown-item, .filter-tag').forEach(item => {
                         const text = item.textContent.toLowerCase();
-                        item.style.display = text.includes(searchTerm) ? '' : 'none';
+                        const matches = text.includes(searchTerm);
+                        item.dataset.searchHidden = matches ? 'false' : 'true';
+                        item.style.display = matches ? '' : 'none';
+                        if (!matches) {
+                            item.classList.remove('filter-option-dim');
+                        }
                     });
                 }
             });
         });
     }
     
+    /**
+     * Resize input to match content width.
+     * @param {HTMLInputElement} input - The input element to resize
+     */
+    function resizeInput(input) {
+        if (!input) return;
+        const len = input.value.length || input.placeholder.length;
+        input.style.width = (len + 2) + 'ch';
+    }
+
+    /**
+     * Initialize share modal functionality.
+     */
+    function initShareModal() {
+        const shareButton = document.getElementById('share-plan-button');
+        const shareModal = document.getElementById('share-modal');
+        if (!shareButton || !shareModal) return;
+
+        const shareModalOverlay = shareModal.querySelector('.share-modal-overlay');
+        const shareModalClose = shareModal.querySelector('.share-modal-close');
+        const nativeShareOption = document.getElementById('native-share-option');
+
+        function openShareModal() {
+            shareModal.style.display = 'block';
+            requestAnimationFrame(() => shareModal.classList.add('modal-open'));
+            if (navigator.share && nativeShareOption) {
+                nativeShareOption.style.display = 'flex';
+            }
+        }
+
+        function closeShareModal() {
+            shareModal.classList.remove('modal-open');
+            setTimeout(() => { shareModal.style.display = 'none'; }, 200);
+        }
+
+        function getShareUrl() {
+            return window.location.href;
+        }
+
+        function handleShare(platform) {
+            const url = getShareUrl();
+            const text = 'Check out this Local Pulse plan';
+            if (platform === 'copy') {
+                if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(url);
+                }
+                closeShareModal();
+                return;
+            }
+            if (platform === 'native' && navigator.share) {
+                navigator.share({ title: 'Local Pulse plan', text, url }).catch(() => {});
+                closeShareModal();
+                return;
+            }
+            let shareLink = '';
+            if (platform === 'whatsapp') {
+                shareLink = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + url);
+            } else if (platform === 'twitter') {
+                shareLink = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
+            } else if (platform === 'facebook') {
+                shareLink = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
+            }
+            if (shareLink) {
+                window.open(shareLink, '_blank', 'noopener,noreferrer');
+            }
+            closeShareModal();
+        }
+
+        shareButton.addEventListener('click', (e) => {
+            e.preventDefault();
+            openShareModal();
+        });
+        if (shareModalOverlay) shareModalOverlay.addEventListener('click', closeShareModal);
+        if (shareModalClose) shareModalClose.addEventListener('click', closeShareModal);
+        shareModal.querySelectorAll('.share-option').forEach(btn => {
+            btn.addEventListener('click', () => handleShare(btn.dataset.platform));
+        });
+    }
+
+    function initGoButton() {
+        const goBtn = document.getElementById('go-button');
+        if (goBtn) {
+            goBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                
+                // Commit logic: 
+                // 1. Hide calendar if open
+                if (calendarPicker) {
+                    calendarPicker.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!calendarPicker.classList.contains('is-visible')) {
+                            calendarPicker.style.display = 'none';
+                        }
+                    }, 300);
+                }
+                if (monthToggle) monthToggle.classList.remove('filter-tag-active'); // reset toggle button state just in case
+                
+                // 2. Apply filters (URL update + List filtering)
+                applyFilters();
+                saveCurrentState();
+                updateDateDisplay(); // Update the date display to show selected month
+                
+                // 3. Scroll to results
+                const posterWall = document.getElementById('poster-wall');
+                if (posterWall) {
+                    posterWall.scrollIntoView({ behavior: 'smooth' });
+                }
+            });
+        }
+    }
+
     /**
      * Initialize all filter functionality.
      */
@@ -791,21 +1387,142 @@
         initDropdowns();
         initExpandables();
         initSearchInputs();
+        initShareModal();
+        initGoButton();
+
+        // Initialize calendar event listeners
+        if (monthToggle) {
+            monthToggle.addEventListener('click', (e) => {
+                e.preventDefault();
+                // Use class for visibility to trigger CSS transitions
+                const isVisible = calendarPicker.classList.contains('is-visible');
+                
+                if (isVisible) {
+                    calendarPicker.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!calendarPicker.classList.contains('is-visible')) {
+                            calendarPicker.style.display = 'none';
+                        }
+                    }, 300); // Match CSS transition duration
+                } else {
+                    calendarPicker.style.display = 'block';
+                    // Force reflow
+                    void calendarPicker.offsetWidth;
+                    calendarPicker.classList.add('is-visible');
+                    
+                    // Reset to current month and render calendar
+                    calendarViewDate = new Date();
+                    renderCalendar();
+                }
+                
+                // Toggle active state on the button itself for visual feedback
+                monthToggle.classList.toggle('filter-tag-active', !isVisible);
+            });
+        }
+
+        if (calendarSelectMonth) {
+            calendarSelectMonth.addEventListener('click', () => {
+                selectMonth(calendarViewDate.getFullYear(), calendarViewDate.getMonth());
+            });
+        }
+
+        // Click on selected date display to reopen calendar
+        if (selectedDateDisplay) {
+            selectedDateDisplay.addEventListener('click', (e) => {
+                e.preventDefault();
+                const isVisible = calendarPicker.classList.contains('is-visible');
+                
+                if (isVisible) {
+                    calendarPicker.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!calendarPicker.classList.contains('is-visible')) {
+                            calendarPicker.style.display = 'none';
+                        }
+                    }, 300);
+                } else {
+                    calendarPicker.style.display = 'block';
+                    void calendarPicker.offsetWidth; // Force reflow
+                    calendarPicker.classList.add('is-visible');
+                    renderCalendar();
+                }
+            });
+        }
+        
+        if (calendarPrev) {
+            calendarPrev.addEventListener('click', () => {
+                calendarViewDate.setMonth(calendarViewDate.getMonth() - 1);
+                renderCalendar();
+            });
+        }
+        
+        if (calendarNext) {
+            calendarNext.addEventListener('click', () => {
+                calendarViewDate.setMonth(calendarViewDate.getMonth() + 1);
+                renderCalendar();
+            });
+        }
+
+        // Set initial field values from filters
+        // City tags are rendered by renderCityTags() in initFilterTags
+        const monthInput = document.getElementById('filter-month');
+        if (monthInput && activeFilters.date_month) {
+            monthInput.value = activeFilters.date_month;
+            // Mark toggle as active if month is set
+            if (monthToggle) monthToggle.classList.add('filter-tag-active');
+        }
+        // Initialize input resizing for city input
+        if (cityInput) {
+            resizeInput(cityInput);
+            cityInput.addEventListener('input', () => resizeInput(cityInput));
+            cityInput.addEventListener('focus', () => resizeInput(cityInput));
+        }
+
+        if (monthInput) {
+            monthInput.addEventListener('change', () => {
+                const val = monthInput.value;
+                activeFilters.date_month = val || null;
+                // Update toggle active state
+                if (monthToggle) {
+                    monthToggle.classList.toggle('filter-tag-active', !!val);
+                }
+                applyFilters();
+            });
+        }
         
         // Apply initial filters
         applyFilters();
+        saveCurrentState();
+        updateDateDisplay();
+        
+        // Initialize month display if set
+        if (activeFilters.date_month && selectedDateDisplay) {
+            const [year, month] = activeFilters.date_month.split('-').map(Number);
+            selectedDateDisplay.textContent = `${monthNames[month - 1]} ${year}`;
+            selectedDateDisplay.style.display = 'inline-flex';
+            monthToggle.classList.remove('filter-tag-hidden');
+        }
         
         // Listen for hash changes (browser back/forward)
         window.addEventListener('hashchange', function() {
             // Reset filters and reparse from hash
-            activeFilters.city = null;
+            activeFilters.city = [];
             activeFilters.event_type = null;
-            activeFilters.venue = null;
             activeFilters.date_bucket = null;
-            activeFilters.genre = [];
+            activeFilters.date_month = null;
+            activeFilters.dates = []; // Reset specific dates array
+            if (cityInput) cityInput.value = '';
+            if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
+            if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
+            if (calendarPicker) {
+                calendarPicker.classList.remove('is-visible');
+                setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
+            }
             
             parseHashFilters();
             applyFilters();
+            saveCurrentState();
+            renderCityTags();
+            updateDateDisplay(); // Update date display after hash change
         });
     }
     
