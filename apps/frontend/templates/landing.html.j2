@@ -435,6 +435,9 @@
     
     /**
      * Compute date bucket for an event date.
+     * Mirrors backend logic: weeks run Mon-Sun, "this_weekend" is the
+     * upcoming Sat/Sun of the current week, "next_week" is the Mon-Sun
+     * immediately after that weekend, and "later" is anything beyond.
      * @param {string} dateStr - ISO date string (YYYY-MM-DD)
      * @returns {string} Date bucket: 'today', 'this_weekend', 'next_week', 'later', or ''
      */
@@ -444,39 +447,50 @@
         const eventDate = new Date(dateStr + 'T00:00:00');
         const now = new Date();
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        
-        // Calculate days difference
-        const diffTime = eventDate.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const eventDay = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
         
         // Past events don't match any bucket
-        if (diffDays < 0) return '';
+        if (eventDay < today) return '';
         
         // Today
-        if (diffDays === 0) return 'today';
+        if (eventDay.getTime() === today.getTime()) return 'today';
         
-        // This weekend (Saturday and Sunday of current week)
-        const dayOfWeek = today.getDay(); // 0=Sunday, 6=Saturday
-        const daysUntilSaturday = (6 - dayOfWeek + 7) % 7 || 7;
-        const daysUntilSunday = daysUntilSaturday + 1;
+        // Normalize JS weekday to match Python's: Monday=0 ... Sunday=6
+        const jsDay = today.getDay(); // 0=Sunday ... 6=Saturday
+        const weekday = (jsDay + 6) % 7; // Monday=0 ... Sunday=6
         
-        // If today is weekend, check if event is today or tomorrow (within this weekend)
-        if (dayOfWeek === 0) { // Sunday
-            if (diffDays === 0) return 'today';
-        } else if (dayOfWeek === 6) { // Saturday
-            if (diffDays <= 1) return 'this_weekend';
+        // Determine this weekend (Saturday/Sunday of the current week)
+        let saturday;
+        let sunday;
+        if (weekday === 5) { // Saturday
+            saturday = today;
+            sunday = new Date(today.getTime() + 1 * 24 * 60 * 60 * 1000);
+        } else if (weekday === 6) { // Sunday
+            saturday = new Date(today.getTime() - 1 * 24 * 60 * 60 * 1000);
+            sunday = today;
         } else {
-            // Weekday - this_weekend means upcoming Sat/Sun
-            if (diffDays >= daysUntilSaturday && diffDays <= daysUntilSunday) {
-                return 'this_weekend';
-            }
+            let daysUntilSaturday = (5 - weekday + 7) % 7;
+            if (daysUntilSaturday === 0) daysUntilSaturday = 7;
+            saturday = new Date(today.getTime() + daysUntilSaturday * 24 * 60 * 60 * 1000);
+            sunday = new Date(saturday.getTime() + 1 * 24 * 60 * 60 * 1000);
         }
         
-        // Next week (7-14 days from now)
-        if (diffDays >= 1 && diffDays <= 14) return 'next_week';
+        const eventTime = eventDay.getTime();
+        if (eventTime === saturday.getTime() || eventTime === sunday.getTime()) {
+            return 'this_weekend';
+        }
         
-        // Later (more than 14 days)
-        return 'later';
+        // Next week: Monday through Sunday immediately after this weekend
+        const weekStart = new Date(sunday.getTime() + 1 * 24 * 60 * 60 * 1000); // Monday
+        const weekEnd = new Date(weekStart.getTime() + 6 * 24 * 60 * 60 * 1000); // Sunday
+        if (eventTime >= weekStart.getTime() && eventTime <= weekEnd.getTime()) {
+            return 'next_week';
+        }
+        
+        // Later: beyond next week
+        if (eventTime > weekEnd.getTime()) return 'later';
+        
+        return '';
     }
     
     /**
