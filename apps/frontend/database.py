@@ -164,28 +164,35 @@ class Database:
     
     def get_signed_url(self, gcs_path: str) -> str:
         """
-        Generate public URL for poster image.
+        Generate URL for poster image.
         
-        Note: Bucket is publicly readable, so we use direct public URLs
-        instead of signed URLs (simpler and faster for public websites).
+        Handles both GCS paths (gs://) and local filesystem paths.
+        For GCS: Returns public URL (bucket is publicly readable).
+        For local: Returns path relative to mounted static files.
         
         @type gcs_path: str
-        @param gcs_path: GCS path (gs://bucket/path/to/file.jpg)
+        @param gcs_path: GCS path (gs://bucket/path/to/file.jpg) or local path
         
         @rtype: str
-        @return: Public URL to the image
+        @return: Public URL or static file path
         """
         try:
-            # Remove gs:// prefix and bucket name to get the blob path
-            blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
+            if not gcs_path:
+                return ""
             
-            # Public URL format: https://storage.googleapis.com/bucket/path
-            public_url = f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
-            
-            return public_url
+            if gcs_path.startswith('gs://'):
+                # GCS path - public URL
+                blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
+                return f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
+            else:
+                # Local path - serve via mounted static files
+                # Extract filename from path like "storage/posters/accepted/file.jpg"
+                from pathlib import Path
+                filename = Path(gcs_path).name
+                return f"/static/posters/{filename}"
             
         except Exception as e:
-            logger.error(f"Failed to generate public URL for {gcs_path}: {e}")
+            logger.error(f"Failed to generate URL for {gcs_path}: {e}")
             return ""
     
     async def get_filter_options(self) -> FilterOptions:

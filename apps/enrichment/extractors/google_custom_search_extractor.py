@@ -154,7 +154,8 @@ class GoogleCustomSearchExtractor:
         file_type: Optional[str] = None,
         date_restrict: Optional[str] = None,
         safe_search: str = "active",
-        search_type: Optional[str] = None
+        search_type: Optional[str] = None,
+        location_hint: Optional[str] = None  # NEW: For gl parameter extraction
     ) -> dict[str, Any]:
         """
         Execute comprehensive Google Custom Search query with all available parameters.
@@ -231,6 +232,13 @@ class GoogleCustomSearchExtractor:
                 search_params["dateRestrict"] = date_restrict
             if search_type:
                 search_params["searchType"] = search_type
+            
+            # Extract geolocation code from location_hint (LLM-based, no hardcoded lists)
+            if location_hint:
+                gl_code = self._extract_country_code(location_hint)
+                if gl_code:
+                    search_params["gl"] = gl_code
+                    logger.debug(f"Using geolocation gl={gl_code} from location_hint: {location_hint}")
 
             # Execute search
             response = self.service.cse().list(**search_params).execute()
@@ -360,6 +368,7 @@ class GoogleCustomSearchExtractor:
         entity_name: str,
         entity_type: str = "Unknown",
         num_results: int = DEFAULT_MAX_RESULTS,
+        location_hint: Optional[str] = None,  # NEW: For gl parameter
         **search_kwargs
     ) -> dict[str, Any]:
         """
@@ -384,8 +393,13 @@ class GoogleCustomSearchExtractor:
 
         logger.info(f"Performing AI-enhanced search for entity: {entity_name} ({entity_type})")
 
-        # Perform Google Custom Search
-        search_results = self.search(query=query, num_results=num_results, **search_kwargs)
+        # Perform Google Custom Search with location_hint for gl parameter
+        search_results = self.search(
+            query=query,
+            num_results=num_results,
+            location_hint=location_hint,  # Pass location_hint for geolocation
+            **search_kwargs
+        )
 
         # Extract snippets for AI processing
         snippets = []
@@ -1046,6 +1060,59 @@ FORMAT REQUIREMENTS:
         """Get current timestamp in ISO format."""
         from datetime import datetime
         return datetime.now().isoformat()
+    
+    def _extract_country_code(self, location_hint: str) -> Optional[str]:
+        """
+        Extract ISO 3166-1 alpha-2 country code from location string using LLM.
+        
+        Works for any language, city name, or location format:
+        - "Utrecht, Netherlands" -> "NL"
+        - "Berlin" -> "DE"
+        - "東京" -> "JP"
+        - "São Paulo, Brasil" -> "BR"
+        
+        No hardcoded lists - LLM understands context and languages.
+        
+        @param location_hint: Location string from user input
+        @type location_hint: str
+        @return: ISO country code (2 letters) or None if extraction fails
+        @rtype: Optional[str]
+        """
+        if not location_hint or not location_hint.strip():
+            return None
+        
+        # Use OpenRouter client if available (for LLM extraction)
+        if not hasattr(self, 'openrouter_client') or not self.openrouter_client:
+            logger.debug("OpenRouter client not available for country code extraction")
+            return None
+        
+        try:
+            prompt = f"""Extract the ISO 3166-1 alpha-2 country code for this location.
+Return ONLY the 2-letter code (e.g., NL, DE, JP, US) or "UNKNOWN" if unclear.
+
+Location: {location_hint}
+
+Country code:"""
+            
+            response = self.openrouter_client.generate_text(
+                query=prompt,
+                temperature=0.0,  # Deterministic
+                max_tokens=10
+            )
+            
+            code = response.strip().upper()[:2]
+            
+            # Validate it looks like a country code (2 uppercase letters, not "UN")
+            if len(code) == 2 and code.isalpha() and code != "UN":
+                logger.debug(f"Extracted country code: {code} from '{location_hint}'")
+                return code
+            else:
+                logger.debug(f"Invalid country code extracted: '{code}' from '{location_hint}'")
+                
+        except Exception as e:
+            logger.warning(f"Country code extraction failed for '{location_hint}': {e}")
+        
+        return None  # Let Google infer from query context
 
 
 def display_rich_results(search_data: dict[str, Any]) -> None:

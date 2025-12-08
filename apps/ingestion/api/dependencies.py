@@ -16,8 +16,26 @@ from fastapi import Depends, Header, HTTPException
 from apps.ingestion.core.database import get_database_pool
 from apps.ingestion.core.pipeline import PosterIngestionPipeline
 from apps.ingestion.core.combined_processor import CombinedProcessor
+from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class CombinedConfig:
+    """
+    Configuration for CombinedProcessor (Stage 1 ingestion).
+    
+    Uses field(default_factory=...) to defer os.getenv() evaluation until
+    instantiation time, ensuring .env file is loaded before reading env vars.
+    """
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
+    vision_model: str = field(default_factory=lambda: os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025"))
+    vision_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY"))
+    storage_dir: str = field(default_factory=lambda: os.getenv("POSTER_STORAGE_DIR", "storage/posters"))
+    similarity_threshold: float = field(default_factory=lambda: float(os.getenv("SSCD_THRESHOLD", "0.90")))
+    batch_size: int = 40
+    gcs_bucket: str = field(default_factory=lambda: os.getenv("GCS_BUCKET_NAME", "localpulse-posters"))
 
 # Firebase Admin SDK - initialized lazily
 _firebase_app = None
@@ -51,22 +69,9 @@ async def init_app_state():
     logger.info("✅ Ingestion pipeline initialized")
     
     # Initialize combined processor (/upload endpoint with detection+vision)
-    from dataclasses import dataclass
-    
-    @dataclass
-    class CombinedConfig:
-        database_url: str = os.getenv("DATABASE_URL", "")
-        vision_model: str = os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025")
-        vision_api_key: str = os.getenv("OPENROUTER_API_KEY")
-        moondream_api_key: str = os.getenv("MOONDREAM_API_KEY")
-        storage_dir: str = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
-        similarity_threshold: float = float(os.getenv("SSCD_THRESHOLD", "0.90"))
-        batch_size: int = 40
-        gcs_bucket: str = os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
-    
     config = CombinedConfig()
     _combined_processor = CombinedProcessor(db_pool=_db_pool, config=config)
-    logger.info("✅ Combined processor initialized (detection + vision)")
+    logger.info("✅ Stage 1 processor initialized (SSCD dedupe + QR decode)")
 
 
 async def shutdown_app_state():

@@ -6,7 +6,7 @@ Purpose:
 """
 
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl, field_validator
 
 
 class IngestionResponse(BaseModel):
@@ -31,7 +31,6 @@ class HealthResponse(BaseModel):
     status: str = "healthy"
     version: str = "1.0.0"
     database_connected: bool
-    moondream_api_configured: bool
 
 
 class StatsResponse(BaseModel):
@@ -51,6 +50,58 @@ class ErrorResponse(BaseModel):
     detail: Optional[str] = None
 
 
+class UploadRequest(BaseModel):
+    """
+    Request model for upload endpoint form fields.
+    
+    All fields are optional - user can provide additional context when uploading.
+    
+    @param user_provided_url: User-provided website URL (max 2000 chars, HTTP/HTTPS only)
+    @param location_hint: Location hint for venue resolution (max 255 chars)
+    @param extra_context: Additional context about the event (max 1000 chars)
+    @param ticketing_url: Ticketing/purchase URL (max 2000 chars, HTTP/HTTPS only)
+    """
+    user_provided_url: Optional[str] = None
+    location_hint: Optional[str] = None
+    extra_context: Optional[str] = None
+    ticketing_url: Optional[str] = None
+    
+    @field_validator('user_provided_url', 'ticketing_url')
+    @classmethod
+    def validate_url(cls, v: Optional[str]) -> Optional[str]:
+        """Validate URL fields are HTTP/HTTPS and within length limits."""
+        if v is None:
+            return v
+        if len(v) > 2000:
+            raise ValueError('URL must be 2000 characters or less')
+        if not (v.startswith('http://') or v.startswith('https://')):
+            raise ValueError('URL must start with http:// or https://')
+        # Block localhost and file:// for security
+        if 'localhost' in v.lower() or '127.0.0.1' in v or v.startswith('file://'):
+            raise ValueError('Localhost and file:// URLs are not allowed')
+        return v
+    
+    @field_validator('location_hint')
+    @classmethod
+    def validate_location_hint(cls, v: Optional[str]) -> Optional[str]:
+        """Validate location_hint is within length limit."""
+        if v is None:
+            return v
+        if len(v) > 255:
+            raise ValueError('Location hint must be 255 characters or less')
+        return v
+    
+    @field_validator('extra_context')
+    @classmethod
+    def validate_extra_context(cls, v: Optional[str]) -> Optional[str]:
+        """Validate extra_context is within length limit."""
+        if v is None:
+            return v
+        if len(v) > 1000:
+            raise ValueError('Extra context must be 1000 characters or less')
+        return v
+
+
 class UploadResponse(BaseModel):
     """
     Response model for combined detection+vision upload endpoint.
@@ -59,6 +110,7 @@ class UploadResponse(BaseModel):
     @param accepted: Whether poster was accepted
     @param poster_id: Database ID (if accepted)
     @param event_url: URL to view the event (if accepted)
+    @param existing_event_url: URL to existing event (if duplicate detected)
     @param event_title: Event title extracted from vision (for display)
     @param venue_name: Venue name extracted from vision (may include city)
     @param rejection_reason: Reason for rejection (if rejected)
@@ -72,6 +124,7 @@ class UploadResponse(BaseModel):
     accepted: bool
     poster_id: Optional[str] = None
     event_url: Optional[str] = None
+    existing_event_url: Optional[str] = None  # NEW: URL to existing duplicate event
     event_title: Optional[str] = None
     venue_name: Optional[str] = None
     rejection_reason: Optional[str] = None
