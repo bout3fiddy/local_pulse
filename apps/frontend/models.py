@@ -289,6 +289,9 @@ class EventSummary(BaseModel):
     
     @type vision_context: Optional[VisionContext]
     @ivar vision_context: Vision analysis context
+    
+    @type is_archived: bool
+    @ivar is_archived: Whether the event date is in the past
     """
     poster_id: str
     title: str
@@ -303,6 +306,7 @@ class EventSummary(BaseModel):
     atmosphere_tags: Optional[List[str]] = None
     poster_url: str
     vision_context: Optional[VisionContext] = None
+    is_archived: bool = False
 
 
 class FilterOptions(BaseModel):

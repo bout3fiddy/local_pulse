@@ -8,11 +8,12 @@
 {% macro render_poster_card(event, event_url, resolved_slugs) %}
 {% set city_color = event.venue_city.upper()|city_to_color if event.venue_city else '#64748b' %}
 <a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
-    <div class="poster-card"
+    <div class="poster-card{% if event.is_archived %} is-archived{% endif %}"
          data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
          data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
          data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
          data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}"
+         data-is-archived="{{ 'true' if event.is_archived else 'false' }}"
          style="--accent-color: {{ city_color }}; border-bottom-color: {{ city_color }};">
         
         <!-- Poster Image Container with 2:3 aspect ratio -->
