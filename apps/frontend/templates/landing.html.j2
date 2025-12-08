@@ -1,4 +1,5 @@
 {% extends "base.html.j2" %}
+{% from "components/poster_card.html.j2" import render_poster_card %}
 
 {% block title %}Events - {{ site_name }}{% endblock %}
 
@@ -140,109 +141,7 @@
         {% else %}
             {% set event_url = "/event/" ~ event.poster_id ~ "/" %}
         {% endif %}
-        <a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
-            <div class="poster-card"
-                 data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
-                 data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
-                 data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
-                 data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}">
-                <!-- Poster Image (main focus) -->
-                <div class="poster-card-image">
-                    {% if event.poster_url %}
-                    <img src="{{ event.poster_url }}" 
-                         alt="{{ event.title }}">
-                    
-                    <!-- Hover overlay with quick info -->
-                    <div class="poster-card-overlay">
-                        <h3 style="color: var(--accent-yellow); font-size: 1.1em; font-weight: 700;">
-                            {{ event.title }}
-                        </h3>
-                        {% if event.schedule %}
-                        <p style="color: var(--fg-secondary); font-size: 0.9em; margin-top: 0.5em;">
-                            📅 {{ event.schedule[0] }}
-                        </p>
-                        {% endif %}
-                    </div>
-                    {% else %}
-                    <div style="font-size: 4rem; color: var(--border-color);">
-                        ╔═══╗<br>║ ? ║<br>╚═══╝
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Event Info Below -->
-                <div class="poster-card-info">
-                    <h3 class="poster-card-title">{{ event.title }}</h3>
-                    
-                    <div class="poster-card-meta">
-                        {% if event.event_datetime %}
-                        <div class="poster-card-meta-item">
-                            <span class="poster-card-meta-label">📅</span>
-                            <span>{{ event.event_datetime.strftime('%a %d %b %Y') }}</span>
-                        </div>
-                        {% elif event.schedule %}
-                        <div class="poster-card-meta-item">
-                            <span class="poster-card-meta-label">📅</span>
-                            <span>{{ event.schedule[0] }}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if event.venue_name or event.location %}
-                        <div class="poster-card-meta-item">
-                            <span class="poster-card-meta-label">📍</span>
-                            <span>{{ event.venue_name or event.location }}</span>
-                            {% if event.venue_city %}
-                            <span class="tag" style="font-size: 0.7em; padding: 0.3em 0.7em; margin-left: 0.5em; background: {{ event.venue_city.upper()|city_to_color }}; color: white; border-color: {{ event.venue_city.upper()|city_to_color }};">{{ event.venue_city.upper() }}</span>
-                            {% endif %}
-                        </div>
-                        {% endif %}
-                    </div>
-
-                    {# Vision Context Tags #}
-                    {% if event.vision_context %}
-                    <div class="poster-card-tags">
-                        {# Event Type Badge #}
-                        {% if event.vision_context.event_type %}
-                        <span class="tag tag-type-{{ event.vision_context.event_type }}" style="font-size: 0.75em; font-weight: 700;">
-                            {{ event.vision_context.event_type|upper }}
-                        </span>
-                        {% endif %}
-                        
-                        {# Genre Tags (Music) #}
-                        {% if event.vision_context.genre_hints %}
-                            {% for genre in event.vision_context.genre_hints[:3] %}
-                            <span class="tag tag-purple" style="font-size: 0.75em;">{{ genre }}</span>
-                            {% endfor %}
-                        {% endif %}
-                        
-                        {# Art Style Tags (Art) #}
-                        {% if event.vision_context.art_style_tags %}
-                            {% for style in event.vision_context.art_style_tags[:3] %}
-                            <span class="tag tag-cyan" style="font-size: 0.75em;">{{ style }}</span>
-                            {% endfor %}
-                        {% endif %}
-                        
-                        {# Movement Tags (Activism) #}
-                        {% if event.vision_context.movement_tags %}
-                            {% for movement in event.vision_context.movement_tags[:3] %}
-                            <span class="tag tag-yellow" style="font-size: 0.75em;">{{ movement }}</span>
-                            {% endfor %}
-                        {% endif %}
-                    </div>
-                    {% elif event.performers and event.performers|length > 0 %}
-                    {# Fallback: Show performers if no vision context #}
-                    <div class="poster-card-tags">
-                        {% for performer in event.performers[:3] %}
-                        <span class="tag tag-purple" style="font-size: 0.75em;">{{ performer }}</span>
-                        {% endfor %}
-                        {% if event.performers|length > 3 %}
-                        <span class="tag" style="font-size: 0.75em;">+{{ event.performers|length - 3 }}</span>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-        </a>
+        {{ render_poster_card(event, event_url, resolved_slugs) }}
         {% endfor %}
     </div>
     {% else %}

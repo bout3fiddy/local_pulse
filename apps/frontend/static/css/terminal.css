@@ -293,71 +293,431 @@ footer.footer {
     margin: 2em 0;
 }
 
+/* Poster Card - Improved Design with Dynamic Colors */
 .poster-card {
+    --accent-color: var(--accent-cyan, #95e6cb); /* Fallback to cyan */
     background: var(--bg-secondary);
-    border: 2px solid var(--border-color);
-    transition: all 0.3s;
+    border: 1px solid var(--border-color);
+    border-bottom-width: 3px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
     position: relative;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    /* CRT/Noise Texture Background - uses accent color */
+    background-image: 
+        repeating-linear-gradient(
+            0deg,
+            color-mix(in srgb, var(--accent-color) 2%, transparent) 0px,
+            transparent 1px,
+            transparent 2px,
+            color-mix(in srgb, var(--accent-color) 2%, transparent) 3px
+        );
+}
+
+.poster-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: 
+        radial-gradient(circle at 20% 50%, color-mix(in srgb, var(--accent-color) 3%, transparent) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--accent-color) 3%, transparent) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
 }
 
 .poster-card:hover {
-    transform: translateY(-8px) rotate(0.5deg);
-    border-color: var(--accent-cyan);
-    box-shadow: 0 12px 24px rgba(149, 230, 203, 0.4);
+    transform: translateY(-4px);
+    border-color: var(--accent-color);
+    border-width: 2px;
+    border-bottom-width: 3px;
+    box-shadow: 8px 8px 0 var(--shadow), 0 0 40px color-mix(in srgb, var(--accent-color) 30%, transparent);
     z-index: 10;
 }
 
-.poster-card-image {
+/* Fallback for browsers without color-mix support */
+@supports not (color-mix(in srgb, red, transparent)) {
+    .poster-card {
+        background-image: 
+            repeating-linear-gradient(
+                0deg,
+                rgba(149, 230, 203, 0.02) 0px,
+                transparent 1px,
+                transparent 2px,
+                rgba(149, 230, 203, 0.02) 3px
+            );
+    }
+    
+    .poster-card::before {
+        background: 
+            radial-gradient(circle at 20% 50%, rgba(149, 230, 203, 0.03) 0%, transparent 50%),
+            radial-gradient(circle at 80% 80%, rgba(89, 194, 255, 0.03) 0%, transparent 50%);
+    }
+    
+    .poster-card:hover {
+        box-shadow: 8px 8px 0 var(--shadow), 0 0 20px rgba(149, 230, 203, 0.3);
+    }
+}
+
+/* Poster Image Container - Unified 2:3 Aspect Ratio */
+.poster-image-container {
     width: 100%;
-    height: 400px;
+    aspect-ratio: 2 / 3;
     overflow: hidden;
     background: var(--bg-tertiary);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
+    /* Recessed shadow effect with accent color hint */
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 0 20px color-mix(in srgb, var(--accent-color) 5%, transparent);
 }
 
-.poster-card-image img {
+@supports not (color-mix(in srgb, red, transparent)) {
+    .poster-image-container {
+        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+}
+
+.poster-image-container img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.3s;
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    display: block;
 }
 
-.poster-card:hover .poster-card-image img {
+.poster-card:hover .poster-image-container img {
     transform: scale(1.05);
 }
 
+/* Date Badge - Calendar Page Style */
+.poster-date-badge {
+    position: absolute;
+    top: 1em;
+    left: 1em;
+    background: var(--bg-primary);
+    border: 2px solid var(--accent-color);
+    padding: 0.5em 0.75em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 2;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent);
+}
+
+.date-badge-day {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.5em;
+    font-weight: 700;
+    color: var(--accent-color);
+    line-height: 1;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 50%, transparent);
+}
+
+.date-badge-month {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.7em;
+    font-weight: 600;
+    color: var(--fg-secondary);
+    letter-spacing: 0.1em;
+    margin-top: 0.2em;
+}
+
+.poster-date-badge-tba .date-badge-text {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--fg-tertiary);
+    letter-spacing: 0.1em;
+}
+
+/* Hover Overlay - Call to Action Only */
 .poster-card-overlay {
     position: absolute;
     bottom: 0;
     left: 0;
     right: 0;
-    background: linear-gradient(to top, var(--bg-primary) 0%, transparent 100%);
-    padding: 2em 1.5em 1em;
+    background: linear-gradient(to top, var(--bg-primary) 85%, transparent 100%);
+    padding: 1.5em;
     opacity: 0;
-    transition: opacity 0.3s;
+    transition: opacity 0.3s ease;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .poster-card:hover .poster-card-overlay {
     opacity: 1;
 }
 
-.poster-card-info {
-    padding: 1.5em;
-    border-top: 1px solid var(--border-color);
+.poster-overlay-cta {
+    background: var(--bg-primary);
+    color: var(--accent-color);
+    border: 2px solid var(--accent-color);
+    padding: 0.6em 1.5em;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 15px color-mix(in srgb, var(--accent-color) 50%, transparent);
 }
 
+.poster-overlay-cta:hover {
+    background: var(--accent-color);
+    color: var(--bg-primary);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+}
+
+/* Empty State - SVG Pattern */
+.poster-empty-state {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-tertiary);
+}
+
+.poster-empty-svg {
+    width: 100%;
+    height: 100%;
+    opacity: 0.5;
+}
+
+/* Event Info Section */
+.poster-card-info {
+    padding: 1.5em;
+    padding-bottom: 1.25em; /* Ensure enough bottom padding for tags */
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    position: relative;
+    z-index: 1;
+    overflow: visible; /* Allow tags to render fully */
+    /* Atmospheric glow background using accent color */
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 5%, transparent) 0%, transparent 40%);
+}
+
+@supports not (color-mix(in srgb, red, transparent)) {
+    .poster-card-info {
+        background: linear-gradient(to bottom, rgba(149, 230, 203, 0.05) 0%, transparent 40%);
+    }
+}
+
+/* Typography - Refined with Dynamic Color */
 .poster-card-title {
-    font-size: 1.3em;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.2em;
     font-weight: 700;
-    color: var(--accent-cyan);
+    color: var(--accent-color);
     text-transform: uppercase;
-    margin-bottom: 0.5em;
-    line-height: 1.2;
+    margin-bottom: 0.75em;
+    line-height: 1.3;
+    letter-spacing: 0.03em;
+    /* Clamp to 2 lines */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 2.6em;
+    text-shadow: 0 0 10px color-mix(in srgb, var(--accent-color) 30%, transparent);
+    transition: text-shadow 0.3s ease;
+}
+
+.poster-card:hover .poster-card-title {
+    text-shadow: 0 0 15px color-mix(in srgb, var(--accent-color) 50%, transparent);
+}
+
+@supports not (color-mix(in srgb, red, transparent)) {
+    .poster-card-title {
+        color: var(--accent-cyan);
+        text-shadow: 0 0 10px rgba(149, 230, 203, 0.3);
+    }
+    
+    .poster-card:hover .poster-card-title {
+        text-shadow: 0 0 15px rgba(149, 230, 203, 0.5);
+    }
+}
+
+/* Meta Grid - Standardized Layout - Strict 1-Line Policy */
+.poster-meta-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5em;
+    margin-bottom: 0.75em;
+    color: var(--fg-tertiary);
+    font-size: 0.9em;
+}
+
+.poster-meta-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    min-width: 0; /* Allows flex children to shrink below content size */
+    overflow: hidden; /* Prevent wrapping */
+    white-space: nowrap; /* Enforce single line for entire meta item */
+    height: 1.5em; /* Fixed height to ensure consistency */
+}
+
+.poster-meta-location {
+    /* Ensure venue/city line never wraps */
+    flex-wrap: nowrap;
+    overflow: hidden;
+}
+
+.poster-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 8px currentColor;
+    animation: pulse-glow 2s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.7; transform: scale(1.1); }
+}
+
+.poster-meta-icon {
+    color: var(--accent-green);
+    flex-shrink: 0;
+    opacity: 0.8;
+}
+
+.poster-meta-location .poster-meta-icon {
+    color: var(--accent-color);
+    opacity: 1;
+    flex-shrink: 0;
+}
+
+.poster-meta-text {
+    color: var(--fg-secondary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0; /* Critical for ellipsis to work in flex */
+    flex: 1 1 auto; /* Allow to shrink */
+}
+
+/* Venue Text - Bold and Colored - Strict 1-Line */
+.venue-text {
+    font-family: 'Berkeley Mono', monospace;
+    font-weight: 700;
+    font-size: 0.95em;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0; /* Critical for ellipsis in flex */
+    flex: 1 1 auto; /* Allow to shrink, city badge takes priority */
+    max-width: 100%; /* Prevent overflow */
+}
+
+/* City Badge - Terminal Tag Style - Never Wraps */
+.city-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2em 0.6em;
+    margin-left: 0.5em;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.7em;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: var(--bg-primary);
+    border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    animation: badge-pop 0.3s ease-out;
+    flex-shrink: 0; /* Never shrink the city badge */
+    white-space: nowrap; /* Ensure badge text never wraps */
+}
+
+@keyframes badge-pop {
+    0% { transform: scale(0.9); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* Tag Row - Max 3 Tags, Pill Shaped - Strict 1-Line with Expand Option */
+.poster-tag-row {
+    display: flex;
+    flex-wrap: nowrap; /* Changed from wrap to nowrap - enforce single line */
+    gap: 0.4em;
+    margin-top: auto;
+    padding-top: 0.75em;
+    padding-bottom: 0.25em; /* Add bottom padding to prevent clipping */
+    overflow: visible; /* Changed from hidden to visible - allow tags to render fully */
+    min-width: 0; /* Allow shrinking */
+    min-height: 2.2em; /* Minimum height to accommodate tag height + padding */
+    align-items: center; /* Vertically center tags */
+}
+
+.tag-pill {
+    font-size: 0.7em !important;
+    padding: 0.4em 0.8em !important; /* Increased padding for better visibility */
+    border-radius: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.4; /* Ensure proper line height */
+    white-space: nowrap; /* Prevent tag text from wrapping */
+    flex-shrink: 1; /* Allow tags to shrink if needed */
+    min-width: 0; /* Critical for ellipsis */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-flex; /* Better alignment */
+    align-items: center; /* Vertically center text within tag */
+    height: fit-content; /* Let tag determine its own height */
+    min-height: 1.8em; /* Minimum height to prevent clipping */
+}
+
+/* Tag expand indicator - shows when tags are truncated */
+.tag-expand-indicator {
+    font-size: 0.7em !important;
+    padding: 0.3em 0.7em !important;
+    border-radius: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    cursor: pointer;
+    flex-shrink: 0; /* Never shrink the expand indicator */
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.tag-expand-indicator:hover {
+    background: var(--bg-secondary);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+/* Legacy support - keep old classes working */
+.poster-card-image {
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .poster-card-meta {
@@ -1093,8 +1453,24 @@ footer.footer {
         gap: 1.5em;
     }
     
+    .poster-image-container,
     .poster-card-image {
-        height: 350px;
+        aspect-ratio: 2 / 3;
+    }
+    
+    .poster-card-title {
+        font-size: 1.1em;
+        min-height: 2.4em;
+    }
+    
+    .poster-date-badge {
+        top: 0.75em;
+        left: 0.75em;
+        padding: 0.4em 0.6em;
+    }
+    
+    .date-badge-day {
+        font-size: 1.3em;
     }
     
     .event-title-large {
@@ -1112,8 +1488,18 @@ footer.footer {
         gap: 2em;
     }
     
+    .poster-image-container,
     .poster-card-image {
-        height: 500px;
+        aspect-ratio: 2 / 3;
+    }
+    
+    .poster-card-title {
+        font-size: 1em;
+        min-height: 2.2em;
+    }
+    
+    .poster-meta-grid {
+        font-size: 0.85em;
     }
 }
 
