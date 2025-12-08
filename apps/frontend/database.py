@@ -299,7 +299,7 @@ class Database:
         @param venue: Filter by venue name (case-insensitive)
         
         @type date_bucket: Optional[str]
-        @param date_bucket: Filter by date bucket: 'today', 'this_weekend', 'next_week', 'later'
+        @param date_bucket: Filter by date bucket: 'today', 'this_week', 'next_week'
         
         @rtype: List[EventSummary]
         @return: List of filtered event summaries with venue cities
@@ -400,11 +400,17 @@ class Database:
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
                 event_datetime = row.get('event_datetime')
+                is_archived = False
                 if event_datetime and hasattr(event_datetime, 'tzinfo'):
                     from zoneinfo import ZoneInfo
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                    
+                    # Calculate if event is archived (past event)
+                    from datetime import datetime
+                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+                    is_archived = event_datetime < now
                 
                 # Filter by date bucket
                 if date_bucket:
@@ -420,62 +426,26 @@ class Database:
                     if date_bucket == 'today':
                         if event_date != today_start.date():
                             continue
-                    elif date_bucket == 'this_weekend':
-                        # Get this weekend (Saturday and Sunday)
-                        # If today is Saturday or Sunday, include today
+                    elif date_bucket == 'this_week':
+                        # This week: Monday through Sunday of the current week
                         today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                        if today_weekday == 5:  # Today is Saturday
-                            saturday = today_start
-                            sunday = saturday + timedelta(days=1)
-                        elif today_weekday == 6:  # Today is Sunday
-                            saturday = today_start - timedelta(days=1)
-                            sunday = today_start
-                        else:
-                            # Find next Saturday
-                            days_until_saturday = (5 - today_weekday) % 7
-                            if days_until_saturday == 0:
-                                days_until_saturday = 7
-                            saturday = today_start + timedelta(days=days_until_saturday)
-                            sunday = saturday + timedelta(days=1)
-                        if event_date not in [saturday.date(), sunday.date()]:
+                        # Find Monday of current week
+                        days_since_monday = today_weekday
+                        monday = today_start - timedelta(days=days_since_monday)
+                        sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
+                        # Include Monday through Sunday
+                        if not (monday.date() <= event_date <= sunday.date()):
                             continue
                     elif date_bucket == 'next_week':
-                        # Next week: Monday through Sunday after this weekend
-                        today_weekday = today_start.weekday()
-                        if today_weekday == 5:  # Today is Saturday
-                            saturday = today_start
-                            sunday = saturday + timedelta(days=1)
-                        elif today_weekday == 6:  # Today is Sunday
-                            saturday = today_start - timedelta(days=1)
-                            sunday = today_start
-                        else:
-                            days_until_saturday = (5 - today_weekday) % 7
-                            if days_until_saturday == 0:
-                                days_until_saturday = 7
-                            saturday = today_start + timedelta(days=days_until_saturday)
-                            sunday = saturday + timedelta(days=1)
-                        week_start = sunday + timedelta(days=1)  # Monday after weekend
+                        # Next week: Monday through Sunday of the week after this week
+                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                        # Find Monday of current week
+                        days_since_monday = today_weekday
+                        monday_this_week = today_start - timedelta(days=days_since_monday)
+                        # Next week starts the Monday after this week's Sunday
+                        week_start = monday_this_week + timedelta(days=7)  # Monday of next week
                         week_end = week_start + timedelta(days=6)  # Sunday of next week
                         if not (week_start.date() <= event_date <= week_end.date()):
-                            continue
-                    elif date_bucket == 'later':
-                        # Events more than a week away (after next week)
-                        today_weekday = today_start.weekday()
-                        if today_weekday == 5:  # Today is Saturday
-                            saturday = today_start
-                            sunday = saturday + timedelta(days=1)
-                        elif today_weekday == 6:  # Today is Sunday
-                            saturday = today_start - timedelta(days=1)
-                            sunday = today_start
-                        else:
-                            days_until_saturday = (5 - today_weekday) % 7
-                            if days_until_saturday == 0:
-                                days_until_saturday = 7
-                            saturday = today_start + timedelta(days=days_until_saturday)
-                            sunday = saturday + timedelta(days=1)
-                        week_start = sunday + timedelta(days=1)
-                        week_end = week_start + timedelta(days=6)
-                        if not (event_date > week_end.date()):
                             continue
                 
                 events.append(EventSummary(
@@ -491,7 +461,8 @@ class Database:
                     atmosphere=row['atmosphere'],
                     atmosphere_tags=row['atmosphere_tags'],
                     poster_url=poster_url,
-                    vision_context=vision_context
+                    vision_context=vision_context,
+                    is_archived=is_archived
                 ))
                 
                 # Apply limit after filtering

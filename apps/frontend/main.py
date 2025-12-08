@@ -265,7 +265,7 @@ async def landing_page(
     event_type: Optional[str] = Query(None, description="Filter by event type (music, art, activism)"),
     genre: Optional[str] = Query(None, description="Filter by genre(s) - comma-separated for multi-select"),
     venue: Optional[str] = Query(None, description="Filter by venue name"),
-    date_bucket: Optional[str] = Query(None, description="Filter by date bucket: today, this_weekend, next_week, later")
+    date_bucket: Optional[str] = Query(None, description="Filter by date bucket: today, this_week, next_week")
 ):
     """
     Landing page with all events and filter support.
