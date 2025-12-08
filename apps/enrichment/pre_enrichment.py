@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import asyncpg
+from dateutil import parser as dateutil_parser
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
@@ -211,8 +212,13 @@ class PreEnrichmentProcessor:
                 processing_time=processing_time
             )
             
-            # Step 8: Update status
-            await self._update_poster_status(poster_id, 'pending_deep_enrichment')
+            # Step 7b: Store events from vision_analysis to events table
+            logger.info("💾 Step 7b: Storing events to events table...")
+            await self._store_events_from_vision(poster_id, vision_result.get('events', []))
+            
+            # Step 8: Update status to 'enriched' (Stage 2 produces 80% value - preview card ready)
+            # Stage 3 (deep enrichment) is optional polish - can run later without blocking frontend
+            await self._update_poster_status(poster_id, 'enriched')
             
             logger.info(f"✅ Pre-enrichment complete: {processing_time:.2f}s")
             
@@ -511,11 +517,12 @@ class PreEnrichmentProcessor:
                 
                 return {
                     'name': name,
-                    'address': place.get('formattedAddress'),
+                    'address': place.get('address') or place.get('formattedAddress'),
                     'rating': place.get('rating'),
-                    'google_maps_uri': place.get('googleMapsUri'),
-                    'phone': place.get('internationalPhoneNumber'),
-                    'website': place.get('websiteUri')
+                    'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
+                    'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
+                    'website': place.get('websiteUri') or place.get('website'),
+                    'addressComponents': place.get('addressComponents', [])
                 }
         except Exception as e:
             # SAFE TO CONTINUE: Venue resolution is optional - pre-enrichment can succeed
@@ -638,6 +645,85 @@ class PreEnrichmentProcessor:
             )
         
         logger.info("✅ Results stored to vision_analysis table")
+    
+    async def _store_events_from_vision(
+        self,
+        poster_id: str,
+        events: List[Dict[str, Any]]
+    ) -> None:
+        """
+        Store extracted events from vision_analysis to events table.
+        
+        Events are extracted in Stage 2 (pre-enrichment) and stored as JSONB
+        in vision_analysis.extracted_events. This method persists them to the
+        events table for frontend queries.
+        
+        Maps vision prompt keys (datetime, datetimes) to database columns
+        (event_datetime, event_datetimes).
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param events: List of event dicts from vision analysis
+        @type events: List[Dict[str, Any]]
+        """
+        if not events:
+            logger.warning(f"No events to store for poster_id={poster_id}")
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            async with conn.transaction():
+                # Delete existing events for this poster (idempotency)
+                await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
+                
+                # Insert new events
+                for event in events:
+                    # Map vision prompt key 'datetime' to database column 'event_datetime'
+                    event_datetime = event.get('datetime') or event.get('event_datetime')
+                    if event_datetime and isinstance(event_datetime, str):
+                        try:
+                            event_datetime = dateutil_parser.isoparse(event_datetime)
+                        except (ValueError, TypeError) as e:
+                            # SAFE TO CONTINUE: Invalid datetime string is set to None.
+                            # The event can still be stored without a datetime - other fields (title, description, etc.)
+                            # are sufficient for the frontend to display the event.
+                            logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                            event_datetime = None
+                    
+                    # Map vision prompt key 'datetimes' to database column 'event_datetimes'
+                    event_datetimes = event.get('datetimes', []) or event.get('event_datetimes', [])
+                    parsed_datetimes = []
+                    if event_datetimes:
+                        for dt_str in event_datetimes:
+                            try:
+                                if isinstance(dt_str, str):
+                                    parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                else:
+                                    parsed_datetimes.append(dt_str)
+                            except (ValueError, TypeError) as e:
+                                # SAFE TO CONTINUE: Invalid datetime strings in array are skipped.
+                                # We continue processing other valid datetimes rather than failing the entire event.
+                                logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
+                                continue
+                    
+                    await conn.execute("""
+                        INSERT INTO events (
+                            poster_id, title, description, schedule,
+                            event_datetime, event_datetimes,
+                            location, performers, pricing
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    """,
+                        poster_id,
+                        event.get('title', 'Untitled Event'),
+                        event.get('description', ''),
+                        event.get('schedule', []),
+                        event_datetime,
+                        parsed_datetimes if parsed_datetimes else None,
+                        event.get('location', ''),
+                        event.get('performers', []),
+                        json.dumps(event.get('pricing', {}))
+                    )
+        
+        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
     
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """
