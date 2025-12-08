@@ -38,7 +38,20 @@ app = FastAPI(
 # Get directory paths
 BASE_DIR = Path(__file__).resolve().parent
 
-# Mount static files
+# Mount local poster storage for development (BEFORE /static to avoid path interception)
+import os
+# In LOCAL_MODE, always mount local storage regardless of GCS_BUCKET_NAME
+if os.getenv("LOCAL_MODE") == "true":
+    storage_base = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
+    # Files are stored in {storage_base}/accepted/, so mount that directory
+    local_poster_dir = os.path.join(storage_base, "accepted")
+    if os.path.exists(local_poster_dir):
+        app.mount("/static/posters", StaticFiles(directory=local_poster_dir), name="local_posters")
+        logger.info(f"📁 Mounted local posters (LOCAL_MODE=true): {local_poster_dir}")
+    else:
+        logger.warning(f"⚠️  Local poster directory not found: {local_poster_dir}")
+
+# Mount static files (AFTER /static/posters so more specific paths are matched first)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 # Setup templates

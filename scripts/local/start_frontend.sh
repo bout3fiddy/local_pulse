@@ -11,6 +11,22 @@ set -e
 echo "🚀 Starting local frontend server..."
 echo ""
 
+# Change to project root directory
+cd "$(dirname "$0")/../.."
+
+# Source .env file if it exists
+if [ -f ".env" ]; then
+    echo "📄 Loading .env file..."
+    set -a  # Export all variables
+    source .env
+    set +a
+fi
+
+# Ensure LOCAL_MODE is set for local frontend
+export LOCAL_MODE="true"
+echo "🏠 LOCAL_MODE=true (local poster storage enabled)"
+echo ""
+
 # Kill any process using port 8000
 echo "🧹 Clearing port 8000..."
 PORT=8000
@@ -49,8 +65,6 @@ echo "📦 GCS Bucket: $GCS_BUCKET_NAME"
 echo ""
 echo "🌐 Frontend will be available at: http://localhost:8000"
 echo ""
-
-cd "$(dirname "$0")/../.."
 
 poetry run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000
 

@@ -39,9 +39,13 @@ class DatabaseManager:
 
     def __init__(self):
         self.pool: Optional[Pool] = None
-        self.database_url = os.getenv('DATABASE_URL')
+        # Use DATABASE_URL_LOCAL if LOCAL_MODE is enabled, otherwise use DATABASE_URL
+        if os.getenv('LOCAL_MODE') == 'true':
+            self.database_url = os.getenv('DATABASE_URL_LOCAL') or os.getenv('DATABASE_URL')
+        else:
+            self.database_url = os.getenv('DATABASE_URL')
         if not self.database_url:
-            raise ValueError("DATABASE_URL environment variable is required")
+            raise ValueError("DATABASE_URL or DATABASE_URL_LOCAL environment variable is required")
 
         # Sensible defaults - no environment variables needed
         self.pool_min = 1

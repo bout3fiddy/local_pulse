@@ -1,14 +1,14 @@
 """
-QR Code Decoder - Primary QReader with LLM Fallback
+QR Code Decoder - QReader Only (Stage 1)
 
 Purpose:
-    Robust QR code decoding using QReader (fast, free, accurate) 
-    with LLM vision fallback for edge cases.
+    QR code decoding using QReader only (fast, free, accurate).
+    No LLM fallback - Stage 1 keeps processing fast and simple.
     
 Design:
-    1. Try QReader first (YOLOv8 + pyzbar) - fast and accurate
-    2. Fall back to LLM vision if QReader fails
-    3. Return decoded URL or None
+    - QReader only (YOLOv8 + pyzbar)
+    - Returns decoded URL or None
+    - No LLM fallback (moved to pre-enrichment if needed)
 """
 
 import logging
@@ -53,96 +53,14 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
         return None
         
     except ImportError as e:
+        # SAFE TO CONTINUE: QR detection is optional - posters can be ingested without QR codes.
+        # Missing QReader library is a non-fatal error. The poster will be stored without QR URL.
         logger.warning(f"QReader not available: {e}")
         return None
     except Exception as e:
+        # SAFE TO CONTINUE: QR detection failures are non-fatal - posters can be ingested without QR codes.
+        # QReader may fail due to image quality, format issues, or missing QR codes, which is acceptable.
         logger.warning(f"QReader failed: {e}")
-        return None
-
-
-async def decode_qr_with_llm(
-    image_path: str,
-    api_key: str,
-    model: str = None
-) -> Optional[str]:
-    """
-    Decode QR code using LLM vision (fallback method).
-    Uses the same vision model as configured in MULTIMODAL_MODEL env var.
-    
-    @param image_path: Path to image file
-    @type image_path: str
-    @param api_key: OpenRouter API key
-    @type api_key: str
-    @param model: Vision model to use (defaults to MULTIMODAL_MODEL env var)
-    @type model: Optional[str]
-    @return: Decoded URL or None
-    @rtype: Optional[str]
-    """
-    # Use configured vision model if not specified
-    if model is None:
-        model = os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.5-flash-lite-preview-09-2025')
-    try:
-        import base64
-        import aiohttp
-        import re
-        
-        # Read and encode image
-        with open(image_path, 'rb') as f:
-            image_data = base64.b64encode(f.read()).decode('utf-8')
-        
-        prompt = """Look at this image carefully and find the QR code. 
-Decode the QR code and extract the exact URL it contains.
-
-IMPORTANT: Read the QR code pattern to decode the URL accurately.
-Return ONLY the URL, nothing else."""
-
-        logger.info(f"🔍 Attempting QR decode with LLM: {model}")
-        
-        # Make async API call
-        async with aiohttp.ClientSession() as session:
-            headers = {
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json'
-            }
-            
-            payload = {
-                'model': model,
-                'messages': [{
-                    'role': 'user',
-                    'content': [
-                        {'type': 'text', 'text': prompt},
-                        {
-                            'type': 'image_url',
-                            'image_url': {'url': f'data:image/jpeg;base64,{image_data}'}
-                        }
-                    ]
-                }],
-                'max_tokens': 100,
-                'temperature': 0.1
-            }
-            
-            async with session.post(
-                'https://openrouter.ai/api/v1/chat/completions',
-                headers=headers,
-                json=payload
-            ) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    content = data['choices'][0]['message']['content'].strip()
-                    
-                    # Extract URL
-                    if content and ('http://' in content or 'https://' in content):
-                        url_match = re.search(r'https?://[^\s]+', content)
-                        if url_match:
-                            url = url_match.group(0).rstrip('.,;:)')
-                            logger.info(f"✅ LLM decoded QR: {url}")
-                            return url
-        
-        logger.warning(f"⚠️ LLM could not decode QR code")
-        return None
-        
-    except Exception as e:
-        logger.warning(f"LLM QR decode failed: {e}")
         return None
 
 
@@ -152,34 +70,27 @@ async def decode_qr_code(
     vision_model: Optional[str] = None
 ) -> Optional[str]:
     """
-    Decode QR code using best available method.
+    Decode QR code using QReader only (Stage 1 - no LLM fallback).
     
-    Strategy:
-    1. Try QReader first (fast, free, accurate)
-    2. Fall back to LLM vision if QReader fails (uses configured MULTIMODAL_MODEL)
+    Stage 1 keeps processing fast by using only QReader.
+    If QR decode fails here, it can be retried in pre-enrichment stage.
     
     @param image_path: Path to image file
     @type image_path: str
-    @param api_key: OpenRouter API key for LLM fallback
+    @param api_key: DEPRECATED - kept for API compatibility, not used
     @type api_key: Optional[str]
-    @param vision_model: Vision model for fallback (uses MULTIMODAL_MODEL env var if None)
+    @param vision_model: DEPRECATED - kept for API compatibility, not used
     @type vision_model: Optional[str]
     @return: Decoded URL or None
     @rtype: Optional[str]
     """
-    # Try QReader first
+    # QReader only - no LLM fallback in Stage 1
     logger.info("🔍 Attempting QR decode with QReader...")
     url = decode_qr_with_qreader(image_path)
     
     if url:
         return url
     
-    # Fall back to LLM if QReader failed and API key available
-    if api_key:
-        logger.info("🔄 QReader failed, falling back to LLM vision...")
-        url = await decode_qr_with_llm(image_path, api_key, vision_model)
-        return url
-    
-    logger.warning("⚠️ No QR code could be decoded")
+    logger.info("ℹ️  No QR code detected with QReader")
     return None
 

@@ -59,6 +59,195 @@ class ProcessRequest(BaseModel):
     poster_id: Optional[str] = None  # Optional - processes any pending if not specified
 
 
+class PreEnrichRequest(BaseModel):
+    """Request model for pre-enrich endpoint."""
+    poster_id: Optional[str] = None  # Optional - processes batch if not specified
+
+
+class DeepEnrichRequest(BaseModel):
+    """Request model for deep-enrich endpoint."""
+    poster_id: Optional[str] = None  # Optional - processes batch if not specified
+
+
+@app.post("/pre-enrich")
+async def pre_enrich_posters(request: PreEnrichRequest = PreEnrichRequest()):
+    """
+    Process pending posters for pre-enrichment (Stage 2).
+    
+    Builds Context Doc from websites, runs vision analysis, resolves venue.
+    Produces Preview Card data (NO entity descriptions - that's Stage 3).
+    """
+    if _worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+        
+        processor = PreEnrichmentProcessor(_worker.db_pool, _worker.config)
+        
+        # If specific poster_id provided, process just that one
+        if request.poster_id:
+            logger.info(f"Processing pre-enrichment for poster_id={request.poster_id}")
+            result = await processor.process(request.poster_id)
+            
+            if result.success:
+                return {
+                    "status": "success",
+                    "poster_id": result.poster_id,
+                    "processing_time": result.processing_time,
+                    "entities_found": len(result.vision_result.get('entities', [])) if result.vision_result else 0,
+                    "venue_resolved": result.venue_data is not None
+                }
+            else:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Pre-enrichment failed: {result.error}"
+                )
+        
+        # Otherwise, process batch of pending_pre_enrichment posters
+        async with _worker.db_pool.acquire() as conn:
+            posters = await conn.fetch("""
+                SELECT poster_id
+                FROM posters
+                WHERE status = 'pending_pre_enrichment'
+                ORDER BY created_at ASC
+                LIMIT $1
+                FOR UPDATE SKIP LOCKED
+            """, _worker.config.batch_size)
+        
+        processed = 0
+        successful = 0
+        failed = 0
+        errors = []
+        
+        for poster_row in posters:
+            poster_id = str(poster_row['poster_id'])
+            result = await processor.process(poster_id)
+            
+            # Increment processed counter for all attempts (success or failure)
+            processed += 1
+            
+            if result.success:
+                successful += 1
+            else:
+                failed += 1
+                errors.append({
+                    "poster_id": poster_id,
+                    "error": result.error or "Unknown error"
+                })
+                # Mark as failed in database (acquire new connection for update)
+                async with _worker.db_pool.acquire() as update_conn:
+                    await update_conn.execute("""
+                        UPDATE posters
+                        SET status = 'failed', failed_reason = $1
+                        WHERE poster_id = $2
+                    """, result.error or "Unknown error", poster_id)
+        
+        return {
+            "status": "success",
+            "processed": processed,
+            "successful": successful,
+            "failed": failed,
+            "errors": errors
+        }
+            
+    except Exception as e:
+        logger.error(f"❌ Pre-enrichment processing failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/deep-enrich")
+async def deep_enrich_posters(request: DeepEnrichRequest = DeepEnrichRequest()):
+    """
+    Process posters for deep enrichment (Stage 3).
+    
+    Enriches Top 5 entities with caching, Spotify, and Google CSE.
+    """
+    if _worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+        
+        processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
+        
+        # If specific poster_id provided, process just that one
+        if request.poster_id:
+            logger.info(f"Processing deep enrichment for poster_id={request.poster_id}")
+            result = await processor.process(request.poster_id)
+            
+            if result.success:
+                return {
+                    "status": "success",
+                    "poster_id": result.poster_id,
+                    "entities_enriched": result.entities_enriched,
+                    "cache_hits": result.cache_hits,
+                    "cache_misses": result.cache_misses,
+                    "processing_time": result.processing_time
+                }
+            else:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Deep enrichment failed: {result.error}"
+                )
+        
+        # Otherwise, process batch of pending_deep_enrichment posters
+        async with _worker.db_pool.acquire() as conn:
+            posters = await conn.fetch("""
+                SELECT poster_id
+                FROM posters
+                WHERE status = 'pending_deep_enrichment'
+                ORDER BY created_at ASC
+                LIMIT $1
+                FOR UPDATE SKIP LOCKED
+            """, _worker.config.batch_size)
+        
+        processed = 0
+        successful = 0
+        failed = 0
+        total_cache_hits = 0
+        total_cache_misses = 0
+        errors = []
+        
+        for poster_row in posters:
+            poster_id = str(poster_row['poster_id'])
+            result = await processor.process(poster_id)
+            
+            processed += 1
+            
+            if result.success:
+                successful += 1
+                total_cache_hits += result.cache_hits
+                total_cache_misses += result.cache_misses
+            else:
+                failed += 1
+                errors.append({
+                    "poster_id": poster_id,
+                    "error": result.error or "Unknown error"
+                })
+                # Mark as failed in database
+                async with _worker.db_pool.acquire() as update_conn:
+                    await update_conn.execute("""
+                        UPDATE posters
+                        SET status = 'failed', failed_reason = $1
+                        WHERE poster_id = $2
+                    """, result.error or "Unknown error", poster_id)
+        
+        return {
+            "status": "success",
+            "processed": processed,
+            "successful": successful,
+            "failed": failed,
+            "total_cache_hits": total_cache_hits,
+            "total_cache_misses": total_cache_misses,
+            "errors": errors
+        }
+            
+    except Exception as e:
+        logger.error(f"❌ Deep enrichment processing failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/process")
 async def process_posters(request: ProcessRequest = ProcessRequest()):
     """
@@ -211,8 +400,10 @@ async def root():
         "version": "1.0.0",
         "triggers": ["pubsub_push", "manual_process_api"],
         "endpoints": {
+            "pre-enrich": "POST /pre-enrich (Stage 2 pre-enrichment)",
+            "deep-enrich": "POST /deep-enrich (Stage 3 deep enrichment)",
             "pubsub-push": "POST /pubsub-push (auto-triggered by Pub/Sub)",
-            "process": "POST /process (manual batch trigger)",
+            "process": "POST /process (manual batch trigger - Stage 3 legacy)",
             "health": "GET /health",
             "admin/update-statuses": "POST /admin/update-statuses"
         }

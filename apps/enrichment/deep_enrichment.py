@@ -1,0 +1,787 @@
+"""
+Deep Enrichment Processor - Stage 3 of the 3-Stage Pipeline
+
+Purpose:
+    Enriches the Top 5 entities (ranked by vision's importance_score) with:
+    - Entity cache lookup (enrich once, never more)
+    - Spotify enrichment (for musical entities)
+    - Google Custom Search with geolocation (gl parameter)
+    - Filler text filtering (LLM-as-judge approach)
+    
+    This is the "20% polish" stage that adds Spotify embeds, artist bios, 
+    and social links to the frontend-ready data from Stage 2.
+
+Architecture:
+    1. Load vision data (entities with importance_score)
+    2. Filter out venues (handled by Google Places in Stage 2)
+    3. Sort by importance_score, take top 5
+    4. For each entity: check cache → enrich if miss → store to cache
+    5. Filter filler text using LLM-as-judge
+    6. Store enriched entities to database
+
+Design Decisions:
+    - No hardcoded location lists (LLM extracts country code)
+    - No hardcoded filler phrases (LLM-as-judge evaluates quality)
+    - Aggressive caching (30-day freshness, hit tracking)
+    - Top 5 only (vision already ranked by importance)
+"""
+
+import json
+import logging
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+import asyncpg
+
+from apps.enrichment.config import WorkerConfig
+from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from apps.shared.entity_types import EntityType
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DeepEnrichmentResult:
+    """
+    Result container for Stage 3 deep enrichment processing.
+    
+    @param success: Whether processing succeeded
+    @param poster_id: UUID of processed poster
+    @param entities_enriched: Number of entities successfully enriched
+    @param cache_hits: Number of cache hits
+    @param cache_misses: Number of cache misses
+    @param processing_time: Total processing time in seconds
+    @param error: Error message if failed
+    """
+    success: bool
+    poster_id: str
+    entities_enriched: int = 0
+    cache_hits: int = 0
+    cache_misses: int = 0
+    processing_time: float = 0.0
+    error: Optional[str] = None
+
+
+class DeepEnrichmentProcessor:
+    """
+    Stage 3 Deep Enrichment Processor.
+    
+    Enriches Top 5 entities with caching and quality filtering.
+    """
+    
+    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+        """
+        Initialize deep enrichment processor.
+        
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        @param config: Worker configuration
+        @type config: WorkerConfig
+        """
+        self.db_pool = db_pool
+        self.config = config
+        
+        # Initialize LLM client for filler detection
+        self.openrouter_client = OpenRouterClient(
+            api_key=config.openrouter_api_key,
+            model=config.multimodal_model
+        )
+        
+        # Initialize extractors (may be None if not configured)
+        self.spotify_extractor = None
+        if config.spotify_client_id and config.spotify_client_secret:
+            try:
+                self.spotify_extractor = SpotifyExtractor(
+                    client_id=config.spotify_client_id,
+                    client_secret=config.spotify_client_secret
+                )
+            except Exception as e:
+                logger.warning(f"Spotify not available: {e}")
+        
+        self.google_cse_extractor = None
+        if config.google_cse_api_key and config.google_cse_id:
+            try:
+                self.google_cse_extractor = GoogleCustomSearchExtractor(
+                    api_key=config.google_cse_api_key,
+                    cse_id=config.google_cse_id
+                )
+            except Exception as e:
+                logger.warning(f"Google CSE not available: {e}")
+        
+        logger.info("🚀 Deep Enrichment Processor initialized")
+        logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
+        logger.info(f"   Google CSE: {'✅' if self.google_cse_extractor else '❌'}")
+    
+    async def process(self, poster_id: str) -> DeepEnrichmentResult:
+        """
+        Process poster through Stage 3 Deep Enrichment.
+        
+        @param poster_id: UUID of poster to process
+        @type poster_id: str
+        @return: DeepEnrichmentResult with processing status
+        @rtype: DeepEnrichmentResult
+        """
+        start_time = time.time()
+        logger.info(f"📸 Starting deep enrichment for poster_id={poster_id}")
+        
+        try:
+            # Step 1: Load vision data and poster metadata
+            vision_data = await self._load_vision_data(poster_id)
+            if not vision_data:
+                return DeepEnrichmentResult(
+                    success=False,
+                    poster_id=poster_id,
+                    error="No vision data found - run Stage 2 first",
+                    processing_time=time.time() - start_time
+                )
+            
+            poster_metadata = await self._load_poster_metadata(poster_id)
+            if not poster_metadata:
+                return DeepEnrichmentResult(
+                    success=False,
+                    poster_id=poster_id,
+                    error="Poster not found",
+                    processing_time=time.time() - start_time
+                )
+            
+            # Extract region from location_hint or default to 'NL'
+            region = self._extract_region(poster_metadata.get('location_hint'))
+            location_hint = poster_metadata.get('location_hint')
+            
+            # Step 2: Get top 5 entities (excluding venues)
+            entities = vision_data['entities']
+            top_entities = self._get_top_entities(entities, max_count=5)
+            
+            if not top_entities:
+                logger.warning("No entities to enrich")
+                await self._update_poster_status(poster_id, 'enriched')
+                return DeepEnrichmentResult(
+                    success=True,
+                    poster_id=poster_id,
+                    entities_enriched=0,
+                    processing_time=time.time() - start_time
+                )
+            
+            logger.info(f"   Enriching {len(top_entities)} top entities (from {len(entities)} total)")
+            
+            # Step 3: Enrich each entity with cache
+            enriched_entities = []
+            cache_hits = 0
+            cache_misses = 0
+            
+            for entity in top_entities:
+                entity_name = entity['name']
+                entity_type = entity['entity_type']
+                importance_score = entity.get('importance_score', 0.5)
+                
+                logger.info(f"   Processing: {entity_name} ({entity_type}, importance={importance_score:.2f})")
+                
+                # Enrich with cache check
+                enriched_data = await self._enrich_with_cache(entity, region, location_hint)
+                
+                if enriched_data.get('from_cache'):
+                    cache_hits += 1
+                    logger.info(f"     ✅ Cache HIT")
+                else:
+                    cache_misses += 1
+                    logger.info(f"     🔄 Cache MISS - enriched")
+                
+                # Filter filler text using LLM-as-judge
+                if not self._is_useful_content(enriched_data, entity_name, entity_type):
+                    logger.info(f"     ❌ Filtered out (filler/low quality)")
+                    continue
+                
+                # Store enriched entity
+                enriched_entity = {
+                    'name': entity_name,
+                    'entity_type': entity_type,
+                    'importance_score': importance_score,
+                    'confidence': entity.get('confidence', 0.9),
+                    'description': enriched_data.get('description', ''),
+                    'spotify': enriched_data.get('spotify', {}),
+                    'social_media': enriched_data.get('social_media', {}),
+                    'google_places': enriched_data.get('google_places', {}),
+                    'search_query': entity.get('search_query', entity_name)
+                }
+                
+                enriched_entities.append(enriched_entity)
+            
+            # Step 4: Store enriched entities to database
+            await self._store_enriched_entities(poster_id, enriched_entities)
+            
+            # Step 4b: Store events from vision_analysis to events table
+            await self._store_events_from_vision(poster_id, vision_data.get('events', []))
+            
+            # Step 5: Update poster status
+            await self._update_poster_status(poster_id, 'enriched')
+            
+            processing_time = time.time() - start_time
+            logger.info(f"✅ Deep enrichment complete: {len(enriched_entities)} entities, {cache_hits} cache hits, {cache_misses} misses ({processing_time:.2f}s)")
+            
+            return DeepEnrichmentResult(
+                success=True,
+                poster_id=poster_id,
+                entities_enriched=len(enriched_entities),
+                cache_hits=cache_hits,
+                cache_misses=cache_misses,
+                processing_time=processing_time
+            )
+            
+        except Exception as e:
+            logger.error(f"❌ Deep enrichment failed: {e}", exc_info=True)
+            return DeepEnrichmentResult(
+                success=False,
+                poster_id=poster_id,
+                error=str(e),
+                processing_time=time.time() - start_time
+            )
+    
+    def _get_top_entities(self, entities: List[Dict[str, Any]], max_count: int = 5) -> List[Dict[str, Any]]:
+        """
+        Get top N entities by importance_score, excluding venues.
+        
+        Venues are handled by Google Places in Stage 2, so we skip them here.
+        
+        @param entities: List of entities from vision analysis
+        @type entities: List[Dict[str, Any]]
+        @param max_count: Maximum number of entities to return
+        @type max_count: int
+        @return: Top N entities sorted by importance_score
+        @rtype: List[Dict[str, Any]]
+        """
+        # Filter out venues (handled by Google Places in Stage 2)
+        non_venue_entities = [
+            e for e in entities 
+            if not EntityType.normalize(e.get('entity_type', '')).is_venue
+        ]
+        
+        # Sort by importance_score descending (vision's ranking)
+        sorted_entities = sorted(
+            non_venue_entities,
+            key=lambda e: e.get('importance_score', 0.5),
+            reverse=True
+        )
+        
+        return sorted_entities[:max_count]
+    
+    async def _load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Load vision analysis data from database.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @return: Vision data dict or None
+        @rtype: Optional[Dict[str, Any]]
+        """
+        query = """
+            SELECT 
+                extracted_entities,
+                extracted_events,
+                vision_context,
+                poster_text,
+                website_content
+            FROM vision_analysis
+            WHERE poster_id = $1
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(query, poster_id)
+        
+        if not row:
+            return None
+        
+        return {
+            'entities': json.loads(row['extracted_entities']) if row['extracted_entities'] else [],
+            'events': json.loads(row['extracted_events']) if row['extracted_events'] else [],
+            'vision_context': json.loads(row['vision_context']) if row['vision_context'] else {},
+            'poster_text': row['poster_text'] or '',
+            'website_content': row['website_content'] or ''
+        }
+    
+    async def _load_poster_metadata(self, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Load poster metadata including location_hint.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @return: Poster metadata dict or None
+        @rtype: Optional[Dict[str, Any]]
+        """
+        query = """
+            SELECT location_hint, region
+            FROM posters
+            WHERE poster_id = $1
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(query, poster_id)
+        
+        if not row:
+            return None
+        
+        return dict(row)
+    
+    def _extract_region(self, location_hint: Optional[str]) -> str:
+        """
+        Extract region code from location_hint or default to 'NL'.
+        
+        @param location_hint: User-provided location hint
+        @type location_hint: Optional[str]
+        @return: Region code (default: 'NL')
+        @rtype: str
+        """
+        if not location_hint:
+            return 'NL'
+        
+        # Use first 2 characters as region code (simple heuristic)
+        # In production, could use LLM extraction here too
+        return location_hint[:2].upper() if len(location_hint) >= 2 else 'NL'
+    
+    async def _enrich_with_cache(
+        self,
+        entity: Dict[str, Any],
+        region: str,
+        location_hint: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Enrich entity with cache lookup.
+        
+        @param entity: Entity to enrich
+        @type entity: Dict[str, Any]
+        @param region: Region code for cache lookup
+        @type region: str
+        @return: Enriched entity data
+        @rtype: Dict[str,Any]
+        """
+        normalized_name = entity['name'].lower().strip()
+        entity_type = entity['entity_type']
+        
+        # Check cache first
+        cached = await self._check_entity_cache(normalized_name, entity_type, region)
+        if cached and self._is_fresh(cached['last_enriched_at'], max_age_days=30):
+            await self._increment_cache_hit(cached['id'])
+            enriched_data = cached['data']
+            enriched_data['from_cache'] = True
+            return enriched_data
+        
+        # Cache miss - enrich via providers
+        enriched_data = await self._run_enrichment_providers(entity, region, location_hint)
+        enriched_data['from_cache'] = False
+        
+        # Store to cache
+        await self._store_entity_cache(normalized_name, entity_type, region, enriched_data)
+        
+        return enriched_data
+    
+    async def _check_entity_cache(
+        self,
+        normalized_name: str,
+        entity_type: str,
+        region: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Check entity cache for existing enrichment data.
+        
+        @param normalized_name: Normalized entity name
+        @type normalized_name: str
+        @param entity_type: Entity type
+        @type entity_type: str
+        @param region: Region code
+        @type region: str
+        @return: Cached data dict or None
+        @rtype: Optional[Dict[str, Any]]
+        """
+        query = """
+            SELECT id, data, last_enriched_at, hit_count
+            FROM entity_cache
+            WHERE normalized_name = $1 AND entity_type = $2 AND region = $3
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(query, normalized_name, entity_type, region)
+        
+        if not row:
+            return None
+        
+        return {
+            'id': str(row['id']),
+            'data': row['data'],
+            'last_enriched_at': row['last_enriched_at'],
+            'hit_count': row['hit_count']
+        }
+    
+    async def _increment_cache_hit(self, cache_id: str) -> None:
+        """
+        Increment cache hit counter.
+        
+        @param cache_id: Cache entry UUID
+        @type cache_id: str
+        """
+        query = """
+            UPDATE entity_cache
+            SET hit_count = hit_count + 1
+            WHERE id = $1
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, cache_id)
+    
+    def _is_fresh(self, last_enriched_at: datetime, max_age_days: int = 30) -> bool:
+        """
+        Check if cache entry is fresh.
+        
+        @param last_enriched_at: Timestamp of last enrichment
+        @type last_enriched_at: datetime
+        @param max_age_days: Maximum age in days
+        @type max_age_days: int
+        @return: True if fresh
+        @rtype: bool
+        """
+        age = datetime.now(last_enriched_at.tzinfo) - last_enriched_at
+        # Use total_seconds() to get fractional days, not just age.days (which truncates)
+        age_days = age.total_seconds() / 86400.0
+        return age_days < max_age_days
+    
+    async def _store_entity_cache(
+        self,
+        normalized_name: str,
+        entity_type: str,
+        region: str,
+        data: Dict[str, Any]
+    ) -> None:
+        """
+        Store enriched entity data to cache (upsert).
+        
+        @param normalized_name: Normalized entity name
+        @type normalized_name: str
+        @param entity_type: Entity type
+        @type entity_type: str
+        @param region: Region code
+        @type region: str
+        @param data: Enriched entity data
+        @type data: Dict[str, Any]
+        """
+        query = """
+            INSERT INTO entity_cache (
+                normalized_name, entity_type, region, data, enrichment_version
+            )
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (normalized_name, entity_type, region)
+            DO UPDATE SET
+                data = EXCLUDED.data,
+                last_enriched_at = NOW(),
+                enrichment_version = EXCLUDED.enrichment_version
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(
+                query,
+                normalized_name,
+                entity_type,
+                region,
+                json.dumps(data),
+                'v3_deep_enrichment'
+            )
+    
+    async def _run_enrichment_providers(
+        self,
+        entity: Dict[str, Any],
+        region: str,
+        location_hint: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Run enrichment providers (Spotify + Google CSE).
+        
+        @param entity: Entity to enrich
+        @type entity: Dict[str, Any]
+        @param region: Region code for geolocation
+        @type region: str
+        @return: Enriched data dict
+        @rtype: Dict[str, Any]
+        """
+        entity_name = entity['name']
+        entity_type = entity['entity_type']
+        search_query = entity.get('search_query', entity_name)
+        
+        enriched = {
+            'description': '',
+            'spotify': {},
+            'social_media': {},
+            'google_places': {}
+        }
+        
+        # Spotify for musical entities
+        normalized_type = EntityType.normalize(entity_type)
+        if normalized_type.is_musical and self.spotify_extractor:
+            try:
+                artists = self.spotify_extractor.search_artists(entity_name, limit=5)
+                if artists:
+                    # Find best match (exact match preferred)
+                    best_artist = None
+                    entity_name_lower = entity_name.lower().strip()
+                    
+                    for artist in artists:
+                        artist_name = artist.get('name', '').lower().strip()
+                        if artist_name == entity_name_lower:
+                            best_artist = artist
+                            break
+                    
+                    if not best_artist:
+                        best_artist = artists[0]
+                    
+                    artist_id = best_artist.get('id', '')
+                    if artist_id:
+                        spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+                        enriched['spotify'] = {
+                            'url': spotify_url,
+                            'uri': best_artist.get('uri', ''),
+                            'genres': best_artist.get('genres', []),
+                            'followers': best_artist.get('followers', {}).get('total', 0),
+                            'popularity': best_artist.get('popularity', 0),
+                            'name': best_artist.get('name', entity_name)
+                        }
+                        logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+            except Exception as e:
+                logger.warning(f"     ⚠️  Spotify search failed: {e}")
+        
+        # Google CSE for all entities (with geolocation)
+        if self.google_cse_extractor:
+            try:
+                search_results = self.google_cse_extractor.search_with_ai_synthesis(
+                    query=search_query,
+                    entity_name=entity_name,
+                    entity_type=entity_type,
+                    num_results=10,
+                    location_hint=location_hint  # Pass location_hint for gl parameter extraction
+                )
+                
+                # Extract description and social media from CSE results
+                entity_data = search_results.get('entity', {})
+                enriched['description'] = entity_data.get('description', '')
+                enriched['social_media'] = entity_data.get('social_media', {})
+                
+                logger.info(f"     🔍 Google CSE: {len(search_results.get('raw_search_results', {}).get('items', []))} results")
+            except Exception as e:
+                logger.warning(f"     ⚠️  Google CSE search failed: {e}")
+        
+        return enriched
+    
+    def _is_useful_content(
+        self,
+        enriched_data: Dict[str, Any],
+        entity_name: str,
+        entity_type: str
+    ) -> bool:
+        """
+        Check if enriched content is useful (not filler) using LLM-as-judge.
+        
+        Uses structural heuristics first, then LLM evaluation if needed.
+        
+        @param enriched_data: Enriched entity data
+        @type enriched_data: Dict[str, Any]
+        @param entity_name: Entity name
+        @type entity_name: str
+        @param entity_type: Entity type
+        @type entity_type: str
+        @return: True if content is useful
+        @rtype: bool
+        """
+        # Structural heuristics: must have at least one useful data point
+        has_spotify = bool(enriched_data.get('spotify', {}).get('url'))
+        has_social = bool(enriched_data.get('social_media', {}).get('website'))
+        description = enriched_data.get('description', '').strip()
+        has_description = len(description) > 50
+        
+        # If has concrete data (Spotify, social media), it's useful
+        if has_spotify or has_social:
+            return True
+        
+        # If no description, not useful
+        if not has_description:
+            return False
+        
+        # Use LLM-as-judge to evaluate description quality
+        try:
+            prompt = f"""Evaluate if this entity description is useful or just filler text.
+
+Entity: {entity_name} ({entity_type})
+Description: {description[:500]}
+
+A useful description contains:
+- Specific facts (dates, locations, genres, notable work)
+- Concrete information about who/what the entity is
+- Actionable details (where to find them, what they do)
+
+Filler text includes:
+- Vague statements ("might be", "appears to be", "could not be found")
+- Meta-commentary about the search process
+- Generic placeholders ("no specific information", "unable to determine")
+
+Respond with ONLY "USEFUL" or "FILLER"."""
+            
+            response = self.openrouter_client.generate_text(
+                query=prompt,
+                temperature=0.0,
+                max_tokens=10
+            )
+            
+            is_useful = response.strip().upper().startswith('USEFUL')
+            return is_useful
+            
+        except Exception as e:
+            logger.warning(f"LLM filler detection failed: {e}, defaulting to structural check")
+            # Fallback: if description exists and is long enough, assume useful
+            return has_description
+    
+    async def _store_enriched_entities(
+        self,
+        poster_id: str,
+        enriched_entities: List[Dict[str, Any]]
+    ) -> None:
+        """
+        Store enriched entities to database.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param enriched_entities: List of enriched entity dicts
+        @type enriched_entities: List[Dict[str, Any]]
+        """
+        if not enriched_entities:
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            async with conn.transaction():
+                for entity in enriched_entities:
+                    await conn.execute("""
+                        INSERT INTO entities (
+                            poster_id, name, entity_type, confidence,
+                            description, search_query,
+                            social_media, spotify, google_places,
+                            enriched_at, enrichment_version
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
+                        ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
+                            confidence = EXCLUDED.confidence,
+                            description = EXCLUDED.description,
+                            search_query = EXCLUDED.search_query,
+                            social_media = EXCLUDED.social_media,
+                            spotify = EXCLUDED.spotify,
+                            google_places = EXCLUDED.google_places,
+                            enriched_at = EXCLUDED.enriched_at,
+                            enrichment_version = EXCLUDED.enrichment_version,
+                            updated_at = NOW()
+                    """,
+                        poster_id,
+                        entity['name'],
+                        entity['entity_type'],
+                        entity.get('confidence', 0.9),
+                        entity.get('description', ''),
+                        entity.get('search_query', ''),
+                        json.dumps(entity.get('social_media', {})),
+                        json.dumps(entity.get('spotify', {})),
+                        json.dumps(entity.get('google_places', {})),
+                        'v3_deep_enrichment'
+                    )
+        
+        logger.info(f"💾 Stored {len(enriched_entities)} enriched entities")
+    
+    async def _store_events_from_vision(
+        self,
+        poster_id: str,
+        events: List[Dict[str, Any]]
+    ) -> None:
+        """
+        Store extracted events from vision_analysis to events table.
+        
+        Events are extracted in Stage 2 (pre-enrichment) and stored as JSONB
+        in vision_analysis.extracted_events. This method persists them to the
+        events table for frontend queries.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param events: List of event dicts from vision analysis
+        @type events: List[Dict[str, Any]]
+        """
+        if not events:
+            logger.warning(f"No events to store for poster_id={poster_id}")
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            async with conn.transaction():
+                # Delete existing events for this poster (idempotency)
+                await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
+                
+                # Insert new events
+                for event in events:
+                    # Parse datetime if string
+                    event_datetime = event.get('event_datetime')
+                    if event_datetime and isinstance(event_datetime, str):
+                        from dateutil import parser as dateutil_parser
+                        try:
+                            event_datetime = dateutil_parser.isoparse(event_datetime)
+                        except (ValueError, TypeError) as e:
+                            # SAFE TO CONTINUE: Invalid datetime string is set to None.
+                            # The event can still be stored without a datetime - other fields (title, description, etc.)
+                            # are sufficient for the frontend to display the event.
+                            logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                            event_datetime = None
+                    
+                    # Parse event_datetimes array if provided
+                    event_datetimes = event.get('event_datetimes', [])
+                    parsed_datetimes = []
+                    if event_datetimes:
+                        from dateutil import parser as dateutil_parser
+                        for dt_str in event_datetimes:
+                            try:
+                                if isinstance(dt_str, str):
+                                    parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                else:
+                                    parsed_datetimes.append(dt_str)
+                            except (ValueError, TypeError) as e:
+                                # SAFE TO CONTINUE: Invalid datetime strings in array are skipped.
+                                # We continue processing other valid datetimes rather than failing the entire event.
+                                logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
+                                continue
+                    
+                    await conn.execute("""
+                        INSERT INTO events (
+                            poster_id, title, description, schedule,
+                            event_datetime, event_datetimes,
+                            location, performers, pricing
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    """,
+                        poster_id,
+                        event.get('title', 'Untitled Event'),
+                        event.get('description', ''),
+                        event.get('schedule', []),
+                        event_datetime,
+                        parsed_datetimes if parsed_datetimes else None,
+                        event.get('location', ''),
+                        event.get('performers', []),
+                        json.dumps(event.get('pricing', {}))
+                    )
+        
+        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
+    
+    async def _update_poster_status(self, poster_id: str, status: str) -> None:
+        """
+        Update poster status in database.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param status: New status value
+        @type status: str
+        """
+        query = """
+            UPDATE posters
+            SET status = $1, updated_at = NOW()
+            WHERE poster_id = $2
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, status, poster_id)
+        
+        logger.info(f"✅ Poster status updated to: {status}")

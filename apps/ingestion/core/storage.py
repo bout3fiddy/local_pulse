@@ -67,10 +67,15 @@ def get_storage_backend() -> StorageBackend:
     """
     Factory function to get appropriate storage backend.
     
-    Uses GCS if GCS_BUCKET_NAME is set, otherwise local filesystem.
+    Uses local filesystem if LOCAL_MODE=true, otherwise uses GCS if GCS_BUCKET_NAME is set.
     """
-    bucket_name = os.getenv("GCS_BUCKET_NAME")
+    # LOCAL_MODE takes precedence - force local storage even if GCS_BUCKET_NAME is set
+    if os.getenv("LOCAL_MODE") == "true":
+        storage_dir = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
+        logger.info(f"Using local filesystem backend (LOCAL_MODE=true): {storage_dir}")
+        return LocalStorageBackend(storage_dir)
     
+    bucket_name = os.getenv("GCS_BUCKET_NAME")
     if bucket_name:
         logger.info(f"Using Cloud Storage backend: {bucket_name}")
         return GCSStorageBackend(bucket_name)
