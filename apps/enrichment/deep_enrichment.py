@@ -364,7 +364,11 @@ class DeepEnrichmentProcessor:
         cached = await self._check_entity_cache(normalized_name, entity_type, region)
         if cached and self._is_fresh(cached['last_enriched_at'], max_age_days=30):
             await self._increment_cache_hit(cached['id'])
-            enriched_data = cached['data']
+            # Parse JSONB data if it's a string (asyncpg returns JSONB as dict or str)
+            cached_data = cached['data']
+            if isinstance(cached_data, str):
+                cached_data = json.loads(cached_data)
+            enriched_data = cached_data.copy() if isinstance(cached_data, dict) else cached_data
             enriched_data['from_cache'] = True
             return enriched_data
         
@@ -716,8 +720,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                 
                 # Insert new events
                 for event in events:
-                    # Parse datetime if string
-                    event_datetime = event.get('event_datetime')
+                    # Map vision prompt key 'datetime' to database column 'event_datetime'
+                    # Check both keys to handle data from vision analysis (datetime) or database (event_datetime)
+                    event_datetime = event.get('datetime') or event.get('event_datetime')
                     if event_datetime and isinstance(event_datetime, str):
                         from dateutil import parser as dateutil_parser
                         try:
@@ -729,8 +734,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                             logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
                             event_datetime = None
                     
-                    # Parse event_datetimes array if provided
-                    event_datetimes = event.get('event_datetimes', [])
+                    # Map vision prompt key 'datetimes' to database column 'event_datetimes'
+                    # Check both keys to handle data from vision analysis (datetimes) or database (event_datetimes)
+                    event_datetimes = event.get('datetimes', []) or event.get('event_datetimes', [])
                     parsed_datetimes = []
                     if event_datetimes:
                         from dateutil import parser as dateutil_parser
