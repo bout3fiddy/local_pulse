@@ -316,6 +316,37 @@ footer.footer {
         );
 }
 
+/* Archive Card - Special styling */
+.poster-card.archive-trigger {
+    --accent-color: #eab308; /* Yellow accent for archive */
+    border-bottom-color: #eab308;
+}
+
+/* Archive Card Art Background */
+.archive-card-art {
+    background: var(--bg-tertiary);
+    position: relative;
+    overflow: hidden;
+}
+
+.archive-card-art svg {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    z-index: 1;
+}
+
+.archive-card-art text {
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    position: relative;
+    z-index: 2;
+}
+
+/* Archived events - hidden by default (JS will control visibility) */
+.poster-card.is-archived {
+    /* Visibility controlled by JavaScript */
+}
+
 .poster-card::before {
     content: '';
     position: absolute;
