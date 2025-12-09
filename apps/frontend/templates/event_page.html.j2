@@ -93,30 +93,98 @@
                         [ EVENT INFORMATION ]
                     </strong>
                     <table class="info-table">
+                        {# DATE row - show actual date only #}
                         {% if event.event_datetime %}
                         <tr>
                             <td>DATE</td>
-                            <td>{{ event.event_datetime.strftime('%A, %d %B %Y') }}</td>
+                            <td>{{ event.event_datetime.strftime('%d %B %Y') }}</td>
                         </tr>
-                        {% if event.event_datetime.hour > 0 or event.event_datetime.minute > 0 %}
-                        <tr>
-                            <td>TIME</td>
-                            <td>{{ event.event_datetime.strftime('%H:%M') }}</td>
-                        </tr>
-                        {% endif %}
                         {% elif event.schedule %}
+                        {# Extract date strings from schedule (filter out time-only strings) #}
+                        {% set date_strings = [] %}
+                        {% set time_strings = [] %}
+                        {% for s in event.schedule %}
+                            {% set s_lower = s.lower() %}
+                            {# Check if string looks like a date (contains day name or month name) #}
+                            {% if 'monday' in s_lower or 'tuesday' in s_lower or 'wednesday' in s_lower or 'thursday' in s_lower or 'friday' in s_lower or 'saturday' in s_lower or 'sunday' in s_lower or 'maandag' in s_lower or 'dinsdag' in s_lower or 'woensdag' in s_lower or 'donderdag' in s_lower or 'vrijdag' in s_lower or 'zaterdag' in s_lower or 'zondag' in s_lower or 'january' in s_lower or 'february' in s_lower or 'march' in s_lower or 'april' in s_lower or 'may' in s_lower or 'june' in s_lower or 'july' in s_lower or 'august' in s_lower or 'september' in s_lower or 'october' in s_lower or 'november' in s_lower or 'december' in s_lower or 'januari' in s_lower or 'februari' in s_lower or 'maart' in s_lower or 'mei' in s_lower or 'juni' in s_lower or 'juli' in s_lower or 'augustus' in s_lower or 'oktober' in s_lower %}
+                                {% set _ = date_strings.append(s) %}
+                            {# Check if string contains time info (has ":" with digits or time keywords) #}
+                            {% elif (':' in s and ('0' in s or '1' in s or '2' in s)) or 'doors' in s_lower or 'support' in s_lower or 'open' in s_lower or 'act' in s_lower or 'starts' in s_lower or 'begins' in s_lower %}
+                                {% set _ = time_strings.append(s) %}
+                            {% endif %}
+                        {% endfor %}
+                        {% if date_strings %}
                         <tr>
                             <td>DATE</td>
+                            <td>{{ date_strings|join(' | ') }}</td>
+                        </tr>
+                        {% elif event.schedule %}
+                        {# Fallback: show first schedule item if no date strings found #}
+                        <tr>
+                            <td>DATE</td>
+                            <td>TBA</td>
+                        </tr>
+                        {% endif %}
+                        {% endif %}
+                        
+                        {# TIME row - show time schedule info #}
+                        {% if event.event_datetime %}
+                        {# Only show time if it's not midnight (00:00) which might be a default #}
+                        {% set time_str = event.event_datetime.strftime('%H:%M') %}
+                        {% if time_str != '00:00' %}
+                        <tr>
+                            <td>TIME</td>
+                            <td>{{ time_str }}</td>
+                        </tr>
+                        {% endif %}
+                        {% elif event.schedule and time_strings %}
+                        <tr>
+                            <td>TIME</td>
+                            <td>{{ time_strings|join(' | ') }}</td>
+                        </tr>
+                        {% elif event.schedule %}
+                        {# Check if schedule contains time-like strings (fallback) #}
+                        {% set has_time_info = false %}
+                        {% for s in event.schedule %}
+                            {% if ':' in s and ('0' in s or '1' in s or '2' in s) %}
+                                {% set has_time_info = true %}
+                            {% endif %}
+                        {% endfor %}
+                        {% if has_time_info %}
+                        <tr>
+                            <td>TIME</td>
                             <td>{{ event.schedule|join(' | ') }}</td>
                         </tr>
                         {% endif %}
+                        {% endif %}
                         
+                        {# WEBSITE row - check multiple sources with priority #}
+                        {% set website_url = None %}
+                        {% set website_label = "WEBSITE" %}
+                        {# Priority 1: Enriched website_url (from QR codes, entity extraction) #}
                         {% if poster.website_url %}
+                            {% set website_url = poster.website_url %}
+                        {# Priority 2: User-provided URL #}
+                        {% elif poster.user_provided_url %}
+                            {% set website_url = poster.user_provided_url %}
+                        {# Priority 3: Ticketing URL #}
+                        {% elif poster.ticketing_url %}
+                            {% set website_url = poster.ticketing_url %}
+                            {% set website_label = "TICKETS" %}
+                        {# Priority 4: Try to extract URL from notable_clues if available #}
+                        {% elif vision_context and vision_context.notable_clues %}
+                            {% for clue in vision_context.notable_clues %}
+                                {% if not website_url and (clue.startswith('http://') or clue.startswith('https://')) %}
+                                    {% set website_url = clue %}
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                        {% if website_url %}
                         <tr>
-                            <td>WEBSITE</td>
+                            <td>{{ website_label }}</td>
                             <td>
-                                <a href="{{ poster.website_url }}" target="_blank" style="color: var(--accent-cyan); word-break: break-all;">
-                                    {{ poster.website_url }}
+                                <a href="{{ website_url }}" target="_blank" style="color: var(--accent-cyan); word-break: break-all;">
+                                    {{ website_url }}
                                 </a>
                             </td>
                         </tr>
@@ -131,16 +199,26 @@
                                         <span class="tag">Free</span>
                                     {% elif event.pricing.min is not none and event.pricing.max is not none %}
                                         <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.min }} - {{ event.pricing.currency or '€' }}{{ event.pricing.max }}</span>
-                                    {% elif event.pricing.amount %}
+                                    {% elif event.pricing.amount is not none %}
                                         <span class="tag">{{ event.pricing.currency or '€' }}{{ event.pricing.amount }}</span>
+                                    {% elif event.pricing.details %}
+                                        {# If only details exist, show it as the price #}
+                                        <span style="color: var(--fg-secondary);">{{ event.pricing.details }}</span>
                                     {% else %}
-                                        {% for key, value in event.pricing.items() %}
-                                            <span class="tag">{{ key }}: {{ value }}</span>
-                                        {% endfor %}
+                                        {# No valid pricing data - show nothing or "Not specified" #}
+                                        <span style="color: var(--fg-tertiary); font-style: italic;">Not specified</span>
+                                    {% endif %}
+                                    {# Show details separately if they exist and we have a clean price #}
+                                    {% if event.pricing.details and (event.pricing.min is not none or event.pricing.amount is not none or event.pricing.free) %}
+                                        <div style="margin-top: 0.5em; font-size: 0.85em; color: var(--fg-secondary);">
+                                            {{ event.pricing.details }}
+                                        </div>
                                     {% endif %}
                                 {% elif event.pricing is string %}
-                                    {{ event.pricing }}
+                                    {# Legacy string pricing - show as-is but could be moved to description #}
+                                    <span style="color: var(--fg-secondary);">{{ event.pricing }}</span>
                                 {% elif event.pricing is sequence %}
+                                    {# Legacy array pricing - try to show cleanly #}
                                     {{ event.pricing|join(', ') }}
                                 {% else %}
                                     {{ event.pricing }}

@@ -257,8 +257,13 @@ REQUIRED FIELDS:
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-11-26T00:00:00+01:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
 - location: Full venue address (string)
-- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
-- schedule: Array of human-readable date/time strings for display (e.g., ["Wednesday, November 26, 2025"])
+- pricing: Pricing information as structured object:
+  * {{"free": true}} for free events
+  * {{"amount": 25, "currency": "EUR"}} for single price
+  * {{"min": 10, "max": 20, "currency": "EUR"}} for price range
+  * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
+- schedule: Array of human-readable DATE strings ONLY (e.g., ["Wednesday, November 26, 2025"])
+- time_info: Array of time schedule strings (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -287,8 +292,9 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "description": "Concert featuring Joan as Police Woman performing rock and alternative music.",
   "event_datetime": "2025-11-26T20:00:00+01:00",
   "location": "Tivoli Vredenburg",
-  "pricing": {{}},
-  "schedule": ["Wednesday, November 26, 2025"]
+  "pricing": {{"amount": 25, "currency": "EUR"}},
+  "schedule": ["Wednesday, November 26, 2025"],
+  "time_info": ["Doors open: 19:30", "Show starts: 20:00"]
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -312,8 +318,13 @@ REQUIRED FIELDS:
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-09-28T11:00:00+00:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
 - location: Full venue address (string)
-- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
-- schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
+- pricing: Pricing information as structured object:
+  * {{"free": true}} for free events
+  * {{"amount": 25, "currency": "EUR"}} for single price
+  * {{"min": 10, "max": 20, "currency": "EUR"}} for price range
+  * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
+- schedule: Array of human-readable DATE strings ONLY (e.g., ["Sunday, September 28, 2025"])
+- time_info: Array of time schedule strings (e.g., ["Doors open: 11:00", "Event ends: 17:00"])
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -350,10 +361,13 @@ CRITICAL JSON RULES:
 3. Extract exact times if available, otherwise use 00:00:00 for date-only events
 4. If event is free/gratis, use {{"free": true}} for pricing
 5. If pricing is a range, use {{"min": 10, "max": 20, "currency": "EUR"}}
-6. Schedule array is for DISPLAY only, structured datetime goes in event_datetime
-7. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
-8. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
-9. Return ONLY valid, parseable JSON with NO markdown formatting
+6. Extract numeric values from price text (e.g., "€28.85" → amount: 28.85, currency: "EUR")
+7. Put verbose pricing details (like "U-pas tickets: €5 at box office") in pricing.details field
+8. Schedule array contains DATE strings ONLY (no time info - use time_info for that)
+9. Structured datetime goes in event_datetime field
+10. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
+11. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
+12. Return ONLY valid, parseable JSON with NO markdown formatting
 
 EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
 {{
@@ -363,7 +377,8 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "event_end_datetime": "2025-09-28T17:00:00+02:00",
   "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht, 3534 AM, Netherlands",
   "pricing": {{"free": true}},
-  "schedule": ["Sunday, September 28, 2025", "11:00 - 17:00"]
+  "schedule": ["Sunday, September 28, 2025"],
+  "time_info": ["Event starts: 11:00", "Event ends: 17:00"]
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -386,6 +401,7 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
         'description': event_data.get('description', ''),
         'location': event_data.get('location', ''),
         'schedule': event_data.get('schedule', []),
+        'time_info': event_data.get('time_info', []),
         'pricing': event_data.get('pricing', {}),
         'performers': event_data.get('performers', [])
     }
@@ -440,8 +456,67 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
     elif not isinstance(normalized['schedule'], list):
         normalized['schedule'] = []
     
-    # Ensure pricing is a dict
-    if not isinstance(normalized['pricing'], dict):
+    # Ensure time_info is an array
+    if isinstance(normalized['time_info'], str):
+        normalized['time_info'] = [normalized['time_info']]
+    elif not isinstance(normalized['time_info'], list):
+        normalized['time_info'] = []
+    
+    # Ensure pricing is a dict and parse if needed
+    pricing_raw = normalized['pricing']
+    if isinstance(pricing_raw, str):
+        # Try to parse string pricing (e.g., "€28.85" or "Free")
+        import re
+        pricing_raw = pricing_raw.strip()
+        if pricing_raw.lower() in ['free', 'gratis', 'gratuit']:
+            normalized['pricing'] = {'free': True}
+        else:
+            # Try to extract numeric value
+            match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', pricing_raw)
+            if match:
+                currency_symbol = match.group(1) or '€'
+                amount = float(match.group(2))
+                currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                normalized['pricing'] = {
+                    'amount': amount,
+                    'currency': currency_map.get(currency_symbol, 'EUR'),
+                    'details': pricing_raw
+                }
+            else:
+                normalized['pricing'] = {'details': pricing_raw}
+    elif isinstance(pricing_raw, list):
+        # If LLM returns array of strings, try to parse first one
+        if pricing_raw and isinstance(pricing_raw[0], str):
+            import re
+            prices = []
+            for price_str in pricing_raw:
+                match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', price_str)
+                if match:
+                    amount = float(match.group(2))
+                    prices.append(amount)
+            
+            if prices:
+                currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                currency_symbol = re.search(r'([€$£])', pricing_raw[0])
+                currency = currency_map.get(currency_symbol.group(1) if currency_symbol else '€', 'EUR')
+                if len(prices) == 1:
+                    normalized['pricing'] = {
+                        'amount': prices[0],
+                        'currency': currency,
+                        'details': ' | '.join(pricing_raw)
+                    }
+                else:
+                    normalized['pricing'] = {
+                        'min': min(prices),
+                        'max': max(prices),
+                        'currency': currency,
+                        'details': ' | '.join(pricing_raw)
+                    }
+            else:
+                normalized['pricing'] = {'details': ' | '.join(pricing_raw)}
+        else:
+            normalized['pricing'] = {}
+    elif not isinstance(pricing_raw, dict):
         normalized['pricing'] = {}
     
     return normalized

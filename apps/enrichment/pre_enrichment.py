@@ -147,19 +147,19 @@ class PreEnrichmentProcessor:
             logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")
             logger.info(f"   Location hint: {metadata.get('location_hint', 'None')}")
             
-            # Step 2: Build Context Doc from websites
-            logger.info("🌐 Step 2: Building Context Doc from websites...")
-            context_doc = await self._build_context_doc(
+            # Step 2: Scrape website content from URLs
+            logger.info("🌐 Step 2: Scraping website content...")
+            scraped_content = await self._scrape_website_content(
                 user_url=metadata.get('user_provided_url'),
                 qr_url=metadata.get('website_url')
             )
-            logger.info(f"✅ Context Doc built: {len(context_doc)} characters")
+            logger.info(f"✅ Scraped content: {len(scraped_content)} characters")
             
-            # Step 3: Run vision analysis with Context Doc
+            # Step 3: Run vision analysis with scraped content
             logger.info("👁️  Step 3: Running vision analysis...")
             vision_result = await self._run_vision_analysis(
                 image_path=metadata['file_path'],
-                context_doc=context_doc,
+                context_doc=scraped_content,  # Pass scraped content to help vision
                 location_hint=metadata.get('location_hint'),
                 extra_context=metadata.get('extra_context')
             )
@@ -173,6 +173,23 @@ class PreEnrichmentProcessor:
                 )
             
             logger.info(f"✅ Vision analysis complete: {len(vision_result.get('entities', []))} entities, {len(vision_result.get('events', []))} events")
+            
+            # Step 3b: Build comprehensive Context Document
+            logger.info("📋 Step 3b: Building comprehensive Context Document...")
+            from apps.enrichment.context.context_document import build_context_document
+            
+            context_doc = build_context_document(
+                poster_text=vision_result.get('poster_text', ''),
+                vision_result=vision_result,
+                vision_context=vision_result.get('vision_context', {}),
+                events=vision_result.get('events', []),
+                entities=vision_result.get('entities', []),
+                scraped_content=scraped_content,
+                user_provided_url=metadata.get('user_provided_url'),
+                location_hint=metadata.get('location_hint'),
+                extra_context=metadata.get('extra_context')
+            )
+            logger.info(f"✅ Context Document built: {len(context_doc)} characters")
             
             # Step 4: Infer location dynamically (NO hardcoded lists)
             location_hint = metadata.get('location_hint')
@@ -271,21 +288,23 @@ class PreEnrichmentProcessor:
         
         return dict(row)
     
-    async def _build_context_doc(
+    async def _scrape_website_content(
         self,
         user_url: Optional[str],
         qr_url: Optional[str]
     ) -> str:
         """
-        Build Context Doc from available URLs.
+        Scrape and synthesize website content from available URLs.
         
-        Scrapes user-provided URL and QR-detected URL, synthesizes into context.
+        Scrapes user-provided URL and QR-detected URL, synthesizes into content.
+        This content is later combined with vision analysis to build the
+        comprehensive Context Document.
         
         @param user_url: User-provided website URL
         @type user_url: Optional[str]
         @param qr_url: QR-detected website URL
         @type qr_url: Optional[str]
-        @return: Synthesized context document
+        @return: Synthesized website content
         @rtype: str
         """
         parts = []
@@ -678,16 +697,26 @@ class PreEnrichmentProcessor:
                 # Insert new events
                 for event in events:
                     # Map vision prompt key 'datetime' to database column 'event_datetime'
+                    # Also handle 'event_datetime' from website parser
                     event_datetime = event.get('datetime') or event.get('event_datetime')
-                    if event_datetime and isinstance(event_datetime, str):
-                        try:
-                            event_datetime = dateutil_parser.isoparse(event_datetime)
-                        except (ValueError, TypeError) as e:
-                            # SAFE TO CONTINUE: Invalid datetime string is set to None.
-                            # The event can still be stored without a datetime - other fields (title, description, etc.)
-                            # are sufficient for the frontend to display the event.
-                            logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                    if event_datetime:
+                        if isinstance(event_datetime, str):
+                            try:
+                                event_datetime = dateutil_parser.isoparse(event_datetime)
+                            except (ValueError, TypeError) as e:
+                                # SAFE TO CONTINUE: Invalid datetime string is set to None.
+                                # The event can still be stored without a datetime - other fields (title, description, etc.)
+                                # are sufficient for the frontend to display the event.
+                                logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                                event_datetime = None
+                        # If already a datetime object, use it directly
+                        elif hasattr(event_datetime, 'isoformat'):
+                            pass  # Already a datetime object
+                        else:
+                            logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
                             event_datetime = None
+                    else:
+                        event_datetime = None
                     
                     # Map vision prompt key 'datetimes' to database column 'event_datetimes'
                     event_datetimes = event.get('datetimes', []) or event.get('event_datetimes', [])
@@ -705,6 +734,44 @@ class PreEnrichmentProcessor:
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # Handle pricing - ensure it's a dict
+                    pricing = event.get('pricing', {})
+                    if isinstance(pricing, str):
+                        # If pricing is a string, wrap it in details field
+                        pricing = {'details': pricing}
+                    elif isinstance(pricing, list):
+                        # If pricing is an array, try to parse it
+                        import re
+                        prices = []
+                        for price_str in pricing:
+                            if isinstance(price_str, str):
+                                match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', price_str)
+                                if match:
+                                    prices.append(float(match.group(2)))
+                        if prices:
+                            currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                            currency_symbol = re.search(r'([€$£])', pricing[0] if pricing else '€')
+                            currency = currency_map.get(currency_symbol.group(1) if currency_symbol else '€', 'EUR')
+                            if len(prices) == 1:
+                                pricing = {'amount': prices[0], 'currency': currency, 'details': ' | '.join(pricing)}
+                            else:
+                                pricing = {'min': min(prices), 'max': max(prices), 'currency': currency, 'details': ' | '.join(pricing)}
+                        else:
+                            pricing = {'details': ' | '.join(pricing) if isinstance(p, str) else str(p) for p in pricing}
+                    elif not isinstance(pricing, dict):
+                        pricing = {}
+                    
+                    # Get schedule (DATE strings only) and time_info separately
+                    schedule = event.get('schedule', [])
+                    time_info = event.get('time_info', [])
+                    
+                    # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
+                    if time_info and not schedule and event_datetime:
+                        from datetime import datetime
+                        if isinstance(event_datetime, datetime):
+                            # Format as human-readable date
+                            schedule = [event_datetime.strftime('%A, %d %B %Y')]
+                    
                     await conn.execute("""
                         INSERT INTO events (
                             poster_id, title, description, schedule,
@@ -715,12 +782,12 @@ class PreEnrichmentProcessor:
                         poster_id,
                         event.get('title', 'Untitled Event'),
                         event.get('description', ''),
-                        event.get('schedule', []),
+                        schedule,
                         event_datetime,
                         parsed_datetimes if parsed_datetimes else None,
                         event.get('location', ''),
                         event.get('performers', []),
-                        json.dumps(event.get('pricing', {}))
+                        json.dumps(pricing)
                     )
         
         logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")

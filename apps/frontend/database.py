@@ -47,9 +47,11 @@ def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[s
     if address_components:
         for component in address_components:
             types = component.get('types', [])
-            if 'locality' in types:
-                venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
-                break
+            if isinstance(types, list) and 'locality' in types:
+                venue_city = component.get('longText') or component.get('longName') or component.get('long_name') or component.get('shortText') or component.get('shortName')
+                if venue_city:
+                    logger.debug(f"   Extracted city from addressComponents: {venue_city}")
+                    break
     
     # Strategy 2: Try address_components (old format)
     if not venue_city:
@@ -57,27 +59,85 @@ def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[s
         if address_components_old:
             for component in address_components_old:
                 types = component.get('types', [])
-                if 'locality' in types:
-                    venue_city = component.get('longText') or component.get('long_name')
-                    break
+                if isinstance(types, list) and 'locality' in types:
+                    venue_city = component.get('longText') or component.get('long_name') or component.get('long_name') or component.get('short_name')
+                    if venue_city:
+                        logger.debug(f"   Extracted city from address_components: {venue_city}")
+                        break
     
     # Strategy 3: Parse from formatted address (extract city part)
     if not venue_city:
-        address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
         if address:
             parts = [p.strip() for p in address.split(',')]
-            for part in parts[1:]:
+            # Typical formats:
+            # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
+            # "Street Address, City, Postal Code, Country"
+            # "Street Address, City, Country"
+            for i, part in enumerate(parts[1:], start=1):
                 words = part.split()
                 if not words:
                     continue
-                if words[0] and any(c.isdigit() for c in words[0]):
+                
+                # Check if this part starts with a postal code (digits or digits+letters)
+                # If so, extract city name that comes after the postal code
+                first_word = words[0]
+                if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
+                    # This part contains postal code - extract city from remaining words
                     city_words = []
-                    for word in words:
-                        if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
-                            city_words.append(word)
-                    if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                    for word in words[1:]:  # Skip postal code part
+                        # Skip country codes (short uppercase)
+                        if len(word) <= 3 and word.isupper() and word.isalpha():
+                            continue
+                        # Skip country names
+                        if word.lower() in ['nl', 'nederland', 'netherlands']:
+                            continue
+                        city_words.append(word)
+                    if city_words:
                         venue_city = ' '.join(city_words)
+                        logger.debug(f"   Extracted city from formatted address (postal code format): {venue_city} (from part: {part})")
                         break
+                    continue
+                
+                # If it's a known country name, skip
+                if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
+                    continue
+                
+                # This looks like a city part - extract it
+                city_words = []
+                for word in words:
+                    # Skip postal codes (all digits or digits+letters)
+                    if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
+                        continue
+                    # Skip country codes (short uppercase)
+                    if len(word) <= 3 and word.isupper() and word.isalpha():
+                        continue
+                    # Skip country names
+                    if word.lower() in ['nl', 'nederland', 'netherlands']:
+                        continue
+                    city_words.append(word)
+                if city_words:
+                    venue_city = ' '.join(city_words)
+                    logger.debug(f"   Extracted city from formatted address: {venue_city} (from part: {part})")
+                    break
+    
+    # Strategy 4: Try alternative field names
+    if not venue_city:
+        # Some APIs might store city directly
+        venue_city = google_places.get('city') or google_places.get('locality') or google_places.get('administrative_area_level_2')
+        if venue_city:
+            logger.debug(f"   Extracted city from direct field: {venue_city}")
+    
+    if not venue_city:
+        logger.debug(f"   Could not extract city from Google Places data. Available keys: {list(google_places.keys())[:10]}")
+        # Log a sample of the data structure for debugging
+        if address_components:
+            logger.debug(f"   addressComponents sample: {address_components[0] if address_components else 'empty'}")
+        elif address_components_old:
+            logger.debug(f"   address_components sample: {address_components_old[0] if address_components_old else 'empty'}")
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
+        if address:
+            logger.debug(f"   formatted address: {address}")
     
     return venue_city
 
@@ -212,6 +272,7 @@ class Database:
                 SELECT DISTINCT
                     p.poster_id,
                     v.vision_context,
+                    e.location as event_location,
                     ven.name as venue_name,
                     ven.google_places::text as venue_google_places
                 FROM posters p
@@ -231,13 +292,36 @@ class Database:
             
             for row in rows:
                 # Extract city from venue google_places data
+                city = None
                 venue_google_places_raw = row.get('venue_google_places')
                 if venue_google_places_raw:
                     google_places = self._parse_json(venue_google_places_raw)
                     if google_places:
                         city = extract_city_from_google_places(google_places)
-                        if city:
-                            cities_count[city] = cities_count.get(city, 0) + 1
+                
+                # Fallback: Extract city from event location if Google Places extraction failed
+                if not city:
+                    location = row.get('event_location')
+                    if location:
+                        # Try to extract city from location string (e.g., "Venue, City, Country")
+                        location_parts = [p.strip() for p in location.split(',')]
+                        # City is usually the second-to-last or last part (before country)
+                        for part in reversed(location_parts):
+                            part_lower = part.lower()
+                            # Skip country names
+                            if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
+                                continue
+                            # Skip if it looks like a postal code
+                            words = part.split()
+                            if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                                continue
+                            # This looks like a city
+                            if part and len(part) > 2 and len(part) < 50:
+                                city = part
+                                break
+                
+                if city:
+                    cities_count[city] = cities_count.get(city, 0) + 1
                 
                 # Extract venue name
                 venue_name = row.get('venue_name')
@@ -326,7 +410,7 @@ class Database:
                         e.title,
                         e.schedule,
                         e.event_datetime,
-                        e.location,
+                        e.location as event_location,
                         e.performers,
                         v.vision_context,
                         ven.name as venue_name,
@@ -371,8 +455,31 @@ class Database:
                     google_places = self._parse_json(venue_google_places_raw)
                     if google_places:
                         venue_city = extract_city_from_google_places(google_places)
-                        if not venue_city:
-                            logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}")
+                
+                # Fallback: Extract city from event location if Google Places extraction failed
+                if not venue_city:
+                    location = row.get('location')
+                    if location:
+                        # Try to extract city from location string (e.g., "Venue, City, Country")
+                        location_parts = [p.strip() for p in location.split(',')]
+                        # City is usually the second-to-last or last part (before country)
+                        for part in reversed(location_parts):
+                            part_lower = part.lower()
+                            # Skip country names
+                            if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
+                                continue
+                            # Skip if it looks like a postal code
+                            words = part.split()
+                            if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                                continue
+                            # This looks like a city
+                            if part and len(part) > 2 and len(part) < 50:
+                                venue_city = part
+                                logger.debug(f"   Extracted city from event location: {venue_city}")
+                                break
+                
+                if not venue_city:
+                    logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')} or location: {row.get('location')}")
                 
                 # Apply filters (case-insensitive matching)
                 # Filter by city
@@ -460,7 +567,7 @@ class Database:
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
-                    location=row['location'],
+                    location=row['event_location'],
                     venue_name=venue_name,
                     venue_city=venue_city,
                     performers=row['performers'],
@@ -502,6 +609,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
+                    p.user_provided_url, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
@@ -566,6 +674,8 @@ class Database:
                 audience_tags=event_row.get('audience_tags'),
                 website_url=event_row.get('website_url'),
                 website_source=event_row.get('website_source'),
+                user_provided_url=event_row.get('user_provided_url'),
+                ticketing_url=event_row.get('ticketing_url'),
                 enriched_at=event_row.get('enriched_at')
             )
             
@@ -718,6 +828,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
+                    p.user_provided_url, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,

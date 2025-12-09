@@ -70,6 +70,11 @@ async def delete_poster_by_id(poster_id: str):
             logger.info(f"Will delete: {entities_count} entities, {events_count} events, {vision_count} vision_analysis records")
             
             # Delete related data (order matters due to foreign keys)
+            # Note: This cascades to all related tables:
+            # - entities: All entities extracted from this poster
+            # - events: All events extracted from this poster
+            # - vision_analysis: Vision analysis results
+            # When poster is re-ingested, entities and events will be re-created in pre-enrichment stage
             logger.info("Deleting entities...")
             await conn.execute("DELETE FROM entities WHERE poster_id = $1", poster_id)
             
@@ -83,6 +88,11 @@ async def delete_poster_by_id(poster_id: str):
             await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
             
             logger.info(f"✅ Successfully deleted poster {poster_id} and all enrichment data")
+            logger.info("")
+            logger.info("NOTE: When re-ingesting this poster:")
+            logger.info("  - Entities will be re-extracted in Stage 2 (pre-enrichment)")
+            logger.info("  - Entities will be stored to database in Stage 3 (deep enrichment)")
+            logger.info("  - If --skip-deep-enrichment is used, entities won't be stored (only venue will be)")
             return True
                 
         finally:

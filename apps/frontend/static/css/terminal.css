@@ -481,10 +481,19 @@ footer.footer {
     display: flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none; /* Allow hover to pass through to card when overlay is hidden */
 }
 
+/* Show overlay when hovering card */
 .poster-card:hover .poster-card-overlay {
     opacity: 1;
+    pointer-events: auto; /* Enable pointer events when visible */
+}
+
+/* Keep overlay visible when hovering overlay itself (prevents flicker when moving to button) */
+.poster-card-overlay:hover {
+    opacity: 1 !important;
+    pointer-events: auto;
 }
 
 .poster-overlay-cta {
@@ -500,13 +509,22 @@ footer.footer {
     cursor: pointer;
     transition: all 0.2s ease;
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 15px color-mix(in srgb, var(--accent-color) 50%, transparent);
+    pointer-events: auto; /* Ensure button is always clickable when overlay is visible */
+    position: relative; /* Ensure button stays in stacking context */
+    z-index: 4; /* Higher than overlay to ensure it's interactive */
 }
 
 .poster-overlay-cta:hover {
     background: var(--accent-color);
-    color: var(--bg-primary);
+    color: #ffffff !important; /* Force white text for maximum contrast */
+    border-color: var(--accent-color);
     transform: translate(2px, 2px);
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+    /* Multi-layer text shadow for readability on both bright and dark accent colors */
+    text-shadow: 
+        0 0 2px rgba(0, 0, 0, 0.8),
+        0 1px 3px rgba(0, 0, 0, 0.6),
+        0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* Empty State - SVG Pattern */
@@ -605,7 +623,8 @@ footer.footer {
 .poster-meta-location {
     /* Ensure venue/city line never wraps */
     flex-wrap: nowrap;
-    overflow: hidden;
+    overflow: visible !important; /* Force city badge to be visible - overrides .poster-meta-item overflow */
+    min-width: 0; /* Ensure flex children can shrink */
 }
 
 .poster-status-dot {
@@ -656,8 +675,8 @@ footer.footer {
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0; /* Critical for ellipsis in flex */
-    flex: 1 1 auto; /* Allow to shrink, city badge takes priority */
-    max-width: 100%; /* Prevent overflow */
+    flex: 1 1 0; /* Shrink aggressively to make room for city badge */
+    max-width: calc(100% - 100px); /* Reserve more space for city badge and icon */
 }
 
 /* City Badge - Terminal Tag Style - Never Wraps */
@@ -675,8 +694,12 @@ footer.footer {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     animation: badge-pop 0.3s ease-out;
-    flex-shrink: 0; /* Never shrink the city badge */
+    flex-shrink: 0 !important; /* Never shrink the city badge - force priority */
     white-space: nowrap; /* Ensure badge text never wraps */
+    position: relative; /* Ensure badge is positioned correctly */
+    z-index: 2; /* Higher z-index to ensure badge appears above other elements */
+    visibility: visible !important; /* Force visibility */
+    opacity: 1 !important; /* Force opacity */
 }
 
 @keyframes badge-pop {
