@@ -99,21 +99,59 @@ def extract_city_from_google_places(google_places: Optional[Dict[str, Any]]) -> 
                     venue_city = component.get('longText') or component.get('long_name')
                     break
     
-    # Strategy 3: Parse from formatted address
+    # Strategy 3: Parse from formatted address (extract city part)
     if not venue_city:
-        address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
         if address:
             parts = [p.strip() for p in address.split(',')]
-            for part in parts[1:]:
+            # Typical formats:
+            # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
+            # "Street Address, City, Postal Code, Country"
+            # "Street Address, City, Country"
+            for i, part in enumerate(parts[1:], start=1):
                 words = part.split()
-                if words and any(c.isdigit() for c in words[0]):
+                if not words:
+                    continue
+                
+                # Check if this part starts with a postal code (digits or digits+letters)
+                # If so, extract city name that comes after the postal code
+                first_word = words[0]
+                if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
+                    # This part contains postal code - extract city from remaining words
                     city_words = []
-                    for word in words:
-                        if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
-                            city_words.append(word)
-                    if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                    for word in words[1:]:  # Skip postal code part
+                        # Skip country codes (short uppercase)
+                        if len(word) <= 3 and word.isupper() and word.isalpha():
+                            continue
+                        # Skip country names
+                        if word.lower() in ['nl', 'nederland', 'netherlands']:
+                            continue
+                        city_words.append(word)
+                    if city_words:
                         venue_city = ' '.join(city_words)
                         break
+                    continue
+                
+                # If it's a known country name, skip
+                if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
+                    continue
+                
+                # This looks like a city part - extract it
+                city_words = []
+                for word in words:
+                    # Skip postal codes (all digits or digits+letters)
+                    if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
+                        continue
+                    # Skip country codes (short uppercase)
+                    if len(word) <= 3 and word.isupper() and word.isalpha():
+                        continue
+                    # Skip country names
+                    if word.lower() in ['nl', 'nederland', 'netherlands']:
+                        continue
+                    city_words.append(word)
+                if city_words:
+                    venue_city = ' '.join(city_words)
+                    break
     
     return venue_city
 

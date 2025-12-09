@@ -141,9 +141,17 @@
      */
     function shouldAnimateText(element) {
         const text = element.textContent || '';
-        const charCount = text.trim().length;
-        // Skip animation for text longer than 100 characters (short paragraph threshold)
-        return charCount <= 100;
+        const trimmedText = text.trim();
+        
+        // Count words (split by whitespace and filter out empty strings)
+        const words = trimmedText.split(/\s+/).filter(word => word.length > 0);
+        const wordCount = words.length;
+        
+        // Skip animation for text with 10 or more words (long paragraphs)
+        // Also skip if character count exceeds 100 (backup check)
+        const charCount = trimmedText.length;
+        
+        return wordCount < 10 && charCount <= 100;
     }
     
     /**

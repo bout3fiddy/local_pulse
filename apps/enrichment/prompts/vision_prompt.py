@@ -90,12 +90,20 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     {{
       "title": str,
       "description": str,
-      "datetime": str,
-      "datetimes": [str],
-      "schedule": [str],
+      "datetime": str,  # ISO 8601 format: "2026-02-03T21:30:00+01:00" (REQUIRED if date is visible)
+      "datetimes": [str],  # Array of ISO 8601 datetimes for multi-day events
+      "schedule": [str],  # Human-readable DATE strings ONLY (e.g., ["Tuesday, 3 February 2026"])
+      "time_info": [str],  # Time schedule info (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
       "location": str,
       "performers": [str],
-      "pricing": [str]
+      "pricing": {{
+        "free": bool,  # true if event is free
+        "min": float,  # Minimum price (null if not applicable)
+        "max": float,  # Maximum price (null if not applicable)
+        "amount": float,  # Single price amount (null if range or free)
+        "currency": str,  # Currency code (e.g., "EUR", "USD")
+        "details": str  # Verbose pricing details (e.g., "U-pas tickets: €5 at box office")
+      }}
     }}
   ],
   "entities": [
@@ -120,6 +128,29 @@ Rules:
 - Provide empty strings or empty lists when data is missing
 - Ensure "confidence" is a numeric value between 0 and 1
 - Ensure "importance_score" is a numeric value between 0.0 and 1.0
+
+CRITICAL DATE/TIME EXTRACTION RULES:
+- "datetime": MUST be ISO 8601 format with timezone (e.g., "2026-02-03T21:30:00+01:00")
+  * Extract the actual event DATE from the poster (e.g., "3 FEBRUARI", "February 3")
+  * If year is missing, infer from context (current year if date hasn't passed, next year if it has)
+  * If time is missing, use 00:00:00 for date-only events
+  * Use appropriate timezone (+01:00 for CET, +02:00 for CEST, etc.)
+- "schedule": Array of human-readable DATE strings ONLY (e.g., ["Tuesday, 3 February 2026"])
+  * Do NOT include time information here - use "time_info" for that
+  * Format: Day name, day number, month name, year
+- "time_info": Array of time schedule strings (e.g., ["Doors open: 19:30", "Support act: 20:30"])
+  * Include doors open times, support act times, main act times
+  * Keep descriptive and human-readable
+
+CRITICAL PRICING EXTRACTION RULES:
+- "pricing": MUST be a structured object, NOT an array of strings
+- Extract numeric price values from text (e.g., "€28.85" → amount: 28.85, currency: "EUR")
+- If multiple price tiers exist:
+  * Set "min" to lowest price, "max" to highest price
+  * Put verbose details in "details" field
+- If single price: Set "amount" field
+- If free/gratis: Set "free": true
+- Always include "currency" if price is found (default to "EUR" for European events)
 
 IMPORTANCE SCORING (importance_score field):
 Score each entity based on visual hierarchy and prominence on the poster:
@@ -148,7 +179,14 @@ For "entity_type": Classify each entity using EXACTLY one of these types:
   * "visual_artist" - Illustrators, designers, visual artists, non-musical performers
   * "venue" - Physical locations (clubs, theaters, galleries, pubs, cultural centers)
   * "organization" - NGOs, collectives, activist groups, sponsors, funders
-  * "event" - Event series, festivals, recurring event brands
+  * "event" - Event series, festivals, recurring event brands (NOT album names, song titles, or individual event instances)
+  
+CRITICAL: Do NOT classify album names, song titles, or individual event instances as "event" entities.
+  - Album names (e.g., "Medicine Show", "Dark Side of the Moon") are NOT entities - they are metadata
+  - Song titles are NOT entities - they are metadata
+  - Individual event instances are NOT entities - they belong in the "events" array
+  - Only classify recurring event series, festival brands, or promoter names as "event" entities
+  - If unsure whether something is an album/song vs event series, do NOT extract it as an entity
 
 For "event_type": Detect the primary event category based on visual cues and content:
   * "music" - Concerts, festivals, band names, music venues, musical instruments

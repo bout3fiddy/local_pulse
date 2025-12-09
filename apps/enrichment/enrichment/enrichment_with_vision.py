@@ -165,19 +165,33 @@ class EnrichmentWithVision:
                             # This ensures date/time from parsing takes precedence
                             event_datetime = parsed_event_data.get('event_datetime')
                             schedule = parsed_event_data.get('schedule', [])
+                            time_info = parsed_event_data.get('time_info', [])
+                            pricing = parsed_event_data.get('pricing', {})
                             
                             if event_datetime:
                                 events[0]['event_datetime'] = event_datetime
+                                events[0]['datetime'] = event_datetime  # Also set 'datetime' for vision prompt compatibility
                                 logger.info(f"   ✅ Set event_datetime from parsing: {event_datetime}")
                             
                             if schedule:
                                 events[0]['schedule'] = schedule
                                 logger.info(f"   ✅ Set schedule from parsing: {schedule}")
                             
-                            # Merge other fields
-                            events[0].update(parsed_event_data)
+                            if time_info:
+                                events[0]['time_info'] = time_info
+                                logger.info(f"   ✅ Set time_info from parsing: {time_info}")
+                            
+                            if pricing:
+                                events[0]['pricing'] = pricing
+                                logger.info(f"   ✅ Set pricing from parsing: {pricing}")
+                            
+                            # Merge other fields (but don't override the ones we just set)
+                            for key, value in parsed_event_data.items():
+                                if key not in ['event_datetime', 'datetime', 'schedule', 'time_info', 'pricing']:
+                                    events[0][key] = value
+                            
                             logger.info(f"✅ Augmented event with parsed {'website' if website_content and len(website_content) > 100 else 'poster'} data: {parsed_event_data.get('event_datetime', 'no datetime')}")
-                            logger.info(f"   Event now has: title={events[0].get('title')}, event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}")
+                            logger.info(f"   Event now has: title={events[0].get('title')}, event_datetime={events[0].get('event_datetime')}, schedule={events[0].get('schedule')}, time_info={events[0].get('time_info')}")
                         else:
                             # Create new event from website/poster data
                             events = [parsed_event_data]
@@ -266,7 +280,9 @@ class EnrichmentWithVision:
                     entity_confidence,
                     entity_insights,
                     vision_context,
-                    raw_results
+                    raw_results,
+                    poster_text=poster_text,
+                    website_content=website_content
                 )
                 
                 # Store consolidated data (retain raw provider payload for re-evaluation)
@@ -377,7 +393,8 @@ class EnrichmentWithVision:
                         venue_entity = await self._extract_venue_from_location(
                             event_location=event_location,
                             vision_context=vision_context,
-                            poster_text=poster_text
+                            poster_text=poster_text,
+                            website_content=website_content
                         )
                         if venue_entity:
                             enriched_entities.append(venue_entity)
@@ -409,7 +426,8 @@ class EnrichmentWithVision:
                                 venue_entity = await self._extract_venue_from_location(
                                     event_location=venue_name,
                                     vision_context=vision_context,
-                                    poster_text=poster_text
+                                    poster_text=poster_text,
+                                    website_content=website_content
                                 )
                                 if venue_entity:
                                     enriched_entities.append(venue_entity)
@@ -423,6 +441,18 @@ class EnrichmentWithVision:
             processing_time = time.time()
             
             logger.info(f"✅ Enrichment complete: {total_api_calls} API calls")
+            
+            # FINAL ENTITY SCREENING: Filter out irrelevant entities using LLM
+            # This catches misclassified items (albums as events, songs as performers, etc.)
+            logger.info(f"🔍 Running final entity screening...")
+            enriched_entities = await self._screen_entities_for_relevance(
+                entities=enriched_entities,
+                events=events,
+                vision_context=vision_context,
+                poster_text=poster_text,
+                website_content=website_content
+            )
+            logger.info(f"   ✅ {len(enriched_entities)} entities passed screening")
             
             # Enhance event descriptions with all enriched context (MAK-32)
             logger.info(f"🎨 Enhancing event descriptions with enriched context...")
@@ -450,6 +480,7 @@ class EnrichmentWithVision:
             # STEP: Extract website URL with priority: QR > Event-specific URL > Venue homepage > Performer website
             website_url = None
             website_source = None
+            event_page_content = ""  # Track event-specific page content for context doc
             
             # Priority 1: QR code URL (always wins if available)
             if qr_url:
@@ -467,11 +498,98 @@ class EnrichmentWithVision:
                     website_url = event_specific_url['url']
                     website_source = event_specific_url['source']
                     logger.info(f"🌐 Found event-specific venue URL: {website_url}")
+                    
+                    # CRITICAL: Scrape the event-specific page for pricing/time data
+                    # This fills gaps when user only provided venue homepage
+                    try:
+                        from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
+                        from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
+                        
+                        logger.info(f"🔍 Scraping event-specific page for pricing/time data...")
+                        
+                        scraped_event_page = await scrape_and_synthesize_website(
+                            url=website_url,
+                            poster_text=poster_text,
+                            vision_context=vision_context,
+                            api_key=os.getenv('OPENROUTER_API_KEY'),
+                            model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite')
+                        )
+                        
+                        if scraped_event_page and len(scraped_event_page) > 50:
+                            event_page_content = scraped_event_page  # Save for context doc
+                            logger.info(f"   📄 Scraped {len(scraped_event_page)} chars from event page")
+                            
+                            # Parse the event page for structured data
+                            parsed_event_data = await parse_website_for_event_data(
+                                website_content=scraped_event_page,
+                                poster_text=poster_text,
+                                vision_context=vision_context,
+                                api_key=os.getenv('OPENROUTER_API_KEY'),
+                                model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite'),
+                                use_poster_text_fallback=False
+                            )
+                            
+                            if parsed_event_data and events:
+                                # Update event with extracted pricing/time data
+                                # Only update fields that were missing or had placeholder values
+                                event = events[0]
+                                
+                                # Update pricing if it was missing/placeholder
+                                new_pricing = parsed_event_data.get('pricing', {})
+                                old_pricing = event.get('pricing', {})
+                                if new_pricing and isinstance(new_pricing, dict):
+                                    # Check if we have actual price data (not just placeholder)
+                                    has_new_price = (
+                                        new_pricing.get('free') or 
+                                        new_pricing.get('min') is not None or 
+                                        new_pricing.get('max') is not None or 
+                                        new_pricing.get('amount') is not None
+                                    )
+                                    old_has_placeholder = (
+                                        not old_pricing or
+                                        (old_pricing.get('details') and 'not visible' in old_pricing.get('details', '').lower())
+                                    )
+                                    if has_new_price or (old_has_placeholder and new_pricing.get('details')):
+                                        event['pricing'] = new_pricing
+                                        logger.info(f"   ✅ Updated pricing from event page: {new_pricing}")
+                                
+                                # Update time_info if missing
+                                new_time_info = parsed_event_data.get('time_info', [])
+                                if new_time_info and not event.get('time_info'):
+                                    event['time_info'] = new_time_info
+                                    logger.info(f"   ✅ Updated time_info from event page: {new_time_info}")
+                                
+                                # Update schedule if it was missing  
+                                new_schedule = parsed_event_data.get('schedule', [])
+                                if new_schedule and not event.get('schedule'):
+                                    event['schedule'] = new_schedule
+                                    logger.info(f"   ✅ Updated schedule from event page: {new_schedule}")
+                        else:
+                            logger.info(f"   ⚠️  Event page scrape returned insufficient content")
+                    except Exception as e:
+                        logger.warning(f"   ⚠️  Failed to scrape event-specific page: {e}")
                 else:
                     # Priority 3: Venue homepage or performer website
                     website_url, website_source = self._extract_website_from_entities(enriched_entities)
                     if website_url:
                         logger.info(f"🌐 Found website URL from entities: {website_url} ({website_source})")
+            
+            # Update Context Document with enrichment results
+            logger.info("📋 Updating Context Document with enrichment results...")
+            from apps.enrichment.context.context_document import ContextDocumentBuilder
+            
+            context_builder = ContextDocumentBuilder()
+            updated_context_doc = context_builder.build(
+                poster_text=poster_text,
+                vision_context=vision_context,
+                events=events,
+                entities=entities,  # Raw entities from vision
+                scraped_content=website_content,
+                enriched_entities=enriched_entities,  # Enriched entities
+                website_url=website_url,  # Event-specific or venue URL
+                event_page_content=event_page_content  # Content from event-specific page
+            )
+            logger.info(f"   ✅ Context Document updated: {len(updated_context_doc)} characters")
             
             enrichment_data = {
                 'entities': enriched_entities,
@@ -481,6 +599,7 @@ class EnrichmentWithVision:
                 'total_api_calls': total_api_calls,
                 'website_url': website_url,
                 'website_source': website_source,
+                'context_document': updated_context_doc,  # Include updated context doc
                 'already_stored': False
             }
             
@@ -701,6 +820,140 @@ class EnrichmentWithVision:
         
         return website_url, website_source
     
+    async def _screen_entities_for_relevance(
+        self,
+        entities: List[Dict[str, Any]],
+        events: List[Dict[str, Any]],
+        vision_context: Dict[str, Any],
+        poster_text: str,
+        website_content: str = ""
+    ) -> List[Dict[str, Any]]:
+        """
+        Screen enriched entities and filter out irrelevant ones.
+        
+        Uses LLM to validate each entity against the event context, removing
+        misclassified items like albums classified as events, songs as performers, etc.
+        
+        @param entities: List of enriched entities to screen
+        @type entities: List[Dict[str, Any]]
+        @param events: List of events for context
+        @type events: List[Dict[str, Any]]
+        @param vision_context: Vision analysis context
+        @type vision_context: Dict[str, Any]
+        @param poster_text: Poster text for context
+        @type poster_text: str
+        @param website_content: Context document scraped from user-provided URL
+        @type website_content: str
+        @return: Filtered list of relevant entities
+        @rtype: List[Dict[str, Any]]
+        """
+        if not entities:
+            return entities
+        
+        try:
+            from apps.enrichment.core.openrouter import OpenRouterClient
+            
+            # Build context summary
+            event_title = events[0].get('title', '') if events else ''
+            event_desc = events[0].get('description', '') if events else ''
+            theme = vision_context.get('overall_theme', '') if vision_context else ''
+            
+            # Build entity summary for screening
+            entity_summaries = []
+            for i, entity in enumerate(entities):
+                entity_summaries.append({
+                    'index': i,
+                    'name': entity.get('name', ''),
+                    'type': entity.get('entity_type', ''),
+                    'confidence': entity.get('confidence', 0),
+                    'description': (entity.get('biography', '') or entity.get('description', '') or '')[:200]
+                })
+            
+            # Use a capable model for this important screening task
+            screening_model = os.getenv('OPENROUTER_MODEL_PREMIUM', 'google/gemini-2.5-flash')
+            
+            client = OpenRouterClient(
+                api_key=os.getenv('OPENROUTER_API_KEY'),
+                model=screening_model
+            )
+            
+            # Truncate website_content for prompt
+            truncated_website_content = website_content[:1000] if website_content else ''
+            
+            prompt = f"""You are validating extracted entities for an event poster. The event could be ANY type: concert, art market, protest, language cafe, community gathering, workshop, etc.
+
+EVENT CONTEXT:
+- Event Title: {event_title}
+- Theme: {theme}
+- Poster Text: {poster_text[:800] if poster_text else 'N/A'}
+
+CONTEXT DOCUMENT (scraped from user-provided URL):
+{truncated_website_content if truncated_website_content else 'N/A'}
+
+ENTITIES TO VALIDATE:
+{json.dumps(entity_summaries, indent=2)}
+
+CRITICAL: Analyze each entity against ALL available context (poster text + context document).
+
+REMOVE an entity if ANY of these apply:
+1. It's a WORK/PRODUCT name misclassified as an entity:
+   - Album, song, book, artwork, recipe, project that the main entity creates/performs/presents
+   - Look for patterns: "[Entity] performs/presents/showcases [Work]", "[Work] in its entirety"
+2. It's REDUNDANT - essentially the same as another entity or subset of another
+3. It's a GENERIC term - not a specific identifiable entity (e.g., "concert", "workshop", "event")
+4. It's part of the event TITLE rather than a separate entity
+5. The context document reveals it's NOT a real entity (e.g., it's described as a product, album, theme, etc.)
+
+KEEP an entity if:
+- It's the PRIMARY organizer, performer, host, or creator featured on the poster
+- It's a VENUE or location where the event takes place
+- It's a GUEST, collaborator, or featured participant
+- It's a legitimate organization, group, or person involved in the event
+
+Return ONLY a JSON array of indices to KEEP: [0, 2] means keep indices 0 and 2.
+Return ONLY the JSON array, no explanation."""
+
+            response = client.generate_text(
+                prompt,
+                max_tokens=100,
+                temperature=0.1
+            )
+            
+            # Parse response
+            try:
+                # Clean response
+                cleaned = response.strip()
+                if '```' in cleaned:
+                    cleaned = cleaned.split('```')[1].split('```')[0].strip()
+                    if cleaned.startswith('json'):
+                        cleaned = cleaned[4:].strip()
+                
+                kept_indices = json.loads(cleaned)
+                
+                if isinstance(kept_indices, list) and all(isinstance(i, int) for i in kept_indices):
+                    # Filter entities
+                    original_count = len(entities)
+                    filtered = [entities[i] for i in kept_indices if 0 <= i < len(entities)]
+                    removed_count = original_count - len(filtered)
+                    
+                    if removed_count > 0:
+                        # Log which entities were removed
+                        for i, entity in enumerate(entities):
+                            if i not in kept_indices:
+                                logger.info(f"   🚫 Removed entity: {entity.get('name')} (type: {entity.get('entity_type')}) - LLM screening")
+                    
+                    return filtered
+                    
+            except (json.JSONDecodeError, ValueError) as e:
+                logger.warning(f"   ⚠️  Entity screening parse error: {e}, keeping all entities")
+                return entities
+                
+        except Exception as e:
+            logger.warning(f"   ⚠️  Entity screening failed: {e}, keeping all entities")
+            return entities
+        
+        return entities
+    
     async def _run_enrichment_providers(
         self,
         entity: Dict[str, Any],
@@ -848,7 +1101,8 @@ class EnrichmentWithVision:
         self,
         event_location: str,
         vision_context: Dict[str, Any],
-        poster_text: str
+        poster_text: str,
+        website_content: str = ""
     ) -> Optional[Dict[str, Any]]:
         """
         Extract venue entity from event.location string.
@@ -862,6 +1116,8 @@ class EnrichmentWithVision:
         @type vision_context: Dict[str, Any]
         @param poster_text: Poster text for context
         @type poster_text: str
+        @param website_content: Context document scraped from user-provided URL
+        @type website_content: str
         @return: Venue entity dict or None if extraction fails
         @rtype: Optional[Dict[str, Any]]
         """
@@ -903,7 +1159,9 @@ class EnrichmentWithVision:
                 venue_entity['confidence'],
                 venue_entity['insights'],
                 vision_context,
-                raw_results
+                raw_results,
+                poster_text=poster_text,
+                website_content=website_content
             )
             
             # Build enriched venue entity
@@ -1060,6 +1318,21 @@ class EnrichmentWithVision:
                         enrichment_data.get('website_url'),
                         enrichment_data.get('website_source')
                     )
+                    
+                    # Update Context Document in vision_analysis
+                    # This is THE source of truth that combines all information
+                    context_document = enrichment_data.get('context_document', '')
+                    if context_document:
+                        await conn.execute("""
+                            UPDATE vision_analysis
+                            SET website_content = $2,
+                                updated_at = NOW()
+                            WHERE poster_id = $1
+                        """,
+                            poster_id,
+                            context_document
+                        )
+                        logger.info(f"   ✅ Updated Context Document: {len(context_document)} chars")
             
             logger.info(f"💾 Stored enrichment results for poster_id={poster_id}")
             return True

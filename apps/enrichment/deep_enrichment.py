@@ -28,6 +28,7 @@ Design Decisions:
 
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -153,8 +154,13 @@ class DeepEnrichmentProcessor:
             location_hint = poster_metadata.get('location_hint')
             
             # Step 2: Get top 5 entities (excluding venues)
+            # Per architecture: LLM should rank entities, but we use vision's importance_score
+            # which is already a ranking based on visual prominence
             entities = vision_data['entities']
             top_entities = self._get_top_entities(entities, max_count=5)
+            
+            if len(top_entities) < len([e for e in entities if not EntityType.normalize(e.get('entity_type', '')).is_venue]):
+                logger.info(f"   Limited to top {len(top_entities)} entities (from {len(entities)} total, max 5)")
             
             if not top_entities:
                 logger.warning("No entities to enrich")
@@ -245,28 +251,45 @@ class DeepEnrichmentProcessor:
         Get top N entities by importance_score, excluding venues.
         
         Venues are handled by Google Places in Stage 2, so we skip them here.
+        Limits to max_count entities (default 5) as per architecture spec.
         
         @param entities: List of entities from vision analysis
         @type entities: List[Dict[str, Any]]
-        @param max_count: Maximum number of entities to return
+        @param max_count: Maximum number of entities to return (default: 5)
         @type max_count: int
         @return: Top N entities sorted by importance_score
         @rtype: List[Dict[str, Any]]
         """
+        if not entities:
+            return []
+        
         # Filter out venues (handled by Google Places in Stage 2)
         non_venue_entities = [
             e for e in entities 
             if not EntityType.normalize(e.get('entity_type', '')).is_venue
         ]
         
+        logger.info(f"   Filtered {len(non_venue_entities)} non-venue entities from {len(entities)} total")
+        
         # Sort by importance_score descending (vision's ranking)
+        # Entities without importance_score default to 0.5 (middle priority)
         sorted_entities = sorted(
             non_venue_entities,
             key=lambda e: e.get('importance_score', 0.5),
             reverse=True
         )
         
-        return sorted_entities[:max_count]
+        # Limit to max_count (but allow fewer if not enough quality entities)
+        top_entities = sorted_entities[:max_count]
+        
+        # Log ranking details
+        if top_entities:
+            logger.info(f"   Top {len(top_entities)} entities by importance_score:")
+            for i, entity in enumerate(top_entities, 1):
+                score = entity.get('importance_score', 0.5)
+                logger.info(f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}")
+        
+        return top_entities
     
     async def _load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -752,6 +775,32 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # Handle pricing - ensure it's a dict
+                    pricing = event.get('pricing', {})
+                    if isinstance(pricing, str):
+                        # If pricing is a string, wrap it in details field
+                        pricing = {'details': pricing}
+                    elif isinstance(pricing, list):
+                        # If pricing is an array, try to parse it
+                        prices = []
+                        for price_str in pricing:
+                            if isinstance(price_str, str):
+                                match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', price_str)
+                                if match:
+                                    prices.append(float(match.group(2)))
+                        if prices:
+                            currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                            currency_symbol = re.search(r'([€$£])', pricing[0] if pricing else '€')
+                            currency = currency_map.get(currency_symbol.group(1) if currency_symbol else '€', 'EUR')
+                            if len(prices) == 1:
+                                pricing = {'amount': prices[0], 'currency': currency, 'details': ' | '.join(pricing)}
+                            else:
+                                pricing = {'min': min(prices), 'max': max(prices), 'currency': currency, 'details': ' | '.join(pricing)}
+                        else:
+                            pricing = {'details': ' | '.join(pricing) if isinstance(p, str) else str(p) for p in pricing}
+                    elif not isinstance(pricing, dict):
+                        pricing = {}
+                    
                     await conn.execute("""
                         INSERT INTO events (
                             poster_id, title, description, schedule,
@@ -767,7 +816,7 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         parsed_datetimes if parsed_datetimes else None,
                         event.get('location', ''),
                         event.get('performers', []),
-                        json.dumps(event.get('pricing', {}))
+                        json.dumps(pricing)
                     )
         
         logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
