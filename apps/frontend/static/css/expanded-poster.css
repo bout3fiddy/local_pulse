@@ -1,0 +1,828 @@
+/* Expanded Poster Card Styles - DO NOT MODIFY terminal.css */
+
+/* Expanded Card Wrapper State */
+.poster-card-wrapper.is-expanded {
+    /* Force expanded card to be first in grid (top-left) */
+    order: -1;
+    
+    /* Span 2x2 in parent poster-wall grid */
+    grid-column: span 2;
+    grid-row: span 2;
+    z-index: 50;
+    position: relative;
+    
+    /* Internal layout: 2 columns side by side */
+    display: grid;
+    grid-template-columns: var(--poster-card-width) 1fr;
+    grid-template-rows: 1fr; /* Single row, both columns same height */
+    gap: 0;
+    
+    /* Constrain total height */
+    max-height: 80vh;
+    overflow: hidden;
+}
+
+/* All non-expanded cards maintain natural order */
+.poster-card-wrapper {
+    order: 0;
+}
+
+/* Left column: poster stays at intrinsic size */
+.poster-card-wrapper.is-expanded .poster-card {
+    width: var(--poster-card-width);
+    max-width: var(--poster-card-width);
+    height: 100%; /* Fill the row height */
+    overflow: hidden;
+}
+
+/* When expanded, keep poster image container at its ORIGINAL size */
+.poster-card-wrapper.is-expanded .poster-image-container {
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--poster-card-aspect); /* Maintain poster aspect ratio */
+    max-width: var(--poster-card-width); /* Ensure it never exceeds card width */
+}
+
+.poster-card-wrapper.is-expanded .poster-image-container img {
+    /* Keep original image size - no changes */
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* When expanded, the card info area stays the same */
+.poster-card-wrapper.is-expanded .poster-card-info {
+    padding: 1em;
+}
+
+/* Subtle border glow for expanded card (replaces full-screen backdrop) */
+.poster-card-wrapper.is-expanded::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border: 2px solid var(--accent-color);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--accent-color) 30%, transparent);
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* No grid track animations - let grid snap to new layout instantly */
+/* Only animate visual properties like shadow/opacity for smooth feel */
+.poster-card-wrapper {
+    transition: box-shadow 0.3s ease-out;
+}
+
+/* Ensure other cards animate smoothly when one expands */
+.poster-wall {
+    transition: grid-template-columns 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Visual enhancements for expanded card (border, shadow) */
+.poster-card-wrapper.is-expanded .poster-card {
+    border-color: var(--accent-color);
+    border-width: 2px;
+    border-bottom-width: 3px;
+    box-shadow: 8px 8px 0 var(--shadow), 0 0 40px color-mix(in srgb, var(--accent-color) 40%, transparent);
+    /* Card width is constrained above - this just adds visual effects */
+}
+
+/* Expanded Card Container - target both class names */
+.poster-expansion-content,
+.poster-expansion-container {
+    display: none;
+    opacity: 0;
+    transition: opacity 0.3s ease-out;
+}
+
+/* Right column: scrollable info */
+.poster-card-wrapper.is-expanded .poster-expansion-content,
+.poster-card-wrapper.is-expanded .poster-expansion-container {
+    display: block;
+    opacity: 1;
+    height: 100%; /* Fill the row height */
+    overflow-y: auto;
+    background: var(--bg-secondary);
+}
+
+/* Expanded Content Inner - appears below the existing card */
+.expanded-content-inner {
+    padding: 2em;
+    padding-top: 1.5em;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* Content Grid - 2 column layout (Venue | Artists) */
+.expanded-content-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2em;
+    margin-bottom: 2em;
+}
+
+/* Content Column */
+.expanded-content-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+/* Quick Info Block */
+.expanded-quick-info {
+    margin-bottom: 1.5em;
+}
+
+.expanded-info-item {
+    display: flex;
+    gap: 0.75em;
+    margin-bottom: 0.75em;
+    font-size: 0.9em;
+    color: var(--fg-primary);
+}
+
+.expanded-info-label {
+    color: var(--accent-green);
+    font-weight: 700;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    min-width: 60px;
+}
+
+/* Venue Section Styles */
+.expanded-venue-section {
+    margin-top: 2em;
+    margin-bottom: 2em;
+    padding-top: 1.5em;
+    border-top: 1px solid var(--border-color);
+}
+
+.expanded-venue-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-address {
+    color: var(--fg-secondary);
+    font-size: 0.9em;
+    line-height: 1.5;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-rating {
+    color: var(--accent-yellow);
+    font-size: 0.95em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-link {
+    display: inline-block;
+    padding: 0.5em 1em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    margin-top: 0.5em;
+}
+
+.expanded-venue-link:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Artists Column Styles */
+.expanded-artists-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+.expanded-artists-section {
+    margin-top: 2em;
+}
+
+.expanded-artist-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    padding: 1em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    transition: all 0.2s ease;
+    margin-bottom: 1em;
+}
+
+.expanded-artist-item:hover {
+    border-color: var(--accent-cyan);
+}
+
+.expanded-artist-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75em;
+    flex-wrap: wrap;
+}
+
+.expanded-artist-item .expanded-artist-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.1em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.expanded-artist-match {
+    color: var(--accent-green);
+    font-size: 0.85em;
+    font-weight: 600;
+}
+
+.expanded-artist-item .expanded-artist-type {
+    color: var(--accent-purple);
+    font-style: italic;
+    font-size: 0.85em;
+    margin-top: -0.5em;
+}
+
+.expanded-artist-description {
+    color: var(--fg-secondary);
+    font-size: 0.9em;
+    line-height: 1.6;
+    margin-top: 0.5em;
+}
+
+.expanded-artist-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.5em;
+}
+
+.expanded-artist-genres .expanded-genre-tag {
+    display: inline-block;
+    padding: 0.25em 0.6em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    font-size: 0.8em;
+    border-radius: 2px;
+}
+
+.expanded-news-section {
+    margin-top: 1em;
+    padding-top: 1em;
+    border-top: 1px solid var(--border-color);
+}
+
+.expanded-news-header {
+    color: var(--accent-yellow);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.75em;
+    display: block;
+}
+
+.expanded-news-mentions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-news-link {
+    display: block;
+    color: var(--fg-secondary);
+    font-size: 0.85em;
+    text-decoration: none;
+    padding: 0.5em;
+    background: var(--bg-secondary);
+    border-left: 2px solid var(--accent-yellow);
+    transition: all 0.2s ease;
+}
+
+.expanded-news-link:hover {
+    color: var(--accent-yellow);
+    background: var(--bg-tertiary);
+    padding-left: 0.75em;
+}
+
+.expanded-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.75em;
+}
+
+.expanded-social-link {
+    display: inline-block;
+    padding: 0.4em 0.8em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    text-decoration: none;
+    font-size: 0.8em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.expanded-social-link:hover {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+}
+
+.expanded-artist-spotify-link {
+    display: inline-block;
+    padding: 0.5em 1em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    margin-top: 0.75em;
+    width: fit-content;
+}
+
+.expanded-artist-spotify-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+.expanded-spotify-embed {
+    margin-top: 1em;
+    width: 100%;
+    max-width: 100%;
+}
+
+.expanded-spotify-embed iframe {
+    width: 100%;
+    height: 352px;
+    min-height: 352px;
+    border: none;
+    border-radius: 12px;
+    background: var(--bg-tertiary);
+}
+
+.expanded-artist-link {
+    display: inline-block;
+    padding: 0.4em 0.8em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.8em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    width: fit-content;
+    margin-top: 0.25em;
+}
+
+.expanded-artist-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+/* Expanded Event Info Section - already defined above */
+
+.expanded-section-header {
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1em;
+    display: block;
+}
+
+.expanded-event-title {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.8em;
+    font-weight: 700;
+    color: var(--accent-yellow);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+    line-height: 1.2;
+}
+
+.expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.6;
+    margin-bottom: 1.5em;
+}
+
+.expanded-info-table {
+    width: 100%;
+    margin-top: 1em;
+    margin-bottom: 2em;
+}
+
+.expanded-info-row {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 1em;
+    padding: 0.75em 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.expanded-info-row:last-child {
+    border-bottom: none;
+}
+
+.expanded-info-value {
+    color: var(--fg-primary);
+    font-size: 0.9em;
+}
+
+.expanded-genre-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.5em;
+}
+
+.expanded-genre-tag {
+    display: inline-block;
+    padding: 0.25em 0.6em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-purple);
+    color: var(--accent-purple);
+    font-size: 0.8em;
+    border-radius: 2px;
+}
+    font-weight: 700;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    width: 120px;
+    min-width: 120px;
+}
+
+.expanded-info-table td:last-child {
+    color: var(--fg-primary);
+    font-size: 0.9em;
+    word-break: break-word;
+}
+
+/* Venue Section */
+.expanded-venue {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Artists Section */
+.expanded-artists {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+}
+
+.expanded-artist-card {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    padding: 1.5em;
+    margin-bottom: 1.5em;
+    transition: all 0.2s ease;
+}
+
+.expanded-artist-card:hover {
+    border-color: var(--accent-cyan);
+    box-shadow: 0 4px 12px rgba(149, 230, 203, 0.15);
+}
+
+.expanded-artist-header {
+    margin-bottom: 1em;
+}
+
+.expanded-artist-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.3em;
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    flex-wrap: wrap;
+}
+
+.expanded-artist-type {
+    color: var(--accent-purple);
+    font-style: italic;
+    font-size: 0.9em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-artist-description {
+    color: var(--fg-secondary);
+    line-height: 1.6;
+    margin-bottom: 1em;
+    font-size: 0.9em;
+}
+
+.expanded-artist-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+    margin-bottom: 1em;
+}
+
+.expanded-artist-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-bottom: 1em;
+}
+
+.expanded-artist-social-link {
+    padding: 0.5em 1em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.expanded-artist-social-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+    border-color: var(--accent-blue);
+}
+
+.expanded-artist-spotify {
+    margin-top: 1em;
+    border: 2px solid var(--accent-cyan);
+    background: var(--bg-primary);
+}
+
+.expanded-artist-spotify-header {
+    background: var(--bg-secondary);
+    padding: 0.8em 1em;
+    border-bottom: 1px solid var(--accent-cyan);
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.expanded-artist-spotify-title {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 0.85em;
+}
+
+.expanded-artist-spotify-embed {
+    padding: 1em;
+    background: var(--bg-tertiary);
+}
+
+.expanded-artist-spotify-embed iframe {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+}
+
+/* Share Button in Expanded View */
+.expanded-share-container {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+    text-align: center;
+}
+
+.expanded-share-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.8em 2em;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.expanded-share-btn:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 20px rgba(149, 230, 203, 0.4);
+}
+
+.expanded-share-btn-icon {
+    font-size: 1.1em;
+}
+
+/* Close Button */
+.expanded-close-btn {
+    position: absolute;
+    top: 1em;
+    right: 1em;
+    background: transparent;
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 1.5em;
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 10;
+    font-family: 'Berkeley Mono', monospace;
+}
+
+.expanded-close-btn:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    transform: rotate(90deg);
+}
+
+/* Loading State */
+.expanded-loading {
+    padding: 3em 2em;
+    text-align: center;
+    color: var(--fg-tertiary);
+}
+
+.expanded-loading-spinner {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-color);
+    border-top-color: var(--accent-cyan);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 1em;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.expanded-loading-text {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    color: var(--fg-tertiary);
+}
+
+/* Error State */
+.expanded-error {
+    padding: 2em;
+    text-align: center;
+    color: var(--accent-red);
+    border: 2px solid var(--accent-red);
+    background: rgba(239, 68, 68, 0.1);
+    margin: 1em;
+}
+
+.expanded-error-message {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    margin-bottom: 1em;
+}
+
+.expanded-error-retry {
+    padding: 0.6em 1.5em;
+    background: var(--accent-red);
+    border: none;
+    color: white;
+    font-family: 'Berkeley Mono', monospace;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition: all 0.2s ease;
+}
+
+.expanded-error-retry:hover {
+    background: #dc2626;
+    transform: translateY(-1px);
+}
+
+/* Mobile Responsive */
+@media (max-width: 968px) {
+    .expanded-content-inner {
+        padding: 1.5em;
+    }
+    
+    .expanded-content-grid {
+        grid-template-columns: 1fr;
+        gap: 1.5em;
+    }
+    
+    .expanded-event-title {
+        font-size: 1.5em;
+    }
+    
+    .expanded-venue-name {
+        font-size: 1.2em;
+    }
+}
+
+@media (max-width: 768px) {
+    .poster-card-wrapper.is-expanded {
+        grid-column: 1 / -1; /* Full width */
+        grid-row: auto; /* Don't span rows */
+        
+        /* Stack vertically */
+        display: flex;
+        flex-direction: column;
+        max-height: none; /* No height limit on mobile */
+    }
+    
+    .poster-card-wrapper.is-expanded .poster-card {
+        width: 100%;
+        max-width: 400px;
+        margin: 0 auto;
+        height: auto;
+    }
+
+    .poster-card-wrapper.is-expanded .poster-image-container {
+        width: 100%;
+        max-width: 400px;
+        margin: 0 auto;
+    }
+
+    .poster-card-wrapper.is-expanded .poster-card-info {
+        border-left: none;
+        border-top: 1px solid var(--border-color);
+    }
+    
+    .poster-card-wrapper.is-expanded .poster-expansion-content,
+    .poster-card-wrapper.is-expanded .poster-expansion-container {
+        height: auto;
+        max-height: 60vh;
+        overflow-y: auto;
+    }
+
+    .expanded-content-inner {
+        padding: 1em;
+    }
+    
+    .expanded-content-grid {
+        grid-template-columns: 1fr;
+        gap: 1em;
+    }
+    
+    .expanded-close-btn {
+        top: 0.5em;
+        right: 0.5em;
+        width: 35px;
+        height: 35px;
+        font-size: 1.2em;
+    }
+    
+    .expanded-venue-name {
+        font-size: 1.1em;
+    }
+    
+    .expanded-artist-item {
+        padding: 0.5em;
+    }
+    
+    .expanded-artist-item .expanded-artist-name {
+        font-size: 0.9em;
+    }
+}
+
+/* Ensure expanded card doesn't interfere with filters */
+.poster-card-wrapper.is-expanded ~ .filter-box {
+    z-index: 1;
+}
+
+/* Smooth scroll behavior */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Scrolling is enabled - users can scroll to view expanded content */

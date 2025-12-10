@@ -141,72 +141,18 @@
                 {% endif %}
             </div>
 
-            <!-- Tag Rows - Separated by category -->
+            <!-- Tag Row - Event Type and Recurring Only -->
             <div class="poster-tags-container">
-                {% if event.vision_context %}
-                {# First Row: Recurring and Event Type (High-level categories) #}
                 <div class="poster-tag-row poster-tag-row-category">
                     {% if event.is_recurring %}
                     <span class="tag tag-recurring tag-pill">RECURRING</span>
                     {% endif %}
-                    {% if event.vision_context.event_type %}
+                    {% if event.vision_context and event.vision_context.event_type %}
                     <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
                         {{ event.vision_context.event_type|upper }}
                     </span>
                     {% endif %}
                 </div>
-                
-                {# Second Row: Specifics (Genres, art styles, movements) #}
-                <div class="poster-tag-row poster-tag-row-content">
-                    {# Genre Tags - Show up to 3 #}
-                    {% set max_genres = 3 %}
-                    {% if event.vision_context.genre_hints %}
-                        {% for genre in event.vision_context.genre_hints[:max_genres] %}
-                        <span class="tag tag-purple tag-pill">{{ genre }}</span>
-                        {% endfor %}
-                    {% endif %}
-                    
-                    {# Art Style Tags - Fill remaining slots #}
-                    {% if event.vision_context.art_style_tags %}
-                        {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
-                        {% set used_slots = genre_count %}
-                        {% set remaining_slots = 3 - used_slots %}
-                        {% if remaining_slots > 0 %}
-                            {% for style in event.vision_context.art_style_tags[:remaining_slots] %}
-                            <span class="tag tag-cyan tag-pill">{{ style }}</span>
-                            {% endfor %}
-                        {% endif %}
-                    {% endif %}
-                    
-                    {# Movement Tags - Fill remaining slots #}
-                    {% if event.vision_context.movement_tags %}
-                        {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
-                        {% set art_count = event.vision_context.art_style_tags|length if event.vision_context.art_style_tags else 0 %}
-                        {% set used_slots = genre_count + art_count %}
-                        {% set remaining_slots = 3 - used_slots %}
-                        {% if remaining_slots > 0 %}
-                            {% for movement in event.vision_context.movement_tags[:remaining_slots] %}
-                            <span class="tag tag-yellow tag-pill">{{ movement }}</span>
-                            {% endfor %}
-                        {% endif %}
-                    {% endif %}
-                </div>
-                {% elif event.performers and event.performers|length > 0 %}
-                {# Fallback: Show performers if no vision context - still use two rows #}
-                <div class="poster-tag-row poster-tag-row-category"></div>
-                <div class="poster-tag-row poster-tag-row-content">
-                    {% for performer in event.performers[:3] %}
-                    <span class="tag tag-purple tag-pill">{{ performer }}</span>
-                    {% endfor %}
-                    {% if event.performers|length > 3 %}
-                    <span class="tag tag-pill">+{{ event.performers|length - 3 }}</span>
-                    {% endif %}
-                </div>
-                {% else %}
-                {# No tags at all - still render empty rows for consistency #}
-                <div class="poster-tag-row poster-tag-row-category"></div>
-                <div class="poster-tag-row poster-tag-row-content"></div>
-                {% endif %}
             </div>
         </div>
     </div>
