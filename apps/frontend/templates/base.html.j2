@@ -24,29 +24,15 @@
     <header class="terminal-header">
         <div class="header-statusbar">
             <a href="/" class="status-block block-dark" style="text-decoration: none;">HOME</a>
+            <span class="status-block block-dark" style="flex-grow: 1;"></span>
             <a href="#" class="status-block block-purple" id="nav-add-event" style="text-decoration: none;">ADD EVENT</a>
             <a href="/about" class="status-block block-green" style="text-decoration: none;">ABOUT</a>
-            <span class="status-block block-dark" style="flex-grow: 10;"></span>
-            <span class="status-block block-cyan">LOCAL PULSE</span>
         </div>
     </header>
 
     {% block breadcrumb %}{% endblock %}
 
     {% block content %}{% endblock %}
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-statusbar">
-            <span class="status-block block-dark">:: SYSTEM READY</span>
-            <span class="status-block block-yellow">&copy; 2025</span>
-            <span class="status-block block-cyan">LOCAL PULSE</span>
-            <span class="status-block block-purple">DISCOVER</span>
-            <span class="status-block block-green">CONNECT</span>
-            <span class="status-block block-blue">EXPERIENCE</span>
-            <span class="status-block block-red">♥</span>
-        </div>
-    </footer>
 
     {% block extra_scripts %}{% endblock %}
 

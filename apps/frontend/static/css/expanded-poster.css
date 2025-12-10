@@ -245,31 +245,20 @@
     letter-spacing: 0.05em;
 }
 
-.expanded-artist-match {
-    color: var(--accent-green);
-    font-size: 0.85em;
-    font-weight: 600;
-}
-
-.expanded-artist-item .expanded-artist-type {
-    color: var(--accent-purple);
-    font-style: italic;
-    font-size: 0.85em;
-    margin-top: -0.5em;
-}
 
 .expanded-artist-description {
     color: var(--fg-secondary);
     font-size: 0.9em;
     line-height: 1.6;
-    margin-top: 0.5em;
+    margin-top: 1em;
 }
 
 .expanded-artist-genres {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5em;
-    margin-top: 0.5em;
+    margin-top: 0.75em;
+    margin-bottom: 0.5em;
 }
 
 .expanded-artist-genres .expanded-genre-tag {
@@ -326,7 +315,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.5em;
-    margin-top: 0.75em;
+    margin-top: 0.5em;
+    margin-bottom: 1em;
 }
 
 .expanded-social-link {
@@ -426,8 +416,9 @@
 .expanded-event-description {
     color: var(--fg-secondary);
     font-size: 0.95em;
-    line-height: 1.6;
-    margin-bottom: 1.5em;
+    line-height: 1.8;
+    margin-bottom: 2.5em;
+    margin-top: 0.5em;
 }
 
 .expanded-info-table {
@@ -439,8 +430,8 @@
 .expanded-info-row {
     display: grid;
     grid-template-columns: 120px 1fr;
-    gap: 1em;
-    padding: 0.75em 0;
+    gap: 1.5em;
+    padding: 1em 0;
     border-bottom: 1px solid var(--border-color);
 }
 
@@ -451,6 +442,66 @@
 .expanded-info-value {
     color: var(--fg-primary);
     font-size: 0.9em;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    align-items: center;
+}
+
+/* Tag-style for expanded info values */
+.expanded-info-value .expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 0.85em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 2px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Event type tags - colorful */
+.expanded-info-value .expanded-tag.expanded-tag-event-type {
+    font-weight: 800;
+    /* Color will be set dynamically via JavaScript via CSS variable --tag-color */
+    color: var(--tag-color, var(--accent-cyan));
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-event-type:hover {
+    background: var(--tag-color, var(--accent-cyan)) !important;
+    color: #ffffff !important; /* Force white text on hover for visibility - must override inline style */
+    border-color: var(--tag-color, var(--accent-cyan)) !important;
+    box-shadow: 0 0 15px color-mix(in srgb, var(--tag-color, var(--accent-cyan)) 40%, transparent);
+}
+
+/* Genre tags - cyan accent */
+.expanded-info-value .expanded-tag.expanded-tag-genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+}
+
+/* Art style tags - purple accent */
+.expanded-info-value .expanded-tag.expanded-tag-art-style {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-art-style:hover {
+    background: var(--accent-purple);
+    color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
 }
 
 .expanded-genre-tags {
@@ -528,12 +579,6 @@
     flex-wrap: wrap;
 }
 
-.expanded-artist-type {
-    color: var(--accent-purple);
-    font-style: italic;
-    font-size: 0.9em;
-    margin-bottom: 0.5em;
-}
 
 .expanded-artist-description {
     color: var(--fg-secondary);

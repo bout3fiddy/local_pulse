@@ -190,6 +190,13 @@ footer.footer {
     filter: brightness(1.1); /* Slight glow on hover */
 }
 
+/* Enhanced visibility for dark buttons (like HOME) */
+.header-statusbar a.status-block.block-dark:hover {
+    background: var(--bg-secondary); /* Slightly lighter background on hover */
+    color: #ffffff !important; /* Keep white text */
+    filter: brightness(1.2); /* More brightness for better visibility */
+}
+
 .header-statusbar a.status-block:active {
     /* Pressed state - fully down */
     transform: translate(4px, 4px);
@@ -1482,11 +1489,12 @@ footer.footer {
 }
 .block-dark { 
     background: var(--bg-tertiary); 
-    color: var(--accent-cyan); /* Cyan text for better visibility */
+    color: #ffffff !important; /* White text for maximum contrast and visibility */
     border-left: 2px solid var(--accent-cyan); /* Cyan border */
     border-right: 2px solid var(--accent-cyan); /* Cyan border */
     flex-grow: 0;
-    font-weight: 700;
+    font-weight: 800; /* Increased weight for better visibility */
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); /* Strong shadow for depth and readability */
 }
 
 /* Adjacent spans to dark blocks get cyan border where they touch */

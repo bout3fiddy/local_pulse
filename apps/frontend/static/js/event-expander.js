@@ -17,14 +17,56 @@
     function init() {
         const posterWrappers = document.querySelectorAll('.poster-card-wrapper');
         
-        posterWrappers.forEach(wrapper => {
-            const card = wrapper.querySelector('.poster-card');
-            if (!card) return;
+        // Use event delegation on document to catch all clicks, then check if they're on a poster card
+        // This is more reliable than attaching to individual wrappers
+        document.addEventListener('click', function(e) {
+            // Find the closest poster-card-wrapper from the click target
+            const wrapper = e.target.closest('.poster-card-wrapper');
+            if (!wrapper) return;
             
-            // Bind click handler to the wrapper (bubbles from card)
-            // Use wrapper so we can detect clicks on the card and its children
+            const posterId = wrapper.dataset.posterId;
+            if (!posterId) {
+                console.warn('Wrapper missing data-poster-id attribute:', wrapper);
+                return;
+            }
+            
+            // Don't handle clicks on interactive elements inside expansion
+            if (e.target.closest('.expanded-share-btn')) {
+                return;
+            }
+            
+            // Create event-like object with wrapper as currentTarget
+            const syntheticEvent = {
+                target: e.target,
+                currentTarget: wrapper,
+                preventDefault: () => e.preventDefault(),
+                stopPropagation: () => e.stopPropagation(),
+                closest: (selector) => e.target.closest(selector)
+            };
+            
+            handleCardClick(syntheticEvent);
+        }, { capture: false });
+        
+        // Also attach directly to wrappers as backup
+        posterWrappers.forEach((wrapper, index) => {
+            const card = wrapper.querySelector('.poster-card');
+            if (!card) {
+                console.warn('No .poster-card found in wrapper');
+                return;
+            }
+            
+            const posterId = wrapper.dataset.posterId;
+            if (!posterId) {
+                console.warn('Wrapper missing data-poster-id attribute:', wrapper);
+                return;
+            }
+            
+            // Bind click handler directly to wrapper
             wrapper.addEventListener('click', handleCardClick);
             wrapper.style.cursor = 'pointer';
+            
+            // Debug: Log that handler was attached
+            console.log(`✅ Attached click handler to card ${index + 1}: ${posterId}`);
         });
         
         console.log(`✅ Event expander initialized: ${posterWrappers.length} cards`);
@@ -43,20 +85,23 @@
         });
         
         // Handle click outside expanded card (on backdrop)
+        // Use capture: false so wrapper click handler runs first
         document.addEventListener('click', function(e) {
             if (!currentlyExpandedId) return;
+            
+            // Don't interfere with clicks on poster cards (those have their own handlers)
+            if (e.target.closest('.poster-card-wrapper')) {
+                return;
+            }
             
             const wrapper = document.querySelector(`[data-poster-id="${currentlyExpandedId}"]`);
             if (!wrapper) return;
             
             // Check if click is outside the expanded card content
             const expandedContent = wrapper.querySelector('.poster-expansion-content');
-            const card = wrapper.querySelector('.poster-card');
             
-            // If click is on the backdrop (wrapper but not card or expansion content)
-            if (wrapper.contains(e.target) && 
-                !card.contains(e.target) && 
-                !expandedContent.contains(e.target)) {
+            // If click is outside the expanded content, collapse
+            if (expandedContent && !expandedContent.contains(e.target)) {
                 collapseCard(currentlyExpandedId);
             }
         });
@@ -69,53 +114,68 @@
      * @param e: Click event
      */
     function handleCardClick(e) {
-        // Don't process any clicks inside the expansion container (except handled below)
-        // This prevents double-handling when close/share buttons have their own handlers
-        if (e.target.closest('.poster-expansion-content') ||
-            e.target.closest('.poster-expansion-container')) {
-            // Only allow if it's NOT an interactive element (close, share, links)
-            // This lets clicking empty space in expansion area collapse the card
-            const isInteractive = e.target.closest('.expanded-close-btn') ||
-                                 e.target.closest('.expanded-share-btn') ||
-                                 e.target.closest('a') ||
-                                 e.target.closest('button');
-            if (isInteractive) {
-                return; // Let the element's own handler deal with it
+        console.log('🔵 handleCardClick called', e.target, e.currentTarget);
+        try {
+            // Get wrapper from currentTarget (works for both real and synthetic events)
+            const wrapper = e.currentTarget;
+            if (!wrapper || !wrapper.classList.contains('poster-card-wrapper')) {
+                console.error('❌ Could not find poster-card-wrapper', wrapper);
+                return;
             }
-            // Otherwise, clicking empty space - treat as toggle (handled below)
-        }
-        
-        const wrapper = e.currentTarget.closest('.poster-card-wrapper') || e.currentTarget;
-        if (!wrapper || !wrapper.classList.contains('poster-card-wrapper')) {
-            console.error('Could not find poster-card-wrapper');
-            return;
-        }
-        
-        const posterId = wrapper.dataset.posterId;
-        if (!posterId) {
-            console.error('No poster-id found on wrapper');
-            return;
-        }
-        
-        // Prevent default navigation
-        e.preventDefault();
-        e.stopPropagation();
-        
-        console.log(`Card clicked: ${posterId}, currently expanded: ${currentlyExpandedId}`);
-        
-        // If clicking the same card, collapse it
-        if (currentlyExpandedId === posterId) {
-            collapseCard(posterId);
-            return;
-        }
-        
-        // Collapse any currently expanded card
-        if (currentlyExpandedId) {
-            collapseCard(currentlyExpandedId);
-            // Wait for collapse animation before expanding new one
-            setTimeout(() => expandCard(posterId), 300);
-        } else {
-            expandCard(posterId);
+            
+            const posterId = wrapper.dataset.posterId;
+            if (!posterId) {
+                console.error('❌ No poster-id found on wrapper', wrapper);
+                return;
+            }
+            
+            // Don't process clicks on interactive elements inside expansion
+            const target = e.target;
+            if (target.closest('.expanded-share-btn') ||
+                target.closest('a') ||
+                target.closest('button')) {
+                console.log('⏭️ Click on interactive element, ignoring');
+                return;
+            }
+            
+            // Don't process clicks inside expansion container (except empty space which collapses)
+            if (target.closest('.poster-expansion-content') ||
+                target.closest('.poster-expansion-container')) {
+                // Only process if clicking empty space (not interactive elements)
+                const isInteractive = target.closest('.expanded-share-btn') ||
+                                     target.closest('a') ||
+                                     target.closest('button');
+                if (isInteractive) {
+                    return;
+                }
+                // Otherwise, clicking empty space - treat as toggle (handled below)
+            }
+            
+            // Prevent default navigation and stop propagation
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopPropagation) e.stopPropagation();
+            
+            console.log(`✅ Card clicked: ${posterId}, currently expanded: ${currentlyExpandedId}`);
+            
+            // If clicking the same card, collapse it
+            if (currentlyExpandedId === posterId) {
+                console.log('📉 Collapsing same card');
+                collapseCard(posterId);
+                return;
+            }
+            
+            // Collapse any currently expanded card
+            if (currentlyExpandedId) {
+                console.log('📉 Collapsing previous card, then expanding new one');
+                collapseCard(currentlyExpandedId);
+                // Wait for collapse animation before expanding new one
+                setTimeout(() => expandCard(posterId), 300);
+            } else {
+                console.log('📈 Expanding card');
+                expandCard(posterId);
+            }
+        } catch (error) {
+            console.error('❌ Error in handleCardClick:', error, error.stack);
         }
     }
     
@@ -294,8 +354,18 @@
         
         currentlyExpandedId = null;
         
-        // Clear URL hash
-        if (window.location.hash === `#poster=${posterId}`) {
+        // Clear URL hash (check both slug and UUID formats)
+        // wrapper already declared above, reuse it
+        const currentHash = window.location.hash.slice(1);
+        let shouldClear = false;
+        
+        if (wrapper && wrapper.dataset.slug && currentHash === wrapper.dataset.slug) {
+            shouldClear = true;
+        } else if (currentHash === `poster=${posterId}`) {
+            shouldClear = true;
+        }
+        
+        if (shouldClear) {
             history.replaceState(null, '', window.location.pathname + window.location.search);
         }
     }
@@ -406,9 +476,6 @@
         
         let html = '<div class="expanded-content-inner">';
         
-        // Close button
-        html += '<button class="expanded-close-btn" aria-label="Close">✕</button>';
-        
         // Event description (full width at top)
         if (event.description) {
             html += `<div class="expanded-event-description">${escapeHtml(event.description)}</div>`;
@@ -435,17 +502,24 @@
         }
         
         if (vision_context && vision_context.event_type) {
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value">${escapeHtml(vision_context.event_type.toUpperCase())}</span></div>`;
+            const eventType = vision_context.event_type.toLowerCase();
+            const eventTypeColor = window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b';
+            // Set CSS variable and border-color inline, let CSS handle text color (both default and hover)
+            html += `<div class="expanded-info-row"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
         }
         
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
-            const genres = vision_context.genre_hints.map(g => escapeHtml(g)).join(' ');
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genres}</span></div>`;
+            const genreTags = vision_context.genre_hints.map(g => 
+                `<span class="expanded-tag expanded-tag-genre">${escapeHtml(g)}</span>`
+            ).join('');
+            html += `<div class="expanded-info-row"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genreTags}</span></div>`;
         }
         
         if (vision_context && vision_context.art_style_tags && vision_context.art_style_tags.length > 0) {
-            const artStyles = vision_context.art_style_tags.map(s => escapeHtml(s)).join(' ');
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStyles}</span></div>`;
+            const artStyleTags = vision_context.art_style_tags.map(s => 
+                `<span class="expanded-tag expanded-tag-art-style">${escapeHtml(s)}</span>`
+            ).join('');
+            html += `<div class="expanded-info-row"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStyleTags}</span></div>`;
         }
         
         html += '</div>'; // End event info table
@@ -484,26 +558,15 @@
                 html += '<div class="expanded-artist-item">';
                 html += `<div class="expanded-artist-header">`;
                 html += `<span class="expanded-artist-name">◆ ${escapeHtml(artist.name.toUpperCase())}</span>`;
-                if (artist.confidence) {
-                    const matchPercent = Math.round(artist.confidence * 100);
-                    html += `<span class="expanded-artist-match">${matchPercent}% match</span>`;
-                }
                 html += `</div>`;
                 
-                if (artist.entity_type) {
-                    html += `<div class="expanded-artist-type">${escapeHtml(formatEntityType(artist.entity_type))}</div>`;
-                }
-                
-                // Artist description
-                if (artist.description) {
-                    html += `<div class="expanded-artist-description">${escapeHtml(artist.description)}</div>`;
-                }
-                
-                // Artist genres (from Spotify or Google KG)
+                // Collect genres and social links to display near the name
                 const artistGenres = [];
                 if (artist.spotify && artist.spotify.genres && Array.isArray(artist.spotify.genres)) {
                     artistGenres.push(...artist.spotify.genres);
                 }
+                
+                // Genre tags (moved to top near name)
                 if (artistGenres.length > 0) {
                     html += `<div class="expanded-artist-genres">`;
                     artistGenres.forEach(genre => {
@@ -512,21 +575,7 @@
                     html += `</div>`;
                 }
                 
-                // Recent News & Mentions (from Google KG)
-                if (artist.google_kg && artist.google_kg.news && Array.isArray(artist.google_kg.news) && artist.google_kg.news.length > 0) {
-                    html += '<div class="expanded-news-section">';
-                    html += '<span class="expanded-news-header">[ RECENT NEWS & MENTIONS ]</span>';
-                    html += '<div class="expanded-news-mentions">';
-                    artist.google_kg.news.slice(0, 5).forEach(news => {
-                        const title = news.title || news.headline || 'News article';
-                        const url = news.url || '#';
-                        html += `<a href="${escapeHtml(url)}" target="_blank" class="expanded-news-link">📰 ${escapeHtml(title)}</a>`;
-                    });
-                    html += '</div>';
-                    html += '</div>';
-                }
-                
-                // Social media links
+                // Social media links (moved to top near name)
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links">';
                     if (artist.social_media.instagram) {
@@ -541,6 +590,25 @@
                     if (artist.social_media.website) {
                         html += `<a href="${escapeHtml(artist.social_media.website)}" target="_blank" class="expanded-social-link">WEBSITE</a>`;
                     }
+                    html += '</div>';
+                }
+                
+                // Artist description
+                if (artist.description) {
+                    html += `<div class="expanded-artist-description">${escapeHtml(artist.description)}</div>`;
+                }
+                
+                // Recent News & Mentions (from Google KG)
+                if (artist.google_kg && artist.google_kg.news && Array.isArray(artist.google_kg.news) && artist.google_kg.news.length > 0) {
+                    html += '<div class="expanded-news-section">';
+                    html += '<span class="expanded-news-header">[ RECENT NEWS & MENTIONS ]</span>';
+                    html += '<div class="expanded-news-mentions">';
+                    artist.google_kg.news.slice(0, 5).forEach(news => {
+                        const title = news.title || news.headline || 'News article';
+                        const url = news.url || '#';
+                        html += `<a href="${escapeHtml(url)}" target="_blank" class="expanded-news-link">📰 ${escapeHtml(title)}</a>`;
+                    });
+                    html += '</div>';
                     html += '</div>';
                 }
                 
@@ -577,15 +645,6 @@
         container.innerHTML = html;
         // Don't set inline display here - let CSS handle it via is-expanded class
         // This ensures CSS grid-area works properly
-        
-        // Bind close button
-        const closeBtn = container.querySelector('.expanded-close-btn');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                collapseCard(data.poster_id);
-            });
-        }
     }
     
     /**
@@ -716,34 +775,79 @@
     }
     
     /**
-     * Update URL hash with poster ID.
+     * Update URL hash with readable slug.
      * 
      * @type posterId: string
      * @param posterId: Poster ID
      */
     function updateUrlHash(posterId) {
-        const newHash = `#poster=${posterId}`;
-        if (window.location.hash !== newHash) {
-            history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+        if (!wrapper) {
+            // Fallback to UUID if slug not found
+            const newHash = `#poster=${posterId}`;
+            if (window.location.hash !== newHash) {
+                history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+            }
+            return;
+        }
+        
+        const slug = wrapper.dataset.slug;
+        if (slug) {
+            const newHash = `#${slug}`;
+            // Only update if hash actually changed to avoid unnecessary updates
+            if (window.location.hash !== newHash) {
+                history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+            }
+        } else {
+            // Fallback to UUID if slug not available
+            const newHash = `#poster=${posterId}`;
+            if (window.location.hash !== newHash) {
+                history.replaceState(null, '', window.location.pathname + window.location.search + newHash);
+            }
         }
     }
     
     /**
      * Handle URL hash on page load or hash change.
+     * Supports both readable slug format (#city-event-name) and legacy UUID format (#poster=UUID).
      */
     function handleUrlHash() {
-        const hash = window.location.hash;
-        const match = hash.match(/^#poster=(.+)$/);
+        const hash = window.location.hash.slice(1); // Remove leading #
+        if (!hash) {
+            // Hash was cleared - collapse if we have an expanded card
+            if (currentlyExpandedId) {
+                collapseCard(currentlyExpandedId);
+            }
+            return;
+        }
+        
+        // Try to find card by slug first (readable format: city-event-name)
+        const wrapperBySlug = document.querySelector(`[data-slug="${hash}"]`);
+        if (wrapperBySlug) {
+            const posterId = wrapperBySlug.dataset.posterId;
+            if (posterId) {
+                // Only expand if not already expanded (avoid re-triggering)
+                if (currentlyExpandedId !== posterId) {
+                    setTimeout(() => {
+                        expandCard(posterId);
+                    }, 100);
+                }
+                return;
+            }
+        }
+        
+        // Fallback to legacy UUID format (#poster=UUID)
+        const match = hash.match(/^poster=(.+)$/);
         if (match) {
             const posterId = match[1];
-            // Small delay to ensure DOM is ready
-            setTimeout(() => {
-                expandCard(posterId);
-            }, 100);
-        } else if (currentlyExpandedId) {
-            // Hash was cleared, collapse card
-            collapseCard(currentlyExpandedId);
+            // Only expand if not already expanded
+            if (currentlyExpandedId !== posterId) {
+                setTimeout(() => {
+                    expandCard(posterId);
+                }, 100);
+            }
         }
+        // If hash doesn't match anything, leave current state as-is (don't collapse)
     }
     
     /**
@@ -753,7 +857,16 @@
      * @param posterId: Poster ID to share
      */
     function shareEvent(posterId) {
-        const shareUrl = `${window.location.origin}${window.location.pathname}#poster=${posterId}`;
+        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+        let shareUrl;
+        
+        if (wrapper && wrapper.dataset.slug) {
+            // Use readable slug format
+            shareUrl = `${window.location.origin}${window.location.pathname}#${wrapper.dataset.slug}`;
+        } else {
+            // Fallback to UUID format
+            shareUrl = `${window.location.origin}${window.location.pathname}#poster=${posterId}`;
+        }
         
         if (navigator.share) {
             navigator.share({
