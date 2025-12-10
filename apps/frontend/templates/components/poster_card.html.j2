@@ -71,6 +71,18 @@
             </div>
             {% endif %}
             
+            <!-- Event Type Badge Overlay (bottom-left) -->
+            <div class="poster-type-badge">
+                {% if event.is_recurring %}
+                <span class="tag tag-recurring tag-pill">RECURRING</span>
+                {% endif %}
+                {% if event.vision_context and event.vision_context.event_type %}
+                <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
+                    {{ event.vision_context.event_type|upper }}
+                </span>
+                {% endif %}
+            </div>
+            
             <!-- Hover Overlay - Call to Action Only -->
             <div class="poster-card-overlay">
                 <button class="poster-overlay-cta" style="border-color: var(--accent-color); color: var(--accent-color);">VIEW DETAILS</button>
@@ -139,20 +151,6 @@
                     {% endif %}
                 </div>
                 {% endif %}
-            </div>
-
-            <!-- Tag Row - Event Type and Recurring Only -->
-            <div class="poster-tags-container">
-                <div class="poster-tag-row poster-tag-row-category">
-                    {% if event.is_recurring %}
-                    <span class="tag tag-recurring tag-pill">RECURRING</span>
-                    {% endif %}
-                    {% if event.vision_context and event.vision_context.event_type %}
-                    <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
-                        {{ event.vision_context.event_type|upper }}
-                    </span>
-                    {% endif %}
-                </div>
             </div>
         </div>
     </div>

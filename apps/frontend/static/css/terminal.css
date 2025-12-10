@@ -295,7 +295,7 @@ footer.footer {
     grid-template-columns: repeat(auto-fill, minmax(var(--poster-card-width), 1fr));
     grid-auto-rows: minmax(auto, max-content); /* Rows size to content */
     grid-auto-flow: row dense; /* Ensures row-first, left-to-right flow */
-    gap: 2em;
+    gap: 0; /* Edge-to-edge poster wall */
     margin: 2em 0;
 }
 
@@ -375,12 +375,12 @@ footer.footer {
 }
 
 .poster-card:hover {
-    transform: translateY(-4px);
+    transform: translateY(-4px) scale(1.02);
     border-color: var(--accent-color);
     border-width: 2px;
     border-bottom-width: 3px;
     box-shadow: 8px 8px 0 var(--shadow), 0 0 40px color-mix(in srgb, var(--accent-color) 30%, transparent);
-    z-index: 10;
+    z-index: 20; /* Higher z-index for pop-out effect above neighbors */
 }
 
 /* Fallback for browsers without color-mix support */
@@ -480,6 +480,17 @@ footer.footer {
     letter-spacing: 0.1em;
 }
 
+/* Event Type Badge Overlay (bottom-left on poster) */
+.poster-type-badge {
+    position: absolute;
+    bottom: 1em;
+    left: 1em;
+    display: flex;
+    gap: 0.4em;
+    z-index: 2;
+    flex-wrap: wrap;
+}
+
 /* Hover Overlay - Call to Action Only */
 .poster-card-overlay {
     position: absolute;
@@ -561,7 +572,7 @@ footer.footer {
     padding: 1.5em;
     padding-bottom: 1.25em; /* Ensure enough bottom padding for tags */
     border-top: 1px solid var(--border-color);
-    display: flex;
+    display: none; /* Hidden by default - shown on expand */
     flex-direction: column;
     flex-grow: 1;
     position: relative;
@@ -569,6 +580,11 @@ footer.footer {
     overflow: visible; /* Allow tags to render fully */
     /* Atmospheric glow background using accent color */
     background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 5%, transparent) 0%, transparent 40%);
+}
+
+/* Show info section when card is expanded */
+.poster-card-wrapper.is-expanded .poster-card-info {
+    display: flex;
 }
 
 @supports not (color-mix(in srgb, red, transparent)) {
@@ -1541,7 +1557,7 @@ footer.footer {
     
     .poster-wall {
         grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-        gap: 1.5em;
+        gap: 0; /* Edge-to-edge poster wall */
     }
     
     .poster-image-container,
@@ -1576,7 +1592,7 @@ footer.footer {
 @media (max-width: 640px) {
     .poster-wall {
         grid-template-columns: 1fr;
-        gap: 2em;
+        gap: 0; /* Edge-to-edge poster wall */
     }
     
     .poster-image-container,
