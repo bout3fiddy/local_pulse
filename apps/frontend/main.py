@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import logging
 import hashlib
 import re
@@ -524,6 +524,99 @@ async def event_page(request: Request, poster_id: str):
         raise
     except Exception as e:
         logger.error(f"Error rendering event page: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
+
+
+@app.get("/api/events/{poster_id}")
+async def get_event_json(poster_id: str):
+    """
+    Get event details as JSON for expandable card.
+    
+    Returns event data including event info, venue, and performers (excluding Organization entities).
+    Used by the frontend JavaScript to populate expanded poster cards.
+    
+    @type poster_id: str
+    @param poster_id: Poster UUID
+    
+    @rtype: JSONResponse
+    @return: JSON object with event details
+    
+    @raise HTTPException: 404 if event not found
+    """
+    try:
+        event_detail = await db.get_event_detail(poster_id)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        # Filter out Organization entities from performers
+        # Only include artists/performers, NOT organizations
+        filtered_performers = []
+        for performer in event_detail.performers:
+            entity_type = (performer.entity_type or '').lower()
+            # Exclude organizations and venues
+            if 'organization' not in entity_type and 'venue' not in entity_type:
+                filtered_performers.append(performer)
+        
+        # Convert to dict format for JSON serialization
+        def entity_to_dict(entity):
+            """Convert Entity model to dict."""
+            return {
+                "entity_id": str(entity.entity_id),
+                "name": entity.name,
+                "entity_type": entity.entity_type,
+                "confidence": entity.confidence,
+                "description": entity.description,
+                "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
+                "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
+                "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
+            }
+        
+        def venue_to_dict(venue):
+            """Convert venue Entity to dict."""
+            if not venue:
+                return None
+            return {
+                "name": venue.name,
+                "confidence": venue.confidence,
+                "google_places": venue.google_places if isinstance(venue.google_places, dict) else None
+            }
+        
+        def vision_context_to_dict(vc):
+            """Convert VisionContext to dict."""
+            if not vc:
+                return None
+            return {
+                "event_type": vc.event_type,
+                "genre_hints": vc.genre_hints,
+                "art_style_tags": vc.art_style_tags,
+                "movement_tags": vc.movement_tags
+            }
+        
+        # Build response
+        response_data = {
+            "poster_id": str(event_detail.poster.poster_id),
+            "event": {
+                "title": event_detail.event.title,
+                "description": event_detail.event.description,
+                "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
+                "pricing": event_detail.event.pricing,
+                "location": event_detail.event.location,
+                "schedule": event_detail.event.schedule
+            },
+            "venue": venue_to_dict(event_detail.venue),
+            "performers": [entity_to_dict(p) for p in filtered_performers],
+            "vision_context": vision_context_to_dict(event_detail.vision_context),
+            "poster_url": event_detail.poster_url
+        }
+        
+        logger.info(f"📡 API: Returning event JSON for {poster_id} ({len(filtered_performers)} performers)")
+        
+        return JSONResponse(content=response_data)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching event JSON for {poster_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 
