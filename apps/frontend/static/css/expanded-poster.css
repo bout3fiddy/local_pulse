@@ -50,8 +50,10 @@
     object-fit: cover;
 }
 
-/* When expanded, the card info area stays the same */
+/* When expanded, show the card info area */
 .poster-card-wrapper.is-expanded .poster-card-info {
+    display: flex;
+    flex-direction: column;
     padding: 1em;
 }
 
