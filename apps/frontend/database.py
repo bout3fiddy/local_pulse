@@ -22,6 +22,50 @@ settings = get_settings()
 CONFIDENCE_THRESHOLD = 0.80
 
 
+def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
+    """
+    Check if a recurring event pattern matches a date bucket.
+    
+    @type recurrence_pattern: Optional[str]
+    @param recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
+    
+    @type date_bucket: str
+    @param date_bucket: Date bucket ("today", "this_week", "next_week")
+    
+    @rtype: bool
+    @return: True if recurring event matches the bucket
+    """
+    if not recurrence_pattern:
+        return False
+    
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    
+    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+    today_weekday = now.weekday()  # 0=Monday, 6=Sunday
+    
+    pattern_lower = recurrence_pattern.lower()
+    
+    if date_bucket == 'today':
+        # Check if pattern matches today's weekday
+        weekday_names = {
+            'monday': 0, 'tuesday': 1, 'wednesday': 2, 'thursday': 3,
+            'friday': 4, 'saturday': 5, 'sunday': 6
+        }
+        for day_name, day_num in weekday_names.items():
+            if day_name in pattern_lower and today_weekday == day_num:
+                return True
+        # Weekly events match any day
+        if 'weekly' in pattern_lower:
+            return True
+    elif date_bucket in ['this_week', 'next_week']:
+        # Recurring events match week buckets if they occur on any weekday
+        if 'weekly' in pattern_lower or any(day in pattern_lower for day in ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']):
+            return True
+    
+    return False
+
+
 def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[str]:
     """
     Extract city name from Google Places data.
@@ -282,6 +326,7 @@ class Database:
                     AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
                     AND (ven.confidence IS NULL OR ven.confidence >= $1)
                 WHERE p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
             """, CONFIDENCE_THRESHOLD)
             
             # Count occurrences for sorting
@@ -399,7 +444,7 @@ class Database:
             # Use subquery to get only the first event per poster, then order by date
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                WITH first_events AS (
+                    WITH first_events AS (
                     SELECT DISTINCT ON (p.poster_id)
                         p.poster_id,
                         p.file_path,
@@ -410,9 +455,14 @@ class Database:
                         e.title,
                         e.schedule,
                         e.event_datetime,
+                        e.is_recurring,
+                        e.recurrence_pattern,
                         e.location as event_location,
                         e.performers,
                         v.vision_context,
+                        v.is_safe,
+                        v.rejection_reason,
+                        v.rejection_details,
                         ven.name as venue_name,
                         ven.google_places::text as venue_google_places
                     FROM posters p
@@ -422,6 +472,7 @@ class Database:
                         AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
                         AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
                     ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
                 )
                 SELECT * FROM first_events
@@ -526,41 +577,60 @@ class Database:
                     now = datetime.now(ZoneInfo('Europe/Amsterdam'))
                     is_archived = event_datetime < now
                 
+                # Get recurring event fields
+                is_recurring = row.get('is_recurring', False)
+                recurrence_pattern = row.get('recurrence_pattern')
+                
+                # Get rejection info
+                is_safe = row.get('is_safe', True)
+                is_rejected = not is_safe if is_safe is not None else False
+                rejection_reason = row.get('rejection_reason')
+                rejection_details = row.get('rejection_details')
+                
                 # Filter by date bucket
                 if date_bucket:
-                    if not event_datetime:
-                        # Events without dates are excluded from date bucket filtering
+                    # Special case: Recurring events should match 'today' and 'this_week' buckets
+                    if is_recurring and date_bucket in ['today', 'this_week']:
+                        if _recurring_matches_bucket(recurrence_pattern, date_bucket):
+                            # Include recurring event - it matches the bucket
+                            pass
+                        else:
+                            # Recurring event doesn't match this bucket
+                            continue
+                    elif not event_datetime:
+                        # Non-recurring events without dates are excluded from date bucket filtering
                         continue
-                    
-                    from datetime import datetime, timedelta
-                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
-                    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-                    event_date = event_datetime.date()
-                    
-                    if date_bucket == 'today':
-                        if event_date != today_start.date():
-                            continue
-                    elif date_bucket == 'this_week':
-                        # This week: Monday through Sunday of the current week
-                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                        # Find Monday of current week
-                        days_since_monday = today_weekday
-                        monday = today_start - timedelta(days=days_since_monday)
-                        sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
-                        # Include Monday through Sunday
-                        if not (monday.date() <= event_date <= sunday.date()):
-                            continue
-                    elif date_bucket == 'next_week':
-                        # Next week: Monday through Sunday of the week after this week
-                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                        # Find Monday of current week
-                        days_since_monday = today_weekday
-                        monday_this_week = today_start - timedelta(days=days_since_monday)
-                        # Next week starts the Monday after this week's Sunday
-                        week_start = monday_this_week + timedelta(days=7)  # Monday of next week
-                        week_end = week_start + timedelta(days=6)  # Sunday of next week
-                        if not (week_start.date() <= event_date <= week_end.date()):
-                            continue
+                    else:
+                        # Regular date bucket filtering for non-recurring events
+                        from datetime import datetime, timedelta
+                        now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+                        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+                        event_date = event_datetime.date()
+                        
+                        if date_bucket == 'today':
+                            if event_date != today_start.date():
+                                continue
+                        elif date_bucket == 'this_week':
+                            # This week: Monday through Sunday of the current week
+                            today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                            # Find Monday of current week
+                            days_since_monday = today_weekday
+                            monday = today_start - timedelta(days=days_since_monday)
+                            sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
+                            # Include Monday through Sunday
+                            if not (monday.date() <= event_date <= sunday.date()):
+                                continue
+                        elif date_bucket == 'next_week':
+                            # Next week: Monday through Sunday of the week after this week
+                            today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                            # Find Monday of current week
+                            days_since_monday = today_weekday
+                            monday_this_week = today_start - timedelta(days=days_since_monday)
+                            # Next week starts the Monday after this week's Sunday
+                            week_start = monday_this_week + timedelta(days=7)  # Monday of next week
+                            week_end = week_start + timedelta(days=6)  # Sunday of next week
+                            if not (week_start.date() <= event_date <= week_end.date()):
+                                continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
@@ -576,7 +646,12 @@ class Database:
                     atmosphere_tags=row['atmosphere_tags'],
                     poster_url=poster_url,
                     vision_context=vision_context,
-                    is_archived=is_archived
+                    is_archived=is_archived,
+                    is_recurring=is_recurring,
+                    recurrence_pattern=recurrence_pattern,
+                    is_rejected=is_rejected,
+                    rejection_reason=rejection_reason,
+                    rejection_details=rejection_details
                 ))
                 
                 # Apply limit after filtering
@@ -619,7 +694,9 @@ class Database:
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.poster_id = $1 AND p.status = 'enriched'
+                WHERE p.poster_id = $1 
+                    AND p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
             """, poster_id)
             
             if not event_row:
@@ -743,7 +820,9 @@ class Database:
                     event_datetimes=event_datetimes,
                     location=event_row.get('location'),
                     performers=event_row.get('performers'),
-                    pricing=pricing_value
+                    pricing=pricing_value,
+                    is_recurring=event_row.get('is_recurring', False),
+                    recurrence_pattern=event_row.get('recurrence_pattern')
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:

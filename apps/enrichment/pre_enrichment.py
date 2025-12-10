@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -45,10 +46,94 @@ from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.prompts.vision_prompt import build_vision_prompt
 from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
+from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 from apps.shared.entity_types import EntityType
 from apps.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
+
+
+def normalize_event_date_to_next_occurrence(
+    event_datetime: "datetime",
+    reference_date: "date" = None
+) -> "datetime":
+    """
+    Normalize an event date to its NEXT occurrence from the reference date.
+    
+    For posters without explicit years, we assume the event is upcoming.
+    This function finds the next occurrence of the given month+day.
+    
+    Logic:
+    - If month+day this year >= reference_date: use this year
+    - Otherwise: use next year
+    
+    Examples (reference = Dec 10, 2025):
+    - Dec 19 (any year) → Dec 19, 2025 (still coming this year)
+    - Jan 2 (any year) → Jan 2, 2026 (January already passed in 2025)
+    - Dec 5 (any year) → Dec 5, 2026 (already passed this year)
+    
+    @param event_datetime: The datetime extracted from vision analysis
+    @type event_datetime: datetime
+    @param reference_date: The reference date (defaults to today in Amsterdam TZ)
+    @type reference_date: date
+    @return: Datetime adjusted to next occurrence
+    @rtype: datetime
+    """
+    from datetime import datetime, timezone, date
+    from zoneinfo import ZoneInfo
+    
+    amsterdam_tz = ZoneInfo('Europe/Amsterdam')
+    
+    # Default reference to today in Amsterdam
+    if reference_date is None:
+        reference_date = datetime.now(amsterdam_tz).date()
+    
+    # Normalize event_datetime to Amsterdam timezone
+    if event_datetime.tzinfo is None:
+        event_datetime = event_datetime.replace(tzinfo=timezone.utc)
+    event_datetime_local = event_datetime.astimezone(amsterdam_tz)
+    
+    # Extract month, day, and time from the event
+    month = event_datetime_local.month
+    day = event_datetime_local.day
+    time_part = event_datetime_local.time()
+    
+    # Try this year first
+    try:
+        this_year_date = date(reference_date.year, month, day)
+    except ValueError:
+        # Handle Feb 29 on non-leap years
+        this_year_date = date(reference_date.year, month, 28)
+    
+    if this_year_date >= reference_date:
+        # This year's occurrence is still in the future (or today)
+        target_year = reference_date.year
+        logger.debug(
+            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
+            f"(still coming this year, ref: {reference_date})"
+        )
+    else:
+        # This year's occurrence has passed, use next year
+        target_year = reference_date.year + 1
+        logger.info(
+            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
+            f"(already passed this year, ref: {reference_date})"
+        )
+    
+    # Build the corrected datetime
+    try:
+        corrected_date = date(target_year, month, day)
+    except ValueError:
+        # Handle Feb 29 on non-leap years
+        corrected_date = date(target_year, month, 28)
+    
+    corrected_datetime = datetime.combine(
+        corrected_date, 
+        time_part, 
+        tzinfo=amsterdam_tz
+    )
+    
+    return corrected_datetime
 
 
 @dataclass
@@ -129,7 +214,9 @@ class PreEnrichmentProcessor:
         @rtype: PreEnrichmentResult
         """
         start_time = time.time()
-        logger.info(f"📸 Starting pre-enrichment for poster_id={poster_id}")
+        run_id = str(uuid.uuid4())
+        stage = 'pre_enrichment'
+        logger.info(f"📸 Starting pre-enrichment for poster_id={poster_id}, run_id={run_id}")
         
         try:
             # Step 1: Load poster metadata
@@ -151,9 +238,17 @@ class PreEnrichmentProcessor:
             logger.info("🌐 Step 2: Scraping website content...")
             scraped_content = await self._scrape_website_content(
                 user_url=metadata.get('user_provided_url'),
-                qr_url=metadata.get('website_url')
+                qr_url=metadata.get('website_url'),
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
             logger.info(f"✅ Scraped content: {len(scraped_content)} characters")
+            
+            # Step 3: Fetch existing event types for dynamic prompt injection
+            logger.info("📋 Step 3a: Fetching existing event types...")
+            existing_event_types = await self._get_existing_event_types()
+            logger.info(f"   Found {len(existing_event_types)} existing event types: {', '.join(existing_event_types[:5])}{'...' if len(existing_event_types) > 5 else ''}")
             
             # Step 3: Run vision analysis with scraped content
             logger.info("👁️  Step 3: Running vision analysis...")
@@ -161,7 +256,11 @@ class PreEnrichmentProcessor:
                 image_path=metadata['file_path'],
                 context_doc=scraped_content,  # Pass scraped content to help vision
                 location_hint=metadata.get('location_hint'),
-                extra_context=metadata.get('extra_context')
+                extra_context=metadata.get('extra_context'),
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                existing_event_types=existing_event_types
             )
             
             if not vision_result:
@@ -172,6 +271,31 @@ class PreEnrichmentProcessor:
                     processing_time=time.time() - start_time
                 )
             
+            # Step 3c: Check content moderation
+            logger.info("🛡️  Step 3c: Checking content moderation...")
+            moderation = vision_result.get('moderation', {})
+            is_safe = moderation.get('is_safe', True)
+            rejection_reason = moderation.get('rejection_reason', '')
+            rejection_details = moderation.get('rejection_details', '')
+            
+            if not is_safe:
+                logger.warning(f"❌ Poster rejected: {rejection_reason} - {rejection_details}")
+                # Store rejection info and update status
+                await self._handle_rejected_poster(
+                    poster_id=poster_id,
+                    vision_result=vision_result,
+                    rejection_reason=rejection_reason,
+                    rejection_details=rejection_details,
+                    processing_time=time.time() - start_time
+                )
+                return PreEnrichmentResult(
+                    success=False,
+                    poster_id=poster_id,
+                    error=f"Poster rejected: {rejection_reason}",
+                    processing_time=time.time() - start_time
+                )
+            
+            logger.info("✅ Content moderation passed")
             logger.info(f"✅ Vision analysis complete: {len(vision_result.get('entities', []))} entities, {len(vision_result.get('events', []))} events")
             
             # Step 3b: Build comprehensive Context Document
@@ -199,12 +323,27 @@ class PreEnrichmentProcessor:
                 if location_hint:
                     logger.info(f"📍 Inferred location: {location_hint}")
             
-            # Step 5: Resolve venue via Google Places
+            # Step 5: Resolve venue via Google Places with fallback
             venue_data = None
-            venue_entity = self._find_venue_entity(vision_result.get('entities', []))
+            all_venue_entities = [
+                e for e in vision_result.get('entities', [])
+                if EntityType.normalize(e.get('entity_type', '')).is_venue
+            ]
+            venue_entity = self._find_venue_entity(
+                vision_result.get('entities', []), 
+                location_hint,
+                poster_text=vision_result.get('poster_text', '')
+            )
             if venue_entity and self.places_extractor:
                 logger.info(f"🏢 Step 5: Resolving venue: {venue_entity['name']}")
-                venue_data = await self._resolve_venue(venue_entity, location_hint)
+                venue_data = await self._resolve_venue_with_fallback(
+                    all_venue_entities,
+                    location_hint,
+                    vision_result.get('poster_text', ''),
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
+                )
                 if venue_data:
                     logger.info(f"✅ Venue resolved: {venue_data.get('name', 'Unknown')}")
                 else:
@@ -213,7 +352,9 @@ class PreEnrichmentProcessor:
                 logger.warning("⚠️  Google Places not configured - skipping venue resolution")
             
             # Store venue to entities table for frontend queries
-            if venue_data and venue_entity:
+            # IMPORTANT: Store venue entity even if Google Places fails
+            # This ensures the frontend can still display venue name
+            if venue_entity:
                 await self._store_venue_entity(poster_id, venue_entity, venue_data)
             
             # Step 6: Calculate processing time before storing
@@ -233,9 +374,26 @@ class PreEnrichmentProcessor:
             logger.info("💾 Step 7b: Storing events to events table...")
             await self._store_events_from_vision(poster_id, vision_result.get('events', []))
             
-            # Step 8: Update status to 'enriched' (Stage 2 produces 80% value - preview card ready)
+            # Step 8: Register new event type if created
+            vision_context = vision_result.get('vision_context', {})
+            event_type = vision_context.get('event_type')
+            if event_type:
+                await self._register_event_type(event_type)
+            
+            # Step 9: Update status to 'enriched' (Stage 2 produces 80% value - preview card ready)
             # Stage 3 (deep enrichment) is optional polish - can run later without blocking frontend
             await self._update_poster_status(poster_id, 'enriched')
+            
+            # Step 9: Flush cost metrics to database
+            logger.info("💰 Step 9: Flushing cost metrics to database...")
+            try:
+                cost_tracker = get_global_cost_tracker()
+                async with self.db_pool.acquire() as conn:
+                    await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
+                logger.info("✅ Cost metrics flushed to database")
+            except Exception as e:
+                # SAFE TO CONTINUE: Cost tracking failure shouldn't block enrichment
+                logger.error(f"⚠️  Failed to flush cost metrics: {e}", exc_info=True)
             
             logger.info(f"✅ Pre-enrichment complete: {processing_time:.2f}s")
             
@@ -291,7 +449,10 @@ class PreEnrichmentProcessor:
     async def _scrape_website_content(
         self,
         user_url: Optional[str],
-        qr_url: Optional[str]
+        qr_url: Optional[str],
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> str:
         """
         Scrape and synthesize website content from available URLs.
@@ -318,7 +479,10 @@ class PreEnrichmentProcessor:
                     poster_text="",  # Not available yet
                     vision_context={},
                     api_key=self.config.openrouter_api_key,
-                    model=self.config.multimodal_model
+                    model=self.config.multimodal_model,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
                 if content:
                     parts.append(f"FROM USER URL:\n{content}")
@@ -338,7 +502,10 @@ class PreEnrichmentProcessor:
                     poster_text="",
                     vision_context={},
                     api_key=self.config.openrouter_api_key,
-                    model=self.config.multimodal_model
+                    model=self.config.multimodal_model,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
                 if content:
                     parts.append(f"FROM QR CODE:\n{content}")
@@ -356,7 +523,11 @@ class PreEnrichmentProcessor:
         image_path: str,
         context_doc: str,
         location_hint: Optional[str],
-        extra_context: Optional[str]
+        extra_context: Optional[str],
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
+        existing_event_types: Optional[List[str]] = None
     ) -> Optional[Dict[str, Any]]:
         """
         Run vision analysis with Context Doc enhancement.
@@ -374,11 +545,14 @@ class PreEnrichmentProcessor:
         @return: Vision analysis result dict or None if failed
         @rtype: Optional[Dict[str, Any]]
         """
-        # Build prompt with Context Doc injection
+        # Build prompt with Context Doc injection and dynamic event types
+        from datetime import datetime
         prompt = build_vision_prompt(
             context_doc=context_doc,
             location_hint=location_hint or "",
-            extra_context=extra_context or ""
+            extra_context=extra_context or "",
+            current_date=datetime.now().strftime('%A, %B %d, %Y'),  # e.g., "Wednesday, December 10, 2025"
+            existing_event_types=existing_event_types or []
         )
         
         # Run multimodal vision analysis
@@ -396,7 +570,10 @@ class PreEnrichmentProcessor:
                 custom_prompt=prompt,
                 max_tokens=4096,
                 temperature=0.1,
-                display_progress=False
+                display_progress=False,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
             
             # Parse JSON response
@@ -483,25 +660,151 @@ class PreEnrichmentProcessor:
         # No location found - return None, let Google Places search broader
         return None
     
-    def _find_venue_entity(self, entities: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _find_venue_entity(
+        self, 
+        entities: List[Dict[str, Any]], 
+        location_hint: Optional[str] = None,
+        poster_text: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
         """
         Find venue entity from extracted entities.
         
+        Prefers venue matching location_hint if provided.
+        Validates venue prominence in poster text to avoid selecting secondary mentions.
+        
         @param entities: List of extracted entities
         @type entities: List[Dict[str, Any]]
+        @param location_hint: User-provided location hint for disambiguation
+        @type location_hint: Optional[str]
+        @param poster_text: Extracted poster text for validation
+        @type poster_text: Optional[str]
         @return: Venue entity dict or None
         @rtype: Optional[Dict[str, Any]]
         """
-        for entity in entities:
-            entity_type = entity.get('entity_type', '').lower()
-            if entity_type == EntityType.VENUE.value:
-                return entity
-        return None
+        venue_entities = [
+            e for e in entities 
+            if EntityType.normalize(e.get('entity_type', '')).is_venue
+        ]
+        
+        if not venue_entities:
+            return None
+        
+        # Sort by importance_score (highest first)
+        venue_entities.sort(
+            key=lambda e: e.get('importance_score', 0),
+            reverse=True
+        )
+        
+        # If location_hint provided, prefer venue matching it
+        if location_hint:
+            hint_lower = location_hint.lower()
+            for entity in venue_entities:
+                entity_name_lower = entity.get('name', '').lower()
+                if hint_lower in entity_name_lower or entity_name_lower in hint_lower:
+                    logger.info(f"📍 Found venue matching location_hint: {entity.get('name')}")
+                    # Validate prominence if poster_text available
+                    if poster_text:
+                        validated = self._validate_venue_prominence(
+                            entity, poster_text, venue_entities
+                        )
+                        if validated:
+                            return validated
+                    return entity
+        
+        # Validate primary venue (highest importance_score) if poster_text available
+        primary_venue = venue_entities[0]
+        if poster_text:
+            validated = self._validate_venue_prominence(
+                primary_venue, poster_text, venue_entities
+            )
+            if validated:
+                return validated
+        
+        # Return primary venue (highest importance_score)
+        return primary_venue
+    
+    def _validate_venue_prominence(
+        self,
+        venue_entity: Dict[str, Any],
+        poster_text: str,
+        all_venue_entities: List[Dict[str, Any]]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Validate that extracted venue appears prominently in poster text.
+        
+        If venue name only appears in body text (not near title), 
+        check if there's a better venue candidate with higher prominence.
+        
+        @param venue_entity: Venue entity to validate
+        @type venue_entity: Dict[str, Any]
+        @param poster_text: Extracted poster text
+        @type poster_text: str
+        @param all_venue_entities: All venue entities for fallback
+        @type all_venue_entities: List[Dict[str, Any]]
+        @return: Validated venue entity or alternative if found
+        @rtype: Optional[Dict[str, Any]]
+        """
+        venue_name = venue_entity.get('name', '').lower().strip()
+        if not venue_name:
+            return venue_entity
+        
+        poster_lines = [line.strip() for line in poster_text.split('\n') if line.strip()]
+        
+        # Check if venue appears in first 5 lines (title area)
+        title_area_lines = poster_lines[:5]
+        title_area = '\n'.join(title_area_lines).lower()
+        
+        # Check if venue name appears in title area
+        venue_in_title_area = venue_name in title_area
+        
+        if not venue_in_title_area:
+            # Venue not in title area - check for alternatives
+            logger.warning(
+                f"⚠️  Venue '{venue_entity['name']}' not found in title area "
+                f"(first {len(title_area_lines)} lines)"
+            )
+            
+            # Look for other potential venues with higher importance_score that ARE in title area
+            alternative_venues = [
+                e for e in all_venue_entities 
+                if EntityType.normalize(e.get('entity_type', '')).is_venue
+                and e.get('name', '').lower().strip() in title_area
+                and e.get('importance_score', 0) > venue_entity.get('importance_score', 0)
+            ]
+            
+            if alternative_venues:
+                # Sort by importance_score, take highest
+                alternative_venues.sort(
+                    key=lambda e: e.get('importance_score', 0), 
+                    reverse=True
+                )
+                logger.info(
+                    f"📍 Found better venue candidate in title area: "
+                    f"{alternative_venues[0]['name']} "
+                    f"(importance_score: {alternative_venues[0].get('importance_score', 0):.2f} vs "
+                    f"{venue_entity.get('importance_score', 0):.2f})"
+                )
+                return alternative_venues[0]
+            else:
+                logger.warning(
+                    f"⚠️  No alternative venue found in title area. "
+                    f"Using '{venue_entity['name']}' despite low prominence."
+                )
+        else:
+            logger.debug(
+                f"✅ Venue '{venue_entity['name']}' validated: found in title area"
+            )
+        
+        return venue_entity
     
     async def _resolve_venue(
         self,
         venue_entity: Dict[str, Any],
-        location_hint: Optional[str]
+        location_hint: Optional[str],
+        poster_text: str = "",
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> Optional[Dict[str, Any]]:
         """
         Resolve venue via Google Places with dynamic location.
@@ -510,39 +813,110 @@ class PreEnrichmentProcessor:
         @type venue_entity: Dict[str, Any]
         @param location_hint: Location hint for disambiguation
         @type location_hint: Optional[str]
+        @param poster_text: Poster text to extract city context
+        @type poster_text: str
         @return: Resolved venue data or None
         @rtype: Optional[Dict[str, Any]]
         """
         if not self.places_extractor:
             return None
         
-        # Build query with location if available
+        # Extract city from poster text to improve search accuracy
+        poster_cities = self._extract_cities_from_text(poster_text)
+        
+        # Build query with city context for better disambiguation
         query = venue_entity['name']
+        city_context = None
+        
+        # Prefer location_hint, then poster cities, then nothing
         if location_hint:
-            query = f"{venue_entity['name']} {location_hint}"
-        # No hardcoded fallback like "Netherlands" - let Google Places handle it
+            city_context = location_hint
+        elif poster_cities:
+            # Use first city found in poster
+            city_context = poster_cities[0]
+        
+        if city_context:
+            query = f"{venue_entity['name']} {city_context}"
+            logger.debug(f"   Using city context in query: {city_context}")
         
         try:
-            results = self.places_extractor.search_places(query, max_results=3)
+            results = self.places_extractor.search_places(
+                query, 
+                max_results=5,  # Get more results to find better match
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
+            )
             if results and len(results) > 0:
-                place = results[0]
+                # Try to find best match by name similarity
+                venue_name_lower = venue_entity['name'].lower().strip()
+                best_match = None
+                best_score = 0
                 
-                # Extract structured data
-                display_name = place.get('displayName', {})
-                if isinstance(display_name, dict):
-                    name = display_name.get('text', venue_entity['name'])
+                for place in results:
+                    display_name = place.get('displayName', {})
+                    if isinstance(display_name, dict):
+                        place_name = display_name.get('text', '')
+                    else:
+                        place_name = str(display_name)
+                    
+                    place_name_lower = place_name.lower().strip()
+                    
+                    # Calculate name similarity score
+                    # Exact match = 100, contains match = 50, word overlap = 25
+                    score = 0
+                    if venue_name_lower == place_name_lower:
+                        score = 100
+                    elif venue_name_lower in place_name_lower or place_name_lower in venue_name_lower:
+                        score = 50
+                    else:
+                        # Check word overlap
+                        venue_words = set(venue_name_lower.split())
+                        place_words = set(place_name_lower.split())
+                        # Remove common words
+                        venue_words.discard('de')
+                        venue_words.discard('het')
+                        venue_words.discard('van')
+                        place_words.discard('de')
+                        place_words.discard('het')
+                        place_words.discard('van')
+                        
+                        if venue_words and place_words:
+                            overlap = len(venue_words & place_words) / max(len(venue_words), len(place_words))
+                            score = int(overlap * 25)
+                    
+                    # Penalize if name is significantly different (e.g., "seringen" vs "de sering")
+                    if len(place_name_lower) > len(venue_name_lower) * 1.5:
+                        score = max(0, score - 30)  # Penalty for much longer names
+                    
+                    if score > best_score:
+                        best_score = score
+                        best_match = place
+                
+                if best_match and best_score >= 30:  # Minimum threshold
+                    place = best_match
+                    display_name = place.get('displayName', {})
+                    if isinstance(display_name, dict):
+                        name = display_name.get('text', venue_entity['name'])
+                    else:
+                        name = str(display_name)
+                    
+                    logger.info(f"   Selected venue match: '{name}' (similarity score: {best_score})")
+                    
+                    return {
+                        'name': name,
+                        'address': place.get('address') or place.get('formattedAddress'),
+                        'rating': place.get('rating'),
+                        'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
+                        'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
+                        'website': place.get('websiteUri') or place.get('website'),
+                        'addressComponents': place.get('addressComponents', [])
+                    }
                 else:
-                    name = str(display_name)
-                
-                return {
-                    'name': name,
-                    'address': place.get('address') or place.get('formattedAddress'),
-                    'rating': place.get('rating'),
-                    'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
-                    'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
-                    'website': place.get('websiteUri') or place.get('website'),
-                    'addressComponents': place.get('addressComponents', [])
-                }
+                    logger.warning(
+                        f"   No good venue match found (best score: {best_score}). "
+                        f"Venue name: '{venue_entity['name']}'"
+                    )
         except Exception as e:
             # SAFE TO CONTINUE: Venue resolution is optional - pre-enrichment can succeed
             # without venue data. Vision analysis and context doc are sufficient for preview card.
@@ -551,43 +925,409 @@ class PreEnrichmentProcessor:
         
         return None
     
+    def _extract_city_from_place(self, place_result: Dict[str, Any]) -> Optional[str]:
+        """
+        Extract city name from Google Places result.
+        
+        @param place_result: Google Places result dict
+        @type place_result: Dict[str, Any]
+        @return: City name or None
+        @rtype: Optional[str]
+        """
+        # Try addressComponents first (new API format)
+        address_components = place_result.get('addressComponents', [])
+        if address_components:
+            for component in address_components:
+                types = component.get('types', [])
+                if isinstance(types, list) and 'locality' in types:
+                    city = component.get('longText') or component.get('longName') or component.get('long_name')
+                    if city:
+                        return city
+        
+        # Try address_components (old format)
+        address_components_old = place_result.get('address_components', [])
+        if address_components_old:
+            for component in address_components_old:
+                types = component.get('types', [])
+                if isinstance(types, list) and 'locality' in types:
+                    city = component.get('long_name') or component.get('short_name')
+                    if city:
+                        return city
+        
+        # Try parsing from formatted address
+        address = place_result.get('address', '') or place_result.get('formattedAddress', '')
+        if address:
+            parts = [p.strip() for p in address.split(',')]
+            # City is usually second-to-last or last part (before country)
+            for part in reversed(parts):
+                part_lower = part.lower()
+                if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
+                    continue
+                words = part.split()
+                if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                    continue
+                if part and len(part) > 2 and len(part) < 50:
+                    return part
+        
+        return None
+    
+    def _extract_cities_from_text(self, poster_text: str) -> List[str]:
+        """
+        Extract city names mentioned in poster text.
+        
+        Looks for common Dutch city names and patterns.
+        
+        @param poster_text: Poster text to analyze
+        @type poster_text: str
+        @return: List of city names found
+        @rtype: List[str]
+        """
+        cities = []
+        
+        # Common Dutch cities (case-insensitive)
+        dutch_cities = [
+            'amsterdam', 'rotterdam', 'den haag', 'utrecht', 'eindhoven',
+            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
+            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
+            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
+        ]
+        
+        text_lower = poster_text.lower()
+        for city in dutch_cities:
+            if city in text_lower:
+                # Capitalize properly
+                if city == 'den haag':
+                    cities.append('Den Haag')
+                else:
+                    cities.append(city.capitalize())
+        
+        return cities
+    
+    async def _validate_google_places_result(
+        self,
+        venue_entity: Dict[str, Any],
+        place_result: Dict[str, Any],
+        poster_text: str,
+        location_hint: Optional[str]
+    ) -> bool:
+        """
+        Validate Google Places result makes sense for this poster.
+        
+        Checks:
+        1. Venue name from Places should match (fuzzy) something prominent on poster
+        2. If location_hint provided, city should match or be nearby
+        3. If poster mentions a specific city, Places city should match
+        
+        @param venue_entity: Venue entity from vision extraction
+        @type venue_entity: Dict[str, Any]
+        @param place_result: Google Places result
+        @type place_result: Dict[str, Any]
+        @param poster_text: Extracted poster text
+        @type poster_text: str
+        @param location_hint: User-provided location hint
+        @type location_hint: Optional[str]
+        @return: True if result is valid, False otherwise
+        @rtype: bool
+        """
+        place_name = place_result.get('name', '').lower()
+        place_city = self._extract_city_from_place(place_result)
+        
+        # Extract any cities mentioned in poster text
+        poster_cities = self._extract_cities_from_text(poster_text)
+        
+        # Check 1: If poster mentions a city and Places returns a different city, flag it
+        if poster_cities and place_city:
+            place_city_lower = place_city.lower()
+            poster_cities_lower = [c.lower() for c in poster_cities]
+            
+            # Check if place_city matches any mentioned city
+            city_matches = any(
+                place_city_lower == pc.lower() or 
+                place_city_lower in pc.lower() or 
+                pc.lower() in place_city_lower
+                for pc in poster_cities
+            )
+            
+            if not city_matches:
+                logger.warning(
+                    f"⚠️  Google Places returned city '{place_city}' but poster mentions cities: {poster_cities}. "
+                    f"This may indicate wrong venue was matched."
+                )
+                return False
+        
+        # Check 2: If location_hint provided, city should match or be nearby
+        if location_hint:
+            hint_lower = location_hint.lower()
+            if place_city:
+                place_city_lower = place_city.lower()
+                # Check if location_hint contains city or city contains hint
+                if hint_lower not in place_city_lower and place_city_lower not in hint_lower:
+                    # Check if hint is a known city and place_city is different
+                    if hint_lower in [c.lower() for c in poster_cities]:
+                        logger.warning(
+                            f"⚠️  Location hint '{location_hint}' suggests different city than "
+                            f"Google Places result '{place_city}'"
+                        )
+                        return False
+        
+        # Check 3: Venue name should match something on poster (strict match)
+        venue_name = venue_entity.get('name', '').lower().strip()
+        place_name_lower = place_name.lower().strip()
+        
+        # Remove common words for comparison
+        def normalize_name(name):
+            words = name.split()
+            # Remove common Dutch articles/prepositions
+            filtered = [w for w in words if w not in ['de', 'het', 'van', 'den', 'der']]
+            return ' '.join(filtered)
+        
+        venue_normalized = normalize_name(venue_name)
+        place_normalized = normalize_name(place_name_lower)
+        
+        # Check exact match (after normalization)
+        exact_match = venue_normalized == place_normalized
+        
+        # Check substring match (but be strict - avoid "seringen" matching "de sering")
+        substring_match = (
+            venue_normalized in place_normalized or 
+            place_normalized in venue_normalized
+        )
+        
+        # Reject if names are significantly different (e.g., "seringen" vs "de sering")
+        # Check if one name is much longer and doesn't contain the other
+        if not exact_match and not substring_match:
+            # Check word overlap
+            venue_words = set(venue_normalized.split())
+            place_words = set(place_normalized.split())
+            overlap = len(venue_words & place_words)
+            
+            # If no word overlap or very low overlap, reject
+            if overlap == 0 or (overlap < len(venue_words) * 0.5):
+                logger.warning(
+                    f"⚠️  Venue name '{venue_entity['name']}' doesn't match Google Places result '{place_result.get('name')}' "
+                    f"(normalized: '{venue_normalized}' vs '{place_normalized}')"
+                )
+                return False
+        
+        # Additional check: reject if place name is significantly longer (likely wrong match)
+        # e.g., "Seringen Bloemenwinkel" vs "De Sering"
+        if len(place_normalized) > len(venue_normalized) * 1.5 and not venue_normalized in place_normalized:
+            logger.warning(
+                f"⚠️  Place name '{place_result.get('name')}' is much longer than venue '{venue_entity['name']}' "
+                f"- likely wrong match"
+            )
+            return False
+        
+        return True
+    
+    async def _resolve_venue_with_fallback(
+        self,
+        all_venue_entities: List[Dict[str, Any]],
+        location_hint: Optional[str],
+        poster_text: str,
+        poster_id: str,
+        run_id: str,
+        stage: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Try venue resolution with fallback to alternatives if primary fails.
+        
+        Sorts venues by importance_score and tries each until one passes validation.
+        
+        @param all_venue_entities: All venue entities from vision extraction
+        @type all_venue_entities: List[Dict[str, Any]]
+        @param location_hint: Location hint for disambiguation
+        @type location_hint: Optional[str]
+        @param poster_text: Extracted poster text for validation
+        @type poster_text: str
+        @param poster_id: Poster UUID for logging
+        @type poster_id: str
+        @param run_id: Run UUID for logging
+        @type run_id: str
+        @param stage: Stage name for logging
+        @type stage: str
+        @return: Resolved venue data or None
+        @rtype: Optional[Dict[str, Any]]
+        """
+        if not all_venue_entities:
+            return None
+        
+        # Sort venues by importance_score (highest first)
+        sorted_venues = sorted(
+            all_venue_entities,
+            key=lambda e: e.get('importance_score', 0),
+            reverse=True
+        )
+        
+        logger.info(
+            f"   Trying venue resolution for {len(sorted_venues)} venue candidates "
+            f"(sorted by importance_score)"
+        )
+        
+        for i, venue_entity in enumerate(sorted_venues, 1):
+            venue_name = venue_entity.get('name', 'Unknown')
+            importance_score = venue_entity.get('importance_score', 0)
+            logger.info(
+                f"   [{i}/{len(sorted_venues)}] Trying venue: {venue_name} "
+                f"(importance_score: {importance_score:.2f})"
+            )
+            
+            venue_data = await self._resolve_venue(
+                venue_entity, location_hint, poster_text, poster_id, run_id, stage
+            )
+            
+            if venue_data:
+                # Validate result
+                is_valid = await self._validate_google_places_result(
+                    venue_entity, venue_data, poster_text, location_hint
+                )
+                
+                if is_valid:
+                    logger.info(
+                        f"   ✅ Venue '{venue_name}' resolved and validated successfully"
+                    )
+                    return venue_data
+                else:
+                    logger.warning(
+                        f"   ⚠️  Venue '{venue_name}' resolved but failed validation, trying next candidate"
+                    )
+            else:
+                logger.warning(
+                    f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate"
+                )
+        
+        logger.error(
+            f"   ❌ All {len(sorted_venues)} venue candidates failed resolution or validation"
+        )
+        return None
+    
     async def _store_venue_entity(
         self,
         poster_id: str,
         venue_entity: Dict[str, Any],
-        venue_data: Dict[str, Any]
+        venue_data: Optional[Dict[str, Any]]
     ) -> None:
         """
-        Store resolved venue as entity for frontend queries.
+        Store venue as entity for frontend queries.
         
-        Frontend expects venue entities in the entities table with entity_type='venue'
-        and google_places JSONB populated.
+        Frontend expects venue entities in the entities table with entity_type='venue'.
+        If Google Places resolved successfully, google_places JSONB is populated.
+        Otherwise, we still store the venue with just the name from vision analysis.
         
         @param poster_id: UUID of poster
         @type poster_id: str
         @param venue_entity: Venue entity from vision extraction
         @type venue_entity: Dict[str, Any]
-        @param venue_data: Resolved venue data from Google Places
-        @type venue_data: Dict[str, Any]
+        @param venue_data: Resolved venue data from Google Places (can be None)
+        @type venue_data: Optional[Dict[str, Any]]
         """
         async with self.db_pool.acquire() as conn:
+            # Use Google Places name if available, otherwise vision name
+            venue_name = venue_data.get('name', venue_entity['name']) if venue_data else venue_entity['name']
+            
+            # Prepare google_places JSON (None if not resolved)
+            google_places_json = json.dumps(venue_data) if venue_data else None
+            
+            # First, delete any existing venue entity for this poster with the same name
             await conn.execute("""
-                INSERT INTO entities (
-                    poster_id, name, entity_type, confidence,
-                    google_places, enriched_at
-                ) VALUES ($1, $2, $3, $4, $5, NOW())
-                ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
-                    google_places = EXCLUDED.google_places,
-                    enriched_at = EXCLUDED.enriched_at,
-                    updated_at = NOW()
+                DELETE FROM entities 
+                WHERE poster_id = $1 AND entity_type = $2 AND name = $3
             """,
                 poster_id,
-                venue_data.get('name', venue_entity['name']),
                 'venue',
-                venue_entity.get('confidence', 0.9),
-                json.dumps(venue_data)
+                venue_name
             )
-        logger.info(f"💾 Stored venue entity: {venue_data.get('name')}")
+            
+            # Also delete by vision name if different (to clean up old entries)
+            if venue_data and venue_entity['name'] != venue_name:
+                await conn.execute("""
+                    DELETE FROM entities 
+                    WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+                """,
+                    poster_id,
+                    'venue',
+                    venue_entity['name']
+                )
+            
+            # Check if THIS poster already has a venue entity with this name
+            # (constraint is now UNIQUE(poster_id, name, entity_type))
+            existing_for_poster = await conn.fetchrow("""
+                SELECT entity_id, google_places FROM entities 
+                WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+            """,
+                poster_id,
+                'venue',
+                venue_name
+            )
+            
+            if existing_for_poster:
+                # Update existing entity for this poster
+                # Only update google_places if we have new data and existing is empty
+                if google_places_json or existing_for_poster['google_places'] is None:
+                    await conn.execute("""
+                        UPDATE entities SET
+                            confidence = $1,
+                            google_places = COALESCE($2::jsonb, google_places),
+                            enriched_at = NOW(),
+                            updated_at = NOW()
+                        WHERE entity_id = $3
+                    """,
+                        venue_entity.get('confidence', 0.9),
+                        google_places_json,
+                        existing_for_poster['entity_id']
+                    )
+                else:
+                    await conn.execute("""
+                        UPDATE entities SET
+                            confidence = $1,
+                            updated_at = NOW()
+                        WHERE entity_id = $2
+                    """,
+                        venue_entity.get('confidence', 0.9),
+                        existing_for_poster['entity_id']
+                    )
+            else:
+                # No entity for this poster yet - check if we can reuse cached data from another poster
+                # IMPORTANT: Always prefer cached data over new data because:
+                # - First successful resolution is likely correct
+                # - Subsequent resolutions might find wrong venue (different city context)
+                cached_venue = await conn.fetchrow("""
+                    SELECT google_places FROM entities 
+                    WHERE entity_type = $1 AND name = $2 AND google_places IS NOT NULL
+                    LIMIT 1
+                """,
+                    'venue',
+                    venue_name
+                )
+                
+                # Prefer cached data over new data
+                final_google_places = None
+                if cached_venue and cached_venue['google_places']:
+                    # Use cached data - it's likely correct
+                    final_google_places = json.dumps(cached_venue['google_places']) if isinstance(cached_venue['google_places'], dict) else cached_venue['google_places']
+                    logger.info(f"📋 Reusing cached Google Places data for venue: {venue_name}")
+                elif google_places_json:
+                    # No cached data - use new data
+                    final_google_places = google_places_json
+                
+                # Insert new entity for this poster
+                await conn.execute("""
+                    INSERT INTO entities (
+                        poster_id, name, entity_type, confidence,
+                        google_places, enriched_at
+                    ) VALUES ($1, $2, $3, $4, $5, NOW())
+                """,
+                    poster_id,
+                    venue_name,
+                    'venue',
+                    venue_entity.get('confidence', 0.9),
+                    final_google_places
+                )
+        
+        if venue_data:
+            logger.info(f"💾 Stored venue entity with Google Places: {venue_name}")
+        else:
+            logger.info(f"💾 Stored venue entity (no Google Places): {venue_name}")
     
     async def _store_results(
         self,
@@ -618,6 +1358,12 @@ class PreEnrichmentProcessor:
         vision_context = vision_result.get('vision_context', {})
         event_type = vision_context.get('event_type')
         
+        # Extract moderation data
+        moderation = vision_result.get('moderation', {})
+        is_safe = moderation.get('is_safe', True)
+        rejection_reason = moderation.get('rejection_reason') or None
+        rejection_details = moderation.get('rejection_details') or None
+        
         # Store to vision_analysis table
         query = """
             INSERT INTO vision_analysis (
@@ -631,8 +1377,11 @@ class PreEnrichmentProcessor:
                 vision_context,
                 event_type,
                 website_content,
-                processing_time
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                processing_time,
+                is_safe,
+                rejection_reason,
+                rejection_details
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             ON CONFLICT (poster_id) DO UPDATE SET
                 vision_model = EXCLUDED.vision_model,
                 prompt_version = EXCLUDED.prompt_version,
@@ -644,6 +1393,9 @@ class PreEnrichmentProcessor:
                 event_type = EXCLUDED.event_type,
                 website_content = EXCLUDED.website_content,
                 processing_time = EXCLUDED.processing_time,
+                is_safe = EXCLUDED.is_safe,
+                rejection_reason = EXCLUDED.rejection_reason,
+                rejection_details = EXCLUDED.rejection_details,
                 updated_at = NOW()
         """
         
@@ -652,7 +1404,7 @@ class PreEnrichmentProcessor:
                 query,
                 poster_id,
                 self.config.multimodal_model,
-                "stage2_pre_enrichment_v1",  # Prompt version
+                "stage2_pre_enrichment_v2",  # Prompt version (updated for moderation + dynamic types)
                 json.dumps(vision_result),
                 poster_text,
                 json.dumps(entities),
@@ -660,10 +1412,143 @@ class PreEnrichmentProcessor:
                 json.dumps(vision_context),
                 event_type,
                 context_doc,
-                processing_time
+                processing_time,
+                is_safe,
+                rejection_reason,
+                rejection_details
             )
         
         logger.info("✅ Results stored to vision_analysis table")
+    
+    async def _get_existing_event_types(self) -> List[str]:
+        """
+        Fetch all unique event types from vision_analysis table.
+        
+        Used to inject existing types into LLM prompt for dynamic type reuse.
+        
+        @return: List of existing event type strings
+        @rtype: List[str]
+        """
+        async with self.db_pool.acquire() as conn:
+            rows = await conn.fetch("""
+                SELECT DISTINCT event_type 
+                FROM vision_analysis 
+                WHERE event_type IS NOT NULL 
+                ORDER BY event_type
+            """)
+            return [row['event_type'] for row in rows]
+    
+    async def _handle_rejected_poster(
+        self,
+        poster_id: str,
+        vision_result: Dict[str, Any],
+        rejection_reason: str,
+        rejection_details: str,
+        processing_time: float
+    ) -> None:
+        """
+        Handle rejected poster by storing moderation info and updating status.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param vision_result: Vision analysis result
+        @type vision_result: Dict[str, Any]
+        @param rejection_reason: Rejection category
+        @type rejection_reason: str
+        @param rejection_details: Human-readable rejection explanation
+        @type rejection_details: str
+        @param processing_time: Processing time in seconds
+        @type processing_time: float
+        """
+        # Store vision result with moderation info
+        poster_text = vision_result.get('poster_text', '')
+        entities = vision_result.get('entities', [])
+        events = vision_result.get('events', [])
+        vision_context = vision_result.get('vision_context', {})
+        event_type = vision_context.get('event_type')
+        
+        query = """
+            INSERT INTO vision_analysis (
+                poster_id,
+                vision_model,
+                prompt_version,
+                vision_result,
+                poster_text,
+                extracted_entities,
+                extracted_events,
+                vision_context,
+                event_type,
+                website_content,
+                processing_time,
+                is_safe,
+                rejection_reason,
+                rejection_details
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            ON CONFLICT (poster_id) DO UPDATE SET
+                vision_model = EXCLUDED.vision_model,
+                prompt_version = EXCLUDED.prompt_version,
+                vision_result = EXCLUDED.vision_result,
+                poster_text = EXCLUDED.poster_text,
+                extracted_entities = EXCLUDED.extracted_entities,
+                extracted_events = EXCLUDED.extracted_events,
+                vision_context = EXCLUDED.vision_context,
+                event_type = EXCLUDED.event_type,
+                website_content = EXCLUDED.website_content,
+                processing_time = EXCLUDED.processing_time,
+                is_safe = EXCLUDED.is_safe,
+                rejection_reason = EXCLUDED.rejection_reason,
+                rejection_details = EXCLUDED.rejection_details,
+                updated_at = NOW()
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(
+                query,
+                poster_id,
+                self.config.multimodal_model,
+                "stage2_pre_enrichment_v2",
+                json.dumps(vision_result),
+                poster_text,
+                json.dumps(entities),
+                json.dumps(events),
+                json.dumps(vision_context),
+                event_type,
+                "",  # No context doc for rejected posters
+                processing_time,
+                False,  # is_safe = False
+                rejection_reason,
+                rejection_details
+            )
+            
+            # Update poster status to rejected
+            await conn.execute("""
+                UPDATE posters 
+                SET status = 'rejected', updated_at = NOW()
+                WHERE poster_id = $1
+            """, poster_id)
+        
+        logger.info(f"❌ Poster {poster_id} marked as rejected: {rejection_reason}")
+    
+    async def _register_event_type(self, event_type: str) -> None:
+        """
+        Register a new event type or increment usage count for existing type.
+        
+        @param event_type: Event type string to register
+        @type event_type: str
+        """
+        if not event_type:
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            await conn.execute("""
+                INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
+                VALUES ($1, 1, NOW(), NOW())
+                ON CONFLICT (event_type) DO UPDATE SET
+                    usage_count = event_types.usage_count + 1,
+                    updated_at = NOW()
+            """, event_type)
+        
+        logger.debug(f"📝 Registered event type: {event_type}")
     
     async def _store_events_from_vision(
         self,
@@ -715,6 +1600,11 @@ class PreEnrichmentProcessor:
                         else:
                             logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
                             event_datetime = None
+                        
+                        # Normalize to next occurrence - find the next time this month+day occurs
+                        # This handles LLM year inference errors cleanly
+                        if event_datetime:
+                            event_datetime = normalize_event_date_to_next_occurrence(event_datetime)
                     else:
                         event_datetime = None
                     
@@ -725,9 +1615,13 @@ class PreEnrichmentProcessor:
                         for dt_str in event_datetimes:
                             try:
                                 if isinstance(dt_str, str):
-                                    parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                    dt = dateutil_parser.isoparse(dt_str)
                                 else:
-                                    parsed_datetimes.append(dt_str)
+                                    dt = dt_str
+                                
+                                # Normalize to next occurrence - find the next time this month+day occurs
+                                dt = normalize_event_date_to_next_occurrence(dt)
+                                parsed_datetimes.append(dt)
                             except (ValueError, TypeError) as e:
                                 # SAFE TO CONTINUE: Invalid datetime strings in array are skipped.
                                 # We continue processing other valid datetimes rather than failing the entire event.
@@ -776,8 +1670,9 @@ class PreEnrichmentProcessor:
                         INSERT INTO events (
                             poster_id, title, description, schedule,
                             event_datetime, event_datetimes,
-                            location, performers, pricing
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                            location, performers, pricing,
+                            is_recurring, recurrence_pattern
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                     """,
                         poster_id,
                         event.get('title', 'Untitled Event'),
@@ -787,7 +1682,9 @@ class PreEnrichmentProcessor:
                         parsed_datetimes if parsed_datetimes else None,
                         event.get('location', ''),
                         event.get('performers', []),
-                        json.dumps(pricing)
+                        json.dumps(pricing),
+                        event.get('is_recurring', False),
+                        event.get('recurrence_pattern', None)
                     )
         
         logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")

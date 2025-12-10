@@ -51,6 +51,7 @@ Performance Notes:
     - Configurable cost history retention (default: 1000 calls)
 """
 
+import json
 import logging
 import threading
 import time
@@ -262,6 +263,10 @@ class APICall:
     duration_ms: float = 0.0
     success: bool = True
     error_message: Optional[str] = None
+    # Context fields for per-poster tracking
+    poster_id: Optional[str] = None
+    run_id: Optional[str] = None
+    stage: Optional[str] = None
 
 @dataclass
 class CostSummary:
@@ -703,7 +708,10 @@ class CostTracker:
         metadata: dict[str, Any] = None,
         duration_ms: float = 0.0,
         success: bool = True,
-        error_message: Optional[str] = None
+        error_message: Optional[str] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> None:
         """
         Track an API call with its cost and metadata.
@@ -714,6 +722,9 @@ class CostTracker:
         @param duration_ms: Duration of the call in milliseconds
         @param success: Whether the call was successful
         @param error_message: Error message if call failed
+        @param poster_id: Optional poster ID for per-poster tracking
+        @param run_id: Optional run ID for grouping calls within a stage
+        @param stage: Optional stage name (e.g., 'pre_enrichment', 'deep_enrichment')
         """
         with self._lock:
             # Create API call record
@@ -724,7 +735,10 @@ class CostTracker:
                 metadata=metadata or {},
                 duration_ms=duration_ms,
                 success=success,
-                error_message=error_message
+                error_message=error_message,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
 
             # Add to history
@@ -825,6 +839,196 @@ class CostTracker:
             self._session_calls = dict.fromkeys(APIProvider, 0)
             self._start_time = datetime.now()
             logger.info("Cost tracking session reset")
+    
+    def snapshot_by_context(
+        self,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
+    ) -> tuple[list[APICall], dict[str, Any]]:
+        """
+        Get API calls filtered by context and return aggregated totals.
+        
+        @param poster_id: Filter by poster ID (optional)
+        @param run_id: Filter by run ID (optional)
+        @param stage: Filter by stage (optional)
+        @return: Tuple of (filtered calls list, aggregated totals dict)
+        """
+        with self._lock:
+            filtered_calls = self._api_calls
+            
+            if poster_id:
+                filtered_calls = [c for c in filtered_calls if c.poster_id == poster_id]
+            if run_id:
+                filtered_calls = [c for c in filtered_calls if c.run_id == run_id]
+            if stage:
+                filtered_calls = [c for c in filtered_calls if c.stage == stage]
+            
+            # Aggregate totals
+            totals = {
+                'total_cost': sum(c.cost for c in filtered_calls),
+                'total_calls': len(filtered_calls),
+                'costs_by_provider': {},
+                'calls_by_provider': {},
+                'tokens_input_total': 0,
+                'tokens_output_total': 0,
+                'queries_total': 0
+            }
+            
+            for call in filtered_calls:
+                provider_key = call.provider.value
+                totals['costs_by_provider'][provider_key] = totals['costs_by_provider'].get(provider_key, 0.0) + call.cost
+                totals['calls_by_provider'][provider_key] = totals['calls_by_provider'].get(provider_key, 0) + 1
+                
+                # Extract token counts from metadata
+                totals['tokens_input_total'] += call.metadata.get('input_tokens', 0)
+                totals['tokens_output_total'] += call.metadata.get('output_tokens', 0)
+                totals['queries_total'] += call.metadata.get('queries', 0)
+            
+            return filtered_calls, totals
+    
+    async def flush_to_db(
+        self,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+        conn: Any  # asyncpg.Connection
+    ) -> None:
+        """
+        Persist tracked API calls to database and update poster_costs aggregate.
+        
+        @param poster_id: Poster UUID
+        @param run_id: Run UUID for this stage execution
+        @param stage: Stage name (e.g., 'pre_enrichment', 'deep_enrichment')
+        @param conn: Database connection (asyncpg.Connection)
+        """
+        # Get calls for this context
+        calls, totals = self.snapshot_by_context(poster_id=poster_id, run_id=run_id, stage=stage)
+        
+        if not calls:
+            logger.debug(f"No API calls to flush for poster_id={poster_id}, run_id={run_id}, stage={stage}")
+            return
+        
+        logger.info(f"Flushing {len(calls)} API calls to DB for poster_id={poster_id}, stage={stage}")
+        
+        # Map APIProvider enum values to database provider strings
+        provider_map = {
+            APIProvider.OPENROUTER: 'openrouter',
+            APIProvider.GOOGLE_CSE: 'google_cse',
+            APIProvider.GOOGLE_PLACES: 'google_places',
+            APIProvider.FIRECRAWL: 'firecrawl',
+            APIProvider.SPOTIFY: 'spotify',
+            APIProvider.TAVILY: 'tavily',
+            APIProvider.GOOGLE_KG: 'google_kg',
+            APIProvider.WIKIPEDIA: 'wikipedia'
+        }
+        
+        # Insert individual API call metrics
+        insert_query = """
+            INSERT INTO api_call_metrics (
+                poster_id, run_id, stage, provider, model, operation,
+                tokens_input, tokens_output, queries_count, cost_usd,
+                metadata, duration_ms, success, error_message
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        """
+        
+        for call in calls:
+            provider_str = provider_map.get(call.provider, call.provider.value)
+            model = call.metadata.get('model')
+            operation = call.metadata.get('operation')
+            tokens_input = call.metadata.get('input_tokens', 0)
+            tokens_output = call.metadata.get('output_tokens', 0)
+            queries_count = call.metadata.get('queries', 0)
+            
+            await conn.execute(
+                insert_query,
+                poster_id,
+                run_id,
+                stage,
+                provider_str,
+                model,
+                operation,
+                tokens_input,
+                tokens_output,
+                queries_count,
+                float(call.cost),
+                json.dumps(call.metadata),
+                float(call.duration_ms),
+                call.success,
+                call.error_message
+            )
+        
+        # Update or insert poster_costs aggregate
+        # Calculate per-provider costs
+        llm_cost = totals['costs_by_provider'].get('openrouter', 0.0)
+        cse_cost = totals['costs_by_provider'].get('google_cse', 0.0)
+        places_cost = totals['costs_by_provider'].get('google_places', 0.0)
+        firecrawl_cost = totals['costs_by_provider'].get('firecrawl', 0.0)
+        spotify_cost = totals['costs_by_provider'].get('spotify', 0.0)
+        other_cost = totals['total_cost'] - llm_cost - cse_cost - places_cost - firecrawl_cost - spotify_cost
+        
+        llm_calls = totals['calls_by_provider'].get('openrouter', 0)
+        cse_calls = totals['calls_by_provider'].get('google_cse', 0)
+        places_calls = totals['calls_by_provider'].get('google_places', 0)
+        firecrawl_calls = totals['calls_by_provider'].get('firecrawl', 0)
+        spotify_calls = totals['calls_by_provider'].get('spotify', 0)
+        other_calls = totals['total_calls'] - llm_calls - cse_calls - places_calls - firecrawl_calls - spotify_calls
+        
+        upsert_query = """
+            INSERT INTO poster_costs (
+                poster_id, total_cost_usd, llm_cost_usd, cse_cost_usd,
+                places_cost_usd, firecrawl_cost_usd, spotify_cost_usd, other_costs_usd,
+                tokens_input_total, tokens_output_total,
+                llm_calls_count, cse_calls_count, places_calls_count,
+                firecrawl_calls_count, spotify_calls_count, other_calls_count,
+                last_run_id, last_updated
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())
+            ON CONFLICT (poster_id) DO UPDATE SET
+                total_cost_usd = poster_costs.total_cost_usd + EXCLUDED.total_cost_usd,
+                llm_cost_usd = poster_costs.llm_cost_usd + EXCLUDED.llm_cost_usd,
+                cse_cost_usd = poster_costs.cse_cost_usd + EXCLUDED.cse_cost_usd,
+                places_cost_usd = poster_costs.places_cost_usd + EXCLUDED.places_cost_usd,
+                firecrawl_cost_usd = poster_costs.firecrawl_cost_usd + EXCLUDED.firecrawl_cost_usd,
+                spotify_cost_usd = poster_costs.spotify_cost_usd + EXCLUDED.spotify_cost_usd,
+                other_costs_usd = poster_costs.other_costs_usd + EXCLUDED.other_costs_usd,
+                tokens_input_total = poster_costs.tokens_input_total + EXCLUDED.tokens_input_total,
+                tokens_output_total = poster_costs.tokens_output_total + EXCLUDED.tokens_output_total,
+                llm_calls_count = poster_costs.llm_calls_count + EXCLUDED.llm_calls_count,
+                cse_calls_count = poster_costs.cse_calls_count + EXCLUDED.cse_calls_count,
+                places_calls_count = poster_costs.places_calls_count + EXCLUDED.places_calls_count,
+                firecrawl_calls_count = poster_costs.firecrawl_calls_count + EXCLUDED.firecrawl_calls_count,
+                spotify_calls_count = poster_costs.spotify_calls_count + EXCLUDED.spotify_calls_count,
+                other_calls_count = poster_costs.other_calls_count + EXCLUDED.other_calls_count,
+                last_run_id = EXCLUDED.last_run_id,
+                last_updated = NOW()
+        """
+        
+        await conn.execute(
+            upsert_query,
+            poster_id,
+            float(totals['total_cost']),
+            float(llm_cost),
+            float(cse_cost),
+            float(places_cost),
+            float(firecrawl_cost),
+            float(spotify_cost),
+            float(other_cost),
+            totals['tokens_input_total'],
+            totals['tokens_output_total'],
+            llm_calls,
+            cse_calls,
+            places_calls,
+            firecrawl_calls,
+            spotify_calls,
+            other_calls,
+            run_id
+        )
+        
+        logger.info(
+            f"Flushed costs to DB: poster_id={poster_id}, "
+            f"total=${totals['total_cost']:.6f}, "
+            f"calls={totals['total_calls']}"
+        )
 
 # Global cost tracker instance
 _global_cost_tracker: Optional[CostTracker] = None

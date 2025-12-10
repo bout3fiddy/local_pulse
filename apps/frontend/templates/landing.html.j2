@@ -23,8 +23,9 @@
     <div class="filter-box" id="filters">
         {# One seamless sentence with all filters #}
         <div class="filter-sentence">
-            <a href="#" class="filter-tag filter-tag-type filter-tag-type-music{% if active_filters.event_type == 'music' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="music">MUSIC</a>
-            <a href="#" class="filter-tag filter-tag-type filter-tag-type-art{% if active_filters.event_type == 'art' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="art">ART</a>
+            {% for event_type in filter_options.event_types %}
+            <a href="#" class="filter-tag filter-tag-type{% if active_filters.event_type == event_type %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="{{ event_type }}">{{ event_type|upper }}</a>
+            {% endfor %}
             <span class="filter-sentence-text">in</span>
             <div class="filter-city-container" id="city-container">
                 {# Selected city tags will be inserted here by JS #}
@@ -37,6 +38,7 @@
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'this_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="this_week">THIS WEEK</a>
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
             <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
+            <a href="#" class="filter-tag filter-tag-date filter-tag-recurring{% if active_filters.is_recurring %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="is_recurring" data-filter-value="true">RECURRING</a>
             <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
             <button id="go-button" class="filter-tag filter-tag-go">GO</button>
             <button id="share-plan-button" class="share-button-inline" aria-label="Share plan">
@@ -226,6 +228,9 @@
 {% block extra_scripts %}
 <!-- Initialize hover animations for glitch effect -->
 <script src="/static/js/hover-effect-standalone.js"></script>
+<script src="/static/js/event-expander.js"></script>
+<!-- Dynamic color generation for event types -->
+<script src="/static/js/utils.js"></script>
 <script>
     // Ensure hero title gets the glitch effect
     document.addEventListener('DOMContentLoaded', function() {
@@ -253,7 +258,8 @@
         event_type: null,
         date_bucket: null,
         date_month: null,
-        dates: []  // Multi-select specific dates (YYYY-MM-DD format)
+        dates: [],  // Multi-select specific dates (YYYY-MM-DD format)
+        is_recurring: null  // Recurring events filter
     };
 
     const allCities = {{ filter_options.cities | tojson | safe }};
@@ -281,6 +287,7 @@
         if (params.has('event_type')) activeFilters.event_type = params.get('event_type').toLowerCase();
         if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
         if (params.has('date_month')) activeFilters.date_month = params.get('date_month');
+        if (params.has('is_recurring')) activeFilters.is_recurring = params.get('is_recurring') === 'true';
     }
 
     // Custom Calendar Picker
@@ -324,12 +331,13 @@
     function checkDirty() {
         if (!currentFiltersState) return false;
         
-        const isDirty = 
+        const isDirty =
             JSON.stringify(activeFilters.city.sort()) !== JSON.stringify(currentFiltersState.city.sort()) ||
             activeFilters.event_type !== currentFiltersState.event_type ||
             activeFilters.date_bucket !== currentFiltersState.date_bucket ||
             activeFilters.date_month !== currentFiltersState.date_month ||
-            JSON.stringify(activeFilters.dates.sort()) !== JSON.stringify(currentFiltersState.dates.sort());
+            JSON.stringify(activeFilters.dates.sort()) !== JSON.stringify(currentFiltersState.dates.sort()) ||
+            activeFilters.is_recurring !== currentFiltersState.is_recurring;
             
         const goBtn = document.getElementById('go-button');
         const clearAllBtn = document.getElementById('filter-clear-all');
@@ -574,6 +582,7 @@
         if (activeFilters.event_type) params.set('event_type', activeFilters.event_type);
         if (activeFilters.date_bucket) params.set('date_bucket', activeFilters.date_bucket);
         if (activeFilters.date_month) params.set('date_month', activeFilters.date_month);
+        if (activeFilters.is_recurring !== null) params.set('is_recurring', activeFilters.is_recurring.toString());
         
         const hashString = params.toString();
         if (hashString) {
@@ -591,7 +600,8 @@
                activeFilters.event_type || 
                activeFilters.date_bucket ||
                activeFilters.date_month ||
-               (activeFilters.dates && activeFilters.dates.length > 0);
+               (activeFilters.dates && activeFilters.dates.length > 0) ||
+               activeFilters.is_recurring !== null;
     }
     
     /**
@@ -649,6 +659,8 @@
         const genres = (card.dataset.genres || '').split(',').filter(g => g);
         const eventDate = card.dataset.eventDate || '';
         const isArchived = card.dataset.isArchived === 'true';
+        const isRecurring = card.dataset.isRecurring === 'true';
+        const recurrencePattern = card.dataset.recurrencePattern || '';
         
         return {
             node: card,
@@ -657,7 +669,9 @@
             genres,
             event_date: eventDate,
             date_bucket: computeDateBucket(eventDate),
-            is_archived: isArchived
+            is_archived: isArchived,
+            is_recurring: isRecurring,
+            recurrence_pattern: recurrencePattern
         };
     }) : [];
     
@@ -665,25 +679,162 @@
     let isArchiveExpanded = false;
     
     /**
+     * Check if a recurring event pattern matches a given month.
+     * Weekly patterns (every_monday, every_tuesday, etc.) always have occurrences in any month.
+     * @param {string} pattern - Recurrence pattern (e.g., "every_tuesday", "weekly", "monthly")
+     * @param {string} monthStr - Month string in YYYY-MM format
+     * @returns {boolean} Whether the recurring event would have occurrences in that month
+     */
+    function recurringMatchesMonth(pattern, monthStr) {
+        if (!pattern || !monthStr) return false;
+        
+        const patternLower = pattern.toLowerCase();
+        
+        // Weekly patterns always match any month (there's always a Monday, Tuesday, etc. in every month)
+        const weekdayPatterns = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'weekly'];
+        if (weekdayPatterns.some(day => patternLower.includes(day))) {
+            return true;
+        }
+        
+        // Monthly patterns match any month
+        if (patternLower.includes('monthly')) {
+            return true;
+        }
+        
+        // Biweekly patterns also match any month (at least 2 occurrences per month)
+        if (patternLower.includes('biweekly') || patternLower.includes('bi-weekly')) {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
+     * Check if a recurring event pattern matches a specific date.
+     * @param {string} pattern - Recurrence pattern (e.g., "every_tuesday")
+     * @param {string} dateStr - Date string in YYYY-MM-DD format
+     * @returns {boolean} Whether the recurring event would occur on that date
+     */
+    function recurringMatchesDate(pattern, dateStr) {
+        if (!pattern || !dateStr) return false;
+        
+        const patternLower = pattern.toLowerCase();
+        const date = new Date(dateStr + 'T12:00:00'); // Noon to avoid timezone issues
+        const dayOfWeek = date.getDay(); // 0=Sunday, 6=Saturday
+        
+        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+        const targetDay = dayNames[dayOfWeek];
+        
+        // Check if pattern matches the day of week
+        if (patternLower.includes(targetDay)) {
+            return true;
+        }
+        
+        // "weekly" matches any day (for the original event day)
+        // For this, we'd need to know the original event day, but for simplicity, treat as always matching
+        if (patternLower === 'weekly') {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    /**
      * Check if a precomputed event matches the active filters.
      * @param {Object} eventData - Precomputed event data
      * @param {Object} filters - Active filter state
      * @returns {boolean} Whether the event satisfies all filters
      */
+    /**
+     * Check if a recurring event pattern matches a date bucket (today, this_week, next_week).
+     * @param {string} pattern - Recurrence pattern (e.g., "every_tuesday")
+     * @param {string} dateBucket - Date bucket: 'today', 'this_week', 'next_week'
+     * @returns {boolean} Whether the recurring event would have occurrences in that bucket
+     */
+    function recurringMatchesDateBucket(pattern, dateBucket) {
+        if (!pattern || !dateBucket) return false;
+        
+        const patternLower = pattern.toLowerCase();
+        const now = new Date();
+        const todayWeekday = now.getDay(); // 0=Sunday, 6=Saturday
+        
+        const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+        
+        if (dateBucket === 'today') {
+            // Check if pattern matches today's day of week
+            const todayName = dayNames[todayWeekday];
+            if (patternLower.includes(todayName)) {
+                return true;
+            }
+            // "weekly" matches if we don't know the original day, be permissive
+            if (patternLower === 'weekly') {
+                return true;
+            }
+        } else if (dateBucket === 'this_week' || dateBucket === 'next_week') {
+            // Weekly patterns (every_X, weekly) always have at least one occurrence per week
+            const weeklyPatterns = ['weekly', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+            if (weeklyPatterns.some(day => patternLower.includes(day))) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
     function eventMatchesFilters(eventData, filters) {
         // City filter: if any cities selected, event must be in one of them
         if (filters.city && filters.city.length > 0) {
             if (!filters.city.includes(eventData.city)) return false;
         }
         if (filters.event_type && eventData.event_type !== filters.event_type) return false;
-        if (filters.date_bucket && eventData.date_bucket !== filters.date_bucket) return false;
+        
+        // Date bucket filter - special handling for recurring events
+        if (filters.date_bucket) {
+            if (eventData.is_recurring && eventData.recurrence_pattern) {
+                // Recurring events: check if pattern matches the bucket
+                if (!recurringMatchesDateBucket(eventData.recurrence_pattern, filters.date_bucket)) {
+                    return false;
+                }
+            } else {
+                // Non-recurring: must match the computed date bucket
+                if (eventData.date_bucket !== filters.date_bucket) return false;
+            }
+        }
+        
+        // Month filter - special handling for recurring events
         if (filters.date_month) {
             const monthStr = (eventData.event_date || '').slice(0, 7); // YYYY-MM
-            if (monthStr !== filters.date_month) return false;
+            
+            // If it's a recurring event, check if it would have occurrences in the selected month
+            if (eventData.is_recurring && eventData.recurrence_pattern) {
+                if (!recurringMatchesMonth(eventData.recurrence_pattern, filters.date_month)) {
+                    return false;
+                }
+                // Recurring event matches the month - include it
+            } else {
+                // Non-recurring event: must match the exact month
+                if (monthStr !== filters.date_month) return false;
+            }
         }
+        
+        // Specific dates filter - special handling for recurring events
         if (filters.dates && filters.dates.length > 0) {
-            // Check if event date matches any of the selected dates
-            if (!eventData.event_date || !filters.dates.includes(eventData.event_date)) return false;
+            if (eventData.is_recurring && eventData.recurrence_pattern) {
+                // Check if any of the selected dates match the recurrence pattern
+                const matchesAnyDate = filters.dates.some(dateStr => 
+                    recurringMatchesDate(eventData.recurrence_pattern, dateStr)
+                );
+                if (!matchesAnyDate) return false;
+            } else {
+                // Non-recurring: check if event date matches any of the selected dates
+                if (!eventData.event_date || !filters.dates.includes(eventData.event_date)) return false;
+            }
+        }
+        
+        if (filters.is_recurring !== null && filters.is_recurring !== undefined) {
+            // Filter by recurring status
+            if (filters.is_recurring && !eventData.is_recurring) return false;
+            if (!filters.is_recurring && eventData.is_recurring) return false;
         }
         
         return true;
@@ -864,6 +1015,8 @@
                 isActive = activeFilters.event_type === filterValue;
             } else if (filterType === 'date_bucket') {
                 isActive = activeFilters.date_bucket === filterValue;
+            } else if (filterType === 'is_recurring') {
+                isActive = activeFilters.is_recurring === (filterValue === 'true');
             }
             
             tag.classList.toggle('filter-tag-active', isActive);
@@ -887,6 +1040,19 @@
      * Toggle a filter value.
      */
     function toggleFilter(filterType, filterValue, isMultiSelect = false) {
+        // Handle boolean filters (is_recurring)
+        if (filterType === 'is_recurring') {
+            const boolValue = filterValue === 'true';
+            if (activeFilters[filterType] === boolValue) {
+                activeFilters[filterType] = null;
+            } else {
+                activeFilters[filterType] = boolValue;
+            }
+            updateFilterTagStates();
+            checkDirty();
+            return;
+        }
+        
         filterValue = filterValue.toLowerCase();
         
         // Single-select: toggle off if same value
@@ -1084,6 +1250,7 @@
         activeFilters.date_bucket = null;
         activeFilters.date_month = null;
         activeFilters.dates = [];
+        activeFilters.is_recurring = null;
         isArchiveExpanded = false; // Reset archive expansion state
         if (cityInput) cityInput.value = '';
         if (cityGhost) cityGhost.textContent = '';
@@ -1540,6 +1707,7 @@
             activeFilters.date_bucket = null;
             activeFilters.date_month = null;
             activeFilters.dates = []; // Reset specific dates array
+            activeFilters.is_recurring = null;
             isArchiveExpanded = false; // Reset archive expansion state
             if (cityInput) cityInput.value = '';
             if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';

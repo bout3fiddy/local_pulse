@@ -17,6 +17,11 @@ BEGIN
         RAISE NOTICE 'Dropped constraint: unique_name_type';
     END IF;
     
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'entities_name_type_unique') THEN
+        ALTER TABLE entities DROP CONSTRAINT entities_name_type_unique;
+        RAISE NOTICE 'Dropped constraint: entities_name_type_unique';
+    END IF;
+    
     -- Also try dropping any unique index
     IF EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'entities_name_entity_type_idx') THEN
         DROP INDEX entities_name_entity_type_idx;
