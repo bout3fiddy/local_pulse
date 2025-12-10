@@ -1173,7 +1173,8 @@ class PreEnrichmentProcessor:
             )
             
             venue_data = await self._resolve_venue(
-                venue_entity, location_hint, poster_text, poster_id, run_id, stage
+                venue_entity, location_hint, poster_text, poster_id, run_id, stage,
+                event_title=event_title, event_location=event_location
             )
             
             if venue_data:

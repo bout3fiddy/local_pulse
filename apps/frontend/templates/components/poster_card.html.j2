@@ -7,9 +7,17 @@
 
 {% macro render_poster_card(event, event_url, resolved_slugs) %}
 {% set city_color = event.venue_city.upper()|city_to_color if event.venue_city else '#64748b' %}
+{# Compute readable slug for URL hash: city-event-name #}
+{% if event.venue_city %}
+    {% set city_slug = event.venue_city|create_slug %}
+    {% set event_slug_resolved = resolved_slugs.get(event.poster_id, event.title|create_slug) %}
+    {% set readable_slug = city_slug ~ "-" ~ event_slug_resolved %}
+{% else %}
+    {% set readable_slug = event.poster_id %}
+{% endif %}
 {% if event.is_rejected %}
 {# Rejected poster - show rejection message #}
-<div class="poster-card-wrapper poster-card-rejected" data-poster-id="{{ event.poster_id }}">
+<div class="poster-card-wrapper poster-card-rejected" data-poster-id="{{ event.poster_id }}" data-slug="{{ readable_slug }}">
     <div class="poster-card poster-card-rejected-content"
          style="--accent-color: #64748b; border-bottom-color: #64748b; opacity: 0.6; filter: blur(2px);">
         <div class="poster-image-container">
@@ -41,7 +49,7 @@
     </div>
 </div>
 {% else %}
-<div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-url="{{ event_url }}" style="cursor: pointer;">
+<div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-url="{{ event_url }}" data-slug="{{ readable_slug }}" style="cursor: pointer;">
     <div class="poster-card{% if event.is_archived %} is-archived{% endif %}"
          data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
          data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
