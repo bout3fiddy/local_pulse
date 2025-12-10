@@ -31,3 +31,4 @@ ON CONFLICT (event_type) DO UPDATE SET
     updated_at = EXCLUDED.updated_at;
 
 SELECT 'Event types registry migration complete!' AS status;
+

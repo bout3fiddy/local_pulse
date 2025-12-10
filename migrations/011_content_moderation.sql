@@ -17,3 +17,4 @@ CREATE INDEX IF NOT EXISTS idx_vision_analysis_is_safe ON vision_analysis(is_saf
 ALTER TABLE posters ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending_vision';
 
 SELECT 'Content moderation migration complete!' AS status;
+
