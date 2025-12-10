@@ -30,6 +30,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -40,6 +41,8 @@ from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
+from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
@@ -127,7 +130,9 @@ class DeepEnrichmentProcessor:
         @rtype: DeepEnrichmentResult
         """
         start_time = time.time()
-        logger.info(f"📸 Starting deep enrichment for poster_id={poster_id}")
+        run_id = str(uuid.uuid4())
+        stage = 'deep_enrichment'
+        logger.info(f"📸 Starting deep enrichment for poster_id={poster_id}, run_id={run_id}")
         
         try:
             # Step 1: Load vision data and poster metadata
@@ -157,7 +162,10 @@ class DeepEnrichmentProcessor:
             # Per architecture: LLM should rank entities, but we use vision's importance_score
             # which is already a ranking based on visual prominence
             entities = vision_data['entities']
-            top_entities = self._get_top_entities(entities, max_count=5)
+            # Get event title from vision data for filtering
+            events = vision_data.get('events', [])
+            event_title = events[0].get('title', '') if events else ''
+            top_entities = self._get_top_entities(entities, max_count=5, event_title=event_title)
             
             if len(top_entities) < len([e for e in entities if not EntityType.normalize(e.get('entity_type', '')).is_venue]):
                 logger.info(f"   Limited to top {len(top_entities)} entities (from {len(entities)} total, max 5)")
@@ -187,7 +195,14 @@ class DeepEnrichmentProcessor:
                 logger.info(f"   Processing: {entity_name} ({entity_type}, importance={importance_score:.2f})")
                 
                 # Enrich with cache check
-                enriched_data = await self._enrich_with_cache(entity, region, location_hint)
+                enriched_data = await self._enrich_with_cache(
+                    entity, 
+                    region, 
+                    location_hint,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
+                )
                 
                 if enriched_data.get('from_cache'):
                     cache_hits += 1
@@ -197,7 +212,14 @@ class DeepEnrichmentProcessor:
                     logger.info(f"     🔄 Cache MISS - enriched")
                 
                 # Filter filler text using LLM-as-judge
-                if not self._is_useful_content(enriched_data, entity_name, entity_type):
+                if not self._is_useful_content(
+                    enriched_data, 
+                    entity_name, 
+                    entity_type,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
+                ):
                     logger.info(f"     ❌ Filtered out (filler/low quality)")
                     continue
                 
@@ -225,6 +247,17 @@ class DeepEnrichmentProcessor:
             # Step 5: Update poster status
             await self._update_poster_status(poster_id, 'enriched')
             
+            # Step 6: Flush cost metrics to database
+            logger.info("💰 Step 6: Flushing cost metrics to database...")
+            try:
+                cost_tracker = get_global_cost_tracker()
+                async with self.db_pool.acquire() as conn:
+                    await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
+                logger.info("✅ Cost metrics flushed to database")
+            except Exception as e:
+                # SAFE TO CONTINUE: Cost tracking failure shouldn't block enrichment
+                logger.error(f"⚠️  Failed to flush cost metrics: {e}", exc_info=True)
+            
             processing_time = time.time() - start_time
             logger.info(f"✅ Deep enrichment complete: {len(enriched_entities)} entities, {cache_hits} cache hits, {cache_misses} misses ({processing_time:.2f}s)")
             
@@ -246,17 +279,25 @@ class DeepEnrichmentProcessor:
                 processing_time=time.time() - start_time
             )
     
-    def _get_top_entities(self, entities: List[Dict[str, Any]], max_count: int = 5) -> List[Dict[str, Any]]:
+    def _get_top_entities(
+        self, 
+        entities: List[Dict[str, Any]], 
+        max_count: int = 5,
+        event_title: str = ""
+    ) -> List[Dict[str, Any]]:
         """
-        Get top N entities by importance_score, excluding venues.
+        Get top N entities by importance_score, excluding venues and title-matching entities.
         
         Venues are handled by Google Places in Stage 2, so we skip them here.
+        Entities matching the event title are filtered out as they add no enrichment value.
         Limits to max_count entities (default 5) as per architecture spec.
         
         @param entities: List of entities from vision analysis
         @type entities: List[Dict[str, Any]]
         @param max_count: Maximum number of entities to return (default: 5)
         @type max_count: int
+        @param event_title: Event title to filter out matching entities
+        @type event_title: str
         @return: Top N entities sorted by importance_score
         @rtype: List[Dict[str, Any]]
         """
@@ -270,6 +311,17 @@ class DeepEnrichmentProcessor:
         ]
         
         logger.info(f"   Filtered {len(non_venue_entities)} non-venue entities from {len(entities)} total")
+        
+        # Filter out entities that match event title (low value)
+        if event_title:
+            title_lower = event_title.lower().strip()
+            filtered_entities = [
+                e for e in non_venue_entities
+                if not self._is_title_match(e.get('name', ''), title_lower)
+            ]
+            if len(filtered_entities) < len(non_venue_entities):
+                logger.info(f"   Filtered out {len(non_venue_entities) - len(filtered_entities)} entities matching event title")
+            non_venue_entities = filtered_entities
         
         # Sort by importance_score descending (vision's ranking)
         # Entities without importance_score default to 0.5 (middle priority)
@@ -290,6 +342,32 @@ class DeepEnrichmentProcessor:
                 logger.info(f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}")
         
         return top_entities
+    
+    def _is_title_match(self, entity_name: str, event_title: str) -> bool:
+        """
+        Check if entity name is essentially the event title (low enrichment value).
+        
+        @param entity_name: Entity name to check
+        @type entity_name: str
+        @param event_title: Event title to match against
+        @type event_title: str
+        @return: True if entity matches title (should be filtered)
+        @rtype: bool
+        """
+        name_lower = entity_name.lower().strip()
+        title_lower = event_title.lower().strip()
+        
+        # Exact match
+        if name_lower == title_lower:
+            return True
+        
+        # Substring match (>80% overlap)
+        if len(name_lower) > 3 and (name_lower in title_lower or title_lower in name_lower):
+            overlap_ratio = min(len(name_lower), len(title_lower)) / max(len(name_lower), len(title_lower))
+            if overlap_ratio > 0.8:
+                return True
+        
+        return False
     
     async def _load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -368,7 +446,10 @@ class DeepEnrichmentProcessor:
         self,
         entity: Dict[str, Any],
         region: str,
-        location_hint: Optional[str] = None
+        location_hint: Optional[str] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Enrich entity with cache lookup.
@@ -396,7 +477,14 @@ class DeepEnrichmentProcessor:
             return enriched_data
         
         # Cache miss - enrich via providers
-        enriched_data = await self._run_enrichment_providers(entity, region, location_hint)
+        enriched_data = await self._run_enrichment_providers(
+            entity, 
+            region, 
+            location_hint,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
+        )
         enriched_data['from_cache'] = False
         
         # Store to cache
@@ -518,7 +606,10 @@ class DeepEnrichmentProcessor:
         self,
         entity: Dict[str, Any],
         region: str,
-        location_hint: Optional[str] = None
+        location_hint: Optional[str] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Run enrichment providers (Spotify + Google CSE).
@@ -545,7 +636,13 @@ class DeepEnrichmentProcessor:
         normalized_type = EntityType.normalize(entity_type)
         if normalized_type.is_musical and self.spotify_extractor:
             try:
-                artists = self.spotify_extractor.search_artists(entity_name, limit=5)
+                artists = self.spotify_extractor.search_artists(
+                    entity_name, 
+                    limit=5,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
+                )
                 if artists:
                     # Find best match (exact match preferred)
                     best_artist = None
@@ -583,7 +680,10 @@ class DeepEnrichmentProcessor:
                     entity_name=entity_name,
                     entity_type=entity_type,
                     num_results=10,
-                    location_hint=location_hint  # Pass location_hint for gl parameter extraction
+                    location_hint=location_hint,  # Pass location_hint for gl parameter extraction
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
                 
                 # Extract description and social media from CSE results
@@ -601,7 +701,10 @@ class DeepEnrichmentProcessor:
         self,
         enriched_data: Dict[str, Any],
         entity_name: str,
-        entity_type: str
+        entity_type: str,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> bool:
         """
         Check if enriched content is useful (not filler) using LLM-as-judge.
@@ -642,18 +745,27 @@ A useful description contains:
 - Specific facts (dates, locations, genres, notable work)
 - Concrete information about who/what the entity is
 - Actionable details (where to find them, what they do)
+- External validation (awards, media mentions, follower counts)
 
-Filler text includes:
+Filler/Low-value descriptions include:
 - Vague statements ("might be", "appears to be", "could not be found")
 - Meta-commentary about the search process
 - Generic placeholders ("no specific information", "unable to determine")
+- Descriptions that just restate the entity name
+- Information that would be obvious from the event poster itself
+
+CRITICAL: If the description just describes what "{entity_name}" literally means 
+(e.g., "Taalcafe is a language cafe event") without external context, it's FILLER.
 
 Respond with ONLY "USEFUL" or "FILLER"."""
             
             response = self.openrouter_client.generate_text(
                 query=prompt,
                 temperature=0.0,
-                max_tokens=10
+                max_tokens=10,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
             
             is_useful = response.strip().upper().startswith('USEFUL')
@@ -746,16 +858,30 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     # Map vision prompt key 'datetime' to database column 'event_datetime'
                     # Check both keys to handle data from vision analysis (datetime) or database (event_datetime)
                     event_datetime = event.get('datetime') or event.get('event_datetime')
-                    if event_datetime and isinstance(event_datetime, str):
-                        from dateutil import parser as dateutil_parser
-                        try:
-                            event_datetime = dateutil_parser.isoparse(event_datetime)
-                        except (ValueError, TypeError) as e:
-                            # SAFE TO CONTINUE: Invalid datetime string is set to None.
-                            # The event can still be stored without a datetime - other fields (title, description, etc.)
-                            # are sufficient for the frontend to display the event.
-                            logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                    if event_datetime:
+                        if isinstance(event_datetime, str):
+                            from dateutil import parser as dateutil_parser
+                            try:
+                                event_datetime = dateutil_parser.isoparse(event_datetime)
+                            except (ValueError, TypeError) as e:
+                                # SAFE TO CONTINUE: Invalid datetime string is set to None.
+                                # The event can still be stored without a datetime - other fields (title, description, etc.)
+                                # are sufficient for the frontend to display the event.
+                                logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+                                event_datetime = None
+                        # If already a datetime object, use it directly
+                        elif hasattr(event_datetime, 'isoformat'):
+                            pass  # Already a datetime object
+                        else:
+                            logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
                             event_datetime = None
+                        
+                        # Normalize to next occurrence - find the next time this month+day occurs
+                        # This handles LLM year inference errors cleanly
+                        if event_datetime:
+                            event_datetime = normalize_event_date_to_next_occurrence(event_datetime)
+                    else:
+                        event_datetime = None
                     
                     # Map vision prompt key 'datetimes' to database column 'event_datetimes'
                     # Check both keys to handle data from vision analysis (datetimes) or database (event_datetimes)
@@ -766,9 +892,13 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         for dt_str in event_datetimes:
                             try:
                                 if isinstance(dt_str, str):
-                                    parsed_datetimes.append(dateutil_parser.isoparse(dt_str))
+                                    dt = dateutil_parser.isoparse(dt_str)
                                 else:
-                                    parsed_datetimes.append(dt_str)
+                                    dt = dt_str
+                                
+                                # Normalize to next occurrence - find the next time this month+day occurs
+                                dt = normalize_event_date_to_next_occurrence(dt)
+                                parsed_datetimes.append(dt)
                             except (ValueError, TypeError) as e:
                                 # SAFE TO CONTINUE: Invalid datetime strings in array are skipped.
                                 # We continue processing other valid datetimes rather than failing the entire event.
@@ -805,8 +935,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         INSERT INTO events (
                             poster_id, title, description, schedule,
                             event_datetime, event_datetimes,
-                            location, performers, pricing
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                            location, performers, pricing,
+                            is_recurring, recurrence_pattern
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                     """,
                         poster_id,
                         event.get('title', 'Untitled Event'),
@@ -816,7 +947,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         parsed_datetimes if parsed_datetimes else None,
                         event.get('location', ''),
                         event.get('performers', []),
-                        json.dumps(pricing)
+                        json.dumps(pricing),
+                        event.get('is_recurring', False),
+                        event.get('recurrence_pattern', None)
                     )
         
         logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")

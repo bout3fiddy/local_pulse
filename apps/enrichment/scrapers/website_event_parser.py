@@ -59,6 +59,8 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
+
 logger = logging.getLogger(__name__)
 
 
@@ -411,17 +413,11 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
     if event_datetime_str:
         try:
             from dateutil import parser as dateutil_parser
-            from datetime import timezone
             # Parse datetime string
             dt = dateutil_parser.isoparse(event_datetime_str)
             
-            # Safety net: If date is in the past, roll forward 1 year
-            # Users only upload future events, so past dates are always incorrect
-            now = datetime.now(dt.tzinfo if dt.tzinfo else timezone.utc)
-            if dt < now:
-                logger.info(f"📅 Date {dt.isoformat()} is in past, rolling forward 1 year")
-                dt = dt.replace(year=dt.year + 1)
-                logger.info(f"   Corrected to: {dt.isoformat()}")
+            # Normalize to next occurrence - find the next time this month+day occurs
+            dt = normalize_event_date_to_next_occurrence(dt)
             
             normalized['event_datetime'] = dt.isoformat()
             
@@ -433,11 +429,8 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
             if event_end_datetime_str:
                 try:
                     end_dt = dateutil_parser.isoparse(event_end_datetime_str)
-                    # Also check end datetime for past dates
-                    if end_dt < now:
-                        logger.info(f"📅 End date {end_dt.isoformat()} is in past, rolling forward 1 year")
-                        end_dt = end_dt.replace(year=end_dt.year + 1)
-                        logger.info(f"   Corrected to: {end_dt.isoformat()}")
+                    # Normalize to next occurrence
+                    end_dt = normalize_event_date_to_next_occurrence(end_dt)
                     normalized['event_datetimes'].append(end_dt.isoformat())
                 except (ValueError, TypeError):
                     pass

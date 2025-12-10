@@ -155,7 +155,10 @@ class GoogleCustomSearchExtractor:
         date_restrict: Optional[str] = None,
         safe_search: str = "active",
         search_type: Optional[str] = None,
-        location_hint: Optional[str] = None  # NEW: For gl parameter extraction
+        location_hint: Optional[str] = None,  # NEW: For gl parameter extraction
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> dict[str, Any]:
         """
         Execute comprehensive Google Custom Search query with all available parameters.
@@ -262,10 +265,14 @@ class GoogleCustomSearchExtractor:
                         "num_results": num_results,
                         "start_index": start_index,
                         "language": language,
-                        "country": country
+                        "country": country,
+                        "queries": 1  # Track query count
                     },
                     duration_ms=response_time * 1000,
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(f"Google Custom Search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
@@ -369,6 +376,9 @@ class GoogleCustomSearchExtractor:
         entity_type: str = "Unknown",
         num_results: int = DEFAULT_MAX_RESULTS,
         location_hint: Optional[str] = None,  # NEW: For gl parameter
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
         **search_kwargs
     ) -> dict[str, Any]:
         """
@@ -398,6 +408,9 @@ class GoogleCustomSearchExtractor:
             query=query,
             num_results=num_results,
             location_hint=location_hint,  # Pass location_hint for geolocation
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
             **search_kwargs
         )
 
@@ -418,7 +431,10 @@ class GoogleCustomSearchExtractor:
             entity_type=entity_type,
             snippets=snippets,
             urls=urls,
-            query=query
+            query=query,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         # Combine search results with AI synthesis
@@ -440,6 +456,9 @@ class GoogleCustomSearchExtractor:
         location: str = "Utrecht",
         base_query: str = None,  # NEW: Vision-generated query with context
         num_results: int = DEFAULT_MAX_RESULTS,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
         **search_kwargs
     ) -> dict[str, Any]:
         """
@@ -487,7 +506,14 @@ class GoogleCustomSearchExtractor:
                 logger.info(f"Multi-query search {i}/{len(search_queries)}: '{search_query}'")
                 
                 # Perform individual search
-                search_results = self.search(query=search_query, num_results=num_results, **search_kwargs)
+                search_results = self.search(
+                    query=search_query,
+                    num_results=num_results,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                    **search_kwargs
+                )
                 
                 # Collect snippets and URLs
                 for item in search_results.get("items", []):
@@ -515,7 +541,10 @@ class GoogleCustomSearchExtractor:
             entity_type=entity_type,
             snippets=all_snippets,
             urls=all_urls,
-            query=f"Multi-query search: {', '.join(search_queries)}"
+            query=f"Multi-query search: {', '.join(search_queries)}",
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         # Create enhanced response with combined search results
@@ -541,7 +570,10 @@ class GoogleCustomSearchExtractor:
         entity_type: str,
         snippets: list[str],
         urls: list[str],
-        query: str
+        query: str,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> dict[str, Any]:
         """
         Use Gemini 2.5 Flash Lite to synthesize search snippets into structured entity information.
@@ -649,7 +681,10 @@ FORMAT REQUIREMENTS:
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
             query=prompt,
-            temperature=0.3  # Moderate temperature for comprehensive extraction while maintaining consistency
+            temperature=0.3,  # Moderate temperature for comprehensive extraction while maintaining consistency
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         if not ai_content:

@@ -197,7 +197,10 @@ class SpotifyExtractor:
         query: str,
         limit: int = DEFAULT_SEARCH_LIMIT,
         market: str = DEFAULT_MARKET,
-        include_external: bool = False
+        include_external: bool = False,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> list[dict[str, Any]]:
         """
         Search for artists using text query.
@@ -269,7 +272,10 @@ class SpotifyExtractor:
                         "results_count": len(processed_artists)
                     },
                     duration_ms=response_time * 1000,
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(f"Artist search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
@@ -317,7 +323,10 @@ class SpotifyExtractor:
         include_related_artists: bool = True,
         market: str = DEFAULT_MARKET,
         max_albums: int = 3,
-        max_tracks: int = 32
+        max_tracks: int = 32,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> dict[str, Any]:
         """
         Get comprehensive details for a specific artist.
@@ -443,7 +452,10 @@ class SpotifyExtractor:
                         "artist_name": artist_details.get("name", "unknown")
                     },
                     duration_ms=response_time * 1000,
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(f"Artist details extraction completed (cost: ${cost:.6f}, {response_time:.2f}s)")

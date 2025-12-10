@@ -168,7 +168,10 @@ class ImageIngestor:
         max_tokens: int = 2048,
         temperature: float = 0.1,
         display_progress: bool = False,
-        return_structured: bool = False
+        return_structured: bool = False,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
@@ -222,14 +225,20 @@ class ImageIngestor:
                 with progress_context("🤖 Extracting text with AI model...") as (progress, task):
                     extracted_text = self._extract_text_with_multimodal(
                         base64_image, prompt, max_tokens, temperature,
-                        return_structured=return_structured
+                        return_structured=return_structured,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage
                     )
                     if progress and task:
                         progress.update(task, description="✅ Text extraction complete")
             else:
                 extracted_text = self._extract_text_with_multimodal(
                     base64_image, prompt, max_tokens, temperature,
-                    return_structured=return_structured
+                    return_structured=return_structured,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
             # Display results if requested
@@ -416,7 +425,10 @@ class ImageIngestor:
         prompt: str,
         max_tokens: int,
         temperature: float,
-        return_structured: bool = False
+        return_structured: bool = False,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> str:
         """
         Extract text using multimodal model with image input.
@@ -425,9 +437,16 @@ class ImageIngestor:
         @param prompt: OCR prompt
         @param max_tokens: Maximum tokens to generate
         @param temperature: Sampling temperature
+        @param poster_id: Optional poster ID for cost tracking
+        @param run_id: Optional run ID for cost tracking
+        @param stage: Optional stage name for cost tracking
         @return: Extracted text
         @raises: OpenRouterAPIError if API call fails
         """
+        import time
+        from apps.enrichment.utils.cost_calculator import APIProvider, get_global_cost_tracker
+        
+        start_time = time.time()
         try:
             # Build multimodal payload
             payload = self._build_multimodal_payload(
@@ -453,12 +472,69 @@ class ImageIngestor:
 
             data = response.json()
             extracted_text = self.openrouter_client._parse_response(data)
+            
+            # Extract usage data and track cost
+            usage_data = data.get('usage', {})
+            actual_input_tokens = usage_data.get('prompt_tokens', 0)
+            actual_output_tokens = usage_data.get('completion_tokens', 0)
+            actual_cost = usage_data.get('total_cost', 0.0)
+            duration_ms = (time.time() - start_time) * 1000
+            
+            cost_tracker = get_global_cost_tracker()
+            if actual_cost > 0:
+                cost = actual_cost
+            else:
+                cost = cost_tracker.calculate_openrouter_cost(
+                    model=self.openrouter_client.model,
+                    input_tokens=actual_input_tokens,
+                    output_tokens=actual_output_tokens,
+                    images=1  # One image in multimodal call
+                )
+            
+            cost_tracker.track_api_call(
+                provider=APIProvider.OPENROUTER,
+                cost=cost,
+                metadata={
+                    "model": self.openrouter_client.model,
+                    "input_tokens": actual_input_tokens,
+                    "output_tokens": actual_output_tokens,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "actual_cost": actual_cost,
+                    "generation_id": data.get('id', 'unknown'),
+                    "operation": "multimodal_vision",
+                    "images": 1
+                },
+                duration_ms=duration_ms,
+                success=True,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
+            )
+            
             if return_structured:
                 return data
 
             return extracted_text
 
         except Exception as e:
+            duration_ms = (time.time() - start_time) * 1000
+            cost_tracker = get_global_cost_tracker()
+            cost_tracker.track_api_call(
+                provider=APIProvider.OPENROUTER,
+                cost=0.0,
+                metadata={
+                    "model": self.openrouter_client.model,
+                    "operation": "multimodal_vision",
+                    "images": 1
+                },
+                duration_ms=duration_ms,
+                success=False,
+                error_message=str(e),
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
+            )
             error_msg = f"Failed to extract text with multimodal model: {e}"
             logger.exception(error_msg)
             raise OpenRouterAPIError(error_msg) from e

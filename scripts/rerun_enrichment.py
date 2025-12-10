@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-Rerun enrichment for a specific poster.
+Rerun enrichment for a specific poster (or ingest by file path) and show costs.
 
 This script:
-1. Clears entities, events, and vision_analysis for the poster
-2. Runs Stage 2 (pre-enrichment) - scrapes websites, runs vision analysis
-3. Runs Stage 3 (deep enrichment) - enriches entities and extracts event details
+1) Optionally ingests a local image file if poster_id is unknown
+2) Clears entities, events, vision_analysis, and cost metrics for the poster
+3) Runs Stage 2 (pre-enrichment)
+4) Runs Stage 3 (deep enrichment)
+5) Prints cost breakdown (poster_costs + recent api_call_metrics)
 
 Usage:
-    python scripts/rerun_enrichment.py <poster_id>
+    python scripts/rerun_enrichment.py --poster-id <uuid>
+    python scripts/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
 """
 
 import argparse
@@ -17,6 +20,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Optional, Tuple, Dict, Any
 
 # Add project root to path
 project_root = Path(__file__).parent.parent
@@ -26,9 +30,11 @@ sys.path.insert(0, str(project_root))
 os.environ["LOCAL_MODE"] = "true"
 
 from apps.ingestion.core.database import get_database_pool
+from apps.ingestion.core.combined_processor import CombinedProcessor
+from apps.ingestion.api.dependencies import CombinedConfig
 from apps.enrichment.config import load_config
 from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
-from apps.enrichment.enrichment.enrichment_with_vision import EnrichmentWithVision
+from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
 
 logging.basicConfig(
     level=logging.INFO,
@@ -37,9 +43,29 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+async def find_poster_by_file_path(file_path: str, db_pool) -> Optional[str]:
+    """
+    Find poster by file path (exact or filename match).
+    """
+    async with db_pool.acquire() as conn:
+        poster_id = await conn.fetchval(
+            "SELECT poster_id FROM posters WHERE file_path = $1",
+            file_path
+        )
+        if poster_id:
+            return str(poster_id)
+
+        filename = Path(file_path).name
+        poster_id = await conn.fetchval(
+            "SELECT poster_id FROM posters WHERE file_path LIKE $1",
+            f"%{filename}"
+        )
+        return str(poster_id) if poster_id else None
+
+
 async def clear_enrichment_data(poster_id: str, db_pool):
     """
-    Clear entities, events, and vision_analysis for the poster.
+    Clear entities, events, vision_analysis, and cost metrics for the poster.
     
     @param poster_id: Poster UUID
     @type poster_id: str
@@ -64,9 +90,25 @@ async def clear_enrichment_data(poster_id: str, db_pool):
         logger.info(f"📊 Current counts for poster {poster_id}:")
         logger.info(f"   Entities: {entities_count}")
         logger.info(f"   Events: {events_count}")
+        vision_count = await conn.fetchval(
+            "SELECT COUNT(*) FROM vision_analysis WHERE poster_id = $1",
+            poster_id
+        )
+        cost_metrics = await conn.fetchval(
+            "SELECT COUNT(*) FROM api_call_metrics WHERE poster_id = $1",
+            poster_id
+        )
+
         logger.info(f"   Vision analysis records: {vision_count}")
+        logger.info(f"   Cost metrics: {cost_metrics}")
         
         # Delete in correct order (respecting foreign keys)
+        logger.info("🗑️  Deleting cost metrics...")
+        await conn.execute("DELETE FROM api_call_metrics WHERE poster_id = $1", poster_id)
+
+        logger.info("🗑️  Deleting poster costs...")
+        await conn.execute("DELETE FROM poster_costs WHERE poster_id = $1", poster_id)
+
         logger.info("🗑️  Deleting entities...")
         await conn.execute("DELETE FROM entities WHERE poster_id = $1", poster_id)
         
@@ -76,10 +118,74 @@ async def clear_enrichment_data(poster_id: str, db_pool):
         logger.info("🗑️  Deleting vision_analysis...")
         await conn.execute("DELETE FROM vision_analysis WHERE poster_id = $1", poster_id)
         
-        logger.info("✅ Cleared all enrichment data")
+        # Reset poster status to rerun
+        logger.info("🔄 Resetting poster status to pending_pre_enrichment...")
+        await conn.execute(
+            "UPDATE posters SET status = 'pending_pre_enrichment', enriched_at = NULL WHERE poster_id = $1",
+            poster_id
+        )
+
+        logger.info("✅ Cleared all enrichment data and costs")
 
 
-async def rerun_enrichment(poster_id: str):
+async def get_poster_costs(poster_id: str, db_pool) -> Optional[Dict[str, Any]]:
+    """
+    Get cost breakdown for a poster.
+    """
+    async with db_pool.acquire() as conn:
+        cost_summary = await conn.fetchrow("""
+            SELECT 
+                total_cost_usd,
+                llm_cost_usd,
+                cse_cost_usd,
+                places_cost_usd,
+                firecrawl_cost_usd,
+                spotify_cost_usd,
+                other_costs_usd,
+                tokens_input_total,
+                tokens_output_total,
+                llm_calls_count,
+                cse_calls_count,
+                places_calls_count,
+                firecrawl_calls_count,
+                spotify_calls_count,
+                other_calls_count,
+                last_run_id,
+                last_updated
+            FROM poster_costs
+            WHERE poster_id = $1
+        """, poster_id)
+
+        call_metrics = await conn.fetch("""
+            SELECT 
+                run_id,
+                stage,
+                provider,
+                model,
+                operation,
+                tokens_input,
+                tokens_output,
+                queries_count,
+                cost_usd,
+                duration_ms,
+                success,
+                error_message,
+                created_at
+            FROM api_call_metrics
+            WHERE poster_id = $1
+            ORDER BY created_at DESC
+        """, poster_id)
+
+        if not cost_summary:
+            return None
+
+        return {
+            "costs": cost_summary,
+            "calls": call_metrics
+        }
+
+
+async def rerun_enrichment(poster_id: str, db_pool):
     """
     Rerun full enrichment pipeline for a poster.
     
@@ -91,11 +197,6 @@ async def rerun_enrichment(poster_id: str):
     logger.info("=" * 60)
     
     try:
-        # Initialize database pool
-        logger.info("🔌 Connecting to database...")
-        db_pool = await get_database_pool()
-        logger.info("✅ Database connected")
-        
         # Step 1: Clear existing enrichment data
         logger.info("")
         logger.info("=" * 60)
@@ -138,20 +239,55 @@ async def rerun_enrichment(poster_id: str):
         logger.info("  - Context document building")
         logger.info("")
         
-        enricher = EnrichmentWithVision(db_pool)
-        success, enrichment_data, error = await enricher.enrich_poster(poster_id)
-        
-        if not success:
-            logger.error(f"❌ Stage 3 failed: {error}")
+        enricher = DeepEnrichmentProcessor(db_pool, load_config())
+        deep_result = await enricher.process(poster_id)
+
+        if not deep_result.success:
+            logger.error(f"❌ Stage 3 failed: {deep_result.error}")
             return 1
-        
-        if enrichment_data:
-            await enricher.store_enrichment_results(poster_id, enrichment_data)
-            logger.info("✅ Stage 3 complete")
-            logger.info(f"   Events stored: {len(enrichment_data.get('events', []))}")
-            logger.info(f"   Entities stored: {len(enrichment_data.get('entities', []))}")
-        else:
-            logger.warning("⚠️  Stage 3 completed but no enrichment data returned")
+
+        logger.info("✅ Stage 3 complete")
+        logger.info(f"   Entities stored: {deep_result.entities_enriched}")
+        logger.info(f"   Cache hits: {deep_result.cache_hits}, misses: {deep_result.cache_misses}")
+
+        # Step 4: Show costs
+        logger.info("")
+        logger.info("=" * 60)
+        logger.info("STEP 4: COST BREAKDOWN")
+        logger.info("=" * 60)
+
+        cost_data = await get_poster_costs(poster_id, db_pool)
+        if not cost_data:
+            logger.warning("⚠️  No cost data found (costs may not have flushed yet)")
+            return 0
+
+        cs = cost_data["costs"]
+        calls = cost_data["calls"]
+
+        def fmt_money(val):
+            return f"${float(val):.6f}"
+
+        logger.info(f"💰 TOTAL COST: {fmt_money(cs['total_cost_usd'])}")
+        logger.info("📊 BREAKDOWN:")
+        logger.info(f"  LLM         : {fmt_money(cs['llm_cost_usd'])} ({cs['llm_calls_count']} calls, tokens in {cs['tokens_input_total']}, out {cs['tokens_output_total']})")
+        logger.info(f"  Google CSE  : {fmt_money(cs['cse_cost_usd'])} ({cs['cse_calls_count']} calls)")
+        logger.info(f"  Google Places: {fmt_money(cs['places_cost_usd'])} ({cs['places_calls_count']} calls)")
+        logger.info(f"  Firecrawl   : {fmt_money(cs['firecrawl_cost_usd'])} ({cs['firecrawl_calls_count']} calls)")
+        logger.info(f"  Spotify     : {fmt_money(cs['spotify_cost_usd'])} ({cs['spotify_calls_count']} calls)")
+        logger.info(f"  Other       : {fmt_money(cs['other_costs_usd'])} ({cs['other_calls_count']} calls)")
+
+        logger.info("")
+        logger.info(f"Recent API calls ({len(calls)}):")
+        for call in calls[:20]:
+            logger.info(
+                f"  [{call['stage']}] {call['provider']} {call.get('operation') or ''} "
+                f"{fmt_money(call['cost_usd'])} "
+                f"tokens({call['tokens_input']}/{call['tokens_output']}), "
+                f"queries={call['queries_count']}, "
+                f"success={call['success']}"
+            )
+        if len(calls) > 20:
+            logger.info(f"  ... and {len(calls) - 20} more")
         
         logger.info("")
         logger.info("=" * 60)
@@ -166,35 +302,81 @@ async def rerun_enrichment(poster_id: str):
         return 1
     
     finally:
-        # Close database pool
-        if 'db_pool' in locals():
-            await db_pool.close()
-            logger.info("🔌 Database connection closed")
+        # db_pool is managed by caller
+        pass
+
+
+async def ingest_if_needed(file_path: str, db_pool) -> Tuple[str, bool]:
+    """
+    Ingest a local image if it's not already in the database.
+    Returns (poster_id, was_ingested_flag).
+    """
+    poster_id = await find_poster_by_file_path(file_path, db_pool)
+    if poster_id:
+        return poster_id, False
+
+    image_path = Path(file_path)
+    if not image_path.is_absolute():
+        image_path = project_root / image_path
+
+    if not image_path.exists():
+        raise FileNotFoundError(f"Image not found: {image_path}")
+
+    logger.info(f"📥 Ingesting image: {image_path}")
+    config = CombinedConfig()
+    processor = CombinedProcessor(db_pool=db_pool, config=config)
+    result = await processor.process_image(str(image_path), metadata={})
+
+    if not result.accepted:
+        raise RuntimeError(f"Ingestion failed: {result.rejection_reason}")
+
+    return result.poster_id, True
 
 
 def main():
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Rerun enrichment for a specific poster",
+        description="Rerun enrichment for a specific poster (by poster_id or file path)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Rerun enrichment for a poster
-  python scripts/rerun_enrichment.py 2aa51a07-837b-48d3-b778-67904d958ed7
+  python scripts/rerun_enrichment.py --poster-id 2aa51a07-837b-48d3-b778-67904d958ed7
+  python scripts/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
         """
     )
-    
+
     parser.add_argument(
-        'poster_id',
+        '--poster-id',
+        dest='poster_id',
         type=str,
         help='Poster UUID to rerun enrichment for'
     )
-    
+
+    parser.add_argument(
+        '--file-path',
+        dest='file_path',
+        type=str,
+        help='Local file path (ingests if poster not found)'
+    )
+
     args = parser.parse_args()
-    
-    # Run async pipeline
-    exit_code = asyncio.run(rerun_enrichment(args.poster_id))
-    
+
+    if not args.poster_id and not args.file_path:
+        parser.error("Provide --poster-id or --file-path")
+
+    async def runner():
+        db_pool = await get_database_pool()
+        try:
+            poster_id = args.poster_id
+            if not poster_id and args.file_path:
+                poster_id, ingested = await ingest_if_needed(args.file_path, db_pool)
+                logger.info(f"✅ Poster ready: {poster_id} (ingested={ingested})")
+            await rerun_enrichment(poster_id, db_pool)
+        finally:
+            await db_pool.close()
+            logger.info("🔌 Database connection closed")
+
+    exit_code = asyncio.run(runner())
     sys.exit(exit_code)
 
 

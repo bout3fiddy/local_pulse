@@ -347,6 +347,135 @@ async def update_statuses():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/admin/posters/{poster_id}/costs")
+async def get_poster_costs(poster_id: str):
+    """
+    Admin endpoint to retrieve cost breakdown for a specific poster.
+    
+    Returns aggregated costs and detailed API call metrics.
+    """
+    if _worker is None:
+        raise HTTPException(status_code=503, detail="Worker not initialized")
+    
+    try:
+        async with _worker.db_pool.acquire() as conn:
+            # Get aggregated costs
+            cost_summary = await conn.fetchrow("""
+                SELECT 
+                    total_cost_usd,
+                    llm_cost_usd,
+                    cse_cost_usd,
+                    places_cost_usd,
+                    firecrawl_cost_usd,
+                    spotify_cost_usd,
+                    other_costs_usd,
+                    tokens_input_total,
+                    tokens_output_total,
+                    llm_calls_count,
+                    cse_calls_count,
+                    places_calls_count,
+                    firecrawl_calls_count,
+                    spotify_calls_count,
+                    other_calls_count,
+                    last_run_id,
+                    last_updated
+                FROM poster_costs
+                WHERE poster_id = $1
+            """, poster_id)
+            
+            # Get recent API call metrics (last 50)
+            call_metrics = await conn.fetch("""
+                SELECT 
+                    id,
+                    run_id,
+                    stage,
+                    provider,
+                    model,
+                    operation,
+                    tokens_input,
+                    tokens_output,
+                    queries_count,
+                    cost_usd,
+                    metadata,
+                    duration_ms,
+                    success,
+                    error_message,
+                    created_at
+                FROM api_call_metrics
+                WHERE poster_id = $1
+                ORDER BY created_at DESC
+                LIMIT 50
+            """, poster_id)
+            
+            if not cost_summary:
+                return {
+                    "poster_id": poster_id,
+                    "costs": None,
+                    "message": "No cost data found for this poster"
+                }
+            
+            # Format response
+            return {
+                "poster_id": poster_id,
+                "costs": {
+                    "total_cost_usd": float(cost_summary['total_cost_usd']),
+                    "breakdown": {
+                        "llm": {
+                            "cost_usd": float(cost_summary['llm_cost_usd']),
+                            "calls": cost_summary['llm_calls_count'],
+                            "tokens_input": cost_summary['tokens_input_total'],
+                            "tokens_output": cost_summary['tokens_output_total']
+                        },
+                        "google_cse": {
+                            "cost_usd": float(cost_summary['cse_cost_usd']),
+                            "calls": cost_summary['cse_calls_count']
+                        },
+                        "google_places": {
+                            "cost_usd": float(cost_summary['places_cost_usd']),
+                            "calls": cost_summary['places_calls_count']
+                        },
+                        "firecrawl": {
+                            "cost_usd": float(cost_summary['firecrawl_cost_usd']),
+                            "calls": cost_summary['firecrawl_calls_count']
+                        },
+                        "spotify": {
+                            "cost_usd": float(cost_summary['spotify_cost_usd']),
+                            "calls": cost_summary['spotify_calls_count']
+                        },
+                        "other": {
+                            "cost_usd": float(cost_summary['other_costs_usd']),
+                            "calls": cost_summary['other_calls_count']
+                        }
+                    },
+                    "last_run_id": str(cost_summary['last_run_id']) if cost_summary['last_run_id'] else None,
+                    "last_updated": cost_summary['last_updated'].isoformat() if cost_summary['last_updated'] else None
+                },
+                "recent_calls": [
+                    {
+                        "id": str(row['id']),
+                        "run_id": str(row['run_id']),
+                        "stage": row['stage'],
+                        "provider": row['provider'],
+                        "model": row['model'],
+                        "operation": row['operation'],
+                        "tokens_input": row['tokens_input'],
+                        "tokens_output": row['tokens_output'],
+                        "queries_count": row['queries_count'],
+                        "cost_usd": float(row['cost_usd']),
+                        "duration_ms": float(row['duration_ms']) if row['duration_ms'] else 0.0,
+                        "success": row['success'],
+                        "error_message": row['error_message'],
+                        "metadata": row['metadata'],
+                        "created_at": row['created_at'].isoformat() if row['created_at'] else None
+                    }
+                    for row in call_metrics
+                ]
+            }
+    except Exception as e:
+        logger.error(f"❌ Failed to retrieve cost data: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/pubsub-push")
 async def pubsub_push_handler(request: Request):
     """
@@ -405,7 +534,8 @@ async def root():
             "pubsub-push": "POST /pubsub-push (auto-triggered by Pub/Sub)",
             "process": "POST /process (manual batch trigger - Stage 3 legacy)",
             "health": "GET /health",
-            "admin/update-statuses": "POST /admin/update-statuses"
+            "admin/update-statuses": "POST /admin/update-statuses",
+            "admin/posters/{poster_id}/costs": "GET /admin/posters/{poster_id}/costs"
         }
     }
 

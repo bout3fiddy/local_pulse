@@ -7,13 +7,49 @@
 
 {% macro render_poster_card(event, event_url, resolved_slugs) %}
 {% set city_color = event.venue_city.upper()|city_to_color if event.venue_city else '#64748b' %}
-<a href="{{ event_url }}" style="text-decoration: none; color: inherit;">
+{% if event.is_rejected %}
+{# Rejected poster - show rejection message #}
+<div class="poster-card-wrapper poster-card-rejected" data-poster-id="{{ event.poster_id }}">
+    <div class="poster-card poster-card-rejected-content"
+         style="--accent-color: #64748b; border-bottom-color: #64748b; opacity: 0.6; filter: blur(2px);">
+        <div class="poster-image-container">
+            {% if event.poster_url %}
+            <img src="{{ event.poster_url }}" alt="{{ event.title }}" loading="lazy" style="filter: grayscale(100%);">
+            {% endif %}
+        </div>
+        <div class="poster-card-info">
+            <h3 class="poster-card-title" style="color: var(--accent-red);">POSTER REJECTED</h3>
+            <div class="poster-meta-grid">
+                <div class="poster-meta-item">
+                    <span class="poster-meta-text">
+                        {% if event.rejection_reason %}
+                            Reason: {{ event.rejection_reason|replace('_', ' ')|title }}
+                        {% else %}
+                            Content moderation violation
+                        {% endif %}
+                    </span>
+                </div>
+                {% if event.rejection_details %}
+                <div class="poster-meta-item">
+                    <span class="poster-meta-text" style="font-size: 0.85em; color: var(--fg-tertiary);">
+                        {{ event.rejection_details }}
+                    </span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-url="{{ event_url }}" style="cursor: pointer;">
     <div class="poster-card{% if event.is_archived %} is-archived{% endif %}"
          data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
          data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
          data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
          data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}"
          data-is-archived="{{ 'true' if event.is_archived else 'false' }}"
+         data-is-recurring="{{ 'true' if event.is_recurring else 'false' }}"
+         data-recurrence-pattern="{{ event.recurrence_pattern if event.recurrence_pattern else '' }}"
          style="--accent-color: {{ city_color }}; border-bottom-color: {{ city_color }};">
         
         <!-- Poster Image Container with 2:3 aspect ratio -->
@@ -105,63 +141,77 @@
                 {% endif %}
             </div>
 
-            <!-- Tag Row - Max 3 Tags -->
-            {% if event.vision_context %}
-            <div class="poster-tag-row">
-                {# Event Type Badge (Priority 1) - Always show if exists #}
-                {% if event.vision_context.event_type %}
-                <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
-                    {{ event.vision_context.event_type|upper }}
-                </span>
-                {% endif %}
+            <!-- Tag Rows - Separated by category -->
+            <div class="poster-tags-container">
+                {% if event.vision_context %}
+                {# First Row: Recurring and Event Type (High-level categories) #}
+                <div class="poster-tag-row poster-tag-row-category">
+                    {% if event.is_recurring %}
+                    <span class="tag tag-recurring tag-pill">RECURRING</span>
+                    {% endif %}
+                    {% if event.vision_context.event_type %}
+                    <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
+                        {{ event.vision_context.event_type|upper }}
+                    </span>
+                    {% endif %}
+                </div>
                 
-                {# Genre Tags (Priority 2) - Show up to 2 if event type exists, 3 if not #}
-                {% set max_genres = 2 if event.vision_context.event_type else 3 %}
-                {% if event.vision_context.genre_hints %}
-                    {% for genre in event.vision_context.genre_hints[:max_genres] %}
-                    <span class="tag tag-purple tag-pill">{{ genre }}</span>
+                {# Second Row: Specifics (Genres, art styles, movements) #}
+                <div class="poster-tag-row poster-tag-row-content">
+                    {# Genre Tags - Show up to 3 #}
+                    {% set max_genres = 3 %}
+                    {% if event.vision_context.genre_hints %}
+                        {% for genre in event.vision_context.genre_hints[:max_genres] %}
+                        <span class="tag tag-purple tag-pill">{{ genre }}</span>
+                        {% endfor %}
+                    {% endif %}
+                    
+                    {# Art Style Tags - Fill remaining slots #}
+                    {% if event.vision_context.art_style_tags %}
+                        {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
+                        {% set used_slots = genre_count %}
+                        {% set remaining_slots = 3 - used_slots %}
+                        {% if remaining_slots > 0 %}
+                            {% for style in event.vision_context.art_style_tags[:remaining_slots] %}
+                            <span class="tag tag-cyan tag-pill">{{ style }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    {% endif %}
+                    
+                    {# Movement Tags - Fill remaining slots #}
+                    {% if event.vision_context.movement_tags %}
+                        {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
+                        {% set art_count = event.vision_context.art_style_tags|length if event.vision_context.art_style_tags else 0 %}
+                        {% set used_slots = genre_count + art_count %}
+                        {% set remaining_slots = 3 - used_slots %}
+                        {% if remaining_slots > 0 %}
+                            {% for movement in event.vision_context.movement_tags[:remaining_slots] %}
+                            <span class="tag tag-yellow tag-pill">{{ movement }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    {% endif %}
+                </div>
+                {% elif event.performers and event.performers|length > 0 %}
+                {# Fallback: Show performers if no vision context - still use two rows #}
+                <div class="poster-tag-row poster-tag-row-category"></div>
+                <div class="poster-tag-row poster-tag-row-content">
+                    {% for performer in event.performers[:3] %}
+                    <span class="tag tag-purple tag-pill">{{ performer }}</span>
                     {% endfor %}
-                {% endif %}
-                
-                {# Art Style Tags (Priority 3) - Fill remaining slots #}
-                {% if event.vision_context.art_style_tags %}
-                    {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
-                    {% set event_type_count = 1 if event.vision_context.event_type else 0 %}
-                    {% set used_slots = event_type_count + genre_count %}
-                    {% set remaining_slots = 3 - used_slots %}
-                    {% if remaining_slots > 0 %}
-                        {% for style in event.vision_context.art_style_tags[:remaining_slots] %}
-                        <span class="tag tag-cyan tag-pill">{{ style }}</span>
-                        {% endfor %}
+                    {% if event.performers|length > 3 %}
+                    <span class="tag tag-pill">+{{ event.performers|length - 3 }}</span>
                     {% endif %}
-                {% endif %}
-                
-                {# Movement Tags (Priority 4) - Fill remaining slots #}
-                {% if event.vision_context.movement_tags %}
-                    {% set genre_count = event.vision_context.genre_hints|length if event.vision_context.genre_hints else 0 %}
-                    {% set art_count = event.vision_context.art_style_tags|length if event.vision_context.art_style_tags else 0 %}
-                    {% set event_type_count = 1 if event.vision_context.event_type else 0 %}
-                    {% set used_slots = event_type_count + genre_count + art_count %}
-                    {% set remaining_slots = 3 - used_slots %}
-                    {% if remaining_slots > 0 %}
-                        {% for movement in event.vision_context.movement_tags[:remaining_slots] %}
-                        <span class="tag tag-yellow tag-pill">{{ movement }}</span>
-                        {% endfor %}
-                    {% endif %}
+                </div>
+                {% else %}
+                {# No tags at all - still render empty rows for consistency #}
+                <div class="poster-tag-row poster-tag-row-category"></div>
+                <div class="poster-tag-row poster-tag-row-content"></div>
                 {% endif %}
             </div>
-            {% elif event.performers and event.performers|length > 0 %}
-            {# Fallback: Show performers if no vision context #}
-            <div class="poster-tag-row">
-                {% for performer in event.performers[:3] %}
-                <span class="tag tag-purple tag-pill">{{ performer }}</span>
-                {% endfor %}
-                {% if event.performers|length > 3 %}
-                <span class="tag tag-pill">+{{ event.performers|length - 3 }}</span>
-                {% endif %}
-            </div>
-            {% endif %}
         </div>
     </div>
-</a>
+    <!-- Expansion container (populated by JS) -->
+    <div class="poster-expansion-container" id="expansion-{{ event.poster_id }}" style="display: none;"></div>
+</div>
+{% endif %}
 {% endmacro %}

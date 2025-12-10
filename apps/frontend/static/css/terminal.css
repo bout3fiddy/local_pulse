@@ -707,18 +707,50 @@ footer.footer {
     100% { transform: scale(1); opacity: 1; }
 }
 
+/* Tag Container - Wraps all tag rows */
+.poster-tags-container {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
 /* Tag Row - Max 3 Tags, Pill Shaped - Strict 1-Line with Expand Option */
 .poster-tag-row {
     display: flex;
     flex-wrap: nowrap; /* Changed from wrap to nowrap - enforce single line */
     gap: 0.4em;
-    margin-top: auto;
-    padding-top: 0.75em;
+    padding-top: 0.25em;
     padding-bottom: 0.25em; /* Add bottom padding to prevent clipping */
     overflow: visible; /* Changed from hidden to visible - allow tags to render fully */
     min-width: 0; /* Allow shrinking */
     min-height: 2.2em; /* Minimum height to accommodate tag height + padding */
     align-items: center; /* Vertically center tags */
+}
+
+/* Category tag row (recurring, educational) - First row */
+.poster-tag-row-category {
+    padding-top: 0.75em;
+    padding-bottom: 0;
+    /* Always reserve space for consistency, even if empty */
+    min-height: 2.2em; 
+    box-sizing: content-box; /* Ensure padding doesn't eat into min-height if used differently */
+}
+
+/* Hide empty category rows visually but keep layout */
+/* DELETED: .poster-tag-row-category:empty { display: none ... } to preserve height */
+
+/* Content tag row (event type, genres, styles, etc.) - Second row */
+.poster-tag-row-content {
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0.5em; /* Extra padding at bottom of card */
+    min-height: 2.2em; /* Ensure consistent height for second row too */
+}
+
+/* Ensure proper spacing even when first row is empty */
+.poster-tag-row-category:empty + .poster-tag-row-content {
+    padding-top: 0; /* Remove extra padding since first row already has it */
 }
 
 .tag-pill {
@@ -926,47 +958,39 @@ footer.footer {
     color: var(--bg-primary);
 }
 
-/* Event Type Badges (distinct styling with solid backgrounds) */
-.tag-type-music {
-    background: #8b5cf6;
-    color: white;
-    border-color: #8b5cf6;
+/* Event Type Badges - Colors applied dynamically via JavaScript */
+/* Base styles for all event type tags */
+[class*="tag-type-"] {
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    /* Colors will be set by JavaScript via getEventTypeColor() */
 }
 
-.tag-type-art {
-    background: #06b6d4;
-    color: white;
-    border-color: #06b6d4;
-}
-
-.tag-type-activism {
-    background: #eab308;
-    color: #1e293b;
-    border-color: #eab308;
-}
-
-.tag-type-educational {
-    background: #10b981;
-    color: white;
-    border-color: #10b981;
-}
-
-.tag-type-community {
-    background: #f97316;
-    color: white;
-    border-color: #f97316;
-}
-
-.tag-type-general {
-    background: #64748b;
-    color: white;
-    border-color: #64748b;
-}
-
-.tag-type-market {
+.tag-recurring {
     background: #f59e0b;
     color: white;
     border-color: #f59e0b;
+}
+
+/* Rejected Poster Styles */
+.poster-card-rejected {
+    cursor: default;
+}
+
+.poster-card-rejected-content {
+    position: relative;
+}
+
+.poster-card-rejected-content::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1;
+    pointer-events: none;
 }
 
 /* Confidence Badges */
@@ -2389,14 +2413,12 @@ a:hover {
     border-color: transparent;
 }
 
-/* Ensure selected tags (MUSIC/ART) keep their accent color even in summary mode */
+/* Ensure selected tags keep their accent color even in summary mode */
 .filter-box-summary .filter-tag.filter-tag-selected {
     /* Keep the background color defined by the specific type class */
     border-color: transparent; 
+    /* Colors are set dynamically via JavaScript */
 }
-/* Re-assert type colors because the above generic rule might override them if not careful */
-.filter-box-summary .filter-tag-type-music.filter-tag-selected { color: #8b5cf6; background: transparent; }
-.filter-box-summary .filter-tag-type-art.filter-tag-selected { color: #06b6d4; background: transparent; }
 
 /* Hide unselected type tags in summary mode to reduce clutter? User said "centered sentence of user choice" */
 /* If I select Music, Art should probably disappear or be dim? Let's just keep them clean text */
@@ -3054,127 +3076,36 @@ a:hover {
     transform: translateY(-1px);
 }
 
-/* Filter Tag Type Variants */
-.filter-tag-type-music {
-    border-color: #8b5cf6;
-    color: #8b5cf6;
+/* Filter Tag Type - Colors applied dynamically via JavaScript */
+/* Base styles for filter tag types */
+.filter-tag-type {
     font-weight: 800;
-    box-shadow: 0 0 8px rgba(139, 92, 246, 0.15);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    /* Colors will be set by JavaScript via getEventTypeColor() */
+    /* Uses CSS variable --type-color set by JS */
+    border-color: var(--type-color, var(--border-color));
+    color: var(--type-color, var(--fg-secondary));
 }
 
-.filter-tag-type-music:hover {
-    background: #8b5cf6;
-    color: white;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
-}
-
-.filter-tag-type-music.filter-tag-active {
-    background: #8b5cf6;
-    border-color: #8b5cf6;
-    color: white;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.5);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.filter-tag-type-art {
-    border-color: #06b6d4;
-    color: #06b6d4;
-    font-weight: 800;
-    box-shadow: 0 0 8px rgba(6, 182, 212, 0.15);
-}
-
-.filter-tag-type-art:hover {
-    background: #06b6d4;
-    color: white;
-    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
-}
-
-.filter-tag-type-art.filter-tag-active {
-    background: #06b6d4;
-    border-color: #06b6d4;
-    color: white;
-    box-shadow: 0 0 15px rgba(6, 182, 212, 0.5);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.filter-tag-type-activism {
-    border-color: #eab308;
-    color: #eab308;
-}
-
-.filter-tag-type-activism:hover {
-    background: #eab308;
-    color: #1e293b;
-}
-
-.filter-tag-type-activism.filter-tag-active {
-    background: #eab308;
-    border-color: #eab308;
-    color: #1e293b;
-}
-
-.filter-tag-type-educational {
-    border-color: #10b981;
-    color: #10b981;
-}
-
-.filter-tag-type-educational:hover {
-    background: #10b981;
-    color: white;
-}
-
-.filter-tag-type-educational.filter-tag-active {
-    background: #10b981;
-    border-color: #10b981;
-    color: white;
-}
-
-.filter-tag-type-community {
-    border-color: #f97316;
-    color: #f97316;
-}
-
-.filter-tag-type-community:hover {
-    background: #f97316;
-    color: white;
-}
-
-.filter-tag-type-community.filter-tag-active {
-    background: #f97316;
-    border-color: #f97316;
-    color: white;
-}
-
-.filter-tag-type-market {
+.filter-tag-recurring {
     border-color: #f59e0b;
     color: #f59e0b;
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.15);
 }
 
-.filter-tag-type-market:hover {
+.filter-tag-recurring:hover {
     background: #f59e0b;
     color: white;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
 }
 
-.filter-tag-type-market.filter-tag-active {
+.filter-tag-recurring.filter-tag-active {
     background: #f59e0b;
     border-color: #f59e0b;
     color: white;
-}
-
-.filter-tag-type-general {
-    border-color: #64748b;
-    color: #64748b;
-}
-
-.filter-tag-type-general:hover {
-    background: #64748b;
-    color: white;
-}
-
-.filter-tag-type-general.filter-tag-active {
-    background: #64748b;
-    border-color: #64748b;
-    color: white;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 
