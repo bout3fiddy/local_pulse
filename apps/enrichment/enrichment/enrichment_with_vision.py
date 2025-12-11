@@ -18,6 +18,7 @@ import asyncpg
 
 from apps.enrichment.enrichment.smart_search import SmartSearchQueryBuilder
 from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
+from apps.enrichment.utils.pricing_utils import normalize_pricing
 
 logger = logging.getLogger(__name__)
 
@@ -182,8 +183,9 @@ class EnrichmentWithVision:
                                 logger.info(f"   ✅ Set time_info from parsing: {time_info}")
                             
                             if pricing:
-                                events[0]['pricing'] = pricing
-                                logger.info(f"   ✅ Set pricing from parsing: {pricing}")
+                                normalized_pricing = normalize_pricing(pricing)
+                                events[0]['pricing'] = normalized_pricing
+                                logger.info(f"   ✅ Set pricing from parsing: {normalized_pricing}")
                             
                             # Merge other fields (but don't override the ones we just set)
                             for key, value in parsed_event_data.items():
@@ -550,8 +552,8 @@ class EnrichmentWithVision:
                                         (old_pricing.get('details') and 'not visible' in old_pricing.get('details', '').lower())
                                     )
                                     if has_new_price or (old_has_placeholder and new_pricing.get('details')):
-                                        event['pricing'] = new_pricing
-                                        logger.info(f"   ✅ Updated pricing from event page: {new_pricing}")
+                                        event['pricing'] = normalize_pricing(new_pricing)
+                                        logger.info(f"   ✅ Updated pricing from event page: {normalize_pricing(new_pricing)}")
                                 
                                 # Update time_info if missing
                                 new_time_info = parsed_event_data.get('time_info', [])
@@ -1298,7 +1300,7 @@ Return ONLY the JSON array, no explanation."""
                             parsed_datetimes if parsed_datetimes else None,
                             event.get('location', ''),
                             event.get('performers', []),
-                            json.dumps(event.get('pricing', {}))
+                            json.dumps(normalize_pricing(event.get('pricing', {})))
                         )
                     
                     # Update poster status and website URL

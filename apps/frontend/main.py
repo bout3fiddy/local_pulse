@@ -348,7 +348,8 @@ async def landing_page(
                 "filter_options": filter_options,
                 "active_filters": active_filters,
                 "has_active_filters": has_active_filters,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "local_mode": os.getenv("LOCAL_MODE") == "true"
             }
         )
     except Exception as e:
@@ -517,7 +518,8 @@ async def event_page(request: Request, poster_id: str):
                 "vision_context": event_detail.vision_context,
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
-                "canonical_url": canonical_url
+                "canonical_url": canonical_url,
+                "local_mode": os.getenv("LOCAL_MODE") == "true"
             }
         )
     except HTTPException:
@@ -575,10 +577,20 @@ async def get_event_json(poster_id: str):
             """Convert venue Entity to dict."""
             if not venue:
                 return None
+            gp = venue.google_places if isinstance(venue.google_places, dict) else {}
             return {
                 "name": venue.name,
                 "confidence": venue.confidence,
-                "google_places": venue.google_places if isinstance(venue.google_places, dict) else None
+                "google_places": {
+                    "address": gp.get("address") or gp.get("formattedAddress"),
+                    "rating": gp.get("rating"),
+                    "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
+                    "website": gp.get("website") or gp.get("websiteUri"),
+                    "phone": gp.get("phone") or gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+                    "phone_international": gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+                    "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
+                    "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
+                } if gp else None
             }
         
         def vision_context_to_dict(vc):
@@ -638,7 +650,8 @@ async def about_page(request: Request):
             "about.html.j2",
             {
                 "request": request,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "local_mode": os.getenv("LOCAL_MODE") == "true"
             }
         )
     except Exception as e:

@@ -158,8 +158,12 @@
 .expanded-venue-section {
     margin-top: 2em;
     margin-bottom: 2em;
-    padding-top: 1.5em;
-    border-top: 1px solid var(--border-color);
+    padding: 1.5em;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    overflow: hidden;
 }
 
 .expanded-venue-name {
@@ -179,12 +183,6 @@
     margin-bottom: 0.5em;
 }
 
-.expanded-venue-rating {
-    color: var(--accent-yellow);
-    font-size: 0.95em;
-    margin-bottom: 0.5em;
-}
-
 .expanded-venue-link {
     display: inline-block;
     padding: 0.5em 1em;
@@ -201,6 +199,110 @@
 .expanded-venue-link:hover {
     background: var(--accent-cyan);
     color: var(--bg-primary);
+}
+
+/* Venue description */
+.expanded-venue-description {
+    color: var(--fg-secondary);
+    font-size: 0.9em;
+    line-height: 1.6;
+    margin: 1em 0;
+    padding: 0.75em;
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 3px solid var(--accent-green);
+    border-radius: 2px;
+}
+
+/* Venue info table */
+.expanded-venue-info {
+    margin-top: 1em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-venue-info-item {
+    color: var(--fg-primary);
+    font-size: 0.95em;
+    line-height: 1.6;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.expanded-venue-url-container {
+    overflow: hidden;
+    width: 100%;
+}
+
+.expanded-venue-url-link {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.expanded-venue-info-item a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
+.expanded-venue-info-item a:hover {
+    text-decoration: underline;
+}
+
+/* Marquee container for long URLs */
+.expanded-venue-url-container.expanded-venue-marquee {
+    overflow: hidden;
+    white-space: nowrap;
+    position: relative;
+    width: 100%;
+    mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+}
+
+.expanded-venue-url-container.expanded-venue-marquee .expanded-venue-url-link {
+    word-break: normal;
+}
+
+.expanded-venue-marquee-content {
+    display: inline-block;
+    animation: marquee 20s linear infinite;
+    padding-left: 100%;
+}
+
+.expanded-venue-url-container.expanded-venue-marquee:hover .expanded-venue-marquee-content {
+    animation-play-state: paused;
+}
+
+@keyframes marquee {
+    0% {
+        transform: translateX(0);
+    }
+    100% {
+        transform: translateX(calc(-100% - 100%));
+    }
+}
+
+.expanded-venue-address-link {
+    color: var(--accent-cyan) !important;
+    text-decoration: none !important;
+    cursor: pointer !important;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    border: 2px solid var(--accent-cyan);
+    padding: 0.3em 0.6em;
+    display: inline-block;
+    background: var(--bg-primary);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2), 0 0 10px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    max-width: 100%;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.expanded-venue-address-link:hover {
+    background: var(--accent-cyan) !important;
+    color: #ffffff !important;
+    border-color: var(--accent-cyan);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 50%, transparent);
 }
 
 /* Artists Column Styles */
@@ -238,7 +340,7 @@
 
 .expanded-artist-item .expanded-artist-name {
     font-family: 'Berkeley Mono', monospace;
-    font-size: 1.1em;
+    font-size: 1.5em;
     font-weight: 700;
     color: var(--accent-cyan);
     text-transform: uppercase;
@@ -400,6 +502,7 @@
     text-transform: uppercase;
     margin-bottom: 1em;
     display: block;
+    text-align: center;
 }
 
 .expanded-event-title {

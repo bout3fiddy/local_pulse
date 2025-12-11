@@ -21,6 +21,7 @@ Usage:
 """
 
 from .cost_calculator import CostTracker, format_cost_summary, get_global_cost_tracker
+from .pricing_utils import normalize_pricing
 from .rich_utils import (
     print_error,
     print_panel,
@@ -35,6 +36,9 @@ __all__ = [
     'CostTracker',
     'get_global_cost_tracker',
     'format_cost_summary',
+
+    # Pricing utilities
+    'normalize_pricing',
 
     # Rich UI utilities
     'setup_rich_logging',

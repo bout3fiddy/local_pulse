@@ -227,11 +227,19 @@ async def verify_firebase_token(
     
     Expected format: "Bearer <id_token>"
     
+    In LOCAL_MODE, skips Firebase authentication and returns a mock email.
+    
     @param authorization: Authorization header value
     @rtype: str
-    @return: Verified user email address
-    @raises HTTPException: If token is missing, invalid, or user not authorized
+    @return: Verified user email address (or mock email in LOCAL_MODE)
+    @raises HTTPException: If token is missing, invalid, or user not authorized (only in production)
     """
+    # Skip Firebase auth in LOCAL_MODE
+    if os.getenv("LOCAL_MODE") == "true":
+        mock_email = "local-dev@localpulse.nl"
+        logger.info(f"🏠 LOCAL_MODE: Skipping Firebase auth, using mock email: {mock_email}")
+        return mock_email
+    
     if not authorization:
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(
