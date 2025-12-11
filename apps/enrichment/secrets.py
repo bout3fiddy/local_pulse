@@ -147,6 +147,7 @@ def load_all_secrets() -> dict[str, Optional[str]]:
         "GOOGLE_KG_API_KEY": get_secret("GOOGLE_KG_API_KEY"),
         "SPOTIFY_CLIENT_ID": get_secret("SPOTIFY_CLIENT_ID"),
         "SPOTIFY_CLIENT_SECRET": get_secret("SPOTIFY_CLIENT_SECRET"),
+        "EXA_API_KEY": get_secret("EXA_API_KEY"),
     }
     
     # Set loaded secrets as environment variables so other code can use os.getenv()

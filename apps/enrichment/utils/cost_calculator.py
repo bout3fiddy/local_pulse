@@ -74,6 +74,7 @@ class APIProvider(Enum):
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
     FIRECRAWL = "firecrawl"
+    EXA = "exa"
 
 # OpenRouter Pricing (per million tokens)
 OPENROUTER_PRICING = {
@@ -251,6 +252,19 @@ SPOTIFY_PRICING = {
     },
     # Default operation cost (free tier)
     "default_cost_per_request": 0.0
+}
+
+# Exa.ai Pricing - Official pricing from exa.ai/pricing
+EXA_PRICING = {
+    "neural_search": {
+        "1_to_25_results": 0.005,    # $5/1000 requests
+        "26_to_100_results": 0.025,  # $25/1000 requests
+    },
+    "keyword_search": 0.0025,        # $2.50/1000 requests
+    "content_text_per_page": 0.001,  # $1/1000 pages
+    "content_highlight_per_page": 0.001,  # $1/1000 pages
+    "content_summary_per_page": 0.001,    # $1/1000 pages
+    "answer_per_request": 0.005,     # $5/1000 answers
 }
 
 @dataclass
@@ -669,6 +683,61 @@ class CostTracker:
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
+    def calculate_exa_cost(
+        self,
+        search_type: str = "neural",
+        num_results: int = 10,
+        include_text: bool = False,
+        include_highlight: bool = False,
+        include_summary: bool = False,
+        is_answer: bool = False,
+    ) -> float:
+        """
+        Calculate cost for Exa.ai API call.
+        
+        @param search_type: "neural", "keyword", or "auto" (treated as neural)
+        @param num_results: Number of results returned
+        @param include_text: Whether full text was extracted
+        @param include_highlight: Whether highlights were extracted
+        @param include_summary: Whether summaries were generated
+        @param is_answer: Whether this was an Answer API call
+        @return: Cost in USD
+        """
+        try:
+            cost = 0.0
+            
+            # Answer API is separate pricing
+            if is_answer:
+                return EXA_PRICING["answer_per_request"]
+            
+            # Search cost
+            if search_type == "keyword":
+                cost += EXA_PRICING["keyword_search"]
+            else:  # neural or auto
+                if num_results <= 25:
+                    cost += EXA_PRICING["neural_search"]["1_to_25_results"]
+                else:
+                    cost += EXA_PRICING["neural_search"]["26_to_100_results"]
+            
+            # Content costs (per page)
+            if include_text:
+                cost += num_results * EXA_PRICING["content_text_per_page"]
+            if include_highlight:
+                cost += num_results * EXA_PRICING["content_highlight_per_page"]
+            if include_summary:
+                cost += num_results * EXA_PRICING["content_summary_per_page"]
+            
+            logger.debug(
+                f"Exa cost calculated: type={search_type}, "
+                f"results={num_results}, text={include_text}, "
+                f"summary={include_summary}, cost=${cost:.6f}"
+            )
+            
+            return cost
+            
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Exa cost: {e}") from e
+
     def calculate_wikipedia_cost(
         self,
         operation: str = "search",
@@ -918,7 +987,8 @@ class CostTracker:
             APIProvider.SPOTIFY: 'spotify',
             APIProvider.TAVILY: 'tavily',
             APIProvider.GOOGLE_KG: 'google_kg',
-            APIProvider.WIKIPEDIA: 'wikipedia'
+            APIProvider.WIKIPEDIA: 'wikipedia',
+            APIProvider.EXA: 'exa',
         }
         
         # Insert individual API call metrics

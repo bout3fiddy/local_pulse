@@ -39,7 +39,7 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.extractors.google_custom_search_extractor import GoogleCustomSearchExtractor
+from apps.enrichment.extractors import get_web_search_extractor, WebSearchExtractor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
@@ -106,19 +106,23 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"Spotify not available: {e}")
         
-        self.google_cse_extractor = None
-        if config.google_cse_api_key and config.google_cse_id:
-            try:
-                self.google_cse_extractor = GoogleCustomSearchExtractor(
-                    api_key=config.google_cse_api_key,
-                    cse_id=config.google_cse_id
-                )
-            except Exception as e:
-                logger.warning(f"Google CSE not available: {e}")
+        self.web_search_extractor: Optional[WebSearchExtractor] = None
+        try:
+            self.web_search_extractor = get_web_search_extractor(
+                provider=config.web_search_provider,
+                exa_api_key=config.exa_api_key,
+                google_cse_api_key=config.google_cse_api_key,
+                google_cse_id=config.google_cse_id,
+            )
+        except Exception as e:
+            logger.warning(f"Web search not available: {e}")
         
         logger.info("🚀 Deep Enrichment Processor initialized")
         logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
-        logger.info(f"   Google CSE: {'✅' if self.google_cse_extractor else '❌'}")
+        if self.web_search_extractor:
+            logger.info(f"   Web Search: ✅ ({self.web_search_extractor.provider_name})")
+        else:
+            logger.info(f"   Web Search: ❌")
     
     async def process(self, poster_id: str) -> DeepEnrichmentResult:
         """
@@ -672,10 +676,10 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"     ⚠️  Spotify search failed: {e}")
         
-        # Google CSE for all entities (with geolocation)
-        if self.google_cse_extractor:
+        # Web search for all entities (with geolocation)
+        if self.web_search_extractor:
             try:
-                search_results = self.google_cse_extractor.search_with_ai_synthesis(
+                search_results = self.web_search_extractor.search_with_ai_synthesis(
                     query=search_query,
                     entity_name=entity_name,
                     entity_type=entity_type,
@@ -686,14 +690,15 @@ class DeepEnrichmentProcessor:
                     stage=stage
                 )
                 
-                # Extract description and social media from CSE results
-                entity_data = search_results.get('entity', {})
+                # Extract description and social media from search results
+                entity_data = search_results.entity
                 enriched['description'] = entity_data.get('description', '')
                 enriched['social_media'] = entity_data.get('social_media', {})
                 
-                logger.info(f"     🔍 Google CSE: {len(search_results.get('raw_search_results', {}).get('items', []))} results")
+                raw_items = search_results.raw_search_results.get('items', []) if isinstance(search_results.raw_search_results, dict) else []
+                logger.info(f"     🔍 Web Search ({search_results.provider}): {len(raw_items)} results")
             except Exception as e:
-                logger.warning(f"     ⚠️  Google CSE search failed: {e}")
+                logger.warning(f"     ⚠️  Web search failed: {e}")
         
         return enriched
     
