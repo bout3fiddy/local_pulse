@@ -8,13 +8,23 @@ SERVICE_NAME="enrichment-worker"
 REGION="europe-west1"
 IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 
-echo "Building and deploying Enrichment Worker..."
+echo "=========================================="
+echo "Building and deploying Enrichment Worker"
+echo "=========================================="
+echo ""
 
 # Build and push image (explicitly for linux/amd64 platform for Cloud Run)
+echo "📦 Step 1: Building Docker image..."
+echo "   Platform: linux/amd64"
+echo "   Image: ${IMAGE_NAME}"
 docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.enrichment . --push
 
-echo "🚀 Deploying to Cloud Run..."
+echo ""
+echo "🚀 Step 2: Deploying to Cloud Run..."
+echo "   Service: ${SERVICE_NAME}"
+echo "   Region: ${REGION}"
 echo "   Secrets will be fetched directly from Secret Manager by the application"
+echo ""
 
 # Deploy to Cloud Run (as a continuously running service, not a job)
 # No secrets in deployment - application fetches them from Secret Manager
@@ -33,8 +43,19 @@ gcloud run deploy ${SERVICE_NAME} \
   --max-instances 1 \
   --project=${PROJECT_ID}
 
-echo "✅ Enrichment Worker deployed!"
-echo "   Application will fetch secrets from Secret Manager on startup"
+echo ""
+echo "✅ Enrichment Worker deployed successfully!"
+echo ""
+echo "📋 Service Details:"
+ENRICHMENT_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format='value(status.url)')
+echo "   URL: ${ENRICHMENT_URL}"
+echo ""
+echo "🔍 View logs:"
+echo "   gcloud logs tail --service=${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID}"
+echo ""
+echo "📊 Trigger re-enrichment:"
+echo "   ./scripts/trigger_reenrichment.sh"
+echo ""
 
 # Cleanup: Remove local images since they're already in GCR
 echo "🧹 Cleaning up local Docker images..."

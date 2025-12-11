@@ -18,9 +18,10 @@
 {% if event.is_rejected %}
 {# Rejected poster - show rejection message #}
 <div class="poster-card-wrapper poster-card-rejected" data-poster-id="{{ event.poster_id }}" data-slug="{{ readable_slug }}">
-    <div class="poster-card poster-card-rejected-content"
-         style="--accent-color: #64748b; border-bottom-color: #64748b; opacity: 0.6; filter: blur(2px);">
-        <div class="poster-image-container">
+    <div class="poster-card-inner">
+        <div class="poster-card poster-card-rejected-content"
+             style="--accent-color: #64748b; border-bottom-color: #64748b; opacity: 0.6; filter: blur(2px);">
+            <div class="poster-image-container">
             {% if event.poster_url %}
             <img src="{{ event.poster_url }}" alt="{{ event.title }}" loading="lazy" style="filter: grayscale(100%);">
             {% endif %}
@@ -46,22 +47,23 @@
                 {% endif %}
             </div>
         </div>
+        </div>
     </div>
 </div>
 {% else %}
 <div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-url="{{ event_url }}" data-slug="{{ readable_slug }}" style="cursor: pointer;">
-    <div class="poster-card{% if event.is_archived %} is-archived{% endif %}"
-         data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
-         data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
-         data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
-         data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}"
-         data-is-archived="{{ 'true' if event.is_archived else 'false' }}"
-         data-is-recurring="{{ 'true' if event.is_recurring else 'false' }}"
-         data-recurrence-pattern="{{ event.recurrence_pattern if event.recurrence_pattern else '' }}"
-         style="--accent-color: {{ city_color }}; border-bottom-color: {{ city_color }};">
-        
-        <!-- Poster Image Container with 2:3 aspect ratio -->
-        <div class="poster-image-container">
+    <div class="poster-card-inner">
+        <div class="poster-card"
+             data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
+             data-event-type="{{ event.vision_context.event_type|lower if event.vision_context and event.vision_context.event_type else '' }}"
+             data-genres="{% if event.vision_context and event.vision_context.genre_hints %}{{ event.vision_context.genre_hints|map('lower')|join(',') }}{% endif %}"
+             data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}"
+             data-is-recurring="{{ 'true' if event.is_recurring else 'false' }}"
+             data-recurrence-pattern="{{ event.recurrence_pattern if event.recurrence_pattern else '' }}"
+             style="--accent-color: {{ city_color }}; border-bottom-color: {{ city_color }};">
+            
+            <!-- Poster Image Container with 2:3 aspect ratio -->
+            <div class="poster-image-container">
             {% if event.poster_url %}
             <img src="{{ event.poster_url }}" 
                  alt="{{ event.title }}"
@@ -115,6 +117,11 @@
                 </svg>
             </div>
             {% endif %}
+            
+            <!-- Preview Overlay with View Details Button (shown on first tap for touch devices) -->
+            <div class="poster-preview-overlay">
+                <button class="poster-view-details-btn">VIEW DETAILS</button>
+            </div>
         </div>
 
         <!-- Event Info Section -->
@@ -166,6 +173,8 @@
                 {% endif %}
             </div>
         </div>
+        </div>
+        <!-- Back face will be created by JS for mobile flip -->
     </div>
     <!-- Expansion container (populated by JS) -->
     <div class="poster-expansion-container" id="expansion-{{ event.poster_id }}" style="display: none;"></div>

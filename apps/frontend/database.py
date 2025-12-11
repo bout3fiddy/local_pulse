@@ -613,17 +613,11 @@ class Database:
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
                 event_datetime = row.get('event_datetime')
-                is_archived = False
                 if event_datetime and hasattr(event_datetime, 'tzinfo'):
                     from zoneinfo import ZoneInfo
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
-                    
-                    # Calculate if event is archived (past event)
-                    from datetime import datetime
-                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
-                    is_archived = event_datetime < now
                 
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
@@ -679,6 +673,10 @@ class Database:
                             week_end = week_start + timedelta(days=6)  # Sunday of next week
                             if not (week_start.date() <= event_date <= week_end.date()):
                                 continue
+                        elif date_bucket == 'past':
+                            # Past events: event date is before today
+                            if event_date >= today_start.date():
+                                continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
@@ -694,7 +692,6 @@ class Database:
                     atmosphere_tags=row['atmosphere_tags'],
                     poster_url=poster_url,
                     vision_context=vision_context,
-                    is_archived=is_archived,
                     is_recurring=is_recurring,
                     recurrence_pattern=recurrence_pattern,
                     is_rejected=is_rejected,

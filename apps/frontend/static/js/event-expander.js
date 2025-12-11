@@ -10,11 +10,52 @@
     
     let currentlyExpandedId = null;
     let expansionDataCache = new Map(); // Cache fetched event data
+    let hasHover = false; // Will be set in init()
+    
+    /**
+     * Check if current viewport is mobile (≤768px).
+     * 
+     * @rtype: boolean
+     * @return: True if mobile viewport
+     */
+    function isMobileViewport() {
+        return window.innerWidth <= 768;
+    }
+    
+    /**
+     * Clear all preview states from poster cards.
+     */
+    function clearAllPreviews() {
+        const previewedCards = document.querySelectorAll('.poster-card-wrapper.is-previewed');
+        previewedCards.forEach(card => {
+            card.classList.remove('is-previewed');
+        });
+    }
+    
+    /**
+     * Handle click on View Details button in preview overlay.
+     * 
+     * @type posterId: string
+     * @param posterId: Poster ID to expand
+     */
+    function handleViewDetailsClick(posterId) {
+        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+        if (wrapper) {
+            wrapper.classList.remove('is-previewed');
+            expandCard(posterId);
+        }
+    }
     
     /**
      * Initialize event expander on DOM ready.
      */
     function init() {
+        // Detect hover capability and add class to body for CSS targeting
+        hasHover = window.matchMedia('(hover: hover)').matches;
+        if (hasHover) {
+            document.body.classList.add('has-hover');
+        }
+        
         const posterWrappers = document.querySelectorAll('.poster-card-wrapper');
         
         // Use event delegation on document to catch all clicks, then check if they're on a poster card
@@ -105,6 +146,18 @@
                 collapseCard(currentlyExpandedId);
             }
         });
+        
+        // Handle click outside to clear preview states (for touch devices)
+        if (!hasHover) {
+            document.addEventListener('click', function(e) {
+                // Don't clear if clicking on a poster card (that's handled in handleCardClick)
+                if (e.target.closest('.poster-card-wrapper')) {
+                    return;
+                }
+                // Clear all previews when clicking outside
+                clearAllPreviews();
+            });
+        }
     }
     
     /**
@@ -131,9 +184,18 @@
             
             // Don't process clicks on interactive elements inside expansion
             const target = e.target;
+            
+            // Check if clicking on View Details button (handle it specially)
+            if (target.closest('.poster-view-details-btn')) {
+                wrapper.classList.remove('is-previewed');
+                expandCard(posterId);
+                return;
+            }
+            
+            // Ignore other interactive elements
             if (target.closest('.expanded-share-btn') ||
                 target.closest('a') ||
-                target.closest('button')) {
+                (target.closest('button') && !target.closest('.poster-view-details-btn'))) {
                 console.log('⏭️ Click on interactive element, ignoring');
                 return;
             }
@@ -161,7 +223,21 @@
             if (currentlyExpandedId === posterId) {
                 console.log('📉 Collapsing same card');
                 collapseCard(posterId);
+                wrapper.classList.remove('is-previewed');
                 return;
+            }
+            
+            // For touch devices (no hover), implement two-tap behavior
+            if (!hasHover) {
+                // If card is NOT previewed, show preview (first tap)
+                if (!wrapper.classList.contains('is-previewed')) {
+                    clearAllPreviews();
+                    wrapper.classList.add('is-previewed');
+                    console.log('📱 First tap: showing preview');
+                    return; // Don't expand yet
+                }
+                // If card IS previewed, expand it (second tap)
+                wrapper.classList.remove('is-previewed');
             }
             
             // Collapse any currently expanded card
@@ -239,6 +315,78 @@
         
         currentlyExpandedId = posterId;
         
+        // Mobile: Use overlay (portal to body, not nested flip)
+        if (isMobileViewport()) {
+            // Create or get overlay - ALWAYS a direct child of body
+            let overlay = document.getElementById('mobile-event-overlay');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'mobile-event-overlay';
+                overlay.className = 'mobile-event-overlay';
+                document.body.appendChild(overlay);
+            }
+            
+            // Store reference to originating card for collapse
+            overlay.dataset.posterId = posterId;
+            
+            // Show loading state
+            overlay.innerHTML = `
+                <button class="mobile-overlay-close" aria-label="Close">✕</button>
+                <div class="mobile-overlay-content">
+                    <div class="expanded-loading">
+                        <div class="expanded-loading-spinner"></div>
+                        <div class="expanded-loading-text">LOADING EVENT DETAILS...</div>
+                    </div>
+                </div>
+            `;
+            
+            // Add close button handler
+            const closeBtn = overlay.querySelector('.mobile-overlay-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    collapseCard(posterId);
+                });
+            }
+            
+            // Show overlay immediately
+            overlay.classList.add('is-visible');
+            document.body.classList.add('has-expanded-mobile-card');
+            
+            // Hide other cards
+            const posterWall = wrapper.closest('.poster-wall');
+            if (posterWall) {
+                posterWall.classList.add('has-expanded-mobile');
+            }
+            
+            // Fetch event data (use cache if available)
+            let eventData;
+            if (expansionDataCache.has(posterId)) {
+                eventData = expansionDataCache.get(posterId);
+                populateMobileBackContent(overlay, eventData);
+            } else {
+                try {
+                    eventData = await fetchEventData(posterId);
+                    if (eventData) {
+                        expansionDataCache.set(posterId, eventData);
+                        populateMobileBackContent(overlay, eventData);
+                    } else {
+                        showMobileErrorState(overlay, posterId);
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Failed to fetch event data:', error);
+                    showMobileErrorState(overlay, posterId);
+                    return;
+                }
+            }
+            
+            // Update URL hash
+            updateUrlHash(posterId);
+            return;
+        }
+        
+        // Desktop: Use inline expansion (existing logic)
         // Get or create expansion content container
         // Check both possible class names for compatibility
         let expansionContent = wrapper.querySelector('.poster-expansion-content') || 
@@ -309,7 +457,40 @@
         const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
         if (!wrapper) return;
         
-        // Animate grid reflow on collapse (cards return to original positions)
+        // Mobile: Hide overlay
+        if (isMobileViewport()) {
+            const overlay = document.getElementById('mobile-event-overlay');
+            if (overlay) {
+                overlay.classList.remove('is-visible');
+            }
+            
+            // Remove class from poster-wall to show all cards again
+            const posterWall = wrapper.closest('.poster-wall');
+            if (posterWall) {
+                posterWall.classList.remove('has-expanded-mobile');
+            }
+            
+            // Re-enable body scroll
+            document.body.classList.remove('has-expanded-mobile-card');
+            currentlyExpandedId = null;
+            
+            // Clear URL hash
+            const currentHash = window.location.hash.slice(1);
+            let shouldClear = false;
+            
+            if (wrapper && wrapper.dataset.slug && currentHash === wrapper.dataset.slug) {
+                shouldClear = true;
+            } else if (currentHash === `poster=${posterId}`) {
+                shouldClear = true;
+            }
+            
+            if (shouldClear) {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            return;
+        }
+        
+        // Desktop: Animate grid reflow on collapse (cards return to original positions)
         const allCards = Array.from(document.querySelectorAll('.poster-card-wrapper'));
         const firstPositions = new Map();
         allCards.forEach(card => {
@@ -452,6 +633,201 @@
         } catch (error) {
             console.error('Error fetching event data:', error);
             return null;
+        }
+    }
+    
+    /**
+     * Show error state in mobile back face.
+     * 
+     * @type backFace: HTMLElement
+     * @param backFace: Back face element
+     * @type posterId: string
+     * @param posterId: Poster ID that failed to load
+     */
+    function showMobileErrorState(overlay, posterId) {
+        overlay.innerHTML = `
+            <button class="mobile-overlay-close" aria-label="Close">✕</button>
+            <div class="mobile-overlay-content">
+                <div class="expanded-error">
+                    <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
+                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${posterId}')">
+                        RETRY
+                    </button>
+                </div>
+            </div>
+        `;
+        const closeBtn = overlay.querySelector('.mobile-overlay-close');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                collapseCard(posterId);
+            });
+        }
+    }
+    
+    /**
+     * Populate mobile overlay content with event data.
+     * 
+     * @type overlay: HTMLElement
+     * @param overlay: Overlay element (direct child of body)
+     * @type data: Object
+     * @param data: Event data object from API
+     */
+    function populateMobileBackContent(overlay, data) {
+        const { event, venue, performers, vision_context, poster_id } = data;
+        
+        // Filter out Organization entities
+        const artists = (performers || []).filter(p => {
+            const entityType = (p.entity_type || '').toLowerCase();
+            return !entityType.includes('organization') && 
+                   !entityType.includes('venue') &&
+                   entityType !== 'organization';
+        });
+        
+        let html = '<button class="mobile-overlay-close" aria-label="Close">✕</button>';
+        html += '<div class="mobile-overlay-content">';
+        
+        // Add event title at top
+        html += `<h2 class="expanded-event-title" style="font-size: 1.2em; margin-bottom: 0.75em; word-wrap: break-word; overflow-wrap: break-word; max-width: 100%;">${escapeHtml(event.title)}</h2>`;
+        
+        // Event description (full, scrollable)
+        if (event.description) {
+            html += `<div class="expanded-event-description" style="font-size: 0.85em; margin-bottom: 1em; word-wrap: break-word; overflow-wrap: break-word; max-width: 100%;">${escapeHtml(event.description)}</div>`;
+        }
+        
+        // Event Information Table (condensed)
+        html += '<div class="expanded-info-table" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+        
+        if (event.event_datetime) {
+            const date = new Date(event.event_datetime);
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${formatDate(date)}</span></div>`;
+            const timeStr = formatTime(date);
+            if (timeStr !== '00:00') {
+                html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeStr}</span></div>`;
+            }
+        } else if (event.schedule && event.schedule.length > 0) {
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${escapeHtml(event.schedule[0])}</span></div>`;
+        }
+        
+        if (event.pricing) {
+            let priceHtml = formatPricing(event.pricing);
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceHtml}</span></div>`;
+        }
+        
+        if (vision_context && vision_context.event_type) {
+            const eventType = vision_context.event_type.toLowerCase();
+            const eventTypeColor = window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b';
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
+        }
+        
+        if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
+            const genreTags = vision_context.genre_hints.slice(0, 3).map(g => 
+                `<span class="expanded-tag expanded-tag-genre" style="font-size: 0.65em; padding: 0.25em 0.5em; word-wrap: break-word;">${escapeHtml(g)}</span>`
+            ).join('');
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genreTags}</span></div>`;
+        }
+        
+        html += '</div>'; // End event info table
+        
+        // Venue Section (condensed)
+        if (venue) {
+            html += '<div class="expanded-venue-section" style="margin-top: 1em; padding: 1em; background: var(--bg-tertiary); border: 1px solid var(--accent-cyan); border-radius: 4px; width: 100%; max-width: 100%; box-sizing: border-box;">';
+            html += '<span class="expanded-section-header" style="font-size: 0.75em;">[ VENUE ]</span>';
+            html += `<div class="expanded-venue-name" style="font-size: 1em; margin-bottom: 0.5em; word-wrap: break-word; overflow-wrap: break-word;">🏛 ${escapeHtml(venue.name.toUpperCase())}</div>`;
+            
+            // Address
+            if (venue.google_places && venue.google_places.address) {
+                const address = venue.google_places.address;
+                let mapsUrl = null;
+                if (venue.google_places.google_maps_uri) {
+                    mapsUrl = venue.google_places.google_maps_uri;
+                } else {
+                    mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+                }
+                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(address)}</a></div>`;
+            } else if (event.location) {
+                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
+                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(event.location)}</a></div>`;
+            }
+            
+            if (venue.google_places && venue.google_places.website) {
+                html += `<div style="margin-top: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(venue.google_places.website)}" target="_blank" style="color: var(--accent-cyan); font-size: 0.8em; word-break: break-all; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(venue.google_places.website)}</a></div>`;
+            }
+            
+            html += '</div>';
+        }
+        
+        // Artists Section (condensed - show first 2-3)
+        if (artists.length > 0) {
+            html += '<div class="expanded-artists-section" style="margin-top: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+            html += '<span class="expanded-section-header" style="font-size: 0.75em;">[ ARTISTS ]</span>';
+            html += '<div class="expanded-artists-list" style="margin-top: 0.5em; width: 100%; max-width: 100%;">';
+            
+            artists.slice(0, 3).forEach(artist => {
+                html += '<div class="expanded-artist-item" style="padding: 0.75em; margin-bottom: 0.75em; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 4px; width: 100%; max-width: 100%; box-sizing: border-box;">';
+                html += `<span class="expanded-artist-name" style="font-size: 0.9em; display: block; margin-bottom: 0.5em; word-wrap: break-word; overflow-wrap: break-word;">◆ ${escapeHtml(artist.name.toUpperCase())}</span>`;
+                
+                // Social links (compact)
+                if (artist.social_media) {
+                    html += '<div class="expanded-social-links" style="display: flex; flex-wrap: wrap; gap: 0.4em; margin-bottom: 0.5em;">';
+                    if (artist.social_media.instagram) {
+                        html += `<a href="${escapeHtml(artist.social_media.instagram)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">IG</a>`;
+                    }
+                    html += '</div>';
+                }
+                
+                // Full description (scrollable)
+                if (artist.description) {
+                    html += `<div class="expanded-artist-description" style="font-size: 0.75em; color: var(--fg-secondary); word-wrap: break-word; margin-bottom: 0.75em;">${escapeHtml(artist.description)}</div>`;
+                }
+                
+                // Spotify embed player
+                if (artist.spotify && artist.spotify.url) {
+                    const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
+                    if (embedUrl) {
+                        html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+                        html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
+                        html += '</div>';
+                    } else {
+                        // Fallback to link if embed URL can't be generated
+                        const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
+                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${escapeHtml(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                    }
+                } else if (artist.social_media && artist.social_media.spotify) {
+                    // Fallback: use social_media.spotify if available
+                    html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${escapeHtml(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                }
+                
+                html += '</div>';
+            });
+            
+            if (artists.length > 3) {
+                html += `<div style="text-align: center; color: var(--fg-tertiary); font-size: 0.75em; margin-top: 0.5em;">+ ${artists.length - 3} more artist${artists.length - 3 > 1 ? 's' : ''}</div>`;
+            }
+            
+            html += '</div>';
+            html += '</div>';
+        }
+        
+        // Share button
+        html += '<div class="expanded-share-container">';
+        html += `<button class="expanded-share-btn" onclick="window.eventExpander.shareEvent('${poster_id}')">`;
+        html += '<span class="expanded-share-btn-icon">📤</span>';
+        html += '<span>SHARE</span>';
+        html += '</button>';
+        html += '</div>';
+        
+        html += '</div>'; // End mobile-overlay-content
+        
+        overlay.innerHTML = html;
+        
+        // Add close button handler
+        const closeBtn = overlay.querySelector('.mobile-overlay-close');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                collapseCard(poster_id);
+            });
         }
     }
     
@@ -1001,7 +1377,8 @@
         expandCard,
         collapseCard,
         retryLoad,
-        shareEvent
+        shareEvent,
+        handleViewDetailsClick
     };
     
     // Initialize on DOM ready

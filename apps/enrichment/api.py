@@ -192,12 +192,26 @@ async def deep_enrich_posters(request: DeepEnrichRequest = DeepEnrichRequest()):
                 )
         
         # Otherwise, process batch of pending_deep_enrichment posters
+        # Also include 'enriched' posters that have completed Stage 2 but not Stage 3
+        # (Stage 2 sets status to 'enriched', but Stage 3 is optional polish)
         async with _worker.db_pool.acquire() as conn:
             posters = await conn.fetch("""
-                SELECT poster_id
-                FROM posters
-                WHERE status = 'pending_deep_enrichment'
-                ORDER BY created_at ASC
+                SELECT p.poster_id
+                FROM posters p
+                INNER JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.status IN ('pending_deep_enrichment', 'enriched')
+                  -- Must have completed Stage 2 (has vision_analysis)
+                  -- Skip if already deep-enriched (has non-venue entities with descriptions)
+                  -- Note: Venue entities don't get descriptions in Stage 3, so we check for non-venue entities
+                  AND NOT EXISTS (
+                      SELECT 1 FROM entities e 
+                      WHERE e.poster_id = p.poster_id 
+                      AND e.entity_type != 'venue'
+                      AND e.description IS NOT NULL 
+                      AND e.description != ''
+                      LIMIT 1
+                  )
+                ORDER BY p.created_at ASC
                 LIMIT $1
                 FOR UPDATE SKIP LOCKED
             """, _worker.config.batch_size)
@@ -481,7 +495,10 @@ async def pubsub_push_handler(request: Request):
     """
     Handle Pub/Sub push subscription messages.
     
-    This endpoint is called automatically by Pub/Sub when a message is published.
+    Triggers the 3-stage enrichment pipeline:
+    - Stage 2: Pre-enrichment (vision analysis, venue resolution)
+    - Stage 3: Deep enrichment (entity enrichment)
+    
     Message format: {'message': {'attributes': {'poster_id': '<uuid>'}}}
     """
     if _worker is None:
@@ -499,23 +516,40 @@ async def pubsub_push_handler(request: Request):
         
         logger.info(f"📨 Received Pub/Sub message for poster_id={poster_id}")
         
-        # Process this specific poster
-        from apps.enrichment.enrichment.enrichment_with_vision import EnrichmentWithVision
-        enricher = EnrichmentWithVision(_worker.db_pool)
+        # Stage 2: Pre-enrichment
+        from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+        pre_processor = PreEnrichmentProcessor(_worker.db_pool, _worker.config)
+        pre_result = await pre_processor.process(poster_id)
         
-        success, enrichment_data, error = await enricher.enrich_poster(poster_id)
-        
-        if success and enrichment_data:
-            await enricher.store_enrichment_results(poster_id, enrichment_data)
-            _worker.stats['successful'] += 1
-            logger.info(f"✅ Pub/Sub triggered enrichment completed: {poster_id}")
-            return {"status": "success", "poster_id": poster_id}
-        else:
+        if not pre_result.success:
+            logger.error(f"❌ Pre-enrichment failed for {poster_id}: {pre_result.error}")
             _worker.stats['failed'] += 1
-            await _worker.mark_failed(poster_id, error or "Unknown error")
-            logger.error(f"❌ Pub/Sub triggered enrichment failed: {poster_id}")
-            return {"status": "failed", "poster_id": poster_id, "error": error}
-            
+            return {"status": "failed", "poster_id": poster_id, "stage": "pre_enrichment", "error": pre_result.error}
+        
+        logger.info(f"✅ Pre-enrichment completed for {poster_id} ({pre_result.processing_time:.2f}s)")
+        
+        # Stage 3: Deep enrichment
+        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+        deep_processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
+        deep_result = await deep_processor.process(poster_id)
+        
+        if not deep_result.success:
+            logger.warning(f"⚠️  Deep enrichment failed for {poster_id}: {deep_result.error}")
+            # Still return partial success - poster has Stage 2 data
+            return {"status": "partial", "poster_id": poster_id, "stage": "deep_enrichment", "error": deep_result.error}
+        
+        logger.info(f"✅ Deep enrichment completed for {poster_id} ({deep_result.processing_time:.2f}s)")
+        
+        _worker.stats['successful'] += 1
+        
+        return {
+            "status": "success",
+            "poster_id": poster_id,
+            "pre_enrichment_time": pre_result.processing_time,
+            "deep_enrichment_time": deep_result.processing_time,
+            "entities_enriched": deep_result.entities_enriched
+        }
+        
     except Exception as e:
         logger.error(f"❌ Pub/Sub handler error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
