@@ -1062,28 +1062,40 @@ class PreEnrichmentProcessor:
                         return self._build_venue_result(place, venue_entity)
 
                 # PASS 2: Look for CONTAINS match (venue name in place name or vice versa)
-                # But REJECT if main words are similar-but-different (sering vs seringen)
+                # Accept if Google Places result words are a subset of venue name words
+                # This handles cases like "Kapitaal" matching "Kapitaal Paardenveld"
                 for place in results:
                     place_name = self._get_place_name(place).lower().strip()
                     place_name_normalized = self._normalize_venue_name(place_name)
 
                     # Check if one contains the other
                     if venue_name_normalized in place_name_normalized or place_name_normalized in venue_name_normalized:
-                        # CRITICAL: Check if main words match exactly
-                        venue_main_word = self._get_main_word(venue_name_normalized)
-                        place_main_word = self._get_main_word(place_name_normalized)
-
-                        if venue_main_word == place_main_word:
-                            logger.info(f"✅ Contains match: '{venue_name_lower}' ~ '{place_name}'")
+                        # Check if place words are a subset of venue words
+                        # This handles "Kapitaal" matching "Kapitaal Paardenveld"
+                        venue_words = set(venue_name_normalized.split())
+                        place_words = set(place_name_normalized.split())
+                        
+                        if place_words.issubset(venue_words):
+                            # Google returned a venue that is a subset of what vision extracted
+                            # e.g., "Kapitaal" is a subset of "Kapitaal Paardenveld"
+                            logger.info(f"✅ Contains match (subset): '{venue_name_lower}' ~ '{place_name}' (place words are subset of venue words)")
                             return self._build_venue_result(place, venue_entity)
                         else:
-                            # Similar but different - SKIP this result
-                            logger.warning(
-                                f"⚠️  Rejecting similar-but-different: "
-                                f"'{venue_main_word}' ≠ '{place_main_word}' "
-                                f"(searching for '{venue_name_lower}', got '{place_name}')"
-                            )
-                            continue
+                            # Fallback: Check if main words match exactly (for backward compatibility)
+                            venue_main_word = self._get_main_word(venue_name_normalized)
+                            place_main_word = self._get_main_word(place_name_normalized)
+                            
+                            if venue_main_word == place_main_word:
+                                logger.info(f"✅ Contains match (main word): '{venue_name_lower}' ~ '{place_name}'")
+                                return self._build_venue_result(place, venue_entity)
+                            else:
+                                # Similar but different - SKIP this result
+                                logger.warning(
+                                    f"⚠️  Rejecting similar-but-different: "
+                                    f"'{venue_main_word}' ≠ '{place_main_word}' "
+                                    f"(searching for '{venue_name_lower}', got '{place_name}')"
+                                )
+                                continue
 
                 # PASS 3: No good match found - log warning and return None
                 logger.warning(
@@ -1546,13 +1558,30 @@ class PreEnrichmentProcessor:
                 # IMPORTANT: Always prefer cached data over new data because:
                 # - First successful resolution is likely correct
                 # - Subsequent resolutions might find wrong venue (different city context)
+                
+                # Extract first significant word (venue brand) for fuzzy matching
+                # This allows "Kapitaal Paardenveld" to match cached "Kapitaal Utrecht"
+                venue_words = venue_name.lower().split()
+                first_word = venue_words[0] if venue_words else venue_name.lower()
+                
+                # Skip common articles to get the actual venue name
+                if first_word in ['de', 'het', "'t", 'een']:
+                    first_word = venue_words[1] if len(venue_words) > 1 else first_word
+                
+                # Look for cached venue where name starts with same first word
                 cached_venue = await conn.fetchrow("""
                     SELECT google_places FROM entities 
-                    WHERE entity_type = $1 AND name = $2 AND google_places IS NOT NULL
+                    WHERE entity_type = $1 
+                      AND google_places IS NOT NULL
+                      AND (
+                          LOWER(name) LIKE $2 || ' %'  -- First word matches (e.g., "kapitaal %")
+                          OR LOWER(name) = $2          -- Single word exact match
+                      )
+                    ORDER BY enriched_at DESC
                     LIMIT 1
                 """,
                     'venue',
-                    venue_name
+                    first_word
                 )
                 
                 # Prefer cached data over new data
@@ -1560,7 +1589,7 @@ class PreEnrichmentProcessor:
                 if cached_venue and cached_venue['google_places']:
                     # Use cached data - it's likely correct
                     final_google_places = json.dumps(cached_venue['google_places']) if isinstance(cached_venue['google_places'], dict) else cached_venue['google_places']
-                    logger.info(f"📋 Reusing cached Google Places data for venue: {venue_name}")
+                    logger.info(f"📋 Reusing cached Google Places data for venue '{venue_name}' (matched on first word: '{first_word}')")
                 elif google_places_json:
                     # No cached data - use new data
                     final_google_places = google_places_json
