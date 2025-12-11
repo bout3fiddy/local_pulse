@@ -1,3 +1,17 @@
 {
-  "ignorePatterns": "greptile.json\ndesign_prototype/**\ntests/**\ntest/**\ndeployment/**\nscripts/**\npoetry.lock\n**/*.md\n**/*.min.js\n**/*.map\nterminals/**"
+  "scope": {
+    "include": ["apps/**", "tests/**"],
+    "exclude": [
+      "**/__pycache__/**",
+      "**/*.pyc",
+      "**/*.pyo",
+      "**/*.min.js",
+      "**/*.map",
+      "**/node_modules/**",
+      "**/.pytest_cache/**",
+      "**/.mypy_cache/**",
+      "**/.coverage",
+      "**/htmlcov/**"
+    ]
+  }
 }
