@@ -136,7 +136,7 @@ docs/
 
 # sql stuff
 migration/
+*.sql
 
 design_prototype/
 node_modules/
-migration/
