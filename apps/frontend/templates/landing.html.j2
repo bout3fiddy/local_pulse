@@ -34,6 +34,7 @@
                     <input id="city-input" class="filter-input-sentence" type="text" placeholder="+ City" autocomplete="off">
                 </div>
             </div>
+            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'past' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="past">PAST</a>
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'today' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="today">TODAY</a>
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'this_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="this_week">THIS WEEK</a>
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
@@ -144,69 +145,6 @@
         {% endif %}
         {{ render_poster_card(event, event_url, resolved_slugs) }}
         {% endfor %}
-        
-        <!-- Archive Card - Shown when archived events exist -->
-        <div id="archive-trigger-card" class="poster-card archive-trigger" style="display: none; border-bottom-color: #eab308; cursor: pointer;">
-            <div class="poster-image-container">
-                <div class="poster-empty-state archive-card-art">
-                    <svg class="poster-empty-svg" viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg">
-                        <!-- Colorful geometric shapes background -->
-                        <!-- Yellow squares and rectangles -->
-                        <rect x="15" y="20" width="25" height="25" fill="#eab308" opacity="0.8" transform="rotate(15 27.5 32.5)"/>
-                        <rect x="160" y="45" width="30" height="18" fill="#fbbf24" opacity="0.7" transform="rotate(-20 175 54)"/>
-                        <rect x="30" y="250" width="20" height="35" fill="#facc15" opacity="0.6" transform="rotate(45 40 267.5)"/>
-                        
-                        <!-- Cyan circles and ovals -->
-                        <circle cx="170" cy="80" r="15" fill="#06b6d4" opacity="0.7"/>
-                        <ellipse cx="25" cy="120" rx="20" ry="12" fill="#22d3ee" opacity="0.6" transform="rotate(30 25 120)"/>
-                        <circle cx="180" cy="200" r="22" fill="#67e8f9" opacity="0.5"/>
-                        
-                        <!-- Purple rectangles and squares -->
-                        <rect x="140" y="15" width="22" height="22" fill="#8b5cf6" opacity="0.7" transform="rotate(-15 151 26)"/>
-                        <rect x="10" y="180" width="35" height="20" fill="#a78bfa" opacity="0.6" transform="rotate(25 27.5 190)"/>
-                        <rect x="155" y="140" width="18" height="18" fill="#c4b5fd" opacity="0.5"/>
-                        
-                        <!-- Red circles and squares -->
-                        <circle cx="50" cy="50" r="12" fill="#ef4444" opacity="0.7"/>
-                        <rect x="175" y="100" width="20" height="20" fill="#f87171" opacity="0.6" transform="rotate(45 185 110)"/>
-                        <circle cx="35" cy="220" r="18" fill="#fca5a5" opacity="0.5"/>
-                        
-                        <!-- Green shapes -->
-                        <rect x="120" y="30" width="25" height="15" fill="#10b981" opacity="0.6" transform="rotate(-30 132.5 37.5)"/>
-                        <circle cx="45" cy="150" r="14" fill="#34d399" opacity="0.5"/>
-                        <rect x="130" y="230" width="20" height="25" fill="#6ee7b7" opacity="0.4" transform="rotate(60 140 242.5)"/>
-                        
-                        <!-- Orange shapes -->
-                        <rect x="80" y="15" width="18" height="28" fill="#f97316" opacity="0.7" transform="rotate(20 89 29)"/>
-                        <circle cx="110" cy="180" r="16" fill="#fb923c" opacity="0.6"/>
-                        <rect x="70" y="260" width="30" height="18" fill="#fdba74" opacity="0.5" transform="rotate(-25 85 269)"/>
-                        
-                        <!-- Pink shapes -->
-                        <circle cx="90" cy="60" r="10" fill="#ec4899" opacity="0.6"/>
-                        <rect x="20" y="90" width="24" height="24" fill="#f472b6" opacity="0.5" transform="rotate(30 32 102)"/>
-                        <circle cx="150" cy="270" r="12" fill="#f9a8d4" opacity="0.4"/>
-                        
-                        <!-- Blue shapes -->
-                        <rect x="100" y="100" width="22" height="30" fill="#3b82f6" opacity="0.6" transform="rotate(-15 111 115)"/>
-                        <circle cx="60" cy="200" r="13" fill="#60a5fa" opacity="0.5"/>
-                        <rect x="165" y="160" width="25" height="20" fill="#93c5fd" opacity="0.4" transform="rotate(40 177.5 170)"/>
-                        
-                        <!-- Text overlay -->
-                        <text x="100" y="140" text-anchor="middle" fill="#eab308" font-family="Berkeley Mono" font-size="24" font-weight="bold">ARCHIVE</text>
-                        <text x="100" y="170" text-anchor="middle" fill="var(--fg-secondary)" font-family="Berkeley Mono" font-size="14" id="archive-count-text">0 past events</text>
-                    </svg>
-                </div>
-            </div>
-            <div class="poster-card-info">
-                <h3 class="poster-card-title">PAST EVENTS</h3>
-                <div class="poster-meta-grid">
-                    <div class="poster-meta-item">
-                        <span class="poster-status-dot" style="background-color: #eab308;"></span>
-                        <span class="poster-meta-text">Click to view</span>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
     {% else %}
     <div style="text-align: center; padding: 4em 2em;">
@@ -611,7 +549,7 @@
      * of the current week, "next_week" is the Mon-Sun of the week after this week.
      * Uses the user's browser timezone for date calculations.
      * @param {string} dateStr - ISO date string (YYYY-MM-DD)
-     * @returns {string} Date bucket: 'today', 'this_week', 'next_week', or ''
+     * @returns {string} Date bucket: 'past', 'today', 'this_week', 'next_week', or ''
      */
     function computeDateBucket(dateStr) {
         if (!dateStr) return '';
@@ -621,8 +559,8 @@
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const eventDay = new Date(eventDate.getFullYear(), eventDate.getMonth(), eventDate.getDate());
         
-        // Past events don't match any bucket
-        if (eventDay < today) return '';
+        // Past events - event date is before today
+        if (eventDay < today) return 'past';
         
         // Today
         if (eventDay.getTime() === today.getTime()) return 'today';
@@ -653,13 +591,11 @@
     }
     
     // Precompute all event data for interdependent filtering
-    // Include ALL cards (including archived) so calendar can show dots for past events
-    const eventsData = posterWall ? Array.from(posterWall.querySelectorAll('.poster-card:not(.archive-trigger)')).map(card => {
+    const eventsData = posterWall ? Array.from(posterWall.querySelectorAll('.poster-card')).map(card => {
         const city = (card.dataset.city || '').toLowerCase();
         const eventType = (card.dataset.eventType || '').toLowerCase();
         const genres = (card.dataset.genres || '').split(',').filter(g => g);
         const eventDate = card.dataset.eventDate || '';
-        const isArchived = card.dataset.isArchived === 'true';
         const isRecurring = card.dataset.isRecurring === 'true';
         const recurrencePattern = card.dataset.recurrencePattern || '';
         
@@ -670,14 +606,10 @@
             genres,
             event_date: eventDate,
             date_bucket: computeDateBucket(eventDate),
-            is_archived: isArchived,
             is_recurring: isRecurring,
             recurrence_pattern: recurrencePattern
         };
     }) : [];
-    
-    // Archive expansion state
-    let isArchiveExpanded = false;
     
     /**
      * Check if a recurring event pattern matches a given month.
@@ -915,71 +847,20 @@
         
         let visibleCount = 0;
         const matchingEvents = [];
-        const archiveCard = document.getElementById('archive-trigger-card');
-        const archiveCountText = document.getElementById('archive-count-text');
-        
-        // Check if any date filter is active
-        const hasDateFilter = activeFilters.date_bucket !== null || 
-                              activeFilters.date_month !== null || 
-                              (activeFilters.dates && activeFilters.dates.length > 0);
         
         eventsData.forEach(evt => {
             const matches = eventMatchesFilters(evt, activeFilters);
-            const cardLink = evt.node.parentElement; // The <a> wrapper
+            // The node is the .poster-card element, we need to find its wrapper
+            const cardWrapper = evt.node.closest('.poster-card-wrapper');
             
             if (matches) {
-                // Step 1: Event matches filters
-                if (hasDateFilter) {
-                    // Date filter active: Show ALL matching events (archived or not)
-                    cardLink.style.display = '';
-                    visibleCount++;
-                    matchingEvents.push(evt);
-                } else {
-                    // No date filter: Handle archive grouping
-                    if (evt.is_archived) {
-                        // Archived event: Show only if archive is expanded
-                        if (isArchiveExpanded) {
-                            cardLink.style.display = '';
-                            visibleCount++;
-                            matchingEvents.push(evt);
-                        } else {
-                            cardLink.style.display = 'none';
-                        }
-                    } else {
-                        // Upcoming event: Always show
-                        cardLink.style.display = '';
-                        visibleCount++;
-                        matchingEvents.push(evt);
-                    }
-                }
+                if (cardWrapper) cardWrapper.style.display = '';
+                visibleCount++;
+                matchingEvents.push(evt);
             } else {
-                cardLink.style.display = 'none';
+                if (cardWrapper) cardWrapper.style.display = 'none';
             }
         });
-        
-        // Step 2: Handle Archive Card visibility
-        if (hasDateFilter) {
-            // Date filter active: Hide Archive Card
-            if (archiveCard) archiveCard.style.display = 'none';
-        } else {
-            // No date filter: Show Archive Card if there are matching archived events
-            const archivedMatches = eventsData.filter(evt => 
-                evt.is_archived && eventMatchesFilters(evt, activeFilters)
-            );
-            
-            if (archivedMatches.length > 0 && !isArchiveExpanded) {
-                // Show Archive Card with count
-                if (archiveCard) {
-                    archiveCard.style.display = '';
-                    if (archiveCountText) {
-                        archiveCountText.textContent = `${archivedMatches.length} past event${archivedMatches.length !== 1 ? 's' : ''}`;
-                    }
-                }
-            } else {
-                // Hide Archive Card (either no archived matches or archive is expanded)
-                if (archiveCard) archiveCard.style.display = 'none';
-            }
-        }
         
         updateAvailableOptions(matchingEvents);
         updateSectionVisibility();
@@ -1252,7 +1133,6 @@
         activeFilters.date_month = null;
         activeFilters.dates = [];
         activeFilters.is_recurring = null;
-        isArchiveExpanded = false; // Reset archive expansion state
         if (cityInput) cityInput.value = '';
         if (cityGhost) cityGhost.textContent = '';
         currentCityMatch = null;
@@ -1536,11 +1416,7 @@
                 }
                 if (monthToggle) monthToggle.classList.remove('filter-tag-active'); // reset toggle button state just in case
                 
-                // 2. Reset archive expansion when committing new filters
-                // (user expects fresh view of results when changing filters)
-                isArchiveExpanded = false;
-                
-                // 3. Apply filters (URL update + List filtering)
+                // 2. Apply filters (URL update + List filtering)
                 applyFilters();
                 saveCurrentState();
                 updateDateDisplay(); // Update the date display to show selected month
@@ -1554,22 +1430,6 @@
         }
     }
     
-    /**
-     * Initialize archive card click handler.
-     */
-    function initArchiveCard() {
-        const archiveCard = document.getElementById('archive-trigger-card');
-        if (archiveCard) {
-            archiveCard.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                // Expand archive: show archived events and hide archive card
-                isArchiveExpanded = true;
-                applyFilters();
-            });
-        }
-    }
 
     /**
      * Initialize all filter functionality.
@@ -1586,7 +1446,6 @@
         initSearchInputs();
         initShareModal();
         initGoButton();
-        initArchiveCard();
 
         // Initialize calendar event listeners
         if (monthToggle) {
@@ -1709,7 +1568,6 @@
             activeFilters.date_month = null;
             activeFilters.dates = []; // Reset specific dates array
             activeFilters.is_recurring = null;
-            isArchiveExpanded = false; // Reset archive expansion state
             if (cityInput) cityInput.value = '';
             if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
             if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
@@ -1733,6 +1591,7 @@
         initFilters();
     }
 })();
+
 </script>
 {% endblock %}
 

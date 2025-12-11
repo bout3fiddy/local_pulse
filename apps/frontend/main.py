@@ -4,7 +4,8 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
-from typing import Optional
+from typing import Optional, Tuple
+from datetime import datetime
 
 from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.templating import Jinja2Templates
@@ -15,6 +16,7 @@ import hashlib
 import re
 import unicodedata
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from apps.frontend.database import db
 from apps.frontend.config import get_settings
@@ -318,6 +320,38 @@ async def landing_page(
             venue=venue,
             date_bucket=date_bucket
         )
+        
+        # Sort events by recency: soonest upcoming first, then most recent past first
+        def get_sort_key(event):
+            if event.event_datetime:
+                return event.event_datetime
+            # Fallback: events without dates go to the end
+            return datetime.max.replace(tzinfo=ZoneInfo('Europe/Amsterdam'))
+        
+        # Sort: upcoming events first (ascending), then past events (descending)
+        now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        upcoming_events = []
+        past_events_list = []
+        
+        for event in events:
+            if event.event_datetime:
+                event_date = event.event_datetime.date()
+                if event_date < today_start.date():
+                    past_events_list.append(event)
+                else:
+                    upcoming_events.append(event)
+            else:
+                # Events without dates treated as upcoming
+                upcoming_events.append(event)
+        
+        # Sort upcoming ascending (soonest first), past descending (most recent first)
+        upcoming_events.sort(key=get_sort_key, reverse=False)
+        past_events_list.sort(key=get_sort_key, reverse=True)
+        
+        # Combine: upcoming first, then past
+        events = upcoming_events + past_events_list
         
         # Compute collision-resolved slugs (same logic as static_generator.py)
         resolved_slugs, slug_usage = compute_resolved_slugs(events)

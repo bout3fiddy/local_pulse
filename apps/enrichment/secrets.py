@@ -51,8 +51,9 @@ def _get_secret_from_gcp(secret_name: str, project_id: str = "localpulse-469114"
         return secret_value
         
     except Exception as e:
-        logger.error(f"Failed to load secret '{secret_name}' from Secret Manager: {e}")
-        raise
+        logger.warning(f"Failed to load secret '{secret_name}' from Secret Manager: {e}")
+        # Return None instead of raising - allows optional secrets to be missing
+        return None
 
 
 def _load_env_file():
@@ -80,6 +81,8 @@ def get_secret(secret_name: str, env_var_name: Optional[str] = None) -> Optional
     2. Google Secret Manager (if running in Cloud Run)
     3. .env file (if running locally)
     
+    Returns None if secret is not found or not accessible (for optional secrets).
+    
     @param secret_name: Name of the secret in Secret Manager
     @type secret_name: str
     @param env_var_name: Name of environment variable (defaults to secret_name)
@@ -101,11 +104,11 @@ def get_secret(secret_name: str, env_var_name: Optional[str] = None) -> Optional
     
     # Detect environment and fetch accordingly
     if _is_cloud_run():
-        logger.info(f"🔐 Fetching '{secret_name}' from Google Secret Manager")
+        logger.debug(f"🔐 Fetching '{secret_name}' from Google Secret Manager")
         return _get_secret_from_gcp(secret_name)
     else:
         # Running locally - load from .env
-        logger.info(f"🔐 Loading secrets from .env file")
+        logger.debug(f"🔐 Loading secrets from .env file")
         _load_env_file()
         return os.getenv(env_var_name)
 

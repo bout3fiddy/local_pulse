@@ -306,9 +306,6 @@ class EventSummary(BaseModel):
     @type vision_context: Optional[VisionContext]
     @ivar vision_context: Vision analysis context
     
-    @type is_archived: bool
-    @ivar is_archived: Whether the event date is in the past
-    
     @type is_recurring: bool
     @ivar is_recurring: Whether the event is recurring
     
@@ -337,7 +334,6 @@ class EventSummary(BaseModel):
     atmosphere_tags: Optional[List[str]] = None
     poster_url: str
     vision_context: Optional[VisionContext] = None
-    is_archived: bool = False
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
     is_rejected: bool = False

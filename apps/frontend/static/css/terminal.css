@@ -296,6 +296,72 @@ footer.footer {
     gap: 2em;
 }
 
+/* Event Tabs */
+.event-tabs {
+    display: flex;
+    gap: 0;
+    margin: 2em 0 1em 0;
+    position: relative;
+    z-index: 10;
+}
+
+.event-tab {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.9);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 0.8em 1.5em;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    outline: none;
+    box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+}
+
+.event-tab:hover {
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.3),
+                0 0 30px rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 1);
+    color: rgba(255, 255, 255, 1);
+}
+
+.event-tab.active {
+    background: #707a8c; /* Gray color matching --fg-tertiary */
+    border-color: rgba(255, 255, 255, 1);
+    color: rgba(255, 255, 255, 1);
+    box-shadow: 0 0 20px rgba(255, 255, 255, 0.4),
+                0 0 40px rgba(255, 255, 255, 0.2),
+                inset 0 0 20px rgba(255, 255, 255, 0.05);
+    animation: glow-pulse 3s ease-in-out infinite;
+}
+
+.event-tab:not(.active) {
+    background: transparent;
+}
+
+.event-tab span {
+    position: relative;
+    z-index: 1;
+}
+
+/* Glowy animation effect */
+@keyframes glow-pulse {
+    0%, 100% {
+        box-shadow: 0 0 20px rgba(255, 255, 255, 0.4),
+                    0 0 40px rgba(255, 255, 255, 0.2),
+                    inset 0 0 20px rgba(255, 255, 255, 0.05);
+    }
+    50% {
+        box-shadow: 0 0 30px rgba(255, 255, 255, 0.6),
+                    0 0 60px rgba(255, 255, 255, 0.3),
+                    inset 0 0 30px rgba(255, 255, 255, 0.1);
+    }
+}
+
 /* Poster Wall Grid (Landing Page) */
 .poster-wall {
     display: grid;
@@ -312,6 +378,13 @@ footer.footer {
     position: relative;
     overflow: hidden; /* Clip all content to prevent bleeding into adjacent cards */
     /* Inherit grid-item sizing from poster-wall */
+}
+
+/* Poster Card Inner - Wrapper for 3D flip animation */
+.poster-card-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
 }
 
 /* Poster Card - Improved Design with Dynamic Colors */
@@ -336,36 +409,6 @@ footer.footer {
         );
 }
 
-/* Archive Card - Special styling */
-.poster-card.archive-trigger {
-    --accent-color: #eab308; /* Yellow accent for archive */
-    /* No border - edge-to-edge wall. Color accent via glow on hover */
-}
-
-/* Archive Card Art Background */
-.archive-card-art {
-    background: var(--bg-tertiary);
-    position: relative;
-    overflow: hidden;
-}
-
-.archive-card-art svg {
-    width: 100%;
-    height: 100%;
-    position: relative;
-    z-index: 1;
-}
-
-.archive-card-art text {
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
-    position: relative;
-    z-index: 2;
-}
-
-/* Archived events - hidden by default (JS will control visibility) */
-.poster-card.is-archived {
-    /* Visibility controlled by JavaScript */
-}
 
 .poster-card::before {
     content: '';
@@ -507,6 +550,7 @@ footer.footer {
 }
 
 /* Event Type Badge Overlay (top-right on poster) */
+/* Hidden by default, shown on hover for desktop or when previewed on mobile */
 .poster-type-badge {
     position: absolute;
     top: 1em;
@@ -515,6 +559,24 @@ footer.footer {
     gap: 0.4em;
     z-index: 2;
     flex-wrap: wrap;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+}
+
+/* Show on hover for devices with hover capability */
+.has-hover .poster-card-wrapper:hover .poster-type-badge {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+/* Show when card is in preview state (mobile first-tap) */
+.poster-card-wrapper.is-previewed .poster-type-badge {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
 }
 
 /* Event type tag matches date badge style */
@@ -550,6 +612,47 @@ footer.footer {
     color: #ffffff !important;
     transform: translate(2px, 2px) !important;
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent) !important;
+}
+
+/* Preview Overlay with View Details Button */
+.poster-preview-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 3;
+}
+
+.poster-card-wrapper.is-previewed .poster-preview-overlay {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.poster-view-details-btn {
+    padding: 0.8em 2em;
+    background: var(--accent-cyan);
+    border: 2px solid var(--accent-cyan);
+    color: var(--bg-primary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.2s ease;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+.poster-view-details-btn:hover {
+    background: var(--accent-yellow);
+    border-color: var(--accent-yellow);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
 }
 
 /* Venue Badge Overlay (on poster image) */
@@ -1679,9 +1782,38 @@ footer.footer {
 }
 
 @media (max-width: 640px) {
+    /* Prevent horizontal overflow globally */
+    html, body {
+        overflow-x: hidden;
+        max-width: 100vw;
+        position: relative;
+    }
+    
+    .container {
+        max-width: 100vw;
+        overflow-x: hidden;
+        padding-left: 0.5em;
+        padding-right: 0.5em;
+    }
+    
+    .header-statusbar {
+        flex-wrap: wrap;
+        max-width: 100vw;
+        overflow-x: hidden;
+    }
+    
+    .header-statusbar .status-block {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.7em;
+        padding: 0.8em 0.6em;
+    }
+    
     .poster-wall {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, 1fr);
         gap: 0; /* Edge-to-edge poster wall */
+        max-width: 100vw;
+        overflow-x: hidden;
     }
     
     .poster-image-container,
@@ -1690,12 +1822,36 @@ footer.footer {
     }
     
     .poster-card-title {
-        font-size: 1em;
+        font-size: 0.85em;
         min-height: 2.2em;
     }
     
     .poster-meta-grid {
-        font-size: 0.85em;
+        font-size: 0.75em;
+    }
+    
+    .poster-date-badge {
+        top: 0.5em;
+        left: 0.5em;
+        padding: 0.3em 0.5em;
+    }
+    
+    .date-badge-day {
+        font-size: 1.1em;
+    }
+    
+    .date-badge-month {
+        font-size: 0.6em;
+    }
+    
+    /* Hide type badges on mobile - tap opens expanded view with full details */
+    .poster-type-badge {
+        display: none !important;
+    }
+    
+    .poster-venue-badge .venue-badge-city {
+        font-size: 0.65em;
+        padding: 0.3em 0.6em;
     }
 }
 
@@ -2039,6 +2195,7 @@ a:hover {
 .share-button {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5em;
     padding: 0.6em 1.2em;
     background: var(--bg-secondary);
@@ -4435,6 +4592,15 @@ a:hover {
     .event-header-box .btn {
         width: 100%;
         text-align: center;
+    }
+    
+    /* Share button should not be full width - keep it fixed and centered */
+    .event-header-box .share-button {
+        width: auto;
+        min-width: 120px;
+        max-width: 180px;
+        align-self: center;
+        margin: 0 auto;
     }
     
     .upload-crop-container {

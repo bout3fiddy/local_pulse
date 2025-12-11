@@ -130,7 +130,7 @@ async def upload_poster(
     - **file**: Image file (JPEG, PNG) max 20MB
     - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)
-    - **extra_context**: Optional additional context (max 1000 chars)
+    - **extra_context**: Optional additional context (max 5000 chars)
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """

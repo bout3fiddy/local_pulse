@@ -592,11 +592,18 @@ class PreEnrichmentProcessor:
             # Use ImageIngestor for multimodal analysis
             vision_start = time.time()
             
-            # Check if image_path is a URL or file path
-            if not os.path.exists(image_path):
+            # Handle GCS paths - convert to public URL (bucket should be public)
+            if image_path.startswith('gs://'):
+                # Convert GCS URI to public HTTPS URL
+                # Format: gs://bucket-name/path/to/file -> https://storage.googleapis.com/bucket-name/path/to/file
+                gcs_url = image_path.replace('gs://', 'https://storage.googleapis.com/')
+                logger.info(f"Converting GCS URI to public URL: {gcs_url}")
+                image_path = gcs_url
+            elif not os.path.exists(image_path) and not image_path.startswith('http'):
+                # Only check file existence for local paths (not URLs)
                 logger.error(f"Image file not found: {image_path}")
                 return None
-            
+
             response = self.image_ingestor.ingest_and_extract(
                 image_path,
                 custom_prompt=prompt,
@@ -621,7 +628,46 @@ class PreEnrichmentProcessor:
             # Return None to signal failure - caller will handle appropriately
             logger.error(f"Vision analysis failed: {e}", exc_info=True)
             raise  # Re-raise to fail fast - vision analysis is critical
-    
+
+    async def _download_gcs_image(self, gcs_uri: str) -> str:
+        """
+        Download image from GCS to temporary file.
+        
+        @param gcs_uri: GCS URI (gs://bucket/path)
+        @type gcs_uri: str
+        @return: Path to temporary file
+        @rtype: str
+        @raises: Exception if download fails
+        """
+        import tempfile
+        from google.cloud import storage
+        
+        # Parse GCS URI
+        if not gcs_uri.startswith('gs://'):
+            raise ValueError(f"Invalid GCS URI: {gcs_uri}")
+        
+        parts = gcs_uri.replace('gs://', '').split('/', 1)
+        bucket_name = parts[0]
+        blob_path = parts[1] if len(parts) > 1 else ''
+        
+        logger.info(f"Downloading from GCS: {bucket_name}/{blob_path}")
+        
+        # Download to temp file
+        client = storage.Client()
+        bucket = client.bucket(bucket_name)
+        blob = bucket.blob(blob_path)
+        
+        if not blob.exists():
+            raise FileNotFoundError(f"GCS blob does not exist: {gcs_uri}")
+        
+        # Create temp file
+        temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.jpg')
+        blob.download_to_filename(temp_file.name)
+        temp_file.close()
+        
+        logger.info(f"✅ Downloaded to temp file: {temp_file.name}")
+        return temp_file.name
+
     def _parse_vision_response(self, response: str) -> Dict[str, Any]:
         """
         Parse vision analysis JSON response.
@@ -1824,13 +1870,27 @@ class PreEnrichmentProcessor:
             return
         
         async with self.db_pool.acquire() as conn:
-            await conn.execute("""
-                INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
-                VALUES ($1, 1, NOW(), NOW())
-                ON CONFLICT (event_type) DO UPDATE SET
-                    usage_count = event_types.usage_count + 1,
-                    updated_at = NOW()
-            """, event_type)
+            # Try event_types_registry first (from migration 012), fallback to event_types (from migration 012 old version)
+            try:
+                await conn.execute("""
+                    INSERT INTO event_types_registry (event_type, display_name, created_at)
+                    VALUES ($1, $1, NOW())
+                    ON CONFLICT (event_type) DO NOTHING
+                """, event_type)
+            except Exception:
+                # Fallback to event_types table if event_types_registry doesn't exist
+                try:
+                    await conn.execute("""
+                        INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
+                        VALUES ($1, 1, NOW(), NOW())
+                        ON CONFLICT (event_type) DO UPDATE SET
+                            usage_count = event_types.usage_count + 1,
+                            updated_at = NOW()
+                    """, event_type)
+                except Exception as e:
+                    # Table doesn't exist - log warning but don't fail
+                    logger.warning(f"Could not register event type {event_type}: {e}")
+                    return
         
         logger.debug(f"📝 Registered event type: {event_type}")
     

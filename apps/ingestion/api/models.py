@@ -58,7 +58,7 @@ class UploadRequest(BaseModel):
     
     @param user_provided_urls: List of user-provided website URLs (max 2000 chars each, HTTP/HTTPS only)
     @param location_hint: Location hint for venue resolution (max 255 chars)
-    @param extra_context: Additional context about the event (max 1000 chars)
+    @param extra_context: Additional context about the event (max 5000 chars)
     @param ticketing_url: Ticketing/purchase URL (max 2000 chars, HTTP/HTTPS only)
     """
     user_provided_urls: Optional[List[str]] = None
@@ -120,8 +120,8 @@ class UploadRequest(BaseModel):
         """Validate extra_context is within length limit."""
         if v is None:
             return v
-        if len(v) > 1000:
-            raise ValueError('Extra context must be 1000 characters or less')
+        if len(v) > 5000:
+            raise ValueError('Extra context must be 5000 characters or less')
         return v
 
 
