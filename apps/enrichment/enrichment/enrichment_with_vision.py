@@ -719,18 +719,15 @@ class EnrichmentWithVision:
         logger.info(f"   🔍 Searching for event-specific URL: '{search_query}'")
         
         try:
-            from apps.enrichment.extractors.google_custom_search_extractor import (
-                GoogleCustomSearchExtractor
-            )
-            cse = GoogleCustomSearchExtractor()
+            from apps.enrichment.extractors import get_web_search_extractor
+            extractor = get_web_search_extractor()
             
             # Search for event-specific page
-            search_results = cse.search(
+            search_response = extractor.search(
                 query=search_query,
                 num_results=5,
-                language="nl",
-                country="NL"
             )
+            search_results = search_response.raw_response  # For backward compatibility
             
             # Look for event-specific URLs in search results
             for item in search_results.get('items', []):
@@ -1051,13 +1048,11 @@ Return ONLY the JSON array, no explanation."""
                 logger.error(f"❌ Spotify search failed: {e}", exc_info=True)
                 raise
         
-        # Google CSE - Use vision-generated or fallback query
+        # Web search - Use vision-generated or fallback query
         if search_query:
             try:
-                from apps.enrichment.extractors.google_custom_search_extractor import (
-                    GoogleCustomSearchExtractor
-                )
-                cse = GoogleCustomSearchExtractor()
+                from apps.enrichment.extractors import get_web_search_extractor
+                extractor = get_web_search_extractor()
                 
                 # USE VISION-GENERATED SEARCH QUERY (Stage 1 is smarter!)
                 # Vision sees full poster context and generates optimal queries per entity
@@ -1069,18 +1064,23 @@ Return ONLY the JSON array, no explanation."""
                 
                 logger.info(f"   🔍 Search query: {search_query} {'(vision)' if vision_query else '(fallback)'}")
                 
-                search_results = cse.search_with_ai_synthesis(
+                search_results = extractor.search_with_ai_synthesis(
                     query=search_query,
                     entity_name=entity_name,
                     entity_type=entity_type,
                     num_results=10,
-                    language="nl",
-                    country="NL"
                 )
                 
-                results['google_cse'] = search_results
+                # Convert EntityEnrichmentResult to dict for backward compatibility
+                results['google_cse'] = {
+                    'entity': search_results.entity,
+                    'search_metadata': search_results.search_metadata,
+                    'ai_generated_summary': search_results.ai_generated_summary,
+                    'raw_search_results': search_results.raw_search_results,
+                    'cost_breakdown': search_results.cost_breakdown,
+                }
             except Exception as e:
-                logger.warning(f"Google CSE search failed: {e}")
+                logger.warning(f"Web search failed: {e}")
         
         # Google Places for venues
         if normalized_type.is_venue:

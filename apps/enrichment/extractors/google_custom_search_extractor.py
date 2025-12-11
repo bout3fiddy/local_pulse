@@ -59,6 +59,12 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.extractors.base import (
+    WebSearchExtractor,
+    SearchResult,
+    SearchResponse,
+    EntityEnrichmentResult,
+)
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
     CostCalculationError,
@@ -88,12 +94,14 @@ class GoogleCustomSearchConfigurationError(GoogleCustomSearchAPIError):
     pass
 
 
-class GoogleCustomSearchExtractor:
+class GoogleCustomSearchExtractor(WebSearchExtractor):
     """
     Google Custom Search API client for web search and information extraction.
 
     Provides a simple interface to query the Google Custom Search API and retrieve
     structured web search results with proper error handling and cost tracking.
+    
+    Implements WebSearchExtractor interface for interchangeability with ExaExtractor.
     """
 
     def __init__(self, api_key: Optional[str] = None, cse_id: Optional[str] = None):
@@ -142,6 +150,16 @@ class GoogleCustomSearchExtractor:
             logger.exception(f"Failed to initialize Google Custom Search client: {e}")
             raise GoogleCustomSearchConfigurationError(f"Failed to initialize Google Custom Search client: {e}") from e
 
+    @property
+    def provider_name(self) -> str:
+        """Return provider identifier."""
+        return "google_cse"
+
+    @property
+    def is_available(self) -> bool:
+        """Check if provider is properly configured."""
+        return bool(self.api_key and self.cse_id and self.service)
+
     def search(
         self,
         query: str,
@@ -159,7 +177,7 @@ class GoogleCustomSearchExtractor:
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None
-    ) -> dict[str, Any]:
+    ) -> SearchResponse:
         """
         Execute comprehensive Google Custom Search query with all available parameters.
 
@@ -185,8 +203,8 @@ class GoogleCustomSearchExtractor:
         @type safe_search: str
         @param search_type: Search type ('image' for image search)
         @type search_type: Optional[str]
-        @return: Comprehensive structured search results
-        @rtype: Dict[str, Any]
+        @return: SearchResponse with standardized results
+        @rtype: SearchResponse
         @raises: GoogleCustomSearchAPIError for API-related failures
         """
         if not query or not query.strip():
@@ -294,7 +312,28 @@ class GoogleCustomSearchExtractor:
                 }
             )
 
-            return processed_response
+            # Convert to standardized SearchResponse
+            standardized_results = [
+                SearchResult(
+                    url=item.get("link", ""),
+                    title=item.get("title", ""),
+                    snippet=item.get("snippet", ""),
+                    domain=item.get("display_link", ""),
+                    published_date=item.get("published_date"),
+                    author=item.get("author"),
+                )
+                for item in processed_response.get("items", [])
+            ]
+
+            return SearchResponse(
+                query=query,
+                provider=self.provider_name,
+                results=standardized_results,
+                total_results=processed_response.get("search_information", {}).get("total_results", 0),
+                response_time=response_time,
+                cost=cost,
+                raw_response=processed_response,
+            )
 
         except HttpError as e:
             error_details = self._extract_error_details(e)
@@ -380,11 +419,11 @@ class GoogleCustomSearchExtractor:
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
         **search_kwargs
-    ) -> dict[str, Any]:
+    ) -> EntityEnrichmentResult:
         """
         Search with Google CSE and synthesize results using Gemini 2.5 Flash Lite.
 
-        Returns JSON compatible with entity enrichment analysis format.
+        Returns standardized EntityEnrichmentResult compatible with entity enrichment analysis format.
 
         @param query: Search query string
         @type query: str
@@ -395,8 +434,8 @@ class GoogleCustomSearchExtractor:
         @param num_results: Number of results to return
         @type num_results: int
         @param search_kwargs: Additional search parameters
-        @return: Entity enrichment compatible JSON with AI-generated description
-        @rtype: Dict[str, Any]
+        @return: EntityEnrichmentResult with enriched entity data
+        @rtype: EntityEnrichmentResult
         """
         if not self.ai_synthesis_available:
             raise GoogleCustomSearchAPIError("AI synthesis not available - OpenRouter client not initialized")
@@ -404,7 +443,7 @@ class GoogleCustomSearchExtractor:
         logger.info(f"Performing AI-enhanced search for entity: {entity_name} ({entity_type})")
 
         # Perform Google Custom Search with location_hint for gl parameter
-        search_results = self.search(
+        search_response = self.search(
             query=query,
             num_results=num_results,
             location_hint=location_hint,  # Pass location_hint for geolocation
@@ -417,10 +456,10 @@ class GoogleCustomSearchExtractor:
         # Extract snippets for AI processing
         snippets = []
         urls = []
-        for item in search_results.get("items", []):
-            if item.get("snippet"):
-                snippets.append(item["snippet"])
-                urls.append(item.get("link", ""))
+        for result in search_response.results:
+            if result.snippet:
+                snippets.append(result.snippet)
+                urls.append(result.url)
 
         if not snippets:
             raise GoogleCustomSearchAPIError(f"No snippets found for entity {entity_name} - this indicates a search quality issue")
@@ -442,13 +481,24 @@ class GoogleCustomSearchExtractor:
         enhanced_response = self._create_entity_enrichment_response(
             entity_name=entity_name,
             entity_type=entity_type,
-            search_results=search_results,
+            search_results=search_response.raw_response,
             ai_synthesis=ai_response,
             query=query
         )
 
         logger.info(f"AI-enhanced search completed for {entity_name}")
-        return enhanced_response
+        
+        # Convert to standardized EntityEnrichmentResult
+        return EntityEnrichmentResult(
+            query=query,
+            entity_name=entity_name,
+            provider=self.provider_name,
+            entity=enhanced_response.get("entity", {}),
+            search_metadata=enhanced_response.get("search_metadata", {}),
+            ai_generated_summary=enhanced_response.get("ai_generated_summary", {}),
+            raw_search_results=enhanced_response.get("raw_search_results", {}),
+            cost_breakdown=enhanced_response.get("cost_breakdown", {}),
+        )
 
     def search_with_multi_query_ai_synthesis(
         self,
@@ -507,7 +557,7 @@ class GoogleCustomSearchExtractor:
                 logger.info(f"Multi-query search {i}/{len(search_queries)}: '{search_query}'")
                 
                 # Perform individual search
-                search_results = self.search(
+                search_response = self.search(
                     query=search_query,
                     num_results=num_results,
                     poster_id=poster_id,
@@ -517,15 +567,21 @@ class GoogleCustomSearchExtractor:
                 )
                 
                 # Collect snippets and URLs
-                for item in search_results.get("items", []):
-                    if item.get("snippet") and item.get("link"):
+                for result in search_response.results:
+                    if result.snippet and result.url:
                         # Avoid duplicates
-                        if item["link"] not in all_urls:
-                            all_snippets.append(item["snippet"])
-                            all_urls.append(item["link"])
-                            combined_search_results["items"].append(item)
+                        if result.url not in all_urls:
+                            all_snippets.append(result.snippet)
+                            all_urls.append(result.url)
+                            # Add to combined results dict for backward compatibility
+                            combined_search_results["items"].append({
+                                "link": result.url,
+                                "title": result.title,
+                                "snippet": result.snippet,
+                                "display_link": result.domain,
+                            })
                 
-                logger.info(f"Query {i} found {len(search_results.get('items', []))} results")
+                logger.info(f"Query {i} found {len(search_response.results)} results")
                 
             except Exception as e:
                 logger.warning(f"Multi-query search {i} failed: {e}")
@@ -564,7 +620,18 @@ class GoogleCustomSearchExtractor:
         enhanced_response["search_metadata"]["unique_results"] = len(all_snippets)
 
         logger.info(f"Multi-query AI-enhanced search completed for {entity_name}")
-        return enhanced_response
+        
+        # Convert to standardized EntityEnrichmentResult
+        return EntityEnrichmentResult(
+            query=f"Multi-query: {entity_name}",
+            entity_name=entity_name,
+            provider=self.provider_name,
+            entity=enhanced_response.get("entity", {}),
+            search_metadata=enhanced_response.get("search_metadata", {}),
+            ai_generated_summary=enhanced_response.get("ai_generated_summary", {}),
+            raw_search_results=enhanced_response.get("raw_search_results", {}),
+            cost_breakdown=enhanced_response.get("cost_breakdown", {}),
+        )
 
     def _synthesize_with_gemini(
         self,
