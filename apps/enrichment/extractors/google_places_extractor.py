@@ -351,7 +351,9 @@ class GooglePlacesExtractor:
                     "payment_options": place_data.get("paymentOptions", {}),
                     "parking_options": place_data.get("parkingOptions", {}),
                     "accessibility_options": place_data.get("accessibilityOptions", {}),
-                    "address_components": place_data.get("addressComponents", [])
+                    # Store both formats for compatibility
+                    "addressComponents": place_data.get("addressComponents", []),  # Original API format (camelCase)
+                    "address_components": place_data.get("addressComponents", [])  # Snake case for consistency
                 }
 
                 places.append(place)
