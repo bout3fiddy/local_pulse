@@ -201,6 +201,12 @@ def main():
     )
     
     parser.add_argument(
+        '--poster',
+        type=str,
+        help='Process only a specific poster by UUID'
+    )
+    
+    parser.add_argument(
         '--dry-run',
         action='store_true',
         help='Show what would be processed without actually running enrichment'
@@ -222,13 +228,19 @@ def main():
             logger.info(f"✅ Configuration loaded:")
             logger.info(f"   Google Places: {'✅ Set' if enrichment_config.google_places_api_key else '❌ Missing'}")
             
-            # Get all poster IDs
+            # Get poster IDs
             logger.info("")
             logger.info("📋 Fetching poster IDs from database...")
-            poster_ids = await get_all_poster_ids(
-                db_pool,
-                limit=args.limit
-            )
+            if args.poster:
+                # Process only the specified poster
+                poster_ids = [args.poster]
+                logger.info(f"🎯 Processing specific poster: {args.poster}")
+            else:
+                # Get all poster IDs
+                poster_ids = await get_all_poster_ids(
+                    db_pool,
+                    limit=args.limit
+                )
             
             if not poster_ids:
                 logger.warning("⚠️  No posters found")
