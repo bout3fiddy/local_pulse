@@ -100,19 +100,10 @@
                             <td>{{ event.event_datetime.strftime('%d %B %Y') }}</td>
                         </tr>
                         {% elif event.schedule %}
-                        {# Extract date strings from schedule (filter out time-only strings) #}
-                        {% set date_strings = [] %}
-                        {% set time_strings = [] %}
-                        {% for s in event.schedule %}
-                            {% set s_lower = s.lower() %}
-                            {# Check if string looks like a date (contains day name or month name) #}
-                            {% if 'monday' in s_lower or 'tuesday' in s_lower or 'wednesday' in s_lower or 'thursday' in s_lower or 'friday' in s_lower or 'saturday' in s_lower or 'sunday' in s_lower or 'maandag' in s_lower or 'dinsdag' in s_lower or 'woensdag' in s_lower or 'donderdag' in s_lower or 'vrijdag' in s_lower or 'zaterdag' in s_lower or 'zondag' in s_lower or 'january' in s_lower or 'february' in s_lower or 'march' in s_lower or 'april' in s_lower or 'may' in s_lower or 'june' in s_lower or 'july' in s_lower or 'august' in s_lower or 'september' in s_lower or 'october' in s_lower or 'november' in s_lower or 'december' in s_lower or 'januari' in s_lower or 'februari' in s_lower or 'maart' in s_lower or 'mei' in s_lower or 'juni' in s_lower or 'juli' in s_lower or 'augustus' in s_lower or 'oktober' in s_lower %}
-                                {% set _ = date_strings.append(s) %}
-                            {# Check if string contains time info (has ":" with digits or time keywords) #}
-                            {% elif (':' in s and ('0' in s or '1' in s or '2' in s)) or 'doors' in s_lower or 'support' in s_lower or 'open' in s_lower or 'act' in s_lower or 'starts' in s_lower or 'begins' in s_lower %}
-                                {% set _ = time_strings.append(s) %}
-                            {% endif %}
-                        {% endfor %}
+                        {# Extract date strings from schedule using robust multilingual date detection #}
+                        {% set schedule_separated = event.schedule|separate_schedule %}
+                        {% set date_strings = schedule_separated.dates %}
+                        {% set time_strings = schedule_separated.times %}
                         {% if date_strings %}
                         <tr>
                             <td>DATE</td>
