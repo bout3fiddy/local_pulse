@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": "greptile.json\ndesign_prototype/**\ntests/**\ntest/**\ndeployment/**\nscripts/**\npoetry.lock\n**/*.md\n**/*.min.js\n**/*.map\nterminals/**"
+}
