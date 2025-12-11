@@ -47,6 +47,7 @@ from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtra
 from apps.enrichment.prompts.vision_prompt import build_vision_prompt
 from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
+from apps.enrichment.utils.pricing_utils import normalize_pricing
 from apps.shared.entity_types import EntityType
 from apps.shared.image_ingestor import ImageIngestor
 
@@ -848,75 +849,49 @@ class PreEnrichmentProcessor:
                 stage=stage
             )
             if results and len(results) > 0:
-                # Try to find best match by name similarity
                 venue_name_lower = venue_entity['name'].lower().strip()
-                best_match = None
-                best_score = 0
-                
+                # Normalize: remove articles for comparison
+                venue_name_normalized = self._normalize_venue_name(venue_name_lower)
+
+                # PASS 1: Look for EXACT match first
                 for place in results:
-                    display_name = place.get('displayName', {})
-                    if isinstance(display_name, dict):
-                        place_name = display_name.get('text', '')
-                    else:
-                        place_name = str(display_name)
-                    
-                    place_name_lower = place_name.lower().strip()
-                    
-                    # Calculate name similarity score
-                    # Exact match = 100, contains match = 50, word overlap = 25
-                    score = 0
-                    if venue_name_lower == place_name_lower:
-                        score = 100
-                    elif venue_name_lower in place_name_lower or place_name_lower in venue_name_lower:
-                        score = 50
-                    else:
-                        # Check word overlap
-                        venue_words = set(venue_name_lower.split())
-                        place_words = set(place_name_lower.split())
-                        # Remove common words
-                        venue_words.discard('de')
-                        venue_words.discard('het')
-                        venue_words.discard('van')
-                        place_words.discard('de')
-                        place_words.discard('het')
-                        place_words.discard('van')
-                        
-                        if venue_words and place_words:
-                            overlap = len(venue_words & place_words) / max(len(venue_words), len(place_words))
-                            score = int(overlap * 25)
-                    
-                    # Penalize if name is significantly different (e.g., "seringen" vs "de sering")
-                    if len(place_name_lower) > len(venue_name_lower) * 1.5:
-                        score = max(0, score - 30)  # Penalty for much longer names
-                    
-                    if score > best_score:
-                        best_score = score
-                        best_match = place
-                
-                if best_match and best_score >= 30:  # Minimum threshold
-                    place = best_match
-                    display_name = place.get('displayName', {})
-                    if isinstance(display_name, dict):
-                        name = display_name.get('text', venue_entity['name'])
-                    else:
-                        name = str(display_name)
-                    
-                    logger.info(f"   Selected venue match: '{name}' (similarity score: {best_score})")
-                    
-                    return {
-                        'name': name,
-                        'address': place.get('address') or place.get('formattedAddress'),
-                        'rating': place.get('rating'),
-                        'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
-                        'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
-                        'website': place.get('websiteUri') or place.get('website'),
-                        'addressComponents': place.get('addressComponents', [])
-                    }
-                else:
-                    logger.warning(
-                        f"   No good venue match found (best score: {best_score}). "
-                        f"Venue name: '{venue_entity['name']}'"
-                    )
+                    place_name = self._get_place_name(place).lower().strip()
+                    place_name_normalized = self._normalize_venue_name(place_name)
+
+                    if venue_name_normalized == place_name_normalized:
+                        logger.info(f"✅ Exact venue match: '{venue_name_lower}' == '{place_name}'")
+                        return self._build_venue_result(place, venue_entity)
+
+                # PASS 2: Look for CONTAINS match (venue name in place name or vice versa)
+                # But REJECT if main words are similar-but-different (sering vs seringen)
+                for place in results:
+                    place_name = self._get_place_name(place).lower().strip()
+                    place_name_normalized = self._normalize_venue_name(place_name)
+
+                    # Check if one contains the other
+                    if venue_name_normalized in place_name_normalized or place_name_normalized in venue_name_normalized:
+                        # CRITICAL: Check if main words match exactly
+                        venue_main_word = self._get_main_word(venue_name_normalized)
+                        place_main_word = self._get_main_word(place_name_normalized)
+
+                        if venue_main_word == place_main_word:
+                            logger.info(f"✅ Contains match: '{venue_name_lower}' ~ '{place_name}'")
+                            return self._build_venue_result(place, venue_entity)
+                        else:
+                            # Similar but different - SKIP this result
+                            logger.warning(
+                                f"⚠️  Rejecting similar-but-different: "
+                                f"'{venue_main_word}' ≠ '{place_main_word}' "
+                                f"(searching for '{venue_name_lower}', got '{place_name}')"
+                            )
+                            continue
+
+                # PASS 3: No good match found - log warning and return None
+                logger.warning(
+                    f"⚠️  No exact or valid match found for venue '{venue_entity['name']}'. "
+                    f"Results were: {[self._get_place_name(p) for p in results[:3]]}"
+                )
+                return None
         except Exception as e:
             # SAFE TO CONTINUE: Venue resolution is optional - pre-enrichment can succeed
             # without venue data. Vision analysis and context doc are sufficient for preview card.
@@ -924,6 +899,85 @@ class PreEnrichmentProcessor:
             # Don't re-raise - return None to indicate venue not resolved
         
         return None
+    
+    def _normalize_venue_name(self, name: str) -> str:
+        """
+        Remove Dutch articles and extra whitespace for comparison.
+        
+        @param name: Venue name to normalize
+        @type name: str
+        @return: Normalized venue name
+        @rtype: str
+        """
+        # Remove common Dutch articles
+        normalized = name.lower().strip()
+        for article in ['de ', 'het ', "'t ", 'een ']:
+            if normalized.startswith(article):
+                normalized = normalized[len(article):]
+        return normalized.strip()
+    
+    def _get_main_word(self, normalized_name: str) -> str:
+        """
+        Get the main (longest) word from a normalized venue name.
+        
+        Used to check if main words match exactly (e.g., "sering" vs "seringen").
+        
+        @param normalized_name: Normalized venue name
+        @type normalized_name: str
+        @return: Main word (longest word)
+        @rtype: str
+        """
+        words = normalized_name.split()
+        if not words:
+            return normalized_name
+        return max(words, key=len)
+    
+    def _get_place_name(self, place: Dict[str, Any]) -> str:
+        """
+        Extract display name from Google Places result.
+        
+        @param place: Google Places result dict
+        @type place: Dict[str, Any]
+        @return: Place display name
+        @rtype: str
+        """
+        display_name = place.get('displayName', {})
+        if isinstance(display_name, dict):
+            return display_name.get('text', '') or place.get('name', '')
+        return str(display_name) or place.get('name', '')
+    
+    def _build_venue_result(self, place: Dict[str, Any], venue_entity: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Build venue result dict from Google Places data.
+        
+        @param place: Google Places result dict
+        @type place: Dict[str, Any]
+        @param venue_entity: Venue entity from vision extraction
+        @type venue_entity: Dict[str, Any]
+        @return: Venue result dict
+        @rtype: Dict[str, Any]
+        """
+        display_name = place.get('displayName', {})
+        if isinstance(display_name, dict):
+            name = display_name.get('text', venue_entity['name'])
+        else:
+            name = str(display_name) or venue_entity['name']
+        
+        return {
+            'name': name,
+            'address': place.get('address') or place.get('formattedAddress'),
+            'rating': place.get('rating'),
+            'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
+            'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
+            'website': place.get('websiteUri') or place.get('website'),
+            'addressComponents': place.get('addressComponents', []),
+            'editorial_summary': (
+                place.get('editorialSummary', {}).get('text', '') 
+                if isinstance(place.get('editorialSummary'), dict)
+                else (place.get('editorial_summary') or '')
+            ),
+            'user_rating_count': place.get('userRatingCount') or place.get('user_rating_count')
+        }
     
     def _extract_city_from_place(self, place_result: Dict[str, Any]) -> Optional[str]:
         """
@@ -1173,8 +1227,7 @@ class PreEnrichmentProcessor:
             )
             
             venue_data = await self._resolve_venue(
-                venue_entity, location_hint, poster_text, poster_id, run_id, stage,
-                event_title=event_title, event_location=event_location
+                venue_entity, location_hint, poster_text, poster_id, run_id, stage
             )
             
             if venue_data:
@@ -1629,7 +1682,7 @@ class PreEnrichmentProcessor:
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
-                    # Handle pricing - ensure it's a dict
+                    # Handle pricing - ensure it's a dict and normalize
                     pricing = event.get('pricing', {})
                     if isinstance(pricing, str):
                         # If pricing is a string, wrap it in details field
@@ -1652,9 +1705,14 @@ class PreEnrichmentProcessor:
                             else:
                                 pricing = {'min': min(prices), 'max': max(prices), 'currency': currency, 'details': ' | '.join(pricing)}
                         else:
-                            pricing = {'details': ' | '.join(pricing) if isinstance(p, str) else str(p) for p in pricing}
+                            # Convert list to details string
+                            details_parts = [str(p) if isinstance(p, str) else str(p) for p in pricing]
+                            pricing = {'details': ' | '.join(details_parts)}
                     elif not isinstance(pricing, dict):
                         pricing = {}
+                    
+                    # Normalize pricing to remove null values before storing
+                    pricing = normalize_pricing(pricing)
                     
                     # Get schedule (DATE strings only) and time_info separately
                     schedule = event.get('schedule', [])

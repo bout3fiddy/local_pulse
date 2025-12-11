@@ -528,24 +528,71 @@
         if (venue) {
             html += '<div class="expanded-venue-section">';
             html += '<span class="expanded-section-header">[ VENUE ]</span>';
-            html += `<div class="expanded-venue-name">${escapeHtml(venue.name.toUpperCase())}</div>`;
-            
-            if (venue.google_places && venue.google_places.address) {
-                html += `<div class="expanded-venue-address">${escapeHtml(venue.google_places.address)}</div>`;
-            } else if (event.location) {
-                html += `<div class="expanded-venue-address">${escapeHtml(event.location)}</div>`;
+
+            // Venue name with emoji
+            html += `<div class="expanded-venue-name">🏛 ${escapeHtml(
+                venue.name.toUpperCase()
+            )}</div>`;
+
+            // Description from Google Places API
+            if (venue.google_places && venue.google_places.editorial_summary) {
+                html += `<div class="expanded-venue-description">${escapeHtml(
+                    venue.google_places.editorial_summary
+                )}</div>`;
             }
-            
-            if (venue.google_places && venue.google_places.rating) {
-                const rating = venue.google_places.rating;
-                const stars = '★'.repeat(Math.round(rating)) + '☆'.repeat(5 - Math.round(rating));
-                html += `<div class="expanded-venue-rating">${stars} ${rating}/5</div>`;
+
+            // Generate Google Maps URL first
+            let mapsUrl = null;
+            if (venue.google_places && venue.google_places.google_maps_uri) {
+                mapsUrl = venue.google_places.google_maps_uri;
+            } else if (venue.google_places && venue.google_places.address) {
+                // Fallback: generate Google Maps search URL from address
+                const address = encodeURIComponent(venue.google_places.address);
+                mapsUrl = `https://www.google.com/maps/search/?api=1&query=${address}`;
+            } else if (event.location) {
+                // Fallback: use event location if available
+                const location = encodeURIComponent(event.location);
+                mapsUrl = `https://www.google.com/maps/search/?api=1&query=${location}`;
+            }
+
+            // Address block (no labels, no borders, simple address format)
+            html += '<div class="expanded-venue-info">';
+
+            // Address - make it clickable if we have a maps URL
+            if (venue.google_places && venue.google_places.address) {
+                const address = venue.google_places.address;
+                if (mapsUrl) {
+                    html += `<div class="expanded-venue-info-item"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(address)}</a></div>`;
+                } else {
+                    html += `<div class="expanded-venue-info-item">${escapeHtml(address)}</div>`;
+                }
+            } else if (event.location) {
+                if (mapsUrl) {
+                    html += `<div class="expanded-venue-info-item"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(event.location)}</a></div>`;
+                } else {
+                    html += `<div class="expanded-venue-info-item">${escapeHtml(event.location)}</div>`;
+                }
+            }
+
+            if (
+                venue.google_places &&
+                (venue.google_places.phone_international || venue.google_places.phone)
+            ) {
+                const phone =
+                    venue.google_places.phone_international || venue.google_places.phone;
+                html += `<div class="expanded-venue-info-item">${escapeHtml(phone)}</div>`;
             }
             
             if (venue.google_places && venue.google_places.website) {
-                html += `<a href="${escapeHtml(venue.google_places.website)}" target="_blank" class="expanded-venue-link">VISIT WEBSITE</a>`;
+                const website = venue.google_places.website;
+                const websiteEscaped = escapeHtml(website);
+                // Always create a container that can detect overflow - we'll check after DOM insertion
+                html += `<div class="expanded-venue-info-item expanded-venue-url-container"><a href="${websiteEscaped}" target="_blank" style="color: var(--accent-cyan);" class="expanded-venue-url-link">${websiteEscaped}</a></div>`;
             }
-            html += '</div>'; // End venue section
+
+            html += "</div>";
+
+            html += "</div>"; // End venue section
         }
         
         // Performing Artists Section
@@ -643,6 +690,43 @@
         html += '</div>'; // End expanded-content-inner
         
         container.innerHTML = html;
+        
+        // Check for URL overflow and apply marquee if needed
+        requestAnimationFrame(() => {
+            const urlContainers = container.querySelectorAll('.expanded-venue-url-container');
+            urlContainers.forEach(urlContainer => {
+                const link = urlContainer.querySelector('.expanded-venue-url-link');
+                if (link) {
+                    // Get computed styles
+                    const linkStyles = window.getComputedStyle(link);
+                    const containerStyles = window.getComputedStyle(urlContainer);
+                    
+                    // Create a temporary span to measure the actual width needed
+                    const tempSpan = document.createElement('span');
+                    tempSpan.style.position = 'absolute';
+                    tempSpan.style.visibility = 'hidden';
+                    tempSpan.style.whiteSpace = 'nowrap';
+                    tempSpan.style.fontSize = linkStyles.fontSize;
+                    tempSpan.style.fontFamily = linkStyles.fontFamily;
+                    tempSpan.style.fontWeight = linkStyles.fontWeight;
+                    tempSpan.style.padding = linkStyles.padding;
+                    tempSpan.textContent = link.textContent;
+                    document.body.appendChild(tempSpan);
+                    
+                    const linkWidth = tempSpan.offsetWidth;
+                    const containerPadding = parseFloat(containerStyles.paddingLeft) + parseFloat(containerStyles.paddingRight);
+                    const containerWidth = urlContainer.offsetWidth - containerPadding;
+                    document.body.removeChild(tempSpan);
+                    
+                    // If URL overflows (with small threshold), convert to marquee
+                    if (linkWidth > containerWidth + 5) {
+                        urlContainer.classList.add('expanded-venue-marquee');
+                        const urlText = link.textContent;
+                        link.innerHTML = `<span class="expanded-venue-marquee-content">${urlText}</span>`;
+                    }
+                }
+            });
+        });
         // Don't set inline display here - let CSS handle it via is-expanded class
         // This ensures CSS grid-area works properly
     }
@@ -691,11 +775,12 @@
             if (pricing.free) {
                 return '<span class="tag">Free</span>';
             }
-            if (pricing.min !== undefined && pricing.max !== undefined) {
+            // FIX: Check for null as well as undefined using loose equality
+            if (pricing.min != null && pricing.max != null) {
                 const currency = pricing.currency || '€';
                 return `<span class="tag">${currency}${pricing.min} - ${currency}${pricing.max}</span>`;
             }
-            if (pricing.amount !== undefined) {
+            if (pricing.amount != null) {
                 const currency = pricing.currency || '€';
                 return `<span class="tag">${currency}${pricing.amount}</span>`;
             }

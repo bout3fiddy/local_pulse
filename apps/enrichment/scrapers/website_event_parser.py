@@ -60,6 +60,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
+from apps.enrichment.utils.pricing_utils import normalize_pricing
 
 logger = logging.getLogger(__name__)
 
@@ -404,7 +405,7 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
         'location': event_data.get('location', ''),
         'schedule': event_data.get('schedule', []),
         'time_info': event_data.get('time_info', []),
-        'pricing': event_data.get('pricing', {}),
+        'pricing': normalize_pricing(event_data.get('pricing', {})),
         'performers': event_data.get('performers', [])
     }
     

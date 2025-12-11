@@ -459,6 +459,22 @@ footer.footer {
     align-items: center;
     z-index: 2;
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent);
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.poster-date-badge:hover {
+    background: var(--accent-color);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+}
+
+.poster-date-badge:hover .date-badge-day {
+    color: #ffffff !important;
+}
+
+.poster-date-badge:hover .date-badge-month {
+    color: #ffffff !important;
 }
 
 .date-badge-day {
@@ -487,15 +503,50 @@ footer.footer {
     letter-spacing: 0.1em;
 }
 
-/* Event Type Badge Overlay (bottom-left on poster) */
+/* Event Type Badge Overlay (top-right on poster) */
 .poster-type-badge {
     position: absolute;
-    bottom: 1em;
-    left: 1em;
+    top: 1em;
+    right: 1em;
     display: flex;
     gap: 0.4em;
     z-index: 2;
     flex-wrap: wrap;
+}
+
+/* Event type tag matches date badge style */
+.poster-type-badge .tag,
+.poster-type-badge .tag-pill {
+    background: var(--bg-primary) !important;
+    border: 2px solid var(--accent-color) !important;
+    border-radius: 0 !important;
+    padding: 0.5em 0.75em !important;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent) !important;
+    font-family: 'Berkeley Mono', monospace !important;
+    font-size: 0.85em !important;
+    font-weight: 700 !important;
+    color: var(--accent-color) !important;
+    letter-spacing: 0.1em !important;
+    margin: 0 !important;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 50%, transparent) !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    min-width: auto !important;
+    min-height: auto !important;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+}
+
+.poster-type-badge .tag:hover,
+.poster-type-badge .tag-pill:hover {
+    background: var(--accent-color) !important;
+    color: #ffffff !important;
+    transform: translate(2px, 2px) !important;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent) !important;
 }
 
 /* Hover Overlay - Call to Action Only */

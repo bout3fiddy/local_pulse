@@ -42,8 +42,8 @@
         <div class="upload-modal-content">
             <button class="upload-modal-close" id="upload-modal-close" aria-label="Close">✕</button>
             
-            <!-- Step 1: Authentication -->
-            <div id="upload-step-auth" class="upload-step">
+            <!-- Step 1: Authentication (hidden in LOCAL_MODE) -->
+            <div id="upload-step-auth" class="upload-step" {% if local_mode %}style="display: none;"{% endif %}>
                 <h2 class="upload-step-title">[ AUTHENTICATION REQUIRED ]</h2>
                 <p class="upload-step-description">
                     Sign in with Google to upload event posters.
@@ -141,7 +141,8 @@
     <!-- Cropper.js library -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     
-    <!-- Firebase SDK -->
+    {% if not local_mode %}
+    <!-- Firebase SDK (only loaded in production mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     
@@ -160,6 +161,27 @@
         
         // Initialize Firebase
         firebase.initializeApp(firebaseConfig);
+    </script>
+    {% else %}
+    <!-- LOCAL_MODE: Firebase SDK skipped, auth disabled -->
+    <script>
+        // Mock Firebase object for LOCAL_MODE
+        window.firebase = {
+            auth: function() {
+                return {
+                    signInWithPopup: function() { return Promise.resolve({ user: { email: 'local-dev@localpulse.nl' } }); },
+                    signOut: function() { return Promise.resolve(); },
+                    onAuthStateChanged: function(callback) { callback({ email: 'local-dev@localpulse.nl' }); }
+                };
+            }
+        };
+        window.firebase.auth.GoogleAuthProvider = function() {};
+    </script>
+    {% endif %}
+    
+    <script>
+        // Pass LOCAL_MODE to JavaScript
+        window.LOCAL_MODE = {{ 'true' if local_mode else 'false' }};
     </script>
     
     <script src="/static/js/upload-modal.js"></script>

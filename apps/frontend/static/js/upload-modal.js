@@ -16,9 +16,16 @@
     let cropper = null;
     let currentUser = null;
     
-    // Firebase Auth
-    const auth = firebase.auth();
-    const googleProvider = new firebase.auth.GoogleAuthProvider();
+    // Check if LOCAL_MODE is enabled
+    const LOCAL_MODE = window.LOCAL_MODE === true || window.LOCAL_MODE === 'true';
+    
+    // Firebase Auth (only initialized if not in LOCAL_MODE)
+    let auth = null;
+    let googleProvider = null;
+    if (!LOCAL_MODE && typeof firebase !== 'undefined') {
+        auth = firebase.auth();
+        googleProvider = new firebase.auth.GoogleAuthProvider();
+    }
     
     // Ingestion API URL (configurable, defaults to production)
     const INGESTION_API_URL = window.INGESTION_API_URL || 'https://ingestion-api-940133235587.europe-west1.run.app';
@@ -63,21 +70,27 @@
     const btnCloseError = document.getElementById('btn-upload-close-error');
     
     /**
-     * Listen to Firebase auth state changes.
+     * Listen to Firebase auth state changes (only in production mode).
      */
-    auth.onAuthStateChanged(function(user) {
-        currentUser = user;
-        console.log('Auth state changed:', user ? user.email : 'not signed in');
-        
-        // If modal is open, update the displayed step
-        if (modal && modal.classList.contains('modal-open')) {
-            if (user) {
-                showStep('upload');
-            } else {
-                showStep('auth');
+    if (!LOCAL_MODE && auth) {
+        auth.onAuthStateChanged(function(user) {
+            currentUser = user;
+            console.log('Auth state changed:', user ? user.email : 'not signed in');
+            
+            // If modal is open, update the displayed step
+            if (modal && modal.classList.contains('modal-open')) {
+                if (user) {
+                    showStep('upload');
+                } else {
+                    showStep('auth');
+                }
             }
-        }
-    });
+        });
+    } else if (LOCAL_MODE) {
+        // In LOCAL_MODE, set a mock user so we skip auth
+        currentUser = { email: 'local-dev@localpulse.nl' };
+        console.log('🏠 LOCAL_MODE: Auth disabled, using mock user');
+    }
     
     /**
      * Sign in with Google using Firebase popup.
@@ -212,6 +225,12 @@
         resetUploadStep();
         
         modal.classList.add('modal-open');
+        
+        // In LOCAL_MODE, skip auth and go directly to upload
+        if (LOCAL_MODE) {
+            showStep('upload');
+            return;
+        }
         
         // Check if user is authenticated
         if (currentUser) {
@@ -375,26 +394,32 @@
     
     /**
      * Upload the file (with cropped image) to Ingestion API.
-     * Sends Firebase ID token for authentication.
+     * Sends Firebase ID token for authentication (skipped in LOCAL_MODE).
      */
     async function uploadFile() {
         if (!selectedFile) return;
         
-        // Check authentication
-        if (!currentUser) {
-            showStep('auth');
-            return;
+        // In LOCAL_MODE, skip auth check
+        if (!LOCAL_MODE) {
+            // Check authentication
+            if (!currentUser) {
+                showStep('auth');
+                return;
+            }
         }
         
         showStep('uploading');
         progressFill.style.width = '10%';
-        progressText.textContent = 'Authenticating...';
+        progressText.textContent = LOCAL_MODE ? 'Processing...' : 'Authenticating...';
         
         try {
-            // Get Firebase ID token
-            const idToken = await getIdToken();
-            if (!idToken) {
-                throw new Error('Failed to authenticate. Please sign in again.');
+            // Get Firebase ID token (skip in LOCAL_MODE)
+            let idToken = null;
+            if (!LOCAL_MODE) {
+                idToken = await getIdToken();
+                if (!idToken) {
+                    throw new Error('Failed to authenticate. Please sign in again.');
+                }
             }
             
             // Get cropped blob
@@ -418,12 +443,16 @@
             progressFill.style.width = '60%';
             progressText.textContent = 'Processing poster...';
             
-            // Send to Ingestion API with Firebase ID token
+            // Build headers - only include Authorization if not in LOCAL_MODE
+            const headers = {};
+            if (!LOCAL_MODE && idToken) {
+                headers['Authorization'] = `Bearer ${idToken}`;
+            }
+            
+            // Send to Ingestion API (with or without Firebase ID token)
             const response = await fetch(`${INGESTION_API_URL}/api/v1/upload`, {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${idToken}`
-                },
+                headers: headers,
                 body: formData
             });
             
@@ -515,9 +544,14 @@
             }
         });
         
-        // Google auth button - now uses Firebase popup
+        // Google auth button - only show/enable if not in LOCAL_MODE
         if (btnGoogleAuth) {
-            btnGoogleAuth.addEventListener('click', signInWithGoogle);
+            if (LOCAL_MODE) {
+                // Hide auth button in LOCAL_MODE
+                btnGoogleAuth.style.display = 'none';
+            } else {
+                btnGoogleAuth.addEventListener('click', signInWithGoogle);
+            }
         }
         
         // File input change
