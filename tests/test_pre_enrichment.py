@@ -55,7 +55,7 @@ def sample_poster_metadata():
         'file_path': '/tmp/test_poster.jpg',
         'website_url': 'https://example.com/qr',
         'status': 'pending_pre_enrichment',
-        'user_provided_url': 'https://example.com/user',
+        'user_provided_urls': ['https://example.com/user'],
         'location_hint': 'Utrecht, Netherlands',
         'extra_context': 'Free entry before 11pm',
         'ticketing_url': None
@@ -125,7 +125,7 @@ class TestPreEnrichmentProcessor:
         assert metadata is not None
         assert metadata['poster_id'] == sample_poster_metadata['poster_id']
         assert metadata['file_path'] == sample_poster_metadata['file_path']
-        assert metadata['user_provided_url'] == sample_poster_metadata['user_provided_url']
+        assert metadata['user_provided_urls'] == sample_poster_metadata['user_provided_urls']
     
     @pytest.mark.asyncio
     async def test_load_poster_metadata_not_found(self, mock_db_pool, mock_config):
@@ -640,6 +640,118 @@ YOU GET FREE DINNER AND DRINKS AT THE VOLKSKEUKENN"""
             
             assert result.success is False
             assert "Vision analysis failed" in result.error
+    
+    def test_extract_venue_from_fallbacks_instagram_handle(self, mock_db_pool, mock_config):
+        """Test fallback venue extraction from Instagram handle."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "ey friends! Mark December 19th in your calendar and swing by our Christmas market at @kapitaalutrecht :-)"
+        user_urls = ["https://kapitaalutrecht.nl/info"]
+        location_hint = "Utrecht"
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=user_urls,
+            website_url=None,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is not None
+        assert venue_entity['name'] == "Kapitaal Utrecht"
+        assert venue_entity['entity_type'] == 'venue'
+        assert venue_entity['confidence'] == 0.7
+    
+    def test_extract_venue_from_fallbacks_url_only(self, mock_db_pool, mock_config):
+        """Test fallback venue extraction from URL domain."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "Come to our event!"
+        user_urls = ["https://kapitaalutrecht.nl/info"]
+        location_hint = "Utrecht"
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=user_urls,
+            website_url=None,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is not None
+        assert "Kapitaal" in venue_entity['name']
+        assert venue_entity['entity_type'] == 'venue'
+    
+    def test_extract_venue_from_fallbacks_qr_url(self, mock_db_pool, mock_config):
+        """Test fallback venue extraction from QR-detected URL."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "Event details"
+        website_url = "https://www.vogelfreiutrecht.nl/event"
+        location_hint = "Utrecht"
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=None,
+            website_url=website_url,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is not None
+        assert "Vogelfrei" in venue_entity['name']
+        assert venue_entity['entity_type'] == 'venue'
+    
+    def test_extract_venue_from_fallbacks_handle_with_city(self, mock_db_pool, mock_config):
+        """Test fallback extraction when handle contains city name."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "Join us @vogelfrei_utrecht for an amazing night!"
+        location_hint = None
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=None,
+            website_url=None,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is not None
+        assert "Vogelfrei" in venue_entity['name']
+        assert "Utrecht" in venue_entity['name']
+    
+    def test_extract_venue_from_fallbacks_no_match(self, mock_db_pool, mock_config):
+        """Test fallback extraction returns None when no venue found."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "Just some text without venues"
+        location_hint = None
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=None,
+            website_url=None,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is None
+    
+    def test_extract_venue_from_fallbacks_handle_matches_url(self, mock_db_pool, mock_config):
+        """Test fallback when Instagram handle matches URL domain (strong signal)."""
+        processor = PreEnrichmentProcessor(mock_db_pool, mock_config)
+        
+        poster_text = "Event at @kapitaalutrecht"
+        user_urls = ["https://kapitaalutrecht.nl/info"]
+        location_hint = "Utrecht"
+        
+        venue_entity = processor._extract_venue_from_fallbacks(
+            poster_text=poster_text,
+            user_urls=user_urls,
+            website_url=None,
+            location_hint=location_hint
+        )
+        
+        assert venue_entity is not None
+        assert venue_entity['name'] == "Kapitaal Utrecht"
+        # Should have higher confidence when handle matches URL
+        assert 'kapitaal' in venue_entity['name'].lower()
 
 
 class TestNormalizeEventDateToNextOccurrence:

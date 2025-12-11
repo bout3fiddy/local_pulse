@@ -349,7 +349,8 @@ async def landing_page(
                 "active_filters": active_filters,
                 "has_active_filters": has_active_filters,
                 "site_name": settings.app_name,
-                "local_mode": os.getenv("LOCAL_MODE") == "true"
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except Exception as e:
@@ -404,7 +405,9 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
                 "vision_context": event_detail.vision_context,
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
-                "canonical_url": canonical_url
+                "canonical_url": canonical_url,
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except HTTPException:
@@ -519,7 +522,8 @@ async def event_page(request: Request, poster_id: str):
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
                 "canonical_url": canonical_url,
-                "local_mode": os.getenv("LOCAL_MODE") == "true"
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except HTTPException:
@@ -651,7 +655,8 @@ async def about_page(request: Request):
             {
                 "request": request,
                 "site_name": settings.app_name,
-                "local_mode": os.getenv("LOCAL_MODE") == "true"
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except Exception as e:

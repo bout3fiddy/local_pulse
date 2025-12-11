@@ -165,8 +165,8 @@
                         {% if poster.website_url %}
                             {% set website_url = poster.website_url %}
                         {# Priority 2: User-provided URL #}
-                        {% elif poster.user_provided_url %}
-                            {% set website_url = poster.user_provided_url %}
+                        {% elif poster.user_provided_urls and poster.user_provided_urls|length > 0 %}
+                            {% set website_url = poster.user_provided_urls[0] %}
                         {# Priority 3: Ticketing URL #}
                         {% elif poster.ticketing_url %}
                             {% set website_url = poster.ticketing_url %}

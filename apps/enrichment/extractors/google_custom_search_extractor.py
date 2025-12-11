@@ -432,6 +432,7 @@ class GoogleCustomSearchExtractor:
             snippets=snippets,
             urls=urls,
             query=query,
+            location_hint=location_hint,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage
@@ -542,6 +543,7 @@ class GoogleCustomSearchExtractor:
             snippets=all_snippets,
             urls=all_urls,
             query=f"Multi-query search: {', '.join(search_queries)}",
+            location_hint=location,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage
@@ -571,6 +573,7 @@ class GoogleCustomSearchExtractor:
         snippets: list[str],
         urls: list[str],
         query: str,
+        location_hint: Optional[str] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None
@@ -595,6 +598,26 @@ CRITICAL EXTRACTION RULES:
 ENTITY FOCUS: Only extract information that is clearly and directly about "{entity_name}".
 EXCLUDE: Information about other people, even if mentioned in the same articles/pages.
 
+LOCATION CONTEXT: This entity is associated with an event in {location_hint or "Unknown location"}.
+CRITICAL: Use this location to disambiguate between people with the same or similar names.
+- Prioritize information about entities active in or near this location
+- If search results contain multiple people with similar names in different locations, 
+  select ONLY the one geographically closest to the event location
+- REJECT websites/profiles clearly belonging to different people in unrelated countries/cities
+  (e.g., if event is in Utrecht/Netherlands, REJECT websites for people based in Paris/France, NYC/USA, or other distant locations)
+- For website extraction: Only extract websites that belong to the person active near the event location
+- If location context is "{location_hint}", prioritize entities mentioned in connection with Netherlands, Amsterdam, Utrecht, Rotterdam, or nearby Dutch cities
+
+WRITING STYLE (CRITICAL):
+- Be direct and declarative: "X is a Y" not "X is identified as a Y"
+- Avoid hedging language: no "is identified as", "is considered", "is known for", "appears to be", "is listed as", "is mentioned in"
+- State facts confidently when evidence supports them
+- If information is uncertain, omit it rather than hedge
+- Write descriptions in active, definitive voice
+- NEVER include meta-commentary about the search process (e.g., "No information found", "could not be confirmed", "in the provided results", "No direct association...is confirmed")
+- NEVER mention what was NOT found - only state what WAS found
+- Keep descriptions focused on positive facts only
+
 Search Results:
 {context}
 
@@ -604,7 +627,7 @@ Search Results:
         "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
         "confidence": 0.0-1.0,
         "insights": "Brief insights about what {entity_name} specifically is and does",
-        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context",
+        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context. Use direct, declarative language (e.g., '{entity_name} is a Producer & DJ' not '{entity_name} is identified as a Producer & DJ'). Avoid hedging phrases.",
         "key_facts": [
             "List of 3-5 key factual points specifically about {entity_name}"
         ],

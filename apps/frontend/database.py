@@ -684,7 +684,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
-                    p.user_provided_url, p.ticketing_url,
+                    p.user_provided_urls, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
@@ -751,7 +751,7 @@ class Database:
                 audience_tags=event_row.get('audience_tags'),
                 website_url=event_row.get('website_url'),
                 website_source=event_row.get('website_source'),
-                user_provided_url=event_row.get('user_provided_url'),
+                user_provided_urls=event_row.get('user_provided_urls'),
                 ticketing_url=event_row.get('ticketing_url'),
                 enriched_at=event_row.get('enriched_at')
             )
@@ -907,7 +907,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
-                    p.user_provided_url, p.ticketing_url,
+                    p.user_provided_urls, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,

@@ -66,7 +66,7 @@ class ContextDocumentBuilder:
         events: Optional[List[Dict[str, Any]]] = None,
         entities: Optional[List[Dict[str, Any]]] = None,
         scraped_content: str = "",
-        user_provided_url: Optional[str] = None,
+        user_provided_urls: Optional[List[str]] = None,
         location_hint: Optional[str] = None,
         extra_context: Optional[str] = None,
         enriched_entities: Optional[List[Dict[str, Any]]] = None,
@@ -88,8 +88,8 @@ class ContextDocumentBuilder:
         @type entities: Optional[List[Dict[str, Any]]]
         @param scraped_content: LLM-synthesized content from scraped URLs
         @type scraped_content: str
-        @param user_provided_url: URL provided by the user
-        @type user_provided_url: Optional[str]
+        @param user_provided_urls: List of URLs provided by the user
+        @type user_provided_urls: Optional[List[str]]
         @param location_hint: User-provided location hint
         @type location_hint: Optional[str]
         @param extra_context: Additional user-provided context
@@ -120,7 +120,7 @@ class ContextDocumentBuilder:
         
         # Section 3: USER-PROVIDED CONTEXT
         user_context = self._build_user_context(
-            user_provided_url=user_provided_url,
+            user_provided_urls=user_provided_urls,
             location_hint=location_hint,
             extra_context=extra_context
         )
@@ -286,22 +286,27 @@ class ContextDocumentBuilder:
     
     def _build_user_context(
         self,
-        user_provided_url: Optional[str],
+        user_provided_urls: Optional[List[str]],
         location_hint: Optional[str],
         extra_context: Optional[str]
     ) -> str:
         """
         Build user-provided context section.
         
-        @param user_provided_url: URL from user
+        @param user_provided_urls: List of URLs from user
         @param location_hint: Location hint from user
         @param extra_context: Extra context from user
         @return: User context text
         """
         parts = []
         
-        if user_provided_url:
-            parts.append(f"URL: {user_provided_url}")
+        if user_provided_urls:
+            if len(user_provided_urls) == 1:
+                parts.append(f"URL: {user_provided_urls[0]}")
+            else:
+                parts.append(f"URLs ({len(user_provided_urls)}):")
+                for url in user_provided_urls:
+                    parts.append(f"  - {url}")
         if location_hint:
             parts.append(f"Location hint: {location_hint}")
         if extra_context:
@@ -460,7 +465,7 @@ def build_context_document(
     events: Optional[List[Dict[str, Any]]] = None,
     entities: Optional[List[Dict[str, Any]]] = None,
     scraped_content: str = "",
-    user_provided_url: Optional[str] = None,
+    user_provided_urls: Optional[List[str]] = None,
     location_hint: Optional[str] = None,
     extra_context: Optional[str] = None,
     enriched_entities: Optional[List[Dict[str, Any]]] = None,
@@ -480,7 +485,7 @@ def build_context_document(
         events=events,
         entities=entities,
         scraped_content=scraped_content,
-        user_provided_url=user_provided_url,
+        user_provided_urls=user_provided_urls,
         location_hint=location_hint,
         extra_context=extra_context,
         enriched_entities=enriched_entities,

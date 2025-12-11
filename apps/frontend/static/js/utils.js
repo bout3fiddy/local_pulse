@@ -43,9 +43,84 @@ window.debounce = debounce;
 window.getEventTypeColor = getEventTypeColor;
 
 /**
+ * Website accent color palette.
+ * Expanded to support many unique event types.
+ * Colors chosen to be visually distinct and accessible.
+ * Each color is unique - no duplicates.
+ */
+const EVENT_TYPE_PALETTE = [
+    '#8b5cf6', // purple
+    '#06b6d4', // cyan
+    '#10b981', // green
+    '#f59e0b', // amber
+    '#f97316', // orange
+    '#ec4899', // pink
+    '#3b82f6', // blue
+    '#eab308', // yellow
+    '#ef4444', // red
+    '#14b8a6', // teal
+    '#a855f7', // violet
+    '#f43f5e', // rose
+    '#84cc16', // lime
+    '#0ea5e9', // sky
+    '#6366f1', // indigo
+    '#22c55e', // emerald
+    '#d946ef', // fuchsia
+    '#64748b', // slate
+    '#fb923c', // orange-light
+    '#34d399', // emerald-light
+    '#60a5fa', // blue-light
+    '#f472b6', // pink-light
+    '#a78bfa', // purple-light
+    '#38bdf8', // sky-light
+];
+
+/**
+ * Generate a unique color by adjusting HSL values if we run out of palette colors.
+ * 
+ * @param {number} index - Index beyond palette length
+ * @return {string} - Hex color string
+ */
+function generateUniqueColor(index) {
+    // If we have enough palette colors, use them
+    if (index < EVENT_TYPE_PALETTE.length) {
+        return EVENT_TYPE_PALETTE[index];
+    }
+    
+    // Generate variations by rotating hue
+    const baseColors = [
+        { r: 139, g: 92, b: 246 },   // purple base
+        { r: 6, g: 182, b: 212 },    // cyan base
+        { r: 16, g: 185, b: 129 },   // green base
+        { r: 245, g: 158, b: 11 },   // amber base
+        { r: 249, g: 115, b: 22 },   // orange base
+    ];
+    
+    const baseIndex = index % baseColors.length;
+    const variation = Math.floor(index / baseColors.length);
+    const base = baseColors[baseIndex];
+    
+    // Create variation by adjusting brightness
+    const brightnessFactor = 0.7 + (variation % 3) * 0.1;
+    const r = Math.round(base.r * brightnessFactor);
+    const g = Math.round(base.g * brightnessFactor);
+    const b = Math.round(base.b * brightnessFactor);
+    
+    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * Global color assignment map for event types.
+ * Ensures each event type gets a unique color.
+ * @type {Map<string, string>}
+ */
+let eventTypeColorMap = new Map();
+
+/**
  * Generate a deterministic color for an event type.
  * Uses the website's accent color palette.
  * Same event type will always get the same color.
+ * Ensures no two event types share the same color.
  * 
  * @param {string} eventType - The event type string (e.g., "music", "art")
  * @return {string} - Hex color string from palette
@@ -55,33 +130,27 @@ function getEventTypeColor(eventType) {
         return '#64748b'; // Default gray
     }
     
-    // Website accent colors (from CSS variables)
-    const palette = [
-        '#8b5cf6', // purple (music)
-        '#06b6d4', // cyan (art)
-        '#10b981', // green (educational)
-        '#f59e0b', // amber (recurring/market)
-        '#f97316', // orange (community)
-        '#ec4899', // pink
-        '#3b82f6', // blue
-        '#eab308', // yellow (activism)
-    ];
+    // Return cached color if already assigned
+    if (eventTypeColorMap.has(eventType)) {
+        return eventTypeColorMap.get(eventType);
+    }
     
-    // Simple hash function (deterministic)
-    let hash = 0;
+    // If not yet assigned, this shouldn't happen after applyEventTypeColors runs
+    // But provide a fallback hash-based assignment
     const normalizedType = eventType.toLowerCase().trim();
+    let hash = 0;
     for (let i = 0; i < normalizedType.length; i++) {
         hash = ((hash << 5) - hash) + normalizedType.charCodeAt(i);
         hash = hash & hash; // Convert to 32-bit integer
     }
     
-    // Map to palette index (deterministic)
-    const index = Math.abs(hash) % palette.length;
-    return palette[index];
+    const index = Math.abs(hash) % EVENT_TYPE_PALETTE.length;
+    return EVENT_TYPE_PALETTE[index];
 }
 
 /**
  * Apply dynamic colors to all event type tags on page load.
+ * Ensures each event type gets a unique color.
  * Called automatically when DOM is ready.
  */
 function applyEventTypeColors() {
@@ -106,15 +175,69 @@ function applyEventTypeColors() {
         }
     });
     
+    // Sort event types alphabetically for deterministic assignment
+    const sortedEventTypes = Array.from(eventTypes).sort();
+    
+    // Assign unique colors sequentially
+    // Reset the color map to ensure fresh assignment
+    eventTypeColorMap.clear();
+    
+    // Track used colors to ensure uniqueness
+    const usedColors = new Set();
+    let paletteIndex = 0;
+    
+    sortedEventTypes.forEach((eventType) => {
+        let color;
+        
+        // Find next available color from palette
+        while (paletteIndex < EVENT_TYPE_PALETTE.length && usedColors.has(EVENT_TYPE_PALETTE[paletteIndex])) {
+            paletteIndex++;
+        }
+        
+        if (paletteIndex < EVENT_TYPE_PALETTE.length) {
+            // Use palette color
+            color = EVENT_TYPE_PALETTE[paletteIndex];
+            paletteIndex++;
+        } else {
+            // Generate unique color if we've exhausted the palette
+            let attempts = 0;
+            color = generateUniqueColor(sortedEventTypes.length + attempts);
+            while (usedColors.has(color) && attempts < 1000) {
+                attempts++;
+                color = generateUniqueColor(sortedEventTypes.length + attempts);
+            }
+        }
+        
+        // Final check: ensure no duplicates
+        if (usedColors.has(color)) {
+            // Last resort: create a slight variation
+            const baseColor = parseInt(color.slice(1), 16);
+            let variation = 1;
+            while (usedColors.has(color) && variation < 1000) {
+                const newColor = (baseColor + variation) & 0xFFFFFF;
+                color = '#' + newColor.toString(16).padStart(6, '0');
+                variation++;
+            }
+        }
+        
+        usedColors.add(color);
+        eventTypeColorMap.set(eventType, color);
+    });
+    
     // Generate CSS for all unique event types at once
-    if (eventTypes.size > 0) {
+    if (sortedEventTypes.length > 0) {
         let cssRules = '';
-        eventTypes.forEach(eventType => {
-            const color = getEventTypeColor(eventType);
+        sortedEventTypes.forEach(eventType => {
+            const color = eventTypeColorMap.get(eventType);
             const safeSelector = eventType.replace(/[^a-z0-9-]/gi, '\\$&');
             
-            // Poster card tag styles
+            // Poster card tag styles - use !important to override .poster-type-badge .tag-pill rule
             cssRules += `
+                .poster-type-badge .tag-type-${safeSelector} {
+                    background: ${color} !important;
+                    color: white !important;
+                    border-color: ${color} !important;
+                }
                 .tag-type-${safeSelector} {
                     background: ${color};
                     color: white;

@@ -5,6 +5,7 @@ Purpose:
     API endpoints for poster ingestion service.
 """
 
+import json
 import logging
 import os
 import tempfile
@@ -111,7 +112,7 @@ async def ingest_poster(
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),
-    user_provided_url: str = Form(None),
+    user_provided_urls: str = Form(None),
     location_hint: str = Form(None),
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
@@ -127,7 +128,7 @@ async def upload_poster(
     
     - **Authorization**: Bearer <firebase_id_token>
     - **file**: Image file (JPEG, PNG) max 20MB
-    - **user_provided_url**: Optional website URL (HTTP/HTTPS, max 2000 chars)
+    - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)
     - **extra_context**: Optional additional context (max 1000 chars)
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
@@ -142,10 +143,20 @@ async def upload_poster(
             detail=f"Invalid file type: {file.content_type}. Must be image."
         )
     
+    # Parse URLs from JSON string
+    urls_list = None
+    if user_provided_urls:
+        try:
+            urls_list = json.loads(user_provided_urls)
+            if not isinstance(urls_list, list):
+                raise ValueError('user_provided_urls must be a JSON array')
+        except json.JSONDecodeError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}")
+    
     # Validate and prepare metadata
     try:
         metadata = UploadRequest(
-            user_provided_url=user_provided_url,
+            user_provided_urls=urls_list,
             location_hint=location_hint,
             extra_context=extra_context,
             ticketing_url=ticketing_url
@@ -176,7 +187,7 @@ async def upload_poster(
         result = await processor.process_image(
             temp_file.name,
             metadata={
-                'user_provided_url': metadata.user_provided_url,
+                'user_provided_urls': metadata.user_provided_urls,
                 'location_hint': metadata.location_hint,
                 'extra_context': metadata.extra_context,
                 'ticketing_url': metadata.ticketing_url
@@ -184,8 +195,56 @@ async def upload_poster(
         )
         processing_time = time.time() - start_time
         
-        # Build event URL if accepted
+        # In LOCAL_MODE, wait for enrichment to complete before returning
+        # Check poster status to see if enrichment is done
         event_url = None
+        event_title = result.event_title
+        venue_name = result.venue_name
+        
+        if result.accepted and result.poster_id and os.getenv("LOCAL_MODE") == "true":
+            # Wait for enrichment to complete (check status every 0.5s, max 60s)
+            import asyncio
+            from apps.ingestion.api.dependencies import get_database_pool
+            
+            max_wait = 60.0
+            check_interval = 0.5
+            waited = 0.0
+            
+            db_pool = await get_database_pool()
+            async with db_pool.acquire() as conn:
+                while waited < max_wait:
+                    status_row = await conn.fetchrow(
+                        "SELECT status FROM posters WHERE poster_id = $1",
+                        result.poster_id
+                    )
+                    
+                    if status_row and status_row['status'] == 'enriched':
+                        # Enrichment complete! Get event details
+                        event_row = await conn.fetchrow("""
+                            SELECT e.title, ven.name as venue_name
+                            FROM posters p
+                            LEFT JOIN events e ON p.poster_id = e.poster_id
+                            LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
+                                AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                            WHERE p.poster_id = $1
+                            ORDER BY ven.confidence DESC NULLS LAST
+                            LIMIT 1
+                        """, result.poster_id)
+                        
+                        if event_row:
+                            event_title = event_row.get('title')
+                            venue_name = event_row.get('venue_name')
+                        break
+                    
+                    await asyncio.sleep(check_interval)
+                    waited += check_interval
+                
+                if waited >= max_wait:
+                    logger.warning(f"⏱️  Enrichment timeout for {result.poster_id} after {max_wait}s")
+                else:
+                    logger.info(f"✅ Enrichment completed for {result.poster_id} (waited {waited:.1f}s)")
+        
+        # Build event URL if accepted
         if result.accepted and result.poster_id:
             site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
             event_url = f"{site_url}/event/{result.poster_id}/"
@@ -197,8 +256,8 @@ async def upload_poster(
             poster_id=result.poster_id,
             event_url=event_url,
             existing_event_url=result.existing_event_url,  # NEW: URL to duplicate if found
-            event_title=result.event_title,
-            venue_name=result.venue_name,
+            event_title=event_title,
+            venue_name=venue_name,
             rejection_reason=result.rejection_reason,
             is_duplicate=result.is_duplicate,
             duplicate_poster_id=result.duplicate_poster_id,

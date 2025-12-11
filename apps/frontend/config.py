@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "Local Pulse"
     site_url: str = os.getenv("SITE_URL", "https://www.localpulse.nl")
+    ingestion_api_url: str = os.getenv(
+        "INGESTION_API_URL",
+        "http://localhost:8001" if os.getenv("LOCAL_MODE") == "true"
+        else "https://ingestion-api-940133235587.europe-west1.run.app"
+    )
     debug: bool = True
     
     class Config:

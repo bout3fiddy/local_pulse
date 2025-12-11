@@ -231,14 +231,18 @@ class PreEnrichmentProcessor:
                 )
             
             logger.info(f"   File: {metadata['file_path']}")
-            logger.info(f"   User URL: {metadata.get('user_provided_url', 'None')}")
+            user_urls = metadata.get('user_provided_urls')
+            if user_urls:
+                logger.info(f"   User URLs ({len(user_urls)}): {', '.join(user_urls)}")
+            else:
+                logger.info(f"   User URLs: None")
             logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")
             logger.info(f"   Location hint: {metadata.get('location_hint', 'None')}")
             
             # Step 2: Scrape website content from URLs
             logger.info("🌐 Step 2: Scraping website content...")
             scraped_content = await self._scrape_website_content(
-                user_url=metadata.get('user_provided_url'),
+                user_urls=user_urls,
                 qr_url=metadata.get('website_url'),
                 poster_id=poster_id,
                 run_id=run_id,
@@ -310,7 +314,7 @@ class PreEnrichmentProcessor:
                 events=vision_result.get('events', []),
                 entities=vision_result.get('entities', []),
                 scraped_content=scraped_content,
-                user_provided_url=metadata.get('user_provided_url'),
+                user_provided_urls=metadata.get('user_provided_urls'),
                 location_hint=metadata.get('location_hint'),
                 extra_context=metadata.get('extra_context')
             )
@@ -335,6 +339,20 @@ class PreEnrichmentProcessor:
                 location_hint,
                 poster_text=vision_result.get('poster_text', '')
             )
+            
+            # Fallback: If no venue entity found, try extracting from Instagram handles or URLs
+            if not venue_entity:
+                venue_entity = self._extract_venue_from_fallbacks(
+                    poster_text=vision_result.get('poster_text', ''),
+                    user_urls=metadata.get('user_provided_urls'),
+                    website_url=metadata.get('website_url'),
+                    location_hint=location_hint
+                )
+                if venue_entity:
+                    logger.info(f"🔄 Fallback venue extraction: {venue_entity['name']}")
+                    # Add to all_venue_entities for consistency
+                    all_venue_entities.append(venue_entity)
+            
             if venue_entity and self.places_extractor:
                 logger.info(f"🏢 Step 5: Resolving venue: {venue_entity['name']}")
                 venue_data = await self._resolve_venue_with_fallback(
@@ -431,7 +449,7 @@ class PreEnrichmentProcessor:
                 file_path,
                 website_url,
                 status,
-                user_provided_url,
+                user_provided_urls,
                 location_hint,
                 extra_context,
                 ticketing_url
@@ -449,7 +467,7 @@ class PreEnrichmentProcessor:
     
     async def _scrape_website_content(
         self,
-        user_url: Optional[str],
+        user_urls: Optional[List[str]],
         qr_url: Optional[str],
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
@@ -458,64 +476,72 @@ class PreEnrichmentProcessor:
         """
         Scrape and synthesize website content from available URLs.
         
-        Scrapes user-provided URL and QR-detected URL, synthesizes into content.
+        Scrapes all user-provided URLs and QR-detected URL, synthesizes into content.
         This content is later combined with vision analysis to build the
         comprehensive Context Document.
         
-        @param user_url: User-provided website URL
-        @type user_url: Optional[str]
+        @param user_urls: List of user-provided website URLs
+        @type user_urls: Optional[List[str]]
         @param qr_url: QR-detected website URL
         @type qr_url: Optional[str]
         @return: Synthesized website content
         @rtype: str
         """
         parts = []
+        scraped_urls = set()
         
-        # Scrape user-provided URL
-        if user_url:
-            logger.info(f"   Scraping user URL: {user_url}")
-            try:
-                content = await scrape_and_synthesize_website(
-                    url=user_url,
-                    poster_text="",  # Not available yet
-                    vision_context={},
-                    api_key=self.config.openrouter_api_key,
-                    model=self.config.multimodal_model,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage
-                )
-                if content:
-                    parts.append(f"FROM USER URL:\n{content}")
-                    logger.info(f"   ✅ Scraped {len(content)} characters")
-            except Exception as e:
-                # SAFE TO CONTINUE: Website scraping is optional - context doc can be built
-                # from QR URL or poster text alone. Log and continue without user URL content.
-                logger.warning(f"   ⚠️  Failed to scrape user URL: {e}")
-                # Don't re-raise - continue building context doc from other sources
+        # Scrape all user-provided URLs
+        if user_urls:
+            for i, url in enumerate(user_urls):
+                if not url or not url.strip():
+                    continue
+                url = url.strip()
+                logger.info(f"   Scraping user URL [{i+1}/{len(user_urls)}]: {url}")
+                try:
+                    content = await scrape_and_synthesize_website(
+                        url=url,
+                        poster_text="",  # Not available yet
+                        vision_context={},
+                        api_key=self.config.openrouter_api_key,
+                        model=self.config.multimodal_model,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage
+                    )
+                    if content:
+                        parts.append(f"FROM USER URL ({url}):\n{content}")
+                        logger.info(f"   ✅ Scraped {len(content)} characters")
+                        scraped_urls.add(url.lower())
+                except Exception as e:
+                    # SAFE TO CONTINUE: Website scraping is optional - context doc can be built
+                    # from other URLs or poster text alone. Log and continue without this URL content.
+                    logger.warning(f"   ⚠️  Failed to scrape user URL {url}: {e}")
+                    # Don't re-raise - continue building context doc from other sources
         
-        # Scrape QR-detected URL (if different from user URL)
-        if qr_url and qr_url != user_url:
-            logger.info(f"   Scraping QR URL: {qr_url}")
-            try:
-                content = await scrape_and_synthesize_website(
-                    url=qr_url,
-                    poster_text="",
-                    vision_context={},
-                    api_key=self.config.openrouter_api_key,
-                    model=self.config.multimodal_model,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage
-                )
-                if content:
-                    parts.append(f"FROM QR CODE:\n{content}")
-                    logger.info(f"   ✅ Scraped {len(content)} characters")
-            except Exception as e:
-                # SAFE TO CONTINUE: QR URL scraping is optional - context doc can be built
-                # from user URL or poster text alone. Log and continue without QR URL content.
-                logger.warning(f"   ⚠️  Failed to scrape QR URL: {e}")
-                # Don't re-raise - continue building context doc from other sources
+        # Scrape QR-detected URL (if different from any user URL)
+        if qr_url:
+            qr_url_lower = qr_url.lower()
+            if qr_url_lower not in scraped_urls:
+                logger.info(f"   Scraping QR URL: {qr_url}")
+                try:
+                    content = await scrape_and_synthesize_website(
+                        url=qr_url,
+                        poster_text="",
+                        vision_context={},
+                        api_key=self.config.openrouter_api_key,
+                        model=self.config.multimodal_model,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage
+                    )
+                    if content:
+                        parts.append(f"FROM QR CODE:\n{content}")
+                        logger.info(f"   ✅ Scraped {len(content)} characters")
+                except Exception as e:
+                    # SAFE TO CONTINUE: QR URL scraping is optional - context doc can be built
+                    # from user URLs or poster text alone. Log and continue without QR URL content.
+                    logger.warning(f"   ⚠️  Failed to scrape QR URL: {e}")
+                    # Don't re-raise - continue building context doc from other sources
         
         return "\n\n".join(parts)
     
@@ -798,6 +824,174 @@ class PreEnrichmentProcessor:
         
         return venue_entity
     
+    def _extract_venue_from_fallbacks(
+        self,
+        poster_text: str,
+        user_urls: Optional[List[str]],
+        website_url: Optional[str],
+        location_hint: Optional[str]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Fallback venue extraction when vision analysis doesn't find a venue.
+        
+        Tries:
+        1. Instagram handles in poster text (e.g., @kapitaalutrecht)
+        2. Domain names from user URLs (e.g., kapitaalutrecht.nl)
+        3. QR-detected URL domain
+        
+        @param poster_text: Extracted poster text
+        @type poster_text: str
+        @param user_urls: List of user-provided URLs
+        @type user_urls: Optional[List[str]]
+        @param website_url: QR-detected website URL
+        @type website_url: Optional[str]
+        @param location_hint: User-provided location hint
+        @type location_hint: Optional[str]
+        @return: Venue entity dict or None
+        @rtype: Optional[Dict[str, Any]]
+        """
+        if not poster_text:
+            poster_text = ""
+        
+        # Step 1: Extract Instagram handles from poster text
+        # Pattern: @ followed by lowercase letters, numbers, underscores (no spaces)
+        instagram_pattern = re.compile(r'@([a-z0-9_]+)', re.IGNORECASE)
+        handles = instagram_pattern.findall(poster_text.lower())
+        
+        # Common Dutch city names for filtering venue-like handles
+        dutch_cities = [
+            'utrecht', 'amsterdam', 'rotterdam', 'den haag', 'eindhoven',
+            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
+            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
+            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
+        ]
+        
+        # Filter handles that contain city names or look venue-like
+        venue_handles = []
+        for handle in handles:
+            handle_lower = handle.lower()
+            # Check if handle contains a city name
+            contains_city = any(city in handle_lower for city in dutch_cities)
+            # Check if handle is reasonably long (likely venue, not just @username)
+            is_venue_like = len(handle) > 5 and not handle.startswith('user')
+            
+            if contains_city or is_venue_like:
+                venue_handles.append(handle)
+        
+        # Step 2: Extract venue from URL domains
+        url_venues = []
+        all_urls = []
+        if user_urls:
+            all_urls.extend(user_urls)
+        if website_url:
+            all_urls.append(website_url)
+        
+        for url in all_urls:
+            if not url:
+                continue
+            try:
+                from urllib.parse import urlparse
+                parsed = urlparse(url)
+                domain = parsed.netloc or parsed.path.split('/')[0]
+                # Remove www. prefix
+                domain = domain.replace('www.', '')
+                # Extract domain without TLD (e.g., "kapitaalutrecht.nl" -> "kapitaalutrecht")
+                domain_parts = domain.split('.')
+                if domain_parts:
+                    domain_name = domain_parts[0]
+                    # Check if domain contains city name
+                    contains_city = any(city in domain_name.lower() for city in dutch_cities)
+                    if contains_city and len(domain_name) > 5:
+                        url_venues.append(domain_name)
+            except Exception as e:
+                logger.debug(f"Failed to parse URL {url}: {e}")
+                continue
+        
+        # Step 3: Match handles with URLs (strong signal)
+        matched_venue = None
+        for handle in venue_handles:
+            for url_venue in url_venues:
+                # Check if handle matches URL domain (e.g., @kapitaalutrecht matches kapitaalutrecht.nl)
+                if handle.lower() in url_venue.lower() or url_venue.lower() in handle.lower():
+                    matched_venue = handle
+                    break
+            if matched_venue:
+                break
+        
+        # Step 4: Extract venue name from handle or URL
+        venue_name = None
+        city_from_hint = None
+        
+        # Extract city from location_hint
+        if location_hint:
+            hint_lower = location_hint.lower()
+            for city in dutch_cities:
+                if city in hint_lower:
+                    city_from_hint = city.capitalize()
+                    if city == 'den haag':
+                        city_from_hint = 'Den Haag'
+                    break
+        
+        if matched_venue:
+            # Use matched handle
+            venue_name = matched_venue
+        elif venue_handles:
+            # Use first venue-like handle
+            venue_name = venue_handles[0]
+        elif url_venues:
+            # Use URL domain
+            venue_name = url_venues[0]
+        
+        if not venue_name:
+            return None
+        
+        # Step 5: Clean and format venue name
+        # Remove underscores, capitalize properly
+        venue_name_clean = venue_name.replace('_', ' ').title()
+        
+        # Try to split venue name from city if city is embedded
+        # e.g., "kapitaalutrecht" -> "Kapitaal" + "Utrecht"
+        venue_base = venue_name_clean
+        extracted_city = None
+        
+        for city in dutch_cities:
+            city_title = city.capitalize()
+            if city == 'den haag':
+                city_title = 'Den Haag'
+            
+            # Check if city name is at the end of venue name
+            if venue_name_clean.lower().endswith(city.lower()):
+                # Extract base name (everything before city)
+                base_len = len(venue_name_clean) - len(city)
+                if base_len > 0:
+                    venue_base = venue_name_clean[:base_len].strip()
+                    extracted_city = city_title
+                    break
+        
+        # Use extracted city, or city from hint, or None
+        final_city = extracted_city or city_from_hint
+        
+        # Build final venue name
+        if final_city and venue_base.lower() != final_city.lower():
+            final_venue_name = f"{venue_base} {final_city}"
+        else:
+            final_venue_name = venue_base
+        
+        logger.info(
+            f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' "
+            f"(from {'handle' if matched_venue or venue_handles else 'URL'})"
+        )
+        
+        # Return venue entity dict
+        return {
+            'name': final_venue_name,
+            'entity_type': 'venue',
+            'confidence': 0.7,  # Lower confidence than vision-extracted
+            'importance_score': 0.5,  # Medium importance for fallback
+            'insights': f'Extracted from {"Instagram handle" if matched_venue or venue_handles else "URL domain"} via fallback logic',
+            'search_query': final_venue_name
+        }
+    
     async def _resolve_venue(
         self,
         venue_entity: Dict[str, Any],
@@ -970,7 +1164,7 @@ class PreEnrichmentProcessor:
             'google_maps_uri': place.get('googleMapsUri') or place.get('google_maps_uri'),
             'phone': place.get('internationalPhoneNumber') or place.get('phone_international'),
             'website': place.get('websiteUri') or place.get('website'),
-            'addressComponents': place.get('addressComponents', []),
+            'addressComponents': place.get('addressComponents', []) or place.get('address_components', []),
             'editorial_summary': (
                 place.get('editorialSummary', {}).get('text', '') 
                 if isinstance(place.get('editorialSummary'), dict)
@@ -988,8 +1182,8 @@ class PreEnrichmentProcessor:
         @return: City name or None
         @rtype: Optional[str]
         """
-        # Try addressComponents first (new API format)
-        address_components = place_result.get('addressComponents', [])
+        # Try addressComponents first (new API format), then address_components (extractor format)
+        address_components = place_result.get('addressComponents', []) or place_result.get('address_components', [])
         if address_components:
             for component in address_components:
                 types = component.get('types', [])
@@ -1013,13 +1207,22 @@ class PreEnrichmentProcessor:
         if address:
             parts = [p.strip() for p in address.split(',')]
             # City is usually second-to-last or last part (before country)
+            # Skip street addresses (contain numbers) and country names
             for part in reversed(parts):
                 part_lower = part.lower()
                 if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
                     continue
                 words = part.split()
-                if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                # Skip if any word contains a digit (street address like "Kroonstraat 9")
+                if any(any(c.isdigit() for c in word) for word in words):
                     continue
+                # Skip if first word is a digit (postal code like "3511 RC")
+                if words and words[0].isdigit():
+                    continue
+                # Skip very short parts (likely postal codes or abbreviations)
+                if len(part) <= 3:
+                    continue
+                # Valid city name found
                 if part and len(part) > 2 and len(part) < 50:
                     return part
         

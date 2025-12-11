@@ -211,8 +211,8 @@ class Poster(BaseModel):
     @type website_source: Optional[str]
     @ivar website_source: Source of website URL
     
-    @type user_provided_url: Optional[str]
-    @ivar user_provided_url: URL provided by user during upload
+    @type user_provided_urls: Optional[List[str]]
+    @ivar user_provided_urls: URLs provided by user during upload
     
     @type ticketing_url: Optional[str]
     @ivar ticketing_url: Ticketing URL provided by user
@@ -229,7 +229,7 @@ class Poster(BaseModel):
     audience_tags: Optional[List[str]] = None
     website_url: Optional[str] = None
     website_source: Optional[str] = None
-    user_provided_url: Optional[str] = None
+    user_provided_urls: Optional[List[str]] = None
     ticketing_url: Optional[str] = None
     vision_status: Optional[str] = None
     vision_completed_at: Optional[datetime] = None

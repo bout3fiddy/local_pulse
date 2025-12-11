@@ -476,6 +476,9 @@
         
         let html = '<div class="expanded-content-inner">';
         
+        // Add event title at top of expanded panel
+        html += `<h2 class="expanded-event-title">${escapeHtml(event.title)}</h2>`;
+        
         // Event description (full width at top)
         if (event.description) {
             html += `<div class="expanded-event-description">${escapeHtml(event.description)}</div>`;
@@ -603,26 +606,11 @@
             
             artists.forEach(artist => {
                 html += '<div class="expanded-artist-item">';
-                html += `<div class="expanded-artist-header">`;
+                
+                // Artist name
                 html += `<span class="expanded-artist-name">◆ ${escapeHtml(artist.name.toUpperCase())}</span>`;
-                html += `</div>`;
                 
-                // Collect genres and social links to display near the name
-                const artistGenres = [];
-                if (artist.spotify && artist.spotify.genres && Array.isArray(artist.spotify.genres)) {
-                    artistGenres.push(...artist.spotify.genres);
-                }
-                
-                // Genre tags (moved to top near name)
-                if (artistGenres.length > 0) {
-                    html += `<div class="expanded-artist-genres">`;
-                    artistGenres.forEach(genre => {
-                        html += `<span class="expanded-genre-tag">${escapeHtml(genre)}</span>`;
-                    });
-                    html += `</div>`;
-                }
-                
-                // Social media links (moved to top near name)
+                // Social media links - directly below name
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links">';
                     if (artist.social_media.instagram) {
@@ -640,9 +628,25 @@
                     html += '</div>';
                 }
                 
-                // Artist description
-                if (artist.description) {
-                    html += `<div class="expanded-artist-description">${escapeHtml(artist.description)}</div>`;
+                // Collect genres for inline display within description
+                const artistGenres = [];
+                if (artist.spotify && artist.spotify.genres && Array.isArray(artist.spotify.genres)) {
+                    artistGenres.push(...artist.spotify.genres);
+                }
+                
+                // Artist description with inline genre tags
+                if (artist.description || artistGenres.length > 0) {
+                    html += `<div class="expanded-artist-description">`;
+                    // Insert genre tags inline at the start of description
+                    if (artistGenres.length > 0) {
+                        artistGenres.forEach(genre => {
+                            html += `<span class="expanded-genre-tag expanded-genre-inline">${escapeHtml(genre)}</span> `;
+                        });
+                    }
+                    if (artist.description) {
+                        html += escapeHtml(artist.description);
+                    }
+                    html += `</div>`;
                 }
                 
                 // Recent News & Mentions (from Google KG)

@@ -279,6 +279,8 @@ Paragraph 3 (WHERE - if enriched):
 WRITING PRINCIPLES:
 - Lead with most important: what this event is
 - Use active voice: "features" not "is featured"
+- Be direct and declarative: "X is a Y" not "X is identified as a Y" or "X is known as a Y"
+- Avoid hedging language: no "is identified as", "is considered", "is known for", "appears to be", "is listed as"
 - Keep sentences under 20 words
 - Present tense only
 - No marketing language, no calls-to-action
