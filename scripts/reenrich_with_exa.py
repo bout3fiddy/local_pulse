@@ -4,15 +4,17 @@ Re-enrich all posters with Exa search provider.
 
 This script:
 1) Gets all enriched posters from the database
-2) Clears only Stage 3 data (entities, events, cost metrics) - preserves Stage 2 vision data
-3) Re-runs Stage 3 (deep enrichment) with Exa as the search provider
-4) Tracks costs per poster and shows detailed breakdown
-5) Provides summary statistics
+2) Clears both Stage 2 (vision_analysis) and Stage 3 (entities, events, cost metrics) data
+3) Re-runs Stage 2 (pre-enrichment) - venue disambiguation with Google Places (always)
+4) Re-runs Stage 3 (deep enrichment) - entity enrichment with ExaExtractor if WEB_SEARCH_PROVIDER=exa
+5) Tracks costs per poster and shows detailed breakdown
+6) Provides summary statistics
 
 Usage:
     python scripts/reenrich_with_exa.py
     python scripts/reenrich_with_exa.py --limit 10  # Only process first 10 posters
     python scripts/reenrich_with_exa.py --status enriched  # Only re-enrich already enriched posters
+    python scripts/reenrich_with_exa.py --force  # Force re-enrichment, bypass entity cache
 """
 
 import argparse
@@ -100,11 +102,14 @@ async def clear_entity_cache_for_poster(poster_id: str, db_pool):
             logger.info("   No cache entries found to clear")
 
 
-async def clear_stage3_data(poster_id: str, db_pool, clear_cache: bool = True):
+async def clear_stages_2_and_3(poster_id: str, db_pool, clear_cache: bool = True):
     """
-    Clear Stage 3 enrichment data (entities, events, cost metrics).
+    Clear both Stage 2 and Stage 3 enrichment data.
+    
+    Stage 2: vision_analysis (venue disambiguation happens here)
+    Stage 3: entities, events, cost metrics
+    
     Optionally clears entity cache to force re-enrichment.
-    Preserves Stage 2 vision_analysis data.
     
     @param poster_id: Poster UUID
     @type poster_id: str
@@ -115,6 +120,10 @@ async def clear_stage3_data(poster_id: str, db_pool, clear_cache: bool = True):
     """
     async with db_pool.acquire() as conn:
         # Count what will be deleted
+        vision_count = await conn.fetchval(
+            "SELECT COUNT(*) FROM vision_analysis WHERE poster_id = $1",
+            poster_id
+        )
         entities_count = await conn.fetchval(
             "SELECT COUNT(*) FROM entities WHERE poster_id = $1",
             poster_id
@@ -128,10 +137,11 @@ async def clear_stage3_data(poster_id: str, db_pool, clear_cache: bool = True):
             poster_id
         )
         
-        logger.info(f"📊 Current Stage 3 data for poster {poster_id}:")
-        logger.info(f"   Entities: {entities_count}")
-        logger.info(f"   Events: {events_count}")
-        logger.info(f"   Cost metrics: {cost_metrics}")
+        logger.info(f"📊 Current data for poster {poster_id}:")
+        logger.info(f"   Stage 2 (vision_analysis): {vision_count}")
+        logger.info(f"   Stage 3 (entities): {entities_count}")
+        logger.info(f"   Stage 3 (events): {events_count}")
+        logger.info(f"   Stage 3 (cost metrics): {cost_metrics}")
         
         # Clear entity cache first if requested
         if clear_cache:
@@ -139,11 +149,16 @@ async def clear_stage3_data(poster_id: str, db_pool, clear_cache: bool = True):
             await clear_entity_cache_for_poster(poster_id, db_pool)
         
         # Delete in correct order (respecting foreign keys)
-        logger.info("🗑️  Clearing Stage 3 data...")
+        logger.info("🗑️  Clearing Stage 2 and Stage 3 data...")
+        
+        # Stage 3 first (entities reference vision_analysis)
         await conn.execute("DELETE FROM api_call_metrics WHERE poster_id = $1", poster_id)
         await conn.execute("DELETE FROM poster_costs WHERE poster_id = $1", poster_id)
         await conn.execute("DELETE FROM entities WHERE poster_id = $1", poster_id)
         await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
+        
+        # Stage 2 (vision_analysis)
+        await conn.execute("DELETE FROM vision_analysis WHERE poster_id = $1", poster_id)
         
         # Reset poster status to trigger Stage 2 and Stage 3
         await conn.execute(
@@ -151,7 +166,7 @@ async def clear_stage3_data(poster_id: str, db_pool, clear_cache: bool = True):
             poster_id
         )
         
-        logger.info("✅ Stage 3 data cleared (vision_analysis preserved)")
+        logger.info("✅ Stage 2 and Stage 3 data cleared")
 
 
 async def get_all_poster_ids(
@@ -250,7 +265,8 @@ async def reenrich_poster_with_exa(
     poster_id: str,
     db_pool,
     enrichment_config,
-    run_stage2: bool = True
+    run_stage2: bool = True,
+    force: bool = False
 ) -> Tuple[bool, Optional[str], Optional[Dict]]:
     """
     Re-enrich a single poster with Exa (Stage 2 and Stage 3).
@@ -261,19 +277,30 @@ async def reenrich_poster_with_exa(
     @type db_pool: asyncpg.Pool
     @param enrichment_config: Enrichment configuration
     @type enrichment_config: WorkerConfig
-    @param run_stage2: Whether to run Stage 2 (pre-enrichment) to restore venues
+    @param run_stage2: Whether to run Stage 2 (pre-enrichment) - always True for full re-enrichment
     @type run_stage2: bool
+    @param force: If True, bypass cache and force re-enrichment
+    @type force: bool
     @return: Tuple of (success, error_message, cost_data)
     @rtype: Tuple[bool, Optional[str], Optional[Dict]]
     """
     try:
-        # Clear Stage 3 data and entity cache
-        await clear_stage3_data(poster_id, db_pool, clear_cache=True)
+        # Clear both Stage 2 and Stage 3 data and entity cache
+        await clear_stages_2_and_3(poster_id, db_pool, clear_cache=True)
         
-        # Run Stage 2 (Pre-Enrichment) to restore venues via Google Places
+        # Run Stage 2 (Pre-Enrichment) - venue disambiguation happens here
         if run_stage2:
-            logger.info("🔄 Running Stage 2 (Pre-Enrichment) to restore venues...")
+            logger.info("🔄 Running Stage 2 (Pre-Enrichment) - venue disambiguation...")
             pre_enricher = PreEnrichmentProcessor(db_pool, enrichment_config)
+            
+            # Verify provider for Stage 2
+            web_search_provider = os.getenv("WEB_SEARCH_PROVIDER", "exa").lower()
+            logger.info(f"🔍 Stage 2 provider: {web_search_provider}")
+            if web_search_provider == "exa":
+                logger.info("   Using ExaVenueExtractor for venue resolution")
+            else:
+                logger.info("   Using GooglePlacesExtractor for venue resolution")
+            
             pre_result = await pre_enricher.process(poster_id)
             
             if not pre_result.success:
@@ -281,23 +308,26 @@ async def reenrich_poster_with_exa(
             
             logger.info(f"✅ Stage 2 complete: {pre_result.processing_time:.2f}s")
         
-        # Run Stage 3 (Deep Enrichment) - this will use Exa if configured
-        logger.info("🔄 Running Stage 3 (Deep Enrichment) with Exa...")
+        # Run Stage 3 (Deep Enrichment) - entity enrichment
+        logger.info("🔄 Running Stage 3 (Deep Enrichment)...")
         deep_enricher = DeepEnrichmentProcessor(db_pool, enrichment_config)
         
-        # Verify Exa is being used
+        # Verify Exa is being used for Stage 3
         if deep_enricher.web_search_extractor:
             provider_name = deep_enricher.web_search_extractor.provider_name
-            logger.info(f"🔍 Using search provider: {provider_name}")
-            if provider_name != "exa":
+            logger.info(f"🔍 Stage 3 provider: {provider_name}")
+            web_search_provider = os.getenv("WEB_SEARCH_PROVIDER", "exa").lower()
+            if web_search_provider == "exa" and provider_name != "exa":
                 logger.warning(f"⚠️  WARNING: Expected 'exa' but got '{provider_name}'. Check WEB_SEARCH_PROVIDER env var.")
         else:
             logger.warning("⚠️  WARNING: No web search extractor available!")
         
-        deep_result = await deep_enricher.process(poster_id)
+        deep_result = await deep_enricher.process(poster_id, force=force)
         
         if not deep_result.success:
             return False, f"Stage 3 failed: {deep_result.error}", None
+        
+        logger.info(f"✅ Stage 3 complete: {deep_result.processing_time:.2f}s")
         
         # Get cost data
         cost_data = await get_poster_costs(poster_id, db_pool)
@@ -325,14 +355,15 @@ Examples:
   python scripts/reenrich_with_exa.py --limit 10
   python scripts/reenrich_with_exa.py --status enriched
   python scripts/reenrich_with_exa.py --status enriched --limit 5
+  python scripts/reenrich_with_exa.py --force  # Force re-enrichment, bypass cache
         """
     )
     
     parser.add_argument(
         '--status',
         type=str,
-        default='enriched',
-        help='Filter by poster status (default: "enriched")'
+        default=None,
+        help='Filter by poster status (default: None - process all posters)'
     )
     
     parser.add_argument(
@@ -345,6 +376,12 @@ Examples:
         '--dry-run',
         action='store_true',
         help='Show what would be processed without actually running enrichment'
+    )
+    
+    parser.add_argument(
+        '--force',
+        action='store_true',
+        help='Force re-enrichment: bypass entity cache and update existing data'
     )
     
     args = parser.parse_args()
@@ -390,7 +427,9 @@ Examples:
             # Process each poster
             logger.info("")
             logger.info("=" * 80)
-            logger.info("STARTING RE-ENRICHMENT WITH EXA")
+            web_search_provider = os.getenv("WEB_SEARCH_PROVIDER", "exa").lower()
+            force_mode = "FORCE MODE (bypassing cache)" if args.force else "NORMAL MODE"
+            logger.info(f"STARTING RE-ENRICHMENT (WEB_SEARCH_PROVIDER={web_search_provider}, {force_mode})")
             logger.info("=" * 80)
             logger.info("")
             
@@ -415,7 +454,7 @@ Examples:
                     poster_id,
                     db_pool,
                     enrichment_config,
-                    run_stage2=True  # Run Stage 2 to restore venues
+                    run_stage2=True  # Always run Stage 2 for full re-enrichment
                 )
                 
                 if success:

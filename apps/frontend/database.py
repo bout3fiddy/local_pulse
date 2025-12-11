@@ -82,54 +82,117 @@ def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[s
     @return: City name or None if not found
     """
     if not google_places or not isinstance(google_places, dict):
+        logger.debug("extract_city_from_google_places: Invalid input - not a dict or None")
         return None
+    
+    logger.debug(f"extract_city_from_google_places: Starting extraction. Available keys: {list(google_places.keys())[:10]}")
     
     venue_city = None
     
     # Strategy 1: Try addressComponents (New API format)
     address_components = google_places.get('addressComponents', [])
+    logger.debug(f"extract_city_from_google_places: Strategy 1 - addressComponents count: {len(address_components)}")
     if address_components:
-        for component in address_components:
+        for i, component in enumerate(address_components):
             types = component.get('types', [])
+            logger.debug(f"extract_city_from_google_places: Strategy 1 - component[{i}] types: {types}")
             if isinstance(types, list) and 'locality' in types:
-                venue_city = component.get('longText') or component.get('longName') or component.get('long_name') or component.get('shortText') or component.get('shortName')
+                long_text = component.get('longText')
+                long_name = component.get('longName')
+                long_name_alt = component.get('long_name')
+                short_text = component.get('shortText')
+                short_name = component.get('shortName')
+                logger.debug(f"extract_city_from_google_places: Strategy 1 - Found locality! longText={long_text}, longName={long_name}, long_name={long_name_alt}, shortText={short_text}, shortName={short_name}")
+                venue_city = long_text or long_name or long_name_alt or short_text or short_name
                 if venue_city:
-                    logger.debug(f"   Extracted city from addressComponents: {venue_city}")
+                    logger.info(f"extract_city_from_google_places: ✅ Strategy 1 SUCCESS - Extracted city '{venue_city}' from addressComponents")
                     break
+        if not venue_city:
+            logger.debug(f"extract_city_from_google_places: Strategy 1 FAILED - No locality found in {len(address_components)} components")
     
     # Strategy 2: Try address_components (old format)
     if not venue_city:
         address_components_old = google_places.get('address_components', [])
+        logger.debug(f"extract_city_from_google_places: Strategy 2 - address_components count: {len(address_components_old)}")
         if address_components_old:
-            for component in address_components_old:
+            for i, component in enumerate(address_components_old):
                 types = component.get('types', [])
+                logger.debug(f"extract_city_from_google_places: Strategy 2 - component[{i}] types: {types}")
                 if isinstance(types, list) and 'locality' in types:
-                    venue_city = component.get('longText') or component.get('long_name') or component.get('long_name') or component.get('short_name')
+                    long_text = component.get('longText')
+                    long_name = component.get('long_name')
+                    short_name = component.get('short_name')
+                    logger.debug(f"extract_city_from_google_places: Strategy 2 - Found locality! longText={long_text}, long_name={long_name}, short_name={short_name}")
+                    venue_city = long_text or long_name or short_name
                     if venue_city:
-                        logger.debug(f"   Extracted city from address_components: {venue_city}")
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 2 SUCCESS - Extracted city '{venue_city}' from address_components")
                         break
+            if not venue_city:
+                logger.debug(f"extract_city_from_google_places: Strategy 2 FAILED - No locality found in {len(address_components_old)} components")
     
     # Strategy 3: Parse from formatted address (extract city part)
     if not venue_city:
         address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
+        logger.debug(f"extract_city_from_google_places: Strategy 3 - formatted address: '{address}'")
         if address:
-            parts = [p.strip() for p in address.split(',')]
-            # Typical formats:
-            # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
-            # "Street Address, City, Postal Code, Country"
-            # "Street Address, City, Country"
-            for i, part in enumerate(parts[1:], start=1):
-                words = part.split()
-                if not words:
-                    continue
-                
-                # Check if this part starts with a postal code (digits or digits+letters)
-                # If so, extract city name that comes after the postal code
-                first_word = words[0]
-                if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
-                    # This part contains postal code - extract city from remaining words
+            # Handle "Street in City" format (e.g., "Rhoneweg 6 in Amsterdam")
+            if ' in ' in address.lower():
+                parts_in = address.split(' in ', 1)
+                if len(parts_in) == 2:
+                    city_part = parts_in[1].strip()
+                    # Remove country if present
                     city_words = []
-                    for word in words[1:]:  # Skip postal code part
+                    for word in city_part.split():
+                        if word.lower() in ['netherlands', 'nederland', 'nl', 'holland']:
+                            continue
+                        city_words.append(word)
+                    if city_words:
+                        venue_city = ' '.join(city_words)
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from 'in' format address")
+            
+            # Handle comma-separated formats
+            if not venue_city:
+                parts = [p.strip() for p in address.split(',')]
+                # Typical formats:
+                # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
+                # "Street Address, City, Postal Code, Country"
+                # "Street Address, City, Country"
+                for i, part in enumerate(parts[1:], start=1):
+                    words = part.split()
+                    if not words:
+                        continue
+                    
+                    # Check if this part starts with a postal code (digits or digits+letters)
+                    # If so, extract city name that comes after the postal code
+                    first_word = words[0]
+                    if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
+                        # This part contains postal code - extract city from remaining words
+                        city_words = []
+                        for word in words[1:]:  # Skip postal code part
+                            # Skip country codes (short uppercase)
+                            if len(word) <= 3 and word.isupper() and word.isalpha():
+                                continue
+                            # Skip country names
+                            if word.lower() in ['nl', 'nederland', 'netherlands']:
+                                continue
+                            city_words.append(word)
+                        if city_words:
+                            venue_city = ' '.join(city_words)
+                            logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from formatted address (postal code format, part: '{part}')")
+                            break
+                        continue
+                    
+                    # If it's a known country name, skip
+                    if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
+                        logger.debug(f"extract_city_from_google_places: Strategy 3 - Skipping country name part: '{part}'")
+                        continue
+                    
+                    # This looks like a city part - extract it
+                    city_words = []
+                    for word in words:
+                        # Skip postal codes (all digits or digits+letters)
+                        if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
+                            continue
                         # Skip country codes (short uppercase)
                         if len(word) <= 3 and word.isupper() and word.isalpha():
                             continue
@@ -139,49 +202,34 @@ def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[s
                         city_words.append(word)
                     if city_words:
                         venue_city = ' '.join(city_words)
-                        logger.debug(f"   Extracted city from formatted address (postal code format): {venue_city} (from part: {part})")
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from formatted address (part: '{part}')")
                         break
-                    continue
                 
-                # If it's a known country name, skip
-                if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
-                    continue
-                
-                # This looks like a city part - extract it
-                city_words = []
-                for word in words:
-                    # Skip postal codes (all digits or digits+letters)
-                    if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
-                        continue
-                    # Skip country codes (short uppercase)
-                    if len(word) <= 3 and word.isupper() and word.isalpha():
-                        continue
-                    # Skip country names
-                    if word.lower() in ['nl', 'nederland', 'netherlands']:
-                        continue
-                    city_words.append(word)
-                if city_words:
-                    venue_city = ' '.join(city_words)
-                    logger.debug(f"   Extracted city from formatted address: {venue_city} (from part: {part})")
-                    break
+                if not venue_city:
+                    logger.debug(f"extract_city_from_google_places: Strategy 3 FAILED - Could not extract city from address '{address}' (parts: {parts})")
     
     # Strategy 4: Try alternative field names
     if not venue_city:
         # Some APIs might store city directly
-        venue_city = google_places.get('city') or google_places.get('locality') or google_places.get('administrative_area_level_2')
+        city_direct = google_places.get('city')
+        locality_direct = google_places.get('locality')
+        admin_level_2 = google_places.get('administrative_area_level_2')
+        logger.debug(f"extract_city_from_google_places: Strategy 4 - Direct fields: city={city_direct}, locality={locality_direct}, administrative_area_level_2={admin_level_2}")
+        venue_city = city_direct or locality_direct or admin_level_2
         if venue_city:
-            logger.debug(f"   Extracted city from direct field: {venue_city}")
+            logger.info(f"extract_city_from_google_places: ✅ Strategy 4 SUCCESS - Extracted city '{venue_city}' from direct field")
     
     if not venue_city:
-        logger.debug(f"   Could not extract city from Google Places data. Available keys: {list(google_places.keys())[:10]}")
+        logger.warning(f"extract_city_from_google_places: ❌ ALL STRATEGIES FAILED - Could not extract city from Google Places data")
+        logger.debug(f"extract_city_from_google_places: Available keys: {list(google_places.keys())[:10]}")
         # Log a sample of the data structure for debugging
         if address_components:
-            logger.debug(f"   addressComponents sample: {address_components[0] if address_components else 'empty'}")
+            logger.debug(f"extract_city_from_google_places: addressComponents sample: {address_components[0] if address_components else 'empty'}")
         elif address_components_old:
-            logger.debug(f"   address_components sample: {address_components_old[0] if address_components_old else 'empty'}")
+            logger.debug(f"extract_city_from_google_places: address_components sample: {address_components_old[0] if address_components_old else 'empty'}")
         address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
         if address:
-            logger.debug(f"   formatted address: {address}")
+            logger.debug(f"extract_city_from_google_places: formatted address: {address}")
     
     return venue_city
 

@@ -49,7 +49,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 # Constants
-DEFAULT_MAX_RESULTS = 10
+DEFAULT_MAX_RESULTS = 2  # Cost-optimized: reduced from 10 to limit content extraction costs
 
 
 class ExaAPIError(Exception):

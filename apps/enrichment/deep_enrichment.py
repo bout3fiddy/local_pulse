@@ -124,19 +124,24 @@ class DeepEnrichmentProcessor:
         else:
             logger.info(f"   Web Search: ❌")
     
-    async def process(self, poster_id: str) -> DeepEnrichmentResult:
+    async def process(self, poster_id: str, force: bool = False) -> DeepEnrichmentResult:
         """
         Process poster through Stage 3 Deep Enrichment.
         
         @param poster_id: UUID of poster to process
         @type poster_id: str
+        @param force: If True, bypass entity cache and force re-enrichment
+        @type force: bool
         @return: DeepEnrichmentResult with processing status
         @rtype: DeepEnrichmentResult
         """
         start_time = time.time()
         run_id = str(uuid.uuid4())
         stage = 'deep_enrichment'
-        logger.info(f"📸 Starting deep enrichment for poster_id={poster_id}, run_id={run_id}")
+        if force:
+            logger.info(f"📸 Starting deep enrichment (FORCE MODE - bypassing cache) for poster_id={poster_id}, run_id={run_id}")
+        else:
+            logger.info(f"📸 Starting deep enrichment for poster_id={poster_id}, run_id={run_id}")
         
         try:
             # Step 1: Load vision data and poster metadata
@@ -198,14 +203,15 @@ class DeepEnrichmentProcessor:
                 
                 logger.info(f"   Processing: {entity_name} ({entity_type}, importance={importance_score:.2f})")
                 
-                # Enrich with cache check
+                # Enrich with cache check (unless force mode)
                 enriched_data = await self._enrich_with_cache(
                     entity, 
                     region, 
                     location_hint,
                     poster_id=poster_id,
                     run_id=run_id,
-                    stage=stage
+                    stage=stage,
+                    force=force
                 )
                 
                 if enriched_data.get('from_cache'):
@@ -453,7 +459,8 @@ class DeepEnrichmentProcessor:
         location_hint: Optional[str] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
+        force: bool = False
     ) -> Dict[str, Any]:
         """
         Enrich entity with cache lookup.
@@ -462,25 +469,30 @@ class DeepEnrichmentProcessor:
         @type entity: Dict[str, Any]
         @param region: Region code for cache lookup
         @type region: str
+        @param force: If True, bypass cache and force re-enrichment
+        @type force: bool
         @return: Enriched entity data
         @rtype: Dict[str,Any]
         """
         normalized_name = entity['name'].lower().strip()
         entity_type = entity['entity_type']
         
-        # Check cache first
-        cached = await self._check_entity_cache(normalized_name, entity_type, region)
-        if cached and self._is_fresh(cached['last_enriched_at'], max_age_days=30):
-            await self._increment_cache_hit(cached['id'])
-            # Parse JSONB data if it's a string (asyncpg returns JSONB as dict or str)
-            cached_data = cached['data']
-            if isinstance(cached_data, str):
-                cached_data = json.loads(cached_data)
-            enriched_data = cached_data.copy() if isinstance(cached_data, dict) else cached_data
-            enriched_data['from_cache'] = True
-            return enriched_data
+        # Check cache first (unless force mode)
+        if not force:
+            cached = await self._check_entity_cache(normalized_name, entity_type, region)
+            if cached and self._is_fresh(cached['last_enriched_at'], max_age_days=30):
+                await self._increment_cache_hit(cached['id'])
+                # Parse JSONB data if it's a string (asyncpg returns JSONB as dict or str)
+                cached_data = cached['data']
+                if isinstance(cached_data, str):
+                    cached_data = json.loads(cached_data)
+                enriched_data = cached_data.copy() if isinstance(cached_data, dict) else cached_data
+                enriched_data['from_cache'] = True
+                return enriched_data
         
-        # Cache miss - enrich via providers
+        # Cache miss (or force mode) - enrich via providers
+        if force:
+            logger.info(f"     🔄 FORCE MODE - bypassing cache for: {entity['name']}")
         enriched_data = await self._run_enrichment_providers(
             entity, 
             region, 

@@ -188,7 +188,7 @@ class PreEnrichmentProcessor:
             model=config.multimodal_model
         )
         
-        # Google Places extractor (optional - may not be configured)
+        # Google Places extractor (always used for venue resolution in Stage 2)
         self.places_extractor = None
         if config.google_places_api_key:
             try:
@@ -205,19 +205,24 @@ class PreEnrichmentProcessor:
         logger.info(f"   Vision model: {config.multimodal_model}")
         logger.info(f"   Google Places: {'✅' if self.places_extractor else '❌'}")
     
-    async def process(self, poster_id: str) -> PreEnrichmentResult:
+    async def process(self, poster_id: str, force: bool = False) -> PreEnrichmentResult:
         """
         Process poster through Stage 2 Pre-Enrichment.
         
         @param poster_id: UUID of poster to process
         @type poster_id: str
+        @param force: If True, force re-enrichment even if data exists (for consistency with Stage 3)
+        @type force: bool
         @return: PreEnrichmentResult with processing status
         @rtype: PreEnrichmentResult
         """
         start_time = time.time()
         run_id = str(uuid.uuid4())
         stage = 'pre_enrichment'
-        logger.info(f"📸 Starting pre-enrichment for poster_id={poster_id}, run_id={run_id}")
+        if force:
+            logger.info(f"📸 Starting pre-enrichment (FORCE MODE) for poster_id={poster_id}, run_id={run_id}")
+        else:
+            logger.info(f"📸 Starting pre-enrichment for poster_id={poster_id}, run_id={run_id}")
         
         try:
             # Step 1: Load poster metadata
@@ -1173,17 +1178,17 @@ class PreEnrichmentProcessor:
             'user_rating_count': place.get('userRatingCount') or place.get('user_rating_count')
         }
     
-    def _extract_city_from_place(self, place_result: Dict[str, Any]) -> Optional[str]:
+    def _extract_city_from_place(self, venue_result: Dict[str, Any]) -> Optional[str]:
         """
-        Extract city name from Google Places result.
+        Extract city name from venue result (Exa or Google Places).
         
-        @param place_result: Google Places result dict
-        @type place_result: Dict[str, Any]
+        @param venue_result: Venue result dict from Exa or Google Places
+        @type venue_result: Dict[str, Any]
         @return: City name or None
         @rtype: Optional[str]
         """
         # Try addressComponents first (new API format), then address_components (extractor format)
-        address_components = place_result.get('addressComponents', []) or place_result.get('address_components', [])
+        address_components = venue_result.get('addressComponents', []) or venue_result.get('address_components', [])
         if address_components:
             for component in address_components:
                 types = component.get('types', [])
@@ -1192,18 +1197,8 @@ class PreEnrichmentProcessor:
                     if city:
                         return city
         
-        # Try address_components (old format)
-        address_components_old = place_result.get('address_components', [])
-        if address_components_old:
-            for component in address_components_old:
-                types = component.get('types', [])
-                if isinstance(types, list) and 'locality' in types:
-                    city = component.get('long_name') or component.get('short_name')
-                    if city:
-                        return city
-        
         # Try parsing from formatted address
-        address = place_result.get('address', '') or place_result.get('formattedAddress', '')
+        address = venue_result.get('address', '') or venue_result.get('formattedAddress', '')
         if address:
             parts = [p.strip() for p in address.split(',')]
             # City is usually second-to-last or last part (before country)
@@ -1260,25 +1255,25 @@ class PreEnrichmentProcessor:
         
         return cities
     
-    async def _validate_google_places_result(
+    async def _validate_venue_result(
         self,
         venue_entity: Dict[str, Any],
-        place_result: Dict[str, Any],
+        venue_result: Dict[str, Any],
         poster_text: str,
         location_hint: Optional[str]
     ) -> bool:
         """
-        Validate Google Places result makes sense for this poster.
+        Validate venue result (from Exa or Google Places) makes sense for this poster.
         
         Checks:
-        1. Venue name from Places should match (fuzzy) something prominent on poster
+        1. Venue name from result should match (fuzzy) something prominent on poster
         2. If location_hint provided, city should match or be nearby
-        3. If poster mentions a specific city, Places city should match
+        3. If poster mentions a specific city, result city should match
         
         @param venue_entity: Venue entity from vision extraction
         @type venue_entity: Dict[str, Any]
-        @param place_result: Google Places result
-        @type place_result: Dict[str, Any]
+        @param venue_result: Venue result from Exa or Google Places
+        @type venue_result: Dict[str, Any]
         @param poster_text: Extracted poster text
         @type poster_text: str
         @param location_hint: User-provided location hint
@@ -1286,8 +1281,8 @@ class PreEnrichmentProcessor:
         @return: True if result is valid, False otherwise
         @rtype: bool
         """
-        place_name = place_result.get('name', '').lower()
-        place_city = self._extract_city_from_place(place_result)
+        place_name = venue_result.get('name', '').lower()
+        place_city = self._extract_city_from_place(venue_result)
         
         # Extract any cities mentioned in poster text
         poster_cities = self._extract_cities_from_text(poster_text)
@@ -1435,7 +1430,7 @@ class PreEnrichmentProcessor:
             
             if venue_data:
                 # Validate result
-                is_valid = await self._validate_google_places_result(
+                is_valid = await self._validate_venue_result(
                     venue_entity, venue_data, poster_text, location_hint
                 )
                 
@@ -1545,6 +1540,9 @@ class PreEnrichmentProcessor:
                     )
             else:
                 # No entity for this poster yet - check if we can reuse cached data from another poster
+                # IMPORTANT: Only reuse cached Google Places data if we're using Google Places provider
+                # If using Exa, don't fall back to Google Places cached data
+                # Prefer cached data over new data
                 # IMPORTANT: Always prefer cached data over new data because:
                 # - First successful resolution is likely correct
                 # - Subsequent resolutions might find wrong venue (different city context)
