@@ -256,7 +256,7 @@ class GoogleCustomSearchExtractor(WebSearchExtractor):
             
             # Extract geolocation code from location_hint (LLM-based, no hardcoded lists)
             if location_hint:
-                gl_code = self._extract_country_code(location_hint)
+                gl_code = self._extract_country_code(location_hint, poster_id=poster_id, run_id=run_id, stage=stage)
                 if gl_code:
                     search_params["gl"] = gl_code
                     logger.debug(f"Using geolocation gl={gl_code} from location_hint: {location_hint}")
@@ -1186,7 +1186,13 @@ FORMAT REQUIREMENTS:
         from datetime import datetime
         return datetime.now().isoformat()
     
-    def _extract_country_code(self, location_hint: str) -> Optional[str]:
+    def _extract_country_code(
+        self, 
+        location_hint: str,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
+    ) -> Optional[str]:
         """
         Extract ISO 3166-1 alpha-2 country code from location string using LLM.
         
@@ -1200,6 +1206,12 @@ FORMAT REQUIREMENTS:
         
         @param location_hint: Location string from user input
         @type location_hint: str
+        @param poster_id: Poster ID for telemetry tracking
+        @type poster_id: Optional[str]
+        @param run_id: Run ID for telemetry tracking
+        @type run_id: Optional[str]
+        @param stage: Stage identifier for telemetry tracking
+        @type stage: Optional[str]
         @return: ISO country code (2 letters) or None if extraction fails
         @rtype: Optional[str]
         """
@@ -1222,7 +1234,10 @@ Country code:"""
             response = self.openrouter_client.generate_text(
                 query=prompt,
                 temperature=0.0,  # Deterministic
-                max_tokens=10
+                max_tokens=10,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
             
             code = response.strip().upper()[:2]

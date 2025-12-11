@@ -50,13 +50,13 @@ async def verify_enrichment(poster_id):
         
         # Get context document
         context_row = await conn.fetchrow("""
-            SELECT website_content
+            SELECT context_document
             FROM vision_analysis
             WHERE poster_id = $1
         """, poster_id)
         
         if context_row:
-            context_doc = context_row.get('website_content', '')
+            context_doc = context_row.get('context_document', '')
             print('\n' + '=' * 60)
             print('CONTEXT DOCUMENT (first 2000 chars)')
             print('=' * 60)

@@ -156,7 +156,7 @@ class EnrichmentConsolidator:
         vision_context: Dict[str, Any],
         raw_enrichment_results: Dict[str, Any],
         poster_text: str = "",
-        website_content: str = ""
+        context_document: str = ""
     ) -> Dict[str, Any]:
         """
         Use strategy-specific prompts and LLM to consolidate and filter enrichment results.
@@ -175,8 +175,8 @@ class EnrichmentConsolidator:
         @type raw_enrichment_results: Dict[str, Any]
         @param poster_text: OCR text from the poster
         @type poster_text: str
-        @param website_content: Context document scraped from user-provided URL
-        @type website_content: str
+        @param context_document: Context document scraped from user-provided URL
+        @type context_document: str
         @return: Consolidated and filtered enrichment
         @rtype: Dict[str, Any]
         """
@@ -233,9 +233,9 @@ class EnrichmentConsolidator:
             max_chars=3000
         )
         
-        # Truncate poster_text and website_content for prompt
+        # Truncate poster_text and context_document for prompt
         truncated_poster = poster_text[:500] if poster_text else ''
-        truncated_website = website_content[:800] if website_content else ''
+        truncated_context = context_document[:800] if context_document else ''
         
         # Build full prompt with strategy-specific base + context data
         prompt = f"""{base_prompt}
@@ -252,7 +252,7 @@ POSTER TEXT (OCR):
 {truncated_poster if truncated_poster else 'N/A'}
 
 CONTEXT DOCUMENT (scraped from user-provided URL):
-{truncated_website if truncated_website else 'N/A'}
+{truncated_context if truncated_context else 'N/A'}
 
 ENTITY:
 - Name: {entity_name}

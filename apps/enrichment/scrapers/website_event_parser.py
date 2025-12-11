@@ -5,7 +5,7 @@ Purpose:
     Parse scraped website content to extract structured event information
     including dates, times, location, pricing, and description.
     
-    Bridges the gap between unstructured website_content (text) and
+    Bridges the gap between unstructured context_document (text) and
     structured event fields (event_datetime, schedule, pricing, etc.).
     
 Critical Features:
@@ -33,7 +33,7 @@ Example Usage:
     from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
     
     event_data = await parse_website_for_event_data(
-        website_content="Event on September 28, 2025 at 11:00-17:00...",
+        context_document="Event on September 28, 2025 at 11:00-17:00...",
         poster_text="ILLUSTRATIEMARKT IN VOGELFREI",
         vision_context={"overall_theme": "Art market"},
         api_key=os.getenv('OPENROUTER_API_KEY'),
@@ -66,7 +66,7 @@ logger = logging.getLogger(__name__)
 
 
 async def parse_website_for_event_data(
-    website_content: str,
+    context_document: str,
     poster_text: str,
     vision_context: Dict[str, Any],
     api_key: str,
@@ -74,14 +74,14 @@ async def parse_website_for_event_data(
     use_poster_text_fallback: bool = True
 ) -> Optional[Dict[str, Any]]:
     """
-    Parse website content into structured event data.
+    Parse context document into structured event data.
     
     Extracts dates, times, location, pricing, and description from
-    unstructured website text using LLM. Falls back to poster text
-    parsing if website content is insufficient.
+    unstructured context document text using LLM. Falls back to poster text
+    parsing if context document is insufficient.
     
-    @param website_content: Scraped and synthesized website content
-    @type website_content: str
+    @param context_document: Context document (scraped and synthesized)
+    @type context_document: str
     @param poster_text: Poster text for context (also used as fallback source)
     @type poster_text: str
     @param vision_context: Vision analysis context
@@ -90,22 +90,22 @@ async def parse_website_for_event_data(
     @type api_key: str
     @param model: Model identifier
     @type model: str
-    @param use_poster_text_fallback: If True, parse poster_text when website_content is insufficient
+    @param use_poster_text_fallback: If True, parse poster_text when context_document is insufficient
     @type use_poster_text_fallback: bool
     @return: Structured event data matching events table schema
     @rtype: Optional[Dict[str, Any]]
     """
-    # Fallback to poster text if website content is insufficient
-    if use_poster_text_fallback and (not website_content or len(website_content) < 50):
+    # Fallback to poster text if context document is insufficient
+    if use_poster_text_fallback and (not context_document or len(context_document) < 50):
         if poster_text and len(poster_text.strip()) > 10:
-            logger.info(f"🌐 Insufficient website content ({len(website_content) if website_content else 0} chars), falling back to poster text parsing...")
+            logger.info(f"🌐 Insufficient context document ({len(context_document) if context_document else 0} chars), falling back to poster text parsing...")
             # Use poster text as primary source
-            website_content = ""  # Empty to trigger poster_text-first mode
+            context_document = ""  # Empty to trigger poster_text-first mode
         else:
-            logger.warning("Insufficient website content and poster text for parsing")
+            logger.warning("Insufficient context document and poster text for parsing")
             return None
-    elif not website_content or len(website_content) < 50:
-        logger.warning("Insufficient website content for parsing")
+    elif not context_document or len(context_document) < 50:
+        logger.warning("Insufficient context document for parsing")
         return None
     
     try:
@@ -119,14 +119,14 @@ async def parse_website_for_event_data(
         )
         
         # Determine if we're using poster_text as primary source
-        use_poster_text_as_primary = (not website_content or len(website_content) < 50) and poster_text and len(poster_text.strip()) > 10
+        use_poster_text_as_primary = (not context_document or len(context_document) < 50) and poster_text and len(poster_text.strip()) > 10
         
         if use_poster_text_as_primary:
             logger.info(f"📅 Using poster text as primary source for date parsing")
             logger.info(f"   Poster text: {poster_text[:200]}")
         
         prompt = _build_extraction_prompt(
-            website_content=website_content,
+            context_document=context_document,
             poster_text=poster_text,
             vision_context=vision_context,
             poster_text_first=use_poster_text_as_primary
@@ -205,7 +205,7 @@ async def parse_website_for_event_data(
 
 
 def _build_extraction_prompt(
-    website_content: str,
+    context_document: str,
     poster_text: str,
     vision_context: Dict[str, Any],
     poster_text_first: bool = False
@@ -213,13 +213,13 @@ def _build_extraction_prompt(
     """
     Build LLM prompt for extracting structured event data.
     
-    @param website_content: Scraped website text
-    @type website_content: str
+    @param context_document: Context document text
+    @type context_document: str
     @param poster_text: Poster text for context (or primary source if poster_text_first=True)
     @type poster_text: str
     @param vision_context: Vision analysis context
     @type vision_context: Dict[str, Any]
-    @param poster_text_first: If True, poster_text is the primary source (website_content is empty/insufficient)
+    @param poster_text_first: If True, poster_text is the primary source (context_document is empty/insufficient)
     @type poster_text_first: bool
     @return: Extraction prompt
     @rtype: str
@@ -309,8 +309,8 @@ POSTER TEXT:
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
-WEBSITE CONTENT:
-{website_content}
+CONTEXT DOCUMENT:
+{context_document}
 
 YOUR TASK:
 Extract and structure the event information into JSON format.
