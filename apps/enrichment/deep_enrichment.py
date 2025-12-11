@@ -394,7 +394,7 @@ class DeepEnrichmentProcessor:
                 extracted_events,
                 vision_context,
                 poster_text,
-                website_content
+                context_document
             FROM vision_analysis
             WHERE poster_id = $1
         """
@@ -410,7 +410,7 @@ class DeepEnrichmentProcessor:
             'events': json.loads(row['extracted_events']) if row['extracted_events'] else [],
             'vision_context': json.loads(row['vision_context']) if row['vision_context'] else {},
             'poster_text': row['poster_text'] or '',
-            'website_content': row['website_content'] or ''
+            'context_document': row['context_document'] or ''
         }
     
     async def _load_poster_metadata(self, poster_id: str) -> Optional[Dict[str, Any]]:
@@ -448,8 +448,11 @@ class DeepEnrichmentProcessor:
         if not location_hint:
             return 'NL'
         
-        # Use first 2 characters as region code (simple heuristic)
-        # In production, could use LLM extraction here too
+        # Extract country code from location hint (more robust parsing needed)
+        # For now, assume Netherlands for common Dutch cities
+        dutch_cities = ['amsterdam', 'utrecht', 'rotterdam', 'den haag', 'the hague']
+        if location_hint and any(city in location_hint.lower() for city in dutch_cities):
+            return 'NL'
         return location_hint[:2].upper() if len(location_hint) >= 2 else 'NL'
     
     async def _enrich_with_cache(
@@ -944,7 +947,7 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                             else:
                                 pricing = {'min': min(prices), 'max': max(prices), 'currency': currency, 'details': ' | '.join(pricing)}
                         else:
-                            pricing = {'details': ' | '.join(pricing) if isinstance(p, str) else str(p) for p in pricing}
+                            pricing = {'details': ' | '.join(str(p) for p in pricing)}
                     elif not isinstance(pricing, dict):
                         pricing = {}
                     

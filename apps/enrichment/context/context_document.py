@@ -30,7 +30,7 @@ Usage:
     context_doc = builder.build(
         poster_text="...",
         vision_result={...},
-        website_content="...",
+        scraped_content="...",
         enriched_entities=[...]
     )
 
@@ -390,9 +390,10 @@ class ContextDocumentBuilder:
             return ""
         
         # Find the content after the section header
-        content_start = context_doc.find("\n", start_idx) + 1
-        if content_start == 0:
+        content_start = context_doc.find("\n", start_idx)
+        if content_start == -1:
             return ""
+        content_start += 1
         
         # Find the next section (## ...)
         next_section = context_doc.find("\n## ", content_start)
