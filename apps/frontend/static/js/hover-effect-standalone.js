@@ -179,12 +179,34 @@
             const standaloneEffects = document.querySelectorAll('.hover-effect:not(.hover-group .hover-effect)');
             console.log(`   Found ${standaloneEffects.length} standalone effects`);
             
+            // Cooldown tracking for hero title (1 minute = 60000ms)
+            const heroTitleCooldown = 60000; // 1 minute in milliseconds
+            let heroTitleLastAnimated = 0;
+            
             standaloneEffects.forEach(element => {
                 if (!shouldAnimateText(element)) {
                     return; // Skip long text elements
                 }
                 const animator = new TextAnimator(element);
+                
+                // Check if this is the hero title
+                const isHeroTitle = element.classList.contains('hero-title');
+                
                 element.addEventListener('mouseenter', () => {
+                    // Apply cooldown only to hero title
+                    if (isHeroTitle) {
+                        const now = Date.now();
+                        const timeSinceLastAnimation = now - heroTitleLastAnimated;
+                        
+                        if (timeSinceLastAnimation < heroTitleCooldown) {
+                            // Still in cooldown, skip animation
+                            return;
+                        }
+                        
+                        // Update last animation time
+                        heroTitleLastAnimated = now;
+                    }
+                    
                     animator.animate();
                 });
             });

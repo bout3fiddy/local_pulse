@@ -29,7 +29,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any
+from typing import List, Optional, Tuple, Dict, Any
 
 import asyncpg
 import numpy as np
@@ -46,12 +46,12 @@ class IngestionMetadata:
     """
     Metadata provided by user during upload.
     
-    @param user_provided_url: User-provided website URL
+    @param user_provided_urls: List of user-provided website URLs
     @param location_hint: Location hint for venue resolution
     @param extra_context: Additional context about the event
     @param ticketing_url: Ticketing/purchase URL
     """
-    user_provided_url: Optional[str] = None
+    user_provided_urls: Optional[List[str]] = None
     location_hint: Optional[str] = None
     extra_context: Optional[str] = None
     ticketing_url: Optional[str] = None
@@ -73,6 +73,7 @@ class ProcessingResult:
     @param qr_url: Detected QR URL if present
     @param event_title: Event title (None in Stage 1, populated in Stage 2)
     @param venue_name: Venue name (None in Stage 1, populated in Stage 2)
+    @param vision_completed: Whether vision analysis completed (always False in Stage 1)
     """
     accepted: bool
     poster_id: Optional[str] = None
@@ -85,6 +86,7 @@ class ProcessingResult:
     qr_url: Optional[str] = None
     event_title: Optional[str] = None  # Populated in Stage 2 pre-enrichment
     venue_name: Optional[str] = None  # Populated in Stage 2 pre-enrichment
+    vision_completed: bool = False  # Stage 1 doesn't do vision, always False
 
 
 class CombinedProcessor:
@@ -146,7 +148,7 @@ class CombinedProcessor:
         
         # Parse metadata
         ingestion_metadata = IngestionMetadata(
-            user_provided_url=metadata.get('user_provided_url') if metadata else None,
+            user_provided_urls=metadata.get('user_provided_urls') if metadata else None,
             location_hint=metadata.get('location_hint') if metadata else None,
             extra_context=metadata.get('extra_context') if metadata else None,
             ticketing_url=metadata.get('ticketing_url') if metadata else None
@@ -342,14 +344,14 @@ class CombinedProcessor:
                 await conn.execute("""
                     UPDATE posters SET
                         file_path = $1,
-                        user_provided_url = $2,
+                        user_provided_urls = $2,
                         location_hint = $3,
                         extra_context = $4,
                         ticketing_url = $5,
                         status = $6,
                         updated_at = NOW()
                     WHERE poster_id = $7
-                """, stored_path, metadata.user_provided_url, metadata.location_hint,
+                """, stored_path, metadata.user_provided_urls, metadata.location_hint,
                     metadata.extra_context, metadata.ticketing_url, 'pending_pre_enrichment', poster_id)
             else:
                 # Insert new poster record
@@ -358,7 +360,7 @@ class CombinedProcessor:
                         text_hash, file_path, processing_date, total_processing_time,
                         vision_model, enrichment_providers, status,
                         sscd_embedding, embedding_model, embedding_extracted_at,
-                        user_provided_url, location_hint, extra_context, ticketing_url,
+                        user_provided_urls, location_hint, extra_context, ticketing_url,
                         region, website_url
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
                     RETURNING poster_id
@@ -376,7 +378,7 @@ class CombinedProcessor:
                     embedding_list,
                     "resnet50",
                     datetime.now(),
-                    metadata.user_provided_url,
+                    metadata.user_provided_urls,
                     metadata.location_hint,
                     metadata.extra_context,
                     metadata.ticketing_url,
@@ -391,12 +393,46 @@ class CombinedProcessor:
         """
         Trigger pre-enrichment via Cloud Pub/Sub.
         
-        In LOCAL_MODE, skips Pub/Sub publication (CLI will call stages directly).
+        In LOCAL_MODE, calls pre-enrichment synchronously.
         
         @param poster_id: UUID of poster to enrich
         """
         if os.getenv("LOCAL_MODE") == "true":
-            logger.info(f"🏠 LOCAL_MODE: Skipping Pub/Sub, poster {poster_id} ready for sync processing")
+            logger.info(f"🏠 LOCAL_MODE: Triggering full enrichment pipeline synchronously for poster {poster_id}")
+            try:
+                from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+                from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+                from apps.enrichment.config import load_config
+                
+                # Get database pool (reuse the one from CombinedProcessor)
+                enrichment_config = load_config()
+                
+                # Stage 2: Pre-enrichment
+                pre_processor = PreEnrichmentProcessor(self.db_pool, enrichment_config)
+                pre_result = await pre_processor.process(poster_id)
+                
+                if pre_result.success:
+                    logger.info(f"✅ Pre-enrichment completed for {poster_id} ({pre_result.processing_time:.2f}s)")
+                    
+                    # Stage 3: Deep enrichment
+                    try:
+                        deep_processor = DeepEnrichmentProcessor(self.db_pool, enrichment_config)
+                        deep_result = await deep_processor.process(poster_id)
+                        
+                        if deep_result.success:
+                            logger.info(f"✅ Deep enrichment completed for {poster_id} ({deep_result.processing_time:.2f}s, {deep_result.entities_enriched} entities)")
+                        else:
+                            logger.warning(f"⚠️  Deep enrichment failed for {poster_id}: {deep_result.error}")
+                            logger.info(f"   Poster is still enriched (Stage 2 complete)")
+                    except Exception as e:
+                        logger.warning(f"⚠️  Deep enrichment error for {poster_id}: {e}")
+                        logger.info(f"   Poster is still enriched (Stage 2 complete)")
+                else:
+                    logger.warning(f"⚠️  Pre-enrichment failed for {poster_id}: {pre_result.error}")
+            except Exception as e:
+                logger.error(f"❌ Failed to trigger enrichment in LOCAL_MODE: {e}", exc_info=True)
+                logger.info(f"   Poster {poster_id} stored with status='pending_pre_enrichment'")
+                logger.info(f"   You can manually trigger enrichment later")
             return
         
         try:

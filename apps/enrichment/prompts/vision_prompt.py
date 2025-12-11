@@ -235,6 +235,22 @@ VENUE EXTRACTION PRIORITY:
 4. Common patterns: "@ VenueName", "at VenueName", "in VenueName", "locatie: VenueName"
 5. For recurring events at a specific location, that location is the venue
 
+5. SOCIAL MEDIA VENUE PATTERNS (CRITICAL):
+   - "@venuename" (Instagram/social handle WITHOUT space) is OFTEN a venue
+   - Example: "@kapitaalutrecht" → extract "Kapitaal Utrecht" as venue entity
+   - Example: "@vogelfrei_utrecht" → extract "Vogelfrei Utrecht" as venue entity
+   - If handle contains city name (utrecht, amsterdam, rotterdam, etc.), it's VERY LIKELY a venue
+   - Extract venue name by splitting handle: "kapitaalutrecht" → "Kapitaal" + city from handle or location_hint
+   - Pattern: Look for "@" followed immediately by lowercase letters/numbers/underscores
+   - These handles are commonly used to tag venues on social media
+
+6. URL-BASED VENUE DETECTION:
+   - Domain names often contain venue names: "kapitaalutrecht.nl" → "Kapitaal Utrecht"
+   - Extract venue from URLs when visible in poster text or provided URLs
+   - Pattern: "venuenamecity.nl" or "venuename.nl" → extract "Venue Name" + city
+   - Combine with location_hint for disambiguation
+   - If URL domain matches an Instagram handle mentioned in text, it's DEFINITELY the venue
+
 6. CRITICAL HIERARCHY RULE: Venue names that appear DIRECTLY UNDER or ADJACENT TO the main event title 
    take precedence over ANY venue mentioned in body text
    - Pattern: "EVENT NAME / VENUE NAME" or "EVENT NAME\nVENUE NAME"

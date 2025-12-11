@@ -310,6 +310,7 @@ footer.footer {
 .poster-card-wrapper {
     display: block;
     position: relative;
+    overflow: hidden; /* Clip all content to prevent bleeding into adjacent cards */
     /* Inherit grid-item sizing from poster-wall */
 }
 
@@ -317,8 +318,7 @@ footer.footer {
 .poster-card {
     --accent-color: var(--accent-cyan, #95e6cb); /* Fallback to cyan */
     background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-bottom-width: 3px;
+    border: none; /* Edge-to-edge poster wall - no borders */
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
     position: relative;
@@ -339,7 +339,7 @@ footer.footer {
 /* Archive Card - Special styling */
 .poster-card.archive-trigger {
     --accent-color: #eab308; /* Yellow accent for archive */
-    border-bottom-color: #eab308;
+    /* No border - edge-to-edge wall. Color accent via glow on hover */
 }
 
 /* Archive Card Art Background */
@@ -382,11 +382,11 @@ footer.footer {
 }
 
 .poster-card:hover {
-    transform: translateY(-4px) scale(1.02);
-    border-color: var(--accent-color);
-    border-width: 2px;
-    border-bottom-width: 3px;
-    box-shadow: 8px 8px 0 var(--shadow), 0 0 40px color-mix(in srgb, var(--accent-color) 30%, transparent);
+    transform: translateY(-6px) scale(1.03);
+    box-shadow: 
+        0 12px 40px rgba(0, 0, 0, 0.5),
+        0 0 0 2px var(--accent-color),
+        0 0 50px color-mix(in srgb, var(--accent-color) 35%, transparent);
     z-index: 20; /* Higher z-index for pop-out effect above neighbors */
 }
 
@@ -410,7 +410,10 @@ footer.footer {
     }
     
     .poster-card:hover {
-        box-shadow: 8px 8px 0 var(--shadow), 0 0 20px rgba(149, 230, 203, 0.3);
+        box-shadow: 
+            0 12px 40px rgba(0, 0, 0, 0.5),
+            0 0 0 2px rgba(149, 230, 203, 1),
+            0 0 30px rgba(149, 230, 203, 0.3);
     }
 }
 
@@ -424,13 +427,13 @@ footer.footer {
     align-items: center;
     justify-content: center;
     position: relative;
-    /* Recessed shadow effect with accent color hint */
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 0 20px color-mix(in srgb, var(--accent-color) 5%, transparent);
+    /* Subtle inner shadow for depth - no external borders */
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
 }
 
 @supports not (color-mix(in srgb, red, transparent)) {
     .poster-image-container {
-        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+        box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
     }
 }
 
@@ -549,6 +552,26 @@ footer.footer {
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent) !important;
 }
 
+/* Venue Badge Overlay (on poster image) */
+.poster-venue-badge {
+    position: absolute;
+    bottom: 1em;
+    left: 1em;
+    z-index: 2;
+}
+
+.poster-venue-badge .venue-badge-city {
+    display: inline-block;
+    padding: 0.4em 0.7em;
+    background: var(--accent-color);
+    color: var(--bg-primary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
 /* Hover Overlay - Call to Action Only */
 .poster-card-overlay {
     position: absolute;
@@ -629,15 +652,15 @@ footer.footer {
 .poster-card-info {
     padding: 1.5em;
     padding-bottom: 1.25em; /* Ensure enough bottom padding for tags */
-    border-top: 1px solid var(--border-color);
+    border-top: none; /* Edge-to-edge: no borders */
     display: none; /* Hidden by default - shown on expand */
     flex-direction: column;
     flex-grow: 1;
     position: relative;
     z-index: 1;
-    overflow: visible; /* Allow tags to render fully */
-    /* Atmospheric glow background using accent color */
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 5%, transparent) 0%, transparent 40%);
+    overflow: hidden; /* Clip content to prevent bleeding */
+    /* Atmospheric glow background using accent color - stronger for visual separation */
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 8%, transparent) 0%, var(--bg-secondary) 100%);
 }
 
 /* Show info section when card is expanded */
@@ -647,7 +670,7 @@ footer.footer {
 
 @supports not (color-mix(in srgb, red, transparent)) {
     .poster-card-info {
-        background: linear-gradient(to bottom, rgba(149, 230, 203, 0.05) 0%, transparent 40%);
+        background: linear-gradient(to bottom, rgba(149, 230, 203, 0.08) 0%, var(--bg-secondary) 100%);
     }
 }
 
@@ -890,7 +913,7 @@ footer.footer {
     align-items: center;
     justify-content: center;
     position: relative;
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
 }
 
 .poster-card-meta {
@@ -1057,6 +1080,13 @@ footer.footer {
     background: #f59e0b;
     color: white;
     border-color: #f59e0b;
+}
+
+/* Override poster-type-badge rule for recurring tags */
+.poster-type-badge .tag-recurring {
+    background: #f59e0b !important;
+    color: white !important;
+    border-color: #f59e0b !important;
 }
 
 /* Rejected Poster Styles */
@@ -3629,6 +3659,11 @@ a:hover {
 
 .upload-dropzone-content {
     pointer-events: none;
+    /* Allow drag events to pass through to dropzone */
+}
+
+.upload-dropzone {
+    pointer-events: auto;
 }
 
 .upload-dropzone-icon {
@@ -3859,6 +3894,272 @@ a:hover {
     border: 1px solid var(--border-color);
     color: var(--fg-secondary);
     font-size: 0.9em;
+}
+
+/* Metadata Fields */
+.upload-metadata-fields {
+    margin-top: 1.5em;
+    margin-bottom: 1.5em;
+    padding: 1.5em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+}
+
+.upload-field-group {
+    margin-bottom: 1.5em;
+}
+
+.upload-field-group:last-child {
+    margin-bottom: 0;
+}
+
+.upload-field-label {
+    display: block;
+    color: var(--accent-cyan);
+    font-size: 0.9em;
+    font-weight: 700;
+    margin-bottom: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+}
+
+.upload-input,
+.upload-textarea {
+    width: 100%;
+    padding: 0.8em;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    transition: border-color 0.2s ease;
+    border-radius: 0;
+}
+
+.upload-input::placeholder,
+.upload-textarea::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.6;
+}
+
+.upload-input:focus,
+.upload-textarea:focus {
+    outline: none;
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 0 2px rgba(89, 194, 255, 0.1);
+}
+
+.upload-textarea {
+    min-height: 80px;
+    resize: vertical;
+}
+
+/* URL Input Rows */
+#upload-urls-container {
+    margin-bottom: 0.5em;
+}
+
+.upload-url-row {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
+    align-items: center;
+}
+
+.upload-url-row:last-child {
+    margin-bottom: 0;
+}
+
+.upload-url-input {
+    flex: 1;
+    padding: 0.8em;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    transition: border-color 0.2s ease;
+    border-radius: 0;
+}
+
+.upload-url-input::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.6;
+}
+
+.upload-url-input:focus {
+    outline: none;
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 0 2px rgba(89, 194, 255, 0.1);
+}
+
+.btn-remove-url {
+    padding: 0.5em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-red);
+    color: var(--accent-red);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.btn-remove-url:hover {
+    background: var(--accent-red);
+    color: var(--bg-primary);
+}
+
+.btn-add-url {
+    padding: 0.6em 1em;
+    background: var(--bg-primary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.btn-add-url:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Toast Notifications */
+.toast-container {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    pointer-events: none;
+}
+
+.toast {
+    background: var(--bg-secondary);
+    border: 2px solid var(--accent-cyan);
+    padding: 1em 1.5em;
+    min-width: 300px;
+    max-width: 400px;
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    pointer-events: auto;
+    animation: toast-slide-in 0.3s ease-out;
+    position: relative;
+}
+
+.toast-success {
+    border-color: var(--accent-green);
+}
+
+.toast-error {
+    border-color: var(--accent-red);
+}
+
+.toast-info {
+    border-color: var(--accent-cyan);
+}
+
+.toast-title {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    font-size: 0.95em;
+    margin-bottom: 0.5em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.toast-success .toast-title {
+    color: var(--accent-green);
+}
+
+.toast-error .toast-title {
+    color: var(--accent-red);
+}
+
+.toast-message {
+    color: var(--fg-secondary);
+    line-height: 1.5;
+    margin-bottom: 0.5em;
+}
+
+.toast-link {
+    color: var(--accent-cyan);
+    text-decoration: underline;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.toast-link:hover {
+    color: var(--accent-yellow);
+}
+
+.toast-close {
+    position: absolute;
+    top: 0.5em;
+    right: 0.5em;
+    background: transparent;
+    border: none;
+    color: var(--fg-tertiary);
+    font-size: 1.2em;
+    cursor: pointer;
+    padding: 0;
+    width: 1.5em;
+    height: 1.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.toast-close:hover {
+    color: var(--fg-primary);
+}
+
+.toast-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: var(--accent-cyan);
+    animation: toast-progress linear;
+}
+
+.toast-success .toast-progress {
+    background: var(--accent-green);
+}
+
+.toast-error .toast-progress {
+    background: var(--accent-red);
+}
+
+@keyframes toast-slide-in {
+    from {
+        transform: translateX(400px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes toast-progress {
+    from {
+        width: 100%;
+    }
+    to {
+        width: 0%;
+    }
 }
 
 /* Cropper.js overrides for terminal theme */

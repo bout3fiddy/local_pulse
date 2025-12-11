@@ -5,7 +5,7 @@ Purpose:
     Pydantic models for API request validation and response serialization.
 """
 
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, HttpUrl, field_validator
 
 
@@ -56,17 +56,40 @@ class UploadRequest(BaseModel):
     
     All fields are optional - user can provide additional context when uploading.
     
-    @param user_provided_url: User-provided website URL (max 2000 chars, HTTP/HTTPS only)
+    @param user_provided_urls: List of user-provided website URLs (max 2000 chars each, HTTP/HTTPS only)
     @param location_hint: Location hint for venue resolution (max 255 chars)
     @param extra_context: Additional context about the event (max 1000 chars)
     @param ticketing_url: Ticketing/purchase URL (max 2000 chars, HTTP/HTTPS only)
     """
-    user_provided_url: Optional[str] = None
+    user_provided_urls: Optional[List[str]] = None
     location_hint: Optional[str] = None
     extra_context: Optional[str] = None
     ticketing_url: Optional[str] = None
     
-    @field_validator('user_provided_url', 'ticketing_url')
+    @field_validator('user_provided_urls')
+    @classmethod
+    def validate_urls(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        """Validate URL list fields are HTTP/HTTPS and within length limits."""
+        if v is None:
+            return v
+        validated = []
+        for url in v:
+            if not url or not isinstance(url, str):
+                continue
+            url = url.strip()
+            if not url:
+                continue
+            if len(url) > 2000:
+                raise ValueError('URL must be 2000 characters or less')
+            if not (url.startswith('http://') or url.startswith('https://')):
+                raise ValueError('URL must start with http:// or https://')
+            # Block localhost and file:// for security
+            if 'localhost' in url.lower() or '127.0.0.1' in url or url.startswith('file://'):
+                raise ValueError('Localhost and file:// URLs are not allowed')
+            validated.append(url)
+        return validated if validated else None
+    
+    @field_validator('ticketing_url')
     @classmethod
     def validate_url(cls, v: Optional[str]) -> Optional[str]:
         """Validate URL fields are HTTP/HTTPS and within length limits."""

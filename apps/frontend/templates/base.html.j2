@@ -67,7 +67,7 @@
                     <div class="upload-dropzone-content">
                         <div class="upload-dropzone-icon">📷</div>
                         <p class="upload-dropzone-text">
-                            <strong>Click to select</strong> or drag and drop
+                            <strong>Click to select</strong>, drag and drop, or <strong>paste</strong>
                         </p>
                         <p class="upload-dropzone-hint">PNG, JPG up to 20MB</p>
                     </div>
@@ -81,6 +81,28 @@
                     <div class="upload-file-info">
                         <span id="upload-file-name"></span>
                         <button class="btn-remove-file" id="btn-remove-file">✕ Remove</button>
+                    </div>
+                </div>
+                
+                <!-- Metadata fields (shown when file is selected) -->
+                <div class="upload-metadata-fields" id="upload-metadata-fields" style="display: none;">
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ WEBSITE URLS ]</label>
+                        <div id="upload-urls-container">
+                            <div class="upload-url-row">
+                                <input type="url" class="upload-url-input" placeholder="https://...">
+                                <button type="button" class="btn-remove-url" style="display: none;">✕</button>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-add-url" id="btn-add-url">+ ADD URL</button>
+                    </div>
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ LOCATION ]</label>
+                        <input type="text" id="upload-location" class="upload-input" placeholder="e.g., Utrecht, Amsterdam">
+                    </div>
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ ADDITIONAL CONTEXT ]</label>
+                        <textarea id="upload-context" class="upload-textarea" placeholder="Any extra info about the event..."></textarea>
                     </div>
                 </div>
                 
@@ -137,6 +159,9 @@
             </div>
         </div>
     </div>
+    
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
 
     <!-- Cropper.js library -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -182,6 +207,8 @@
     <script>
         // Pass LOCAL_MODE to JavaScript
         window.LOCAL_MODE = {{ 'true' if local_mode else 'false' }};
+        // Pass ingestion API URL
+        window.INGESTION_API_URL = {{ ingestion_api_url|tojson }};
     </script>
     
     <script src="/static/js/upload-modal.js"></script>

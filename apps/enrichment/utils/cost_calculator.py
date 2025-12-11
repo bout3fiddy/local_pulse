@@ -495,14 +495,19 @@ class CostTracker:
         """
         Calculate cost for Google Knowledge Graph API calls.
 
-        @param queries: Number of queries made
-        @return: Cost in USD (currently free within quota)
-        """
-        # Google KG is free within the 100k daily quota
-        # For simplicity, we assume we're within quota
-        cost = queries * GOOGLE_KG_PRICING["cost_per_call"]
+        NOTE: For realistic cost estimates, we assume queries exceed the free quota and use
+        the paid rate. This provides more accurate cost projections for production usage.
 
-        logger.debug(f"Google KG cost calculated: {queries} queries, cost=${cost:.6f}")
+        @param queries: Number of queries made
+        @return: Cost in USD
+        """
+        # For realistic cost estimates, assume we exceed free quota and charge paid rate
+        cost = queries * GOOGLE_KG_PRICING["quota_exceeded_cost_per_call"]
+
+        logger.debug(
+            f"Google KG cost calculated: {queries} queries, "
+            f"cost=${cost:.6f} (paid tier rate, ignoring free quota)"
+        )
         return cost
 
     def calculate_google_cse_cost(
@@ -513,13 +518,16 @@ class CostTracker:
         """
         Calculate cost for Google Custom Search API calls using official pricing.
 
+        NOTE: For realistic cost estimates, we assume all queries are charged at paid tier rates,
+        ignoring free tier quotas. This provides more accurate cost projections for production usage.
+
         Based on official pricing from developers.google.com/custom-search/v1/overview:
-        - 100 search queries per day for free
-        - Additional requests cost $5 per 1000 queries, up to 10k queries per day
+        - Paid tier: $5 per 1000 queries ($0.005 per query)
+        - Up to 10k queries per day maximum
 
         @param queries: Number of queries to make
         @type queries: int
-        @param daily_usage: Current daily usage (for free tier calculation)
+        @param daily_usage: Current daily usage (for limit checking only, not for free tier calculation)
         @type daily_usage: int
         @return: Cost in USD
         @rtype: float
@@ -538,25 +546,13 @@ class CostTracker:
                     f"Google Custom Search daily limit exceeded: {total_daily_queries} > {max_daily}"
                 )
 
-            free_daily_quota = GOOGLE_CSE_PRICING["free_tier"]["queries_per_day"]
-
-            # Calculate free queries
-            if daily_usage < free_daily_quota:
-                free_queries_available = free_daily_quota - daily_usage
-                free_queries_used = min(queries, free_queries_available)
-                paid_queries = queries - free_queries_used
-            else:
-                free_queries_used = 0
-                paid_queries = queries
-
-            # Calculate cost for paid queries
+            # Always charge paid tier rate for realistic cost estimates
             cost_per_query = GOOGLE_CSE_PRICING["paid_tier"]["cost_per_query"]
-            total_cost = paid_queries * cost_per_query
+            total_cost = queries * cost_per_query
 
             logger.debug(
                 f"Google CSE cost calculated: {queries} queries, "
-                f"free={free_queries_used}, paid={paid_queries}, "
-                f"daily_usage={daily_usage}, cost=${total_cost:.6f}"
+                f"cost=${total_cost:.6f} (paid tier rate, ignoring free quota)"
             )
 
             return total_cost
@@ -573,9 +569,12 @@ class CostTracker:
         """
         Calculate cost for Google Places API calls using tiered pricing.
 
+        NOTE: For realistic cost estimates, we assume all requests are charged at paid tier rates,
+        ignoring free tier caps. This provides more accurate cost projections for production usage.
+
         @param operation: Type of operation ("text_search", "nearby_search", "place_details")
         @param requests: Number of requests made
-        @param monthly_usage: Current monthly usage (for tiered pricing)
+        @param monthly_usage: Current monthly usage (for tiered pricing calculation only)
         @return: Cost in USD
         """
         try:
@@ -590,29 +589,28 @@ class CostTracker:
             pricing_key = operation_map.get(operation, GOOGLE_PLACES_PRICING["default_operation"])
             pricing_info = GOOGLE_PLACES_PRICING[pricing_key]
 
-            # Check if within free cap
-            free_cap = pricing_info["free_cap"]
-            if monthly_usage + requests <= free_cap:
-                total_cost = 0.0
-                logger.debug(f"Google Places request within free cap: {requests} requests")
-            else:
-                # Calculate cost based on tiered pricing
-                # For simplicity, use the first tier pricing (most common case)
+            # Calculate cost based on tiered pricing
+            # Determine which tier we're in based on total monthly usage
+            total_monthly_usage = monthly_usage + requests
+            
+            if total_monthly_usage <= 100_000:
                 cost_per_1000 = pricing_info["cost_per_1000"]["0_to_100k"]
+            elif total_monthly_usage <= 500_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["100k_to_500k"]
+            elif total_monthly_usage <= 1_000_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["500k_to_1m"]
+            elif total_monthly_usage <= 5_000_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["1m_to_5m"]
+            else:
+                cost_per_1000 = pricing_info["cost_per_1000"]["5m_plus"]
 
-                # Only charge for requests beyond free cap
-                billable_requests = max(0, (monthly_usage + requests) - free_cap)
-                if monthly_usage < free_cap:
-                    billable_requests = requests - (free_cap - monthly_usage)
-                else:
-                    billable_requests = requests
-
-                total_cost = (billable_requests / 1000) * cost_per_1000
+            # Always charge all requests at the appropriate tier rate (ignoring free cap)
+            total_cost = (requests / 1000) * cost_per_1000
 
             logger.debug(
                 f"Google Places cost calculated: {operation}, "
                 f"requests={requests}, monthly_usage={monthly_usage}, "
-                f"cost=${total_cost:.6f}"
+                f"tier_rate=${cost_per_1000}/1k, cost=${total_cost:.6f} (paid tier rate, ignoring free cap)"
             )
 
             return total_cost

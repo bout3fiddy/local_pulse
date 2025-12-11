@@ -25,13 +25,13 @@ from apps.ingestion.extractors.qr_decoder import decode_qr_with_qreader
 def test_ingestion_metadata_creation():
     """Test IngestionMetadata dataclass creation."""
     metadata = IngestionMetadata(
-        user_provided_url="https://venue.nl/event",
+        user_provided_urls=["https://venue.nl/event"],
         location_hint="Utrecht, Netherlands",
         extra_context="Free entry before 11pm",
         ticketing_url="https://tickets.nl/event"
     )
     
-    assert metadata.user_provided_url == "https://venue.nl/event"
+    assert metadata.user_provided_urls == ["https://venue.nl/event"]
     assert metadata.location_hint == "Utrecht, Netherlands"
     assert metadata.extra_context == "Free entry before 11pm"
     assert metadata.ticketing_url == "https://tickets.nl/event"
@@ -41,7 +41,7 @@ def test_ingestion_metadata_optional_fields():
     """Test IngestionMetadata with optional fields."""
     metadata = IngestionMetadata()
     
-    assert metadata.user_provided_url is None
+    assert metadata.user_provided_urls is None
     assert metadata.location_hint is None
     assert metadata.extra_context is None
     assert metadata.ticketing_url is None
@@ -197,7 +197,7 @@ async def test_process_image_accepts_unique_poster(mock_db_pool, mock_config, sa
                     processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
                     
                     metadata = {
-                        'user_provided_url': 'https://venue.nl/event',
+                        'user_provided_urls': ['https://venue.nl/event'],
                         'location_hint': 'Utrecht, Netherlands'
                     }
                     
@@ -244,7 +244,7 @@ async def test_process_image_with_metadata(mock_db_pool, mock_config, sample_ima
                     processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
                     
                     metadata = {
-                        'user_provided_url': 'https://venue.nl/event',
+                        'user_provided_urls': ['https://venue.nl/event'],
                         'location_hint': 'Utrecht',
                         'extra_context': 'Free entry',
                         'ticketing_url': 'https://tickets.nl/event'

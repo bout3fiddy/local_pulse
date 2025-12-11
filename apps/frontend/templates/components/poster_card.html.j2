@@ -79,7 +79,7 @@
             </div>
             {% endif %}
             
-            <!-- Event Type Badge Overlay (bottom-left) -->
+            <!-- Event Type Badge Overlay (top-right) -->
             <div class="poster-type-badge">
                 {% if event.is_recurring %}
                 <span class="tag tag-recurring tag-pill">RECURRING</span>
@@ -90,6 +90,15 @@
                 </span>
                 {% endif %}
             </div>
+            
+            <!-- Venue Badge Overlay (bottom-left) -->
+            {% if event.venue_name or event.venue_city %}
+            <div class="poster-venue-badge">
+                {% if event.venue_city %}
+                <span class="venue-badge-city">{{ event.venue_city.upper() }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
             
             {% else %}
             <!-- Empty State - SVG Pattern -->
