@@ -230,7 +230,7 @@ def _build_extraction_prompt(
 CRITICAL: The poster text is the PRIMARY source of information. Extract dates, times, location, pricing, and other event details directly from the poster text below.
 
 POSTER TEXT:
-{poster_text[:1000]}
+{poster_text[:10000] if len(poster_text) > 10000 else poster_text}
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
@@ -305,7 +305,7 @@ CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanati
     return f"""Extract structured event information from the following website content.
 
 POSTER TEXT:
-{poster_text[:500]}
+{poster_text[:10000] if len(poster_text) > 10000 else poster_text}
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 

@@ -30,6 +30,7 @@ from .rich_utils import (
     progress_context,
     setup_rich_logging,
 )
+from .text_utils import smart_truncate, smart_truncate_json
 
 __all__ = [
     # Cost tracking
@@ -46,5 +47,9 @@ __all__ = [
     'print_success',
     'print_error',
     'print_warning',
-    'progress_context'
+    'progress_context',
+    
+    # Text utilities
+    'smart_truncate',
+    'smart_truncate_json'
 ]
