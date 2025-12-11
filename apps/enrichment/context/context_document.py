@@ -349,7 +349,12 @@ class ContextDocumentBuilder:
             # Add brief description if available
             description = entity.get('description') or entity.get('biography', '')
             if description:
-                brief = description[:150] + "..." if len(description) > 150 else description
+                MAX_DESCRIPTION_CHARS = 2_000  # Increased from 150 - descriptions are valuable context
+                brief = (
+                    description[:MAX_DESCRIPTION_CHARS] + "..." 
+                    if len(description) > MAX_DESCRIPTION_CHARS 
+                    else description
+                )
                 line += f"\n  {brief}"
             
             parts.append(line)

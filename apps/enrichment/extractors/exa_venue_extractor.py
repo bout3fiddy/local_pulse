@@ -329,8 +329,13 @@ class ExaVenueExtractor:
         if not self.llm_available:
             return None
         
-        # Limit text length to avoid token limits
-        text_snippet = website_text[:5000]  # First 5000 chars should contain address
+        # Limit text length only if extremely large (most website text is <50K chars)
+        MAX_WEBSITE_TEXT_CHARS = 50_000
+        text_snippet = (
+            website_text[:MAX_WEBSITE_TEXT_CHARS] 
+            if len(website_text) > MAX_WEBSITE_TEXT_CHARS 
+            else website_text
+        )
         
         prompt = f"""Extract the full street address for "{venue_name}" from this website content.
 

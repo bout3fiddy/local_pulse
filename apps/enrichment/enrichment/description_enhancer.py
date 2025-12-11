@@ -245,14 +245,24 @@ class EventDescriptionEnhancer:
         
         sections.append(f"\nVISION CONTEXT:\n" + '\n'.join(context_parts))
         
-        # Poster text (truncated)
+        # Poster text (truncated only if extremely large)
+        MAX_POSTER_TEXT_CHARS = 10_000
         if poster_text:
-            truncated_text = poster_text[:500] if len(poster_text) > 500 else poster_text
+            truncated_text = (
+                poster_text[:MAX_POSTER_TEXT_CHARS] 
+                if len(poster_text) > MAX_POSTER_TEXT_CHARS 
+                else poster_text
+            )
             sections.append(f"\nPOSTER TEXT:\n{truncated_text}")
         
-        # Context document (if available)
+        # Context document (if available, truncated only if extremely large)
+        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
         if context_document:
-            truncated_context = context_document[:800] if len(context_document) > 800 else context_document
+            truncated_context = (
+                context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
+                if len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
+                else context_document
+            )
             sections.append(f"\nCONTEXT DOCUMENT:\n{truncated_context}")
         
         # Build final prompt

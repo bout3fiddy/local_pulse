@@ -859,13 +859,19 @@ class EnrichmentWithVision:
             
             # Build entity summary for screening
             entity_summaries = []
+            MAX_ENTITY_DESCRIPTION_CHARS = 2_000  # Increased from 200 - descriptions are valuable context
             for i, entity in enumerate(entities):
+                description = entity.get('biography', '') or entity.get('description', '') or ''
                 entity_summaries.append({
                     'index': i,
                     'name': entity.get('name', ''),
                     'type': entity.get('entity_type', ''),
                     'confidence': entity.get('confidence', 0),
-                    'description': (entity.get('biography', '') or entity.get('description', '') or '')[:200]
+                    'description': (
+                        description[:MAX_ENTITY_DESCRIPTION_CHARS] 
+                        if len(description) > MAX_ENTITY_DESCRIPTION_CHARS 
+                        else description
+                    )
                 })
             
             # Use a capable model for this important screening task
@@ -876,18 +882,30 @@ class EnrichmentWithVision:
                 model=screening_model
             )
             
-            # Truncate context_document for prompt
-            truncated_context_document = context_document[:1000] if context_document else ''
+            # Truncate context_document and poster_text only if extremely large
+            MAX_POSTER_TEXT_CHARS = 10_000
+            MAX_CONTEXT_DOCUMENT_CHARS = 50_000
+            
+            truncated_poster_text = (
+                poster_text[:MAX_POSTER_TEXT_CHARS] 
+                if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS 
+                else (poster_text or 'N/A')
+            )
+            truncated_context_document = (
+                context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
+                if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
+                else (context_document or 'N/A')
+            )
             
             prompt = f"""You are validating extracted entities for an event poster. The event could be ANY type: concert, art market, protest, language cafe, community gathering, workshop, etc.
 
 EVENT CONTEXT:
 - Event Title: {event_title}
 - Theme: {theme}
-- Poster Text: {poster_text[:800] if poster_text else 'N/A'}
+- Poster Text: {truncated_poster_text}
 
 CONTEXT DOCUMENT (scraped from user-provided URL):
-{truncated_context_document if truncated_context_document else 'N/A'}
+{truncated_context_document}
 
 ENTITIES TO VALIDATE:
 {json.dumps(entity_summaries, indent=2)}
