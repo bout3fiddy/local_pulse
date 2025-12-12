@@ -59,6 +59,12 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.extractors.base import (
+    WebSearchExtractor,
+    SearchResult,
+    SearchResponse,
+    EntityEnrichmentResult,
+)
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
     CostCalculationError,
@@ -88,12 +94,14 @@ class GoogleCustomSearchConfigurationError(GoogleCustomSearchAPIError):
     pass
 
 
-class GoogleCustomSearchExtractor:
+class GoogleCustomSearchExtractor(WebSearchExtractor):
     """
     Google Custom Search API client for web search and information extraction.
 
     Provides a simple interface to query the Google Custom Search API and retrieve
     structured web search results with proper error handling and cost tracking.
+    
+    Implements WebSearchExtractor interface for interchangeability with ExaExtractor.
     """
 
     def __init__(self, api_key: Optional[str] = None, cse_id: Optional[str] = None):
@@ -142,6 +150,16 @@ class GoogleCustomSearchExtractor:
             logger.exception(f"Failed to initialize Google Custom Search client: {e}")
             raise GoogleCustomSearchConfigurationError(f"Failed to initialize Google Custom Search client: {e}") from e
 
+    @property
+    def provider_name(self) -> str:
+        """Return provider identifier."""
+        return "google_cse"
+
+    @property
+    def is_available(self) -> bool:
+        """Check if provider is properly configured."""
+        return bool(self.api_key and self.cse_id and self.service)
+
     def search(
         self,
         query: str,
@@ -154,8 +172,12 @@ class GoogleCustomSearchExtractor:
         file_type: Optional[str] = None,
         date_restrict: Optional[str] = None,
         safe_search: str = "active",
-        search_type: Optional[str] = None
-    ) -> dict[str, Any]:
+        search_type: Optional[str] = None,
+        location_hint: Optional[str] = None,  # NEW: For gl parameter extraction
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
+    ) -> SearchResponse:
         """
         Execute comprehensive Google Custom Search query with all available parameters.
 
@@ -181,8 +203,8 @@ class GoogleCustomSearchExtractor:
         @type safe_search: str
         @param search_type: Search type ('image' for image search)
         @type search_type: Optional[str]
-        @return: Comprehensive structured search results
-        @rtype: Dict[str, Any]
+        @return: SearchResponse with standardized results
+        @rtype: SearchResponse
         @raises: GoogleCustomSearchAPIError for API-related failures
         """
         if not query or not query.strip():
@@ -231,6 +253,13 @@ class GoogleCustomSearchExtractor:
                 search_params["dateRestrict"] = date_restrict
             if search_type:
                 search_params["searchType"] = search_type
+            
+            # Extract geolocation code from location_hint (LLM-based, no hardcoded lists)
+            if location_hint:
+                gl_code = self._extract_country_code(location_hint, poster_id=poster_id, run_id=run_id, stage=stage)
+                if gl_code:
+                    search_params["gl"] = gl_code
+                    logger.debug(f"Using geolocation gl={gl_code} from location_hint: {location_hint}")
 
             # Execute search
             response = self.service.cse().list(**search_params).execute()
@@ -254,10 +283,14 @@ class GoogleCustomSearchExtractor:
                         "num_results": num_results,
                         "start_index": start_index,
                         "language": language,
-                        "country": country
+                        "country": country,
+                        "queries": 1  # Track query count
                     },
                     duration_ms=response_time * 1000,
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(f"Google Custom Search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
@@ -279,7 +312,28 @@ class GoogleCustomSearchExtractor:
                 }
             )
 
-            return processed_response
+            # Convert to standardized SearchResponse
+            standardized_results = [
+                SearchResult(
+                    url=item.get("link", ""),
+                    title=item.get("title", ""),
+                    snippet=item.get("snippet", ""),
+                    domain=item.get("display_link", ""),
+                    published_date=item.get("published_date"),
+                    author=item.get("author"),
+                )
+                for item in processed_response.get("items", [])
+            ]
+
+            return SearchResponse(
+                query=query,
+                provider=self.provider_name,
+                results=standardized_results,
+                total_results=processed_response.get("search_information", {}).get("total_results", 0),
+                response_time=response_time,
+                cost=cost,
+                raw_response=processed_response,
+            )
 
         except HttpError as e:
             error_details = self._extract_error_details(e)
@@ -360,12 +414,16 @@ class GoogleCustomSearchExtractor:
         entity_name: str,
         entity_type: str = "Unknown",
         num_results: int = DEFAULT_MAX_RESULTS,
+        location_hint: Optional[str] = None,  # NEW: For gl parameter
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
         **search_kwargs
-    ) -> dict[str, Any]:
+    ) -> EntityEnrichmentResult:
         """
         Search with Google CSE and synthesize results using Gemini 2.5 Flash Lite.
 
-        Returns JSON compatible with entity enrichment analysis format.
+        Returns standardized EntityEnrichmentResult compatible with entity enrichment analysis format.
 
         @param query: Search query string
         @type query: str
@@ -376,24 +434,32 @@ class GoogleCustomSearchExtractor:
         @param num_results: Number of results to return
         @type num_results: int
         @param search_kwargs: Additional search parameters
-        @return: Entity enrichment compatible JSON with AI-generated description
-        @rtype: Dict[str, Any]
+        @return: EntityEnrichmentResult with enriched entity data
+        @rtype: EntityEnrichmentResult
         """
         if not self.ai_synthesis_available:
             raise GoogleCustomSearchAPIError("AI synthesis not available - OpenRouter client not initialized")
 
         logger.info(f"Performing AI-enhanced search for entity: {entity_name} ({entity_type})")
 
-        # Perform Google Custom Search
-        search_results = self.search(query=query, num_results=num_results, **search_kwargs)
+        # Perform Google Custom Search with location_hint for gl parameter
+        search_response = self.search(
+            query=query,
+            num_results=num_results,
+            location_hint=location_hint,  # Pass location_hint for geolocation
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            **search_kwargs
+        )
 
         # Extract snippets for AI processing
         snippets = []
         urls = []
-        for item in search_results.get("items", []):
-            if item.get("snippet"):
-                snippets.append(item["snippet"])
-                urls.append(item.get("link", ""))
+        for result in search_response.results:
+            if result.snippet:
+                snippets.append(result.snippet)
+                urls.append(result.url)
 
         if not snippets:
             raise GoogleCustomSearchAPIError(f"No snippets found for entity {entity_name} - this indicates a search quality issue")
@@ -404,20 +470,35 @@ class GoogleCustomSearchExtractor:
             entity_type=entity_type,
             snippets=snippets,
             urls=urls,
-            query=query
+            query=query,
+            location_hint=location_hint,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         # Combine search results with AI synthesis
         enhanced_response = self._create_entity_enrichment_response(
             entity_name=entity_name,
             entity_type=entity_type,
-            search_results=search_results,
+            search_results=search_response.raw_response,
             ai_synthesis=ai_response,
             query=query
         )
 
         logger.info(f"AI-enhanced search completed for {entity_name}")
-        return enhanced_response
+        
+        # Convert to standardized EntityEnrichmentResult
+        return EntityEnrichmentResult(
+            query=query,
+            entity_name=entity_name,
+            provider=self.provider_name,
+            entity=enhanced_response.get("entity", {}),
+            search_metadata=enhanced_response.get("search_metadata", {}),
+            ai_generated_summary=enhanced_response.get("ai_generated_summary", {}),
+            raw_search_results=enhanced_response.get("raw_search_results", {}),
+            cost_breakdown=enhanced_response.get("cost_breakdown", {}),
+        )
 
     def search_with_multi_query_ai_synthesis(
         self,
@@ -426,6 +507,9 @@ class GoogleCustomSearchExtractor:
         location: str = "Utrecht",
         base_query: str = None,  # NEW: Vision-generated query with context
         num_results: int = DEFAULT_MAX_RESULTS,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
         **search_kwargs
     ) -> dict[str, Any]:
         """
@@ -473,18 +557,31 @@ class GoogleCustomSearchExtractor:
                 logger.info(f"Multi-query search {i}/{len(search_queries)}: '{search_query}'")
                 
                 # Perform individual search
-                search_results = self.search(query=search_query, num_results=num_results, **search_kwargs)
+                search_response = self.search(
+                    query=search_query,
+                    num_results=num_results,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                    **search_kwargs
+                )
                 
                 # Collect snippets and URLs
-                for item in search_results.get("items", []):
-                    if item.get("snippet") and item.get("link"):
+                for result in search_response.results:
+                    if result.snippet and result.url:
                         # Avoid duplicates
-                        if item["link"] not in all_urls:
-                            all_snippets.append(item["snippet"])
-                            all_urls.append(item["link"])
-                            combined_search_results["items"].append(item)
+                        if result.url not in all_urls:
+                            all_snippets.append(result.snippet)
+                            all_urls.append(result.url)
+                            # Add to combined results dict for backward compatibility
+                            combined_search_results["items"].append({
+                                "link": result.url,
+                                "title": result.title,
+                                "snippet": result.snippet,
+                                "display_link": result.domain,
+                            })
                 
-                logger.info(f"Query {i} found {len(search_results.get('items', []))} results")
+                logger.info(f"Query {i} found {len(search_response.results)} results")
                 
             except Exception as e:
                 logger.warning(f"Multi-query search {i} failed: {e}")
@@ -501,7 +598,11 @@ class GoogleCustomSearchExtractor:
             entity_type=entity_type,
             snippets=all_snippets,
             urls=all_urls,
-            query=f"Multi-query search: {', '.join(search_queries)}"
+            query=f"Multi-query search: {', '.join(search_queries)}",
+            location_hint=location,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         # Create enhanced response with combined search results
@@ -519,7 +620,18 @@ class GoogleCustomSearchExtractor:
         enhanced_response["search_metadata"]["unique_results"] = len(all_snippets)
 
         logger.info(f"Multi-query AI-enhanced search completed for {entity_name}")
-        return enhanced_response
+        
+        # Convert to standardized EntityEnrichmentResult
+        return EntityEnrichmentResult(
+            query=f"Multi-query: {entity_name}",
+            entity_name=entity_name,
+            provider=self.provider_name,
+            entity=enhanced_response.get("entity", {}),
+            search_metadata=enhanced_response.get("search_metadata", {}),
+            ai_generated_summary=enhanced_response.get("ai_generated_summary", {}),
+            raw_search_results=enhanced_response.get("raw_search_results", {}),
+            cost_breakdown=enhanced_response.get("cost_breakdown", {}),
+        )
 
     def _synthesize_with_gemini(
         self,
@@ -527,7 +639,11 @@ class GoogleCustomSearchExtractor:
         entity_type: str,
         snippets: list[str],
         urls: list[str],
-        query: str
+        query: str,
+        location_hint: Optional[str] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> dict[str, Any]:
         """
         Use Gemini 2.5 Flash Lite to synthesize search snippets into structured entity information.
@@ -549,6 +665,26 @@ CRITICAL EXTRACTION RULES:
 ENTITY FOCUS: Only extract information that is clearly and directly about "{entity_name}".
 EXCLUDE: Information about other people, even if mentioned in the same articles/pages.
 
+LOCATION CONTEXT: This entity is associated with an event in {location_hint or "Unknown location"}.
+CRITICAL: Use this location to disambiguate between people with the same or similar names.
+- Prioritize information about entities active in or near this location
+- If search results contain multiple people with similar names in different locations, 
+  select ONLY the one geographically closest to the event location
+- REJECT websites/profiles clearly belonging to different people in unrelated countries/cities
+  (e.g., if event is in Utrecht/Netherlands, REJECT websites for people based in Paris/France, NYC/USA, or other distant locations)
+- For website extraction: Only extract websites that belong to the person active near the event location
+- If location context is "{location_hint}", prioritize entities mentioned in connection with Netherlands, Amsterdam, Utrecht, Rotterdam, or nearby Dutch cities
+
+WRITING STYLE (CRITICAL):
+- Be direct and declarative: "X is a Y" not "X is identified as a Y"
+- Avoid hedging language: no "is identified as", "is considered", "is known for", "appears to be", "is listed as", "is mentioned in"
+- State facts confidently when evidence supports them
+- If information is uncertain, omit it rather than hedge
+- Write descriptions in active, definitive voice
+- NEVER include meta-commentary about the search process (e.g., "No information found", "could not be confirmed", "in the provided results", "No direct association...is confirmed")
+- NEVER mention what was NOT found - only state what WAS found
+- Keep descriptions focused on positive facts only
+
 Search Results:
 {context}
 
@@ -558,7 +694,7 @@ Search Results:
         "entity_type": "Determine the most accurate type (Artist, Venue, Event, Organization, Person, Group, etc.)",
         "confidence": 0.0-1.0,
         "insights": "Brief insights about what {entity_name} specifically is and does",
-        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context",
+        "description": "Comprehensive 2-3 sentence description about {entity_name} only, synthesizing verified information including location, specialization, notable work, dates, and context. Use direct, declarative language (e.g., '{entity_name} is a Producer & DJ' not '{entity_name} is identified as a Producer & DJ'). Avoid hedging phrases.",
         "key_facts": [
             "List of 3-5 key factual points specifically about {entity_name}"
         ],
@@ -635,7 +771,10 @@ FORMAT REQUIREMENTS:
         # Call Gemini 2.5 Flash Lite using generate_text method
         ai_content = self.openrouter_client.generate_text(
             query=prompt,
-            temperature=0.3  # Moderate temperature for comprehensive extraction while maintaining consistency
+            temperature=0.3,  # Moderate temperature for comprehensive extraction while maintaining consistency
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
 
         if not ai_content:
@@ -1046,6 +1185,74 @@ FORMAT REQUIREMENTS:
         """Get current timestamp in ISO format."""
         from datetime import datetime
         return datetime.now().isoformat()
+    
+    def _extract_country_code(
+        self, 
+        location_hint: str,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
+    ) -> Optional[str]:
+        """
+        Extract ISO 3166-1 alpha-2 country code from location string using LLM.
+        
+        Works for any language, city name, or location format:
+        - "Utrecht, Netherlands" -> "NL"
+        - "Berlin" -> "DE"
+        - "東京" -> "JP"
+        - "São Paulo, Brasil" -> "BR"
+        
+        No hardcoded lists - LLM understands context and languages.
+        
+        @param location_hint: Location string from user input
+        @type location_hint: str
+        @param poster_id: Poster ID for telemetry tracking
+        @type poster_id: Optional[str]
+        @param run_id: Run ID for telemetry tracking
+        @type run_id: Optional[str]
+        @param stage: Stage identifier for telemetry tracking
+        @type stage: Optional[str]
+        @return: ISO country code (2 letters) or None if extraction fails
+        @rtype: Optional[str]
+        """
+        if not location_hint or not location_hint.strip():
+            return None
+        
+        # Use OpenRouter client if available (for LLM extraction)
+        if not hasattr(self, 'openrouter_client') or not self.openrouter_client:
+            logger.debug("OpenRouter client not available for country code extraction")
+            return None
+        
+        try:
+            prompt = f"""Extract the ISO 3166-1 alpha-2 country code for this location.
+Return ONLY the 2-letter code (e.g., NL, DE, JP, US) or "UNKNOWN" if unclear.
+
+Location: {location_hint}
+
+Country code:"""
+            
+            response = self.openrouter_client.generate_text(
+                query=prompt,
+                temperature=0.0,  # Deterministic
+                max_tokens=10,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
+            )
+            
+            code = response.strip().upper()[:2]
+            
+            # Validate it looks like a country code (2 uppercase letters, not "UN")
+            if len(code) == 2 and code.isalpha() and code != "UN":
+                logger.debug(f"Extracted country code: {code} from '{location_hint}'")
+                return code
+            else:
+                logger.debug(f"Invalid country code extracted: '{code}' from '{location_hint}'")
+                
+        except Exception as e:
+            logger.warning(f"Country code extraction failed for '{location_hint}': {e}")
+        
+        return None  # Let Google infer from query context
 
 
 def display_rich_results(search_data: dict[str, Any]) -> None:

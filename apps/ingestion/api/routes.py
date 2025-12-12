@@ -5,13 +5,14 @@ Purpose:
     API endpoints for poster ingestion service.
 """
 
+import json
 import logging
 import os
 import tempfile
 from pathlib import Path
 
 from asyncpg import Pool
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from apps.ingestion.api.dependencies import (
     get_db_pool, 
@@ -23,6 +24,7 @@ from apps.ingestion.api.models import (
     HealthResponse,
     IngestionResponse,
     StatsResponse,
+    UploadRequest,
     UploadResponse,
 )
 from apps.ingestion.core.pipeline import PosterIngestionPipeline
@@ -110,22 +112,27 @@ async def ingest_poster(
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),
+    user_provided_urls: str = Form(None),
+    location_hint: str = Form(None),
+    extra_context: str = Form(None),
+    ticketing_url: str = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),
     user_email: str = Depends(verify_firebase_token)
 ):
     """
-    Upload and process a poster through complete pipeline.
+    Upload and process a poster through Stage 1 ingestion pipeline.
     
     Requires Firebase authentication - only whitelisted emails can upload.
     
-    Runs: Detection → Crop → Dedupe → QR Decode → Vision Analysis
-    
-    This is the combined endpoint that runs both detection/deduplication
-    AND vision analysis in a single call.
+    Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision, no Moondream)
     
     - **Authorization**: Bearer <firebase_id_token>
     - **file**: Image file (JPEG, PNG) max 20MB
-    - **Returns**: UploadResponse with acceptance and vision completion status
+    - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
+    - **location_hint**: Optional location hint for venue resolution (max 255 chars)
+    - **extra_context**: Optional additional context (max 5000 chars)
+    - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
+    - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
     logger.info(f"📥 Received upload from {user_email}: {file.filename}")
     
@@ -135,6 +142,27 @@ async def upload_poster(
             status_code=400,
             detail=f"Invalid file type: {file.content_type}. Must be image."
         )
+    
+    # Parse URLs from JSON string
+    urls_list = None
+    if user_provided_urls:
+        try:
+            urls_list = json.loads(user_provided_urls)
+            if not isinstance(urls_list, list):
+                raise ValueError('user_provided_urls must be a JSON array')
+        except json.JSONDecodeError as e:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}")
+    
+    # Validate and prepare metadata
+    try:
+        metadata = UploadRequest(
+            user_provided_urls=urls_list,
+            location_hint=location_hint,
+            extra_context=extra_context,
+            ticketing_url=ticketing_url
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     
     temp_file = None
     try:
@@ -153,14 +181,70 @@ async def upload_poster(
         
         logger.info(f"💾 Saved to temp file: {temp_file.name}")
         
-        # Run combined pipeline
+        # Run Stage 1 pipeline
         import time
         start_time = time.time()
-        result = await processor.process_image(temp_file.name)
+        result = await processor.process_image(
+            temp_file.name,
+            metadata={
+                'user_provided_urls': metadata.user_provided_urls,
+                'location_hint': metadata.location_hint,
+                'extra_context': metadata.extra_context,
+                'ticketing_url': metadata.ticketing_url
+            }
+        )
         processing_time = time.time() - start_time
         
-        # Build event URL if accepted
+        # In LOCAL_MODE, wait for enrichment to complete before returning
+        # Check poster status to see if enrichment is done
         event_url = None
+        event_title = result.event_title
+        venue_name = result.venue_name
+        
+        if result.accepted and result.poster_id and os.getenv("LOCAL_MODE") == "true":
+            # Wait for enrichment to complete (check status every 0.5s, max 60s)
+            import asyncio
+            from apps.ingestion.api.dependencies import get_database_pool
+            
+            max_wait = 60.0
+            check_interval = 0.5
+            waited = 0.0
+            
+            db_pool = await get_database_pool()
+            async with db_pool.acquire() as conn:
+                while waited < max_wait:
+                    status_row = await conn.fetchrow(
+                        "SELECT status FROM posters WHERE poster_id = $1",
+                        result.poster_id
+                    )
+                    
+                    if status_row and status_row['status'] == 'enriched':
+                        # Enrichment complete! Get event details
+                        event_row = await conn.fetchrow("""
+                            SELECT e.title, ven.name as venue_name
+                            FROM posters p
+                            LEFT JOIN events e ON p.poster_id = e.poster_id
+                            LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
+                                AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                            WHERE p.poster_id = $1
+                            ORDER BY ven.confidence DESC NULLS LAST
+                            LIMIT 1
+                        """, result.poster_id)
+                        
+                        if event_row:
+                            event_title = event_row.get('title')
+                            venue_name = event_row.get('venue_name')
+                        break
+                    
+                    await asyncio.sleep(check_interval)
+                    waited += check_interval
+                
+                if waited >= max_wait:
+                    logger.warning(f"⏱️  Enrichment timeout for {result.poster_id} after {max_wait}s")
+                else:
+                    logger.info(f"✅ Enrichment completed for {result.poster_id} (waited {waited:.1f}s)")
+        
+        # Build event URL if accepted
         if result.accepted and result.poster_id:
             site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
             event_url = f"{site_url}/event/{result.poster_id}/"
@@ -171,8 +255,9 @@ async def upload_poster(
             accepted=result.accepted,
             poster_id=result.poster_id,
             event_url=event_url,
-            event_title=result.event_title,
-            venue_name=result.venue_name,
+            existing_event_url=result.existing_event_url,  # NEW: URL to duplicate if found
+            event_title=event_title,
+            venue_name=venue_name,
             rejection_reason=result.rejection_reason,
             is_duplicate=result.is_duplicate,
             duplicate_poster_id=result.duplicate_poster_id,
@@ -185,14 +270,13 @@ async def upload_poster(
             f"✅ Upload by {user_email} complete: "
             f"accepted={result.accepted}, "
             f"duplicate={result.is_duplicate}, "
-            f"vision={result.vision_completed}, "
             f"time={processing_time:.2f}s"
         )
         
         return response
         
     except Exception as e:
-        logger.error(f"❌ Combined pipeline failed: {e}", exc_info=True)
+        logger.error(f"❌ Stage 1 pipeline failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=500,
             detail=f"Pipeline failed: {str(e)}"
@@ -213,7 +297,6 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)):
     Verifies:
     - API is running
     - Database is connected
-    - Moondream API key is configured
     """
     # Check database connection
     try:
@@ -224,14 +307,10 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)):
         logger.error(f"Database health check failed: {e}")
         db_connected = False
 
-    # Check Moondream API key
-    moondream_configured = bool(os.getenv('MOONDREAM_API_KEY'))
-
     return HealthResponse(
         status="healthy" if db_connected else "degraded",
         version="1.0.0",
-        database_connected=db_connected,
-        moondream_api_configured=moondream_configured
+        database_connected=db_connected
     )
 
 

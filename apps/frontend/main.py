@@ -4,17 +4,20 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
-from typing import Optional
+from typing import Optional, Tuple, List
+from datetime import datetime
 
 from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 import logging
 import hashlib
 import re
 import unicodedata
 from pathlib import Path
+from zoneinfo import ZoneInfo
+from dateutil import parser as dateutil_parser
 
 from apps.frontend.database import db
 from apps.frontend.config import get_settings
@@ -38,7 +41,20 @@ app = FastAPI(
 # Get directory paths
 BASE_DIR = Path(__file__).resolve().parent
 
-# Mount static files
+# Mount local poster storage for development (BEFORE /static to avoid path interception)
+import os
+# In LOCAL_MODE, always mount local storage regardless of GCS_BUCKET_NAME
+if os.getenv("LOCAL_MODE") == "true":
+    storage_base = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
+    # Files are stored in {storage_base}/accepted/, so mount that directory
+    local_poster_dir = os.path.join(storage_base, "accepted")
+    if os.path.exists(local_poster_dir):
+        app.mount("/static/posters", StaticFiles(directory=local_poster_dir), name="local_posters")
+        logger.info(f"📁 Mounted local posters (LOCAL_MODE=true): {local_poster_dir}")
+    else:
+        logger.warning(f"⚠️  Local poster directory not found: {local_poster_dir}")
+
+# Mount static files (AFTER /static/posters so more specific paths are matched first)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 # Setup templates
@@ -225,10 +241,166 @@ def city_to_color(city):
     return color_palette[color_index]
 
 
+def _contains_date_info(text: str) -> bool:
+    """
+    Check if a string contains date information using robust date parsing.
+    
+    Uses dateutil.parser which supports multiple languages and date formats.
+    This is more robust than hardcoded language detection.
+    
+    @type text: str
+    @param text: Text string to check for date information
+    
+    @rtype: bool
+    @return: True if text appears to contain date information, False otherwise
+    """
+    if not text or not isinstance(text, str):
+        return False
+    
+    text = text.strip()
+    if not text:
+        return False
+    
+    # Try to parse as date using dateutil (supports multiple languages)
+    try:
+        # Use fuzzy=True to allow parsing dates within text
+        # This handles cases like "Saturday, December 13" or "13 décembre"
+        parsed_date = dateutil_parser.parse(text, fuzzy=True, default=datetime.now())
+        
+        # Check if we actually parsed meaningful date components
+        # Reject pure time strings (e.g., "19:00", "7 PM")
+        # Accept strings that contain day/month/year information
+        text_lower = text.lower()
+        
+        # If it's just a time (HH:MM format), it's not a date
+        if re.match(r'^\d{1,2}[:\.]\d{2}(\s*(am|pm|AM|PM))?$', text.strip()):
+            return False
+        
+        # Check for common date indicators (day names, month names, year patterns)
+        # dateutil can parse these in multiple languages
+        has_day_name = any(day in text_lower for day in [
+            'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+            'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag',
+            'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche',
+            'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag',
+            'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo',
+        ])
+        
+        has_month_name = any(month in text_lower for month in [
+            'january', 'february', 'march', 'april', 'may', 'june', 'july',
+            'august', 'september', 'october', 'november', 'december',
+            'januari', 'februari', 'maart', 'mei', 'juni', 'juli', 'augustus', 'oktober',
+            'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+            'août', 'septembre', 'octobre', 'novembre', 'décembre',
+            'januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli',
+            'august', 'september', 'oktober', 'november', 'dezember',
+            'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+            'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+        ])
+        
+        # Check for date patterns (DD/MM/YYYY, DD-MM-YYYY, etc.)
+        has_date_pattern = bool(re.search(r'\d{1,2}[/\-\.]\d{1,2}[/\-\.]\d{2,4}', text))
+        
+        # Check for year mention
+        has_year = bool(re.search(r'\b(19|20)\d{2}\b', text))
+        
+        # If we have day name, month name, date pattern, or year, it's likely a date
+        if has_day_name or has_month_name or has_date_pattern or has_year:
+            return True
+        
+        # Additional check: if dateutil parsed it and it's not just a time, 
+        # and the original text is longer than a simple time string, consider it a date
+        if len(text) > 5 and parsed_date:
+            # Check if parsed date has meaningful date components (not just defaulted)
+            # This is a heuristic - dateutil might default to today, so we check text content
+            return True
+        
+    except (ValueError, TypeError, OverflowError):
+        # dateutil couldn't parse it as a date
+        pass
+    
+    return False
+
+
+def _contains_time_info(text: str) -> bool:
+    """
+    Check if a string contains time information.
+    
+    @type text: str
+    @param text: Text string to check for time information
+    
+    @rtype: bool
+    @return: True if text appears to contain time information, False otherwise
+    """
+    if not text or not isinstance(text, str):
+        return False
+    
+    text_lower = text.lower().strip()
+    if not text_lower:
+        return False
+    
+    # Check for time patterns (HH:MM, HH.MM, etc.)
+    if re.search(r'\d{1,2}[:\.]\d{2}', text):
+        return True
+    
+    # Check for time-related keywords
+    time_keywords = [
+        'doors', 'support', 'open', 'act', 'starts', 'begins', 'ends',
+        'deuren', 'openen', 'begint', 'eindigt',  # Dutch
+        'portes', 'ouvre', 'commence', 'finit',  # French
+        'türen', 'öffnet', 'beginnt', 'endet',  # German
+        'puertas', 'abre', 'comienza', 'termina',  # Spanish
+    ]
+    
+    return any(keyword in text_lower for keyword in time_keywords)
+
+
+def separate_schedule_strings(schedule: Optional[List[str]]) -> dict:
+    """
+    Separate schedule strings into date strings and time strings.
+    
+    Uses robust date parsing to detect dates in multiple languages,
+    replacing the fragile hardcoded language detection approach.
+    
+    @type schedule: Optional[List[str]]
+    @param schedule: List of schedule strings (can be dates, times, or mixed)
+    
+    @rtype: dict
+    @return: Dictionary with 'dates' and 'times' keys containing lists of strings
+    """
+    if not schedule:
+        return {'dates': [], 'times': []}
+    
+    date_strings = []
+    time_strings = []
+    
+    for s in schedule:
+        if not s or not isinstance(s, str):
+            continue
+        
+        s = s.strip()
+        if not s:
+            continue
+        
+        # Check if it contains date information
+        if _contains_date_info(s):
+            date_strings.append(s)
+        # Check if it contains time information (but not date)
+        elif _contains_time_info(s):
+            time_strings.append(s)
+        # If neither, default to treating as date string (fallback)
+        # This handles edge cases where dateutil might miss something
+        else:
+            date_strings.append(s)
+    
+    return {'dates': date_strings, 'times': time_strings}
+
+
 templates.env.filters['safe_dict'] = safe_dict
 templates.env.filters['format_entity_type'] = format_entity_type
 templates.env.filters['city_to_color'] = city_to_color
 templates.env.filters['create_slug'] = create_slug
+templates.env.filters['separate_schedule'] = separate_schedule_strings
 
 
 @app.on_event("startup")
@@ -306,6 +478,38 @@ async def landing_page(
             date_bucket=date_bucket
         )
         
+        # Sort events by recency: soonest upcoming first, then most recent past first
+        def get_sort_key(event):
+            if event.event_datetime:
+                return event.event_datetime
+            # Fallback: events without dates go to the end
+            return datetime.max.replace(tzinfo=ZoneInfo('Europe/Amsterdam'))
+        
+        # Sort: upcoming events first (ascending), then past events (descending)
+        now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        
+        upcoming_events = []
+        past_events_list = []
+        
+        for event in events:
+            if event.event_datetime:
+                event_date = event.event_datetime.date()
+                if event_date < today_start.date():
+                    past_events_list.append(event)
+                else:
+                    upcoming_events.append(event)
+            else:
+                # Events without dates treated as upcoming
+                upcoming_events.append(event)
+        
+        # Sort upcoming ascending (soonest first), past descending (most recent first)
+        upcoming_events.sort(key=get_sort_key, reverse=False)
+        past_events_list.sort(key=get_sort_key, reverse=True)
+        
+        # Combine: upcoming first, then past
+        events = upcoming_events + past_events_list
+        
         # Compute collision-resolved slugs (same logic as static_generator.py)
         resolved_slugs, slug_usage = compute_resolved_slugs(events)
         
@@ -335,7 +539,9 @@ async def landing_page(
                 "filter_options": filter_options,
                 "active_filters": active_filters,
                 "has_active_filters": has_active_filters,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except Exception as e:
@@ -390,7 +596,9 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
                 "vision_context": event_detail.vision_context,
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
-                "canonical_url": canonical_url
+                "canonical_url": canonical_url,
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except HTTPException:
@@ -504,13 +712,118 @@ async def event_page(request: Request, poster_id: str):
                 "vision_context": event_detail.vision_context,
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
-                "canonical_url": canonical_url
+                "canonical_url": canonical_url,
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error rendering event page: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
+
+
+@app.get("/api/events/{poster_id}")
+async def get_event_json(poster_id: str):
+    """
+    Get event details as JSON for expandable card.
+    
+    Returns event data including event info, venue, and performers (excluding Organization entities).
+    Used by the frontend JavaScript to populate expanded poster cards.
+    
+    @type poster_id: str
+    @param poster_id: Poster UUID
+    
+    @rtype: JSONResponse
+    @return: JSON object with event details
+    
+    @raise HTTPException: 404 if event not found
+    """
+    try:
+        event_detail = await db.get_event_detail(poster_id)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+        
+        # Filter out Organization entities from performers
+        # Only include artists/performers, NOT organizations
+        filtered_performers = []
+        for performer in event_detail.performers:
+            entity_type = (performer.entity_type or '').lower()
+            # Exclude organizations and venues
+            if 'organization' not in entity_type and 'venue' not in entity_type:
+                filtered_performers.append(performer)
+        
+        # Convert to dict format for JSON serialization
+        def entity_to_dict(entity):
+            """Convert Entity model to dict."""
+            return {
+                "entity_id": str(entity.entity_id),
+                "name": entity.name,
+                "entity_type": entity.entity_type,
+                "confidence": entity.confidence,
+                "description": entity.description,
+                "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
+                "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
+                "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
+            }
+        
+        def venue_to_dict(venue):
+            """Convert venue Entity to dict."""
+            if not venue:
+                return None
+            gp = venue.google_places if isinstance(venue.google_places, dict) else {}
+            return {
+                "name": venue.name,
+                "confidence": venue.confidence,
+                "google_places": {
+                    "address": gp.get("address") or gp.get("formattedAddress"),
+                    "rating": gp.get("rating"),
+                    "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
+                    "website": gp.get("website") or gp.get("websiteUri"),
+                    "phone": gp.get("phone") or gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+                    "phone_international": gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+                    "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
+                    "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
+                } if gp else None
+            }
+        
+        def vision_context_to_dict(vc):
+            """Convert VisionContext to dict."""
+            if not vc:
+                return None
+            return {
+                "event_type": vc.event_type,
+                "genre_hints": vc.genre_hints,
+                "art_style_tags": vc.art_style_tags,
+                "movement_tags": vc.movement_tags
+            }
+        
+        # Build response
+        response_data = {
+            "poster_id": str(event_detail.poster.poster_id),
+            "event": {
+                "title": event_detail.event.title,
+                "description": event_detail.event.description,
+                "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
+                "pricing": event_detail.event.pricing,
+                "location": event_detail.event.location,
+                "schedule": event_detail.event.schedule
+            },
+            "venue": venue_to_dict(event_detail.venue),
+            "performers": [entity_to_dict(p) for p in filtered_performers],
+            "vision_context": vision_context_to_dict(event_detail.vision_context),
+            "poster_url": event_detail.poster_url
+        }
+        
+        logger.info(f"📡 API: Returning event JSON for {poster_id} ({len(filtered_performers)} performers)")
+        
+        return JSONResponse(content=response_data)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching event JSON for {poster_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
 
 
@@ -532,7 +845,9 @@ async def about_page(request: Request):
             "about.html.j2",
             {
                 "request": request,
-                "site_name": settings.app_name
+                "site_name": settings.app_name,
+                "local_mode": os.getenv("LOCAL_MODE") == "true",
+                "ingestion_api_url": settings.ingestion_api_url
             }
         )
     except Exception as e:

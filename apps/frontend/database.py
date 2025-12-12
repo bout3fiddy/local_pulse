@@ -22,6 +22,50 @@ settings = get_settings()
 CONFIDENCE_THRESHOLD = 0.80
 
 
+def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
+    """
+    Check if a recurring event pattern matches a date bucket.
+    
+    @type recurrence_pattern: Optional[str]
+    @param recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
+    
+    @type date_bucket: str
+    @param date_bucket: Date bucket ("today", "this_week", "next_week")
+    
+    @rtype: bool
+    @return: True if recurring event matches the bucket
+    """
+    if not recurrence_pattern:
+        return False
+    
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    
+    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+    today_weekday = now.weekday()  # 0=Monday, 6=Sunday
+    
+    pattern_lower = recurrence_pattern.lower()
+    
+    if date_bucket == 'today':
+        # Check if pattern matches today's weekday
+        weekday_names = {
+            'monday': 0, 'tuesday': 1, 'wednesday': 2, 'thursday': 3,
+            'friday': 4, 'saturday': 5, 'sunday': 6
+        }
+        for day_name, day_num in weekday_names.items():
+            if day_name in pattern_lower and today_weekday == day_num:
+                return True
+        # Weekly events match any day
+        if 'weekly' in pattern_lower:
+            return True
+    elif date_bucket in ['this_week', 'next_week']:
+        # Recurring events match week buckets if they occur on any weekday
+        if 'weekly' in pattern_lower or any(day in pattern_lower for day in ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']):
+            return True
+    
+    return False
+
+
 def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[str]:
     """
     Extract city name from Google Places data.
@@ -38,46 +82,154 @@ def extract_city_from_google_places(google_places: Dict[str, Any]) -> Optional[s
     @return: City name or None if not found
     """
     if not google_places or not isinstance(google_places, dict):
+        logger.debug("extract_city_from_google_places: Invalid input - not a dict or None")
         return None
+    
+    logger.debug(f"extract_city_from_google_places: Starting extraction. Available keys: {list(google_places.keys())[:10]}")
     
     venue_city = None
     
     # Strategy 1: Try addressComponents (New API format)
     address_components = google_places.get('addressComponents', [])
+    logger.debug(f"extract_city_from_google_places: Strategy 1 - addressComponents count: {len(address_components)}")
     if address_components:
-        for component in address_components:
+        for i, component in enumerate(address_components):
             types = component.get('types', [])
-            if 'locality' in types:
-                venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
-                break
+            logger.debug(f"extract_city_from_google_places: Strategy 1 - component[{i}] types: {types}")
+            if isinstance(types, list) and 'locality' in types:
+                long_text = component.get('longText')
+                long_name = component.get('longName')
+                long_name_alt = component.get('long_name')
+                short_text = component.get('shortText')
+                short_name = component.get('shortName')
+                logger.debug(f"extract_city_from_google_places: Strategy 1 - Found locality! longText={long_text}, longName={long_name}, long_name={long_name_alt}, shortText={short_text}, shortName={short_name}")
+                venue_city = long_text or long_name or long_name_alt or short_text or short_name
+                if venue_city:
+                    logger.info(f"extract_city_from_google_places: ✅ Strategy 1 SUCCESS - Extracted city '{venue_city}' from addressComponents")
+                    break
+        if not venue_city:
+            logger.debug(f"extract_city_from_google_places: Strategy 1 FAILED - No locality found in {len(address_components)} components")
     
     # Strategy 2: Try address_components (old format)
     if not venue_city:
         address_components_old = google_places.get('address_components', [])
+        logger.debug(f"extract_city_from_google_places: Strategy 2 - address_components count: {len(address_components_old)}")
         if address_components_old:
-            for component in address_components_old:
+            for i, component in enumerate(address_components_old):
                 types = component.get('types', [])
-                if 'locality' in types:
-                    venue_city = component.get('longText') or component.get('long_name')
-                    break
+                logger.debug(f"extract_city_from_google_places: Strategy 2 - component[{i}] types: {types}")
+                if isinstance(types, list) and 'locality' in types:
+                    long_text = component.get('longText')
+                    long_name = component.get('long_name')
+                    short_name = component.get('short_name')
+                    logger.debug(f"extract_city_from_google_places: Strategy 2 - Found locality! longText={long_text}, long_name={long_name}, short_name={short_name}")
+                    venue_city = long_text or long_name or short_name
+                    if venue_city:
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 2 SUCCESS - Extracted city '{venue_city}' from address_components")
+                        break
+            if not venue_city:
+                logger.debug(f"extract_city_from_google_places: Strategy 2 FAILED - No locality found in {len(address_components_old)} components")
     
     # Strategy 3: Parse from formatted address (extract city part)
     if not venue_city:
-        address = google_places.get('address', '') or google_places.get('formattedAddress', '')
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
+        logger.debug(f"extract_city_from_google_places: Strategy 3 - formatted address: '{address}'")
         if address:
-            parts = [p.strip() for p in address.split(',')]
-            for part in parts[1:]:
-                words = part.split()
-                if not words:
-                    continue
-                if words[0] and any(c.isdigit() for c in words[0]):
+            # Handle "Street in City" format (e.g., "Rhoneweg 6 in Amsterdam")
+            if ' in ' in address.lower():
+                parts_in = address.split(' in ', 1)
+                if len(parts_in) == 2:
+                    city_part = parts_in[1].strip()
+                    # Remove country if present
+                    city_words = []
+                    for word in city_part.split():
+                        if word.lower() in ['netherlands', 'nederland', 'nl', 'holland']:
+                            continue
+                        city_words.append(word)
+                    if city_words:
+                        venue_city = ' '.join(city_words)
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from 'in' format address")
+            
+            # Handle comma-separated formats
+            if not venue_city:
+                parts = [p.strip() for p in address.split(',')]
+                # Typical formats:
+                # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
+                # "Street Address, City, Postal Code, Country"
+                # "Street Address, City, Country"
+                for i, part in enumerate(parts[1:], start=1):
+                    words = part.split()
+                    if not words:
+                        continue
+                    
+                    # Check if this part starts with a postal code (digits or digits+letters)
+                    # If so, extract city name that comes after the postal code
+                    first_word = words[0]
+                    if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
+                        # This part contains postal code - extract city from remaining words
+                        city_words = []
+                        for word in words[1:]:  # Skip postal code part
+                            # Skip country codes (short uppercase)
+                            if len(word) <= 3 and word.isupper() and word.isalpha():
+                                continue
+                            # Skip country names
+                            if word.lower() in ['nl', 'nederland', 'netherlands']:
+                                continue
+                            city_words.append(word)
+                        if city_words:
+                            venue_city = ' '.join(city_words)
+                            logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from formatted address (postal code format, part: '{part}')")
+                            break
+                        continue
+                    
+                    # If it's a known country name, skip
+                    if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
+                        logger.debug(f"extract_city_from_google_places: Strategy 3 - Skipping country name part: '{part}'")
+                        continue
+                    
+                    # This looks like a city part - extract it
                     city_words = []
                     for word in words:
-                        if not any(c.isdigit() for c in word) and not (len(word) <= 2 and word.isupper()):
-                            city_words.append(word)
-                    if city_words and city_words[0].lower() not in ['nl', 'nederland', 'netherlands']:
+                        # Skip postal codes (all digits or digits+letters)
+                        if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
+                            continue
+                        # Skip country codes (short uppercase)
+                        if len(word) <= 3 and word.isupper() and word.isalpha():
+                            continue
+                        # Skip country names
+                        if word.lower() in ['nl', 'nederland', 'netherlands']:
+                            continue
+                        city_words.append(word)
+                    if city_words:
                         venue_city = ' '.join(city_words)
+                        logger.info(f"extract_city_from_google_places: ✅ Strategy 3 SUCCESS - Extracted city '{venue_city}' from formatted address (part: '{part}')")
                         break
+                
+                if not venue_city:
+                    logger.debug(f"extract_city_from_google_places: Strategy 3 FAILED - Could not extract city from address '{address}' (parts: {parts})")
+    
+    # Strategy 4: Try alternative field names
+    if not venue_city:
+        # Some APIs might store city directly
+        city_direct = google_places.get('city')
+        locality_direct = google_places.get('locality')
+        admin_level_2 = google_places.get('administrative_area_level_2')
+        logger.debug(f"extract_city_from_google_places: Strategy 4 - Direct fields: city={city_direct}, locality={locality_direct}, administrative_area_level_2={admin_level_2}")
+        venue_city = city_direct or locality_direct or admin_level_2
+        if venue_city:
+            logger.info(f"extract_city_from_google_places: ✅ Strategy 4 SUCCESS - Extracted city '{venue_city}' from direct field")
+    
+    if not venue_city:
+        logger.warning(f"extract_city_from_google_places: ❌ ALL STRATEGIES FAILED - Could not extract city from Google Places data")
+        logger.debug(f"extract_city_from_google_places: Available keys: {list(google_places.keys())[:10]}")
+        # Log a sample of the data structure for debugging
+        if address_components:
+            logger.debug(f"extract_city_from_google_places: addressComponents sample: {address_components[0] if address_components else 'empty'}")
+        elif address_components_old:
+            logger.debug(f"extract_city_from_google_places: address_components sample: {address_components_old[0] if address_components_old else 'empty'}")
+        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
+        if address:
+            logger.debug(f"extract_city_from_google_places: formatted address: {address}")
     
     return venue_city
 
@@ -164,28 +316,35 @@ class Database:
     
     def get_signed_url(self, gcs_path: str) -> str:
         """
-        Generate public URL for poster image.
+        Generate URL for poster image.
         
-        Note: Bucket is publicly readable, so we use direct public URLs
-        instead of signed URLs (simpler and faster for public websites).
+        Handles both GCS paths (gs://) and local filesystem paths.
+        For GCS: Returns public URL (bucket is publicly readable).
+        For local: Returns path relative to mounted static files.
         
         @type gcs_path: str
-        @param gcs_path: GCS path (gs://bucket/path/to/file.jpg)
+        @param gcs_path: GCS path (gs://bucket/path/to/file.jpg) or local path
         
         @rtype: str
-        @return: Public URL to the image
+        @return: Public URL or static file path
         """
         try:
-            # Remove gs:// prefix and bucket name to get the blob path
-            blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
+            if not gcs_path:
+                return ""
             
-            # Public URL format: https://storage.googleapis.com/bucket/path
-            public_url = f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
-            
-            return public_url
+            if gcs_path.startswith('gs://'):
+                # GCS path - public URL
+                blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
+                return f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
+            else:
+                # Local path - serve via mounted static files
+                # Extract filename from path like "storage/posters/accepted/file.jpg"
+                from pathlib import Path
+                filename = Path(gcs_path).name
+                return f"/static/posters/{filename}"
             
         except Exception as e:
-            logger.error(f"Failed to generate public URL for {gcs_path}: {e}")
+            logger.error(f"Failed to generate URL for {gcs_path}: {e}")
             return ""
     
     async def get_filter_options(self) -> FilterOptions:
@@ -205,6 +364,7 @@ class Database:
                 SELECT DISTINCT
                     p.poster_id,
                     v.vision_context,
+                    e.location as event_location,
                     ven.name as venue_name,
                     ven.google_places::text as venue_google_places
                 FROM posters p
@@ -214,6 +374,7 @@ class Database:
                     AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
                     AND (ven.confidence IS NULL OR ven.confidence >= $1)
                 WHERE p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
             """, CONFIDENCE_THRESHOLD)
             
             # Count occurrences for sorting
@@ -224,13 +385,36 @@ class Database:
             
             for row in rows:
                 # Extract city from venue google_places data
+                city = None
                 venue_google_places_raw = row.get('venue_google_places')
                 if venue_google_places_raw:
                     google_places = self._parse_json(venue_google_places_raw)
                     if google_places:
                         city = extract_city_from_google_places(google_places)
-                        if city:
-                            cities_count[city] = cities_count.get(city, 0) + 1
+                
+                # Fallback: Extract city from event location if Google Places extraction failed
+                if not city:
+                    location = row.get('event_location')
+                    if location:
+                        # Try to extract city from location string (e.g., "Venue, City, Country")
+                        location_parts = [p.strip() for p in location.split(',')]
+                        # City is usually the second-to-last or last part (before country)
+                        for part in reversed(location_parts):
+                            part_lower = part.lower()
+                            # Skip country names
+                            if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
+                                continue
+                            # Skip if it looks like a postal code
+                            words = part.split()
+                            if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                                continue
+                            # This looks like a city
+                            if part and len(part) > 2 and len(part) < 50:
+                                city = part
+                                break
+                
+                if city:
+                    cities_count[city] = cities_count.get(city, 0) + 1
                 
                 # Extract venue name
                 venue_name = row.get('venue_name')
@@ -308,7 +492,7 @@ class Database:
             # Use subquery to get only the first event per poster, then order by date
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                WITH first_events AS (
+                    WITH first_events AS (
                     SELECT DISTINCT ON (p.poster_id)
                         p.poster_id,
                         p.file_path,
@@ -319,9 +503,14 @@ class Database:
                         e.title,
                         e.schedule,
                         e.event_datetime,
-                        e.location,
+                        e.is_recurring,
+                        e.recurrence_pattern,
+                        e.location as event_location,
                         e.performers,
                         v.vision_context,
+                        v.is_safe,
+                        v.rejection_reason,
+                        v.rejection_details,
                         ven.name as venue_name,
                         ven.google_places::text as venue_google_places
                     FROM posters p
@@ -331,6 +520,7 @@ class Database:
                         AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
                         AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
                     ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
                 )
                 SELECT * FROM first_events
@@ -364,8 +554,31 @@ class Database:
                     google_places = self._parse_json(venue_google_places_raw)
                     if google_places:
                         venue_city = extract_city_from_google_places(google_places)
-                        if not venue_city:
-                            logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')}")
+                
+                # Fallback: Extract city from event location if Google Places extraction failed
+                if not venue_city:
+                    location = row.get('location')
+                    if location:
+                        # Try to extract city from location string (e.g., "Venue, City, Country")
+                        location_parts = [p.strip() for p in location.split(',')]
+                        # City is usually the second-to-last or last part (before country)
+                        for part in reversed(location_parts):
+                            part_lower = part.lower()
+                            # Skip country names
+                            if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
+                                continue
+                            # Skip if it looks like a postal code
+                            words = part.split()
+                            if words and (words[0].isdigit() or (len(words[0]) <= 6 and any(c.isdigit() for c in words[0]))):
+                                continue
+                            # This looks like a city
+                            if part and len(part) > 2 and len(part) < 50:
+                                venue_city = part
+                                logger.debug(f"   Extracted city from event location: {venue_city}")
+                                break
+                
+                if not venue_city:
+                    logger.warning(f"⚠️  Could not extract city from venue: {row.get('venue_name')} or location: {row.get('location')}")
                 
                 # Apply filters (case-insensitive matching)
                 # Filter by city
@@ -400,60 +613,77 @@ class Database:
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
                 event_datetime = row.get('event_datetime')
-                is_archived = False
                 if event_datetime and hasattr(event_datetime, 'tzinfo'):
                     from zoneinfo import ZoneInfo
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
-                    
-                    # Calculate if event is archived (past event)
-                    from datetime import datetime
-                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
-                    is_archived = event_datetime < now
+                
+                # Get recurring event fields
+                is_recurring = row.get('is_recurring', False)
+                recurrence_pattern = row.get('recurrence_pattern')
+                
+                # Get rejection info
+                is_safe = row.get('is_safe', True)
+                is_rejected = not is_safe if is_safe is not None else False
+                rejection_reason = row.get('rejection_reason')
+                rejection_details = row.get('rejection_details')
                 
                 # Filter by date bucket
                 if date_bucket:
-                    if not event_datetime:
-                        # Events without dates are excluded from date bucket filtering
+                    # Special case: Recurring events should match 'today' and 'this_week' buckets
+                    if is_recurring and date_bucket in ['today', 'this_week']:
+                        if _recurring_matches_bucket(recurrence_pattern, date_bucket):
+                            # Include recurring event - it matches the bucket
+                            pass
+                        else:
+                            # Recurring event doesn't match this bucket
+                            continue
+                    elif not event_datetime:
+                        # Non-recurring events without dates are excluded from date bucket filtering
                         continue
-                    
-                    from datetime import datetime, timedelta
-                    now = datetime.now(ZoneInfo('Europe/Amsterdam'))
-                    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-                    event_date = event_datetime.date()
-                    
-                    if date_bucket == 'today':
-                        if event_date != today_start.date():
-                            continue
-                    elif date_bucket == 'this_week':
-                        # This week: Monday through Sunday of the current week
-                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                        # Find Monday of current week
-                        days_since_monday = today_weekday
-                        monday = today_start - timedelta(days=days_since_monday)
-                        sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
-                        # Include Monday through Sunday
-                        if not (monday.date() <= event_date <= sunday.date()):
-                            continue
-                    elif date_bucket == 'next_week':
-                        # Next week: Monday through Sunday of the week after this week
-                        today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                        # Find Monday of current week
-                        days_since_monday = today_weekday
-                        monday_this_week = today_start - timedelta(days=days_since_monday)
-                        # Next week starts the Monday after this week's Sunday
-                        week_start = monday_this_week + timedelta(days=7)  # Monday of next week
-                        week_end = week_start + timedelta(days=6)  # Sunday of next week
-                        if not (week_start.date() <= event_date <= week_end.date()):
-                            continue
+                    else:
+                        # Regular date bucket filtering for non-recurring events
+                        from datetime import datetime, timedelta
+                        now = datetime.now(ZoneInfo('Europe/Amsterdam'))
+                        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+                        event_date = event_datetime.date()
+                        
+                        if date_bucket == 'today':
+                            if event_date != today_start.date():
+                                continue
+                        elif date_bucket == 'this_week':
+                            # This week: Monday through Sunday of the current week
+                            today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                            # Find Monday of current week
+                            days_since_monday = today_weekday
+                            monday = today_start - timedelta(days=days_since_monday)
+                            sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
+                            # Include Monday through Sunday
+                            if not (monday.date() <= event_date <= sunday.date()):
+                                continue
+                        elif date_bucket == 'next_week':
+                            # Next week: Monday through Sunday of the week after this week
+                            today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
+                            # Find Monday of current week
+                            days_since_monday = today_weekday
+                            monday_this_week = today_start - timedelta(days=days_since_monday)
+                            # Next week starts the Monday after this week's Sunday
+                            week_start = monday_this_week + timedelta(days=7)  # Monday of next week
+                            week_end = week_start + timedelta(days=6)  # Sunday of next week
+                            if not (week_start.date() <= event_date <= week_end.date()):
+                                continue
+                        elif date_bucket == 'past':
+                            # Past events: event date is before today
+                            if event_date >= today_start.date():
+                                continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
-                    location=row['location'],
+                    location=row['event_location'],
                     venue_name=venue_name,
                     venue_city=venue_city,
                     performers=row['performers'],
@@ -462,7 +692,11 @@ class Database:
                     atmosphere_tags=row['atmosphere_tags'],
                     poster_url=poster_url,
                     vision_context=vision_context,
-                    is_archived=is_archived
+                    is_recurring=is_recurring,
+                    recurrence_pattern=recurrence_pattern,
+                    is_rejected=is_rejected,
+                    rejection_reason=rejection_reason,
+                    rejection_details=rejection_details
                 ))
                 
                 # Apply limit after filtering
@@ -495,6 +729,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
+                    p.user_provided_urls, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
@@ -504,7 +739,9 @@ class Database:
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.poster_id = $1 AND p.status = 'enriched'
+                WHERE p.poster_id = $1 
+                    AND p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
             """, poster_id)
             
             if not event_row:
@@ -559,6 +796,8 @@ class Database:
                 audience_tags=event_row.get('audience_tags'),
                 website_url=event_row.get('website_url'),
                 website_source=event_row.get('website_source'),
+                user_provided_urls=event_row.get('user_provided_urls'),
+                ticketing_url=event_row.get('ticketing_url'),
                 enriched_at=event_row.get('enriched_at')
             )
             
@@ -626,7 +865,9 @@ class Database:
                     event_datetimes=event_datetimes,
                     location=event_row.get('location'),
                     performers=event_row.get('performers'),
-                    pricing=pricing_value
+                    pricing=pricing_value,
+                    is_recurring=event_row.get('is_recurring', False),
+                    recurrence_pattern=event_row.get('recurrence_pattern')
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
@@ -711,6 +952,7 @@ class Database:
                     p.target_audience, p.atmosphere, 
                     p.atmosphere_tags, p.audience_tags,
                     p.website_url, p.website_source,
+                    p.user_provided_urls, p.ticketing_url,
                     p.enriched_at,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,

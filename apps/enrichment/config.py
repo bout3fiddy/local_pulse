@@ -55,6 +55,8 @@ class WorkerConfig:
     tavily_api_key: Optional[str] = None
     google_cse_id: Optional[str] = None
     google_cse_api_key: Optional[str] = None
+    exa_api_key: Optional[str] = None
+    web_search_provider: str = "exa"
     
     def __post_init__(self):
         """Validate required configuration."""
@@ -83,6 +85,9 @@ class WorkerConfig:
         
         if self.tavily_api_key:
             providers.append("tavily")
+        
+        if self.exa_api_key:
+            providers.append("exa")
         
         if self.google_cse_id and self.google_cse_api_key:
             providers.append("google_cse")
@@ -122,6 +127,8 @@ def load_config() -> WorkerConfig:
         tavily_api_key=secrets.get("TAVILY_API_KEY"),
         google_cse_id=secrets.get("GOOGLE_CSE_ID"),
         google_cse_api_key=secrets.get("GOOGLE_CSE_API_KEY"),
+        exa_api_key=secrets.get("EXA_API_KEY"),
+        web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "exa"),
     )
     
     enabled_providers = config.get_enabled_providers()

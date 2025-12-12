@@ -66,7 +66,10 @@ async def scrape_and_synthesize_website(
     poster_text: str,
     vision_context: Dict[str, Any],
     api_key: str,
-    model: str
+    model: str,
+    poster_id: str = None,
+    run_id: str = None,
+    stage: str = None
 ) -> str:
     """
     Scrape website and synthesize content into event context.
@@ -130,7 +133,10 @@ async def scrape_and_synthesize_website(
             poster_text=poster_text,
             vision_context=vision_context,
             api_key=api_key,
-            model=model
+            model=model,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage
         )
         
         logger.info(f"✅ Synthesized {len(synthesized)} characters from website content")
@@ -235,7 +241,10 @@ async def _synthesize_with_llm(
     poster_text: str,
     vision_context: Dict[str, Any],
     api_key: str,
-    model: str
+    model: str,
+    poster_id: str = None,
+    run_id: str = None,
+    stage: str = None
 ) -> str:
     """
     Synthesize scraped website content using LLM.
@@ -290,7 +299,10 @@ Return ONLY the synthesized text, no JSON, no explanations."""
     synthesized = openrouter.generate_text(
         synthesis_prompt,
         max_tokens=500,
-        temperature=0.3
+        temperature=0.3,
+        poster_id=poster_id,
+        run_id=run_id,
+        stage=stage
     )
     
     return synthesized.strip()

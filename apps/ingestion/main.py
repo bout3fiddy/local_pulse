@@ -5,7 +5,13 @@ Purpose:
     FastAPI service exposing poster ingestion pipeline via REST API.
 
 Usage:
-    poetry run uvicorn apps.ingestion.main:app --reload --port 8000
+    Local development (port 8001):
+        ./scripts/local/start_ingestion.sh
+        # or
+        poetry run uvicorn apps.ingestion.main:app --reload --port 8001
+    
+    Production/default (port 8000):
+        poetry run uvicorn apps.ingestion.main:app --reload --port 8000
 """
 
 import logging

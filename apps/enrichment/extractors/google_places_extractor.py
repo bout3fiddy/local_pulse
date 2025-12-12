@@ -152,7 +152,10 @@ class GooglePlacesExtractor:
         max_results: int = DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         include_only_open: bool = False,
-        region_code: str = "NL"
+        region_code: str = "NL",
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
@@ -223,7 +226,10 @@ class GooglePlacesExtractor:
                         "include_only_open": include_only_open,
                         "places_found": len(places)
                     },
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})")
@@ -345,7 +351,9 @@ class GooglePlacesExtractor:
                     "payment_options": place_data.get("paymentOptions", {}),
                     "parking_options": place_data.get("parkingOptions", {}),
                     "accessibility_options": place_data.get("accessibilityOptions", {}),
-                    "address_components": place_data.get("addressComponents", [])
+                    # Store both formats for compatibility
+                    "addressComponents": place_data.get("addressComponents", []),  # Original API format (camelCase)
+                    "address_components": place_data.get("addressComponents", [])  # Snake case for consistency
                 }
 
                 places.append(place)

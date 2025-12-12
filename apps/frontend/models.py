@@ -109,6 +109,12 @@ class Event(BaseModel):
     
     @type pricing: Optional[Any]
     @ivar pricing: Pricing information (can be dict, list, or string)
+    
+    @type is_recurring: bool
+    @ivar is_recurring: Whether the event is recurring
+    
+    @type recurrence_pattern: Optional[str]
+    @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -119,6 +125,8 @@ class Event(BaseModel):
     location: Optional[str] = None
     performers: Optional[List[str]] = None
     pricing: Optional[Any] = None  # Can be dict, list, or string
+    is_recurring: bool = False
+    recurrence_pattern: Optional[str] = None
     
     class Config:
         arbitrary_types_allowed = True
@@ -202,6 +210,12 @@ class Poster(BaseModel):
     
     @type website_source: Optional[str]
     @ivar website_source: Source of website URL
+    
+    @type user_provided_urls: Optional[List[str]]
+    @ivar user_provided_urls: URLs provided by user during upload
+    
+    @type ticketing_url: Optional[str]
+    @ivar ticketing_url: Ticketing URL provided by user
     """
     poster_id: str
     file_path: str
@@ -215,6 +229,8 @@ class Poster(BaseModel):
     audience_tags: Optional[List[str]] = None
     website_url: Optional[str] = None
     website_source: Optional[str] = None
+    user_provided_urls: Optional[List[str]] = None
+    ticketing_url: Optional[str] = None
     vision_status: Optional[str] = None
     vision_completed_at: Optional[datetime] = None
     enriched_at: Optional[datetime] = None
@@ -290,8 +306,20 @@ class EventSummary(BaseModel):
     @type vision_context: Optional[VisionContext]
     @ivar vision_context: Vision analysis context
     
-    @type is_archived: bool
-    @ivar is_archived: Whether the event date is in the past
+    @type is_recurring: bool
+    @ivar is_recurring: Whether the event is recurring
+    
+    @type recurrence_pattern: Optional[str]
+    @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
+    
+    @type is_rejected: bool
+    @ivar is_rejected: Whether the poster was rejected by content moderation
+    
+    @type rejection_reason: Optional[str]
+    @ivar rejection_reason: Rejection category if rejected
+    
+    @type rejection_details: Optional[str]
+    @ivar rejection_details: Human-readable rejection explanation
     """
     poster_id: str
     title: str
@@ -306,7 +334,11 @@ class EventSummary(BaseModel):
     atmosphere_tags: Optional[List[str]] = None
     poster_url: str
     vision_context: Optional[VisionContext] = None
-    is_archived: bool = False
+    is_recurring: bool = False
+    recurrence_pattern: Optional[str] = None
+    is_rejected: bool = False
+    rejection_reason: Optional[str] = None
+    rejection_details: Optional[str] = None
 
 
 class FilterOptions(BaseModel):

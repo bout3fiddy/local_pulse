@@ -1,0 +1,1320 @@
+/* Expanded Poster Card Styles - DO NOT MODIFY terminal.css */
+
+/* Expanded Card Wrapper State */
+.poster-card-wrapper.is-expanded {
+    /* Force expanded card to be first in grid (top-left) */
+    order: -1;
+    
+    /* Span 2 columns x 1 row in parent poster-wall grid */
+    grid-column: span 2;
+    grid-row: span 1; /* Changed from span 2 to span 1 */
+    z-index: 50;
+    position: relative;
+    
+    /* 3D pop-out effect */
+    transform: translateZ(20px) scale(1.02);
+    perspective: 1000px;
+    
+    /* Internal layout: 2 columns side by side */
+    display: grid;
+    grid-template-columns: 1fr 1fr; /* Equal columns - poster gets natural grid cell width */
+    grid-template-rows: 1fr; /* Single row, both columns same height */
+    gap: 0;
+    
+    /* Height: maintain aspect ratio based on actual column width */
+    /* With 1fr 1fr, first column = 50% of total width (2 grid cells) */
+    /* Use aspect-ratio to maintain poster proportions */
+    aspect-ratio: 4 / 3; /* 2 columns at 2:3 each = roughly 4:3 overall */
+    max-height: 80vh;
+    overflow: visible; /* Allow glow to extend beyond bounds */
+    
+    /* Use contain: layout only - don't clip paint so glow is visible */
+    contain: layout;
+    
+    /* Smooth transition for pop-out effect */
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), 
+                box-shadow 0.4s ease-out;
+}
+
+/* All non-expanded cards maintain natural order */
+.poster-card-wrapper {
+    order: 0;
+    /* Ensure all card wrappers clip their content */
+    overflow: hidden;
+    position: relative;
+}
+
+/* Left column: poster stays at intrinsic size */
+.poster-card-wrapper.is-expanded > .poster-card {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%; /* Fill the grid column naturally */
+    height: 100%; /* Fill the row height */
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* When expanded, keep poster image container at its ORIGINAL size */
+.poster-card-wrapper.is-expanded .poster-image-container {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: var(--poster-card-aspect); /* Maintain poster aspect ratio (2:3) */
+    flex-shrink: 0;
+    flex-grow: 1;
+}
+
+.poster-card-wrapper.is-expanded .poster-image-container img {
+    /* Keep original image size - no changes */
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Hide the info section when expanded - info shown in right panel */
+.poster-card-wrapper.is-expanded .poster-card-info {
+    display: none !important;
+}
+
+/* Border for expanded card - flush with edges */
+.poster-card-wrapper.is-expanded::before {
+    content: "";
+    position: absolute;
+    inset: 0; /* Flush with edges - no gap */
+    border: 2px solid var(--accent-color);
+    border-radius: 4px;
+    box-shadow: 
+        0 0 20px color-mix(in srgb, var(--accent-color) 40%, transparent),
+        0 0 40px color-mix(in srgb, var(--accent-color) 20%, transparent);
+    pointer-events: none;
+    z-index: 0; /* Place above background but below content */
+}
+
+
+/* Fallback for browsers without color-mix support */
+@supports not (color-mix(in srgb, red, transparent)) {
+    .poster-card-wrapper.is-expanded::before {
+        border: 2px solid rgba(149, 230, 203, 1);
+        box-shadow: 
+            0 0 20px rgba(149, 230, 203, 0.4),
+            0 0 40px rgba(149, 230, 203, 0.2);
+    }
+    
+    .poster-card-wrapper.is-expanded .poster-card {
+        border: none;
+        box-shadow: 
+            0 20px 60px rgba(0, 0, 0, 0.6),
+            0 10px 30px rgba(0, 0, 0, 0.4),
+            inset 0 0 30px rgba(149, 230, 203, 0.1);
+    }
+}
+
+/* No grid track animations - let grid snap to new layout instantly */
+/* Only animate visual properties like shadow/opacity for smooth feel */
+.poster-card-wrapper {
+    transition: box-shadow 0.3s ease-out;
+}
+
+/* Ensure other cards animate smoothly when one expands */
+.poster-wall {
+    transition: grid-template-columns 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Visual enhancements for expanded card (shadow, 3D effect - border is on wrapper) */
+.poster-card-wrapper.is-expanded .poster-card {
+    border: none; /* Border is on wrapper, not individual card */
+    box-shadow: 
+        0 20px 60px rgba(0, 0, 0, 0.6),
+        0 10px 30px rgba(0, 0, 0, 0.4),
+        inset 0 0 30px color-mix(in srgb, var(--accent-color) 10%, transparent);
+    transform: translateZ(10px);
+    position: relative;
+    /* Card width is constrained above - this just adds visual effects */
+}
+
+/* Expanded Card Container - target both class names */
+.poster-expansion-content,
+.poster-expansion-container {
+    display: none;
+    opacity: 0;
+    transition: opacity 0.3s ease-out;
+}
+
+/* Right column: scrollable info */
+.poster-card-wrapper.is-expanded > .poster-expansion-content,
+.poster-card-wrapper.is-expanded > .poster-expansion-container {
+    grid-column: 2;
+    grid-row: 1;
+    display: block;
+    opacity: 1;
+    height: 100%; /* Fill the row height */
+    overflow-y: auto;
+    overflow-x: hidden; /* Prevent horizontal overflow */
+    background: var(--bg-secondary);
+    /* Ensure content stays within bounds */
+    position: relative;
+    min-width: 0; /* Allow flex/grid shrinking */
+    min-height: 0;
+}
+
+/* Expanded Content Inner - appears below the existing card */
+.expanded-content-inner {
+    padding: 2em;
+    padding-top: 1.5em;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    position: relative;
+    width: 100%;
+    max-width: 100%; /* Prevent overflow */
+    box-sizing: border-box;
+    overflow: hidden; /* Clip any overflowing content */
+}
+
+/* Content Grid - 2 column layout (Venue | Artists) */
+.expanded-content-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2em;
+    margin-bottom: 2em;
+}
+
+/* Content Column */
+.expanded-content-column {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+/* Quick Info Block */
+.expanded-quick-info {
+    margin-bottom: 1.5em;
+}
+
+.expanded-info-item {
+    display: flex;
+    gap: 0.75em;
+    margin-bottom: 0.75em;
+    font-size: 0.9em;
+    color: var(--fg-primary);
+}
+
+.expanded-info-label {
+    color: var(--accent-green);
+    font-weight: 700;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    min-width: 60px;
+}
+
+/* Venue Section Styles */
+.expanded-venue-section {
+    margin-top: 2em;
+    margin-bottom: 2em;
+    padding: 1.5em;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    overflow: hidden;
+    min-width: 0; /* Allow shrinking in flex/grid contexts */
+}
+
+.expanded-venue-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-address {
+    color: var(--fg-secondary);
+    font-size: 0.9em;
+    line-height: 1.5;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-link {
+    display: inline-block;
+    padding: 0.5em 1em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    margin-top: 0.5em;
+}
+
+.expanded-venue-link:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Venue description */
+.expanded-venue-description {
+    color: var(--fg-secondary);
+    font-size: 0.9em;
+    line-height: 1.6;
+    margin: 1em 0;
+    padding: 0.75em;
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 3px solid var(--accent-green);
+    border-radius: 2px;
+}
+
+/* Venue info table */
+.expanded-venue-info {
+    margin-top: 1em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-venue-info-item {
+    color: var(--fg-primary);
+    font-size: 0.95em;
+    line-height: 1.6;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.expanded-venue-url-container {
+    overflow: hidden;
+    width: 100%;
+}
+
+.expanded-venue-url-link {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.expanded-venue-info-item a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
+.expanded-venue-info-item a:hover {
+    text-decoration: underline;
+}
+
+/* Marquee container for long URLs - shows start immediately, scrolls overflow */
+.expanded-venue-url-container.expanded-venue-marquee {
+    overflow: hidden;
+    white-space: nowrap;
+    position: relative;
+    max-width: 200px; /* Show shorter portion - URL visible immediately */
+    width: auto;
+    mask-image: linear-gradient(to right, black 0%, black 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, black 0%, black 90%, transparent 100%);
+}
+
+.expanded-venue-url-container.expanded-venue-marquee .expanded-venue-url-link {
+    word-break: normal;
+}
+
+.expanded-venue-marquee-content {
+    display: inline-block;
+    animation: marquee-scroll 5s linear infinite;
+    /* Start visible - URL appears immediately from the left */
+}
+
+.expanded-venue-url-container.expanded-venue-marquee:hover .expanded-venue-marquee-content {
+    animation-play-state: paused;
+}
+
+@keyframes marquee-scroll {
+    0% {
+        transform: translateX(0); /* Start visible - shows beginning of URL */
+    }
+    100% {
+        /* Scroll exactly the overflow amount: content width - visible width (200px) */
+        transform: translateX(calc(-100% + 200px));
+    }
+}
+
+.expanded-venue-address-link {
+    color: var(--accent-cyan) !important;
+    text-decoration: none !important;
+    cursor: pointer !important;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    border: 2px solid var(--accent-cyan);
+    padding: 0.3em 0.6em;
+    display: inline-block;
+    background: var(--bg-primary);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2), 0 0 10px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    max-width: 100%;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.expanded-venue-address-link:hover {
+    background: var(--accent-cyan) !important;
+    color: #ffffff !important;
+    border-color: var(--accent-cyan);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 50%, transparent);
+}
+
+/* Artists Column Styles */
+.expanded-artists-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+    min-width: 0; /* Allow shrinking */
+    overflow: hidden; /* Clip content */
+}
+
+.expanded-artists-section {
+    margin-top: 2em;
+    overflow: hidden; /* Clip content */
+    min-width: 0;
+}
+
+.expanded-artist-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: 1.25em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    transition: all 0.2s ease;
+    margin-bottom: 1em;
+    overflow: hidden; /* Clip content to prevent bleeding */
+    min-width: 0; /* Allow shrinking in flex/grid contexts */
+}
+
+.expanded-artist-item:hover {
+    border-color: var(--accent-cyan);
+}
+
+.expanded-artist-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75em;
+    flex-wrap: wrap;
+}
+
+.expanded-artist-item .expanded-artist-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.25em;
+}
+
+
+.expanded-artist-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.7;
+    margin-top: 0.5em;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.expanded-artist-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.75em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-artist-genres .expanded-genre-tag {
+    display: inline-block;
+    padding: 0.25em 0.6em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    font-size: 0.8em;
+    border-radius: 2px;
+}
+
+.expanded-news-section {
+    margin-top: 1em;
+    padding-top: 1em;
+    border-top: 1px solid var(--border-color);
+}
+
+.expanded-news-header {
+    color: var(--accent-yellow);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.85em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.75em;
+    display: block;
+}
+
+.expanded-news-mentions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-news-link {
+    display: block;
+    color: var(--fg-secondary);
+    font-size: 0.85em;
+    text-decoration: none;
+    padding: 0.5em;
+    background: var(--bg-secondary);
+    border-left: 2px solid var(--accent-yellow);
+    transition: all 0.2s ease;
+}
+
+.expanded-news-link:hover {
+    color: var(--accent-yellow);
+    background: var(--bg-tertiary);
+    padding-left: 0.75em;
+}
+
+.expanded-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.25em;
+    margin-bottom: 0.75em;
+}
+
+.expanded-social-link {
+    display: inline-block;
+    padding: 0.3em 0.7em;
+    background: transparent;
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    text-decoration: none;
+    font-size: 0.75em;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    transition: all 0.2s ease;
+}
+
+.expanded-social-link:hover {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+}
+
+.expanded-artist-spotify-link {
+    display: inline-block;
+    padding: 0.5em 1em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    margin-top: 0.75em;
+    width: fit-content;
+}
+
+.expanded-artist-spotify-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+.expanded-spotify-embed {
+    margin-top: 1em;
+    width: 100%;
+    max-width: 100%;
+}
+
+.expanded-spotify-embed iframe {
+    width: 100%;
+    height: 352px;
+    min-height: 352px;
+    border: none;
+    border-radius: 12px;
+    background: var(--bg-tertiary);
+}
+
+.expanded-artist-link {
+    display: inline-block;
+    padding: 0.4em 0.8em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.8em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    width: fit-content;
+    margin-top: 0.25em;
+}
+
+.expanded-artist-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+/* Expanded Event Info Section - already defined above */
+
+.expanded-section-header {
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1em;
+    display: block;
+    text-align: left;
+}
+
+.expanded-event-title {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.8em;
+    font-weight: 700;
+    color: var(--accent-yellow);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+    line-height: 1.2;
+}
+
+.expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.8;
+    margin-bottom: 2.5em;
+    margin-top: 0.5em;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.expanded-info-table {
+    width: 100%;
+    max-width: 100%;
+    margin-top: 1em;
+    margin-bottom: 2em;
+    overflow: hidden;
+}
+
+.expanded-info-row {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr); /* minmax prevents overflow */
+    gap: 1.5em;
+    padding: 1em 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.expanded-info-row:last-child {
+    border-bottom: none;
+}
+
+.expanded-info-value {
+    color: var(--fg-primary);
+    font-size: 0.9em;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    align-items: center;
+    min-width: 0; /* Allow shrinking */
+    overflow: hidden;
+}
+
+/* Tag-style for expanded info values */
+.expanded-info-value .expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 0.85em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 2px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Event type tags - colorful */
+.expanded-info-value .expanded-tag.expanded-tag-event-type {
+    font-weight: 800;
+    /* Color will be set dynamically via JavaScript via CSS variable --tag-color */
+    color: var(--tag-color, var(--accent-cyan));
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-event-type:hover {
+    background: var(--tag-color, var(--accent-cyan)) !important;
+    color: #ffffff !important; /* Force white text on hover for visibility - must override inline style */
+    border-color: var(--tag-color, var(--accent-cyan)) !important;
+    box-shadow: 0 0 15px color-mix(in srgb, var(--tag-color, var(--accent-cyan)) 40%, transparent);
+}
+
+/* Genre tags - cyan accent */
+.expanded-info-value .expanded-tag.expanded-tag-genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+}
+
+/* Art style tags - purple accent */
+.expanded-info-value .expanded-tag.expanded-tag-art-style {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-info-value .expanded-tag.expanded-tag-art-style:hover {
+    background: var(--accent-purple);
+    color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+}
+
+.expanded-genre-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-top: 0.5em;
+}
+
+.expanded-genre-tag {
+    display: inline-block;
+    padding: 0.25em 0.6em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-purple);
+    color: var(--accent-purple);
+    font-size: 0.8em;
+    border-radius: 2px;
+}
+
+/* Inline genre tags that flow within description text - rotating colors */
+.expanded-genre-inline {
+    display: inline;
+    padding: 0.2em 0.5em;
+    margin-right: 0.4em;
+    border-radius: 3px;
+    font-size: 0.85em;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    vertical-align: baseline;
+    line-height: inherit;
+    white-space: nowrap;
+    border-width: 1px;
+    border-style: solid;
+}
+
+/* Rotating colors for inline genre tags */
+.expanded-genre-inline:nth-of-type(6n+1) {
+    background: color-mix(in srgb, var(--accent-cyan) 15%, transparent);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-genre-inline:nth-of-type(6n+2) {
+    background: color-mix(in srgb, var(--accent-purple) 15%, transparent);
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-genre-inline:nth-of-type(6n+3) {
+    background: color-mix(in srgb, var(--accent-green) 15%, transparent);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.expanded-genre-inline:nth-of-type(6n+4) {
+    background: color-mix(in srgb, var(--accent-yellow) 15%, transparent);
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+}
+
+.expanded-genre-inline:nth-of-type(6n+5) {
+    background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.expanded-genre-inline:nth-of-type(6n) {
+    background: color-mix(in srgb, var(--accent-red) 15%, transparent);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+/* Fallback for browsers without color-mix support */
+@supports not (color-mix(in srgb, red, transparent)) {
+    .expanded-genre-inline:nth-of-type(6n+1) {
+        background: rgba(149, 230, 203, 0.15);
+    }
+    .expanded-genre-inline:nth-of-type(6n+2) {
+        background: rgba(212, 191, 255, 0.15);
+    }
+    .expanded-genre-inline:nth-of-type(6n+3) {
+        background: rgba(139, 212, 156, 0.15);
+    }
+    .expanded-genre-inline:nth-of-type(6n+4) {
+        background: rgba(255, 203, 107, 0.15);
+    }
+    .expanded-genre-inline:nth-of-type(6n+5) {
+        background: rgba(89, 194, 255, 0.15);
+    }
+    .expanded-genre-inline:nth-of-type(6n) {
+        background: rgba(240, 113, 120, 0.15);
+    }
+}
+    font-weight: 700;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    width: 120px;
+    min-width: 120px;
+}
+
+.expanded-info-table td:last-child {
+    color: var(--fg-primary);
+    font-size: 0.9em;
+    word-break: break-word;
+}
+
+/* Venue Section */
+.expanded-venue {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+}
+
+/* Artists Section */
+.expanded-artists {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+}
+
+.expanded-artist-card {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    padding: 1.5em;
+    margin-bottom: 1.5em;
+    transition: all 0.2s ease;
+}
+
+.expanded-artist-card:hover {
+    border-color: var(--accent-cyan);
+    box-shadow: 0 4px 12px rgba(149, 230, 203, 0.15);
+}
+
+.expanded-artist-header {
+    margin-bottom: 1em;
+}
+
+.expanded-artist-name {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.3em;
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    flex-wrap: wrap;
+}
+
+
+/* Duplicate - keep first definition, this one adds overflow handling */
+.expanded-artist-card .expanded-artist-description {
+    color: var(--fg-secondary);
+    line-height: 1.6;
+    margin-bottom: 1em;
+    font-size: 0.9em;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.expanded-artist-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+    margin-bottom: 1em;
+}
+
+.expanded-artist-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-bottom: 1em;
+}
+
+.expanded-artist-social-link {
+    padding: 0.5em 1em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-size: 0.85em;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.expanded-artist-social-link:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+    border-color: var(--accent-blue);
+}
+
+.expanded-artist-spotify {
+    margin-top: 1em;
+    border: 2px solid var(--accent-cyan);
+    background: var(--bg-primary);
+}
+
+.expanded-artist-spotify-header {
+    background: var(--bg-secondary);
+    padding: 0.8em 1em;
+    border-bottom: 1px solid var(--accent-cyan);
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.expanded-artist-spotify-title {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 0.85em;
+}
+
+.expanded-artist-spotify-embed {
+    padding: 1em;
+    background: var(--bg-tertiary);
+}
+
+.expanded-artist-spotify-embed iframe {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+}
+
+/* Share Button in Expanded View */
+.expanded-share-container {
+    margin-top: 2em;
+    padding-top: 2em;
+    border-top: 1px solid var(--border-color);
+    text-align: center;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.expanded-share-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    padding: 0.8em 2em;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    width: auto;
+    min-width: 140px;
+    max-width: 200px;
+}
+
+.expanded-share-btn:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 20px rgba(149, 230, 203, 0.4);
+}
+
+.expanded-share-btn-icon {
+    font-size: 1.1em;
+}
+
+/* Close Button */
+.expanded-close-btn {
+    position: absolute;
+    top: 1em;
+    right: 1em;
+    background: transparent;
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 1.5em;
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 10;
+    font-family: 'Berkeley Mono', monospace;
+}
+
+.expanded-close-btn:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    transform: rotate(90deg);
+}
+
+/* Loading State */
+.expanded-loading {
+    padding: 3em 2em;
+    text-align: center;
+    color: var(--fg-tertiary);
+}
+
+.expanded-loading-spinner {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-color);
+    border-top-color: var(--accent-cyan);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 1em;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.expanded-loading-text {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    color: var(--fg-tertiary);
+}
+
+/* Error State */
+.expanded-error {
+    padding: 2em;
+    text-align: center;
+    color: var(--accent-red);
+    border: 2px solid var(--accent-red);
+    background: rgba(239, 68, 68, 0.1);
+    margin: 1em;
+}
+
+.expanded-error-message {
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    margin-bottom: 1em;
+}
+
+.expanded-error-retry {
+    padding: 0.6em 1.5em;
+    background: var(--accent-red);
+    border: none;
+    color: white;
+    font-family: 'Berkeley Mono', monospace;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition: all 0.2s ease;
+}
+
+.expanded-error-retry:hover {
+    background: #dc2626;
+    transform: translateY(-1px);
+}
+
+/* Mobile Responsive */
+@media (max-width: 968px) {
+    .expanded-content-inner {
+        padding: 1.5em;
+    }
+    
+    .expanded-content-grid {
+        grid-template-columns: 1fr;
+        gap: 1.5em;
+    }
+    
+    .expanded-event-title {
+        font-size: 1.5em;
+    }
+    
+    .expanded-venue-name {
+        font-size: 1.2em;
+    }
+}
+
+@media (max-width: 768px) {
+    /* Prevent horizontal overflow globally on mobile */
+    html, body {
+        overflow-x: hidden;
+        max-width: 100vw;
+        position: relative;
+    }
+    
+    /* Mobile overlay - DIRECT CHILD OF BODY, no nesting */
+    .mobile-event-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: var(--bg-secondary);
+        z-index: 9999;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        /* NO width/height - let inset handle it */
+    }
+    
+    .mobile-event-overlay.is-visible {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .mobile-overlay-content {
+        flex: 1;
+        padding: 1em;
+        padding-top: calc(3.5em + env(safe-area-inset-top, 0px));
+        padding-right: calc(1em + env(safe-area-inset-right, 0px));
+        padding-bottom: calc(1em + env(safe-area-inset-bottom, 0px));
+        padding-left: calc(1em + env(safe-area-inset-left, 0px));
+        overflow-y: auto;
+        overflow-x: hidden;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+    }
+    
+    .mobile-overlay-close {
+        position: fixed;
+        top: calc(0.75em + env(safe-area-inset-top, 0px));
+        right: calc(0.75em + env(safe-area-inset-right, 0px));
+        background: var(--bg-primary);
+        border: 2px solid var(--border-color);
+        color: var(--fg-secondary);
+        font-size: 1.5em;
+        cursor: pointer;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        z-index: 10000;
+        font-family: 'Berkeley Mono', monospace;
+        border-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+    
+    .mobile-overlay-close:hover {
+        border-color: var(--accent-red);
+        color: var(--accent-red);
+        transform: rotate(90deg);
+        background: var(--bg-secondary);
+    }
+    
+    /* Hide other cards when overlay is visible */
+    .poster-wall.has-expanded-mobile .poster-card-wrapper {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+    }
+    
+    /* Body lock - simpler, no position:fixed on body */
+    body.has-expanded-mobile-card {
+        overflow: hidden;
+        /* DO NOT use position: fixed on body - causes scroll jump */
+    }
+    
+    /* Ensure all content containers respect viewport width */
+    .mobile-event-overlay * {
+        box-sizing: border-box;
+        max-width: 100%;
+    }
+    
+    /* Mobile-specific info row - smaller label width */
+    .mobile-event-overlay .expanded-info-row {
+        grid-template-columns: 60px minmax(0, 1fr) !important;
+        gap: 0.75em !important;
+        padding: 0.75em 0 !important;
+        width: 100%;
+        max-width: 100%;
+    }
+    
+    .mobile-event-overlay .expanded-info-label {
+        min-width: 0 !important;
+        font-size: 0.7em !important;
+        flex-shrink: 0;
+    }
+    
+    .mobile-event-overlay .expanded-info-value {
+        min-width: 0;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        max-width: 100%;
+    }
+    
+    /* Ensure text elements wrap properly */
+    .mobile-event-overlay .expanded-event-description,
+    .mobile-event-overlay .expanded-artist-description {
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        white-space: normal;
+        max-width: 100%;
+        overflow: hidden;
+    }
+    
+    /* Ensure all sections respect width */
+    .mobile-event-overlay .expanded-info-table,
+    .mobile-event-overlay .expanded-venue-section,
+    .mobile-event-overlay .expanded-artists-section,
+    .mobile-event-overlay .expanded-artist-item {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    
+    /* Fix iframe overflow */
+    .mobile-event-overlay .expanded-spotify-embed,
+    .mobile-event-overlay .expanded-spotify-embed iframe {
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    
+    /* Fix links and buttons */
+    .mobile-event-overlay a,
+    .mobile-event-overlay button {
+        max-width: 100%;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+    }
+
+    .expanded-content-inner {
+        padding: 1em;
+    }
+    
+    .expanded-content-grid {
+        grid-template-columns: 1fr;
+        gap: 1em;
+    }
+    
+    .expanded-close-btn {
+        top: 0.5em;
+        right: 0.5em;
+        width: 35px;
+        height: 35px;
+        font-size: 1.2em;
+    }
+    
+    .expanded-venue-name {
+        font-size: 1.1em;
+    }
+    
+    .expanded-artist-item {
+        padding: 0.5em;
+    }
+    
+    .expanded-artist-item .expanded-artist-name {
+        font-size: 0.9em;
+    }
+    
+    /* Error state styling for mobile/tablet */
+    .expanded-error {
+        padding: 1.5em;
+        margin: 2em auto;
+        max-width: 90%;
+        border-radius: 4px;
+    }
+    
+    .expanded-error-message {
+        font-size: 0.85em;
+        margin-bottom: 1.5em;
+    }
+    
+    .expanded-error-retry {
+        padding: 0.7em 2em;
+        font-size: 0.85em;
+    }
+    
+    /* Center error in mobile overlay - ensure it's centered both horizontally and vertically */
+    .mobile-event-overlay .expanded-error {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: auto;
+        margin: auto;
+        width: auto;
+        max-width: 400px;
+        text-align: center;
+    }
+    
+    /* When error is present, center the content container */
+    .mobile-event-overlay .mobile-overlay-content:only-child,
+    .mobile-event-overlay .mobile-overlay-content:has(.expanded-error) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    /* Share button styling for mobile/tablet - centered, fixed width */
+    .expanded-share-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-top: 1.5em;
+        padding-top: 1.5em;
+    }
+    
+    .expanded-share-btn {
+        width: auto !important;
+        min-width: 140px;
+        max-width: 200px;
+        padding: 0.7em 1.5em;
+        font-size: 0.85em;
+    }
+    
+    .mobile-event-overlay .expanded-share-container {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+    }
+    
+    .mobile-event-overlay .expanded-share-btn {
+        width: auto !important;
+        min-width: 140px;
+        max-width: 200px;
+    }
+}
+
+/* Ensure expanded card doesn't interfere with filters */
+.poster-card-wrapper.is-expanded ~ .filter-box {
+    z-index: 1;
+}
+
+/* Smooth scroll behavior */
+html {
+    scroll-behavior: smooth;
+}
+
+/* Scrolling is enabled - users can scroll to view expanded content */

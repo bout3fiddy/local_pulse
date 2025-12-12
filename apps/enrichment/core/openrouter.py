@@ -137,7 +137,10 @@ class OpenRouterClient:
         self,
         query: str,
         max_tokens: int = DEFAULT_MAX_TOKENS,
-        temperature: float = 0.7
+        temperature: float = 0.7,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> str:
         """
         Generate text response using OpenRouter API.
@@ -211,9 +214,13 @@ class OpenRouterClient:
                         "max_tokens": max_tokens,
                         "temperature": temperature,
                         "actual_cost": actual_cost,
-                        "generation_id": data.get('id', 'unknown')
+                        "generation_id": data.get('id', 'unknown'),
+                        "operation": "generate_text"
                     },
-                    success=True
+                    success=True,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage
                 )
 
                 logger.info(
