@@ -731,6 +731,13 @@ class Database:
             # Get poster + event + vision context
             # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
             if event_id:
+                # Convert event_id from string to int (database column is INTEGER)
+                # FastAPI query parameters come as strings, but database expects integer
+                try:
+                    event_id_int = int(event_id)
+                except (ValueError, TypeError):
+                    logger.error(f"Invalid event_id format: {event_id} (expected integer)")
+                    return None
                 # Filter by specific event_id for multi-date events
                 event_row = await conn.fetchrow("""
                     SELECT 
@@ -752,7 +759,7 @@ class Database:
                     WHERE p.poster_id = $1 
                         AND p.status = 'enriched'
                         AND (v.is_safe IS NULL OR v.is_safe = true)
-                """, poster_id, event_id)
+                """, poster_id, event_id_int)
             else:
                 # Get first event (ordered by event_datetime) for single-date or default
                 event_row = await conn.fetchrow("""
