@@ -372,6 +372,11 @@ footer.footer {
     margin: 2em 0;
 }
 
+/* Disable dense packing during expansion to preserve DOM order (date sorting) */
+.poster-wall.has-expanded-card {
+    grid-auto-flow: row; /* Override 'row dense' when card is expanded */
+}
+
 /* Poster Card Wrapper - Container for poster card and expansion */
 .poster-card-wrapper {
     display: block;

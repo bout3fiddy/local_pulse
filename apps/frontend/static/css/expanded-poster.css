@@ -2,18 +2,20 @@
 
 /* Expanded Card Wrapper State */
 .poster-card-wrapper.is-expanded {
-    /* Force expanded card to be first in grid (top-left) */
-    order: -1;
-    
     /* Span 2 columns x 1 row in parent poster-wall grid */
     grid-column: span 2;
     grid-row: span 1; /* Changed from span 2 to span 1 */
     z-index: 50;
     position: relative;
     
-    /* 3D pop-out effect */
-    transform: translateZ(20px) scale(1.02);
+    /* More dramatic pop-out effect */
+    transform: translateZ(30px) scale(1.03);
     perspective: 1000px;
+    
+    /* Enhanced shadow for depth */
+    box-shadow: 
+        0 25px 50px rgba(0, 0, 0, 0.5),
+        0 0 60px color-mix(in srgb, var(--accent-color) 20%, transparent);
     
     /* Internal layout: 2 columns side by side */
     display: grid;
@@ -31,25 +33,42 @@
     /* Use contain: layout only - don't clip paint so glow is visible */
     contain: layout;
     
-    /* Smooth transition for pop-out effect */
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), 
-                box-shadow 0.4s ease-out;
+    /* Bouncy spring transition */
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 /* All non-expanded cards maintain natural order */
 .poster-card-wrapper {
-    order: 0;
     /* Ensure all card wrappers clip their content */
     overflow: hidden;
     position: relative;
+    /* Smooth transitions for visual properties only (grid properties don't animate smoothly) */
+    transition: transform 0.3s ease-out, 
+                box-shadow 0.3s ease-out;
+}
+
+/* Right-edge expansion: position from right side */
+.poster-card-wrapper.is-expanded.is-right-edge {
+    grid-column-start: -3;  /* 3rd from end (2 columns before end) */
+    grid-column-end: -1;    /* End at last column */
+}
+
+/* Poster card inner takes left column */
+.poster-card-wrapper.is-expanded > .poster-card-inner {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* Left column: poster stays at intrinsic size */
-.poster-card-wrapper.is-expanded > .poster-card {
-    grid-column: 1;
-    grid-row: 1;
-    width: 100%; /* Fill the grid column naturally */
-    height: 100%; /* Fill the row height */
+.poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     min-width: 0;
     min-height: 0;
@@ -102,7 +121,7 @@
             0 0 40px rgba(149, 230, 203, 0.2);
     }
     
-    .poster-card-wrapper.is-expanded .poster-card {
+    .poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
         border: none;
         box-shadow: 
             0 20px 60px rgba(0, 0, 0, 0.6),
@@ -113,17 +132,20 @@
 
 /* No grid track animations - let grid snap to new layout instantly */
 /* Only animate visual properties like shadow/opacity for smooth feel */
-.poster-card-wrapper {
-    transition: box-shadow 0.3s ease-out;
-}
+/* Note: transition is already defined above in .poster-card-wrapper */
 
 /* Ensure other cards animate smoothly when one expands */
 .poster-wall {
     transition: grid-template-columns 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Disable dense packing during expansion to preserve DOM order (date sorting) */
+.poster-wall.has-expanded-card {
+    grid-auto-flow: row !important; /* Override 'row dense' from terminal.css */
+}
+
 /* Visual enhancements for expanded card (shadow, 3D effect - border is on wrapper) */
-.poster-card-wrapper.is-expanded .poster-card {
+.poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
     border: none; /* Border is on wrapper, not individual card */
     box-shadow: 
         0 20px 60px rgba(0, 0, 0, 0.6),
@@ -134,21 +156,30 @@
     /* Card width is constrained above - this just adds visual effects */
 }
 
-/* Expanded Card Container - target both class names */
+/* Expanded Card Container - tray animation */
 .poster-expansion-content,
 .poster-expansion-container {
-    display: none;
+    display: none;            /* Hidden when wrapper not expanded */
+    visibility: hidden;       /* Hidden but maintains layout space when visible */
     opacity: 0;
-    transition: opacity 0.3s ease-out;
+    transform: translateX(-30px) scale(0.95);  /* Start offset left and slightly smaller */
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                opacity 0.4s ease-out,
+                visibility 0s linear 0.5s;  /* Delay visibility:hidden until after animation */
 }
 
-/* Right column: scrollable info */
+/* Right column: scrollable info - tray slides in */
 .poster-card-wrapper.is-expanded > .poster-expansion-content,
 .poster-card-wrapper.is-expanded > .poster-expansion-container {
+    display: block;           /* Show when expanded */
     grid-column: 2;
     grid-row: 1;
-    display: block;
+    visibility: visible;
     opacity: 1;
+    transform: translateX(0) scale(1);
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s,  /* Delay to follow card */
+                opacity 0.4s ease-out 0.15s,
+                visibility 0s linear 0s;
     height: 100%; /* Fill the row height */
     overflow-y: auto;
     overflow-x: hidden; /* Prevent horizontal overflow */
@@ -337,6 +368,46 @@
         /* Scroll exactly the overflow amount: content width - visible width (200px) */
         transform: translateX(calc(-100% + 200px));
     }
+}
+
+/* Bubbling keyframes - shrink then spring back */
+@keyframes bubble-settle {
+    0% { 
+        transform: scale(1) translateY(0); 
+    }
+    40% { 
+        transform: scale(0.92) translateY(4px);  /* Squish down */
+    }
+    70% {
+        transform: scale(1.02) translateY(-2px);  /* Overshoot */
+    }
+    100% { 
+        transform: scale(1) translateY(0);  /* Settle */
+    }
+}
+
+/* Collapse animation - reverse bubble */
+@keyframes bubble-return {
+    0% { 
+        transform: scale(0.95); 
+    }
+    60% {
+        transform: scale(1.03);
+    }
+    100% { 
+        transform: scale(1); 
+    }
+}
+
+/* When poster-wall has expanded card, animate other cards */
+.poster-wall.has-expanded-card .poster-card-wrapper:not(.is-expanded) {
+    animation: bubble-settle 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation-delay: var(--bubble-delay, 0ms);
+}
+
+.poster-wall.is-collapsing .poster-card-wrapper:not(.is-expanded) {
+    animation: bubble-return 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation-delay: var(--bubble-delay, 0ms);
 }
 
 .expanded-venue-address-link {
@@ -773,13 +844,6 @@
     .expanded-genre-inline:nth-of-type(6n) {
         background: rgba(240, 113, 120, 0.15);
     }
-}
-    font-weight: 700;
-    font-size: 0.85em;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    width: 120px;
-    min-width: 120px;
 }
 
 .expanded-info-table td:last-child {
@@ -1312,9 +1376,8 @@
     z-index: 1;
 }
 
-/* Smooth scroll behavior */
-html {
-    scroll-behavior: smooth;
-}
+/* Smooth scroll behavior - scoped to specific elements only */
+/* Removed global html scroll-behavior to prevent scroll jumps during DOM updates */
+/* Use behavior: 'smooth' explicitly in scrollIntoView() calls when needed */
 
 /* Scrolling is enabled - users can scroll to view expanded content */

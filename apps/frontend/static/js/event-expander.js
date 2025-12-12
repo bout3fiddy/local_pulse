@@ -262,50 +262,132 @@
     }
     
     /**
-     * Animate grid reflow using FLIP technique (First, Last, Invert, Play).
-     * Moves expanded card to top-left and animates all cards smoothly.
+     * Calculate grid position using geometric detection.
+     * Returns { isRightEdge, rowNumber }
      * 
-     * @type expandingWrapper: HTMLElement
-     * @param expandingWrapper: The wrapper element being expanded
+     * Uses getBoundingClientRect() to detect if a poster is visually at the right edge
+     * of the grid container and calculates its row number. This is more robust than 
+     * index-based calculations because it works regardless of column count, hidden 
+     * elements, or responsive reflows.
+     * 
+     * @type wrapper: HTMLElement
+     * @param wrapper: The poster card wrapper element
+     * @rtype: Object
+     * @return: Object with isRightEdge boolean and rowNumber (1-indexed)
      */
-    function animateGridReflow(expandingWrapper) {
-        // 1. FIRST - Record initial positions of all cards
-        const allCards = Array.from(document.querySelectorAll('.poster-card-wrapper'));
-        const firstPositions = new Map();
-        allCards.forEach(card => {
-            const rect = card.getBoundingClientRect();
-            firstPositions.set(card, { x: rect.left, y: rect.top });
+    function getGridPosition(wrapper) {
+        const posterWall = wrapper.closest('.poster-wall');
+        if (!posterWall) return { isRightEdge: false, rowNumber: 1 };
+        
+        // Get bounding rectangles for geometric comparison
+        const wallRect = posterWall.getBoundingClientRect();
+        const wrapperRect = wrapper.getBoundingClientRect();
+        
+        // Check computed style for padding/border that might offset the content box
+        const wallStyle = window.getComputedStyle(posterWall);
+        const paddingRight = parseFloat(wallStyle.paddingRight) || 0;
+        const borderRight = parseFloat(wallStyle.borderRightWidth) || 0;
+        
+        // Calculate the visual right edge of the content area
+        const containerRightEdge = wallRect.right - paddingRight - borderRight;
+        
+        // Check if the wrapper's right side is within a small threshold (5px) of the container's right edge
+        // We use a small threshold to account for sub-pixel rendering differences
+        const isRightEdge = Math.abs(containerRightEdge - wrapperRect.right) < 5;
+        
+        // Calculate row number by finding unique row top positions
+        const allWrappers = Array.from(posterWall.querySelectorAll('.poster-card-wrapper'))
+            .filter(w => w.style.display !== 'none' && !w.classList.contains('is-expanded'));
+        
+        // Find unique row top positions (with tolerance for sub-pixel differences)
+        const rowTops = [];
+        allWrappers.forEach(w => {
+            const top = w.getBoundingClientRect().top;
+            if (!rowTops.some(rt => Math.abs(rt - top) < 10)) {
+                rowTops.push(top);
+            }
+        });
+        rowTops.sort((a, b) => a - b);
+        
+        // Find which row this wrapper is in (1-indexed)
+        const wrapperTop = wrapperRect.top;
+        let rowNumber = 1;
+        for (let i = 0; i < rowTops.length; i++) {
+            if (Math.abs(rowTops[i] - wrapperTop) < 10) {
+                rowNumber = i + 1;
+                break;
+            }
+        }
+        
+        return { isRightEdge, rowNumber };
+    }
+    
+    /**
+     * Calculate staggered animation delays for bubble effect.
+     * Cards closer to the expanded card animate first, creating a ripple.
+     * 
+     * @type expandedWrapper: HTMLElement
+     * @param expandedWrapper: The wrapper element being expanded
+     * @type posterWall: HTMLElement
+     * @param posterWall: The parent poster-wall container
+     */
+    function setBubbleDelays(expandedWrapper, posterWall) {
+        const expandedRect = expandedWrapper.getBoundingClientRect();
+        const expandedCenter = {
+            x: expandedRect.left + expandedRect.width / 2,
+            y: expandedRect.top + expandedRect.height / 2
+        };
+        
+        const allWrappers = posterWall.querySelectorAll('.poster-card-wrapper:not(.is-expanded)');
+        const maxDelay = 200; // Max delay in ms
+        let maxDistance = 0;
+        
+        // First pass: find max distance
+        allWrappers.forEach(wrapper => {
+            if (wrapper.style.display === 'none') return;
+            const rect = wrapper.getBoundingClientRect();
+            const center = {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+            const distance = Math.sqrt(
+                Math.pow(center.x - expandedCenter.x, 2) + 
+                Math.pow(center.y - expandedCenter.y, 2)
+            );
+            maxDistance = Math.max(maxDistance, distance);
         });
         
-        // 2. Apply class (triggers CSS order change and expansion)
-        expandingWrapper.classList.add('is-expanded');
-        
-        // 3. LAST - Record new positions after layout change
-        requestAnimationFrame(() => {
-            allCards.forEach(card => {
-                const first = firstPositions.get(card);
-                const last = card.getBoundingClientRect();
-                
-                // 4. INVERT - Calculate delta and apply inverse transform
-                const deltaX = first.x - last.left;
-                const deltaY = first.y - last.top;
-                
-                if (Math.abs(deltaX) > 0.5 || Math.abs(deltaY) > 0.5) {
-                    card.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
-                    card.style.transition = 'none';
-                    
-                    // 5. PLAY - Animate to final position
-                    requestAnimationFrame(() => {
-                        card.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
-                        card.style.transform = '';
-                        
-                        // Clean up transition after animation completes
-                        setTimeout(() => {
-                            card.style.transition = '';
-                        }, 400);
-                    });
-                }
-            });
+        // Second pass: set delays proportional to distance
+        allWrappers.forEach(wrapper => {
+            if (wrapper.style.display === 'none') {
+                wrapper.style.removeProperty('--bubble-delay');
+                return;
+            }
+            const rect = wrapper.getBoundingClientRect();
+            const center = {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2
+            };
+            const distance = Math.sqrt(
+                Math.pow(center.x - expandedCenter.x, 2) + 
+                Math.pow(center.y - expandedCenter.y, 2)
+            );
+            // Closer cards = shorter delay (animate first)
+            const delay = maxDistance > 0 ? Math.round((distance / maxDistance) * maxDelay) : 0;
+            wrapper.style.setProperty('--bubble-delay', `${delay}ms`);
+        });
+    }
+    
+    /**
+     * Clear all bubble delays from cards.
+     * 
+     * @type posterWall: HTMLElement
+     * @param posterWall: The parent poster-wall container
+     */
+    function clearBubbleDelays(posterWall) {
+        const allWrappers = posterWall.querySelectorAll('.poster-card-wrapper');
+        allWrappers.forEach(wrapper => {
+            wrapper.style.removeProperty('--bubble-delay');
         });
     }
     
@@ -447,20 +529,37 @@
             }
         }
         
-        // Complete expansion animation with FLIP
+        // Check grid position for right-edge handling using geometric detection
+        const { isRightEdge, rowNumber } = getGridPosition(wrapper);
+        if (isRightEdge) {
+            wrapper.classList.add('is-right-edge');
+            // Pin to original row so it doesn't jump to Row 1
+            wrapper.style.gridRow = String(rowNumber);
+        } else {
+            // Ensure we remove the class if it's not a right-edge card
+            wrapper.classList.remove('is-right-edge');
+            wrapper.style.removeProperty('grid-row');
+        }
+        
+        // Add has-expanded-card class to trigger bubble animations
+        const posterWall = wrapper.closest('.poster-wall');
+        if (posterWall) {
+            // Calculate bubble delays BEFORE adding is-expanded (so we measure original positions)
+            setBubbleDelays(wrapper, posterWall);
+            posterWall.classList.add('has-expanded-card');
+        }
+        
+        // Complete expansion animation - CSS handles transitions
         requestAnimationFrame(() => {
             // Ensure expansion content is visible (clear any inline display:none from previous collapse)
             if (expansionContent) {
                 expansionContent.style.removeProperty('display'); // Let CSS handle it
             }
             
-            // Animate grid reflow (moves card to top-left and animates all cards)
-            animateGridReflow(wrapper);
+            // Simple class toggle - CSS transitions handle the animation smoothly
+            wrapper.classList.add('is-expanded');
             
-            // Scroll card into view after expansion
-            setTimeout(() => {
-                wrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }, 100);
+            // DON'T call scrollIntoView() - card expands in place
         });
         
         // Update URL hash
@@ -524,16 +623,19 @@
             return;
         }
         
-        // Desktop: Animate grid reflow on collapse (cards return to original positions)
-        const allCards = Array.from(document.querySelectorAll('.poster-card-wrapper'));
-        const firstPositions = new Map();
-        allCards.forEach(card => {
-            const rect = card.getBoundingClientRect();
-            firstPositions.set(card, { x: rect.left, y: rect.top });
-        });
+        // Desktop: Simple collapse - CSS transitions handle animation
+        const posterWall = wrapper.closest('.poster-wall');
+        if (posterWall) {
+            // Trigger collapse animation
+            posterWall.classList.add('is-collapsing');
+            posterWall.classList.remove('has-expanded-card');
+        }
         
-        // Remove expanded class (triggers layout change)
-        wrapper.classList.remove('is-expanded');
+        // Remove expanded classes (triggers CSS transition back to 1x1)
+        wrapper.classList.remove('is-expanded', 'is-right-edge');
+        // Clear grid-row style to restore normal flow
+        // NOTE: removeProperty requires CSS property name (kebab-case), not JS camelCase
+        wrapper.style.removeProperty('grid-row');
         
         // Hide the expansion content container
         const expansionContent = wrapper.querySelector('.poster-expansion-content') || 
@@ -542,30 +644,13 @@
             expansionContent.style.display = 'none';
         }
         
-        // Animate cards back to their new positions
-        requestAnimationFrame(() => {
-            allCards.forEach(card => {
-                const first = firstPositions.get(card);
-                const last = card.getBoundingClientRect();
-                
-                const deltaX = first.x - last.left;
-                const deltaY = first.y - last.top;
-                
-                if (Math.abs(deltaX) > 0.5 || Math.abs(deltaY) > 0.5) {
-                    card.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
-                    card.style.transition = 'none';
-                    
-                    requestAnimationFrame(() => {
-                        card.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
-                        card.style.transform = '';
-                        
-                        setTimeout(() => {
-                            card.style.transition = '';
-                        }, 400);
-                    });
-                }
-            });
-        });
+        // After animation completes, clean up
+        setTimeout(() => {
+            if (posterWall) {
+                posterWall.classList.remove('is-collapsing');
+                clearBubbleDelays(posterWall);
+            }
+        }, 600); // Match animation duration
         
         currentlyExpandedId = null;
         
@@ -1339,26 +1424,27 @@
         }
         
         // Try to find card by slug first (readable format: city-event-name)
-        const wrapperBySlug = document.querySelector(`[data-slug="${hash}"]`);
-        if (wrapperBySlug) {
-            const posterId = wrapperBySlug.dataset.posterId;
-            if (posterId) {
-                // Only expand if not already expanded (avoid re-triggering)
-                if (currentlyExpandedId !== posterId) {
-                    setTimeout(() => {
-                        expandCard(posterId);
-                    }, 100);
-                }
-                return;
+        let wrapper = document.querySelector(`[data-slug="${hash}"]`);
+        let posterId = null;
+        
+        if (wrapper) {
+            posterId = wrapper.dataset.posterId;
+        } else {
+            // Fallback to legacy UUID format (#poster=UUID)
+            const match = hash.match(/^poster=(.+)$/);
+            if (match) {
+                posterId = match[1];
+                wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
             }
         }
         
-        // Fallback to legacy UUID format (#poster=UUID)
-        const match = hash.match(/^poster=(.+)$/);
-        if (match) {
-            const posterId = match[1];
-            // Only expand if not already expanded
+        if (wrapper && posterId) {
+            // Only expand if not already expanded (avoid re-triggering)
             if (currentlyExpandedId !== posterId) {
+                // First scroll to the poster position (instant, no animation)
+                wrapper.scrollIntoView({ behavior: 'instant', block: 'center' });
+                
+                // Then expand after a brief delay to ensure scroll completes
                 setTimeout(() => {
                     expandCard(posterId);
                 }, 100);
