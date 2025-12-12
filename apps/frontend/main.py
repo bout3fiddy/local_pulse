@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 import logging
 import hashlib
 import re
@@ -21,6 +22,62 @@ from dateutil import parser as dateutil_parser
 
 from apps.frontend.database import db
 from apps.frontend.config import get_settings
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """
+    Middleware to add security headers to all HTTP responses.
+    
+    Implements Content Security Policy (CSP) and other security headers
+    to mitigate XSS, clickjacking, and other client-side attacks.
+    
+    @summary: Adds CSP, X-Content-Type-Options, X-Frame-Options, and
+              Referrer-Policy headers to all responses.
+    """
+    
+    async def dispatch(self, request: Request, call_next):
+        """
+        Process request and add security headers to response.
+        
+        @type request: Request
+        @param request: The incoming HTTP request
+        
+        @type call_next: Callable
+        @param call_next: The next middleware/handler in the chain
+        
+        @rtype: Response
+        @return: The response with security headers added
+        """
+        response = await call_next(request)
+        
+        # Content Security Policy - restricts sources for scripts, styles, etc.
+        # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
+        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), gstatic (Firebase)
+        # frame-src allows Spotify embeds
+        # connect-src allows Firebase auth and Google APIs
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
+            "img-src 'self' data: https: blob:; "
+            "frame-src https://open.spotify.com; "
+            "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com; "
+            "font-src 'self';"
+        )
+        
+        # Prevent MIME type sniffing
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        
+        # Prevent clickjacking by disallowing framing
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        
+        # Control referrer information sent with requests
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        
+        # Enable XSS filter in browsers that support it (legacy, but doesn't hurt)
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        
+        return response
 
 # Configure logging
 logging.basicConfig(
@@ -37,6 +94,9 @@ app = FastAPI(
     description="Event discovery platform for Utrecht",
     version="1.0.0"
 )
+
+# Add security headers middleware (must be added before routes)
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Get directory paths
 BASE_DIR = Path(__file__).resolve().parent

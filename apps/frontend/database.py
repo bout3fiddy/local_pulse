@@ -948,7 +948,42 @@ class Database:
             # Separate performers and venue using enum normalization
             # Performers = any entity that's NOT a venue (flexible for all event types)
             venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
-            performers = [e for e in entities if not EntityType.normalize(e.entity_type).is_venue]
+            performers_raw = [e for e in entities if not EntityType.normalize(e.entity_type).is_venue]
+            
+            # Deduplicate performers by name (case-insensitive) for multi-day events
+            # Keep the entity with the highest confidence or most enrichment data
+            seen_names = {}
+            performers = []
+            for performer in performers_raw:
+                name_lower = performer.name.lower().strip()
+                if name_lower in seen_names:
+                    # Compare with existing entity - keep the one with more enrichment data
+                    existing = seen_names[name_lower]
+                    # Prefer entity with more enrichment data (has description, social_media, spotify, etc.)
+                    existing_score = sum([
+                        1 if existing.description else 0,
+                        1 if existing.social_media else 0,
+                        1 if existing.spotify else 0,
+                        1 if existing.google_kg else 0,
+                        existing.confidence or 0
+                    ])
+                    new_score = sum([
+                        1 if performer.description else 0,
+                        1 if performer.social_media else 0,
+                        1 if performer.spotify else 0,
+                        1 if performer.google_kg else 0,
+                        performer.confidence or 0
+                    ])
+                    # Keep the one with higher score
+                    if new_score > existing_score:
+                        # Replace existing with new one
+                        idx = performers.index(existing)
+                        performers[idx] = performer
+                        seen_names[name_lower] = performer
+                    # Otherwise, skip this duplicate
+                else:
+                    seen_names[name_lower] = performer
+                    performers.append(performer)
             
             logger.info(f"📊 Event detail loaded: {len(entities)} entities total, {len(performers)} performers, {len(venues)} venues")
             logger.info(f"   Confidence threshold: >= {CONFIDENCE_THRESHOLD}")

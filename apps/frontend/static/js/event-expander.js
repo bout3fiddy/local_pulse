@@ -88,6 +88,34 @@
             handleCardClick(syntheticEvent);
         }, { capture: false });
         
+        // Event delegation for security-action buttons (share, retry)
+        // This replaces inline onclick handlers to prevent XSS
+        document.addEventListener('click', function(e) {
+            // Handle share button clicks
+            const shareBtn = e.target.closest('[data-action="share"]');
+            if (shareBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const posterId = shareBtn.dataset.posterId;
+                if (posterId) {
+                    shareEvent(posterId);
+                }
+                return;
+            }
+            
+            // Handle retry button clicks
+            const retryBtn = e.target.closest('[data-action="retry"]');
+            if (retryBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const cardIdentifier = retryBtn.dataset.cardIdentifier;
+                if (cardIdentifier) {
+                    retryLoad(cardIdentifier);
+                }
+                return;
+            }
+        }, { capture: true }); // Use capture to handle before other handlers
+        
         // Also attach directly to wrappers as backup
         posterWrappers.forEach((wrapper, index) => {
             const card = wrapper.querySelector('.poster-card');
@@ -714,7 +742,7 @@
             <div class="expanded-content-inner">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${cardIdentifier}')">
+                    <button class="expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
                         RETRY
                     </button>
                 </div>
@@ -785,7 +813,7 @@
             <div class="mobile-overlay-content">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${cardIdentifier}')">
+                    <button class="expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
                         RETRY
                     </button>
                 </div>
@@ -851,7 +879,7 @@
         
         if (vision_context && vision_context.event_type) {
             const eventType = vision_context.event_type.toLowerCase();
-            const eventTypeColor = window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b';
+            const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
             html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
         }
         
@@ -879,14 +907,14 @@
                 } else {
                     mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
                 }
-                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(address)}</a></div>`;
+                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(address)}</a></div>`;
             } else if (event.location) {
                 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`;
-                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(event.location)}</a></div>`;
+                html += `<div style="margin-bottom: 0.5em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(mapsUrl)}" target="_blank" class="expanded-venue-address-link" style="font-size: 0.8em; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(event.location)}</a></div>`;
             }
             
             if (venue.google_places && venue.google_places.website) {
-                html += `<div style="margin-top: 0.5em; width: 100%; max-width: 100%;"><a href="${escapeHtml(venue.google_places.website)}" target="_blank" style="color: var(--accent-cyan); font-size: 0.8em; word-break: break-all; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(venue.google_places.website)}</a></div>`;
+                html += `<div style="margin-top: 0.5em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(venue.google_places.website)}" target="_blank" style="color: var(--accent-cyan); font-size: 0.8em; word-break: break-all; word-wrap: break-word; overflow-wrap: break-word; display: inline-block; max-width: 100%;">${escapeHtml(venue.google_places.website)}</a></div>`;
             }
             
             html += '</div>';
@@ -906,7 +934,7 @@
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links" style="display: flex; flex-wrap: wrap; gap: 0.4em; margin-bottom: 0.5em;">';
                     if (artist.social_media.instagram) {
-                        html += `<a href="${escapeHtml(artist.social_media.instagram)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">IG</a>`;
+                        html += `<a href="${sanitizeUrl(artist.social_media.instagram)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">IG</a>`;
                     }
                     html += '</div>';
                 }
@@ -926,11 +954,11 @@
                     } else {
                         // Fallback to link if embed URL can't be generated
                         const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
-                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${escapeHtml(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                     }
                 } else if (artist.social_media && artist.social_media.spotify) {
                     // Fallback: use social_media.spotify if available
-                    html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${escapeHtml(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                    html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                 }
                 
                 html += '</div>';
@@ -946,7 +974,7 @@
         
         // Share button
         html += '<div class="expanded-share-container">';
-        html += `<button class="expanded-share-btn" onclick="window.eventExpander.shareEvent('${poster_id}')">`;
+        html += `<button class="expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
         html += '</button>';
@@ -954,7 +982,8 @@
         
         html += '</div>'; // End mobile-overlay-content
         
-        overlay.innerHTML = html;
+        // Sanitize HTML with DOMPurify for XSS protection
+        overlay.innerHTML = sanitizeHtmlContent(html);
         
         // Add close button handler
         const closeBtn = overlay.querySelector('.mobile-overlay-close');
@@ -1017,7 +1046,7 @@
         
         if (vision_context && vision_context.event_type) {
             const eventType = vision_context.event_type.toLowerCase();
-            const eventTypeColor = window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b';
+            const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
             // Set CSS variable and border-color inline, let CSS handle text color (both default and hover)
             html += `<div class="expanded-info-row"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
         }
@@ -1076,13 +1105,13 @@
             if (venue.google_places && venue.google_places.address) {
                 const address = venue.google_places.address;
                 if (mapsUrl) {
-                    html += `<div class="expanded-venue-info-item"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(address)}</a></div>`;
+                    html += `<div class="expanded-venue-info-item"><a href="${sanitizeUrl(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(address)}</a></div>`;
                 } else {
                     html += `<div class="expanded-venue-info-item">${escapeHtml(address)}</div>`;
                 }
             } else if (event.location) {
                 if (mapsUrl) {
-                    html += `<div class="expanded-venue-info-item"><a href="${escapeHtml(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(event.location)}</a></div>`;
+                    html += `<div class="expanded-venue-info-item"><a href="${sanitizeUrl(mapsUrl)}" target="_blank" class="expanded-venue-address-link">${escapeHtml(event.location)}</a></div>`;
                 } else {
                     html += `<div class="expanded-venue-info-item">${escapeHtml(event.location)}</div>`;
                 }
@@ -1099,9 +1128,10 @@
             
             if (venue.google_places && venue.google_places.website) {
                 const website = venue.google_places.website;
-                const websiteEscaped = escapeHtml(website);
+                const websiteSanitized = sanitizeUrl(website);
+                const websiteDisplay = escapeHtml(website);
                 // Always create a container that can detect overflow - we'll check after DOM insertion
-                html += `<div class="expanded-venue-info-item expanded-venue-url-container"><a href="${websiteEscaped}" target="_blank" style="color: var(--accent-cyan);" class="expanded-venue-url-link">${websiteEscaped}</a></div>`;
+                html += `<div class="expanded-venue-info-item expanded-venue-url-container"><a href="${websiteSanitized}" target="_blank" style="color: var(--accent-cyan);" class="expanded-venue-url-link">${websiteDisplay}</a></div>`;
             }
 
             html += "</div>";
@@ -1125,16 +1155,16 @@
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links">';
                     if (artist.social_media.instagram) {
-                        html += `<a href="${escapeHtml(artist.social_media.instagram)}" target="_blank" class="expanded-social-link">INSTAGRAM</a>`;
+                        html += `<a href="${sanitizeUrl(artist.social_media.instagram)}" target="_blank" class="expanded-social-link">INSTAGRAM</a>`;
                     }
                     if (artist.social_media.facebook) {
-                        html += `<a href="${escapeHtml(artist.social_media.facebook)}" target="_blank" class="expanded-social-link">FACEBOOK</a>`;
+                        html += `<a href="${sanitizeUrl(artist.social_media.facebook)}" target="_blank" class="expanded-social-link">FACEBOOK</a>`;
                     }
                     if (artist.social_media.twitter) {
-                        html += `<a href="${escapeHtml(artist.social_media.twitter)}" target="_blank" class="expanded-social-link">TWITTER</a>`;
+                        html += `<a href="${sanitizeUrl(artist.social_media.twitter)}" target="_blank" class="expanded-social-link">TWITTER</a>`;
                     }
                     if (artist.social_media.website) {
-                        html += `<a href="${escapeHtml(artist.social_media.website)}" target="_blank" class="expanded-social-link">WEBSITE</a>`;
+                        html += `<a href="${sanitizeUrl(artist.social_media.website)}" target="_blank" class="expanded-social-link">WEBSITE</a>`;
                     }
                     html += '</div>';
                 }
@@ -1168,7 +1198,7 @@
                     artist.google_kg.news.slice(0, 5).forEach(news => {
                         const title = news.title || news.headline || 'News article';
                         const url = news.url || '#';
-                        html += `<a href="${escapeHtml(url)}" target="_blank" class="expanded-news-link">📰 ${escapeHtml(title)}</a>`;
+                        html += `<a href="${sanitizeUrl(url)}" target="_blank" class="expanded-news-link">📰 ${escapeHtml(title)}</a>`;
                     });
                     html += '</div>';
                     html += '</div>';
@@ -1179,11 +1209,12 @@
                     const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
                     if (embedUrl) {
                         html += '<div class="expanded-spotify-embed">';
+                        // embedUrl is validated by getSpotifyEmbedUrl() which only returns open.spotify.com URLs
                         html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="352" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px;"></iframe>`;
                         html += '</div>';
                     } else {
                         // Fallback to link if embed URL can't be generated
-                        html += `<a href="${escapeHtml(artist.spotify.url)}" target="_blank" class="expanded-artist-spotify-link">[SPOTIFY] [ LISTEN ON SPOTIFY ]</a>`;
+                        html += `<a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-artist-spotify-link">[SPOTIFY] [ LISTEN ON SPOTIFY ]</a>`;
                     }
                 }
                 
@@ -1196,7 +1227,7 @@
         
         // Share button (full width at bottom)
         html += '<div class="expanded-share-container">';
-        html += `<button class="expanded-share-btn" onclick="window.eventExpander.shareEvent('${data.poster_id}')">`;
+        html += `<button class="expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
         html += '</button>';
@@ -1204,7 +1235,8 @@
         
         html += '</div>'; // End expanded-content-inner
         
-        container.innerHTML = html;
+        // Sanitize HTML with DOMPurify for XSS protection
+        container.innerHTML = sanitizeHtmlContent(html);
         
         // Check for URL overflow and apply marquee if needed
         requestAnimationFrame(() => {
@@ -1332,6 +1364,97 @@
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
+    }
+    
+    /**
+     * Escape text for use in HTML attributes.
+     * More comprehensive than escapeHtml() for attribute contexts.
+     * 
+     * @type text: string
+     * @param text: Text to escape
+     * @rtype: string
+     * @return: Escaped string safe for HTML attributes
+     */
+    function escapeHtmlAttr(text) {
+        if (text == null) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#x27;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+    
+    /**
+     * Sanitize URL to prevent javascript:, data:, and other dangerous schemes.
+     * Only allows http, https, and mailto schemes.
+     * 
+     * @type url: string
+     * @param url: URL to sanitize
+     * @rtype: string
+     * @return: Sanitized URL or '#' if dangerous
+     */
+    function sanitizeUrl(url) {
+        if (!url || typeof url !== 'string') return '#';
+        const trimmed = url.trim().toLowerCase();
+        // Only allow http, https, and mailto schemes
+        if (trimmed.startsWith('http://') || 
+            trimmed.startsWith('https://') || 
+            trimmed.startsWith('mailto:')) {
+            return escapeHtml(url);
+        }
+        // Block javascript:, data:, vbscript:, and other dangerous schemes
+        console.warn('Blocked potentially dangerous URL:', url);
+        return '#';
+    }
+    
+    /**
+     * Sanitize CSS color value to prevent CSS injection.
+     * Only allows hex colors and named CSS colors.
+     * 
+     * @type color: string
+     * @param color: Color value to sanitize
+     * @rtype: string
+     * @return: Sanitized color or fallback gray
+     */
+    function sanitizeCssColor(color) {
+        if (!color || typeof color !== 'string') return '#64748b';
+        const trimmed = color.trim();
+        // Allow hex colors (#RGB, #RRGGBB, #RRGGBBAA)
+        if (/^#[0-9A-Fa-f]{3,8}$/.test(trimmed)) return trimmed;
+        // Allow named CSS colors (letters only, no special chars)
+        if (/^[a-zA-Z]+$/.test(trimmed)) return trimmed;
+        // Reject anything else (could contain CSS injection)
+        console.warn('Blocked potentially dangerous CSS color:', color);
+        return '#64748b'; // Fallback gray
+    }
+    
+    /**
+     * Sanitize HTML content using DOMPurify if available.
+     * Falls back to returning the HTML as-is if DOMPurify is not loaded.
+     * 
+     * This provides defense-in-depth against XSS when setting innerHTML.
+     * The HTML should already be escaped at construction time, but this
+     * adds an extra layer of protection.
+     * 
+     * @type html: string
+     * @param html: HTML string to sanitize
+     * @rtype: string
+     * @return: Sanitized HTML safe for innerHTML
+     */
+    function sanitizeHtmlContent(html) {
+        if (typeof DOMPurify !== 'undefined') {
+            return DOMPurify.sanitize(html, {
+                ALLOWED_TAGS: ['div', 'span', 'h2', 'h3', 'a', 'button', 'iframe', 'img', 'p', 'br'],
+                ALLOWED_ATTR: ['class', 'style', 'href', 'target', 'src', 'data-action', 'data-poster-id', 
+                               'data-card-identifier', 'width', 'height', 'frameborder', 'allowfullscreen', 
+                               'allow', 'loading', 'alt', 'aria-label', 'title'],
+                ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i,
+                ADD_ATTR: ['target'] // Allow target="_blank" for links
+            });
+        }
+        // Fallback: return as-is (should still be safe due to escaping)
+        return html;
     }
     
     /**
