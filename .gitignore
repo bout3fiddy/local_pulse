@@ -135,7 +135,6 @@ docs/
 .cursor/
 
 # sql stuff
-migration/
 *.sql
 
 design_prototype/
