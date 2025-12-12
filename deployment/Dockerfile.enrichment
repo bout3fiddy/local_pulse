@@ -29,7 +29,6 @@ RUN pip install --no-cache-dir -r enrichment_requirements.txt
 COPY apps/__init__.py ./apps/
 COPY apps/shared/ ./apps/shared/
 COPY apps/enrichment/ ./apps/enrichment/
-COPY migrations/ ./migrations/
 
 # Create storage directories and non-root user
 RUN mkdir -p /app/storage/posters/accepted \
