@@ -19,6 +19,7 @@ DELETE FROM api_call_metrics WHERE poster_id IN (SELECT poster_id FROM posters);
 DELETE FROM poster_costs WHERE poster_id IN (SELECT poster_id FROM posters);
 
 -- Reset poster status to trigger Stage 2 (pre-enrichment)
+-- Include all statuses: enriched, pending_deep_enrichment, and failed
 UPDATE posters 
 SET status = 'pending_pre_enrichment',
     enriched_at = NULL,
@@ -26,8 +27,9 @@ SET status = 'pending_pre_enrichment',
     vision_completed_at = NULL,
     vision_model = NULL,
     enrichment_providers = ARRAY[]::TEXT[],
-    cost_summary = NULL
-WHERE status = 'enriched' OR status = 'pending_deep_enrichment';
+    cost_summary = NULL,
+    failed_reason = NULL
+WHERE status IN ('enriched', 'pending_deep_enrichment', 'failed');
 
 -- Verify reset
 SELECT 
