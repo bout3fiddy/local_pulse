@@ -1,0 +1,17 @@
+{
+  "scope": {
+    "include": ["apps/**", "tests/**"],
+    "exclude": [
+      "**/__pycache__/**",
+      "**/*.pyc",
+      "**/*.pyo",
+      "**/*.min.js",
+      "**/*.map",
+      "**/node_modules/**",
+      "**/.pytest_cache/**",
+      "**/.mypy_cache/**",
+      "**/.coverage",
+      "**/htmlcov/**"
+    ]
+  }
+}

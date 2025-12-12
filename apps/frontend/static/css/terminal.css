@@ -43,6 +43,10 @@
     
     --char-width: 0.6em;
     
+    /* Poster Card Intrinsic Sizing */
+    --poster-card-width: 300px;
+    --poster-card-aspect: 2 / 3;
+    
     /* Filter Design System */
     --filter-height: 36px;
     --filter-font-size: 0.85rem;
@@ -186,6 +190,13 @@ footer.footer {
     filter: brightness(1.1); /* Slight glow on hover */
 }
 
+/* Enhanced visibility for dark buttons (like HOME) */
+.header-statusbar a.status-block.block-dark:hover {
+    background: var(--bg-secondary); /* Slightly lighter background on hover */
+    color: #ffffff !important; /* Keep white text */
+    filter: brightness(1.2); /* More brightness for better visibility */
+}
+
 .header-statusbar a.status-block:active {
     /* Pressed state - fully down */
     transform: translate(4px, 4px);
@@ -285,20 +296,102 @@ footer.footer {
     gap: 2em;
 }
 
+/* Event Tabs */
+.event-tabs {
+    display: flex;
+    gap: 0;
+    margin: 2em 0 1em 0;
+    position: relative;
+    z-index: 10;
+}
+
+.event-tab {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.9);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 0.8em 1.5em;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    outline: none;
+    box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+}
+
+.event-tab:hover {
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.3),
+                0 0 30px rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 1);
+    color: rgba(255, 255, 255, 1);
+}
+
+.event-tab.active {
+    background: #707a8c; /* Gray color matching --fg-tertiary */
+    border-color: rgba(255, 255, 255, 1);
+    color: rgba(255, 255, 255, 1);
+    box-shadow: 0 0 20px rgba(255, 255, 255, 0.4),
+                0 0 40px rgba(255, 255, 255, 0.2),
+                inset 0 0 20px rgba(255, 255, 255, 0.05);
+    animation: glow-pulse 3s ease-in-out infinite;
+}
+
+.event-tab:not(.active) {
+    background: transparent;
+}
+
+.event-tab span {
+    position: relative;
+    z-index: 1;
+}
+
+/* Glowy animation effect */
+@keyframes glow-pulse {
+    0%, 100% {
+        box-shadow: 0 0 20px rgba(255, 255, 255, 0.4),
+                    0 0 40px rgba(255, 255, 255, 0.2),
+                    inset 0 0 20px rgba(255, 255, 255, 0.05);
+    }
+    50% {
+        box-shadow: 0 0 30px rgba(255, 255, 255, 0.6),
+                    0 0 60px rgba(255, 255, 255, 0.3),
+                    inset 0 0 30px rgba(255, 255, 255, 0.1);
+    }
+}
+
 /* Poster Wall Grid (Landing Page) */
 .poster-wall {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 2em;
+    grid-template-columns: repeat(auto-fill, minmax(var(--poster-card-width), 1fr));
+    grid-auto-rows: minmax(auto, max-content); /* Rows size to content */
+    grid-auto-flow: row dense; /* Ensures row-first, left-to-right flow */
+    gap: 0; /* Edge-to-edge poster wall */
     margin: 2em 0;
+}
+
+/* Poster Card Wrapper - Container for poster card and expansion */
+.poster-card-wrapper {
+    display: block;
+    position: relative;
+    overflow: hidden; /* Clip all content to prevent bleeding into adjacent cards */
+    /* Inherit grid-item sizing from poster-wall */
+}
+
+/* Poster Card Inner - Wrapper for 3D flip animation */
+.poster-card-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
 }
 
 /* Poster Card - Improved Design with Dynamic Colors */
 .poster-card {
     --accent-color: var(--accent-cyan, #95e6cb); /* Fallback to cyan */
     background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-bottom-width: 3px;
+    border: none; /* Edge-to-edge poster wall - no borders */
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: pointer;
     position: relative;
@@ -316,36 +409,6 @@ footer.footer {
         );
 }
 
-/* Archive Card - Special styling */
-.poster-card.archive-trigger {
-    --accent-color: #eab308; /* Yellow accent for archive */
-    border-bottom-color: #eab308;
-}
-
-/* Archive Card Art Background */
-.archive-card-art {
-    background: var(--bg-tertiary);
-    position: relative;
-    overflow: hidden;
-}
-
-.archive-card-art svg {
-    width: 100%;
-    height: 100%;
-    position: relative;
-    z-index: 1;
-}
-
-.archive-card-art text {
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
-    position: relative;
-    z-index: 2;
-}
-
-/* Archived events - hidden by default (JS will control visibility) */
-.poster-card.is-archived {
-    /* Visibility controlled by JavaScript */
-}
 
 .poster-card::before {
     content: '';
@@ -362,12 +425,12 @@ footer.footer {
 }
 
 .poster-card:hover {
-    transform: translateY(-4px);
-    border-color: var(--accent-color);
-    border-width: 2px;
-    border-bottom-width: 3px;
-    box-shadow: 8px 8px 0 var(--shadow), 0 0 40px color-mix(in srgb, var(--accent-color) 30%, transparent);
-    z-index: 10;
+    transform: translateY(-6px) scale(1.03);
+    box-shadow: 
+        0 12px 40px rgba(0, 0, 0, 0.5),
+        0 0 0 2px var(--accent-color),
+        0 0 50px color-mix(in srgb, var(--accent-color) 35%, transparent);
+    z-index: 20; /* Higher z-index for pop-out effect above neighbors */
 }
 
 /* Fallback for browsers without color-mix support */
@@ -390,7 +453,10 @@ footer.footer {
     }
     
     .poster-card:hover {
-        box-shadow: 8px 8px 0 var(--shadow), 0 0 20px rgba(149, 230, 203, 0.3);
+        box-shadow: 
+            0 12px 40px rgba(0, 0, 0, 0.5),
+            0 0 0 2px rgba(149, 230, 203, 1),
+            0 0 30px rgba(149, 230, 203, 0.3);
     }
 }
 
@@ -404,13 +470,13 @@ footer.footer {
     align-items: center;
     justify-content: center;
     position: relative;
-    /* Recessed shadow effect with accent color hint */
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 0 20px color-mix(in srgb, var(--accent-color) 5%, transparent);
+    /* Subtle inner shadow for depth - no external borders */
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
 }
 
 @supports not (color-mix(in srgb, red, transparent)) {
     .poster-image-container {
-        box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+        box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
     }
 }
 
@@ -439,6 +505,22 @@ footer.footer {
     align-items: center;
     z-index: 2;
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent);
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.poster-date-badge:hover {
+    background: var(--accent-color);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+}
+
+.poster-date-badge:hover .date-badge-day {
+    color: #ffffff !important;
+}
+
+.poster-date-badge:hover .date-badge-month {
+    color: #ffffff !important;
 }
 
 .date-badge-day {
@@ -467,6 +549,132 @@ footer.footer {
     letter-spacing: 0.1em;
 }
 
+/* Event Type Badge Overlay (top-right on poster) */
+/* Hidden by default, shown on hover for desktop or when previewed on mobile */
+.poster-type-badge {
+    position: absolute;
+    top: 1em;
+    right: 1em;
+    display: flex;
+    gap: 0.4em;
+    z-index: 2;
+    flex-wrap: wrap;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    pointer-events: none;
+}
+
+/* Show on hover for devices with hover capability */
+.has-hover .poster-card-wrapper:hover .poster-type-badge {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+/* Show when card is in preview state (mobile first-tap) */
+.poster-card-wrapper.is-previewed .poster-type-badge {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+/* Event type tag matches date badge style */
+.poster-type-badge .tag,
+.poster-type-badge .tag-pill {
+    background: var(--bg-primary) !important;
+    border: 2px solid var(--accent-color) !important;
+    border-radius: 0 !important;
+    padding: 0.5em 0.75em !important;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent) !important;
+    font-family: 'Berkeley Mono', monospace !important;
+    font-size: 0.85em !important;
+    font-weight: 700 !important;
+    color: var(--accent-color) !important;
+    letter-spacing: 0.1em !important;
+    margin: 0 !important;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 50%, transparent) !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    min-width: auto !important;
+    min-height: auto !important;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+}
+
+.poster-type-badge .tag:hover,
+.poster-type-badge .tag-pill:hover {
+    background: var(--accent-color) !important;
+    color: #ffffff !important;
+    transform: translate(2px, 2px) !important;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent) !important;
+}
+
+/* Preview Overlay with View Details Button */
+.poster-preview-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 3;
+}
+
+.poster-card-wrapper.is-previewed .poster-preview-overlay {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.poster-view-details-btn {
+    padding: 0.8em 2em;
+    background: var(--accent-cyan);
+    border: 2px solid var(--accent-cyan);
+    color: var(--bg-primary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.9em;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: all 0.2s ease;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+.poster-view-details-btn:hover {
+    background: var(--accent-yellow);
+    border-color: var(--accent-yellow);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* Venue Badge Overlay (on poster image) */
+.poster-venue-badge {
+    position: absolute;
+    bottom: 1em;
+    left: 1em;
+    z-index: 2;
+}
+
+.poster-venue-badge .venue-badge-city {
+    display: inline-block;
+    padding: 0.4em 0.7em;
+    background: var(--accent-color);
+    color: var(--bg-primary);
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
 /* Hover Overlay - Call to Action Only */
 .poster-card-overlay {
     position: absolute;
@@ -481,10 +689,19 @@ footer.footer {
     display: flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none; /* Allow hover to pass through to card when overlay is hidden */
 }
 
+/* Show overlay when hovering card */
 .poster-card:hover .poster-card-overlay {
     opacity: 1;
+    pointer-events: auto; /* Enable pointer events when visible */
+}
+
+/* Keep overlay visible when hovering overlay itself (prevents flicker when moving to button) */
+.poster-card-overlay:hover {
+    opacity: 1 !important;
+    pointer-events: auto;
 }
 
 .poster-overlay-cta {
@@ -500,13 +717,22 @@ footer.footer {
     cursor: pointer;
     transition: all 0.2s ease;
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 15px color-mix(in srgb, var(--accent-color) 50%, transparent);
+    pointer-events: auto; /* Ensure button is always clickable when overlay is visible */
+    position: relative; /* Ensure button stays in stacking context */
+    z-index: 4; /* Higher than overlay to ensure it's interactive */
 }
 
 .poster-overlay-cta:hover {
     background: var(--accent-color);
-    color: var(--bg-primary);
+    color: #ffffff !important; /* Force white text for maximum contrast */
+    border-color: var(--accent-color);
     transform: translate(2px, 2px);
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+    /* Multi-layer text shadow for readability on both bright and dark accent colors */
+    text-shadow: 
+        0 0 2px rgba(0, 0, 0, 0.8),
+        0 1px 3px rgba(0, 0, 0, 0.6),
+        0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* Empty State - SVG Pattern */
@@ -529,20 +755,25 @@ footer.footer {
 .poster-card-info {
     padding: 1.5em;
     padding-bottom: 1.25em; /* Ensure enough bottom padding for tags */
-    border-top: 1px solid var(--border-color);
-    display: flex;
+    border-top: none; /* Edge-to-edge: no borders */
+    display: none; /* Hidden by default - shown on expand */
     flex-direction: column;
     flex-grow: 1;
     position: relative;
     z-index: 1;
-    overflow: visible; /* Allow tags to render fully */
-    /* Atmospheric glow background using accent color */
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 5%, transparent) 0%, transparent 40%);
+    overflow: hidden; /* Clip content to prevent bleeding */
+    /* Atmospheric glow background using accent color - stronger for visual separation */
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-color) 8%, transparent) 0%, var(--bg-secondary) 100%);
+}
+
+/* Show info section when card is expanded */
+.poster-card-wrapper.is-expanded .poster-card-info {
+    display: flex;
 }
 
 @supports not (color-mix(in srgb, red, transparent)) {
     .poster-card-info {
-        background: linear-gradient(to bottom, rgba(149, 230, 203, 0.05) 0%, transparent 40%);
+        background: linear-gradient(to bottom, rgba(149, 230, 203, 0.08) 0%, var(--bg-secondary) 100%);
     }
 }
 
@@ -605,7 +836,8 @@ footer.footer {
 .poster-meta-location {
     /* Ensure venue/city line never wraps */
     flex-wrap: nowrap;
-    overflow: hidden;
+    overflow: visible !important; /* Force city badge to be visible - overrides .poster-meta-item overflow */
+    min-width: 0; /* Ensure flex children can shrink */
 }
 
 .poster-status-dot {
@@ -656,8 +888,8 @@ footer.footer {
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0; /* Critical for ellipsis in flex */
-    flex: 1 1 auto; /* Allow to shrink, city badge takes priority */
-    max-width: 100%; /* Prevent overflow */
+    flex: 1 1 0; /* Shrink aggressively to make room for city badge */
+    max-width: calc(100% - 100px); /* Reserve more space for city badge and icon */
 }
 
 /* City Badge - Terminal Tag Style - Never Wraps */
@@ -675,8 +907,12 @@ footer.footer {
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     animation: badge-pop 0.3s ease-out;
-    flex-shrink: 0; /* Never shrink the city badge */
+    flex-shrink: 0 !important; /* Never shrink the city badge - force priority */
     white-space: nowrap; /* Ensure badge text never wraps */
+    position: relative; /* Ensure badge is positioned correctly */
+    z-index: 2; /* Higher z-index to ensure badge appears above other elements */
+    visibility: visible !important; /* Force visibility */
+    opacity: 1 !important; /* Force opacity */
 }
 
 @keyframes badge-pop {
@@ -684,18 +920,50 @@ footer.footer {
     100% { transform: scale(1); opacity: 1; }
 }
 
+/* Tag Container - Wraps all tag rows */
+.poster-tags-container {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
 /* Tag Row - Max 3 Tags, Pill Shaped - Strict 1-Line with Expand Option */
 .poster-tag-row {
     display: flex;
     flex-wrap: nowrap; /* Changed from wrap to nowrap - enforce single line */
     gap: 0.4em;
-    margin-top: auto;
-    padding-top: 0.75em;
+    padding-top: 0.25em;
     padding-bottom: 0.25em; /* Add bottom padding to prevent clipping */
     overflow: visible; /* Changed from hidden to visible - allow tags to render fully */
     min-width: 0; /* Allow shrinking */
     min-height: 2.2em; /* Minimum height to accommodate tag height + padding */
     align-items: center; /* Vertically center tags */
+}
+
+/* Category tag row (recurring, educational) - First row */
+.poster-tag-row-category {
+    padding-top: 0.75em;
+    padding-bottom: 0;
+    /* Always reserve space for consistency, even if empty */
+    min-height: 2.2em; 
+    box-sizing: content-box; /* Ensure padding doesn't eat into min-height if used differently */
+}
+
+/* Hide empty category rows visually but keep layout */
+/* DELETED: .poster-tag-row-category:empty { display: none ... } to preserve height */
+
+/* Content tag row (event type, genres, styles, etc.) - Second row */
+.poster-tag-row-content {
+    margin-top: 0;
+    padding-top: 0;
+    padding-bottom: 0.5em; /* Extra padding at bottom of card */
+    min-height: 2.2em; /* Ensure consistent height for second row too */
+}
+
+/* Ensure proper spacing even when first row is empty */
+.poster-tag-row-category:empty + .poster-tag-row-content {
+    padding-top: 0; /* Remove extra padding since first row already has it */
 }
 
 .tag-pill {
@@ -748,7 +1016,7 @@ footer.footer {
     align-items: center;
     justify-content: center;
     position: relative;
-    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
 }
 
 .poster-card-meta {
@@ -903,47 +1171,46 @@ footer.footer {
     color: var(--bg-primary);
 }
 
-/* Event Type Badges (distinct styling with solid backgrounds) */
-.tag-type-music {
-    background: #8b5cf6;
-    color: white;
-    border-color: #8b5cf6;
+/* Event Type Badges - Colors applied dynamically via JavaScript */
+/* Base styles for all event type tags */
+[class*="tag-type-"] {
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    /* Colors will be set by JavaScript via getEventTypeColor() */
 }
 
-.tag-type-art {
-    background: #06b6d4;
-    color: white;
-    border-color: #06b6d4;
-}
-
-.tag-type-activism {
-    background: #eab308;
-    color: #1e293b;
-    border-color: #eab308;
-}
-
-.tag-type-educational {
-    background: #10b981;
-    color: white;
-    border-color: #10b981;
-}
-
-.tag-type-community {
-    background: #f97316;
-    color: white;
-    border-color: #f97316;
-}
-
-.tag-type-general {
-    background: #64748b;
-    color: white;
-    border-color: #64748b;
-}
-
-.tag-type-market {
+.tag-recurring {
     background: #f59e0b;
     color: white;
     border-color: #f59e0b;
+}
+
+/* Override poster-type-badge rule for recurring tags */
+.poster-type-badge .tag-recurring {
+    background: #f59e0b !important;
+    color: white !important;
+    border-color: #f59e0b !important;
+}
+
+/* Rejected Poster Styles */
+.poster-card-rejected {
+    cursor: default;
+}
+
+.poster-card-rejected-content {
+    position: relative;
+}
+
+.poster-card-rejected-content::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 1;
+    pointer-events: none;
 }
 
 /* Confidence Badges */
@@ -1406,11 +1673,12 @@ footer.footer {
 }
 .block-dark { 
     background: var(--bg-tertiary); 
-    color: var(--accent-cyan); /* Cyan text for better visibility */
+    color: #ffffff !important; /* White text for maximum contrast and visibility */
     border-left: 2px solid var(--accent-cyan); /* Cyan border */
     border-right: 2px solid var(--accent-cyan); /* Cyan border */
     flex-grow: 0;
-    font-weight: 700;
+    font-weight: 800; /* Increased weight for better visibility */
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); /* Strong shadow for depth and readability */
 }
 
 /* Adjacent spans to dark blocks get cyan border where they touch */
@@ -1481,7 +1749,7 @@ footer.footer {
     
     .poster-wall {
         grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-        gap: 1.5em;
+        gap: 0; /* Edge-to-edge poster wall */
     }
     
     .poster-image-container,
@@ -1514,9 +1782,38 @@ footer.footer {
 }
 
 @media (max-width: 640px) {
+    /* Prevent horizontal overflow globally */
+    html, body {
+        overflow-x: hidden;
+        max-width: 100vw;
+        position: relative;
+    }
+    
+    .container {
+        max-width: 100vw;
+        overflow-x: hidden;
+        padding-left: 0.5em;
+        padding-right: 0.5em;
+    }
+    
+    .header-statusbar {
+        flex-wrap: wrap;
+        max-width: 100vw;
+        overflow-x: hidden;
+    }
+    
+    .header-statusbar .status-block {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.7em;
+        padding: 0.8em 0.6em;
+    }
+    
     .poster-wall {
-        grid-template-columns: 1fr;
-        gap: 2em;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0; /* Edge-to-edge poster wall */
+        max-width: 100vw;
+        overflow-x: hidden;
     }
     
     .poster-image-container,
@@ -1525,12 +1822,36 @@ footer.footer {
     }
     
     .poster-card-title {
-        font-size: 1em;
+        font-size: 0.85em;
         min-height: 2.2em;
     }
     
     .poster-meta-grid {
-        font-size: 0.85em;
+        font-size: 0.75em;
+    }
+    
+    .poster-date-badge {
+        top: 0.5em;
+        left: 0.5em;
+        padding: 0.3em 0.5em;
+    }
+    
+    .date-badge-day {
+        font-size: 1.1em;
+    }
+    
+    .date-badge-month {
+        font-size: 0.6em;
+    }
+    
+    /* Hide type badges on mobile - tap opens expanded view with full details */
+    .poster-type-badge {
+        display: none !important;
+    }
+    
+    .poster-venue-badge .venue-badge-city {
+        font-size: 0.65em;
+        padding: 0.3em 0.6em;
     }
 }
 
@@ -1874,6 +2195,7 @@ a:hover {
 .share-button {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5em;
     padding: 0.6em 1.2em;
     background: var(--bg-secondary);
@@ -2366,14 +2688,12 @@ a:hover {
     border-color: transparent;
 }
 
-/* Ensure selected tags (MUSIC/ART) keep their accent color even in summary mode */
+/* Ensure selected tags keep their accent color even in summary mode */
 .filter-box-summary .filter-tag.filter-tag-selected {
     /* Keep the background color defined by the specific type class */
     border-color: transparent; 
+    /* Colors are set dynamically via JavaScript */
 }
-/* Re-assert type colors because the above generic rule might override them if not careful */
-.filter-box-summary .filter-tag-type-music.filter-tag-selected { color: #8b5cf6; background: transparent; }
-.filter-box-summary .filter-tag-type-art.filter-tag-selected { color: #06b6d4; background: transparent; }
 
 /* Hide unselected type tags in summary mode to reduce clutter? User said "centered sentence of user choice" */
 /* If I select Music, Art should probably disappear or be dim? Let's just keep them clean text */
@@ -3031,127 +3351,36 @@ a:hover {
     transform: translateY(-1px);
 }
 
-/* Filter Tag Type Variants */
-.filter-tag-type-music {
-    border-color: #8b5cf6;
-    color: #8b5cf6;
+/* Filter Tag Type - Colors applied dynamically via JavaScript */
+/* Base styles for filter tag types */
+.filter-tag-type {
     font-weight: 800;
-    box-shadow: 0 0 8px rgba(139, 92, 246, 0.15);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    /* Colors will be set by JavaScript via getEventTypeColor() */
+    /* Uses CSS variable --type-color set by JS */
+    border-color: var(--type-color, var(--border-color));
+    color: var(--type-color, var(--fg-secondary));
 }
 
-.filter-tag-type-music:hover {
-    background: #8b5cf6;
-    color: white;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
-}
-
-.filter-tag-type-music.filter-tag-active {
-    background: #8b5cf6;
-    border-color: #8b5cf6;
-    color: white;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.5);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.filter-tag-type-art {
-    border-color: #06b6d4;
-    color: #06b6d4;
-    font-weight: 800;
-    box-shadow: 0 0 8px rgba(6, 182, 212, 0.15);
-}
-
-.filter-tag-type-art:hover {
-    background: #06b6d4;
-    color: white;
-    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
-}
-
-.filter-tag-type-art.filter-tag-active {
-    background: #06b6d4;
-    border-color: #06b6d4;
-    color: white;
-    box-shadow: 0 0 15px rgba(6, 182, 212, 0.5);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.filter-tag-type-activism {
-    border-color: #eab308;
-    color: #eab308;
-}
-
-.filter-tag-type-activism:hover {
-    background: #eab308;
-    color: #1e293b;
-}
-
-.filter-tag-type-activism.filter-tag-active {
-    background: #eab308;
-    border-color: #eab308;
-    color: #1e293b;
-}
-
-.filter-tag-type-educational {
-    border-color: #10b981;
-    color: #10b981;
-}
-
-.filter-tag-type-educational:hover {
-    background: #10b981;
-    color: white;
-}
-
-.filter-tag-type-educational.filter-tag-active {
-    background: #10b981;
-    border-color: #10b981;
-    color: white;
-}
-
-.filter-tag-type-community {
-    border-color: #f97316;
-    color: #f97316;
-}
-
-.filter-tag-type-community:hover {
-    background: #f97316;
-    color: white;
-}
-
-.filter-tag-type-community.filter-tag-active {
-    background: #f97316;
-    border-color: #f97316;
-    color: white;
-}
-
-.filter-tag-type-market {
+.filter-tag-recurring {
     border-color: #f59e0b;
     color: #f59e0b;
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.15);
 }
 
-.filter-tag-type-market:hover {
+.filter-tag-recurring:hover {
     background: #f59e0b;
     color: white;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
 }
 
-.filter-tag-type-market.filter-tag-active {
+.filter-tag-recurring.filter-tag-active {
     background: #f59e0b;
     border-color: #f59e0b;
     color: white;
-}
-
-.filter-tag-type-general {
-    border-color: #64748b;
-    color: #64748b;
-}
-
-.filter-tag-type-general:hover {
-    background: #64748b;
-    color: white;
-}
-
-.filter-tag-type-general.filter-tag-active {
-    background: #64748b;
-    border-color: #64748b;
-    color: white;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 
@@ -3587,6 +3816,11 @@ a:hover {
 
 .upload-dropzone-content {
     pointer-events: none;
+    /* Allow drag events to pass through to dropzone */
+}
+
+.upload-dropzone {
+    pointer-events: auto;
 }
 
 .upload-dropzone-icon {
@@ -3817,6 +4051,272 @@ a:hover {
     border: 1px solid var(--border-color);
     color: var(--fg-secondary);
     font-size: 0.9em;
+}
+
+/* Metadata Fields */
+.upload-metadata-fields {
+    margin-top: 1.5em;
+    margin-bottom: 1.5em;
+    padding: 1.5em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+}
+
+.upload-field-group {
+    margin-bottom: 1.5em;
+}
+
+.upload-field-group:last-child {
+    margin-bottom: 0;
+}
+
+.upload-field-label {
+    display: block;
+    color: var(--accent-cyan);
+    font-size: 0.9em;
+    font-weight: 700;
+    margin-bottom: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+}
+
+.upload-input,
+.upload-textarea {
+    width: 100%;
+    padding: 0.8em;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    transition: border-color 0.2s ease;
+    border-radius: 0;
+}
+
+.upload-input::placeholder,
+.upload-textarea::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.6;
+}
+
+.upload-input:focus,
+.upload-textarea:focus {
+    outline: none;
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 0 2px rgba(89, 194, 255, 0.1);
+}
+
+.upload-textarea {
+    min-height: 80px;
+    resize: vertical;
+}
+
+/* URL Input Rows */
+#upload-urls-container {
+    margin-bottom: 0.5em;
+}
+
+.upload-url-row {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
+    align-items: center;
+}
+
+.upload-url-row:last-child {
+    margin-bottom: 0;
+}
+
+.upload-url-input {
+    flex: 1;
+    padding: 0.8em;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    transition: border-color 0.2s ease;
+    border-radius: 0;
+}
+
+.upload-url-input::placeholder {
+    color: var(--fg-tertiary);
+    opacity: 0.6;
+}
+
+.upload-url-input:focus {
+    outline: none;
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 0 2px rgba(89, 194, 255, 0.1);
+}
+
+.btn-remove-url {
+    padding: 0.5em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-red);
+    color: var(--accent-red);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.btn-remove-url:hover {
+    background: var(--accent-red);
+    color: var(--bg-primary);
+}
+
+.btn-add-url {
+    padding: 0.6em 1em;
+    background: var(--bg-primary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.btn-add-url:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Toast Notifications */
+.toast-container {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    pointer-events: none;
+}
+
+.toast {
+    background: var(--bg-secondary);
+    border: 2px solid var(--accent-cyan);
+    padding: 1em 1.5em;
+    min-width: 300px;
+    max-width: 400px;
+    color: var(--fg-primary);
+    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-size: 0.9em;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    pointer-events: auto;
+    animation: toast-slide-in 0.3s ease-out;
+    position: relative;
+}
+
+.toast-success {
+    border-color: var(--accent-green);
+}
+
+.toast-error {
+    border-color: var(--accent-red);
+}
+
+.toast-info {
+    border-color: var(--accent-cyan);
+}
+
+.toast-title {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    font-size: 0.95em;
+    margin-bottom: 0.5em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.toast-success .toast-title {
+    color: var(--accent-green);
+}
+
+.toast-error .toast-title {
+    color: var(--accent-red);
+}
+
+.toast-message {
+    color: var(--fg-secondary);
+    line-height: 1.5;
+    margin-bottom: 0.5em;
+}
+
+.toast-link {
+    color: var(--accent-cyan);
+    text-decoration: underline;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.toast-link:hover {
+    color: var(--accent-yellow);
+}
+
+.toast-close {
+    position: absolute;
+    top: 0.5em;
+    right: 0.5em;
+    background: transparent;
+    border: none;
+    color: var(--fg-tertiary);
+    font-size: 1.2em;
+    cursor: pointer;
+    padding: 0;
+    width: 1.5em;
+    height: 1.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.toast-close:hover {
+    color: var(--fg-primary);
+}
+
+.toast-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: var(--accent-cyan);
+    animation: toast-progress linear;
+}
+
+.toast-success .toast-progress {
+    background: var(--accent-green);
+}
+
+.toast-error .toast-progress {
+    background: var(--accent-red);
+}
+
+@keyframes toast-slide-in {
+    from {
+        transform: translateX(400px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes toast-progress {
+    from {
+        width: 100%;
+    }
+    to {
+        width: 0%;
+    }
 }
 
 /* Cropper.js overrides for terminal theme */
@@ -4092,6 +4592,15 @@ a:hover {
     .event-header-box .btn {
         width: 100%;
         text-align: center;
+    }
+    
+    /* Share button should not be full width - keep it fixed and centered */
+    .event-header-box .share-button {
+        width: auto;
+        min-width: 120px;
+        max-width: 180px;
+        align-self: center;
+        margin: 0 auto;
     }
     
     .upload-crop-container {

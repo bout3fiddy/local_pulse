@@ -154,7 +154,9 @@ class EnrichmentConsolidator:
         entity_confidence: float,
         entity_insights: str,
         vision_context: Dict[str, Any],
-        raw_enrichment_results: Dict[str, Any]
+        raw_enrichment_results: Dict[str, Any],
+        poster_text: str = "",
+        context_document: str = ""
     ) -> Dict[str, Any]:
         """
         Use strategy-specific prompts and LLM to consolidate and filter enrichment results.
@@ -171,6 +173,10 @@ class EnrichmentConsolidator:
         @type vision_context: Dict[str, Any]
         @param raw_enrichment_results: Raw results from providers
         @type raw_enrichment_results: Dict[str, Any]
+        @param poster_text: OCR text from the poster
+        @type poster_text: str
+        @param context_document: Context document scraped from user-provided URL
+        @type context_document: str
         @return: Consolidated and filtered enrichment
         @rtype: Dict[str, Any]
         """
@@ -201,31 +207,53 @@ class EnrichmentConsolidator:
         movement_tags = ', '.join(vision_context.get('movement_tags', []))
         art_style_tags = ', '.join(vision_context.get('art_style_tags', []))
         
-        # Serialize enrichment data for prompt (with truncation to prevent token limit)
-        def truncate_json_string(data: Any, max_chars: int = 5000) -> str:
-            """Truncate JSON data to prevent token limit issues."""
+        # Serialize enrichment data for prompt (no truncation - trust large context windows)
+        def serialize_json_data(data: Any) -> str:
+            """
+            Serialize JSON data for prompt inclusion.
+            
+            No truncation applied - Gemini models have 1M+ token context windows.
+            Full enrichment data is needed for accurate consolidation.
+            
+            @param data: Data to serialize
+            @type data: Any
+            @return: JSON string representation
+            @rtype: str
+            """
             if not data:
                 return "No data found"
-            json_str = json.dumps(data, indent=2)
-            if len(json_str) > max_chars:
-                logger.warning(f"Truncating large JSON data: {len(json_str)} chars -> {max_chars} chars")
-                return json_str[:max_chars] + "\n... (truncated)"
-            return json_str
+            return json.dumps(data, indent=2)
         
-        spotify_data = truncate_json_string(
-            raw_enrichment_results.get('spotify'),
-            max_chars=3000
+        spotify_data = serialize_json_data(raw_enrichment_results.get('spotify'))
+        google_cse_data = serialize_json_data(raw_enrichment_results.get('google_cse'))
+        google_places_data = serialize_json_data(raw_enrichment_results.get('google_places'))
+        
+        # Truncate poster_text and context_document only if extremely large
+        # Most OCR text is <10K chars, most context docs are <50K chars
+        MAX_POSTER_TEXT_CHARS = 10_000
+        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
+        
+        truncated_poster = (
+            poster_text[:MAX_POSTER_TEXT_CHARS] 
+            if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS 
+            else (poster_text or '')
+        )
+        truncated_context = (
+            context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
+            if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
+            else (context_document or '')
         )
         
-        google_cse_data = truncate_json_string(
-            raw_enrichment_results.get('google_cse'),
-            max_chars=8000  # CSE data can be larger but must be capped
-        )
-        
-        google_places_data = truncate_json_string(
-            raw_enrichment_results.get('google_places'),
-            max_chars=3000
-        )
+        if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS:
+            logger.info(
+                f"Poster text truncated: {len(poster_text):,} chars -> {MAX_POSTER_TEXT_CHARS:,} chars "
+                f"(entity: {entity_name})"
+            )
+        if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS:
+            logger.info(
+                f"Context document truncated: {len(context_document):,} chars -> {MAX_CONTEXT_DOCUMENT_CHARS:,} chars "
+                f"(entity: {entity_name})"
+            )
         
         # Build full prompt with strategy-specific base + context data
         prompt = f"""{base_prompt}
@@ -237,6 +265,12 @@ POSTER CONTEXT:
 - Genre Hints: {genre_hints}
 - Movement Tags: {movement_tags}
 - Art Style Tags: {art_style_tags}
+
+POSTER TEXT (OCR):
+{truncated_poster if truncated_poster else 'N/A'}
+
+CONTEXT DOCUMENT (scraped from user-provided URL):
+{truncated_context if truncated_context else 'N/A'}
 
 ENTITY:
 - Name: {entity_name}
@@ -287,8 +321,18 @@ Return JSON with:
 }}
 """
         
+        # Safeguard: Warn if prompt is extremely large (should rarely happen)
+        MAX_PROMPT_CHARS = 500_000  # ~125K tokens, well under 1M token limit
+        prompt_length = len(prompt)
+        if prompt_length > MAX_PROMPT_CHARS:
+            logger.warning(
+                f"Prompt exceeds {MAX_PROMPT_CHARS:,} chars ({prompt_length:,} chars, "
+                f"~{prompt_length // 4:,} tokens) for entity {entity_name}. "
+                f"This is still within model limits but may impact cost."
+            )
+        
         try:
-            logger.info(f"Consolidating enrichment for: {entity_name}")
+            logger.info(f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)")
             
             # Call LLM
             response = self.llm.generate_text(

@@ -16,8 +16,26 @@ from fastapi import Depends, Header, HTTPException
 from apps.ingestion.core.database import get_database_pool
 from apps.ingestion.core.pipeline import PosterIngestionPipeline
 from apps.ingestion.core.combined_processor import CombinedProcessor
+from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class CombinedConfig:
+    """
+    Configuration for CombinedProcessor (Stage 1 ingestion).
+    
+    Uses field(default_factory=...) to defer os.getenv() evaluation until
+    instantiation time, ensuring .env file is loaded before reading env vars.
+    """
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
+    vision_model: str = field(default_factory=lambda: os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025"))
+    vision_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY"))
+    storage_dir: str = field(default_factory=lambda: os.getenv("POSTER_STORAGE_DIR", "storage/posters"))
+    similarity_threshold: float = field(default_factory=lambda: float(os.getenv("SSCD_THRESHOLD", "0.90")))
+    batch_size: int = 40
+    gcs_bucket: str = field(default_factory=lambda: os.getenv("GCS_BUCKET_NAME", "localpulse-posters"))
 
 # Firebase Admin SDK - initialized lazily
 _firebase_app = None
@@ -43,30 +61,23 @@ async def init_app_state():
     logger.info("✅ Database pool initialized")
 
     # Initialize ingestion pipeline (legacy /ingest endpoint)
-    _ingestion_pipeline = PosterIngestionPipeline(
-        db_pool=_db_pool,
-        storage_dir=os.getenv("POSTER_STORAGE_DIR", "storage/posters"),
-        similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.90"))
-    )
-    logger.info("✅ Ingestion pipeline initialized")
+    # Make this optional - only initialize if MoondreamPosterDetector is available
+    try:
+        _ingestion_pipeline = PosterIngestionPipeline(
+            db_pool=_db_pool,
+            storage_dir=os.getenv("POSTER_STORAGE_DIR", "storage/posters"),
+            similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.90"))
+        )
+        logger.info("✅ Ingestion pipeline initialized (legacy)")
+    except ImportError as e:
+        logger.warning(f"⚠️  Legacy ingestion pipeline not available: {e}")
+        logger.warning("   Legacy /ingest endpoint will not work. Use /upload endpoint instead.")
+        _ingestion_pipeline = None
     
     # Initialize combined processor (/upload endpoint with detection+vision)
-    from dataclasses import dataclass
-    
-    @dataclass
-    class CombinedConfig:
-        database_url: str = os.getenv("DATABASE_URL", "")
-        vision_model: str = os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025")
-        vision_api_key: str = os.getenv("OPENROUTER_API_KEY")
-        moondream_api_key: str = os.getenv("MOONDREAM_API_KEY")
-        storage_dir: str = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
-        similarity_threshold: float = float(os.getenv("SSCD_THRESHOLD", "0.90"))
-        batch_size: int = 40
-        gcs_bucket: str = os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
-    
     config = CombinedConfig()
     _combined_processor = CombinedProcessor(db_pool=_db_pool, config=config)
-    logger.info("✅ Combined processor initialized (detection + vision)")
+    logger.info("✅ Stage 1 processor initialized (SSCD dedupe + QR decode)")
 
 
 async def shutdown_app_state():
@@ -93,7 +104,7 @@ async def get_ingestion_pipeline() -> PosterIngestionPipeline:
     if _ingestion_pipeline is None:
         raise HTTPException(
             status_code=503,
-            detail="Ingestion pipeline not initialized"
+            detail="Legacy ingestion pipeline not available. Use /upload endpoint instead."
         )
     return _ingestion_pipeline
 
@@ -222,11 +233,24 @@ async def verify_firebase_token(
     
     Expected format: "Bearer <id_token>"
     
+    In LOCAL_MODE, skips Firebase authentication and returns a mock email.
+    
     @param authorization: Authorization header value
     @rtype: str
-    @return: Verified user email address
-    @raises HTTPException: If token is missing, invalid, or user not authorized
+    @return: Verified user email address (or mock email in LOCAL_MODE)
+    @raises HTTPException: If token is missing, invalid, or user not authorized (only in production)
     """
+    # Check LOCAL_MODE (case-insensitive, accepts "true", "1", "yes")
+    local_mode_env = os.getenv("LOCAL_MODE", "").lower()
+    is_local_mode = local_mode_env in ("true", "1", "yes")
+    
+    logger.info(f"🔍 Auth check: LOCAL_MODE={os.getenv('LOCAL_MODE')}, is_local_mode={is_local_mode}, has_auth_header={bool(authorization)}")
+    
+    if is_local_mode:
+        mock_email = "local-dev@localpulse.nl"
+        logger.info(f"🏠 LOCAL_MODE detected (env={os.getenv('LOCAL_MODE')}): Skipping Firebase auth, using mock email: {mock_email}")
+        return mock_email
+    
     if not authorization:
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(

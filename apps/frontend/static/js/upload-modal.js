@@ -16,12 +16,23 @@
     let cropper = null;
     let currentUser = null;
     
-    // Firebase Auth
-    const auth = firebase.auth();
-    const googleProvider = new firebase.auth.GoogleAuthProvider();
+    // Check if LOCAL_MODE is enabled
+    const LOCAL_MODE = window.LOCAL_MODE === true || window.LOCAL_MODE === 'true';
+    
+    // Firebase Auth (only initialized if not in LOCAL_MODE)
+    let auth = null;
+    let googleProvider = null;
+    if (!LOCAL_MODE && typeof firebase !== 'undefined') {
+        auth = firebase.auth();
+        googleProvider = new firebase.auth.GoogleAuthProvider();
+    }
     
     // Ingestion API URL (configurable, defaults to production)
     const INGESTION_API_URL = window.INGESTION_API_URL || 'https://ingestion-api-940133235587.europe-west1.run.app';
+    
+    // Log API URL for debugging
+    console.log('🌐 Ingestion API URL:', INGESTION_API_URL);
+    console.log('🏠 LOCAL_MODE:', LOCAL_MODE);
     
     // DOM Elements
     const modal = document.getElementById('upload-modal');
@@ -46,6 +57,13 @@
     const btnRemoveFile = document.getElementById('btn-remove-file');
     const btnUploadSubmit = document.getElementById('btn-upload-submit');
     
+    // Metadata fields elements
+    const metadataFields = document.getElementById('upload-metadata-fields');
+    const urlsContainer = document.getElementById('upload-urls-container');
+    const btnAddUrl = document.getElementById('btn-add-url');
+    const locationInput = document.getElementById('upload-location');
+    const contextInput = document.getElementById('upload-context');
+    
     // Auth elements
     const btnGoogleAuth = document.getElementById('btn-google-auth');
     
@@ -63,21 +81,27 @@
     const btnCloseError = document.getElementById('btn-upload-close-error');
     
     /**
-     * Listen to Firebase auth state changes.
+     * Listen to Firebase auth state changes (only in production mode).
      */
-    auth.onAuthStateChanged(function(user) {
-        currentUser = user;
-        console.log('Auth state changed:', user ? user.email : 'not signed in');
-        
-        // If modal is open, update the displayed step
-        if (modal && modal.classList.contains('modal-open')) {
-            if (user) {
-                showStep('upload');
-            } else {
-                showStep('auth');
+    if (!LOCAL_MODE && auth) {
+        auth.onAuthStateChanged(function(user) {
+            currentUser = user;
+            console.log('Auth state changed:', user ? user.email : 'not signed in');
+            
+            // If modal is open, update the displayed step
+            if (modal && modal.classList.contains('modal-open')) {
+                if (user) {
+                    showStep('upload');
+                } else {
+                    showStep('auth');
+                }
             }
-        }
-    });
+        });
+    } else if (LOCAL_MODE) {
+        // In LOCAL_MODE, set a mock user so we skip auth
+        currentUser = { email: 'local-dev@localpulse.nl' };
+        console.log('🏠 LOCAL_MODE: Auth disabled, using mock user');
+    }
     
     /**
      * Sign in with Google using Firebase popup.
@@ -177,12 +201,225 @@
     }
     
     /**
-     * Reset the upload step to initial state.
+     * Add a new URL input row.
      */
-    function resetUploadStep() {
+    function addUrlInput() {
+        if (!urlsContainer) return;
+        
+        const urlRow = document.createElement('div');
+        urlRow.className = 'upload-url-row';
+        
+        const urlInput = document.createElement('input');
+        urlInput.type = 'url';
+        urlInput.className = 'upload-url-input';
+        urlInput.placeholder = 'https://...';
+        
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn-remove-url';
+        removeBtn.textContent = '✕';
+        removeBtn.addEventListener('click', function() {
+            urlRow.remove();
+            updateRemoveButtons();
+        });
+        
+        urlRow.appendChild(urlInput);
+        urlRow.appendChild(removeBtn);
+        urlsContainer.appendChild(urlRow);
+        
+        updateRemoveButtons();
+        urlInput.focus();
+    }
+    
+    /**
+     * Update remove button visibility (hide if only one URL input).
+     */
+    function updateRemoveButtons() {
+        if (!urlsContainer) return;
+        const urlRows = urlsContainer.querySelectorAll('.upload-url-row');
+        const removeButtons = urlsContainer.querySelectorAll('.btn-remove-url');
+        
+        removeButtons.forEach((btn, index) => {
+            btn.style.display = urlRows.length > 1 ? 'block' : 'none';
+        });
+    }
+    
+    /**
+     * Save image file to localStorage as data URL.
+     * @type file: File
+     * @param file: Image file to cache
+     */
+    function saveCachedImage(file) {
+        try {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const dataUrl = e.target.result;
+                    // Check size - localStorage has ~5-10MB limit, so limit to 4MB
+                    if (dataUrl.length > 4 * 1024 * 1024) {
+                        console.warn('Image too large to cache, skipping localStorage');
+                        return;
+                    }
+                    localStorage.setItem('upload_cached_image', dataUrl);
+                    localStorage.setItem('upload_cached_filename', file.name);
+                    localStorage.setItem('upload_cached_filetype', file.type);
+                    console.log('✅ Cached image:', file.name);
+                } catch (e) {
+                    console.warn('Failed to save cached image:', e);
+                }
+            };
+            reader.onerror = function() {
+                console.warn('Failed to read file for caching');
+            };
+            reader.readAsDataURL(file);
+        } catch (e) {
+            console.warn('Failed to cache image:', e);
+        }
+    }
+    
+    /**
+     * Clear cached image from localStorage.
+     */
+    function clearCachedImage() {
+        try {
+            localStorage.removeItem('upload_cached_image');
+            localStorage.removeItem('upload_cached_filename');
+            localStorage.removeItem('upload_cached_filetype');
+            console.log('🗑️ Cleared cached image');
+        } catch (e) {
+            console.warn('Failed to clear cached image:', e);
+        }
+    }
+    
+    /**
+     * Restore cached image from localStorage.
+     * @rtype: File|null
+     * @return: Restored File object or null if not found/invalid
+     */
+    function restoreCachedImage() {
+        try {
+            const cachedDataUrl = localStorage.getItem('upload_cached_image');
+            const cachedFilename = localStorage.getItem('upload_cached_filename');
+            const cachedFiletype = localStorage.getItem('upload_cached_filetype');
+            
+            if (!cachedDataUrl || !cachedFilename) {
+                return null;
+            }
+            
+            // Convert data URL to blob, then to File
+            const byteString = atob(cachedDataUrl.split(',')[1]);
+            const mimeString = cachedDataUrl.split(',')[0].split(':')[1].split(';')[0];
+            const ab = new ArrayBuffer(byteString.length);
+            const ia = new Uint8Array(ab);
+            for (let i = 0; i < byteString.length; i++) {
+                ia[i] = byteString.charCodeAt(i);
+            }
+            const blob = new Blob([ab], { type: cachedFiletype || mimeString });
+            const file = new File([blob], cachedFilename, {
+                type: cachedFiletype || mimeString,
+                lastModified: Date.now()
+            });
+            
+            console.log('✅ Restored cached image:', cachedFilename);
+            return file;
+        } catch (e) {
+            console.warn('Failed to restore cached image:', e);
+            // Clear corrupted cache
+            clearCachedImage();
+            return null;
+        }
+    }
+    
+    /**
+     * Save form inputs to localStorage.
+     */
+    function saveFormInputs() {
+        try {
+            const urls = Array.from(document.querySelectorAll('.upload-url-input'))
+                .map(input => input.value.trim())
+                .filter(url => url.length > 0);
+            const location = locationInput ? locationInput.value.trim() : '';
+            const context = contextInput ? contextInput.value.trim() : '';
+            
+            localStorage.setItem('upload_urls', JSON.stringify(urls));
+            localStorage.setItem('upload_location', location);
+            localStorage.setItem('upload_context', context);
+        } catch (e) {
+            // localStorage might not be available, ignore
+            console.warn('Failed to save form inputs:', e);
+        }
+    }
+    
+    /**
+     * Restore form inputs from localStorage.
+     */
+    function restoreFormInputs() {
+        try {
+            // Restore URLs
+            const savedUrls = localStorage.getItem('upload_urls');
+            if (savedUrls && urlsContainer) {
+                const urls = JSON.parse(savedUrls);
+                if (urls && urls.length > 0) {
+                    // Clear existing inputs
+                    const urlRows = urlsContainer.querySelectorAll('.upload-url-row');
+                    urlRows.forEach(row => row.remove());
+                    
+                    // Restore URLs
+                    urls.forEach((url, index) => {
+                        if (index === 0) {
+                            // Use existing first input if available, otherwise create new row
+                            const firstRow = urlsContainer.querySelector('.upload-url-row');
+                            if (firstRow) {
+                                const input = firstRow.querySelector('.upload-url-input');
+                                if (input) input.value = url;
+                            } else {
+                                addUrlInput();
+                                const input = urlsContainer.querySelector('.upload-url-input');
+                                if (input) input.value = url;
+                            }
+                        } else {
+                            addUrlInput();
+                            const inputs = urlsContainer.querySelectorAll('.upload-url-input');
+                            if (inputs[index]) inputs[index].value = url;
+                        }
+                    });
+                    updateRemoveButtons();
+                }
+            }
+            
+            // Restore location
+            const savedLocation = localStorage.getItem('upload_location');
+            if (savedLocation && locationInput) {
+                locationInput.value = savedLocation;
+            }
+            
+            // Restore context
+            const savedContext = localStorage.getItem('upload_context');
+            if (savedContext && contextInput) {
+                contextInput.value = savedContext;
+            }
+        } catch (e) {
+            // localStorage might not be available or corrupted, ignore
+            console.warn('Failed to restore form inputs:', e);
+        }
+    }
+    
+    /**
+     * Reset the upload step to initial state.
+     * Note: Does NOT clear saved form inputs or cached image - they persist across uploads.
+     * @type clearCache: boolean
+     * @param clearCache: If true, also clear the cached image
+     */
+    function resetUploadStep(clearCache = false) {
+        // If clearing cache, remove cached image
+        if (clearCache) {
+            clearCachedImage();
+        }
+        
         // Show dropzone, hide crop area
         if (dropzone) dropzone.style.display = 'block';
         if (cropArea) cropArea.style.display = 'none';
+        if (metadataFields) metadataFields.style.display = 'none';
         
         // Reset title and description
         if (uploadStepTitle) uploadStepTitle.textContent = '[ SELECT POSTER ]';
@@ -193,6 +430,9 @@
         
         // Clear file input
         if (fileInput) fileInput.value = '';
+        
+        // Restore saved metadata fields (don't clear them)
+        restoreFormInputs();
         
         // Destroy cropper
         if (cropper) {
@@ -208,10 +448,26 @@
      * Open the modal.
      */
     function openModal() {
-        // Reset upload step first
-        resetUploadStep();
+        // Reset upload step first (but don't clear cache)
+        resetUploadStep(false);
         
         modal.classList.add('modal-open');
+        
+        // Restore saved form inputs when opening modal
+        restoreFormInputs();
+        
+        // Try to restore cached image
+        const cachedFile = restoreCachedImage();
+        if (cachedFile) {
+            // Restore the cached image
+            handleFileSelect(cachedFile);
+        }
+        
+        // In LOCAL_MODE, skip auth and go directly to upload
+        if (LOCAL_MODE) {
+            showStep('upload');
+            return;
+        }
         
         // Check if user is authenticated
         if (currentUser) {
@@ -249,13 +505,17 @@
         
         selectedFile = file;
         
+        // Cache the image for future use
+        saveCachedImage(file);
+        
         // Update title and description
         if (uploadStepTitle) uploadStepTitle.textContent = '[ CROP IMAGE ]';
         if (uploadStepDesc) uploadStepDesc.textContent = 'Drag to reposition, resize the crop area, then upload.';
         
-        // Hide dropzone, show crop area
+        // Hide dropzone, show crop area and metadata fields
         if (dropzone) dropzone.style.display = 'none';
         if (cropArea) cropArea.style.display = 'block';
+        if (metadataFields) metadataFields.style.display = 'block';
         
         // Update file name
         if (fileName) fileName.textContent = file.name;
@@ -331,9 +591,10 @@
     
     /**
      * Remove selected file and go back to selection.
+     * Also clears the cached image.
      */
     function removeFile() {
-        resetUploadStep();
+        resetUploadStep(true); // Clear cache when user explicitly removes file
     }
     
     /**
@@ -374,118 +635,296 @@
     }
     
     /**
-     * Upload the file (with cropped image) to Ingestion API.
-     * Sends Firebase ID token for authentication.
+     * Show a toast notification.
+     * 
+     * @param {string} type - 'success', 'error', or 'info'
+     * @param {string} title - Toast title
+     * @param {string} message - Toast message
+     * @param {Object} options - Optional: linkUrl, linkText, duration
+     */
+    function showToast(type, title, message, options = {}) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'toast-close';
+        closeBtn.textContent = '✕';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.addEventListener('click', () => {
+            toast.remove();
+        });
+        
+        const titleEl = document.createElement('div');
+        titleEl.className = 'toast-title';
+        titleEl.textContent = `[ ${title} ]`;
+        
+        const messageEl = document.createElement('div');
+        messageEl.className = 'toast-message';
+        messageEl.textContent = message;
+        
+        toast.appendChild(closeBtn);
+        toast.appendChild(titleEl);
+        toast.appendChild(messageEl);
+        
+        // Add link if provided
+        if (options.linkUrl && options.linkText) {
+            const linkEl = document.createElement('a');
+            linkEl.className = 'toast-link';
+            linkEl.href = options.linkUrl;
+            linkEl.target = '_blank';
+            linkEl.textContent = options.linkText;
+            messageEl.appendChild(document.createElement('br'));
+            messageEl.appendChild(linkEl);
+        }
+        
+        // Add progress bar
+        const progressBar = document.createElement('div');
+        progressBar.className = 'toast-progress';
+        progressBar.style.animationDuration = `${options.duration || 5000}ms`;
+        toast.appendChild(progressBar);
+        
+        container.appendChild(toast);
+        
+        // Auto-remove after duration
+        const duration = options.duration || 5000;
+        setTimeout(() => {
+            toast.style.animation = 'toast-slide-in 0.3s ease-out reverse';
+            setTimeout(() => toast.remove(), 300);
+        }, duration);
+        
+        return toast;
+    }
+    
+    /**
+     * Upload the file (with cropped image) to Ingestion API in the background.
+     * Closes modal immediately and shows toast notifications for progress/result.
      */
     async function uploadFile() {
         if (!selectedFile) return;
         
-        // Check authentication
-        if (!currentUser) {
-            showStep('auth');
-            return;
+        // In LOCAL_MODE, skip auth check
+        if (!LOCAL_MODE) {
+            // Check authentication
+            if (!currentUser) {
+                showStep('auth');
+                return;
+            }
         }
         
-        showStep('uploading');
-        progressFill.style.width = '10%';
-        progressText.textContent = 'Authenticating...';
+        // Capture file reference and cropper before closing modal
+        const fileToProcess = selectedFile;
+        const cropperInstance = cropper;
+        const fileName = fileToProcess.name;
+        const fileType = fileToProcess.type || 'image/jpeg';
         
-        try {
-            // Get Firebase ID token
-            const idToken = await getIdToken();
-            if (!idToken) {
-                throw new Error('Failed to authenticate. Please sign in again.');
-            }
-            
-            // Get cropped blob
-            progressFill.style.width = '20%';
-            progressText.textContent = 'Processing crop...';
-            
-            const blob = await getCroppedBlob();
-            
-            // Create a File object from the blob with original filename
-            const fileToUpload = new File([blob], selectedFile.name, {
-                type: selectedFile.type || 'image/jpeg',
-                lastModified: Date.now()
-            });
-            
-            progressFill.style.width = '30%';
-            progressText.textContent = 'Uploading file...';
-            
-            const formData = new FormData();
-            formData.append('file', fileToUpload);
-            
-            progressFill.style.width = '60%';
-            progressText.textContent = 'Processing poster...';
-            
-            // Send to Ingestion API with Firebase ID token
-            const response = await fetch(`${INGESTION_API_URL}/api/v1/upload`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${idToken}`
-                },
-                body: formData
-            });
-            
-            progressFill.style.width = '90%';
-            progressText.textContent = 'Finalizing...';
-            
-            const result = await response.json();
-            
-            if (!response.ok) {
-                // Handle different error codes
-                if (response.status === 401) {
-                    throw new Error('Authentication failed. Please sign in again.');
-                } else if (response.status === 403) {
-                    throw new Error('Access denied. Your email is not authorized to upload posters.');
+        // Capture metadata values before closing
+        const urls = Array.from(document.querySelectorAll('.upload-url-input'))
+            .map(input => input.value.trim())
+            .filter(url => url.length > 0);
+        const locationValue = locationInput ? locationInput.value.trim() : '';
+        const contextValue = contextInput ? contextInput.value.trim() : '';
+        
+        // Close modal immediately - don't block user experience
+        closeModal();
+        
+        // Show initial toast
+        const uploadingToast = showToast('info', 'UPLOADING', 'Your poster is being uploaded...', { duration: 10000 });
+        
+        // Upload in background
+        (async () => {
+            try {
+                // Get Firebase ID token (skip in LOCAL_MODE)
+                let idToken = null;
+                if (!LOCAL_MODE) {
+                    idToken = await getIdToken();
+                    if (!idToken) {
+                        throw new Error('Failed to authenticate. Please sign in again.');
+                    }
+                }
+                
+                // Get cropped blob using captured references
+                let blob;
+                if (cropperInstance) {
+                    try {
+                        // Get cropped canvas
+                        const canvas = cropperInstance.getCroppedCanvas({
+                            maxWidth: 4096,
+                            maxHeight: 4096,
+                            imageSmoothingEnabled: true,
+                            imageSmoothingQuality: 'high',
+                        });
+                        
+                        if (canvas) {
+                            blob = await new Promise((resolve) => {
+                                canvas.toBlob(function(blob) {
+                                    resolve(blob || fileToProcess);
+                                }, fileType, 0.95);
+                            });
+                        } else {
+                            blob = fileToProcess;
+                        }
+                    } catch (e) {
+                        // If cropper fails, use original file
+                        console.warn('Cropper failed, using original file:', e);
+                        blob = fileToProcess;
+                    }
                 } else {
-                    throw new Error(result.detail || result.message || 'Upload failed');
-                }
-            }
-            
-            if (result.success) {
-                // Success!
-                progressFill.style.width = '100%';
-                progressText.textContent = 'Complete!';
-                
-                // Build event URL
-                const eventUrl = result.event_url || `https://www.localpulse.nl/event/${result.poster_id}/`;
-                
-                // Display event title if available
-                const eventTitleEl = document.getElementById('upload-success-event-title');
-                if (result.event_title && eventTitleEl) {
-                    eventTitleEl.textContent = `"${result.event_title}"`;
-                    if (result.venue_name) {
-                        eventTitleEl.textContent += ` at ${result.venue_name}`;
-                    }
-                    eventTitleEl.style.display = 'block';
+                    blob = fileToProcess;
                 }
                 
-                setTimeout(() => {
-                    successUrl.href = eventUrl;
-                    // Show a shorter, friendlier URL text
-                    if (result.event_title) {
-                        successUrl.textContent = `View "${result.event_title}" →`;
+                // Create a File object from the blob with original filename
+                const fileToUpload = new File([blob], fileName, {
+                    type: fileType,
+                    lastModified: Date.now()
+                });
+                
+                const formData = new FormData();
+                formData.append('file', fileToUpload);
+                
+                // Use captured metadata values
+                if (urls.length > 0) {
+                    formData.append('user_provided_urls', JSON.stringify(urls));
+                }
+                
+                if (locationValue) {
+                    formData.append('location_hint', locationValue);
+                }
+                
+                if (contextValue) {
+                    formData.append('extra_context', contextValue);
+                }
+                
+                // Save inputs to localStorage for next time (even if upload fails)
+                try {
+                    localStorage.setItem('upload_urls', JSON.stringify(urls));
+                    localStorage.setItem('upload_location', locationValue);
+                    localStorage.setItem('upload_context', contextValue);
+                } catch (e) {
+                    // Ignore localStorage errors
+                }
+                
+                // Build headers - only include Authorization if not in LOCAL_MODE
+                const headers = {};
+                if (!LOCAL_MODE && idToken) {
+                    headers['Authorization'] = `Bearer ${idToken}`;
+                }
+                
+                // Send to Ingestion API (with or without Firebase ID token)
+                let response;
+                try {
+                    response = await fetch(`${INGESTION_API_URL}/api/v1/upload`, {
+                        method: 'POST',
+                        headers: headers,
+                        body: formData
+                    });
+                } catch (fetchError) {
+                    // Network error - API might not be running or wrong URL
+                    if (uploadingToast) uploadingToast.remove();
+                    const errorMsg = fetchError.message || 'Failed to connect to ingestion API';
+                    const detailMsg = `Cannot reach ${INGESTION_API_URL}. Make sure the ingestion API is running${LOCAL_MODE ? ' locally' : ''}.`;
+                    showToast('error', 'UPLOAD FAILED', `${errorMsg}. ${detailMsg}`, { duration: 10000 });
+                    return;
+                }
+                
+                // Remove uploading toast
+                if (uploadingToast) uploadingToast.remove();
+                
+                // Check if response is OK before parsing JSON
+                let result;
+                try {
+                    result = await response.json();
+                } catch (jsonError) {
+                    // Response is not JSON - might be HTML error page or empty response
+                    const statusText = response.statusText || 'Unknown error';
+                    showToast('error', 'UPLOAD FAILED', `Server error (${response.status}): ${statusText}. Check if ingestion API is running at ${INGESTION_API_URL}`, { duration: 10000 });
+                    return;
+                }
+                
+                if (!response.ok) {
+                    // Handle different error codes
+                    let errorMsg = 'Upload failed';
+                    if (response.status === 401) {
+                        errorMsg = 'Authentication failed. Please sign in again.';
+                    } else if (response.status === 403) {
+                        errorMsg = 'Access denied. Your email is not authorized to upload posters.';
                     } else {
-                        successUrl.textContent = eventUrl;
+                        errorMsg = result.detail || result.message || 'Upload failed';
                     }
-                    showStep('success');
-                }, 500);
-            } else {
-                // Upload rejected
-                throw new Error(result.rejection_reason || result.detail || 'Upload was rejected');
+                    showToast('error', 'UPLOAD FAILED', errorMsg, { duration: 8000 });
+                    return;
+                }
+                
+                if (result.success) {
+                    // Success! Clear cached image since upload succeeded
+                    clearCachedImage();
+                    
+                    // Success!
+                    const eventUrl = result.event_url || `https://www.localpulse.nl/event/${result.poster_id}/`;
+                    let successMessage = 'Your poster has been uploaded and is being processed.';
+                    
+                    if (result.event_title) {
+                        successMessage = `"${result.event_title}"`;
+                        if (result.venue_name) {
+                            successMessage += ` at ${result.venue_name}`;
+                        }
+                        successMessage += ' has been uploaded.';
+                    }
+                    
+                    showToast('success', 'UPLOAD SUCCESS', successMessage, {
+                        linkUrl: eventUrl,
+                        linkText: 'View event →',
+                        duration: 10000
+                    });
+                } else {
+                    // Upload rejected
+                    const rejectionReason = result.rejection_reason || result.detail || 'Upload was rejected';
+                    showToast('error', 'UPLOAD REJECTED', rejectionReason, { duration: 8000 });
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                // Remove uploading toast if still showing
+                if (uploadingToast) uploadingToast.remove();
+                
+                // Provide more helpful error messages
+                let errorMessage = error.message || 'An error occurred while uploading your poster.';
+                if (error.message && error.message.includes('fetch')) {
+                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. `;
+                    if (LOCAL_MODE) {
+                        errorMessage += 'Make sure the ingestion API is running locally with LOCAL_MODE=true.';
+                    } else {
+                        errorMessage += 'Please check your connection or try again later.';
+                    }
+                }
+                
+                showToast('error', 'UPLOAD FAILED', errorMessage, { duration: 10000 });
             }
-        } catch (error) {
-            console.error('Upload error:', error);
-            errorMessage.textContent = error.message || 'An error occurred while uploading your poster. Please try again.';
-            showStep('error');
-        }
+        })();
     }
     
     /**
      * Initialize event listeners.
      */
     function init() {
+        // Prevent default drag/drop behavior on document to avoid browser opening files
+        document.addEventListener('dragover', function(e) {
+            // Only prevent if we're not over the modal
+            if (!modal || !modal.classList.contains('modal-open')) {
+                return;
+            }
+            e.preventDefault();
+        });
+        
+        document.addEventListener('drop', function(e) {
+            // Only prevent if we're not over the modal
+            if (!modal || !modal.classList.contains('modal-open')) {
+                return;
+            }
+            e.preventDefault();
+        });
+        
         // Nav link click
         if (navAddEvent) {
             navAddEvent.addEventListener('click', function(e) {
@@ -515,9 +954,14 @@
             }
         });
         
-        // Google auth button - now uses Firebase popup
+        // Google auth button - only show/enable if not in LOCAL_MODE
         if (btnGoogleAuth) {
-            btnGoogleAuth.addEventListener('click', signInWithGoogle);
+            if (LOCAL_MODE) {
+                // Hide auth button in LOCAL_MODE
+                btnGoogleAuth.style.display = 'none';
+            } else {
+                btnGoogleAuth.addEventListener('click', signInWithGoogle);
+            }
         }
         
         // File input change
@@ -528,33 +972,182 @@
             });
         }
         
-        // Dropzone click
+        // Save inputs on change (debounced)
+        let saveTimeout;
+        function debouncedSave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(saveFormInputs, 500);
+        }
+        
+        // Add input listeners to save on change
+        if (locationInput) {
+            locationInput.addEventListener('input', debouncedSave);
+            locationInput.addEventListener('blur', saveFormInputs);
+        }
+        
+        if (contextInput) {
+            contextInput.addEventListener('input', debouncedSave);
+            contextInput.addEventListener('blur', saveFormInputs);
+        }
+        
+        // Save URLs when they change (delegate to container)
+        if (urlsContainer) {
+            urlsContainer.addEventListener('input', function(e) {
+                if (e.target.classList.contains('upload-url-input')) {
+                    debouncedSave();
+                }
+            });
+            urlsContainer.addEventListener('blur', saveFormInputs, true);
+        }
+        
+        // Dropzone click - allow replacing image if one is already selected
         if (dropzone) {
             dropzone.addEventListener('click', function() {
+                // If an image is already selected, allow replacing it
+                if (selectedFile) {
+                    // Clear current selection and cache, then allow new selection
+                    resetUploadStep(true);
+                }
                 fileInput.click();
             });
         }
         
-        // Drag and drop
+        // Drag and drop - handle on modal content when dropzone is visible
+        const modalContent = document.querySelector('.upload-modal-content');
+        if (modalContent) {
+            // Prevent default drag behavior on the document
+            modalContent.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                // Only show drag-over if dropzone is visible
+                if (dropzone && dropzone.style.display !== 'none') {
+                    dropzone.classList.add('drag-over');
+                }
+            });
+            
+            modalContent.addEventListener('dragleave', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (dropzone) {
+                    dropzone.classList.remove('drag-over');
+                }
+            });
+            
+            modalContent.addEventListener('drop', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Only handle drop if dropzone is visible
+                if (dropzone && dropzone.style.display !== 'none') {
+                    dropzone.classList.remove('drag-over');
+                    
+                    const files = e.dataTransfer.files;
+                    if (files && files.length > 0) {
+                        const file = files[0];
+                        // Validate file type
+                        if (file.type.startsWith('image/')) {
+                            // If an image is already selected, replace it (clear cache)
+                            if (selectedFile) {
+                                resetUploadStep(true);
+                            }
+                            handleFileSelect(file);
+                        } else {
+                            alert('Please select an image file (PNG, JPG, etc.)');
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Also handle directly on dropzone for better UX
         if (dropzone) {
             dropzone.addEventListener('dragover', function(e) {
                 e.preventDefault();
+                e.stopPropagation();
                 dropzone.classList.add('drag-over');
             });
             
             dropzone.addEventListener('dragleave', function(e) {
                 e.preventDefault();
-                dropzone.classList.remove('drag-over');
+                e.stopPropagation();
+                // Only remove if we're actually leaving the dropzone
+                if (!dropzone.contains(e.relatedTarget)) {
+                    dropzone.classList.remove('drag-over');
+                }
             });
             
             dropzone.addEventListener('drop', function(e) {
                 e.preventDefault();
+                e.stopPropagation();
                 dropzone.classList.remove('drag-over');
                 
-                const file = e.dataTransfer.files[0];
-                handleFileSelect(file);
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    const file = files[0];
+                    // Validate file type
+                    if (file.type.startsWith('image/')) {
+                        // If an image is already selected, replace it (clear cache)
+                        if (selectedFile) {
+                            resetUploadStep(true);
+                        }
+                        handleFileSelect(file);
+                    } else {
+                        alert('Please select an image file (PNG, JPG, etc.)');
+                    }
+                }
             });
         }
+        
+        // Handle clipboard paste - listen on document when modal is open
+        function handlePaste(e) {
+            // Only handle paste when upload modal is open
+            if (!modal || !modal.classList.contains('modal-open')) {
+                return;
+            }
+            
+            // Allow paste even if dropzone is hidden (when image is already selected, replace it)
+            // This allows replacing a cached image by pasting a new one
+            
+            const items = e.clipboardData?.items;
+            if (!items) {
+                return;
+            }
+            
+            // Look for image in clipboard
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                
+                // Check if clipboard item is an image
+                if (item.type.indexOf('image') !== -1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    
+                    const blob = item.getAsFile();
+                    if (blob) {
+                        // Create a File object from the blob with a default name
+                        const file = new File([blob], `pasted-image-${Date.now()}.png`, {
+                            type: blob.type || 'image/png',
+                            lastModified: Date.now()
+                        });
+                        
+                        // Validate file type
+                        if (file.type.startsWith('image/')) {
+                            // If an image is already selected, replace it (clear cache)
+                            if (selectedFile) {
+                                resetUploadStep(true);
+                            }
+                            handleFileSelect(file);
+                        } else {
+                            alert('Pasted content is not a valid image file');
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        
+        // Add paste event listener to document
+        document.addEventListener('paste', handlePaste);
         
         // Remove file button
         if (btnRemoveFile) {
@@ -569,6 +1162,14 @@
         if (btnUploadSubmit) {
             btnUploadSubmit.addEventListener('click', uploadFile);
         }
+        
+        // Add URL button
+        if (btnAddUrl) {
+            btnAddUrl.addEventListener('click', addUrlInput);
+        }
+        
+        // Initialize remove button visibility
+        updateRemoveButtons();
         
         // Success close button
         if (btnCloseSuccess) {

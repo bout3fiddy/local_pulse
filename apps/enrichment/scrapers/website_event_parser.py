@@ -5,7 +5,7 @@ Purpose:
     Parse scraped website content to extract structured event information
     including dates, times, location, pricing, and description.
     
-    Bridges the gap between unstructured website_content (text) and
+    Bridges the gap between unstructured context_document (text) and
     structured event fields (event_datetime, schedule, pricing, etc.).
     
 Critical Features:
@@ -33,7 +33,7 @@ Example Usage:
     from apps.enrichment.scrapers.website_event_parser import parse_website_for_event_data
     
     event_data = await parse_website_for_event_data(
-        website_content="Event on September 28, 2025 at 11:00-17:00...",
+        context_document="Event on September 28, 2025 at 11:00-17:00...",
         poster_text="ILLUSTRATIEMARKT IN VOGELFREI",
         vision_context={"overall_theme": "Art market"},
         api_key=os.getenv('OPENROUTER_API_KEY'),
@@ -59,11 +59,14 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, Optional
 
+from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
+from apps.enrichment.utils.pricing_utils import normalize_pricing
+
 logger = logging.getLogger(__name__)
 
 
 async def parse_website_for_event_data(
-    website_content: str,
+    context_document: str,
     poster_text: str,
     vision_context: Dict[str, Any],
     api_key: str,
@@ -71,14 +74,14 @@ async def parse_website_for_event_data(
     use_poster_text_fallback: bool = True
 ) -> Optional[Dict[str, Any]]:
     """
-    Parse website content into structured event data.
+    Parse context document into structured event data.
     
     Extracts dates, times, location, pricing, and description from
-    unstructured website text using LLM. Falls back to poster text
-    parsing if website content is insufficient.
+    unstructured context document text using LLM. Falls back to poster text
+    parsing if context document is insufficient.
     
-    @param website_content: Scraped and synthesized website content
-    @type website_content: str
+    @param context_document: Context document (scraped and synthesized)
+    @type context_document: str
     @param poster_text: Poster text for context (also used as fallback source)
     @type poster_text: str
     @param vision_context: Vision analysis context
@@ -87,22 +90,22 @@ async def parse_website_for_event_data(
     @type api_key: str
     @param model: Model identifier
     @type model: str
-    @param use_poster_text_fallback: If True, parse poster_text when website_content is insufficient
+    @param use_poster_text_fallback: If True, parse poster_text when context_document is insufficient
     @type use_poster_text_fallback: bool
     @return: Structured event data matching events table schema
     @rtype: Optional[Dict[str, Any]]
     """
-    # Fallback to poster text if website content is insufficient
-    if use_poster_text_fallback and (not website_content or len(website_content) < 50):
+    # Fallback to poster text if context document is insufficient
+    if use_poster_text_fallback and (not context_document or len(context_document) < 50):
         if poster_text and len(poster_text.strip()) > 10:
-            logger.info(f"🌐 Insufficient website content ({len(website_content) if website_content else 0} chars), falling back to poster text parsing...")
+            logger.info(f"🌐 Insufficient context document ({len(context_document) if context_document else 0} chars), falling back to poster text parsing...")
             # Use poster text as primary source
-            website_content = ""  # Empty to trigger poster_text-first mode
+            context_document = ""  # Empty to trigger poster_text-first mode
         else:
-            logger.warning("Insufficient website content and poster text for parsing")
+            logger.warning("Insufficient context document and poster text for parsing")
             return None
-    elif not website_content or len(website_content) < 50:
-        logger.warning("Insufficient website content for parsing")
+    elif not context_document or len(context_document) < 50:
+        logger.warning("Insufficient context document for parsing")
         return None
     
     try:
@@ -116,14 +119,14 @@ async def parse_website_for_event_data(
         )
         
         # Determine if we're using poster_text as primary source
-        use_poster_text_as_primary = (not website_content or len(website_content) < 50) and poster_text and len(poster_text.strip()) > 10
+        use_poster_text_as_primary = (not context_document or len(context_document) < 50) and poster_text and len(poster_text.strip()) > 10
         
         if use_poster_text_as_primary:
             logger.info(f"📅 Using poster text as primary source for date parsing")
             logger.info(f"   Poster text: {poster_text[:200]}")
         
         prompt = _build_extraction_prompt(
-            website_content=website_content,
+            context_document=context_document,
             poster_text=poster_text,
             vision_context=vision_context,
             poster_text_first=use_poster_text_as_primary
@@ -202,7 +205,7 @@ async def parse_website_for_event_data(
 
 
 def _build_extraction_prompt(
-    website_content: str,
+    context_document: str,
     poster_text: str,
     vision_context: Dict[str, Any],
     poster_text_first: bool = False
@@ -210,13 +213,13 @@ def _build_extraction_prompt(
     """
     Build LLM prompt for extracting structured event data.
     
-    @param website_content: Scraped website text
-    @type website_content: str
+    @param context_document: Context document text
+    @type context_document: str
     @param poster_text: Poster text for context (or primary source if poster_text_first=True)
     @type poster_text: str
     @param vision_context: Vision analysis context
     @type vision_context: Dict[str, Any]
-    @param poster_text_first: If True, poster_text is the primary source (website_content is empty/insufficient)
+    @param poster_text_first: If True, poster_text is the primary source (context_document is empty/insufficient)
     @type poster_text_first: bool
     @return: Extraction prompt
     @rtype: str
@@ -227,7 +230,7 @@ def _build_extraction_prompt(
 CRITICAL: The poster text is the PRIMARY source of information. Extract dates, times, location, pricing, and other event details directly from the poster text below.
 
 POSTER TEXT:
-{poster_text[:1000]}
+{poster_text[:10000] if len(poster_text) > 10000 else poster_text}
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
@@ -257,8 +260,13 @@ REQUIRED FIELDS:
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-11-26T00:00:00+01:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
 - location: Full venue address (string)
-- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
-- schedule: Array of human-readable date/time strings for display (e.g., ["Wednesday, November 26, 2025"])
+- pricing: Pricing information as structured object:
+  * {{"free": true}} for free events
+  * {{"amount": 25, "currency": "EUR"}} for single price
+  * {{"min": 10, "max": 20, "currency": "EUR"}} for price range
+  * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
+- schedule: Array of human-readable DATE strings ONLY (e.g., ["Wednesday, November 26, 2025"])
+- time_info: Array of time schedule strings (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -287,8 +295,9 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "description": "Concert featuring Joan as Police Woman performing rock and alternative music.",
   "event_datetime": "2025-11-26T20:00:00+01:00",
   "location": "Tivoli Vredenburg",
-  "pricing": {{}},
-  "schedule": ["Wednesday, November 26, 2025"]
+  "pricing": {{"amount": 25, "currency": "EUR"}},
+  "schedule": ["Wednesday, November 26, 2025"],
+  "time_info": ["Doors open: 19:30", "Show starts: 20:00"]
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -296,12 +305,12 @@ CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanati
     return f"""Extract structured event information from the following website content.
 
 POSTER TEXT:
-{poster_text[:500]}
+{poster_text[:10000] if len(poster_text) > 10000 else poster_text}
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
-WEBSITE CONTENT:
-{website_content}
+CONTEXT DOCUMENT:
+{context_document}
 
 YOUR TASK:
 Extract and structure the event information into JSON format.
@@ -312,8 +321,13 @@ REQUIRED FIELDS:
 - event_datetime: Primary event start datetime in ISO 8601 format with timezone (string, e.g., "2025-09-28T11:00:00+00:00")
 - event_end_datetime: Event end datetime if available (string, ISO 8601 format)
 - location: Full venue address (string)
-- pricing: Pricing information as object ({{free: true}} or {{amount: 25, currency: "EUR"}})
-- schedule: Array of human-readable date/time strings for display (e.g., ["Sunday, September 28, 2025", "11:00 - 17:00"])
+- pricing: Pricing information as structured object:
+  * {{"free": true}} for free events
+  * {{"amount": 25, "currency": "EUR"}} for single price
+  * {{"min": 10, "max": 20, "currency": "EUR"}} for price range
+  * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
+- schedule: Array of human-readable DATE strings ONLY (e.g., ["Sunday, September 28, 2025"])
+- time_info: Array of time schedule strings (e.g., ["Doors open: 11:00", "Event ends: 17:00"])
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -350,10 +364,13 @@ CRITICAL JSON RULES:
 3. Extract exact times if available, otherwise use 00:00:00 for date-only events
 4. If event is free/gratis, use {{"free": true}} for pricing
 5. If pricing is a range, use {{"min": 10, "max": 20, "currency": "EUR"}}
-6. Schedule array is for DISPLAY only, structured datetime goes in event_datetime
-7. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
-8. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
-9. Return ONLY valid, parseable JSON with NO markdown formatting
+6. Extract numeric values from price text (e.g., "€28.85" → amount: 28.85, currency: "EUR")
+7. Put verbose pricing details (like "U-pas tickets: €5 at box office") in pricing.details field
+8. Schedule array contains DATE strings ONLY (no time info - use time_info for that)
+9. Structured datetime goes in event_datetime field
+10. **ESCAPE ALL QUOTES AND NEWLINES IN STRINGS** - Use \\n for newlines, \\" for quotes
+11. Keep descriptions SHORT (max 200 chars) to avoid JSON truncation
+12. Return ONLY valid, parseable JSON with NO markdown formatting
 
 EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
 {{
@@ -363,7 +380,8 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "event_end_datetime": "2025-09-28T17:00:00+02:00",
   "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht, 3534 AM, Netherlands",
   "pricing": {{"free": true}},
-  "schedule": ["Sunday, September 28, 2025", "11:00 - 17:00"]
+  "schedule": ["Sunday, September 28, 2025"],
+  "time_info": ["Event starts: 11:00", "Event ends: 17:00"]
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -386,7 +404,8 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
         'description': event_data.get('description', ''),
         'location': event_data.get('location', ''),
         'schedule': event_data.get('schedule', []),
-        'pricing': event_data.get('pricing', {}),
+        'time_info': event_data.get('time_info', []),
+        'pricing': normalize_pricing(event_data.get('pricing', {})),
         'performers': event_data.get('performers', [])
     }
     
@@ -395,17 +414,11 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
     if event_datetime_str:
         try:
             from dateutil import parser as dateutil_parser
-            from datetime import timezone
             # Parse datetime string
             dt = dateutil_parser.isoparse(event_datetime_str)
             
-            # Safety net: If date is in the past, roll forward 1 year
-            # Users only upload future events, so past dates are always incorrect
-            now = datetime.now(dt.tzinfo if dt.tzinfo else timezone.utc)
-            if dt < now:
-                logger.info(f"📅 Date {dt.isoformat()} is in past, rolling forward 1 year")
-                dt = dt.replace(year=dt.year + 1)
-                logger.info(f"   Corrected to: {dt.isoformat()}")
+            # Normalize to next occurrence - find the next time this month+day occurs
+            dt = normalize_event_date_to_next_occurrence(dt)
             
             normalized['event_datetime'] = dt.isoformat()
             
@@ -417,11 +430,8 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
             if event_end_datetime_str:
                 try:
                     end_dt = dateutil_parser.isoparse(event_end_datetime_str)
-                    # Also check end datetime for past dates
-                    if end_dt < now:
-                        logger.info(f"📅 End date {end_dt.isoformat()} is in past, rolling forward 1 year")
-                        end_dt = end_dt.replace(year=end_dt.year + 1)
-                        logger.info(f"   Corrected to: {end_dt.isoformat()}")
+                    # Normalize to next occurrence
+                    end_dt = normalize_event_date_to_next_occurrence(end_dt)
                     normalized['event_datetimes'].append(end_dt.isoformat())
                 except (ValueError, TypeError):
                     pass
@@ -440,8 +450,67 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
     elif not isinstance(normalized['schedule'], list):
         normalized['schedule'] = []
     
-    # Ensure pricing is a dict
-    if not isinstance(normalized['pricing'], dict):
+    # Ensure time_info is an array
+    if isinstance(normalized['time_info'], str):
+        normalized['time_info'] = [normalized['time_info']]
+    elif not isinstance(normalized['time_info'], list):
+        normalized['time_info'] = []
+    
+    # Ensure pricing is a dict and parse if needed
+    pricing_raw = normalized['pricing']
+    if isinstance(pricing_raw, str):
+        # Try to parse string pricing (e.g., "€28.85" or "Free")
+        import re
+        pricing_raw = pricing_raw.strip()
+        if pricing_raw.lower() in ['free', 'gratis', 'gratuit']:
+            normalized['pricing'] = {'free': True}
+        else:
+            # Try to extract numeric value
+            match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', pricing_raw)
+            if match:
+                currency_symbol = match.group(1) or '€'
+                amount = float(match.group(2))
+                currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                normalized['pricing'] = {
+                    'amount': amount,
+                    'currency': currency_map.get(currency_symbol, 'EUR'),
+                    'details': pricing_raw
+                }
+            else:
+                normalized['pricing'] = {'details': pricing_raw}
+    elif isinstance(pricing_raw, list):
+        # If LLM returns array of strings, try to parse first one
+        if pricing_raw and isinstance(pricing_raw[0], str):
+            import re
+            prices = []
+            for price_str in pricing_raw:
+                match = re.search(r'([€$£]?)\s*(\d+\.?\d*)', price_str)
+                if match:
+                    amount = float(match.group(2))
+                    prices.append(amount)
+            
+            if prices:
+                currency_map = {'€': 'EUR', '$': 'USD', '£': 'GBP'}
+                currency_symbol = re.search(r'([€$£])', pricing_raw[0])
+                currency = currency_map.get(currency_symbol.group(1) if currency_symbol else '€', 'EUR')
+                if len(prices) == 1:
+                    normalized['pricing'] = {
+                        'amount': prices[0],
+                        'currency': currency,
+                        'details': ' | '.join(pricing_raw)
+                    }
+                else:
+                    normalized['pricing'] = {
+                        'min': min(prices),
+                        'max': max(prices),
+                        'currency': currency,
+                        'details': ' | '.join(pricing_raw)
+                    }
+            else:
+                normalized['pricing'] = {'details': ' | '.join(pricing_raw)}
+        else:
+            normalized['pricing'] = {}
+    elif not isinstance(pricing_raw, dict):
         normalized['pricing'] = {}
     
     return normalized

@@ -67,7 +67,7 @@ class EventDescriptionEnhancer:
         enriched_entities: List[Dict[str, Any]],
         vision_context: Dict[str, Any],
         poster_text: str,
-        website_content: str = ""
+        context_document: str = ""
     ) -> str:
         """
         Synthesize rich event description from all available context.
@@ -80,8 +80,8 @@ class EventDescriptionEnhancer:
         @type vision_context: Dict[str, Any]
         @param poster_text: Extracted poster OCR text
         @type poster_text: str
-        @param website_content: Synthesized website content (if available)
-        @type website_content: str
+        @param context_document: Context document (if available)
+        @type context_document: str
         @return: Enhanced event description (2-3 paragraphs)
         @rtype: str
         """
@@ -91,7 +91,7 @@ class EventDescriptionEnhancer:
         logger.info(f"🎨 Enhancing description for: {event_title}")
         logger.info(f"   Original length: {len(original_description)} chars")
         logger.info(f"   Enriched entities: {len(enriched_entities)}")
-        logger.info(f"   Website content: {len(website_content)} chars")
+        logger.info(f"   Context document: {len(context_document)} chars")
         
         # Build context from enriched entities
         enriched_context = self._build_enriched_context(enriched_entities)
@@ -103,7 +103,7 @@ class EventDescriptionEnhancer:
             enriched_context=enriched_context,
             vision_context=vision_context,
             poster_text=poster_text,
-            website_content=website_content
+            context_document=context_document
         )
         
         # Generate enhanced description with LLM
@@ -176,7 +176,7 @@ class EventDescriptionEnhancer:
         enriched_context: Dict[str, Any],
         vision_context: Dict[str, Any],
         poster_text: str,
-        website_content: str
+        context_document: str
     ) -> str:
         """
         Build comprehensive prompt for LLM description synthesis.
@@ -191,8 +191,8 @@ class EventDescriptionEnhancer:
         @type vision_context: Dict[str, Any]
         @param poster_text: Poster OCR text
         @type poster_text: str
-        @param website_content: Website synthesis (if available)
-        @type website_content: str
+        @param context_document: Context document (if available)
+        @type context_document: str
         @return: Synthesis prompt
         @rtype: str
         """
@@ -245,15 +245,25 @@ class EventDescriptionEnhancer:
         
         sections.append(f"\nVISION CONTEXT:\n" + '\n'.join(context_parts))
         
-        # Poster text (truncated)
+        # Poster text (truncated only if extremely large)
+        MAX_POSTER_TEXT_CHARS = 10_000
         if poster_text:
-            truncated_text = poster_text[:500] if len(poster_text) > 500 else poster_text
+            truncated_text = (
+                poster_text[:MAX_POSTER_TEXT_CHARS] 
+                if len(poster_text) > MAX_POSTER_TEXT_CHARS 
+                else poster_text
+            )
             sections.append(f"\nPOSTER TEXT:\n{truncated_text}")
         
-        # Website content (if available)
-        if website_content:
-            truncated_website = website_content[:800] if len(website_content) > 800 else website_content
-            sections.append(f"\nWEBSITE CONTENT:\n{truncated_website}")
+        # Context document (if available, truncated only if extremely large)
+        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
+        if context_document:
+            truncated_context = (
+                context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
+                if len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
+                else context_document
+            )
+            sections.append(f"\nCONTEXT DOCUMENT:\n{truncated_context}")
         
         # Build final prompt
         context_block = '\n'.join(sections)
@@ -279,6 +289,8 @@ Paragraph 3 (WHERE - if enriched):
 WRITING PRINCIPLES:
 - Lead with most important: what this event is
 - Use active voice: "features" not "is featured"
+- Be direct and declarative: "X is a Y" not "X is identified as a Y" or "X is known as a Y"
+- Avoid hedging language: no "is identified as", "is considered", "is known for", "appears to be", "is listed as"
 - Keep sentences under 20 words
 - Present tense only
 - No marketing language, no calls-to-action

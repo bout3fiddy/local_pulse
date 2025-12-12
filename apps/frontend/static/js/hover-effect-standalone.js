@@ -141,9 +141,17 @@
      */
     function shouldAnimateText(element) {
         const text = element.textContent || '';
-        const charCount = text.trim().length;
-        // Skip animation for text longer than 100 characters (short paragraph threshold)
-        return charCount <= 100;
+        const trimmedText = text.trim();
+        
+        // Count words (split by whitespace and filter out empty strings)
+        const words = trimmedText.split(/\s+/).filter(word => word.length > 0);
+        const wordCount = words.length;
+        
+        // Skip animation for text with 10 or more words (long paragraphs)
+        // Also skip if character count exceeds 100 (backup check)
+        const charCount = trimmedText.length;
+        
+        return wordCount < 10 && charCount <= 100;
     }
     
     /**
@@ -171,12 +179,34 @@
             const standaloneEffects = document.querySelectorAll('.hover-effect:not(.hover-group .hover-effect)');
             console.log(`   Found ${standaloneEffects.length} standalone effects`);
             
+            // Cooldown tracking for hero title (1 minute = 60000ms)
+            const heroTitleCooldown = 60000; // 1 minute in milliseconds
+            let heroTitleLastAnimated = 0;
+            
             standaloneEffects.forEach(element => {
                 if (!shouldAnimateText(element)) {
                     return; // Skip long text elements
                 }
                 const animator = new TextAnimator(element);
+                
+                // Check if this is the hero title
+                const isHeroTitle = element.classList.contains('hero-title');
+                
                 element.addEventListener('mouseenter', () => {
+                    // Apply cooldown only to hero title
+                    if (isHeroTitle) {
+                        const now = Date.now();
+                        const timeSinceLastAnimation = now - heroTitleLastAnimated;
+                        
+                        if (timeSinceLastAnimation < heroTitleCooldown) {
+                            // Still in cooldown, skip animation
+                            return;
+                        }
+                        
+                        // Update last animation time
+                        heroTitleLastAnimated = now;
+                    }
+                    
                     animator.animate();
                 });
             });

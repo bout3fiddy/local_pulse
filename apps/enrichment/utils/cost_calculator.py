@@ -51,6 +51,7 @@ Performance Notes:
     - Configurable cost history retention (default: 1000 calls)
 """
 
+import json
 import logging
 import threading
 import time
@@ -73,6 +74,7 @@ class APIProvider(Enum):
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
     FIRECRAWL = "firecrawl"
+    EXA = "exa"
 
 # OpenRouter Pricing (per million tokens)
 OPENROUTER_PRICING = {
@@ -252,6 +254,19 @@ SPOTIFY_PRICING = {
     "default_cost_per_request": 0.0
 }
 
+# Exa.ai Pricing - Official pricing from exa.ai/pricing
+EXA_PRICING = {
+    "neural_search": {
+        "1_to_25_results": 0.005,    # $5/1000 requests
+        "26_to_100_results": 0.025,  # $25/1000 requests
+    },
+    "keyword_search": 0.0025,        # $2.50/1000 requests
+    "content_text_per_page": 0.001,  # $1/1000 pages
+    "content_highlight_per_page": 0.001,  # $1/1000 pages
+    "content_summary_per_page": 0.001,    # $1/1000 pages
+    "answer_per_request": 0.005,     # $5/1000 answers
+}
+
 @dataclass
 class APICall:
     """Represents a single API call with cost and metadata."""
@@ -262,6 +277,10 @@ class APICall:
     duration_ms: float = 0.0
     success: bool = True
     error_message: Optional[str] = None
+    # Context fields for per-poster tracking
+    poster_id: Optional[str] = None
+    run_id: Optional[str] = None
+    stage: Optional[str] = None
 
 @dataclass
 class CostSummary:
@@ -490,14 +509,19 @@ class CostTracker:
         """
         Calculate cost for Google Knowledge Graph API calls.
 
-        @param queries: Number of queries made
-        @return: Cost in USD (currently free within quota)
-        """
-        # Google KG is free within the 100k daily quota
-        # For simplicity, we assume we're within quota
-        cost = queries * GOOGLE_KG_PRICING["cost_per_call"]
+        NOTE: For realistic cost estimates, we assume queries exceed the free quota and use
+        the paid rate. This provides more accurate cost projections for production usage.
 
-        logger.debug(f"Google KG cost calculated: {queries} queries, cost=${cost:.6f}")
+        @param queries: Number of queries made
+        @return: Cost in USD
+        """
+        # For realistic cost estimates, assume we exceed free quota and charge paid rate
+        cost = queries * GOOGLE_KG_PRICING["quota_exceeded_cost_per_call"]
+
+        logger.debug(
+            f"Google KG cost calculated: {queries} queries, "
+            f"cost=${cost:.6f} (paid tier rate, ignoring free quota)"
+        )
         return cost
 
     def calculate_google_cse_cost(
@@ -508,13 +532,16 @@ class CostTracker:
         """
         Calculate cost for Google Custom Search API calls using official pricing.
 
+        NOTE: For realistic cost estimates, we assume all queries are charged at paid tier rates,
+        ignoring free tier quotas. This provides more accurate cost projections for production usage.
+
         Based on official pricing from developers.google.com/custom-search/v1/overview:
-        - 100 search queries per day for free
-        - Additional requests cost $5 per 1000 queries, up to 10k queries per day
+        - Paid tier: $5 per 1000 queries ($0.005 per query)
+        - Up to 10k queries per day maximum
 
         @param queries: Number of queries to make
         @type queries: int
-        @param daily_usage: Current daily usage (for free tier calculation)
+        @param daily_usage: Current daily usage (for limit checking only, not for free tier calculation)
         @type daily_usage: int
         @return: Cost in USD
         @rtype: float
@@ -533,25 +560,13 @@ class CostTracker:
                     f"Google Custom Search daily limit exceeded: {total_daily_queries} > {max_daily}"
                 )
 
-            free_daily_quota = GOOGLE_CSE_PRICING["free_tier"]["queries_per_day"]
-
-            # Calculate free queries
-            if daily_usage < free_daily_quota:
-                free_queries_available = free_daily_quota - daily_usage
-                free_queries_used = min(queries, free_queries_available)
-                paid_queries = queries - free_queries_used
-            else:
-                free_queries_used = 0
-                paid_queries = queries
-
-            # Calculate cost for paid queries
+            # Always charge paid tier rate for realistic cost estimates
             cost_per_query = GOOGLE_CSE_PRICING["paid_tier"]["cost_per_query"]
-            total_cost = paid_queries * cost_per_query
+            total_cost = queries * cost_per_query
 
             logger.debug(
                 f"Google CSE cost calculated: {queries} queries, "
-                f"free={free_queries_used}, paid={paid_queries}, "
-                f"daily_usage={daily_usage}, cost=${total_cost:.6f}"
+                f"cost=${total_cost:.6f} (paid tier rate, ignoring free quota)"
             )
 
             return total_cost
@@ -568,9 +583,12 @@ class CostTracker:
         """
         Calculate cost for Google Places API calls using tiered pricing.
 
+        NOTE: For realistic cost estimates, we assume all requests are charged at paid tier rates,
+        ignoring free tier caps. This provides more accurate cost projections for production usage.
+
         @param operation: Type of operation ("text_search", "nearby_search", "place_details")
         @param requests: Number of requests made
-        @param monthly_usage: Current monthly usage (for tiered pricing)
+        @param monthly_usage: Current monthly usage (for tiered pricing calculation only)
         @return: Cost in USD
         """
         try:
@@ -585,29 +603,28 @@ class CostTracker:
             pricing_key = operation_map.get(operation, GOOGLE_PLACES_PRICING["default_operation"])
             pricing_info = GOOGLE_PLACES_PRICING[pricing_key]
 
-            # Check if within free cap
-            free_cap = pricing_info["free_cap"]
-            if monthly_usage + requests <= free_cap:
-                total_cost = 0.0
-                logger.debug(f"Google Places request within free cap: {requests} requests")
-            else:
-                # Calculate cost based on tiered pricing
-                # For simplicity, use the first tier pricing (most common case)
+            # Calculate cost based on tiered pricing
+            # Determine which tier we're in based on total monthly usage
+            total_monthly_usage = monthly_usage + requests
+            
+            if total_monthly_usage <= 100_000:
                 cost_per_1000 = pricing_info["cost_per_1000"]["0_to_100k"]
+            elif total_monthly_usage <= 500_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["100k_to_500k"]
+            elif total_monthly_usage <= 1_000_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["500k_to_1m"]
+            elif total_monthly_usage <= 5_000_000:
+                cost_per_1000 = pricing_info["cost_per_1000"]["1m_to_5m"]
+            else:
+                cost_per_1000 = pricing_info["cost_per_1000"]["5m_plus"]
 
-                # Only charge for requests beyond free cap
-                billable_requests = max(0, (monthly_usage + requests) - free_cap)
-                if monthly_usage < free_cap:
-                    billable_requests = requests - (free_cap - monthly_usage)
-                else:
-                    billable_requests = requests
-
-                total_cost = (billable_requests / 1000) * cost_per_1000
+            # Always charge all requests at the appropriate tier rate (ignoring free cap)
+            total_cost = (requests / 1000) * cost_per_1000
 
             logger.debug(
                 f"Google Places cost calculated: {operation}, "
                 f"requests={requests}, monthly_usage={monthly_usage}, "
-                f"cost=${total_cost:.6f}"
+                f"tier_rate=${cost_per_1000}/1k, cost=${total_cost:.6f} (paid tier rate, ignoring free cap)"
             )
 
             return total_cost
@@ -666,6 +683,61 @@ class CostTracker:
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
+    def calculate_exa_cost(
+        self,
+        search_type: str = "neural",
+        num_results: int = 10,
+        include_text: bool = False,
+        include_highlight: bool = False,
+        include_summary: bool = False,
+        is_answer: bool = False,
+    ) -> float:
+        """
+        Calculate cost for Exa.ai API call.
+        
+        @param search_type: "neural", "keyword", or "auto" (treated as neural)
+        @param num_results: Number of results returned
+        @param include_text: Whether full text was extracted
+        @param include_highlight: Whether highlights were extracted
+        @param include_summary: Whether summaries were generated
+        @param is_answer: Whether this was an Answer API call
+        @return: Cost in USD
+        """
+        try:
+            cost = 0.0
+            
+            # Answer API is separate pricing
+            if is_answer:
+                return EXA_PRICING["answer_per_request"]
+            
+            # Search cost
+            if search_type == "keyword":
+                cost += EXA_PRICING["keyword_search"]
+            else:  # neural or auto
+                if num_results <= 25:
+                    cost += EXA_PRICING["neural_search"]["1_to_25_results"]
+                else:
+                    cost += EXA_PRICING["neural_search"]["26_to_100_results"]
+            
+            # Content costs (per page)
+            if include_text:
+                cost += num_results * EXA_PRICING["content_text_per_page"]
+            if include_highlight:
+                cost += num_results * EXA_PRICING["content_highlight_per_page"]
+            if include_summary:
+                cost += num_results * EXA_PRICING["content_summary_per_page"]
+            
+            logger.debug(
+                f"Exa cost calculated: type={search_type}, "
+                f"results={num_results}, text={include_text}, "
+                f"summary={include_summary}, cost=${cost:.6f}"
+            )
+            
+            return cost
+            
+        except Exception as e:
+            raise CostCalculationError(f"Failed to calculate Exa cost: {e}") from e
+
     def calculate_wikipedia_cost(
         self,
         operation: str = "search",
@@ -703,7 +775,10 @@ class CostTracker:
         metadata: dict[str, Any] = None,
         duration_ms: float = 0.0,
         success: bool = True,
-        error_message: Optional[str] = None
+        error_message: Optional[str] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
     ) -> None:
         """
         Track an API call with its cost and metadata.
@@ -714,6 +789,9 @@ class CostTracker:
         @param duration_ms: Duration of the call in milliseconds
         @param success: Whether the call was successful
         @param error_message: Error message if call failed
+        @param poster_id: Optional poster ID for per-poster tracking
+        @param run_id: Optional run ID for grouping calls within a stage
+        @param stage: Optional stage name (e.g., 'pre_enrichment', 'deep_enrichment')
         """
         with self._lock:
             # Create API call record
@@ -724,7 +802,10 @@ class CostTracker:
                 metadata=metadata or {},
                 duration_ms=duration_ms,
                 success=success,
-                error_message=error_message
+                error_message=error_message,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage
             )
 
             # Add to history
@@ -825,6 +906,197 @@ class CostTracker:
             self._session_calls = dict.fromkeys(APIProvider, 0)
             self._start_time = datetime.now()
             logger.info("Cost tracking session reset")
+    
+    def snapshot_by_context(
+        self,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None
+    ) -> tuple[list[APICall], dict[str, Any]]:
+        """
+        Get API calls filtered by context and return aggregated totals.
+        
+        @param poster_id: Filter by poster ID (optional)
+        @param run_id: Filter by run ID (optional)
+        @param stage: Filter by stage (optional)
+        @return: Tuple of (filtered calls list, aggregated totals dict)
+        """
+        with self._lock:
+            filtered_calls = self._api_calls
+            
+            if poster_id:
+                filtered_calls = [c for c in filtered_calls if c.poster_id == poster_id]
+            if run_id:
+                filtered_calls = [c for c in filtered_calls if c.run_id == run_id]
+            if stage:
+                filtered_calls = [c for c in filtered_calls if c.stage == stage]
+            
+            # Aggregate totals
+            totals = {
+                'total_cost': sum(c.cost for c in filtered_calls),
+                'total_calls': len(filtered_calls),
+                'costs_by_provider': {},
+                'calls_by_provider': {},
+                'tokens_input_total': 0,
+                'tokens_output_total': 0,
+                'queries_total': 0
+            }
+            
+            for call in filtered_calls:
+                provider_key = call.provider.value
+                totals['costs_by_provider'][provider_key] = totals['costs_by_provider'].get(provider_key, 0.0) + call.cost
+                totals['calls_by_provider'][provider_key] = totals['calls_by_provider'].get(provider_key, 0) + 1
+                
+                # Extract token counts from metadata
+                totals['tokens_input_total'] += call.metadata.get('input_tokens', 0)
+                totals['tokens_output_total'] += call.metadata.get('output_tokens', 0)
+                totals['queries_total'] += call.metadata.get('queries', 0)
+            
+            return filtered_calls, totals
+    
+    async def flush_to_db(
+        self,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+        conn: Any  # asyncpg.Connection
+    ) -> None:
+        """
+        Persist tracked API calls to database and update poster_costs aggregate.
+        
+        @param poster_id: Poster UUID
+        @param run_id: Run UUID for this stage execution
+        @param stage: Stage name (e.g., 'pre_enrichment', 'deep_enrichment')
+        @param conn: Database connection (asyncpg.Connection)
+        """
+        # Get calls for this context
+        calls, totals = self.snapshot_by_context(poster_id=poster_id, run_id=run_id, stage=stage)
+        
+        if not calls:
+            logger.debug(f"No API calls to flush for poster_id={poster_id}, run_id={run_id}, stage={stage}")
+            return
+        
+        logger.info(f"Flushing {len(calls)} API calls to DB for poster_id={poster_id}, stage={stage}")
+        
+        # Map APIProvider enum values to database provider strings
+        provider_map = {
+            APIProvider.OPENROUTER: 'openrouter',
+            APIProvider.GOOGLE_CSE: 'google_cse',
+            APIProvider.GOOGLE_PLACES: 'google_places',
+            APIProvider.FIRECRAWL: 'firecrawl',
+            APIProvider.SPOTIFY: 'spotify',
+            APIProvider.TAVILY: 'tavily',
+            APIProvider.GOOGLE_KG: 'google_kg',
+            APIProvider.WIKIPEDIA: 'wikipedia',
+            APIProvider.EXA: 'exa',
+        }
+        
+        # Insert individual API call metrics
+        insert_query = """
+            INSERT INTO api_call_metrics (
+                poster_id, run_id, stage, provider, model, operation,
+                tokens_input, tokens_output, queries_count, cost_usd,
+                metadata, duration_ms, success, error_message
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        """
+        
+        for call in calls:
+            provider_str = provider_map.get(call.provider, call.provider.value)
+            model = call.metadata.get('model')
+            operation = call.metadata.get('operation')
+            tokens_input = call.metadata.get('input_tokens', 0)
+            tokens_output = call.metadata.get('output_tokens', 0)
+            queries_count = call.metadata.get('queries', 0)
+            
+            await conn.execute(
+                insert_query,
+                poster_id,
+                run_id,
+                stage,
+                provider_str,
+                model,
+                operation,
+                tokens_input,
+                tokens_output,
+                queries_count,
+                float(call.cost),
+                json.dumps(call.metadata),
+                float(call.duration_ms),
+                call.success,
+                call.error_message
+            )
+        
+        # Update or insert poster_costs aggregate
+        # Calculate per-provider costs
+        llm_cost = totals['costs_by_provider'].get('openrouter', 0.0)
+        cse_cost = totals['costs_by_provider'].get('google_cse', 0.0)
+        places_cost = totals['costs_by_provider'].get('google_places', 0.0)
+        firecrawl_cost = totals['costs_by_provider'].get('firecrawl', 0.0)
+        spotify_cost = totals['costs_by_provider'].get('spotify', 0.0)
+        other_cost = totals['total_cost'] - llm_cost - cse_cost - places_cost - firecrawl_cost - spotify_cost
+        
+        llm_calls = totals['calls_by_provider'].get('openrouter', 0)
+        cse_calls = totals['calls_by_provider'].get('google_cse', 0)
+        places_calls = totals['calls_by_provider'].get('google_places', 0)
+        firecrawl_calls = totals['calls_by_provider'].get('firecrawl', 0)
+        spotify_calls = totals['calls_by_provider'].get('spotify', 0)
+        other_calls = totals['total_calls'] - llm_calls - cse_calls - places_calls - firecrawl_calls - spotify_calls
+        
+        upsert_query = """
+            INSERT INTO poster_costs (
+                poster_id, total_cost_usd, llm_cost_usd, cse_cost_usd,
+                places_cost_usd, firecrawl_cost_usd, spotify_cost_usd, other_costs_usd,
+                tokens_input_total, tokens_output_total,
+                llm_calls_count, cse_calls_count, places_calls_count,
+                firecrawl_calls_count, spotify_calls_count, other_calls_count,
+                last_run_id, last_updated
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW())
+            ON CONFLICT (poster_id) DO UPDATE SET
+                total_cost_usd = poster_costs.total_cost_usd + EXCLUDED.total_cost_usd,
+                llm_cost_usd = poster_costs.llm_cost_usd + EXCLUDED.llm_cost_usd,
+                cse_cost_usd = poster_costs.cse_cost_usd + EXCLUDED.cse_cost_usd,
+                places_cost_usd = poster_costs.places_cost_usd + EXCLUDED.places_cost_usd,
+                firecrawl_cost_usd = poster_costs.firecrawl_cost_usd + EXCLUDED.firecrawl_cost_usd,
+                spotify_cost_usd = poster_costs.spotify_cost_usd + EXCLUDED.spotify_cost_usd,
+                other_costs_usd = poster_costs.other_costs_usd + EXCLUDED.other_costs_usd,
+                tokens_input_total = poster_costs.tokens_input_total + EXCLUDED.tokens_input_total,
+                tokens_output_total = poster_costs.tokens_output_total + EXCLUDED.tokens_output_total,
+                llm_calls_count = poster_costs.llm_calls_count + EXCLUDED.llm_calls_count,
+                cse_calls_count = poster_costs.cse_calls_count + EXCLUDED.cse_calls_count,
+                places_calls_count = poster_costs.places_calls_count + EXCLUDED.places_calls_count,
+                firecrawl_calls_count = poster_costs.firecrawl_calls_count + EXCLUDED.firecrawl_calls_count,
+                spotify_calls_count = poster_costs.spotify_calls_count + EXCLUDED.spotify_calls_count,
+                other_calls_count = poster_costs.other_calls_count + EXCLUDED.other_calls_count,
+                last_run_id = EXCLUDED.last_run_id,
+                last_updated = NOW()
+        """
+        
+        await conn.execute(
+            upsert_query,
+            poster_id,
+            float(totals['total_cost']),
+            float(llm_cost),
+            float(cse_cost),
+            float(places_cost),
+            float(firecrawl_cost),
+            float(spotify_cost),
+            float(other_cost),
+            totals['tokens_input_total'],
+            totals['tokens_output_total'],
+            llm_calls,
+            cse_calls,
+            places_calls,
+            firecrawl_calls,
+            spotify_calls,
+            other_calls,
+            run_id
+        )
+        
+        logger.info(
+            f"Flushed costs to DB: poster_id={poster_id}, "
+            f"total=${totals['total_cost']:.6f}, "
+            f"calls={totals['total_calls']}"
+        )
 
 # Global cost tracker instance
 _global_cost_tracker: Optional[CostTracker] = None

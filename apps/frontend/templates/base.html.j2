@@ -6,7 +6,8 @@
     <meta name="google-site-verification" content="VUxaMMrBX8dVQH9geKty9vqXafrvpwILBx4Fq2cgSPY" />
     <meta name="google-site-verification" content="B7FY6CvvhmLtPVMlRToD-gw8JaxpwS2DnZ12m9ZpnBI" />
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
-    <link rel="stylesheet" href="/static/css/terminal.css">
+    <link rel="stylesheet" href="/static/css/terminal.css?v=3">
+    <link rel="stylesheet" href="/static/css/expanded-poster.css?v=3">
     <!-- Cropper.js for image cropping -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <!-- GSAP for animations -->
@@ -23,29 +24,15 @@
     <header class="terminal-header">
         <div class="header-statusbar">
             <a href="/" class="status-block block-dark" style="text-decoration: none;">HOME</a>
+            <span class="status-block block-dark" style="flex-grow: 1;"></span>
             <a href="#" class="status-block block-purple" id="nav-add-event" style="text-decoration: none;">ADD EVENT</a>
             <a href="/about" class="status-block block-green" style="text-decoration: none;">ABOUT</a>
-            <span class="status-block block-dark" style="flex-grow: 10;"></span>
-            <span class="status-block block-cyan">LOCAL PULSE</span>
         </div>
     </header>
 
     {% block breadcrumb %}{% endblock %}
 
     {% block content %}{% endblock %}
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-statusbar">
-            <span class="status-block block-dark">:: SYSTEM READY</span>
-            <span class="status-block block-yellow">&copy; 2025</span>
-            <span class="status-block block-cyan">LOCAL PULSE</span>
-            <span class="status-block block-purple">DISCOVER</span>
-            <span class="status-block block-green">CONNECT</span>
-            <span class="status-block block-blue">EXPERIENCE</span>
-            <span class="status-block block-red">♥</span>
-        </div>
-    </footer>
 
     {% block extra_scripts %}{% endblock %}
 
@@ -55,8 +42,8 @@
         <div class="upload-modal-content">
             <button class="upload-modal-close" id="upload-modal-close" aria-label="Close">✕</button>
             
-            <!-- Step 1: Authentication -->
-            <div id="upload-step-auth" class="upload-step">
+            <!-- Step 1: Authentication (hidden in LOCAL_MODE) -->
+            <div id="upload-step-auth" class="upload-step" {% if local_mode %}style="display: none;"{% endif %}>
                 <h2 class="upload-step-title">[ AUTHENTICATION REQUIRED ]</h2>
                 <p class="upload-step-description">
                     Sign in with Google to upload event posters.
@@ -80,7 +67,7 @@
                     <div class="upload-dropzone-content">
                         <div class="upload-dropzone-icon">📷</div>
                         <p class="upload-dropzone-text">
-                            <strong>Click to select</strong> or drag and drop
+                            <strong>Click to select</strong>, drag and drop, or <strong>paste</strong>
                         </p>
                         <p class="upload-dropzone-hint">PNG, JPG up to 20MB</p>
                     </div>
@@ -94,6 +81,28 @@
                     <div class="upload-file-info">
                         <span id="upload-file-name"></span>
                         <button class="btn-remove-file" id="btn-remove-file">✕ Remove</button>
+                    </div>
+                </div>
+                
+                <!-- Metadata fields (shown when file is selected) -->
+                <div class="upload-metadata-fields" id="upload-metadata-fields" style="display: none;">
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ WEBSITE URLS ]</label>
+                        <div id="upload-urls-container">
+                            <div class="upload-url-row">
+                                <input type="url" class="upload-url-input" placeholder="https://...">
+                                <button type="button" class="btn-remove-url" style="display: none;">✕</button>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-add-url" id="btn-add-url">+ ADD URL</button>
+                    </div>
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ LOCATION ]</label>
+                        <input type="text" id="upload-location" class="upload-input" placeholder="e.g., Utrecht, Amsterdam">
+                    </div>
+                    <div class="upload-field-group">
+                        <label class="upload-field-label">[ ADDITIONAL CONTEXT ]</label>
+                        <textarea id="upload-context" class="upload-textarea" placeholder="Any extra info about the event..."></textarea>
                     </div>
                 </div>
                 
@@ -150,11 +159,15 @@
             </div>
         </div>
     </div>
+    
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
 
     <!-- Cropper.js library -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     
-    <!-- Firebase SDK -->
+    {% if not local_mode %}
+    <!-- Firebase SDK (only loaded in production mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     
@@ -173,6 +186,29 @@
         
         // Initialize Firebase
         firebase.initializeApp(firebaseConfig);
+    </script>
+    {% else %}
+    <!-- LOCAL_MODE: Firebase SDK skipped, auth disabled -->
+    <script>
+        // Mock Firebase object for LOCAL_MODE
+        window.firebase = {
+            auth: function() {
+                return {
+                    signInWithPopup: function() { return Promise.resolve({ user: { email: 'local-dev@localpulse.nl' } }); },
+                    signOut: function() { return Promise.resolve(); },
+                    onAuthStateChanged: function(callback) { callback({ email: 'local-dev@localpulse.nl' }); }
+                };
+            }
+        };
+        window.firebase.auth.GoogleAuthProvider = function() {};
+    </script>
+    {% endif %}
+    
+    <script>
+        // Pass LOCAL_MODE to JavaScript
+        window.LOCAL_MODE = {{ 'true' if local_mode else 'false' }};
+        // Pass ingestion API URL
+        window.INGESTION_API_URL = {{ ingestion_api_url|tojson }};
     </script>
     
     <script src="/static/js/upload-modal.js"></script>

@@ -48,8 +48,13 @@ import numpy as np
 from asyncpg import Pool
 
 from apps.ingestion.core.storage import get_storage_backend
-from apps.ingestion.extractors.moondream_detector import MoondreamPosterDetector
 from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
+
+# Moondream detector is optional (removed in new architecture)
+try:
+    from apps.ingestion.extractors.moondream_detector import MoondreamPosterDetector
+except ImportError:
+    MoondreamPosterDetector = None  # Type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -274,7 +279,10 @@ class PosterIngestionPipeline:
         
         # Poster detection and cropping (Step 1)
         # Use volume mount path for poster crops
+        # Note: Moondream detector removed in new architecture - this pipeline is legacy
         crops_dir = os.path.join(storage_dir, "poster_crops")
+        if MoondreamPosterDetector is None:
+            raise ImportError("MoondreamPosterDetector not available - use CombinedProcessor for new architecture")
         self.poster_detector = MoondreamPosterDetector(
             api_key=moondream_api_key or os.getenv('MOONDREAM_API_KEY'),
             storage_dir=crops_dir
