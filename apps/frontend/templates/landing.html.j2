@@ -26,10 +26,11 @@
             {% for event_type in filter_options.event_types %}
             <a href="#" class="filter-tag filter-tag-type{% if active_filters.event_type == event_type %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="{{ event_type }}">{{ event_type|upper }}</a>
             {% endfor %}
-            <span class="filter-sentence-text">in</span>
+            <span class="filter-sentence-text" style="display: none;">in</span>
             <div class="filter-city-container" id="city-container">
                 {# Selected city tags will be inserted here by JS #}
-                <div class="filter-typeahead">
+                <button type="button" id="city-add-btn" class="filter-tag filter-tag-city-add" style="display: none;">+ CITY</button>
+                <div class="filter-typeahead" id="city-typeahead" style="display: none;">
                     <span class="filter-typeahead-ghost" id="city-ghost"></span>
                     <input id="city-input" class="filter-input-sentence" type="text" placeholder="+ City" autocomplete="off">
                 </div>
@@ -204,6 +205,11 @@
         is_recurring: null,  // Recurring events filter
         is_multi_day: null  // Multi-day events filter
     };
+    
+    // Track if filters have been committed (GO pressed)
+    // When true: hide inactive filters, show only active + share + X
+    // When false: show all filters (editing mode)
+    let filtersCommitted = false;
 
     const allCities = {{ filter_options.cities | tojson | safe }};
     
@@ -802,7 +808,7 @@
         
         filteredEvents.forEach(evt => {
             if (evt.city) available.cities.add(evt.city);
-            if (evt.event_type) available.event_types.add(evt.event_type);
+            if (evt.event_type) available.event_types.add((evt.event_type || '').toLowerCase());
         });
         
         return available;
@@ -879,6 +885,9 @@
         });
         
         updateAvailableOptions(matchingEvents);
+        // Update filter tag visibility based on available options in filtered results
+        const available = computeAvailableOptions(matchingEvents);
+        updateFilterTagAvailability(available.event_types);
         updateSectionVisibility();
         
         // Show/hide no results message
@@ -896,6 +905,42 @@
         
         // Update URL hash
         updateHash();
+    }
+    
+    /**
+     * Update filter tag visibility based on available event types in filtered results.
+     * Hides event type filter tags that don't appear in any of the filtered events.
+     * 
+     * @param {Set} availableEventTypes - Set of event types available in filtered results
+     */
+    function updateFilterTagAvailability(availableEventTypes) {
+        const typeTags = document.querySelectorAll('.filter-tag-type');
+        const hasActiveFilters = activeFilters.event_type !== null || 
+                                activeFilters.city.length > 0 || 
+                                activeFilters.date_bucket !== null || 
+                                activeFilters.date_month !== null || 
+                                activeFilters.dates.length > 0;
+        
+        // Only hide unavailable tags when filters are active
+        if (hasActiveFilters && availableEventTypes.size > 0) {
+            typeTags.forEach(tag => {
+                const tagValue = (tag.dataset.filterValue || '').toLowerCase();
+                const isSelected = tag.classList.contains('filter-tag-selected');
+                const isAvailable = availableEventTypes.has(tagValue);
+                
+                // Hide if not available in filtered results, unless it's the currently selected filter
+                tag.classList.toggle('filter-tag-hidden', !isAvailable && !isSelected);
+            });
+        } else {
+            // No filters active or no events - show all tags
+            typeTags.forEach(tag => {
+                // Only remove hidden class if it was hidden due to availability
+                // Don't remove if hidden due to selection logic (handled by updateFilterVisibility)
+                if (!tag.classList.contains('filter-tag-selected')) {
+                    tag.classList.remove('filter-tag-hidden');
+                }
+            });
+        }
     }
     
     /**
@@ -994,7 +1039,8 @@
         cityContainer.querySelectorAll('.filter-city-tag').forEach(t => t.remove());
         
         // Add tags for each selected city
-        const typeahead = cityContainer.querySelector('.filter-typeahead');
+        const typeahead = document.getElementById('city-typeahead');
+        
         activeFilters.city.forEach(city => {
             const tag = document.createElement('span');
             tag.className = 'filter-city-tag';
@@ -1002,18 +1048,15 @@
             tag.querySelector('.filter-city-tag-remove').addEventListener('click', () => {
                 removeCity(city);
             });
-            cityContainer.insertBefore(tag, typeahead);
+            // Insert before typeahead if it exists, otherwise append to container
+            if (typeahead) {
+                cityContainer.insertBefore(tag, typeahead);
+            } else {
+                cityContainer.appendChild(tag);
+            }
         });
-
-        if (activeFilters.city.length > 0) {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.add('input-plus-mode');
-        } else {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.remove('input-plus-mode');
-        }
         
-        typeahead.style.display = 'inline-block';
+        // Visibility is controlled by updateFilterVisibility()
         if(cityInput) resizeInput(cityInput);
     }
 
@@ -1095,56 +1138,140 @@
     }
 
     /**
-     * Hide/show filter options based on selection.
-     * When one is selected, hide the others in the same group.
+     * Hide/show filter options based on committed state.
+     * 
+     * BEFORE GO (filtersCommitted = false): Show all filters, allow editing
+     * AFTER GO (filtersCommitted = true): Hide inactive filters, show only active + share + X
      */
     function updateFilterVisibility() {
-        // Type filters: hide unselected when one is selected
-        const typeTags = document.querySelectorAll('.filter-tag-type');
+        const goButton = document.getElementById('go-button');
+        const cityText = document.querySelector('.filter-sentence-text');
+        const cityContainer = document.getElementById('city-container');
+        const cityTypeahead = document.getElementById('city-typeahead');
+        const cityAddBtn = document.getElementById('city-add-btn');
+        const recurringTag = document.querySelector('.filter-tag-recurring');
+        const multiDayTag = document.querySelector('.filter-tag-multi-day');
+        
+        const hasSelectedCities = activeFilters.city && activeFilters.city.length > 0;
         const hasTypeSelected = activeFilters.event_type !== null;
-        typeTags.forEach(tag => {
-            const isSelected = tag.dataset.filterValue === activeFilters.event_type;
-            tag.classList.toggle('filter-tag-selected', isSelected);
-            tag.classList.toggle('filter-tag-hidden', hasTypeSelected && !isSelected);
-        });
-        
-        // Date filters: hide unselected when one is selected (but not month toggle/display)
-        const dateTags = document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]');
         const hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
-        
-        // If a whole month is selected, we want to hide the date buckets completely via CSS (handled by .filter-box-summary),
-        // but for logic consistency here:
         const isMonthMode = !!activeFilters.date_month;
-
-        dateTags.forEach(tag => {
-            const isSelected = tag.dataset.filterValue === activeFilters.date_bucket;
-            tag.classList.toggle('filter-tag-selected', isSelected);
-            // If month is selected, .filter-box-summary css rule hides these. 
-            // Otherwise, we toggle hidden if something else (like specific dates or another bucket) is active.
-            if (!isMonthMode) {
-                 // Logic fix: activeFilters.dates.length > 0 also counts as hasDateSelected
-                 // We only want to hide other buckets if A BUCKET is selected.
-                 // If specific dates are selected, we might still want to see buckets? 
-                 // Actually, usually picking specific dates overrides buckets.
-                 tag.classList.toggle('filter-tag-hidden', hasDateSelected && !isSelected);
-            }
-        });
         
-        // Month toggle visibility
-        if (monthToggle) {
-             // Hide "PICK A DATE" if we have a full month selected (since it's replaced by the big month text)
-            // OR if we have buckets selected.
-            // But if we have specific dates, we might want to keep it or handle differently.
-            // For now: hide if month is active (replaced by text) or bucket active.
-             monthToggle.classList.toggle('filter-tag-hidden', isMonthMode || activeFilters.date_bucket !== null);
+        // Always hide "in" text
+        if (cityText) {
+            cityText.style.display = 'none';
+        }
+        
+        if (filtersCommitted) {
+            // ===== COMMITTED STATE (after GO) =====
+            // Hide all inactive filters, show only active ones + share + X
+            
+            // Hide GO button after commit
+            if (goButton) goButton.style.display = 'none';
+            
+            // Event type tags: hide all except selected
+            const typeTags = document.querySelectorAll('.filter-tag-type');
+            typeTags.forEach(tag => {
+                const isSelected = tag.dataset.filterValue === activeFilters.event_type;
+                tag.classList.toggle('filter-tag-selected', isSelected);
+                tag.style.display = isSelected ? '' : 'none';
+            });
+            
+            // Date bucket tags: hide all except selected
+            const dateTags = document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]');
+            dateTags.forEach(tag => {
+                const isSelected = tag.dataset.filterValue === activeFilters.date_bucket;
+                tag.classList.toggle('filter-tag-selected', isSelected);
+                tag.style.display = isSelected ? '' : 'none';
+            });
+            
+            // Month toggle: hide unless month is selected
+            if (monthToggle) {
+                monthToggle.style.display = isMonthMode ? '' : 'none';
+            }
+            
+            // Recurring/Multi-day: hide unless selected
+            if (recurringTag) {
+                recurringTag.style.display = activeFilters.is_recurring === true ? '' : 'none';
+            }
+            if (multiDayTag) {
+                multiDayTag.style.display = activeFilters.is_multi_day === true ? '' : 'none';
+            }
+            
+            // City: show container only if cities selected (for tags), hide input/button
+            if (cityContainer) {
+                cityContainer.style.display = hasSelectedCities ? '' : 'none';
+            }
+            if (cityAddBtn) {
+                cityAddBtn.style.display = 'none';
+            }
+            if (cityTypeahead) {
+                cityTypeahead.style.display = 'none';
+            }
+            
+        } else {
+            // ===== EDITING STATE (before GO / after reset) =====
+            // Show all filters, allow adding cities
+            
+            // Show GO button
+            if (goButton) goButton.style.display = '';
+            
+            // Event type tags: show all, mark selected
+            const typeTags = document.querySelectorAll('.filter-tag-type');
+            typeTags.forEach(tag => {
+                const isSelected = tag.dataset.filterValue === activeFilters.event_type;
+                tag.classList.toggle('filter-tag-selected', isSelected);
+                tag.style.display = '';
+                tag.classList.remove('filter-tag-hidden');
+            });
+            
+            // Date bucket tags: show all, mark selected
+            const dateTags = document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]');
+            dateTags.forEach(tag => {
+                const isSelected = tag.dataset.filterValue === activeFilters.date_bucket;
+                tag.classList.toggle('filter-tag-selected', isSelected);
+                tag.style.display = '';
+                tag.classList.remove('filter-tag-hidden');
+            });
+            
+            // Month toggle: show
+            if (monthToggle) {
+                monthToggle.style.display = '';
+                monthToggle.classList.remove('filter-tag-hidden');
+            }
+            
+            // Recurring/Multi-day: show all
+            if (recurringTag) {
+                recurringTag.style.display = '';
+                recurringTag.classList.remove('filter-tag-hidden');
+            }
+            if (multiDayTag) {
+                multiDayTag.style.display = '';
+                multiDayTag.classList.remove('filter-tag-hidden');
+            }
+            
+            // City: show container with button/input for adding cities
+            if (cityContainer) {
+                cityContainer.style.display = '';
+            }
+            // Show input for adding cities, hide button
+            if (cityTypeahead) {
+                cityTypeahead.style.display = '';
+            }
+            if (cityAddBtn) {
+                cityAddBtn.style.display = 'none';
+            }
         }
     }
 
     
     /**
-     * Clear all filters.
+     * Clear all filters and reset to editing mode.
      */
     function clearAllFilters() {
+        // Reset to editing mode (show all filters)
+        filtersCommitted = false;
+        
         activeFilters.city = [];
         activeFilters.event_type = null;
         activeFilters.date_bucket = null;
@@ -1210,6 +1337,20 @@
             });
         });
 
+        // City "+ CITY" button: show input when clicked
+        const cityAddBtn = document.getElementById('city-add-btn');
+        if (cityAddBtn) {
+            cityAddBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const cityTypeahead = document.getElementById('city-typeahead');
+                if (cityTypeahead && cityInput) {
+                    cityAddBtn.style.display = 'none';
+                    cityTypeahead.style.display = '';
+                    cityInput.focus();
+                }
+            });
+        }
+        
         // City typeahead events
         if (cityInput) {
             cityInput.addEventListener('input', updateCityGhost);
@@ -1228,6 +1369,7 @@
                 }
                 cityGhost.textContent = '';
                 currentCityMatch = null;
+                // Visibility is controlled by updateFilterVisibility()
             });
         }
         
@@ -1435,7 +1577,10 @@
                 }
                 if (monthToggle) monthToggle.classList.remove('filter-tag-active'); // reset toggle button state just in case
                 
-                // 2. Apply filters (URL update + List filtering)
+                // 2. Mark filters as committed - hide inactive filters
+                filtersCommitted = true;
+                
+                // 3. Apply filters (URL update + List filtering)
                 applyFilters();
                 saveCurrentState();
                 updateDateDisplay(); // Update the date display to show selected month
@@ -1566,6 +1711,11 @@
         }
         
         // Apply initial filters
+        // If URL has filters, start in committed mode (filters already applied)
+        // Otherwise, start in editing mode (baseline)
+        if (hasActiveFilters()) {
+            filtersCommitted = true;
+        }
         applyFilters();
         saveCurrentState();
         updateDateDisplay();
@@ -1597,6 +1747,8 @@
             }
             
             parseHashFilters();
+            // If URL has filters, go to committed mode; otherwise editing mode
+            filtersCommitted = hasActiveFilters();
             applyFilters();
             saveCurrentState();
             renderCityTags();
