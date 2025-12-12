@@ -61,23 +61,28 @@ def normalize_event_date_to_next_occurrence(
     """
     Normalize an event date to its NEXT occurrence from the reference date.
     
-    For posters without explicit years, we assume the event is upcoming.
-    This function finds the next occurrence of the given month+day.
+    CRITICAL: If the LLM extracted a future date (date is >= reference_date),
+    trust the LLM's year extraction and return it as-is. Only normalize dates
+    that are clearly in the past.
+    
+    This function fixes LLM year inference errors for dates without explicit years,
+    but respects LLM-extracted future years when they make sense.
     
     Logic:
-    - If month+day this year >= reference_date: use this year
-    - Otherwise: use next year
+    - If extracted date is in the future (>= reference_date): trust LLM, return as-is
+    - If extracted date is in the past (< reference_date): normalize to next occurrence
     
-    Examples (reference = Dec 10, 2025):
-    - Dec 19 (any year) → Dec 19, 2025 (still coming this year)
-    - Jan 2 (any year) → Jan 2, 2026 (January already passed in 2025)
-    - Dec 5 (any year) → Dec 5, 2026 (already passed this year)
+    Examples (reference = Dec 12, 2025):
+    - Dec 18, 2026 → Dec 18, 2026 (future date, trust LLM)
+    - Jan 23, 2026 → Jan 23, 2026 (future date, trust LLM)
+    - Dec 5, 2025 → Dec 5, 2026 (past date, normalize to next occurrence)
+    - Jan 2, 2025 → Jan 2, 2026 (past date, normalize to next occurrence)
     
     @param event_datetime: The datetime extracted from vision analysis
     @type event_datetime: datetime
     @param reference_date: The reference date (defaults to today in Amsterdam TZ)
     @type reference_date: date
-    @return: Datetime adjusted to next occurrence
+    @return: Datetime adjusted to next occurrence (if past) or as-is (if future)
     @rtype: datetime
     """
     from datetime import datetime, timezone, date
@@ -93,7 +98,17 @@ def normalize_event_date_to_next_occurrence(
     if event_datetime.tzinfo is None:
         event_datetime = event_datetime.replace(tzinfo=timezone.utc)
     event_datetime_local = event_datetime.astimezone(amsterdam_tz)
+    event_date = event_datetime_local.date()
     
+    # If the extracted date is in the future, trust the LLM's year extraction
+    if event_date >= reference_date:
+        logger.debug(
+            f"📅 Date {event_date} → keeping year {event_datetime_local.year} "
+            f"(LLM extracted future date, ref: {reference_date})"
+        )
+        return event_datetime_local  # Return as-is, don't normalize
+    
+    # Date is in the past - normalize to next occurrence
     # Extract month, day, and time from the event
     month = event_datetime_local.month
     day = event_datetime_local.day
@@ -110,15 +125,15 @@ def normalize_event_date_to_next_occurrence(
         # This year's occurrence is still in the future (or today)
         target_year = reference_date.year
         logger.debug(
-            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
-            f"(still coming this year, ref: {reference_date})"
+            f"📅 Date {event_date} → {month}/{day}/{target_year} "
+            f"(normalized to next occurrence this year, ref: {reference_date})"
         )
     else:
         # This year's occurrence has passed, use next year
         target_year = reference_date.year + 1
         logger.info(
-            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
-            f"(already passed this year, ref: {reference_date})"
+            f"📅 Date {event_date} → {month}/{day}/{target_year} "
+            f"(normalized to next occurrence next year, ref: {reference_date})"
         )
     
     # Build the corrected datetime
@@ -1972,6 +1987,16 @@ class PreEnrichmentProcessor:
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # If we have a single event_datetime but no parsed_datetimes, add it
+                    if event_datetime and not parsed_datetimes:
+                        parsed_datetimes = [event_datetime]
+                    
+                    # Determine if this is a multi-day event
+                    is_multi_day = len(parsed_datetimes) > 1
+                    
+                    # Cap at 5 dates to prevent spam
+                    datetimes_to_store = parsed_datetimes[:5] if parsed_datetimes else []
+                    
                     # Handle pricing - ensure it's a dict and normalize
                     pricing = event.get('pricing', {})
                     if isinstance(pricing, str):
@@ -2008,35 +2033,79 @@ class PreEnrichmentProcessor:
                     schedule = event.get('schedule', [])
                     time_info = event.get('time_info', [])
                     
-                    # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
-                    if time_info and not schedule and event_datetime:
-                        from datetime import datetime
-                        if isinstance(event_datetime, datetime):
-                            # Format as human-readable date
-                            schedule = [event_datetime.strftime('%A, %d %B %Y')]
+                    # Prepare common event data
+                    title = event.get('title', 'Untitled Event')
+                    description = event.get('description', '')
+                    location = event.get('location', '')
+                    performers = event.get('performers', [])
+                    is_recurring = event.get('is_recurring', False)
+                    recurrence_pattern = event.get('recurrence_pattern', None)
                     
-                    await conn.execute("""
-                        INSERT INTO events (
-                            poster_id, title, description, schedule,
-                            event_datetime, event_datetimes,
-                            location, performers, pricing,
-                            is_recurring, recurrence_pattern
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    """,
-                        poster_id,
-                        event.get('title', 'Untitled Event'),
-                        event.get('description', ''),
-                        schedule,
-                        event_datetime,
-                        parsed_datetimes if parsed_datetimes else None,
-                        event.get('location', ''),
-                        event.get('performers', []),
-                        json.dumps(pricing),
-                        event.get('is_recurring', False),
-                        event.get('recurrence_pattern', None)
-                    )
+                    if is_multi_day and datetimes_to_store:
+                        # Create one event record per date (max 5)
+                        for dt in datetimes_to_store:
+                            # Create schedule string for this specific date
+                            schedule_for_date = [dt.strftime('%A, %d %B %Y')]
+                            
+                            await conn.execute("""
+                                INSERT INTO events (
+                                    poster_id, title, description, schedule,
+                                    event_datetime, event_datetimes,
+                                    location, performers, pricing,
+                                    is_recurring, recurrence_pattern, is_multi_day
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                            """,
+                                poster_id,
+                                title,
+                                description,
+                                schedule_for_date,
+                                dt,  # Individual date for this event record
+                                datetimes_to_store,  # Full list for reference
+                                location,
+                                performers,
+                                json.dumps(pricing),
+                                is_recurring,
+                                recurrence_pattern,
+                                True  # is_multi_day
+                            )
+                    else:
+                        # Single date - use existing logic
+                        # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
+                        if time_info and not schedule and event_datetime:
+                            from datetime import datetime
+                            if isinstance(event_datetime, datetime):
+                                # Format as human-readable date
+                                schedule = [event_datetime.strftime('%A, %d %B %Y')]
+                        
+                        # Use event_datetime if available, otherwise use first from parsed_datetimes
+                        single_datetime = event_datetime if event_datetime else (datetimes_to_store[0] if datetimes_to_store else None)
+                        
+                        await conn.execute("""
+                            INSERT INTO events (
+                                poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
+                                location, performers, pricing,
+                                is_recurring, recurrence_pattern, is_multi_day
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                        """,
+                            poster_id,
+                            title,
+                            description,
+                            schedule,
+                            single_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
+                            location,
+                            performers,
+                            json.dumps(pricing),
+                            is_recurring,
+                            recurrence_pattern,
+                            False  # is_multi_day
+                        )
         
-        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
+        # Count total event records created (may be more than len(events) if multi-day)
+        async with self.db_pool.acquire() as conn:
+            count = await conn.fetchval("SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id)
+        logger.info(f"💾 Stored {count} event record(s) for poster_id={poster_id} (from {len(events)} extracted event(s))")
     
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """

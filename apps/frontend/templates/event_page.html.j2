@@ -73,7 +73,19 @@
     <!-- Consolidated Event Header: Description + Info + Poster -->
     <div class="event-header-box">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; margin-bottom: 1em;">
-            <h1 class="event-title-large hover-effect" style="flex: 1; margin: 0;">▓▓ {{ event.title|upper }} ▓▓</h1>
+            <div style="flex: 1;">
+                <h1 class="event-title-large hover-effect" style="margin: 0 0 0.5em 0;">▓▓ {{ event.title|upper }} ▓▓</h1>
+                {% if event.is_recurring or event.is_multi_day %}
+                <div style="display: flex; gap: 0.5em; flex-wrap: wrap;">
+                    {% if event.is_recurring %}
+                    <span class="tag tag-recurring tag-pill">RECURRING</span>
+                    {% endif %}
+                    {% if event.is_multi_day %}
+                    <span class="tag tag-multi-day tag-pill">MULTI-DAY</span>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
             <button id="share-button" class="share-button" aria-label="Share event">
                 <span class="share-button-icon">📤</span>
                 <span class="share-button-text">SHARE</span>

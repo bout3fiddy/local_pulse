@@ -115,6 +115,9 @@ class Event(BaseModel):
     
     @type recurrence_pattern: Optional[str]
     @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
+    
+    @type is_multi_day: bool
+    @ivar is_multi_day: Whether the event is part of a multi-date poster
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -127,6 +130,7 @@ class Event(BaseModel):
     pricing: Optional[Any] = None  # Can be dict, list, or string
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
+    is_multi_day: bool = False
     
     class Config:
         arbitrary_types_allowed = True
@@ -273,6 +277,9 @@ class EventSummary(BaseModel):
     @type poster_id: str
     @ivar poster_id: UUID poster ID
     
+    @type event_id: Optional[str]
+    @ivar event_id: UUID event ID (for multi-date posters to distinguish events)
+    
     @type title: str
     @ivar title: Event title
     
@@ -312,6 +319,9 @@ class EventSummary(BaseModel):
     @type recurrence_pattern: Optional[str]
     @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
     
+    @type is_multi_day: bool
+    @ivar is_multi_day: Whether the event is part of a multi-date poster
+    
     @type is_rejected: bool
     @ivar is_rejected: Whether the poster was rejected by content moderation
     
@@ -322,6 +332,7 @@ class EventSummary(BaseModel):
     @ivar rejection_details: Human-readable rejection explanation
     """
     poster_id: str
+    event_id: Optional[str] = None
     title: str
     schedule: Optional[List[str]] = None
     event_datetime: Optional[datetime] = None
@@ -336,6 +347,7 @@ class EventSummary(BaseModel):
     vision_context: Optional[VisionContext] = None
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
+    is_multi_day: bool = False
     is_rejected: bool = False
     rejection_reason: Optional[str] = None
     rejection_details: Optional[str] = None

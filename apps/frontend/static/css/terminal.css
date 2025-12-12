@@ -1192,6 +1192,12 @@ footer.footer {
     border-color: #f59e0b !important;
 }
 
+.poster-type-badge .tag-multi-day {
+    background: #8b5cf6 !important;
+    color: white !important;
+    border-color: #8b5cf6 !important;
+}
+
 /* Rejected Poster Styles */
 .poster-card-rejected {
     cursor: default;
@@ -3369,10 +3375,23 @@ a:hover {
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.15);
 }
 
+.filter-tag-multi-day {
+    border-color: #8b5cf6;
+    color: #8b5cf6;
+    font-weight: 800;
+    box-shadow: 0 0 8px rgba(139, 92, 246, 0.15);
+}
+
 .filter-tag-recurring:hover {
     background: #f59e0b;
     color: white;
     box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
+}
+
+.filter-tag-multi-day:hover {
+    background: #8b5cf6;
+    color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
 }
 
 .filter-tag-recurring.filter-tag-active {
@@ -3380,6 +3399,14 @@ a:hover {
     border-color: #f59e0b;
     color: white;
     box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.filter-tag-multi-day.filter-tag-active {
+    background: #8b5cf6;
+    border-color: #8b5cf6;
+    color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.5);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 

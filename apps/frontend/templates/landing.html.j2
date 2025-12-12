@@ -40,6 +40,7 @@
             <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
             <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
             <a href="#" class="filter-tag filter-tag-date filter-tag-recurring{% if active_filters.is_recurring %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="is_recurring" data-filter-value="true">RECURRING</a>
+            <a href="#" class="filter-tag filter-tag-date filter-tag-multi-day{% if active_filters.is_multi_day %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="is_multi_day" data-filter-value="true">MULTI-DAY</a>
             <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
             <button id="go-button" class="filter-tag filter-tag-go">GO</button>
             <button id="share-plan-button" class="share-button-inline" aria-label="Share plan">
@@ -135,7 +136,9 @@
     <!-- Poster Wall Grid -->
     <div class="poster-wall" id="poster-wall">
         {% for event in events %}
-        {% if event.venue_city %}
+        {% if event.is_multi_day and event.event_id and event.event_id|trim != '' %}
+            {% set event_url = "/event/" ~ event.poster_id ~ "/?event_id=" ~ event.event_id %}
+        {% elif event.venue_city %}
             {% set city_slug = event.venue_city|create_slug %}
             {# Use collision-resolved slug from resolved_slugs dict #}
             {% set event_slug_resolved = resolved_slugs.get(event.poster_id, event.title|create_slug) %}
@@ -198,7 +201,8 @@
         date_bucket: null,
         date_month: null,
         dates: [],  // Multi-select specific dates (YYYY-MM-DD format)
-        is_recurring: null  // Recurring events filter
+        is_recurring: null,  // Recurring events filter
+        is_multi_day: null  // Multi-day events filter
     };
 
     const allCities = {{ filter_options.cities | tojson | safe }};
@@ -227,6 +231,7 @@
         if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
         if (params.has('date_month')) activeFilters.date_month = params.get('date_month');
         if (params.has('is_recurring')) activeFilters.is_recurring = params.get('is_recurring') === 'true';
+        if (params.has('is_multi_day')) activeFilters.is_multi_day = params.get('is_multi_day') === 'true';
     }
 
     // Custom Calendar Picker
@@ -276,7 +281,8 @@
             activeFilters.date_bucket !== currentFiltersState.date_bucket ||
             activeFilters.date_month !== currentFiltersState.date_month ||
             JSON.stringify(activeFilters.dates.sort()) !== JSON.stringify(currentFiltersState.dates.sort()) ||
-            activeFilters.is_recurring !== currentFiltersState.is_recurring;
+            activeFilters.is_recurring !== currentFiltersState.is_recurring ||
+            activeFilters.is_multi_day !== currentFiltersState.is_multi_day;
             
         const goBtn = document.getElementById('go-button');
         const clearAllBtn = document.getElementById('filter-clear-all');
@@ -522,6 +528,7 @@
         if (activeFilters.date_bucket) params.set('date_bucket', activeFilters.date_bucket);
         if (activeFilters.date_month) params.set('date_month', activeFilters.date_month);
         if (activeFilters.is_recurring !== null) params.set('is_recurring', activeFilters.is_recurring.toString());
+        if (activeFilters.is_multi_day !== null) params.set('is_multi_day', activeFilters.is_multi_day.toString());
         
         const hashString = params.toString();
         if (hashString) {
@@ -540,7 +547,8 @@
                activeFilters.date_bucket ||
                activeFilters.date_month ||
                (activeFilters.dates && activeFilters.dates.length > 0) ||
-               activeFilters.is_recurring !== null;
+               activeFilters.is_recurring !== null ||
+               activeFilters.is_multi_day !== null;
     }
     
     /**
@@ -598,6 +606,7 @@
         const eventDate = card.dataset.eventDate || '';
         const isRecurring = card.dataset.isRecurring === 'true';
         const recurrencePattern = card.dataset.recurrencePattern || '';
+        const isMultiDay = card.dataset.isMultiDay === 'true';
         
         return {
             node: card,
@@ -607,7 +616,8 @@
             event_date: eventDate,
             date_bucket: computeDateBucket(eventDate),
             is_recurring: isRecurring,
-            recurrence_pattern: recurrencePattern
+            recurrence_pattern: recurrencePattern,
+            is_multi_day: isMultiDay
         };
     }) : [];
     
@@ -770,6 +780,12 @@
             if (!filters.is_recurring && eventData.is_recurring) return false;
         }
         
+        if (filters.is_multi_day !== null && filters.is_multi_day !== undefined) {
+            // Filter by multi-day status
+            if (filters.is_multi_day && !eventData.is_multi_day) return false;
+            if (!filters.is_multi_day && eventData.is_multi_day) return false;
+        }
+        
         return true;
     }
     
@@ -899,6 +915,8 @@
                 isActive = activeFilters.date_bucket === filterValue;
             } else if (filterType === 'is_recurring') {
                 isActive = activeFilters.is_recurring === (filterValue === 'true');
+            } else if (filterType === 'is_multi_day') {
+                isActive = activeFilters.is_multi_day === (filterValue === 'true');
             }
             
             tag.classList.toggle('filter-tag-active', isActive);
@@ -922,7 +940,7 @@
      * Toggle a filter value.
      */
     function toggleFilter(filterType, filterValue, isMultiSelect = false) {
-        // Handle boolean filters (is_recurring)
+        // Handle boolean filters (is_recurring, is_multi_day)
         if (filterType === 'is_recurring') {
             const boolValue = filterValue === 'true';
             if (activeFilters[filterType] === boolValue) {
@@ -1133,6 +1151,7 @@
         activeFilters.date_month = null;
         activeFilters.dates = [];
         activeFilters.is_recurring = null;
+        activeFilters.is_multi_day = null;
         if (cityInput) cityInput.value = '';
         if (cityGhost) cityGhost.textContent = '';
         currentCityMatch = null;
@@ -1568,6 +1587,7 @@
             activeFilters.date_month = null;
             activeFilters.dates = []; // Reset specific dates array
             activeFilters.is_recurring = null;
+        activeFilters.is_multi_day = null;
             if (cityInput) cityInput.value = '';
             if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
             if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
