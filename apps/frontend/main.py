@@ -609,12 +609,13 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
 
 
 @app.get("/event/{poster_id}")
-async def event_page(request: Request, poster_id: str):
+async def event_page(request: Request, poster_id: str, event_id: Optional[str] = None):
     """
     Individual event detail page using UUID format - redirects to slug-based URL.
     
-    URL format: /event/{poster_id}
+    URL format: /event/{poster_id} or /event/{poster_id}?event_id={event_id}
     Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
+    Example (multi-date): /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4?event_id=abc123...
     
     When venue city is available, this endpoint performs a 301 redirect to the
     human-readable slug-based URL (e.g., /events/utrecht/event-name/). This ensures
@@ -622,11 +623,16 @@ async def event_page(request: Request, poster_id: str):
     
     If no city is available, falls back to rendering the page directly with UUID URL.
     
+    For multi-date events, event_id parameter specifies which specific event to show.
+    
     @type request: Request
     @param request: FastAPI request object
     
     @type poster_id: str
     @param poster_id: Poster UUID
+    
+    @type event_id: Optional[str]
+    @param event_id: Optional event UUID for multi-date posters
     
     @rtype: RedirectResponse or HTMLResponse
     @return: 301 redirect to slug URL if city available, otherwise rendered event page
@@ -634,7 +640,7 @@ async def event_page(request: Request, poster_id: str):
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id)
+        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
@@ -725,15 +731,20 @@ async def event_page(request: Request, poster_id: str):
 
 
 @app.get("/api/events/{poster_id}")
-async def get_event_json(poster_id: str):
+async def get_event_json(poster_id: str, event_id: Optional[str] = None):
     """
     Get event details as JSON for expandable card.
     
     Returns event data including event info, venue, and performers (excluding Organization entities).
     Used by the frontend JavaScript to populate expanded poster cards.
     
+    For multi-date events, event_id parameter specifies which specific event to return.
+    
     @type poster_id: str
     @param poster_id: Poster UUID
+    
+    @type event_id: Optional[str]
+    @param event_id: Optional event UUID for multi-date posters
     
     @rtype: JSONResponse
     @return: JSON object with event details
@@ -741,7 +752,7 @@ async def get_event_json(poster_id: str):
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id)
+        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         

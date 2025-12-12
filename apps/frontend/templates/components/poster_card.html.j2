@@ -51,7 +51,7 @@
     </div>
 </div>
 {% else %}
-<div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-url="{{ event_url }}" data-slug="{{ readable_slug }}" style="cursor: pointer;">
+<div class="poster-card-wrapper" data-poster-id="{{ event.poster_id }}" data-event-id="{{ event.event_id if event.event_id else '' }}" data-event-url="{{ event_url }}" data-slug="{{ readable_slug }}" style="cursor: pointer;">
     <div class="poster-card-inner">
         <div class="poster-card"
              data-city="{{ event.venue_city|lower if event.venue_city else '' }}"
@@ -60,6 +60,7 @@
              data-event-date="{{ event.event_datetime.strftime('%Y-%m-%d') if event.event_datetime else '' }}"
              data-is-recurring="{{ 'true' if event.is_recurring else 'false' }}"
              data-recurrence-pattern="{{ event.recurrence_pattern if event.recurrence_pattern else '' }}"
+             data-is-multi-day="{{ 'true' if event.is_multi_day else 'false' }}"
              style="--accent-color: {{ city_color }}; border-bottom-color: {{ city_color }};">
             
             <!-- Poster Image Container with 2:3 aspect ratio -->
@@ -85,6 +86,9 @@
             <div class="poster-type-badge">
                 {% if event.is_recurring %}
                 <span class="tag tag-recurring tag-pill">RECURRING</span>
+                {% endif %}
+                {% if event.is_multi_day %}
+                <span class="tag tag-multi-day tag-pill">MULTI-DAY</span>
                 {% endif %}
                 {% if event.vision_context and event.vision_context.event_type %}
                 <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">

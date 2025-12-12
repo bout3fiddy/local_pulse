@@ -182,13 +182,16 @@
                 return;
             }
             
+            // Get event_id for multi-date events
+            const eventId = wrapper.dataset.eventId || null;
+            
             // Don't process clicks on interactive elements inside expansion
             const target = e.target;
             
             // Check if clicking on View Details button (handle it specially)
             if (target.closest('.poster-view-details-btn')) {
                 wrapper.classList.remove('is-previewed');
-                expandCard(posterId);
+                expandCard(posterId, eventId);
                 return;
             }
             
@@ -217,12 +220,15 @@
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             
-            console.log(`✅ Card clicked: ${posterId}, currently expanded: ${currentlyExpandedId}`);
+            // Use posterId:eventId format for multi-date events, otherwise just posterId
+            const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
+            
+            console.log(`✅ Card clicked: ${posterId}${eventId ? ' (event_id: ' + eventId + ')' : ''}, currently expanded: ${currentlyExpandedId}`);
             
             // If clicking the same card, collapse it
-            if (currentlyExpandedId === posterId) {
+            if (currentlyExpandedId === cardIdentifier) {
                 console.log('📉 Collapsing same card');
-                collapseCard(posterId);
+                collapseCard(cardIdentifier);
                 wrapper.classList.remove('is-previewed');
                 return;
             }
@@ -245,10 +251,10 @@
                 console.log('📉 Collapsing previous card, then expanding new one');
                 collapseCard(currentlyExpandedId);
                 // Wait for collapse animation before expanding new one
-                setTimeout(() => expandCard(posterId), 300);
+                setTimeout(() => expandCard(posterId, eventId), 300);
             } else {
                 console.log('📈 Expanding card');
-                expandCard(posterId);
+                expandCard(posterId, eventId);
             }
         } catch (error) {
             console.error('❌ Error in handleCardClick:', error, error.stack);
@@ -308,12 +314,22 @@
      * 
      * @type posterId: string
      * @param posterId: Poster ID to expand
+     * @type eventId: string|null
+     * @param eventId: Optional event ID for multi-date events
      */
-    async function expandCard(posterId) {
-        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+    async function expandCard(posterId, eventId = null) {
+        // For multi-date events, use event_id to find the specific card
+        let wrapper;
+        if (eventId) {
+            wrapper = document.querySelector(`[data-poster-id="${posterId}"][data-event-id="${eventId}"]`);
+        } else {
+            wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+        }
         if (!wrapper) return;
         
-        currentlyExpandedId = posterId;
+        // Use posterId:eventId format for multi-date events, otherwise just posterId
+        const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
+        currentlyExpandedId = cardIdentifier;
         
         // Mobile: Use overlay (portal to body, not nested flip)
         if (isMobileViewport()) {
@@ -360,29 +376,31 @@
             }
             
             // Fetch event data (use cache if available)
+            // For multi-date events, use event_id in cache key
+            const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
             let eventData;
-            if (expansionDataCache.has(posterId)) {
-                eventData = expansionDataCache.get(posterId);
+            if (expansionDataCache.has(cacheKey)) {
+                eventData = expansionDataCache.get(cacheKey);
                 populateMobileBackContent(overlay, eventData);
             } else {
                 try {
-                    eventData = await fetchEventData(posterId);
+                    eventData = await fetchEventData(posterId, eventId);
                     if (eventData) {
-                        expansionDataCache.set(posterId, eventData);
+                        expansionDataCache.set(cacheKey, eventData);
                         populateMobileBackContent(overlay, eventData);
                     } else {
-                        showMobileErrorState(overlay, posterId);
+                        showMobileErrorState(overlay, cardIdentifier);
                         return;
                     }
                 } catch (error) {
                     console.error('Failed to fetch event data:', error);
-                    showMobileErrorState(overlay, posterId);
+                    showMobileErrorState(overlay, cardIdentifier);
                     return;
                 }
             }
             
             // Update URL hash
-            updateUrlHash(posterId);
+            updateUrlHash(cardIdentifier);
             return;
         }
         
@@ -406,23 +424,25 @@
         showLoadingState(expansionContent);
         
         // Fetch event data (use cache if available)
+        // For multi-date events, use event_id in cache key
+        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
         let eventData;
-        if (expansionDataCache.has(posterId)) {
-            eventData = expansionDataCache.get(posterId);
+        if (expansionDataCache.has(cacheKey)) {
+            eventData = expansionDataCache.get(cacheKey);
             populateExpansionContent(expansionContent, eventData);
         } else {
             try {
-                eventData = await fetchEventData(posterId);
+                eventData = await fetchEventData(posterId, eventId);
                 if (eventData) {
-                    expansionDataCache.set(posterId, eventData);
+                    expansionDataCache.set(cacheKey, eventData);
                     populateExpansionContent(expansionContent, eventData);
                 } else {
-                    showErrorState(expansionContent, posterId);
+                    showErrorState(expansionContent, cardIdentifier);
                     return;
                 }
             } catch (error) {
                 console.error('Failed to fetch event data:', error);
-                showErrorState(expansionContent, posterId);
+                showErrorState(expansionContent, cardIdentifier);
                 return;
             }
         }
@@ -444,18 +464,32 @@
         });
         
         // Update URL hash
-        updateUrlHash(posterId);
+        // Extract posterId from cardIdentifier for URL hash
+        const posterIdForHash = cardIdentifier.includes(':') ? cardIdentifier.split(':')[0] : cardIdentifier;
+        updateUrlHash(posterIdForHash);
     }
     
     /**
      * Collapse a poster card.
      * 
-     * @type posterId: string
-     * @param posterId: Poster ID to collapse
+     * @type cardIdentifier: string
+     * @param cardIdentifier: Poster ID or event ID (for multi-date events) to collapse
      */
-    function collapseCard(posterId) {
-        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+    function collapseCard(cardIdentifier) {
+        // cardIdentifier could be posterId or eventId for multi-date events
+        // Try to find wrapper by event_id first (format: "posterId:eventId"), then by poster_id
+        let wrapper;
+        if (cardIdentifier.includes(':')) {
+            // Multi-date event: format is "posterId:eventId"
+            const [posterId, eventId] = cardIdentifier.split(':');
+            wrapper = document.querySelector(`[data-poster-id="${posterId}"][data-event-id="${eventId}"]`);
+        } else {
+            // Single-date event: just posterId
+            wrapper = document.querySelector(`[data-poster-id="${cardIdentifier}"]`);
+        }
         if (!wrapper) return;
+        
+        const posterId = wrapper.dataset.posterId;
         
         // Mobile: Hide overlay
         if (isMobileViewport()) {
@@ -590,12 +624,12 @@
      * @type posterId: string
      * @param posterId: Poster ID that failed to load
      */
-    function showErrorState(container, posterId) {
+    function showErrorState(container, cardIdentifier) {
         container.innerHTML = `
             <div class="expanded-content-inner">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${posterId}')">
+                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${cardIdentifier}')">
                         RETRY
                     </button>
                 </div>
@@ -606,12 +640,23 @@
     /**
      * Retry loading event data.
      * 
-     * @type posterId: string
-     * @param posterId: Poster ID to retry
+     * @type cardIdentifier: string
+     * @param cardIdentifier: Poster ID or event ID (for multi-date events) to retry
      */
-    function retryLoad(posterId) {
-        expansionDataCache.delete(posterId); // Clear cache
-        expandCard(posterId);
+    function retryLoad(cardIdentifier) {
+        // Parse cardIdentifier to extract posterId and eventId
+        let posterId, eventId;
+        if (cardIdentifier.includes(':')) {
+            [posterId, eventId] = cardIdentifier.split(':');
+        } else {
+            posterId = cardIdentifier;
+            eventId = null;
+        }
+        
+        // Clear cache (use same cache key format as expandCard)
+        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
+        expansionDataCache.delete(cacheKey);
+        expandCard(posterId, eventId);
     }
     
     /**
@@ -622,9 +667,14 @@
      * @rtype: Promise<Object|null>
      * @return: Event data object or null on error
      */
-    async function fetchEventData(posterId) {
+    async function fetchEventData(posterId, eventId = null) {
         try {
-            const response = await fetch(`/api/events/${posterId}`);
+            // For multi-date events, include event_id as query parameter
+            let url = `/api/events/${posterId}`;
+            if (eventId) {
+                url += `?event_id=${encodeURIComponent(eventId)}`;
+            }
+            const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}: ${response.statusText}`);
             }
@@ -639,18 +689,18 @@
     /**
      * Show error state in mobile back face.
      * 
-     * @type backFace: HTMLElement
-     * @param backFace: Back face element
-     * @type posterId: string
-     * @param posterId: Poster ID that failed to load
+     * @type overlay: HTMLElement
+     * @param overlay: Overlay element
+     * @type cardIdentifier: string
+     * @param cardIdentifier: Poster ID or event ID (for multi-date events) that failed to load
      */
-    function showMobileErrorState(overlay, posterId) {
+    function showMobileErrorState(overlay, cardIdentifier) {
         overlay.innerHTML = `
             <button class="mobile-overlay-close" aria-label="Close">✕</button>
             <div class="mobile-overlay-content">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${posterId}')">
+                    <button class="expanded-error-retry" onclick="window.eventExpander.retryLoad('${cardIdentifier}')">
                         RETRY
                     </button>
                 </div>
@@ -660,7 +710,7 @@
         if (closeBtn) {
             closeBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                collapseCard(posterId);
+                collapseCard(cardIdentifier);
             });
         }
     }
@@ -1246,6 +1296,8 @@
      * @param posterId: Poster ID
      */
     function updateUrlHash(posterId) {
+        // For multi-date events, we might have multiple wrappers with same poster_id
+        // Use the first one found (they share the same slug anyway)
         const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
         if (!wrapper) {
             // Fallback to UUID if slug not found

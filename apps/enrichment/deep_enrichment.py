@@ -925,6 +925,16 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # If we have a single event_datetime but no parsed_datetimes, add it
+                    if event_datetime and not parsed_datetimes:
+                        parsed_datetimes = [event_datetime]
+                    
+                    # Determine if this is a multi-day event
+                    is_multi_day = len(parsed_datetimes) > 1
+                    
+                    # Cap at 5 dates to prevent spam
+                    datetimes_to_store = parsed_datetimes[:5] if parsed_datetimes else []
+                    
                     # Handle pricing - ensure it's a dict
                     pricing = event.get('pricing', {})
                     if isinstance(pricing, str):
@@ -951,28 +961,73 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     elif not isinstance(pricing, dict):
                         pricing = {}
                     
-                    await conn.execute("""
-                        INSERT INTO events (
-                            poster_id, title, description, schedule,
-                            event_datetime, event_datetimes,
-                            location, performers, pricing,
-                            is_recurring, recurrence_pattern
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    """,
-                        poster_id,
-                        event.get('title', 'Untitled Event'),
-                        event.get('description', ''),
-                        event.get('schedule', []),
-                        event_datetime,
-                        parsed_datetimes if parsed_datetimes else None,
-                        event.get('location', ''),
-                        event.get('performers', []),
-                        json.dumps(pricing),
-                        event.get('is_recurring', False),
-                        event.get('recurrence_pattern', None)
-                    )
+                    # Prepare common event data
+                    title = event.get('title', 'Untitled Event')
+                    description = event.get('description', '')
+                    schedule = event.get('schedule', [])
+                    location = event.get('location', '')
+                    performers = event.get('performers', [])
+                    is_recurring = event.get('is_recurring', False)
+                    recurrence_pattern = event.get('recurrence_pattern', None)
+                    
+                    if is_multi_day and datetimes_to_store:
+                        # Create one event record per date (max 5)
+                        for dt in datetimes_to_store:
+                            # Create schedule string for this specific date
+                            schedule_for_date = [dt.strftime('%A, %d %B %Y')]
+                            
+                            await conn.execute("""
+                                INSERT INTO events (
+                                    poster_id, title, description, schedule,
+                                    event_datetime, event_datetimes,
+                                    location, performers, pricing,
+                                    is_recurring, recurrence_pattern, is_multi_day
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                            """,
+                                poster_id,
+                                title,
+                                description,
+                                schedule_for_date,
+                                dt,  # Individual date for this event record
+                                datetimes_to_store,  # Full list for reference
+                                location,
+                                performers,
+                                json.dumps(pricing),
+                                is_recurring,
+                                recurrence_pattern,
+                                True  # is_multi_day
+                            )
+                    else:
+                        # Single date - use existing logic
+                        # Use event_datetime if available, otherwise use first from parsed_datetimes
+                        single_datetime = event_datetime if event_datetime else (datetimes_to_store[0] if datetimes_to_store else None)
+                        
+                        await conn.execute("""
+                            INSERT INTO events (
+                                poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
+                                location, performers, pricing,
+                                is_recurring, recurrence_pattern, is_multi_day
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                        """,
+                            poster_id,
+                            title,
+                            description,
+                            schedule,
+                            single_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
+                            location,
+                            performers,
+                            json.dumps(pricing),
+                            is_recurring,
+                            recurrence_pattern,
+                            False  # is_multi_day
+                        )
         
-        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
+        # Count total event records created (may be more than len(events) if multi-day)
+        async with self.db_pool.acquire() as conn:
+            count = await conn.fetchval("SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id)
+        logger.info(f"💾 Stored {count} event record(s) for poster_id={poster_id} (from {len(events)} extracted event(s))")
     
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """

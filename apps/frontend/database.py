@@ -489,22 +489,23 @@ class Database:
         @return: List of filtered event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
-            # Use subquery to get only the first event per poster, then order by date
+            # Show all events (including multiple events from same poster for multi-date events)
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                    WITH first_events AS (
-                    SELECT DISTINCT ON (p.poster_id)
+                    SELECT 
                         p.poster_id,
                         p.file_path,
                         p.overall_theme,
                         p.atmosphere,
                         p.atmosphere_tags,
                         p.enriched_at,
+                        e.event_id,
                         e.title,
                         e.schedule,
                         e.event_datetime,
                         e.is_recurring,
                         e.recurrence_pattern,
+                        e.is_multi_day,
                         e.location as event_location,
                         e.performers,
                         v.vision_context,
@@ -521,14 +522,12 @@ class Database:
                         AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
                         AND (v.is_safe IS NULL OR v.is_safe = true)
-                    ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
-                )
-                SELECT * FROM first_events
-                ORDER BY 
-                    CASE WHEN event_datetime IS NOT NULL 
-                         THEN event_datetime 
-                         ELSE enriched_at 
-                    END DESC
+                    ORDER BY 
+                        CASE WHEN e.event_datetime IS NOT NULL 
+                             THEN e.event_datetime 
+                             ELSE p.enriched_at 
+                        END DESC,
+                        e.event_id
             """, CONFIDENCE_THRESHOLD)
             
             events = []
@@ -622,6 +621,7 @@ class Database:
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
                 recurrence_pattern = row.get('recurrence_pattern')
+                is_multi_day = row.get('is_multi_day', False)
                 
                 # Get rejection info
                 is_safe = row.get('is_safe', True)
@@ -680,6 +680,7 @@ class Database:
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
+                    event_id=str(row['event_id']) if row.get('event_id') else None,
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
@@ -694,6 +695,7 @@ class Database:
                     vision_context=vision_context,
                     is_recurring=is_recurring,
                     recurrence_pattern=recurrence_pattern,
+                    is_multi_day=is_multi_day,
                     is_rejected=is_rejected,
                     rejection_reason=rejection_reason,
                     rejection_details=rejection_details
@@ -706,15 +708,21 @@ class Database:
             logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})")
             return events
     
-    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str, event_id: Optional[str] = None) -> Optional[EventDetail]:
         """
         Get complete event details for event page.
         
         Filters entities by confidence >= 0.80 to show only high-quality data.
         Includes vision_context for rich tagging and categorization.
         
+        For multi-date events, event_id parameter filters to a specific event.
+        If event_id is not provided, returns the first event (ordered by event_datetime).
+        
         @type poster_id: str
         @param poster_id: Poster UUID
+        
+        @type event_id: Optional[str]
+        @param event_id: Optional event UUID for multi-date posters
         
         @rtype: Optional[EventDetail]
         @return: Complete event data or None if not found
@@ -722,27 +730,54 @@ class Database:
         async with self.pool.acquire() as conn:
             # Get poster + event + vision context
             # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
-            event_row = await conn.fetchrow("""
-                SELECT 
-                    p.poster_id, p.file_path, p.status,
-                    p.poster_text, p.overall_theme, p.visual_style,
-                    p.target_audience, p.atmosphere, 
-                    p.atmosphere_tags, p.audience_tags,
-                    p.website_url, p.website_source,
-                    p.user_provided_urls, p.ticketing_url,
-                    p.enriched_at,
-                    e.event_id, e.title, e.description,
-                    e.schedule, e.event_datetime, e.event_datetimes,
-                    e.location, e.performers, 
-                    e.pricing,
-                    v.vision_context
-                FROM posters p
-                LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.poster_id = $1 
-                    AND p.status = 'enriched'
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
-            """, poster_id)
+            if event_id:
+                # Filter by specific event_id for multi-date events
+                event_row = await conn.fetchrow("""
+                    SELECT 
+                        p.poster_id, p.file_path, p.status,
+                        p.poster_text, p.overall_theme, p.visual_style,
+                        p.target_audience, p.atmosphere, 
+                        p.atmosphere_tags, p.audience_tags,
+                        p.website_url, p.website_source,
+                        p.user_provided_urls, p.ticketing_url,
+                        p.enriched_at,
+                        e.event_id, e.title, e.description,
+                        e.schedule, e.event_datetime, e.event_datetimes,
+                        e.location, e.performers, 
+                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        v.vision_context
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
+                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    WHERE p.poster_id = $1 
+                        AND p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                """, poster_id, event_id)
+            else:
+                # Get first event (ordered by event_datetime) for single-date or default
+                event_row = await conn.fetchrow("""
+                    SELECT 
+                        p.poster_id, p.file_path, p.status,
+                        p.poster_text, p.overall_theme, p.visual_style,
+                        p.target_audience, p.atmosphere, 
+                        p.atmosphere_tags, p.audience_tags,
+                        p.website_url, p.website_source,
+                        p.user_provided_urls, p.ticketing_url,
+                        p.enriched_at,
+                        e.event_id, e.title, e.description,
+                        e.schedule, e.event_datetime, e.event_datetimes,
+                        e.location, e.performers, 
+                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        v.vision_context
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id
+                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    WHERE p.poster_id = $1 
+                        AND p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                    ORDER BY e.event_datetime NULLS LAST, e.event_id
+                    LIMIT 1
+                """, poster_id)
             
             if not event_row:
                 logger.warning(f"Event not found: {poster_id}")
@@ -867,7 +902,8 @@ class Database:
                     performers=event_row.get('performers'),
                     pricing=pricing_value,
                     is_recurring=event_row.get('is_recurring', False),
-                    recurrence_pattern=event_row.get('recurrence_pattern')
+                    recurrence_pattern=event_row.get('recurrence_pattern'),
+                    is_multi_day=event_row.get('is_multi_day', False)
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
