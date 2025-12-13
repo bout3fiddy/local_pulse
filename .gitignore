@@ -137,5 +137,5 @@ docs/
 # sql stuff
 *.sql
 
-design_prototype/
 node_modules/
+design_prototype/*

@@ -24,7 +24,7 @@ body {
 	margin: 0;
 	color: var(--color-text);
 	background-color: var(--color-bg);
-	font-family: "JetBrains Mono", monospace;
+	font-family: "Berkeley Mono";
 	font-weight: 300;
 	font-optical-sizing: auto;
 	text-transform: uppercase;
