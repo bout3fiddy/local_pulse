@@ -262,6 +262,21 @@ function applyEventTypeColors() {
                     color: white;
                     box-shadow: 0 0 15px ${color}50;
                 }
+                .event-type-option[data-filter-value="${eventType}"] {
+                    border-color: ${color};
+                    color: ${color};
+                }
+                .event-type-option[data-filter-value="${eventType}"]:hover {
+                    background: ${color};
+                    color: white;
+                    box-shadow: 0 0 15px ${color}40;
+                }
+                .event-type-option[data-filter-value="${eventType}"].event-type-option-active {
+                    background: ${color};
+                    border-color: ${color};
+                    color: white;
+                    box-shadow: 0 0 15px ${color}50;
+                }
             `;
         });
         

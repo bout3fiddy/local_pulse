@@ -53,6 +53,34 @@
     --filter-padding-x: 0.8em;
     --filter-padding-y: 0.4em;
     --filter-gap: 0.5em;
+    
+    /* Filter Bar Core Dimensions - Unified Design Tokens */
+    --filter-bar-height: 76px; /* Fixed height comfortably larger than content to prevent expansion */
+    --filter-element-height: 36px;
+    --filter-bar-padding-x: 2rem;
+    --filter-bar-padding-y: 12px; /* Vertical padding: (60px - 36px) / 2 = 12px */
+    
+    /* Filter Element Spacing - Unified */
+    --filter-gap-unified: 0.8rem; /* Consistent across all breakpoints */
+    --filter-padding-x-unified: 0.8em; /* Horizontal padding for all tags */
+    --filter-padding-y-unified: 0; /* No vertical padding - height handles it */
+    
+    /* Typography - Unified */
+    --filter-font-weight-base: 600; /* Base weight */
+    --filter-font-weight-bold: 800; /* For primary actions */
+    
+    /* Visual System - Unified */
+    --filter-border-width: 1px;
+    --filter-border-radius: 0;
+    --filter-transition: all 0.2s ease;
+    
+    /* Glass Bar Specific */
+    --filter-glass-bg: rgba(0, 0, 0, 0.75);
+    --filter-glass-tag-bg: rgba(0, 0, 0, 0.4);
+    --filter-glass-border: rgba(82, 82, 82, 1);
+    
+    /* Font */
+    --font-mono: 'Berkeley Mono', monospace;
 }
 
 * {
@@ -62,7 +90,7 @@
 }
 
 body {
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 14px;
     line-height: 1.6;
     color: var(--fg-primary);
@@ -96,7 +124,7 @@ body {
     line-height: 0.9;
     transform: rotate(-5deg);
     white-space: nowrap;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
 }
 
 .bg-hero-subtitle {
@@ -109,7 +137,7 @@ body {
     letter-spacing: 0.05em;
     transform: rotate(3deg);
     white-space: nowrap;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     max-width: 40vw;
 }
 
@@ -157,7 +185,7 @@ footer.footer {
     display: flex;
     flex-wrap: wrap;
     width: 100%;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -278,9 +306,284 @@ footer.footer {
 
 /* Container */
 .container {
-    max-width: 1400px;
-    margin: 0 auto;
-    padding: 2em;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+
+/* Hero Container: Full-height section with poster wall background */
+.hero-container {
+    position: relative;
+    width: 100vw;
+    min-height: 60vh;
+    max-height: 80vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 0; /* Edge-to-edge with poster wall */
+    margin-left: calc(-50vw + 50%); /* Break out of container to edge-to-edge */
+}
+
+/* Poster Wall Background */
+.poster-wall-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-image: url('/static/images/poster-wall.jpg');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 1;
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    filter: brightness(1.1) saturate(1.15) blur(2.4px);
+    z-index: 0;
+}
+
+/* Dark overlay for readability - reduced opacity for more pop */
+.poster-wall-bg::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.5) 0%,
+        rgba(0, 0, 0, 0.4) 50%,
+        rgba(0, 0, 0, 0.5) 100%
+    );
+    z-index: 1;
+}
+
+/* Glassmorphic Filter Bar */
+.glass-filter-bar {
+    position: relative; /* Needed for calendar picker positioning */
+    z-index: 1000; /* High z-index to ensure calendar picker is above posters */
+    width: fit-content; /* Shrink to fit content */
+    max-width: min(90%, 900px); /* Increased to accommodate multiple event type tags */
+    margin: 0 auto; /* Center the bar */
+    /* Fixed height approach - prevents expansion and forces centering */
+    height: var(--filter-bar-height);
+    min-height: var(--filter-bar-height); /* Ensure it never shrinks */
+    padding: 0 var(--filter-bar-padding-x); /* Only horizontal padding */
+    display: flex;
+    align-items: center; /* Center content vertically */
+    justify-content: center; /* Center content horizontally */
+    background: none;
+    background-color: var(--filter-glass-bg);
+    background-image: none;
+    color: rgba(230, 225, 207, 1);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    border-radius: var(--filter-border-radius);
+    border: var(--filter-border-width) solid var(--filter-glass-border);
+    border-image: none;
+    box-shadow: 
+        0 8px 32px rgba(0, 0, 0, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.5),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+        inset 0 0 6px 3px rgba(255, 255, 255, 0.3);
+    transition: var(--filter-transition);
+    overflow: visible; /* Allow calendar picker to overflow */
+}
+
+/* When event types are selected, apply expanded styles */
+.glass-filter-bar.has-event-selection {
+    background: rgba(0, 0, 0, 0.75) !important;
+    background-image: none !important;
+    border-color: rgba(82, 82, 82, 1) !important;
+    backdrop-filter: blur(2px) !important;
+    -webkit-backdrop-filter: blur(2px) !important;
+}
+
+/* Top edge light reflection */
+.glass-filter-bar::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 255, 255, 0.8),
+        transparent
+    );
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* Left edge light reflection */
+.glass-filter-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.8),
+        transparent,
+        rgba(255, 255, 255, 0.3)
+    );
+    z-index: 1;
+    pointer-events: none;
+}
+
+.glass-filter-bar:hover {
+    background: rgba(0, 0, 0, 0.75);
+    box-shadow: 
+        0 12px 40px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.15),
+        inset 0 0 8px 4px rgba(255, 255, 255, 0.4);
+}
+
+/* Filter Sentence Inline - Single Line Layout */
+.filter-sentence-inline {
+    display: flex;
+    align-items: center; /* Ensure vertical centering */
+    justify-content: center; /* Center content horizontally */
+    gap: var(--filter-gap-unified); /* Use unified gap */
+    flex-wrap: nowrap !important; /* Force single line - prevent wrapping causing uneven height */
+    white-space: nowrap;
+    /* Remove fixed height to allow wrapping to expand container */
+    height: auto; /* Allow height to adapt to content */
+    overflow-x: auto; /* Allow horizontal scrolling if needed */
+    scrollbar-width: none; /* Firefox - hide scrollbar */
+    -ms-overflow-style: none; /* IE/Edge - hide scrollbar */
+    min-width: 0; /* Allow flex items to shrink */
+    margin: 0; /* Remove any default margins */
+    padding: 0; /* Remove all padding - use gap instead */
+    /* No line-height override - let flex centering handle it */
+}
+
+/* Hide scrollbar for Chrome/Safari */
+.filter-sentence-inline::-webkit-scrollbar {
+    display: none;
+}
+
+/* Filter sentence text (connectors) */
+.glass-filter-bar .filter-sentence-text {
+    color: rgba(255, 255, 255, 0.95);
+    font-weight: 500;
+    font-size: var(--filter-font-size);
+    opacity: 0.95;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    height: var(--filter-element-height); /* Match tag height: 36px */
+    /* Remove fixed line-height to prevent truncation - rely on flex center */
+    line-height: normal; 
+}
+
+/* Ensure filter tags pop against glass background */
+.glass-filter-bar .filter-tag {
+    background: var(--filter-glass-tag-bg);
+    border-width: var(--filter-border-width);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    flex-shrink: 0; /* Prevent tags from shrinking */
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.glass-filter-bar .filter-tag:hover {
+    transform: translateY(-1px); /* Unified hover transform */
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Preserve colorful tag styles - they should glow more on glass */
+.glass-filter-bar .filter-tag-type.filter-tag-active,
+.glass-filter-bar .filter-tag-type.filter-tag-selected {
+    box-shadow: 0 0 20px currentColor;
+}
+
+/* Add Poster Button in Glass Bar */
+.filter-tag-add-poster {
+    background: rgba(139, 92, 246, 0.2); /* Purple tint */
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+    margin-left: auto; /* Push to right */
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    border-radius: 0px;
+    font-family: "Berkeley Mono";
+    flex-shrink: 0; /* Prevent shrinking */
+}
+
+/* Specific styles for nav-add-event button */
+#nav-add-event {
+    border-radius: 0px;
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+    border-bottom-right-radius: 0px;
+    border-bottom-left-radius: 0px;
+    font-family: "Berkeley Mono";
+}
+
+/* Add Poster Button - Top Right Corner */
+.add-poster-button-top-right {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: rgba(139, 92, 246, 0.2); /* Purple tint */
+    border: 1px solid var(--accent-purple);
+    border-top: none;
+    border-right: none;
+    color: var(--accent-purple);
+    padding: 0.75em 1.5em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    border-radius: 0;
+    font-family: "Berkeley Mono";
+    font-size: var(--filter-font-size);
+    font-weight: 600;
+    cursor: pointer;
+    z-index: 100;
+    transition: all 0.2s ease;
+}
+
+.add-poster-button-top-right:hover {
+    background: var(--accent-purple);
+    color: white;
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+}
+
+.filter-tag-add-poster:hover {
+    background: var(--accent-purple);
+    color: white;
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+}
+
+.add-poster-icon {
+    font-weight: 800;
+    font-size: 1.1em;
+}
+
+.add-poster-text {
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+/* Share button hidden by default, shown after filter applied */
+.glass-filter-bar .share-button-inline {
+    display: none;
+}
+
+.glass-filter-bar .share-button-inline[style*="display: block"],
+.glass-filter-bar .share-button-inline[style*="display:inline"] {
+    display: inline-flex !important;
 }
 
 /* Grid Layout */
@@ -309,7 +612,7 @@ footer.footer {
     background: transparent;
     border: 1px solid rgba(255, 255, 255, 0.9);
     color: rgba(255, 255, 255, 0.9);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -369,7 +672,7 @@ footer.footer {
     grid-auto-rows: minmax(auto, max-content); /* Rows size to content */
     grid-auto-flow: row dense; /* Ensures row-first, left-to-right flow */
     gap: 0; /* Edge-to-edge poster wall */
-    margin: 2em 0;
+    margin: 0; /* Edge-to-edge with hero container */
 }
 
 /* Disable dense packing during expansion to preserve DOM order (date sorting) */
@@ -529,7 +832,7 @@ footer.footer {
 }
 
 .date-badge-day {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.5em;
     font-weight: 700;
     color: var(--accent-color);
@@ -538,7 +841,7 @@ footer.footer {
 }
 
 .date-badge-month {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.7em;
     font-weight: 600;
     color: var(--fg-secondary);
@@ -547,7 +850,7 @@ footer.footer {
 }
 
 .poster-date-badge-tba .date-badge-text {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     color: var(--fg-tertiary);
@@ -592,7 +895,7 @@ footer.footer {
     border-radius: 0 !important;
     padding: 0.5em 0.75em !important;
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent) !important;
-    font-family: 'Berkeley Mono', monospace !important;
+    font-family: 'Berkeley Mono' !important;
     font-size: 0.85em !important;
     font-weight: 700 !important;
     color: var(--accent-color) !important;
@@ -643,7 +946,7 @@ footer.footer {
     background: var(--accent-cyan);
     border: 2px solid var(--accent-cyan);
     color: var(--bg-primary);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     cursor: pointer;
@@ -673,7 +976,7 @@ footer.footer {
     padding: 0.4em 0.7em;
     background: var(--accent-color);
     color: var(--bg-primary);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.75em;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -714,7 +1017,7 @@ footer.footer {
     color: var(--accent-color);
     border: 2px solid var(--accent-color);
     padding: 0.6em 1.5em;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     text-transform: uppercase;
@@ -784,7 +1087,7 @@ footer.footer {
 
 /* Typography - Refined with Dynamic Color */
 .poster-card-title {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.2em;
     font-weight: 700;
     color: var(--accent-color);
@@ -873,7 +1176,7 @@ footer.footer {
 
 .poster-meta-text {
     color: var(--fg-secondary);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -884,7 +1187,7 @@ footer.footer {
 
 /* Venue Text - Bold and Colored - Strict 1-Line */
 .venue-text {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     font-size: 0.95em;
     letter-spacing: 0.02em;
@@ -903,7 +1206,7 @@ footer.footer {
     align-items: center;
     padding: 0.2em 0.6em;
     margin-left: 0.5em;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.7em;
     font-weight: 800;
     letter-spacing: 0.05em;
@@ -1271,7 +1574,7 @@ footer.footer {
     letter-spacing: 0.1em;
     cursor: pointer;
     transition: all 0.2s;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1em;
 }
 
@@ -1599,7 +1902,7 @@ footer.footer {
     flex-wrap: wrap;
     justify-content: center;
     width: 100%;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -1744,6 +2047,34 @@ footer.footer {
         font-size: 0.8em;
     }
     
+    /* Hero Container Mobile */
+    .hero-container {
+        min-height: 50vh;
+        max-height: 70vh;
+        margin-left: 0; /* Remove edge-to-edge on mobile */
+        width: 100%;
+    }
+    
+    .glass-filter-bar {
+        width: fit-content;
+        max-width: 95%;
+        height: var(--filter-bar-height); /* Fixed height */
+        min-height: var(--filter-bar-height);
+        padding: 0 1.5em; /* Only horizontal padding */
+    }
+    
+    .filter-sentence-inline {
+        flex-wrap: nowrap; /* Keep single line */
+        gap: calc(var(--filter-gap-unified) * 0.625); /* Proportional gap reduction */
+        justify-content: center; /* Maintain center alignment */
+        overflow-x: auto; /* Allow horizontal scrolling on mobile */
+    }
+    
+    .filter-tag-add-poster {
+        margin-left: auto; /* Keep pushed to right */
+        flex-shrink: 0;
+    }
+    
     .bg-hero-title {
         font-size: 25vw;
         top: 10%;
@@ -1788,7 +2119,7 @@ footer.footer {
     }
     
     .container {
-        padding: 1em;
+        padding: 0;
     }
 }
 
@@ -1803,8 +2134,41 @@ footer.footer {
     .container {
         max-width: 100vw;
         overflow-x: hidden;
-        padding-left: 0.5em;
-        padding-right: 0.5em;
+        padding: 0;
+    }
+    
+    /* Hero Container Small Mobile */
+    .hero-container {
+        min-height: 40vh;
+        margin-left: 0;
+        width: 100%;
+    }
+    
+    .glass-filter-bar {
+        height: var(--filter-bar-height); /* Fixed height */
+        min-height: var(--filter-bar-height);
+        padding: 0 1em; /* Only horizontal padding */
+        border-radius: 0;
+        width: auto;
+        max-width: 98%;
+    }
+    
+    .filter-sentence-inline {
+        flex-wrap: nowrap; /* Keep single line */
+        gap: 0.4em;
+        white-space: nowrap;
+        overflow-x: auto; /* Allow horizontal scrolling */
+    }
+    
+    .glass-filter-bar .filter-sentence-text {
+        display: none; /* Hide connectors on very small screens */
+        /* Maintain height when visible */
+        height: var(--filter-element-height);
+    }
+    
+    .filter-tag-add-poster {
+        margin-left: auto; /* Keep pushed to right */
+        flex-shrink: 0;
     }
     
     .header-statusbar {
@@ -2074,7 +2438,7 @@ a:hover {
     background: var(--bg-tertiary);
     border: 2px solid var(--border-color);
     padding: 0.8em 1em;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.95em;
     transition: all 0.3s ease;
     outline: none;
@@ -2113,7 +2477,7 @@ a:hover {
     background: linear-gradient(135deg, var(--accent-cyan) 0%, var(--accent-blue) 100%);
     border: 2px solid var(--accent-cyan);
     color: var(--bg-primary);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     font-size: 1em;
     text-transform: uppercase;
@@ -2212,7 +2576,7 @@ a:hover {
     background: var(--bg-secondary);
     border: 2px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     cursor: pointer;
@@ -2362,7 +2726,7 @@ a:hover {
     background: var(--bg-tertiary);
     border: 2px solid var(--border-color);
     color: var(--fg-primary);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 600;
     cursor: pointer;
@@ -2552,16 +2916,20 @@ a:hover {
 }
 
 .filter-clear {
+    /* Extends .filter-element-base */
     color: var(--fg-tertiary);
-    font-size: 1rem;
+    font-size: var(--filter-font-size);
     text-decoration: none;
-    padding: 0.25em 0.5em;
-    display: inline-flex;
+    padding: var(--filter-padding-y-unified) var(--filter-padding-x-unified); /* Unified padding */
+    display: flex; /* Changed from inline-flex */
     align-items: center;
     justify-content: center;
     opacity: 0.6;
-    transition: all 0.2s ease;
+    transition: var(--filter-transition);
     margin-left: 0.5em;
+    height: var(--filter-element-height);
+    line-height: var(--filter-element-height);
+    flex-shrink: 0;
 }
 
 .filter-clear:hover {
@@ -2662,33 +3030,37 @@ a:hover {
     display: none;
 }
 
-/* Go button */
+/* Go button - unified styling */
 .filter-tag-go {
-    background: var(--accent-green);
+    background: var(--accent-green); /* Always filled by default */
     color: var(--bg-primary);
-    border: 1px solid var(--accent-green);
-    font-weight: 800;
+    border: var(--filter-border-width) solid var(--accent-green);
+    border-radius: var(--filter-border-radius);
+    font-weight: var(--filter-font-weight-bold);
     margin-left: 0.5em;
+    display: flex; /* Ensure flex display */
+    transition: var(--filter-transition);
 }
 
 .filter-tag-go:hover {
-    background: transparent;
-    color: var(--accent-green);
-    box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
+    background: var(--accent-green); /* Keep filled on hover for consistency */
+    color: var(--bg-primary);
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); /* Enhanced shadow */
+    transform: translateY(-1px); /* Unified hover transform */
 }
 
 .filter-box-summary {
     background: transparent;
     border: none;
     box-shadow: none;
-    padding-top: 0.25em;
-    padding-bottom: 2em;
+    padding-top: 0;
+    padding-bottom: 0;
 }
 
 .filter-box-summary .filter-sentence {
     justify-content: center;
     text-align: center;
-    gap: 0.85em;
+    gap: var(--filter-gap-unified); /* Use unified gap */
 }
 
 .filter-box-summary .filter-tag,
@@ -2697,6 +3069,10 @@ a:hover {
 .filter-box-summary .filter-input-sentence {
     background: transparent;
     border-color: transparent;
+    /* Maintain height and alignment */
+    height: var(--filter-element-height);
+    display: flex;
+    align-items: center;
 }
 
 /* Ensure selected tags keep their accent color even in summary mode */
@@ -2715,7 +3091,10 @@ a:hover {
 
 /* Hide date buckets when summary mode (month selected) is active */
 .filter-box-summary .filter-tag-date[data-filter-type="date_bucket"] {
-    display: none !important;
+    visibility: hidden; /* Use visibility instead of display:none */
+    opacity: 0;
+    pointer-events: none;
+    /* Removed !important - use specificity instead */
 }
 
 .filter-box-summary .filter-city-tag {
@@ -2728,8 +3107,11 @@ a:hover {
 .filter-box-summary .share-button-inline {
     /* Keep buttons visible/styled even in summary mode */
     background: var(--accent-green);
-    border-color: var(--accent-green); 
-    /* Share button reset to default style override if needed, but for now this ensures visibility */
+    border-color: var(--accent-green);
+    /* Maintain height and alignment */
+    height: var(--filter-element-height);
+    display: flex;
+    align-items: center;
 }
 
 .filter-box-summary .share-button-inline {
@@ -2742,13 +3124,20 @@ a:hover {
    background: var(--accent-cyan);
    color: var(--bg-primary);
    border-style: solid;
+   transform: translateY(-1px); /* Unified hover transform */
 }
 
 /* Ensure GO button is always solid */
 .filter-box-summary .filter-tag-go {
     background: var(--accent-green);
     color: var(--bg-primary);
-    border: 1px solid var(--accent-green);
+    border: var(--filter-border-width) solid var(--accent-green);
+    transition: var(--filter-transition);
+}
+
+.filter-box-summary .filter-tag-go:hover {
+    transform: translateY(-1px); /* Unified hover transform */
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
 }
 
 /* Filter rows */
@@ -2879,11 +3268,19 @@ a:hover {
 
 /* Selected state - hide other options */
 .filter-tag-selected {
-    /* Keep visible and highlighted */
+    /* Keep visible and highlighted - same as active state */
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    color: var(--bg-primary);
+    transition: var(--filter-transition);
 }
 
 .filter-tag.filter-tag-hidden {
-    display: none !important;
+    /* Use visibility/opacity instead of display:none to preserve layout */
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    /* Don't use display: none !important - it's brittle */
 }
 
 /* Type tags when one is selected */
@@ -2972,23 +3369,51 @@ a:hover {
 }
 
 /* Custom Calendar Picker - Headfirst inspired */
+/* Calendar picker backdrop overlay - blurs and darkens entire website */
+.calendar-picker-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.85) 0%,
+        rgba(0, 0, 0, 0.9) 100%
+    );
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.calendar-picker-backdrop.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
 .calendar-picker {
-    /* Position relative to the filter box */
-    position: absolute; 
-    top: 100%;
+    /* Fixed position, centered on screen - pops out as independent modal */
+    position: fixed;
+    top: 50%;
     left: 50%;
-    transform: translateX(-50%) scaleY(0); /* Start collapsed */
-    transform-origin: top center;
-    z-index: 100;
+    transform: translate(-50%, -50%) scale(0.9);
+    transform-origin: center center;
+    z-index: 10000; /* High z-index to ensure it's above all content */
     
-    margin-top: 1em;
-    padding: 1em;
+    padding: 0;
     background: var(--bg-secondary);
-    /* Border handled by pseudo-element for shimmer */
-    border: 1px solid transparent; 
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5), 0 0 20px rgba(34, 211, 238, 0.1);
-    max-width: 350px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0;
+    box-shadow: 0 25px 80px rgba(0,0,0,0.9), 0 0 60px rgba(34, 211, 238, 0.3);
+    max-width: 450px;
     width: 90vw;
+    max-height: 90vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2996,8 +3421,46 @@ a:hover {
 
 .calendar-picker.is-visible {
     opacity: 1;
-    transform: translateX(-50%) scaleY(1);
+    transform: translate(-50%, -50%) scale(1);
     pointer-events: auto;
+}
+
+/* Date bucket buttons at top of calendar */
+.calendar-date-buckets {
+    display: flex;
+    gap: 0.5em;
+    padding: 1em 1.5em;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.3);
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.calendar-bucket-btn {
+    padding: 0.5em 1em;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0;
+    color: var(--fg-primary);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.calendar-bucket-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+}
+
+.calendar-bucket-btn.calendar-bucket-active {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+    border-color: var(--accent-yellow);
+    box-shadow: 0 0 15px rgba(255, 193, 7, 0.4);
 }
 
 /* Ensure filter box has relative positioning for absolute calendar */
@@ -3011,33 +3474,26 @@ a:hover {
     100% { opacity: 1; transform: translateY(0); }
 } */
 
-.calendar-select-month {
-    width: 100%;
-    margin-top: 0.75em;
-    padding: 0.65em 0.8em;
-    background: var(--accent-yellow);
-    color: var(--bg-primary);
-    border: 1px solid var(--accent-yellow);
-    font-family: var(--font-mono);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
-}
-
-.calendar-select-month:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
-}
-
-.calendar-select-month:active {
-    transform: translateY(0);
-    opacity: 0.9;
-}
+/* calendar-select-month button removed - functionality moved to "THIS MONTH" button */
 
 @keyframes calendarSlideIn {
     0% { opacity: 0; transform: translateY(-10px); }
     100% { opacity: 1; transform: translateY(0); }
+}
+
+/* Calendar content area with padding */
+.calendar-picker > .calendar-nav,
+.calendar-picker > .calendar-header,
+.calendar-picker > .calendar-weekdays,
+.calendar-picker > .calendar-days {
+    padding-left: 1.5em;
+    padding-right: 1.5em;
+}
+
+.calendar-picker > .calendar-days {
+    padding-bottom: 1em;
+    overflow-y: auto;
+    flex: 1;
 }
 
 .calendar-nav {
@@ -3045,6 +3501,7 @@ a:hover {
     align-items: center;
     justify-content: space-between;
     margin-bottom: 0.75em;
+    margin-top: 0.75em;
     padding: 0.5em;
     background: var(--bg-tertiary);
     border-radius: 4px;
@@ -3164,6 +3621,193 @@ a:hover {
     color: var(--fg-secondary);
 }
 
+/* Custom Event Type Picker - Similar to calendar picker */
+.event-type-picker-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.85) 0%,
+        rgba(0, 0, 0, 0.9) 100%
+    );
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.event-type-picker-backdrop.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.event-type-picker {
+    /* Fixed position, centered on screen - pops out as independent modal */
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.9);
+    transform-origin: center center;
+    z-index: 10000; /* High z-index to ensure it's above all content */
+    
+    padding: 0;
+    background: var(--bg-secondary);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0;
+    box-shadow: 0 25px 80px rgba(0,0,0,0.9), 0 0 60px rgba(34, 211, 238, 0.3);
+    max-width: 500px;
+    width: 90vw;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.event-type-picker.is-visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: auto;
+}
+
+.event-type-picker-header {
+    padding: 1.5em;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.3);
+    text-align: center;
+}
+
+.event-type-picker-header h3 {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--fg-primary);
+    margin: 0;
+}
+
+.event-type-picker-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    padding: 1em 1.5em;
+    justify-content: center;
+}
+
+.event-type-option {
+    padding: 0.5em 1em;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--fg-primary);
+    text-align: center;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    /* Colors will be set dynamically via JavaScript */
+}
+
+.event-type-option:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+}
+
+/* Event Type Picker Footer with Done Button */
+.event-type-picker-footer {
+    padding: 1em 1.5em;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.3);
+    text-align: center;
+}
+
+.event-type-picker-done-btn {
+    padding: 0.75em 2em;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--fg-primary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.event-type-picker-done-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+}
+
+/* Event Type Container - holds multiple event type tags */
+.filter-event-type-container {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+    align-items: center;
+}
+
+/* Individual Event Type Tag in Filter Bar */
+.filter-event-type-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.4em 0.8em;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid;
+    border-radius: 0;
+    font-family: var(--font-mono);
+    font-size: var(--filter-font-size);
+    font-weight: var(--filter-font-weight-bold);
+    transition: all 0.2s ease;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.filter-event-type-tag:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.filter-event-type-tag-remove,
+.filter-date-tag-remove {
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s ease;
+    margin-left: 0.5em; /* Increased spacing for better hit target */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%; /* Match parent height */
+    line-height: 1;
+}
+
+.filter-event-type-tag-remove:hover,
+.filter-date-tag-remove:hover {
+    opacity: 1;
+}
+
+/* Summary Tag Styling - Neutral color for summary counts */
+.filter-summary-tag {
+    border-color: rgba(255, 255, 255, 0.4) !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+    cursor: pointer;
+}
+
+.filter-summary-tag:hover {
+    background: rgba(255, 255, 255, 0.15) !important;
+    border-color: rgba(255, 255, 255, 0.5) !important;
+}
+
 .filter-label-inline {
     color: var(--fg-tertiary);
     font-size: 0.85em;
@@ -3175,32 +3819,39 @@ a:hover {
 
 /* Sentence-style underline inputs for "Mad Libs" UI */
 .filter-input-sentence {
+    /* Extends .filter-element-base */
     background: transparent;
     border: none;
     border-bottom: 2px solid var(--fg-tertiary);
-    border-radius: 0;
-    padding: 0 0.3em;
-    height: var(--filter-height);
-    line-height: var(--filter-height);
+    border-radius: var(--filter-border-radius);
+    padding: 0 0.3em; /* Unified vertical padding */
+    height: var(--filter-element-height);
+    line-height: normal; /* Match other elements for proper alignment */
     color: var(--fg-primary);
     font-family: inherit;
     font-size: var(--filter-font-size);
-    font-weight: 700;
+    display: flex; /* Changed from inline-flex */
+    align-items: center;
+    font-weight: var(--filter-font-weight-base);
     width: auto;
     min-width: 100px;
-    transition: border-color 0.2s ease;
+    transition: var(--filter-transition);
+    flex-shrink: 0;
 }
 
 /* Remove border when in "plus" mode (adding more items) */
 .filter-input-sentence.input-plus-mode {
     border: 1px dashed var(--border-color);
-    border-radius: 4px;
+    border-radius: var(--filter-border-radius);
     width: auto;
     min-width: 5ch;
-    padding: 0 0.5em;
+    padding: var(--filter-padding-y-unified) 0.5em; /* Unified vertical padding */
     text-align: left;
     opacity: 0.6;
     background: transparent;
+    height: var(--filter-element-height); /* Maintain height */
+    display: flex; /* Ensure flex display */
+    align-items: center;
 }
 
 .filter-input-sentence.input-plus-mode:focus {
@@ -3317,27 +3968,33 @@ a:hover {
 }
 
 .filter-tag {
-    display: inline-flex;
+    /* Extends .filter-element-base */
+    display: flex; /* Changed from inline-flex */
     align-items: center;
     justify-content: center;
-    height: var(--filter-height);
-    padding: 0 var(--filter-padding-x);
+    height: var(--filter-element-height); /* 36px */
+    padding: 0 var(--filter-padding-x-unified); /* No vertical padding */
     background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
+    border: var(--filter-border-width) solid var(--border-color);
+    border-radius: var(--filter-border-radius);
     color: var(--fg-secondary);
     font-size: var(--filter-font-size);
-    font-weight: 600;
+    font-weight: var(--filter-font-weight-base);
+    /* Remove fixed line-height to prevent truncation - rely on flex center */
+    line-height: normal; 
     text-decoration: none;
-    transition: all 0.2s ease;
+    transition: var(--filter-transition);
     cursor: pointer;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .filter-tag:hover {
     border-color: var(--accent-cyan);
     color: var(--accent-cyan);
     background: var(--bg-secondary);
-    transform: translateY(-1px);
+    transform: translateY(-1px); /* Unified hover transform */
+    transition: var(--filter-transition);
 }
 
 .filter-option-dim {
@@ -3354,18 +4011,20 @@ a:hover {
     background: var(--accent-cyan);
     border-color: var(--accent-cyan);
     color: var(--bg-primary);
+    transition: var(--filter-transition);
 }
 
 .filter-tag-active:hover {
     background: var(--accent-cyan);
     color: var(--bg-primary);
-    transform: translateY(-1px);
+    transform: translateY(-1px); /* Unified hover transform */
+    transition: var(--filter-transition);
 }
 
 /* Filter Tag Type - Colors applied dynamically via JavaScript */
 /* Base styles for filter tag types */
 .filter-tag-type {
-    font-weight: 800;
+    font-weight: var(--filter-font-weight-bold);
     box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
     /* Colors will be set by JavaScript via getEventTypeColor() */
     /* Uses CSS variable --type-color set by JS */
@@ -3376,27 +4035,35 @@ a:hover {
 .filter-tag-recurring {
     border-color: #f59e0b;
     color: #f59e0b;
-    font-weight: 800;
+    font-weight: var(--filter-font-weight-bold);
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.15);
+    background: transparent; /* Default: transparent */
+    border-width: var(--filter-border-width);
+    transition: var(--filter-transition);
 }
 
 .filter-tag-multi-day {
     border-color: #8b5cf6;
     color: #8b5cf6;
-    font-weight: 800;
+    font-weight: var(--filter-font-weight-bold);
     box-shadow: 0 0 8px rgba(139, 92, 246, 0.15);
+    background: transparent; /* Default: transparent */
+    border-width: var(--filter-border-width);
+    transition: var(--filter-transition);
 }
 
 .filter-tag-recurring:hover {
-    background: #f59e0b;
+    background: #f59e0b; /* Fill background on hover */
     color: white;
-    box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.4); /* Enhanced shadow */
+    transform: translateY(-1px); /* Unified hover transform */
 }
 
 .filter-tag-multi-day:hover {
-    background: #8b5cf6;
+    background: #8b5cf6; /* Fill background on hover */
     color: white;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.4); /* Enhanced shadow */
+    transform: translateY(-1px); /* Unified hover transform */
 }
 
 .filter-tag-recurring.filter-tag-active {
@@ -3420,40 +4087,52 @@ a:hover {
 .filter-tag-venue {
     border-color: var(--accent-blue);
     color: var(--accent-blue);
+    background: transparent; /* Default: transparent */
+    border-width: var(--filter-border-width);
+    transition: var(--filter-transition);
 }
 
 .filter-tag-venue:hover {
-    background: var(--accent-blue);
+    background: var(--accent-blue); /* Fill background on hover */
     color: var(--bg-primary);
+    transform: translateY(-1px); /* Unified hover transform */
+    box-shadow: 0 0 20px rgba(34, 211, 238, 0.4);
 }
 
 .filter-tag-venue.filter-tag-active {
     background: var(--accent-blue);
     border-color: var(--accent-blue);
     color: var(--bg-primary);
+    transition: var(--filter-transition);
 }
 
-/* Date filter tags - yellow accent */
+/* Date filter tags - unified styling */
 .filter-tag-date {
+    font-weight: var(--filter-font-weight-bold);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
     border-color: var(--accent-yellow);
     color: var(--accent-yellow);
-    display: inline-flex;
-    align-items: center;
     gap: 0.3em;
 }
 
 .filter-tag-date:hover {
-    background: var(--accent-yellow);
-    color: var(--bg-primary);
-}
-
-.filter-tag-date.filter-tag-active {
-    background: var(--accent-yellow);
+    background: var(--accent-yellow); /* Fill background on hover */
     border-color: var(--accent-yellow);
     color: var(--bg-primary);
+    box-shadow: 0 0 20px rgba(255, 193, 7, 0.4);
+    transform: translateY(-1px); /* Unified hover transform */
 }
 
-.filter-tag-date.filter-tag-active .filter-date-tag-remove {
+.filter-tag-date.filter-tag-active,
+.filter-tag-date.filter-tag-selected {
+    background: var(--accent-yellow); /* Active: filled background */
+    border-color: var(--accent-yellow);
+    color: var(--bg-primary);
+    box-shadow: 0 0 20px rgba(255, 193, 7, 0.4);
+}
+
+.filter-tag-date.filter-tag-active .filter-date-tag-remove,
+.filter-tag-date.filter-tag-selected .filter-date-tag-remove {
     color: var(--bg-primary);
 }
 
@@ -3474,7 +4153,7 @@ a:hover {
     text-decoration: none;
     transition: all 0.2s ease;
     cursor: pointer;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
 }
 
 .filter-dropdown-toggle:hover {
@@ -3544,7 +4223,7 @@ a:hover {
     border: 1px solid var(--border-color);
     border-bottom: 2px solid var(--accent-cyan);
     color: var(--fg-primary);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     outline: none;
     transition: border-color 0.2s ease;
@@ -3619,7 +4298,8 @@ a:hover {
     
     .filter-tag {
         font-size: 0.75em;
-        padding: 0.35em 0.7em;
+        padding: var(--filter-padding-y-unified) 0.7em; /* Unified vertical padding */
+        height: var(--filter-element-height); /* Maintain height */
     }
     
     .filter-header {
@@ -3797,7 +4477,7 @@ a:hover {
     background: white;
     border: 2px solid var(--border-color);
     color: #1a1a1a;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     font-size: 1em;
     text-transform: uppercase;
@@ -3899,7 +4579,7 @@ a:hover {
     border: 1px solid var(--accent-red);
     color: var(--accent-red);
     padding: 0.4em 1em;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -3917,7 +4597,7 @@ a:hover {
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     font-size: 1em;
     text-transform: uppercase;
@@ -4015,7 +4695,7 @@ a:hover {
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     font-size: 0.95em;
     text-transform: uppercase;
@@ -4111,7 +4791,7 @@ a:hover {
     margin-bottom: 0.8em;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
 }
 
 .upload-input,
@@ -4121,7 +4801,7 @@ a:hover {
     background: var(--bg-primary);
     border: 1px solid var(--border-color);
     color: var(--fg-primary);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     transition: border-color 0.2s ease;
     border-radius: 0;
@@ -4167,7 +4847,7 @@ a:hover {
     background: var(--bg-primary);
     border: 1px solid var(--border-color);
     color: var(--fg-primary);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     transition: border-color 0.2s ease;
     border-radius: 0;
@@ -4189,7 +4869,7 @@ a:hover {
     background: var(--bg-tertiary);
     border: 1px solid var(--accent-red);
     color: var(--accent-red);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -4206,7 +4886,7 @@ a:hover {
     background: var(--bg-primary);
     border: 1px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -4238,7 +4918,7 @@ a:hover {
     min-width: 300px;
     max-width: 400px;
     color: var(--fg-primary);
-    font-family: 'Berkeley Mono', 'Courier New', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     pointer-events: auto;

@@ -8,14 +8,13 @@
     z-index: 50;
     position: relative;
     
-    /* More dramatic pop-out effect */
-    transform: translateZ(30px) scale(1.03);
+    /* Subtle depth effect without scaling to maintain edge-to-edge layout */
+    transform: translateZ(0);
     perspective: 1000px;
     
     /* Enhanced shadow for depth */
     box-shadow: 
-        0 25px 50px rgba(0, 0, 0, 0.5),
-        0 0 60px color-mix(in srgb, var(--accent-color) 20%, transparent);
+        0 25px 50px rgba(0, 0, 0, 0.5);
     
     /* Internal layout: 2 columns side by side */
     display: grid;
@@ -28,10 +27,10 @@
     /* Use aspect-ratio to maintain poster proportions */
     aspect-ratio: 4 / 3; /* 2 columns at 2:3 each = roughly 4:3 overall */
     max-height: 80vh;
-    overflow: visible; /* Allow glow to extend beyond bounds */
+    overflow: hidden; /* Clip content to bounds for edge-to-edge layout */
     
-    /* Use contain: layout only - don't clip paint so glow is visible */
-    contain: layout;
+    /* Use contain: layout and paint to clip content properly */
+    contain: layout paint;
     
     /* Bouncy spring transition */
     transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -254,7 +253,7 @@
 }
 
 .expanded-venue-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.3em;
     font-weight: 700;
     color: var(--accent-green);
@@ -474,7 +473,7 @@
 }
 
 .expanded-artist-item .expanded-artist-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.4em;
     font-weight: 700;
     color: var(--accent-cyan);
@@ -520,7 +519,7 @@
 
 .expanded-news-header {
     color: var(--accent-yellow);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -635,7 +634,7 @@
 
 .expanded-section-header {
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -646,7 +645,7 @@
 }
 
 .expanded-event-title {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.8em;
     font-weight: 700;
     color: var(--accent-yellow);
@@ -884,7 +883,7 @@
 }
 
 .expanded-artist-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.3em;
     font-weight: 700;
     color: var(--accent-cyan);
@@ -994,7 +993,7 @@
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     cursor: pointer;
@@ -1033,7 +1032,7 @@
     justify-content: center;
     transition: all 0.2s ease;
     z-index: 10;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
 }
 
 .expanded-close-btn:hover {
@@ -1065,7 +1064,7 @@
 }
 
 .expanded-loading-text {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     color: var(--fg-tertiary);
 }
@@ -1081,7 +1080,7 @@
 }
 
 .expanded-error-message {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     margin-bottom: 1em;
 }
@@ -1091,7 +1090,7 @@
     background: var(--accent-red);
     border: none;
     color: white;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     cursor: pointer;
     text-transform: uppercase;
@@ -1185,7 +1184,7 @@
         justify-content: center;
         transition: all 0.2s ease;
         z-index: 10000;
-        font-family: 'Berkeley Mono', monospace;
+        font-family: 'Berkeley Mono';
         border-radius: 4px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
