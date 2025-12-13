@@ -56,14 +56,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
         # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), gstatic (Firebase)
         # frame-src allows Spotify embeds
-        # connect-src allows Firebase auth and Google APIs
+        # connect-src allows Firebase auth, Google APIs, and Cloud Run services (ingestion API)
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com; "
-            "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com; "
+            "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://*.run.app; "
             "font-src 'self';"
         )
         
