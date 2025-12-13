@@ -9,11 +9,6 @@
     {# Static Poster Wall Background #}
     <div class="poster-wall-bg"></div>
     
-    {# Add Poster Button - Top Right Corner #}
-    <button id="nav-add-event" class="add-poster-button-top-right" aria-label="Add poster">
-        <span class="add-poster-text">ADD POSTER</span>
-    </button>
-    
     {# Glassmorphic Filter Bar #}
     {% if filter_options %}
     <div class="glass-filter-bar">
@@ -45,11 +40,18 @@
                 <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
             </div>
             
+            {# "or" separator and Add Event button - inline in filter bar #}
+            <span class="filter-sentence-text filter-or-separator">or</span>
+            <button
+                id="nav-add-event"
+                class="filter-tag filter-tag-add-event-inline"
+                aria-label="Add event"
+            >
+                ADD EVENT
+            </button>
+            
             {# Actions #}
             <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
-            <button id="share-plan-button" class="share-button-inline" aria-label="Share plan" style="display: none;">
-                <span class="share-button-icon">📤</span>
-            </button>
         </div>
     </div>
     {% endif %}
@@ -1687,77 +1689,6 @@
     }
 
     /**
-     * Initialize share modal functionality.
-     */
-    function initShareModal() {
-        const shareButton = document.getElementById('share-plan-button');
-        const shareModal = document.getElementById('share-modal');
-        if (!shareButton || !shareModal) return;
-
-        const shareModalOverlay = shareModal.querySelector('.share-modal-overlay');
-        const shareModalClose = shareModal.querySelector('.share-modal-close');
-        const nativeShareOption = document.getElementById('native-share-option');
-
-        function openShareModal() {
-            shareModal.style.display = 'block';
-            requestAnimationFrame(() => shareModal.classList.add('modal-open'));
-            if (navigator.share && nativeShareOption) {
-                nativeShareOption.style.display = 'flex';
-            }
-        }
-
-        function closeShareModal() {
-            shareModal.classList.remove('modal-open');
-            setTimeout(() => { shareModal.style.display = 'none'; }, 200);
-        }
-
-        function getShareUrl() {
-            return window.location.href;
-        }
-
-        function handleShare(platform) {
-            const url = getShareUrl();
-            const text = 'Check out this Local Pulse plan';
-            if (platform === 'copy') {
-                if (navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(url);
-                }
-                closeShareModal();
-                return;
-            }
-            if (platform === 'native' && navigator.share) {
-                navigator.share({ title: 'Local Pulse plan', text, url }).catch(() => {});
-                closeShareModal();
-                return;
-            }
-            let shareLink = '';
-            if (platform === 'whatsapp') {
-                shareLink = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + url);
-            } else if (platform === 'twitter') {
-                shareLink = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
-            } else if (platform === 'facebook') {
-                shareLink = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
-            }
-            if (shareLink) {
-                window.open(shareLink, '_blank', 'noopener,noreferrer');
-            }
-            closeShareModal();
-        }
-
-        shareButton.addEventListener('click', (e) => {
-            e.preventDefault();
-            openShareModal();
-        });
-        if (shareModalOverlay) shareModalOverlay.addEventListener('click', closeShareModal);
-        if (shareModalClose) shareModalClose.addEventListener('click', closeShareModal);
-        shareModal.querySelectorAll('.share-option').forEach(btn => {
-            btn.addEventListener('click', () => handleShare(btn.dataset.platform));
-        });
-    }
-
-    
-
-    /**
      * Initialize all filter functionality.
      */
     function initFilters() {
@@ -1770,7 +1701,6 @@
         initDropdowns();
         initExpandables();
         initSearchInputs();
-        initShareModal();
 
         // Initialize calendar event listeners
         if (monthToggle) {
