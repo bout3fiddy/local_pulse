@@ -503,7 +503,7 @@ footer.footer {
 }
 
 .glass-filter-bar .filter-tag:hover {
-    transform: translateY(-1px); /* Unified hover transform */
+    transform: none; /* No translateY to prevent border clipping */
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
@@ -821,6 +821,15 @@ footer.footer {
     transform: scale(1.05);
 }
 
+/* Counter-transform badges to keep them visually fixed during card hover */
+.poster-card:hover .poster-date-badge {
+    transform: translateY(6px) scale(0.9709);
+}
+
+.poster-card:hover .poster-venue-badge {
+    transform: translateY(6px) scale(0.9709);
+}
+
 /* Date Badge - Calendar Page Style */
 .poster-date-badge {
     position: absolute;
@@ -842,6 +851,11 @@ footer.footer {
     background: var(--accent-color);
     transform: translate(2px, 2px);
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+}
+
+/* When card is hovered AND badge is hovered, combine counter-transform with badge hover effect */
+.poster-card:hover .poster-date-badge:hover {
+    transform: translateY(6px) scale(0.9709) translate(2px, 2px);
 }
 
 .poster-date-badge:hover .date-badge-day {
@@ -878,18 +892,19 @@ footer.footer {
     letter-spacing: 0.1em;
 }
 
-/* Event Type Badge Overlay (top-right on poster) */
+/* Event Type Badge Overlay (bottom-right on poster) */
 /* Hidden by default, shown on hover for desktop or when previewed on mobile */
 .poster-type-badge {
     position: absolute;
-    top: 1em;
+    bottom: 1em;
     right: 1em;
     display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     gap: 0.4em;
     z-index: 2;
-    flex-wrap: wrap;
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(0);
     transition: opacity 0.25s ease, transform 0.25s ease;
     pointer-events: none;
 }
@@ -897,7 +912,7 @@ footer.footer {
 /* Show on hover for devices with hover capability */
 .has-hover .poster-card-wrapper:hover .poster-type-badge {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(6px) scale(0.9709); /* Counter parent card transform to keep badge visually fixed */
     pointer-events: auto;
 }
 
@@ -2312,7 +2327,7 @@ a {
 
 a:hover {
     color: var(--accent-cyan);
-    text-decoration: underline;
+    text-decoration: none;
 }
 
 /* About Page Styles */
@@ -3242,6 +3257,21 @@ a:hover {
     gap: 0.35em;
 }
 
+/* City picker toggle button */
+#filter-city-toggle {
+    border-color: rgba(255, 255, 255, 0.5);
+    color: rgba(255, 255, 255, 0.9);
+    font-weight: var(--filter-font-weight-bold);
+}
+
+#filter-city-toggle:hover {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--bg-primary);
+    border-color: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+}
+
 /* City tag styling - colorful pill */
 .filter-city-tag {
     display: inline-flex;
@@ -3276,6 +3306,12 @@ a:hover {
 
 .filter-city-tag-remove:hover {
     opacity: 1;
+}
+
+/* Disable translateY on city tags - prevents top border clipping */
+.filter-city-tag:hover,
+.glass-filter-bar .filter-city-tag:hover {
+    transform: none;
 }
 
 .filter-date-tag-remove {
@@ -3751,6 +3787,31 @@ a:hover {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.3);
     transform: translateY(-1px);
+    text-decoration: none;
+}
+
+/* City Picker Options - Colorful like poster city tags */
+#city-picker .event-type-option {
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px solid var(--city-color, currentColor);
+    padding: 0.6em 1.2em;
+    font-size: 0.9em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--city-color, currentColor);
+    /* --city-color set dynamically via JS to match poster city colors */
+}
+
+#city-picker .event-type-option:hover {
+    background: var(--city-color, currentColor);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px var(--city-color, currentColor);
+}
+
+#city-picker .event-type-option.event-type-option-active {
+    background: var(--city-color, currentColor);
+    color: var(--bg-primary);
+    box-shadow: 0 0 20px var(--city-color, currentColor);
 }
 
 /* Event Type Picker Footer with Done Button */
@@ -4027,6 +4088,7 @@ a:hover {
     background: var(--bg-secondary);
     transform: translateY(-1px); /* Unified hover transform */
     transition: var(--filter-transition);
+    text-decoration: none;
 }
 
 .filter-option-dim {
