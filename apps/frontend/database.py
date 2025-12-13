@@ -8,6 +8,7 @@ import asyncpg
 from typing import List, Optional, Dict, Any
 import logging
 import json
+import re
 from datetime import timedelta
 from google.cloud import storage
 
@@ -731,13 +732,23 @@ class Database:
             # Get poster + event + vision context
             # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
             if event_id:
-                # Convert event_id from string to int (database column is INTEGER)
-                # FastAPI query parameters come as strings, but database expects integer
-                try:
-                    event_id_int = int(event_id)
-                except (ValueError, TypeError):
-                    logger.error(f"Invalid event_id format: {event_id} (expected integer)")
-                    return None
+                # Handle event_id - can be UUID string or integer
+                # Try to detect format: UUIDs contain hyphens, integers don't
+                uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
+                
+                if uuid_pattern.match(event_id):
+                    # UUID format - use as string (PostgreSQL will handle UUID type conversion)
+                    event_id_param = event_id
+                    logger.debug(f"Using event_id as UUID: {event_id}")
+                else:
+                    # Try integer format
+                    try:
+                        event_id_param = int(event_id)
+                        logger.debug(f"Using event_id as integer: {event_id_param}")
+                    except (ValueError, TypeError):
+                        logger.error(f"Invalid event_id format: {event_id} (expected UUID or integer)")
+                        return None
+                
                 # Filter by specific event_id for multi-date events
                 event_row = await conn.fetchrow("""
                     SELECT 
@@ -759,7 +770,7 @@ class Database:
                     WHERE p.poster_id = $1 
                         AND p.status = 'enriched'
                         AND (v.is_safe IS NULL OR v.is_safe = true)
-                """, poster_id, event_id_int)
+                """, poster_id, event_id_param)
             else:
                 # Get first event (ordered by event_datetime) for single-date or default
                 event_row = await conn.fetchrow("""
