@@ -253,6 +253,9 @@
         const posterCards = document.querySelectorAll('.poster-card');
         let pastEventCount = 0;
         
+        console.log(`🔍 Checking ${posterCards.length} poster cards for past events...`);
+        console.log(`📅 Today: ${today.toISOString().split('T')[0]}`);
+        
         posterCards.forEach(card => {
             const eventDateStr = card.dataset.eventDate;
             
@@ -267,26 +270,33 @@
             
             if (eventDate < today) {
                 pastEventCount++;
+                console.log(`⏰ Past event found: ${eventDateStr} < ${today.toISOString().split('T')[0]}`);
                 
                 // Add class to wrapper for grayscale effect
                 const wrapper = card.closest('.poster-card-wrapper');
                 if (wrapper) {
                     wrapper.classList.add('is-past-event');
+                    console.log(`✅ Added is-past-event class to wrapper`);
                 }
                 
-                // Create and add the "PAST EVENT" tape
+                // Create and add the "PAST EVENT" badge
                 const imageContainer = card.querySelector('.poster-image-container');
                 if (imageContainer && !imageContainer.querySelector('.poster-past-event-tape')) {
                     const tape = document.createElement('div');
                     tape.className = 'poster-past-event-tape';
                     tape.innerHTML = '<span class="past-event-text">PAST EVENT</span>';
                     imageContainer.appendChild(tape);
+                    console.log(`🏷️ Added PAST EVENT badge to image container`);
+                } else if (imageContainer) {
+                    console.log(`⚠️ Badge already exists or imageContainer not found`);
                 }
             }
         });
         
         if (pastEventCount > 0) {
             console.log(`🕰️  Marked ${pastEventCount} past event${pastEventCount !== 1 ? 's' : ''}`);
+        } else {
+            console.log(`ℹ️ No past events found`);
         }
     }
     

@@ -128,7 +128,7 @@ class ContextDocumentBuilder:
             sections.append(f"## USER-PROVIDED CONTEXT\n{user_context}")
         
         # Section 4: EXTERNAL CONTEXT (scraped websites)
-        # Skip if scraped_content is already a context doc (would create nesting)
+        # Preserve EXTERNAL CONTEXT from original context doc if it exists
         if scraped_content and scraped_content.strip():
             content = scraped_content.strip()
             # Check if this is already a context doc (starts with ## section headers)
@@ -137,6 +137,20 @@ class ContextDocumentBuilder:
                 external_content = self._extract_raw_content_from_context_doc(content)
                 if external_content:
                     sections.append(f"## EXTERNAL CONTEXT (from websites)\n{external_content}")
+                else:
+                    # If extraction failed, try to preserve the whole EXTERNAL CONTEXT section
+                    # This handles cases where the format might be slightly different
+                    marker = "## EXTERNAL CONTEXT"
+                    if marker in content:
+                        # Extract the entire EXTERNAL CONTEXT section including header
+                        start_idx = content.find(marker)
+                        next_section = content.find("\n## ", start_idx + len(marker))
+                        if next_section == -1:
+                            external_section = content[start_idx:].strip()
+                        else:
+                            external_section = content[start_idx:next_section].strip()
+                        if external_section:
+                            sections.append(external_section)
             else:
                 # Raw scraped content - use as-is
                 sections.append(f"## EXTERNAL CONTEXT (from websites)\n{content}")
@@ -260,21 +274,26 @@ class ContextDocumentBuilder:
             return "Free"
         
         parts = []
-        currency = pricing.get('currency', '€')
+        currency_code = pricing.get('currency', 'EUR')
+        
+        # Normalize currency display
+        currency_symbol = '€' if currency_code.upper() in ['EUR', 'EURO'] else currency_code
         
         min_price = pricing.get('min')
         max_price = pricing.get('max')
         amount = pricing.get('amount')
         
+        # Always show the price range/amount first
         if min_price is not None and max_price is not None:
-            parts.append(f"{currency}{min_price} - {currency}{max_price}")
+            parts.append(f"{currency_symbol}{min_price} - {currency_symbol}{max_price}")
         elif amount is not None:
-            parts.append(f"{currency}{amount}")
+            parts.append(f"{currency_symbol}{amount}")
         elif min_price is not None:
-            parts.append(f"From {currency}{min_price}")
+            parts.append(f"From {currency_symbol}{min_price}")
         elif max_price is not None:
-            parts.append(f"Up to {currency}{max_price}")
+            parts.append(f"Up to {currency_symbol}{max_price}")
         
+        # Add details after the price range/amount
         details = pricing.get('details', '')
         if details and 'not visible' not in details.lower():
             if parts:
@@ -282,7 +301,8 @@ class ContextDocumentBuilder:
             else:
                 parts.append(details)
         
-        return " ".join(parts)
+        # Always return price range/amount even if no details
+        return " ".join(parts) if parts else ""
     
     def _build_user_context(
         self,
@@ -357,6 +377,53 @@ class ContextDocumentBuilder:
                 )
                 line += f"\n  {brief}"
             
+            # Add social media links to context doc text
+            social_media = entity.get('social_media', {})
+            if social_media and isinstance(social_media, dict):
+                sm_links = []
+                for platform, data in social_media.items():
+                    if isinstance(data, dict) and data.get('url'):
+                        sm_links.append(f"{platform}: {data['url']}")
+                    elif isinstance(data, str) and data.startswith('http'):
+                        # Handle case where social_media is just URL string
+                        sm_links.append(f"{platform}: {data}")
+                if sm_links:
+                    line += f"\n  Social Media: {', '.join(sm_links)}"
+            
+            # For venues: Add Google Places data to context doc text
+            entity_type_lower = entity_type.lower()
+            if 'venue' in entity_type_lower:
+                google_places = entity.get('google_places', {})
+                if isinstance(google_places, dict):
+                    # Add website
+                    website = google_places.get('website') or google_places.get('websiteUri')
+                    if website:
+                        line += f"\n  Website: {website}"
+                    
+                    # Add address
+                    address = google_places.get('address') or google_places.get('formattedAddress')
+                    if address:
+                        line += f"\n  Address: {address}"
+                    
+                    # Add phone
+                    phone = google_places.get('phone') or google_places.get('internationalPhoneNumber')
+                    if phone:
+                        line += f"\n  Phone: {phone}"
+                    
+                    # Add rating
+                    rating = google_places.get('rating')
+                    user_count = google_places.get('user_rating_count') or google_places.get('userRatingCount')
+                    if rating and user_count:
+                        line += f"\n  Rating: {rating}/5 ({user_count} reviews)"
+            
+            # For musical performers: Add Spotify URL if available
+            if 'musical' in entity_type_lower or 'performer' in entity_type_lower or 'dj' in entity_type_lower or 'band' in entity_type_lower:
+                spotify = entity.get('spotify', {})
+                if isinstance(spotify, dict):
+                    spotify_url = spotify.get('artist_url') or spotify.get('url')
+                    if spotify_url:
+                        line += f"\n  Spotify: {spotify_url}"
+            
             parts.append(line)
         
         return "\n".join(parts)
@@ -407,8 +474,12 @@ class ContextDocumentBuilder:
         else:
             raw_content = context_doc[content_start:next_section].strip()
         
-        # Only return if it looks like raw scraped content
-        if raw_content.startswith("FROM ") or "URL:" in raw_content[:50]:
+        # Return the raw content if it looks like scraped content
+        # Check for common patterns: "FROM USER URL", "FROM QR CODE", or content with URLs
+        if (raw_content.startswith("FROM ") or 
+            "URL:" in raw_content[:100] or 
+            "http" in raw_content[:200] or
+            len(raw_content) > 100):  # If it's substantial content, likely scraped
             return raw_content
         
         return ""

@@ -268,37 +268,53 @@ class EventDescriptionEnhancer:
         # Build final prompt
         context_block = '\n'.join(sections)
         
-        prompt = f"""Synthesize factual information about this event into a clear, informative description.
+        prompt = f"""Synthesize factual information about this EVENT into a clear, concise description focused on the event itself.
 
 {context_block}
 
-STRUCTURE (use inverted pyramid - most important first):
-Write 2-3 short paragraphs, 80-120 words total.
+CRITICAL: This description appears in the EVENT INFORMATION section. Detailed entity information (performers, venues) is shown separately in their own sections. The event description should focus on THE EVENT, not the entities.
 
-Paragraph 1 (WHAT):
-- First sentence: Event format + genre/style + key performers/organizers
-- What attendees will experience
+STRUCTURE:
+Write 1-2 informative paragraphs, 80-120 words total. Focus on the event format, experience, and what happens at the event.
 
-Paragraph 2 (WHO):
-- Brief context about performers/artists (1 sentence each, max 2 performers)
-- Include genres from enriched data
+Paragraph 1 (EVENT FORMAT & EXPERIENCE):
+- What type of event this is (concert, workshop, exhibition, etc.)
+- Event format and structure (e.g., "live performance", "multi-act lineup", "interactive workshop")
+- What attendees will experience at the event
+- Atmosphere and style of the event (from vision context, not entity details)
+- Brief mention of key entities by name and role ONLY (e.g., "features headliner xyz" or "with support from abc") - NO biographical details
 
-Paragraph 3 (WHERE - if enriched):
-- Venue name and character (1-2 sentences)
+Paragraph 2 (EVENT CONTEXT - if available):
+- Event-specific context, format details, or notable aspects
+- Historical or cultural context about the event itself (not the entities)
+- Special event features or format elements
+- Only include information NOT already covered in entity sections
 
 WRITING PRINCIPLES:
-- Lead with most important: what this event is
-- Use active voice: "features" not "is featured"
-- Be direct and declarative: "X is a Y" not "X is identified as a Y" or "X is known as a Y"
-- Avoid hedging language: no "is identified as", "is considered", "is known for", "appears to be", "is listed as"
-- Keep sentences under 20 words
+- Focus on THE EVENT: what happens, the format, the experience, the atmosphere
+- Mention entity names ONLY with their role (headliner, support, special guest) - NO biographical details
+- DO NOT include: entity backgrounds, entity genres, entity popularity, entity career details, entity achievements
+- Use factual language: "features", "includes", "presents", "takes place at"
+- Avoid marketing phrases and subjective adjectives
+- Avoid hedging language: no "is identified as", "is considered", "is known for"
+- Keep sentences under 25 words
 - Present tense only
-- No marketing language, no calls-to-action
 - NEVER INVENT INFORMATION: Only write facts from the provided data
 - If limited data is available, write shorter descriptions - do not pad with speculation
 
-EXCLUDE (shown as structured data):
-- Dates, times, pricing, addresses
+EXCLUDE FROM EVENT DESCRIPTION (these belong in entity sections):
+- Entity biographical information, backgrounds, career details
+- Entity genres, popularity metrics, follower counts
+- Entity achievements, awards, notable works
+- Detailed entity descriptions (shown in entity sections)
+- Venue detailed descriptions (shown in venue section)
+- Dates, times, pricing, addresses (shown in structured fields)
+- Social media links (shown in entity sections)
+
+ENTITY MENTIONS:
+- When mentioning entities, use format: "features [name] as [role]" or "with [name]"
+- Keep entity mentions brief - one sentence maximum per entity
+- Do NOT expand on entity details - readers can see full entity information in the entity sections
 
 Return ONLY the description, no JSON, no preamble."""
         

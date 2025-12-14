@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Confidence threshold for entity filtering (filter out low-confidence entities)
-CONFIDENCE_THRESHOLD = 0.80
+# Lowered to 0.70 to include supporting artists/DJs that may have slightly lower confidence
+# but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
+CONFIDENCE_THRESHOLD = 0.70
 
 
 def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
@@ -763,6 +765,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.event_page_url,
                         v.vision_context
                     FROM posters p
                     LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
@@ -786,6 +789,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.event_page_url,
                         v.vision_context
                     FROM posters p
                     LEFT JOIN events e ON p.poster_id = e.poster_id
@@ -835,6 +839,28 @@ class Database:
                     name
             """, poster_id, CONFIDENCE_THRESHOLD)
             
+            # Parse user_provided_urls (handle nested lists from JSONB)
+            user_provided_urls_raw = event_row.get('user_provided_urls')
+            user_provided_urls = None
+            if user_provided_urls_raw:
+                # Handle case where JSONB might be a nested list or already flat
+                if isinstance(user_provided_urls_raw, list):
+                    # Flatten nested lists if needed
+                    flat_urls = []
+                    for item in user_provided_urls_raw:
+                        if isinstance(item, list):
+                            flat_urls.extend([str(url) for url in item])
+                        else:
+                            flat_urls.append(str(item))
+                    user_provided_urls = flat_urls if flat_urls else None
+                else:
+                    # If it's a string, try to parse it
+                    user_provided_urls = self._parse_json(user_provided_urls_raw)
+                    if isinstance(user_provided_urls, list):
+                        user_provided_urls = [str(url) for url in user_provided_urls]
+                    else:
+                        user_provided_urls = None
+            
             # Build Poster object with new fields (safe access for nullable columns)
             poster = Poster(
                 poster_id=str(event_row['poster_id']),
@@ -849,7 +875,7 @@ class Database:
                 audience_tags=event_row.get('audience_tags'),
                 website_url=event_row.get('website_url'),
                 website_source=event_row.get('website_source'),
-                user_provided_urls=event_row.get('user_provided_urls'),
+                user_provided_urls=user_provided_urls,
                 ticketing_url=event_row.get('ticketing_url'),
                 enriched_at=event_row.get('enriched_at')
             )
@@ -919,6 +945,7 @@ class Database:
                     location=event_row.get('location'),
                     performers=event_row.get('performers'),
                     pricing=pricing_value,
+                    event_page_url=event_row.get('event_page_url'),
                     is_recurring=event_row.get('is_recurring', False),
                     recurrence_pattern=event_row.get('recurrence_pattern'),
                     is_multi_day=event_row.get('is_multi_day', False)
@@ -936,7 +963,8 @@ class Database:
                     event_datetimes=None,
                     location=None,
                     performers=None,
-                    pricing=None
+                    pricing=None,
+                    event_page_url=None
                 )
             
             # Build Entity objects - parse JSONB strings (safe parsing)
