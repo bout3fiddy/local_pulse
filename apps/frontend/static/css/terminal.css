@@ -892,6 +892,57 @@ footer.footer {
     letter-spacing: 0.1em;
 }
 
+/* Past Event Tape - Red horizontal stripe across middle */
+.poster-past-event-tape {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+    width: 100%;
+    background: linear-gradient(
+        to bottom,
+        rgba(220, 38, 38, 0.95) 0%, 
+        rgba(239, 68, 68, 0.95) 100%
+    );
+    border-top: 2px solid rgba(255, 255, 255, 0.3);
+    border-bottom: 2px solid rgba(0, 0, 0, 0.5);
+    padding: 0.8em 0;
+    z-index: 10; /* Above image but below hover overlays */
+    pointer-events: none; /* Don't block clicks */
+    box-shadow: 
+        0 4px 12px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.past-event-text {
+    display: block;
+    text-align: center;
+    font-family: 'Berkeley Mono', monospace;
+    font-size: 1.1em;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    color: #ffffff;
+    text-shadow: 
+        2px 2px 4px rgba(0, 0, 0, 0.8),
+        0 0 8px rgba(220, 38, 38, 0.6);
+    text-transform: uppercase;
+}
+
+/* Subtle grayscale effect on past event images */
+.poster-card-wrapper.is-past-event .poster-image-container img {
+    filter: grayscale(40%) brightness(0.85);
+    opacity: 0.9;
+    transition: filter 0.3s ease, opacity 0.3s ease;
+}
+
+/* Keep tape visible but adjust counter-transform on card hover */
+.poster-card:hover .poster-past-event-tape {
+    transform: translateY(-50%) translateY(6px) scale(0.9709);
+}
+
 /* Event Type Badge Overlay (bottom-right on poster) */
 /* Hidden by default, shown on hover for desktop or when previewed on mobile */
 .poster-type-badge {
