@@ -275,11 +275,11 @@ async def process_posters(request: ProcessRequest = ProcessRequest()):
         raise HTTPException(status_code=503, detail="Worker not initialized")
     
     try:
-        # Always use three-stage enrichment with pre-computed vision data
-        logger.info("Using three-stage enrichment (with pre-computed vision data)")
-        from apps.enrichment.enrichment.enrichment_with_vision import EnrichmentWithVision
+        # Use DeepEnrichmentProcessor for Stage 3 enrichment
+        logger.info("Using DeepEnrichmentProcessor for enrichment")
+        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
         
-        enricher = EnrichmentWithVision(_worker.db_pool)
+        processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
         
         # Fetch posters with pending_enrichment status and completed vision
         async with _worker.db_pool.acquire() as conn:
@@ -296,15 +296,14 @@ async def process_posters(request: ProcessRequest = ProcessRequest()):
         processed = 0
         for poster_row in posters:
             poster_id = str(poster_row['poster_id'])
-            success, enrichment_data, error = await enricher.enrich_poster(poster_id)
+            result = await processor.process(poster_id, force=False)
             
-            if success and enrichment_data:
-                await enricher.store_enrichment_results(poster_id, enrichment_data)
+            if result.success:
                 _worker.stats['successful'] += 1
                 processed += 1
             else:
                 _worker.stats['failed'] += 1
-                await _worker.mark_failed(poster_id, error or "Unknown error")
+                await _worker.mark_failed(poster_id, result.error or "Unknown error")
         
         return {
             "status": "success",

@@ -87,6 +87,9 @@
                 {% if event.is_recurring %}
                 <span class="tag tag-recurring tag-pill">RECURRING</span>
                 {% endif %}
+                {% if event.is_series_instance %}
+                <span class="tag tag-series tag-pill">SERIES</span>
+                {% endif %}
                 {% if event.is_multi_day %}
                 <span class="tag tag-multi-day tag-pill">MULTI-DAY</span>
                 {% endif %}

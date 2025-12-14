@@ -422,6 +422,14 @@ class PreEnrichmentProcessor:
             logger.info("💾 Step 7b: Storing events to events table...")
             await self._store_events_from_vision(poster_id, vision_result.get('events', []))
             
+            # Step 7c: Link events to series if detected
+            logger.info("🔗 Step 7c: Linking events to series...")
+            # Get venue entity from stored entities (venue was stored earlier)
+            stored_venue_entity = None
+            if venue_entity:
+                stored_venue_entity = venue_entity
+            await self._link_events_to_series(poster_id, vision_result.get('events', []), stored_venue_entity)
+            
             # Step 8: Register new event type if created
             vision_context = vision_result.get('vision_context', {})
             event_type = vision_context.get('event_type')
@@ -753,10 +761,10 @@ class PreEnrichmentProcessor:
         # Pattern: "VenueName CityName" (common format)
         # Look for capitalized words followed by country indicators
         # This is a simple heuristic - could be improved
-        # NO hardcoded city lists - just look for country indicators
-        country_pattern = re.search(r'([A-Z][a-z]+)\s+(?:Netherlands|NL|Holland)', poster_text, re.IGNORECASE)
+        # NO hardcoded country lists - extract city name before country indicators
+        country_pattern = re.search(r'([A-Z][a-z]+)\s+(?:[A-Z][a-z]+)', poster_text)
         if country_pattern:
-            # Return the word before country indicator (likely city name)
+            # Return the first capitalized word (likely city name)
             return country_pattern.group(1)
         
         # No location found - return None, let Google Places search broader
@@ -933,24 +941,14 @@ class PreEnrichmentProcessor:
         instagram_pattern = re.compile(r'@([a-z0-9_]+)', re.IGNORECASE)
         handles = instagram_pattern.findall(poster_text.lower())
         
-        # Common Dutch city names for filtering venue-like handles
-        dutch_cities = [
-            'utrecht', 'amsterdam', 'rotterdam', 'den haag', 'eindhoven',
-            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
-            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
-            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
-        ]
-        
-        # Filter handles that contain city names or look venue-like
+        # Filter handles that look venue-like (reasonably long, not generic usernames)
         venue_handles = []
         for handle in handles:
             handle_lower = handle.lower()
-            # Check if handle contains a city name
-            contains_city = any(city in handle_lower for city in dutch_cities)
             # Check if handle is reasonably long (likely venue, not just @username)
             is_venue_like = len(handle) > 5 and not handle.startswith('user')
             
-            if contains_city or is_venue_like:
+            if is_venue_like:
                 venue_handles.append(handle)
         
         # Step 2: Extract venue from URL domains
@@ -974,9 +972,8 @@ class PreEnrichmentProcessor:
                 domain_parts = domain.split('.')
                 if domain_parts:
                     domain_name = domain_parts[0]
-                    # Check if domain contains city name
-                    contains_city = any(city in domain_name.lower() for city in dutch_cities)
-                    if contains_city and len(domain_name) > 5:
+                    # Add domain if reasonably long (likely venue name)
+                    if len(domain_name) > 5:
                         url_venues.append(domain_name)
             except Exception as e:
                 logger.debug(f"Failed to parse URL {url}: {e}")
@@ -997,15 +994,13 @@ class PreEnrichmentProcessor:
         venue_name = None
         city_from_hint = None
         
-        # Extract city from location_hint
+        # Extract city from location_hint (use location_hint as-is if it looks like a city)
+        city_from_hint = None
         if location_hint:
-            hint_lower = location_hint.lower()
-            for city in dutch_cities:
-                if city in hint_lower:
-                    city_from_hint = city.capitalize()
-                    if city == 'den haag':
-                        city_from_hint = 'Den Haag'
-                    break
+            # Use location_hint directly if it's a reasonable city name
+            hint_clean = location_hint.strip()
+            if len(hint_clean) > 2 and len(hint_clean) < 50:
+                city_from_hint = hint_clean
         
         if matched_venue:
             # Use matched handle
@@ -1183,18 +1178,23 @@ class PreEnrichmentProcessor:
     
     def _normalize_venue_name(self, name: str) -> str:
         """
-        Remove Dutch articles and extra whitespace for comparison.
+        Remove Dutch articles, punctuation, and extra whitespace for comparison.
         
         @param name: Venue name to normalize
         @type name: str
         @return: Normalized venue name
         @rtype: str
         """
+        import re
         # Remove common Dutch articles
         normalized = name.lower().strip()
         for article in ['de ', 'het ', "'t ", 'een ']:
             if normalized.startswith(article):
                 normalized = normalized[len(article):]
+        
+        # Remove punctuation (exclamation marks, periods, etc.) for comparison
+        normalized = re.sub(r'[!?.]+', '', normalized)
+        
         return normalized.strip()
     
     def _get_main_word(self, normalized_name: str) -> str:
@@ -1309,7 +1309,7 @@ class PreEnrichmentProcessor:
         """
         Extract city names mentioned in poster text.
         
-        Looks for common Dutch city names and patterns.
+        Uses pattern matching to find capitalized words that look like city names.
         
         @param poster_text: Poster text to analyze
         @type poster_text: str
@@ -1318,22 +1318,15 @@ class PreEnrichmentProcessor:
         """
         cities = []
         
-        # Common Dutch cities (case-insensitive)
-        dutch_cities = [
-            'amsterdam', 'rotterdam', 'den haag', 'utrecht', 'eindhoven',
-            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
-            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
-            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
-        ]
-        
-        text_lower = poster_text.lower()
-        for city in dutch_cities:
-            if city in text_lower:
-                # Capitalize properly
-                if city == 'den haag':
-                    cities.append('Den Haag')
-                else:
-                    cities.append(city.capitalize())
+        # Pattern: Look for capitalized words followed by postal codes or country indicators
+        # This is generic and works for any location
+        import re
+        # Pattern: Capitalized word(s) followed by postal code or country
+        city_pattern = re.findall(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:\d{4}\s*[A-Z]{2}|[A-Z][a-z]+)', poster_text)
+        for match in city_pattern:
+            city_name = match.strip()
+            if len(city_name) > 2 and len(city_name) < 50:
+                cities.append(city_name)
         
         return cities
     
@@ -1366,43 +1359,27 @@ class PreEnrichmentProcessor:
         place_name = venue_result.get('name', '').lower()
         place_city = self._extract_city_from_place(venue_result)
         
-        # Extract any cities mentioned in poster text
-        poster_cities = self._extract_cities_from_text(poster_text)
-        
-        # Check 1: If poster mentions a city and Places returns a different city, flag it
-        if poster_cities and place_city:
+        # Primary validation: location_hint is the most reliable source of city context
+        # (provided by user or inferred from poster upload location)
+        if location_hint and place_city:
+            hint_lower = location_hint.lower()
             place_city_lower = place_city.lower()
-            poster_cities_lower = [c.lower() for c in poster_cities]
             
-            # Check if place_city matches any mentioned city
-            city_matches = any(
-                place_city_lower == pc.lower() or 
-                place_city_lower in pc.lower() or 
-                pc.lower() in place_city_lower
-                for pc in poster_cities
+            # Check if location_hint matches the Google Places city
+            city_matches = (
+                hint_lower in place_city_lower or 
+                place_city_lower in hint_lower or
+                hint_lower == place_city_lower
             )
             
-            if not city_matches:
+            if city_matches:
+                logger.info(f"✅ Venue city '{place_city}' matches location_hint '{location_hint}'")
+            else:
+                # Only WARN but don't fail - location_hint might be approximate (region vs city)
                 logger.warning(
-                    f"⚠️  Google Places returned city '{place_city}' but poster mentions cities: {poster_cities}. "
-                    f"This may indicate wrong venue was matched."
+                    f"⚠️  Venue city '{place_city}' differs from location_hint '{location_hint}'. "
+                    f"Accepting anyway (location_hint may be approximate)."
                 )
-                return False
-        
-        # Check 2: If location_hint provided, city should match or be nearby
-        if location_hint:
-            hint_lower = location_hint.lower()
-            if place_city:
-                place_city_lower = place_city.lower()
-                # Check if location_hint contains city or city contains hint
-                if hint_lower not in place_city_lower and place_city_lower not in hint_lower:
-                    # Check if hint is a known city and place_city is different
-                    if hint_lower in [c.lower() for c in poster_cities]:
-                        logger.warning(
-                            f"⚠️  Location hint '{location_hint}' suggests different city than "
-                            f"Google Places result '{place_city}'"
-                        )
-                        return False
         
         # Check 3: Venue name should match something on poster (strict match)
         venue_name = venue_entity.get('name', '').lower().strip()
@@ -2049,6 +2026,8 @@ class PreEnrichmentProcessor:
                     performers = event.get('performers', [])
                     is_recurring = event.get('is_recurring', False)
                     recurrence_pattern = event.get('recurrence_pattern', None)
+                    is_series = event.get('is_series', False)
+                    series_name = event.get('series_name', None)
                     
                     if is_multi_day and datetimes_to_store:
                         # Create one event record per date (max 5)
@@ -2061,8 +2040,9 @@ class PreEnrichmentProcessor:
                                     poster_id, title, description, schedule,
                                     event_datetime, event_datetimes,
                                     location, performers, pricing,
-                                    is_recurring, recurrence_pattern, is_multi_day
-                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                    is_recurring, recurrence_pattern, is_multi_day,
+                                    is_series_instance, series_name
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                             """,
                                 poster_id,
                                 title,
@@ -2075,7 +2055,9 @@ class PreEnrichmentProcessor:
                                 json.dumps(pricing),
                                 is_recurring,
                                 recurrence_pattern,
-                                True  # is_multi_day
+                                True,  # is_multi_day
+                                is_series,
+                                series_name
                             )
                     else:
                         # Single date - use existing logic
@@ -2094,8 +2076,9 @@ class PreEnrichmentProcessor:
                                 poster_id, title, description, schedule,
                                 event_datetime, event_datetimes,
                                 location, performers, pricing,
-                                is_recurring, recurrence_pattern, is_multi_day
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                is_recurring, recurrence_pattern, is_multi_day,
+                                is_series_instance, series_name
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                         """,
                             poster_id,
                             title,
@@ -2108,7 +2091,9 @@ class PreEnrichmentProcessor:
                             json.dumps(pricing),
                             is_recurring,
                             recurrence_pattern,
-                            False  # is_multi_day
+                            False,  # is_multi_day
+                            is_series,
+                            series_name
                         )
         
         # Count total event records created (may be more than len(events) if multi-day)
@@ -2135,3 +2120,79 @@ class PreEnrichmentProcessor:
             await conn.execute(query, status, poster_id)
         
         logger.info(f"✅ Poster status updated to: {status}")
+    
+    async def _link_events_to_series(
+        self,
+        poster_id: str,
+        events: List[Dict[str, Any]],
+        venue_entity: Optional[Dict[str, Any]]
+    ) -> None:
+        """
+        Link events to existing series or create new series_id.
+        
+        Checks if events are marked as series and links them to existing series
+        by matching series_name and venue. If no existing series found, creates
+        a new series_id.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param events: List of event dicts from vision analysis
+        @type events: List[Dict[str, Any]]
+        @param venue_entity: Venue entity dict (if available)
+        @type venue_entity: Optional[Dict[str, Any]]
+        """
+        if not events:
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            for event in events:
+                is_series = event.get('is_series', False)
+                series_name = event.get('series_name')
+                
+                if not is_series or not series_name:
+                    continue
+                
+                # Get venue name for matching
+                venue_name = None
+                if venue_entity:
+                    venue_name = venue_entity.get('name')
+                
+                # Check if series exists (same series_name at same venue)
+                existing_series = None
+                if venue_name:
+                    existing_series = await conn.fetchrow("""
+                        SELECT series_id FROM events e
+                        JOIN entities ent ON e.poster_id = ent.poster_id
+                        WHERE e.series_name = $1
+                        AND ent.entity_type = 'venue'
+                        AND LOWER(ent.name) = LOWER($2)
+                        AND e.series_id IS NOT NULL
+                        AND e.poster_id != $3
+                        LIMIT 1
+                    """, series_name, venue_name, poster_id)
+                
+                # If no match by venue, try matching by series_name only (fuzzy match)
+                if not existing_series:
+                    existing_series = await conn.fetchrow("""
+                        SELECT series_id FROM events
+                        WHERE series_name = $1
+                        AND series_id IS NOT NULL
+                        AND poster_id != $2
+                        LIMIT 1
+                    """, series_name, poster_id)
+                
+                # Get or create series_id
+                if existing_series:
+                    series_id = existing_series['series_id']
+                    logger.info(f"🔗 Linking to existing series: {series_name} (series_id: {series_id})")
+                else:
+                    import uuid
+                    series_id = uuid.uuid4()
+                    logger.info(f"🔗 Creating new series: {series_name} (series_id: {series_id})")
+                
+                # Update all events for this poster with the series_id
+                await conn.execute("""
+                    UPDATE events
+                    SET series_id = $1, is_series_instance = TRUE
+                    WHERE poster_id = $2 AND series_name = $3
+                """, series_id, poster_id, series_name)

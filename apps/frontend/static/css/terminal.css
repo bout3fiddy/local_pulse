@@ -1582,6 +1582,11 @@ footer.footer {
     /* Colors will be set by JavaScript via getEventTypeColor() */
 }
 
+.tag-series {
+    background-color: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
 .tag-recurring {
     background: #f59e0b;
     color: white;
@@ -1593,6 +1598,12 @@ footer.footer {
     background: #f59e0b !important;
     color: white !important;
     border-color: #f59e0b !important;
+}
+
+.poster-type-badge .tag-series {
+    background-color: var(--accent-purple) !important;
+    color: var(--bg-primary) !important;
+    border-color: var(--accent-purple) !important;
 }
 
 .poster-type-badge .tag-multi-day {

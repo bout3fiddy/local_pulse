@@ -75,10 +75,13 @@
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; margin-bottom: 1em;">
             <div style="flex: 1;">
                 <h1 class="event-title-large hover-effect" style="margin: 0 0 0.5em 0;">▓▓ {{ event.title|upper }} ▓▓</h1>
-                {% if event.is_recurring or event.is_multi_day %}
+                {% if event.is_recurring or event.is_multi_day or event.is_series_instance %}
                 <div style="display: flex; gap: 0.5em; flex-wrap: wrap;">
                     {% if event.is_recurring %}
                     <span class="tag tag-recurring tag-pill">RECURRING</span>
+                    {% endif %}
+                    {% if event.is_series_instance %}
+                    <span class="tag tag-series tag-pill">SERIES</span>
                     {% endif %}
                     {% if event.is_multi_day %}
                     <span class="tag tag-multi-day tag-pill">MULTI-DAY</span>
@@ -676,15 +679,24 @@
                         
                         {# Spotify #}
                         {% if artist.spotify is mapping and artist.spotify.get('url') %}
-                        <a href="{{ artist.spotify.url }}" target="_blank" class="social-link">
-                            [SPOTIFY]
-                        </a>
+                            {% set has_tracks = artist.spotify.get('top_tracks') and artist.spotify.top_tracks|length > 0 %}
+                            {% set has_albums = artist.spotify.get('albums') and artist.spotify.albums|length > 0 %}
+                            {% set followers = artist.spotify.get('followers', 0) %}
+                            {% set popularity = artist.spotify.get('popularity', 0) %}
+                            {% set has_sufficient_followers = followers >= 10 and popularity >= 5 %}
+                            {% if has_tracks or has_albums or has_sufficient_followers %}
+                            <a href="{{ artist.spotify.url }}" target="_blank" class="social-link">
+                                [SPOTIFY]
+                            </a>
+                            {% endif %}
                         {% endif %}
                     </div>
                 </div>
 
-                {# Spotify Embed - only if spotify.url exists #}
+                {# Spotify Embed - only if spotify.url exists and has at least 1 track #}
                 {% if artist.spotify is mapping and artist.spotify.get('url') %}
+                    {% set has_tracks = artist.spotify.get('top_tracks') and artist.spotify.top_tracks|length > 0 %}
+                    {% if has_tracks %}
                 <div class="artist-spotify-section">
                     <div class="spotify-container-compact">
                         <div class="spotify-header">

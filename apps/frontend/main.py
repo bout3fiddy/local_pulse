@@ -56,14 +56,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
         # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), gstatic (Firebase), apis.google.com (Google Sign-In)
         # frame-src allows Spotify embeds, Google Sign-In popup, and Firebase Auth popup (firebaseapp.com)
-        # connect-src allows Firebase auth, Google APIs, and Cloud Run services (ingestion API)
+        # connect-src allows Firebase auth, Google APIs, Cloud Run services (ingestion API), and localhost for local dev
+        connect_src = "'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://*.run.app https://apis.google.com"
+        if os.getenv("LOCAL_MODE") == "true":
+            connect_src += " http://localhost:* ws://localhost:*"
+        
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com https://apis.google.com; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
-            "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://*.run.app https://apis.google.com; "
+            f"connect-src {connect_src}; "
             "font-src 'self';"
         )
         

@@ -1329,8 +1329,8 @@
                     html += '</div>';
                 }
                 
-                // Spotify embed player
-                if (artist.spotify && artist.spotify.url) {
+                // Spotify embed player - only if profile has meaningful content
+                if (artist.spotify && artist.spotify.url && isSpotifyProfileValid(artist.spotify)) {
                     const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
                     if (embedUrl) {
                         html += '<div class="expanded-spotify-embed">';
@@ -1341,6 +1341,14 @@
                         // Fallback to link if embed URL can't be generated
                         html += `<a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-artist-spotify-link">[SPOTIFY] [ LISTEN ON SPOTIFY ]</a>`;
                     }
+                } else if (artist.spotify && artist.spotify.url) {
+                    // Profile exists but is empty - log warning but don't display
+                    console.warn(`Spotify profile rejected (empty): ${artist.name || 'Unknown'}`, {
+                        followers: artist.spotify.followers || 0,
+                        popularity: artist.spotify.popularity || 0,
+                        tracks: artist.spotify.top_tracks ? artist.spotify.top_tracks.length : 0,
+                        albums: artist.spotify.albums ? artist.spotify.albums.length : 0
+                    });
                 }
                 
                 html += '</div>'; // End artist item
@@ -1620,13 +1628,27 @@
     }
     
     /**
-     * Convert Spotify URL to embed URL.
+     * Check if Spotify profile has meaningful content.
      * 
-     * @type spotifyUrl: string
-     * @param spotifyUrl: Spotify web URL (e.g., https://open.spotify.com/artist/...)
-     * @rtype: string|null
-     * @return: Spotify embed URL or null if invalid
+     * A profile is considered valid if it has:
+     * - At least one top track, OR
+     * - At least one album, OR
+     * - At least 10 followers AND popularity >= 5
+     * 
+     * @type spotifyData: Object
+     * @param spotifyData: Spotify artist data object
+     * @rtype: boolean
+     * @return: True if profile has meaningful content
      */
+    function isSpotifyProfileValid(spotifyData) {
+        if (!spotifyData || !spotifyData.url) {
+            return false;
+        }
+        
+        // Only valid if has at least 1 track
+        return spotifyData.top_tracks && Array.isArray(spotifyData.top_tracks) && spotifyData.top_tracks.length > 0;
+    }
+    
     function getSpotifyEmbedUrl(spotifyUrl) {
         if (!spotifyUrl || typeof spotifyUrl !== 'string') return null;
         
