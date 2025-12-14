@@ -111,8 +111,6 @@ class DeepEnrichmentProcessor:
             self.web_search_extractor = get_web_search_extractor(
                 provider=config.web_search_provider,
                 exa_api_key=config.exa_api_key,
-                google_cse_api_key=config.google_cse_api_key,
-                google_cse_id=config.google_cse_id,
             )
         except Exception as e:
             logger.warning(f"Web search not available: {e}")
@@ -166,6 +164,7 @@ class DeepEnrichmentProcessor:
             # Extract region from location_hint or default to 'NL'
             region = self._extract_region(poster_metadata.get('location_hint'))
             location_hint = poster_metadata.get('location_hint')
+            user_provided_urls = poster_metadata.get('user_provided_urls')
             
             # Step 2: Get top 5 entities (excluding venues)
             # Per architecture: LLM should rank entities, but we use vision's importance_score
@@ -208,6 +207,7 @@ class DeepEnrichmentProcessor:
                     entity, 
                     region, 
                     location_hint,
+                    user_provided_urls=user_provided_urls,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
@@ -423,7 +423,7 @@ class DeepEnrichmentProcessor:
         @rtype: Optional[Dict[str, Any]]
         """
         query = """
-            SELECT location_hint, region
+            SELECT location_hint, region, user_provided_urls
             FROM posters
             WHERE poster_id = $1
         """
@@ -448,18 +448,18 @@ class DeepEnrichmentProcessor:
         if not location_hint:
             return 'NL'
         
-        # Extract country code from location hint (more robust parsing needed)
-        # For now, assume Netherlands for common Dutch cities
-        dutch_cities = ['amsterdam', 'utrecht', 'rotterdam', 'den haag', 'the hague']
-        if location_hint and any(city in location_hint.lower() for city in dutch_cities):
-            return 'NL'
-        return location_hint[:2].upper() if len(location_hint) >= 2 else 'NL'
+        # Extract country code from location hint
+        # Use first 2 characters if available, otherwise default to NL for backwards compatibility
+        if location_hint and len(location_hint) >= 2:
+            return location_hint[:2].upper()
+        return 'NL'
     
     async def _enrich_with_cache(
         self,
         entity: Dict[str, Any],
         region: str,
         location_hint: Optional[str] = None,
+        user_provided_urls: Optional[List[str]] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
@@ -499,7 +499,8 @@ class DeepEnrichmentProcessor:
         enriched_data = await self._run_enrichment_providers(
             entity, 
             region, 
-            location_hint,
+            location_hint=location_hint,
+            user_provided_urls=user_provided_urls,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage
@@ -626,6 +627,7 @@ class DeepEnrichmentProcessor:
         entity: Dict[str, Any],
         region: str,
         location_hint: Optional[str] = None,
+        user_provided_urls: Optional[List[str]] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None
@@ -678,16 +680,64 @@ class DeepEnrichmentProcessor:
                     
                     artist_id = best_artist.get('id', '')
                     if artist_id:
-                        spotify_url = f"https://open.spotify.com/artist/{artist_id}"
-                        enriched['spotify'] = {
-                            'url': spotify_url,
-                            'uri': best_artist.get('uri', ''),
-                            'genres': best_artist.get('genres', []),
-                            'followers': best_artist.get('followers', {}).get('total', 0),
-                            'popularity': best_artist.get('popularity', 0),
-                            'name': best_artist.get('name', entity_name)
-                        }
-                        logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                        # Fetch full artist details including top tracks for validation
+                        try:
+                            artist_details = self.spotify_extractor.get_artist_details(
+                                artist_id=artist_id,
+                                include_top_tracks=True,
+                                max_tracks=3,
+                                poster_id=poster_id,
+                                run_id=run_id,
+                                stage=stage
+                            )
+                            
+                            # Build Spotify data structure
+                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+                            spotify_data = {
+                                'url': spotify_url,
+                                'uri': best_artist.get('uri', ''),
+                                'genres': best_artist.get('genres', []),
+                                'followers': artist_details.get('followers', {}).get('total', 0),
+                                'popularity': artist_details.get('popularity', 0),
+                                'name': best_artist.get('name', entity_name),
+                                'top_tracks': artist_details.get('top_tracks', {}).get('tracks', []),
+                                'albums': artist_details.get('albums', {}).get('items', [])
+                            }
+                            
+                            # Validate profile has meaningful content
+                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
+                                enriched['spotify'] = spotify_data
+                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                            else:
+                                logger.warning(
+                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
+                                    f"(followers: {spotify_data.get('followers', 0)}, "
+                                    f"popularity: {spotify_data.get('popularity', 0)}, "
+                                    f"tracks: {len(spotify_data.get('top_tracks', []))}, "
+                                    f"albums: {len(spotify_data.get('albums', []))})"
+                                )
+                        except Exception as e:
+                            logger.warning(f"     ⚠️  Failed to fetch Spotify details for validation: {e}")
+                            # Fallback: use basic data and validate
+                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+                            spotify_data = {
+                                'url': spotify_url,
+                                'uri': best_artist.get('uri', ''),
+                                'genres': best_artist.get('genres', []),
+                                'followers': best_artist.get('followers', {}).get('total', 0),
+                                'popularity': best_artist.get('popularity', 0),
+                                'name': best_artist.get('name', entity_name)
+                            }
+                            
+                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
+                                enriched['spotify'] = spotify_data
+                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                            else:
+                                logger.warning(
+                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
+                                    f"(followers: {spotify_data.get('followers', 0)}, "
+                                    f"popularity: {spotify_data.get('popularity', 0)})"
+                                )
             except Exception as e:
                 logger.warning(f"     ⚠️  Spotify search failed: {e}")
         
@@ -715,7 +765,69 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"     ⚠️  Web search failed: {e}")
         
+        # Check user-provided URLs for entity relevance
+        if user_provided_urls:
+            entity_name_lower = entity_name.lower().strip()
+            for url in user_provided_urls:
+                if not url:
+                    continue
+                # Flatten nested lists if needed
+                if isinstance(url, list):
+                    url_list = url
+                else:
+                    url_list = [url]
+                
+                for url_str in url_list:
+                    url_str = str(url_str).strip()
+                    if not url_str:
+                        continue
+                    
+                    # Check if URL mentions entity name or entity name is in URL domain
+                    url_lower = url_str.lower()
+                    # Simple heuristic: check if entity name appears in URL
+                    if entity_name_lower in url_lower or self._url_relevant_to_entity(url_str, entity_name):
+                        # Add to social_media if not already present
+                        if 'social_media' not in enriched:
+                            enriched['social_media'] = {}
+                        if 'website' not in enriched['social_media'] or not enriched['social_media']['website']:
+                            enriched['social_media']['website'] = {'url': url_str, 'source': 'user_provided'}
+                            logger.info(f"     🔗 Linked user-provided URL to entity: {url_str}")
+                        break
+        
         return enriched
+    
+    def _url_relevant_to_entity(self, url: str, entity_name: str) -> bool:
+        """
+        Check if a URL is relevant to an entity.
+        
+        Simple heuristic: checks if entity name appears in URL domain or path.
+        
+        @param url: URL to check
+        @type url: str
+        @param entity_name: Entity name to match
+        @type entity_name: str
+        @return: True if URL appears relevant to entity
+        @rtype: bool
+        """
+        try:
+            from urllib.parse import urlparse
+            parsed = urlparse(url.lower())
+            domain = parsed.netloc.replace('www.', '')
+            path = parsed.path.lower()
+            
+            entity_name_lower = entity_name.lower().strip()
+            # Extract main words from entity name (remove common words)
+            entity_words = [w for w in entity_name_lower.split() if len(w) > 3]
+            
+            # Check if any entity word appears in domain or path
+            for word in entity_words:
+                if word in domain or word in path:
+                    return True
+            
+            return False
+        except Exception:
+            # If URL parsing fails, do simple substring check
+            return entity_name.lower() in url.lower()
     
     def _is_useful_content(
         self,
@@ -870,6 +982,14 @@ Respond with ONLY "USEFUL" or "FILLER"."""
         
         async with self.db_pool.acquire() as conn:
             async with conn.transaction():
+                # Preserve existing series_id and series_name before deleting
+                existing_series = await conn.fetchrow("""
+                    SELECT series_id, series_name, is_series_instance
+                    FROM events
+                    WHERE poster_id = $1
+                    LIMIT 1
+                """, poster_id)
+                
                 # Delete existing events for this poster (idempotency)
                 await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
                 
@@ -969,6 +1089,15 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     performers = event.get('performers', [])
                     is_recurring = event.get('is_recurring', False)
                     recurrence_pattern = event.get('recurrence_pattern', None)
+                    # Preserve series fields from existing event if available, otherwise use vision data
+                    if existing_series and existing_series['series_id']:
+                        is_series = existing_series['is_series_instance']
+                        series_name = existing_series['series_name']
+                        series_id = existing_series['series_id']
+                    else:
+                        is_series = event.get('is_series', False)
+                        series_name = event.get('series_name', None)
+                        series_id = None
                     
                     if is_multi_day and datetimes_to_store:
                         # Create one event record per date (max 5)
@@ -981,8 +1110,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                     poster_id, title, description, schedule,
                                     event_datetime, event_datetimes,
                                     location, performers, pricing,
-                                    is_recurring, recurrence_pattern, is_multi_day
-                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                    is_recurring, recurrence_pattern, is_multi_day,
+                                    is_series_instance, series_name, series_id
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
                             """,
                                 poster_id,
                                 title,
@@ -995,7 +1125,10 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 json.dumps(pricing),
                                 is_recurring,
                                 recurrence_pattern,
-                                True  # is_multi_day
+                                True,  # is_multi_day
+                                is_series,
+                                series_name,
+                                series_id
                             )
                     else:
                         # Single date - use existing logic
@@ -1007,8 +1140,9 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 poster_id, title, description, schedule,
                                 event_datetime, event_datetimes,
                                 location, performers, pricing,
-                                is_recurring, recurrence_pattern, is_multi_day
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                is_recurring, recurrence_pattern, is_multi_day,
+                                is_series_instance, series_name, series_id
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
                         """,
                             poster_id,
                             title,
@@ -1021,7 +1155,10 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                             json.dumps(pricing),
                             is_recurring,
                             recurrence_pattern,
-                            False  # is_multi_day
+                            False,  # is_multi_day
+                            is_series,
+                            series_name,
+                            series_id
                         )
         
         # Count total event records created (may be more than len(events) if multi-day)

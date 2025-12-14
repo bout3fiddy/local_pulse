@@ -120,8 +120,10 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
       "time_info": [str],  # Time schedule info (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
       "location": str,
       "performers": [str],
-      "is_recurring": bool,  # true if "every Tuesday", "weekly", etc.
+      "is_recurring": bool,  # true if "every Tuesday", "weekly", etc. (same exact event repeats)
       "recurrence_pattern": str,  # "every_tuesday", "weekly", "monthly", etc. (null if not recurring)
+      "is_series": bool,  # true if event is part of a recurring series where each instance has DIFFERENT content/artists
+      "series_name": str,  # name of the series if is_series is true (e.g., "Jazz Op Tilt Jam Sessions")
       "pricing": {{
         "free": bool,  # true if event is free
         "min": float,  # Minimum price (null if not applicable)
@@ -191,6 +193,16 @@ RECURRING EVENT DETECTION:
 - Extract pattern: "every_tuesday", "every_wednesday", "every_thursday", "every_friday", "every_saturday", "every_sunday", "every_monday", "weekly", "monthly", "first_saturday_of_month", etc.
 - For recurring events, event_datetime should be the NEXT occurrence from today
 - If event is recurring but no specific date shown, use today's date if it matches the pattern, otherwise next occurrence
+
+SERIES EVENT DETECTION (different from recurring):
+- A "series" is a recurring event concept where each instance has DIFFERENT content/artists
+- Examples: "Jazz Op Tilt Jam Sessions", "Open Mic Night", "Weekly DJ Night", "Jam Sessions"
+- If poster shows patterns like "every Sunday", "weekly", "elke zondag", "wekelijks", but with SPECIFIC artists for THIS instance -> is_series: true
+- Set series_name to the event series name (e.g., "Jazz Op Tilt", "Open Mic Night")
+- This is DIFFERENT from is_recurring which means "show this exact event every week"
+- Series events: each poster is a unique instance with specific artists/date, linked by series_name
+- If event title contains "Jam Sessions", "Open Mic", "Weekly", etc., consider it a series
+- Key distinction: is_recurring = same content repeats; is_series = recurring concept but different content each time
 
 CRITICAL PRICING EXTRACTION RULES:
 - "pricing": MUST be a structured object, NOT an array of strings
@@ -349,7 +361,7 @@ For "search_query" (per entity): Create SMART, context-aware search queries:
   * Extract city from poster text (addresses, venue names, "in Amsterdam", etc.)
   * For VENUES and ORGANIZATIONS: ALWAYS add city if found ("Kapitaal Utrecht")
   * For PEOPLE (artists, musicians): Add city ONLY if they're explicitly local or it helps disambiguation
-  * If no city found, use country ("Netherlands") for venues/orgs, nothing for people
+  * If no city found, omit location for venues/orgs, nothing for people
   
   QUERY STRATEGY BY ENTITY TYPE:
   * Venues/Organizations: "{{name}} {{city}}" (e.g., "Kapitaal Utrecht", "Vogelfrei Utrecht")

@@ -509,6 +509,8 @@ class Database:
                         e.is_recurring,
                         e.recurrence_pattern,
                         e.is_multi_day,
+                        e.is_series_instance,
+                        e.series_name,
                         e.location as event_location,
                         e.performers,
                         v.vision_context,
@@ -625,6 +627,8 @@ class Database:
                 is_recurring = row.get('is_recurring', False)
                 recurrence_pattern = row.get('recurrence_pattern')
                 is_multi_day = row.get('is_multi_day', False)
+                is_series_instance = row.get('is_series_instance', False)
+                series_name = row.get('series_name')
                 
                 # Get rejection info
                 is_safe = row.get('is_safe', True)
@@ -699,6 +703,8 @@ class Database:
                     is_recurring=is_recurring,
                     recurrence_pattern=recurrence_pattern,
                     is_multi_day=is_multi_day,
+                    is_series_instance=is_series_instance,
+                    series_name=series_name,
                     is_rejected=is_rejected,
                     rejection_reason=rejection_reason,
                     rejection_details=rejection_details
@@ -765,6 +771,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.is_series_instance, e.series_name,
                         e.event_page_url,
                         v.vision_context
                     FROM posters p
@@ -811,6 +818,8 @@ class Database:
             logger.info(f"   title: {event_row.get('title')}")
             logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
             logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
+            logger.info(f"   is_series_instance: {event_row.get('is_series_instance')}")
+            logger.info(f"   series_name: {event_row.get('series_name')}")
             
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
@@ -948,7 +957,9 @@ class Database:
                     event_page_url=event_row.get('event_page_url'),
                     is_recurring=event_row.get('is_recurring', False),
                     recurrence_pattern=event_row.get('recurrence_pattern'),
-                    is_multi_day=event_row.get('is_multi_day', False)
+                    is_multi_day=event_row.get('is_multi_day', False),
+                    is_series_instance=event_row.get('is_series_instance', False),
+                    series_name=event_row.get('series_name')
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
@@ -975,6 +986,33 @@ class Database:
                 google_places = self._parse_json(row.get('google_places_text'))
                 spotify = self._parse_json(row.get('spotify_text'))
                 google_kg = self._parse_json(row.get('google_kg_text'))
+                
+                # Filter out empty Spotify profiles
+                # Venues and events shouldn't have Spotify data
+                entity_type_normalized = row['entity_type'].lower()
+                is_venue_or_event = 'venue' in entity_type_normalized or 'event' in entity_type_normalized
+                
+                if spotify and isinstance(spotify, dict):
+                    # Check if Spotify profile is valid
+                    top_tracks = spotify.get('top_tracks', [])
+                    if isinstance(top_tracks, dict):
+                        top_tracks = top_tracks.get('tracks', [])
+                    albums = spotify.get('albums', [])
+                    if isinstance(albums, dict):
+                        albums = albums.get('items', [])
+                    followers = spotify.get('followers', 0)
+                    if isinstance(followers, dict):
+                        followers = followers.get('total', 0)
+                    popularity = spotify.get('popularity', 0)
+                    
+                    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+                    
+                    # Validation: must have at least 1 track
+                    has_valid_content = tracks_count > 0
+                    
+                    # Reject if: no tracks OR venue/event with Spotify
+                    if not has_valid_content or is_venue_or_event:
+                        spotify = None  # Remove empty/invalid Spotify data
                 
                 # Ensure JSONB fields are dicts or None (not strings)
                 entities.append(Entity(

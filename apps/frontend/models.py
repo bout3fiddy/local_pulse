@@ -121,6 +121,12 @@ class Event(BaseModel):
     
     @type event_page_url: Optional[str]
     @ivar event_page_url: URL to the specific event page on the venue/organizer website
+    
+    @type is_series_instance: bool
+    @ivar is_series_instance: Whether the event is part of a recurring series
+    
+    @type series_name: Optional[str]
+    @ivar series_name: Name of the series if is_series_instance is true
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -135,6 +141,8 @@ class Event(BaseModel):
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
     is_multi_day: bool = False
+    is_series_instance: bool = False
+    series_name: Optional[str] = None
     
     class Config:
         arbitrary_types_allowed = True
@@ -326,6 +334,12 @@ class EventSummary(BaseModel):
     @type is_multi_day: bool
     @ivar is_multi_day: Whether the event is part of a multi-date poster
     
+    @type is_series_instance: bool
+    @ivar is_series_instance: Whether the event is part of a recurring series
+    
+    @type series_name: Optional[str]
+    @ivar series_name: Name of the series if is_series_instance is true
+    
     @type is_rejected: bool
     @ivar is_rejected: Whether the poster was rejected by content moderation
     
@@ -352,6 +366,8 @@ class EventSummary(BaseModel):
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
     is_multi_day: bool = False
+    is_series_instance: bool = False
+    series_name: Optional[str] = None
     is_rejected: bool = False
     rejection_reason: Optional[str] = None
     rejection_details: Optional[str] = None

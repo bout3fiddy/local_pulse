@@ -152,7 +152,7 @@ class GooglePlacesExtractor:
         max_results: int = DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         include_only_open: bool = False,
-        region_code: str = "NL",
+        region_code: Optional[str] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None
@@ -276,7 +276,7 @@ class GooglePlacesExtractor:
         query: str,
         max_results: int,
         include_only_open: bool,
-        region_code: str = "NL"
+        region_code: Optional[str] = None
     ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.
@@ -290,8 +290,11 @@ class GooglePlacesExtractor:
         payload = {
             "textQuery": query,
             "maxResultCount": min(max_results, 20),  # API maximum
-            "regionCode": region_code  # Bias results to Netherlands by default
         }
+        
+        # Only add regionCode if provided (for location biasing)
+        if region_code:
+            payload["regionCode"] = region_code
 
         if include_only_open:
             payload["openNow"] = True

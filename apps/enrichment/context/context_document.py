@@ -277,7 +277,7 @@ class ContextDocumentBuilder:
         currency_code = pricing.get('currency', 'EUR')
         
         # Normalize currency display
-        currency_symbol = '€' if currency_code.upper() in ['EUR', 'EURO'] else currency_code
+        currency_symbol = '€' if currency_code and currency_code.upper() in ['EUR', 'EURO'] else (currency_code or '')
         
         min_price = pricing.get('min')
         max_price = pricing.get('max')

@@ -23,7 +23,6 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.enrichment.strategy_loader import StrategyLoader
 
 logger = logging.getLogger(__name__)
 
@@ -47,8 +46,8 @@ RAW ENRICHMENT RESULTS FROM DIFFERENT SOURCES:
 Spotify Data:
 {spotify_data}
 
-Google Custom Search Data:
-{google_cse_data}
+Web Search Data:
+{web_search_data}
 
 Google Places Data:
 {google_places_data}
@@ -65,20 +64,29 @@ YOUR TASKS:
    - REJECT Spotify data if artist name doesn't match entity name (e.g., entity "xyz" matched to wrong artist "abc")
    - Use fuzzy matching threshold of 0.75 minimum similarity
    - Exact matches or exact substring matches are preferred
-   - If Spotify name doesn't match: Set filtered_data.spotify to null/empty, but keep other valid data (social_media, google_cse, etc.)
+   - If Spotify name doesn't match: Set filtered_data.spotify to null/empty, but keep other valid data (social_media, web_search, etc.)
    - The entity can still be is_relevant=true even if Spotify data is rejected - other enrichment data may be valid
 
-3. **Filter Wrong-Domain Results**:
+3. **Spotify Profile Validation**: For entities with Spotify data, validate that the profile has meaningful content
+   - CRITICAL: Only include Spotify data if the profile has:
+     * At least one top track, OR
+     * At least one album, OR
+     * At least 10 followers AND popularity >= 5
+   - REJECT empty Spotify profiles (no tracks, no albums, minimal followers)
+   - If Spotify profile is empty: Set filtered_data.spotify to null/empty
+   - The entity can still be is_relevant=true even if Spotify data is rejected
+
+4. **Filter Wrong-Domain Results**:
    - REJECT if data is about wrong domain (e.g., PFAS chemicals instead of PFAS band)
    - REJECT if data is about different entity type (e.g., actress instead of musician)
    - REJECT if confidence is very low or data is generic/vague
 
-4. **Extract Relevant Information**:
+5. **Extract Relevant Information**:
    - Pull out key facts that are actually about this entity
    - Combine information from multiple sources
    - Prioritize data that fits the poster context
 
-5. **Generate Coherent Description**:
+6. **Generate Coherent Description**:
    - Write 2-3 sentences describing who/what this entity is
    - Use actual facts from enrichment, not generic statements
    - Make it relevant to someone attending this event
@@ -87,12 +95,12 @@ CRITICAL EXAMPLES:
 
 Bad Case - Entity "xyz" at music festival getting wrong domain data:
 - Spotify: No results
-- Google CSE: "Product data, unrelated domain"
+- Web Search: "Product data, unrelated domain"
 - Decision: REJECT (wrong domain, not a musical entity)
 
 Good Case - Entity "xyz" with actual correct data:
 - Spotify: Genres: punk, indie rock (artist name matches entity name)
-- Google CSE: "Music entity information, correct domain"
+- Web Search: "Music entity information, correct domain"
 - Decision: ACCEPT (correct domain, matches poster context)
 
         Return JSON with:
@@ -129,10 +137,12 @@ Good Case - Entity "xyz" with actual correct data:
         
         CRITICAL: 
         - In filtered_data, include the ACTUAL URLs, Spotify links, social media profiles, and venue details from the raw enrichment
-        - Extract these directly from the Spotify/Google CSE/Google Places results provided above
+        - Extract these directly from the Spotify/Web Search/Google Places results provided above
         - Validate Spotify artist names match entity names strictly - if name doesn't match, exclude Spotify from filtered_data
         - If Spotify artist name doesn't match entity name, set filtered_data.spotify to null/empty (don't include it)
-        - Other enrichment data (social_media, google_cse, google_places) can still be included if valid
+        - Validate Spotify profiles have meaningful content (tracks, albums, or sufficient followers/popularity)
+        - If Spotify profile is empty (no tracks, no albums, minimal followers), set filtered_data.spotify to null/empty
+        - Other enrichment data (social_media, web_search, google_places) can still be included if valid
         - An entity can be relevant (is_relevant=true) even if Spotify data is rejected - only exclude Spotify, not the whole entity
         - Be strict about relevance - it's better to reject questionable data than show wrong information
 """
@@ -153,11 +163,7 @@ class EnrichmentConsolidator:
         @type openrouter_client: Optional[OpenRouterClient]
         """
         self.llm = openrouter_client or OpenRouterClient()
-        self.strategy_loader = StrategyLoader()
-        logger.info(
-            f"Enrichment consolidator initialized with strategies: "
-            f"{', '.join(self.strategy_loader.available_event_types())}"
-        )
+        logger.info("Enrichment consolidator initialized")
     
     def consolidate_enrichment(
         self,
@@ -192,25 +198,15 @@ class EnrichmentConsolidator:
         @return: Consolidated and filtered enrichment
         @rtype: Dict[str, Any]
         """
-        # Get event type and load strategy
+        # Get event type for context
         event_type = vision_context.get('event_type', 'general')
+        logger.info(
+            f"Consolidating {entity_name} ({entity_type}) "
+            f"for event type '{event_type}'"
+        )
         
-        try:
-            strategy = self.strategy_loader.get_strategy(event_type)
-            logger.info(
-                f"Consolidating {entity_name} ({entity_type}) "
-                f"using '{strategy.event_type}' strategy"
-            )
-        except Exception as e:
-            logger.error(f"Failed to load strategy for event_type='{event_type}': {e}")
-            return self._error_fallback(entity_name, raw_enrichment_results, str(e))
-        
-        # Get strategy-specific consolidation prompt
-        base_prompt = strategy.get_consolidation_prompt()
-        
-        if not base_prompt:
-            logger.warning(f"No consolidation prompt for strategy '{event_type}'")
-            base_prompt = "Consolidate the enrichment data for this entity."
+        # Use generic consolidation prompt
+        base_prompt = CONSOLIDATION_PROMPT
         
         # Extract context elements
         overall_theme = vision_context.get('overall_theme', '')
@@ -237,7 +233,7 @@ class EnrichmentConsolidator:
             return json.dumps(data, indent=2)
         
         spotify_data = serialize_json_data(raw_enrichment_results.get('spotify'))
-        google_cse_data = serialize_json_data(raw_enrichment_results.get('google_cse'))
+        web_search_data = serialize_json_data(raw_enrichment_results.get('web_search') or raw_enrichment_results.get('exa') or raw_enrichment_results.get('google_cse'))
         google_places_data = serialize_json_data(raw_enrichment_results.get('google_places'))
         
         # Truncate poster_text and context_document only if extremely large
@@ -294,8 +290,8 @@ RAW ENRICHMENT RESULTS FROM DIFFERENT SOURCES:
 Spotify Data:
 {spotify_data}
 
-Google Custom Search Data:
-{google_cse_data}
+Web Search Data:
+{web_search_data}
 
 Google Places Data:
 {google_places_data}
@@ -474,19 +470,12 @@ Return JSON with:
         if not entities:
             return []
         
-        # Get event type and load strategy
+        # Get event type for context
         event_type = vision_context.get('event_type', 'general')
-        
-        try:
-            strategy = self.strategy_loader.get_strategy(event_type)
-            logger.info(
-                f"Batch consolidating {len(entities)} entities "
-                f"using '{strategy.event_type}' strategy"
-            )
-        except Exception as e:
-            logger.error(f"Failed to load strategy for event_type='{event_type}': {e}")
-            # Fallback to individual consolidation
-            return self._batch_fallback(entities, vision_context, poster_text, context_document)
+        logger.info(
+            f"Batch consolidating {len(entities)} entities "
+            f"for event type '{event_type}'"
+        )
         
         # Extract context elements
         overall_theme = vision_context.get('overall_theme', '')
@@ -504,7 +493,7 @@ Return JSON with:
             
             # Serialize enrichment data
             spotify_data = json.dumps(raw_results.get('spotify'), indent=2) if raw_results.get('spotify') else "No data found"
-            google_cse_data = json.dumps(raw_results.get('google_cse'), indent=2) if raw_results.get('google_cse') else "No data found"
+            web_search_data = json.dumps(raw_results.get('web_search') or raw_results.get('exa') or raw_results.get('google_cse'), indent=2) if (raw_results.get('web_search') or raw_results.get('exa') or raw_results.get('google_cse')) else "No data found"
             google_places_data = json.dumps(raw_results.get('google_places'), indent=2) if raw_results.get('google_places') else "No data found"
             
             entity_summaries.append({
@@ -514,7 +503,7 @@ Return JSON with:
                 'confidence': entity.get('confidence', 0.9),
                 'insights': entity.get('insights', ''),
                 'spotify_data': spotify_data,
-                'google_cse_data': google_cse_data,
+                'web_search_data': web_search_data,
                 'google_places_data': google_places_data
             })
         
@@ -572,7 +561,7 @@ YOUR TASKS FOR EACH ENTITY:
    - REJECT Spotify data if artist name doesn't match entity name (e.g., entity "xyz" matched to wrong artist "abc")
    - Use fuzzy matching threshold of 0.75 minimum similarity
    - Exact matches or exact substring matches are preferred
-   - If Spotify name doesn't match: Set filtered_data.spotify to null/empty, but keep other valid data (social_media, google_cse, etc.)
+   - If Spotify name doesn't match: Set filtered_data.spotify to null/empty, but keep other valid data (social_media, web_search, etc.)
    - The entity can still be is_relevant=true even if Spotify data is rejected - other enrichment data may be valid
 
 3. **Filter Wrong-Domain Results**:
@@ -633,6 +622,8 @@ CRITICAL:
 - Return ONLY entities that pass validation (is_relevant: true)
 - Validate Spotify artist names match entity names strictly - if name doesn't match, exclude Spotify from filtered_data
 - If Spotify artist name doesn't match entity name, set filtered_data.spotify to null/empty (don't include it)
+- Validate Spotify profiles have meaningful content (at least one track, album, or sufficient followers/popularity)
+- If Spotify profile is empty (no tracks, no albums, minimal followers), set filtered_data.spotify to null/empty (don't include it)
 - Other enrichment data (social_media, google_cse, google_places) can still be included if valid
 - Filter out albums, songs, products misclassified as entities
 - Extract actual URLs, Spotify links, social media profiles from raw enrichment data
