@@ -132,6 +132,16 @@ class EnrichmentWithVision:
             context_document = vision_data.get('context_document', '')
             qr_url = vision_data.get('qr_url')
             
+            # Get user-provided URLs early (needed for event URL identification)
+            async with self.db_pool.acquire() as conn:
+                poster_row = await conn.fetchrow("""
+                    SELECT user_provided_urls
+                    FROM posters
+                    WHERE poster_id = $1
+                """, poster_id)
+                
+                user_provided_urls = poster_row.get('user_provided_urls') if poster_row else None
+            
             # Parse website content OR poster text for structured event data (dates, times, pricing)
             # Try website first, fallback to poster text if website content is insufficient
             logger.info(f"🔍 Checking if parsing should run:")
@@ -142,6 +152,9 @@ class EnrichmentWithVision:
             should_parse = (context_document and len(context_document) > 100) or (poster_text and len(poster_text.strip()) > 10)
             
             logger.info(f"   should_parse: {should_parse}")
+            
+            # Track event_page_url from parsing
+            event_page_url = None
             
             if should_parse:
                 logger.info(f"🌐 Parsing {'context document' if context_document and len(context_document) > 100 else 'poster text'} for structured event data...")
@@ -155,7 +168,8 @@ class EnrichmentWithVision:
                         vision_context=vision_context,
                         api_key=os.getenv('OPENROUTER_API_KEY'),
                         model=os.getenv('OPENROUTER_MODEL', 'google/gemini-2.5-flash-lite'),
-                        use_poster_text_fallback=True
+                        use_poster_text_fallback=True,
+                        user_provided_urls=user_provided_urls
                     )
                     
                     if parsed_event_data:
@@ -187,9 +201,14 @@ class EnrichmentWithVision:
                                 events[0]['pricing'] = normalized_pricing
                                 logger.info(f"   ✅ Set pricing from parsing: {normalized_pricing}")
                             
+                            # Extract event_page_url if identified during parsing
+                            if parsed_event_data.get('event_page_url'):
+                                event_page_url = parsed_event_data.get('event_page_url')
+                                logger.info(f"   ✅ Identified event page URL during parsing: {event_page_url}")
+                            
                             # Merge other fields (but don't override the ones we just set)
                             for key, value in parsed_event_data.items():
-                                if key not in ['event_datetime', 'datetime', 'schedule', 'time_info', 'pricing']:
+                                if key not in ['event_datetime', 'datetime', 'schedule', 'time_info', 'pricing', 'event_page_url']:
                                     events[0][key] = value
                             
                             logger.info(f"✅ Augmented event with parsed {'context document' if context_document and len(context_document) > 100 else 'poster'} data: {parsed_event_data.get('event_datetime', 'no datetime')}")
@@ -197,6 +216,10 @@ class EnrichmentWithVision:
                         else:
                             # Create new event from website/poster data
                             events = [parsed_event_data]
+                            # Extract event_page_url if identified during parsing
+                            if parsed_event_data.get('event_page_url'):
+                                event_page_url = parsed_event_data.get('event_page_url')
+                                logger.info(f"   ✅ Identified event page URL during parsing: {event_page_url}")
                             logger.info(f"✅ Created event from parsed {'context document' if context_document and len(context_document) > 100 else 'poster'} data: {parsed_event_data.get('title', 'Untitled')}")
                     else:
                         logger.warning("⚠️  Parsing returned no data, continuing with vision-extracted event data")
@@ -230,8 +253,8 @@ class EnrichmentWithVision:
                 "Festival/Event Series"
             ]
             
-            # Enrich each entity
-            enriched_entities = []
+            # Phase 1: Run enrichment providers for all entities (no LLM consolidation yet)
+            entities_with_raw_data = []
             total_api_calls = 0
             
             for entity in entities:
@@ -261,7 +284,7 @@ class EnrichmentWithVision:
                 
                 logger.info(f"     Search query: {vision_search_query}")
                 
-                # Step 2: Run enrichment providers with vision query
+                # Run enrichment providers with vision query
                 raw_results = await self._run_enrichment_providers(
                     entity,
                     vision_search_query,  # Pass the actual query string
@@ -275,23 +298,35 @@ class EnrichmentWithVision:
                 ])
                 total_api_calls += api_calls
                 
-                # Step 3: Consolidate with LLM
-                consolidated = self.consolidator.consolidate_enrichment(
-                    entity_name,
-                    entity_type,
-                    entity_confidence,
-                    entity_insights,
-                    vision_context,
-                    raw_results,
-                    poster_text=poster_text,
-                    context_document=context_document
-                )
+                # Store entity with raw enrichment data for batch processing
+                entities_with_raw_data.append({
+                    'name': entity_name,
+                    'entity_type': entity_type,
+                    'confidence': entity_confidence,
+                    'insights': entity_insights,
+                    'raw_enrichment_results': raw_results,
+                    'search_query': raw_results.get('search_query_used', vision_search_query)
+                })
+            
+            # Phase 2: Batch consolidate and screen all entities in a single LLM call
+            logger.info(f"🔄 Batch consolidating {len(entities_with_raw_data)} entities...")
+            consolidated_entities = self.consolidator.consolidate_and_screen_batch(
+                entities=entities_with_raw_data,
+                vision_context=vision_context,
+                events=events,
+                poster_text=poster_text,
+                context_document=context_document
+            )
+            
+            # Phase 3: Build enriched entities from consolidated results
+            enriched_entities = []
+            for consolidated in consolidated_entities:
+                entity_name = consolidated.get('name', '')
+                raw_results = consolidated.get('raw_enrichment_results', {})
                 
-                # Store consolidated data (retain raw provider payload for re-evaluation)
-                # FIX: Hybrid approach - merge consolidator's validated data with raw Google CSE (MAK-52)
-                # This preserves social media links while keeping consolidator's domain filtering
-                raw_social_media = raw_results.get('google_cse', {}).get('entity', {}).get('social_media', {})
-                consolidated_social_media = consolidated.get('filtered_data', {}).get('social_media', {})
+                # Merge social media links (preserve raw Google CSE data)
+                raw_social_media = raw_results.get('google_cse', {}).get('entity', {}).get('social_media', {}) or {}
+                consolidated_social_media = consolidated.get('filtered_data', {}).get('social_media', {}) or {}
                 
                 # Merge: Use consolidator for validation, but preserve ALL raw social links
                 merged_social_media = {}
@@ -300,7 +335,7 @@ class EnrichmentWithVision:
                     if raw_social_media.get(platform):
                         merged_social_media[platform] = raw_social_media[platform]
                     # Fall back to consolidator if raw is empty
-                    elif consolidated_social_media.get(platform):
+                    elif consolidated_social_media and consolidated_social_media.get(platform):
                         merged_social_media[platform] = consolidated_social_media[platform]
                 
                 # Merge news articles from BOTH sources (raw CSE + consolidator)
@@ -353,13 +388,13 @@ class EnrichmentWithVision:
                 
                 enriched_entity = {
                     'name': entity_name,
-                    'entity_type': entity_type,
-                    'confidence': entity_confidence,
+                    'entity_type': consolidated.get('entity_type', ''),
+                    'confidence': consolidated.get('confidence', 0.9),
                     'is_relevant': consolidated.get('is_relevant', False),
                     'rejection_reason': consolidated.get('rejection_reason'),
                     'consolidation_confidence': consolidated.get('confidence'),
                     'description': consolidated.get('consolidated_description', ''),
-                    'search_query': raw_results.get('search_query_used', vision_search_query),
+                    'search_query': consolidated.get('search_query', ''),
                     'social_media': merged_social_media,
                     'spotify': consolidated.get('filtered_data', {}).get('spotify', {}),
                     'google_places': consolidated.get('filtered_data', {}).get('google_places', {}),
@@ -369,9 +404,9 @@ class EnrichmentWithVision:
                 enriched_entities.append(enriched_entity)
                 
                 if consolidated.get('is_relevant'):
-                    logger.info(f"     ✅ Relevant (confidence={consolidated.get('confidence', 0):.2f})")
+                    logger.info(f"     ✅ {entity_name}: Relevant (confidence={consolidated.get('confidence', 0):.2f})")
                 else:
-                    logger.info(f"     ❌ Rejected: {consolidated.get('rejection_reason', 'Unknown')}")
+                    logger.info(f"     ❌ {entity_name}: Rejected - {consolidated.get('rejection_reason', 'Unknown')}")
             
             # STEP: Extract venue entity from event.location if no venue entities exist
             logger.info(f"🏢 Checking for venue entities in extracted entities...")
@@ -442,19 +477,9 @@ class EnrichmentWithVision:
             
             processing_time = time.time()
             
-            logger.info(f"✅ Enrichment complete: {total_api_calls} API calls")
+            logger.info(f"✅ Enrichment complete: {total_api_calls} API calls, {len(enriched_entities)} entities consolidated")
             
-            # FINAL ENTITY SCREENING: Filter out irrelevant entities using LLM
-            # This catches misclassified items (albums as events, songs as performers, etc.)
-            logger.info(f"🔍 Running final entity screening...")
-            enriched_entities = await self._screen_entities_for_relevance(
-                entities=enriched_entities,
-                events=events,
-                vision_context=vision_context,
-                poster_text=poster_text,
-                context_document=context_document
-            )
-            logger.info(f"   ✅ {len(enriched_entities)} entities passed screening")
+            # Note: Entity screening is now done in batch consolidation above
             
             # Enhance event descriptions with all enriched context (MAK-32)
             logger.info(f"🎨 Enhancing event descriptions with enriched context...")
@@ -593,6 +618,30 @@ class EnrichmentWithVision:
             )
             logger.info(f"   ✅ Context Document updated: {len(updated_context_doc)} characters")
             
+            # Note: event_page_url is now extracted during website parsing above
+            # Fallback: Try pattern-based extraction from scraped content if not found during parsing
+            if not event_page_url and updated_context_doc and '## EXTERNAL CONTEXT' in updated_context_doc:
+                from apps.enrichment.scrapers.website_event_parser import extract_event_page_url
+                from urllib.parse import urlparse
+                
+                try:
+                    external_section = updated_context_doc.split('## EXTERNAL CONTEXT')[1].split('##')[0]
+                    
+                    # Find first URL mentioned to get base domain
+                    import re
+                    url_match = re.search(r'FROM USER URL \((https?://[^)]+)\)', external_section)
+                    if url_match:
+                        base_url = url_match.group(1)
+                        parsed = urlparse(base_url)
+                        base_domain = parsed.netloc
+                        
+                        # Extract event page URL
+                        event_page_url = extract_event_page_url(external_section, base_domain)
+                        if event_page_url:
+                            logger.info(f"   ✅ Extracted event page URL via pattern: {event_page_url}")
+                except Exception as e:
+                    logger.warning(f"   ⚠️  Failed to extract event page URL: {e}")
+            
             enrichment_data = {
                 'entities': enriched_entities,
                 'events': events,
@@ -602,6 +651,7 @@ class EnrichmentWithVision:
                 'website_url': website_url,
                 'website_source': website_source,
                 'context_document': updated_context_doc,  # Include updated context doc
+                'event_page_url': event_page_url,  # Add event page URL
                 'already_stored': False
             }
             
@@ -611,6 +661,105 @@ class EnrichmentWithVision:
             error_msg = f"Enrichment failed: {str(e)}"
             logger.error(f"❌ {error_msg}", exc_info=True)
             return False, None, error_msg
+    
+    async def _identify_event_page_url_with_llm(
+        self,
+        user_provided_urls: List[str],
+        events: List[Dict[str, Any]],
+        poster_text: str,
+        vision_context: Dict[str, Any]
+    ) -> Optional[str]:
+        """
+        Use LLM to identify which user-provided URL is the event-specific page URL.
+        
+        @param user_provided_urls: List of URLs provided by user
+        @type user_provided_urls: List[str]
+        @param events: List of events extracted from poster
+        @type events: List[Dict[str, Any]]
+        @param poster_text: Poster text
+        @type poster_text: str
+        @param vision_context: Vision analysis context
+        @type vision_context: Dict[str, Any]
+        @return: Event-specific page URL or None
+        @rtype: Optional[str]
+        """
+        if not user_provided_urls or len(user_provided_urls) == 0:
+            return None
+        
+        # If only one URL, use it if it looks event-specific
+        if len(user_provided_urls) == 1:
+            if self._is_event_specific_url(user_provided_urls[0]):
+                return user_provided_urls[0]
+            return None
+        
+        # Use LLM to identify which URL is event-specific
+        try:
+            from apps.enrichment.core.openrouter import OpenRouterClient
+            import os
+            
+            api_key = os.getenv('OPENROUTER_API_KEY')
+            model = os.getenv('OPENROUTER_MODEL', 'google/gemini-2.0-flash-exp:free')
+            
+            if not api_key:
+                logger.warning("OPENROUTER_API_KEY not set, skipping LLM-based event URL identification")
+                return None
+            
+            openrouter = OpenRouterClient(api_key=api_key, model=model)
+            
+            # Build prompt
+            event_title = events[0].get('title', 'Unknown Event') if events else 'Unknown Event'
+            event_date = events[0].get('event_datetime', '') if events else ''
+            
+            urls_list = '\n'.join([f"{i+1}. {url}" for i, url in enumerate(user_provided_urls)])
+            
+            prompt = f"""You are helping identify which URL is the event-specific page URL.
+
+EVENT INFORMATION:
+- Title: {event_title}
+- Date: {event_date}
+- Poster text: {poster_text[:500] if poster_text else 'N/A'}
+
+USER-PROVIDED URLs:
+{urls_list}
+
+TASK:
+Identify which URL is the event-specific page (the page that contains details about THIS specific event, not a general venue homepage or social media page).
+
+Return ONLY the URL number (1, 2, 3, etc.) or "none" if none of them are event-specific pages.
+
+Examples:
+- Event-specific: https://venue.nl/agenda/event-123, https://venue.nl/events/2025/new-year-party
+- NOT event-specific: https://venue.nl/ (homepage), https://instagram.com/venue (social media), https://venue.nl/info (general info page)
+
+Response (just the number or "none"):"""
+            
+            response = openrouter.generate_text(
+                prompt,
+                max_tokens=10,
+                temperature=0.1
+            )
+            
+            response = response.strip().lower()
+            
+            # Parse response
+            if response == "none" or response == "n/a":
+                return None
+            
+            try:
+                url_index = int(response) - 1
+                if 0 <= url_index < len(user_provided_urls):
+                    selected_url = user_provided_urls[url_index]
+                    logger.info(f"   LLM selected URL #{url_index + 1}: {selected_url}")
+                    return selected_url
+            except (ValueError, IndexError):
+                logger.warning(f"   LLM returned invalid response: {response}")
+                return None
+            
+        except Exception as e:
+            logger.warning(f"   ⚠️  Failed to identify event page URL with LLM: {e}")
+            return None
+        
+        return None
     
     def _is_event_specific_url(self, url: str) -> bool:
         """
@@ -1008,58 +1157,118 @@ Return ONLY the JSON array, no explanation."""
                 artists = spotify.search_artists(entity_name, limit=5)
                 if artists:
                     # Find best matching artist instead of just taking the first result
-                    # This prevents mismatches like "HENGE" -> "Don Henley"
+                    # This prevents mismatches like "Corensjon" -> "Cornunc" (0.62 similarity)
                     entity_name_lower = entity_name.lower().strip()
                     
                     best_artist = None
                     best_score = 0.0
+                    match_type = None
                     
                     for artist in artists:
                         artist_name = artist.get('name', '').lower().strip()
                         
-                        # Exact match (case-insensitive)
+                        # Exact match (case-insensitive) - highest confidence
                         if artist_name == entity_name_lower:
                             best_artist = artist
                             best_score = 1.0
+                            match_type = "exact"
                             logger.info(f"   🎯 Exact match found: {artist.get('name')}")
                             break
                         
-                        # Calculate similarity ratio
-                        similarity = difflib.SequenceMatcher(None, entity_name_lower, artist_name).ratio()
-                        
-                        # Also check if entity name is contained in artist name (but not vice versa)
+                        # Exact substring check - if entity name is exact substring of artist name (or vice versa)
                         # This handles cases like "HENGE" matching "HENGE" but not "Don Henley"
-                        if entity_name_lower in artist_name:
-                            similarity = max(similarity, 0.8)  # Boost for substring match
+                        if entity_name_lower in artist_name or artist_name in entity_name_lower:
+                            # Boost score significantly for exact substring matches
+                            similarity = 0.9  # High confidence for substring match
+                            match_type = "substring"
+                        else:
+                            # Calculate fuzzy similarity ratio
+                            similarity = difflib.SequenceMatcher(None, entity_name_lower, artist_name).ratio()
+                            match_type = "fuzzy"
                         
                         if similarity > best_score:
                             best_score = similarity
                             best_artist = artist
                     
-                    # Only use result if similarity is reasonable (>= 0.5)
-                    # Lower threshold may match "HENGE" to "Henley" (0.5 similarity), so we require 0.6+
-                    if best_artist and best_score >= 0.6:
+                    # Raise threshold to 0.75 to prevent false matches like "Corensjon" -> "Cornunc" (0.62)
+                    # Only use result if similarity is high enough
+                    if best_artist and best_score >= 0.75:
                         artist = best_artist
+                        logger.info(f"   ✅ Spotify match: {artist.get('name')} (score: {best_score:.2f}, type: {match_type}, confidence: {'HIGH' if best_score >= 0.9 else 'MEDIUM'})")
+                    elif best_artist and best_score >= 0.6:
+                        # Log warning for matches below threshold but above old threshold
+                        logger.warning(f"   ⚠️  Spotify match below threshold: {best_artist.get('name')} (score: {best_score:.2f}, type: {match_type}) - REJECTED (threshold: 0.75)")
+                        artist = None  # Reject match
                     elif artists:
                         # Fallback to first result if no good match, but log warning
                         artist = artists[0]
                         logger.warning(f"   ⚠️  No good Spotify match (best: {best_score:.2f}), using first result: {artist.get('name')}")
+                    else:
+                        artist = None
                     
-                    # Construct Spotify web URL from artist ID
-                    # Search API doesn't return external_urls, so we build it from the ID
-                    artist_id = artist.get('id', '')
-                    spotify_url = f"https://open.spotify.com/artist/{artist_id}" if artist_id else ''
-                    
-                    artist_data = {
-                        'url': spotify_url,
-                        'uri': artist.get('uri', ''),
-                        'genres': artist.get('genres', []),
-                        'followers': artist.get('followers', {}).get('total', 0),
-                        'popularity': artist.get('popularity', 0),
-                        'name': artist.get('name', entity_name)
-                    }
-                    results['spotify'] = artist_data
-                    logger.info(f"   🎵 Spotify: Found {artist_data['name']} (match: {best_score:.2f}, {artist_data['followers']} followers, {spotify_url})")
+                    # Only add Spotify data if we have a valid match
+                    if artist:
+                        # Construct Spotify web URL from artist ID
+                        # Search API doesn't return external_urls, so we build it from the ID
+                        artist_id = artist.get('id', '')
+                        spotify_url = f"https://open.spotify.com/artist/{artist_id}" if artist_id else ''
+                        
+                        # Get enhanced artist details (images, top tracks, external URLs)
+                        try:
+                            artist_details = spotify.get_artist_details(
+                                artist_id=artist_id,
+                                include_top_tracks=True,
+                                max_tracks=3,
+                                poster_id=None,
+                                run_id=None,
+                                stage=None
+                            )
+                            
+                            # Extract top tracks (first 3)
+                            top_tracks = []
+                            if artist_details.get('top_tracks') and artist_details['top_tracks'].get('tracks'):
+                                for track in artist_details['top_tracks']['tracks'][:3]:
+                                    top_tracks.append({
+                                        'name': track.get('name', ''),
+                                        'preview_url': track.get('preview_url'),
+                                        'url': track.get('external_urls', {}).get('spotify', ''),
+                                        'popularity': track.get('popularity', 0)
+                                    })
+                            
+                            # Extract external URLs
+                            external_urls = artist_details.get('external_urls', {})
+                            
+                            # Extract images
+                            images = artist_details.get('images', [])
+                            
+                            artist_data = {
+                                'url': spotify_url,
+                                'uri': artist.get('uri', ''),
+                                'genres': artist.get('genres', []),
+                                'followers': artist.get('followers', {}).get('total', 0),
+                                'popularity': artist.get('popularity', 0),
+                                'name': artist.get('name', entity_name),
+                                'images': images,
+                                'top_tracks': top_tracks,
+                                'external_urls': external_urls
+                            }
+                        except Exception as e:
+                            logger.warning(f"   ⚠️  Failed to get enhanced Spotify details for {artist_id}: {e}")
+                            # Fallback to basic data
+                            artist_data = {
+                                'url': spotify_url,
+                                'uri': artist.get('uri', ''),
+                                'genres': artist.get('genres', []),
+                                'followers': artist.get('followers', {}).get('total', 0),
+                                'popularity': artist.get('popularity', 0),
+                                'name': artist.get('name', entity_name)
+                            }
+                        
+                        results['spotify'] = artist_data
+                        top_tracks_count = len(artist_data.get('top_tracks', [])) if 'top_tracks' in artist_data else 0
+                        logger.info(f"   🎵 Spotify: Found {artist_data['name']} (match: {best_score:.2f}, {artist_data['followers']} followers, {top_tracks_count} top tracks, {spotify_url})")
+                    else:
+                        logger.info(f"   ⚠️  No Spotify match found for '{entity_name}' (best score: {best_score:.2f} < 0.75 threshold)")
                 else:
                     logger.warning(f"   ⚠️  No Spotify results found for: {entity_name}")
             except Exception as e:
@@ -1303,12 +1512,15 @@ Return ONLY the JSON array, no explanation."""
                                 except (ValueError, TypeError):
                                     continue
                         
+                        # Get event_page_url from enrichment_data (same for all events from same poster)
+                        event_page_url = enrichment_data.get('event_page_url')
+                        
                         await conn.execute("""
                             INSERT INTO events (
                                 poster_id, title, description, schedule,
                                 event_datetime, event_datetimes,
-                                location, performers, pricing
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                                location, performers, pricing, event_page_url
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                         """,
                             poster_id,
                             event.get('title', 'Untitled Event'),
@@ -1318,7 +1530,8 @@ Return ONLY the JSON array, no explanation."""
                             parsed_datetimes if parsed_datetimes else None,
                             event.get('location', ''),
                             event.get('performers', []),
-                            json.dumps(normalize_pricing(event.get('pricing', {})))
+                            json.dumps(normalize_pricing(event.get('pricing', {}))),
+                            event_page_url
                         )
                     
                     # Update poster status and website URL

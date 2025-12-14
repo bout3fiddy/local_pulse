@@ -253,7 +253,16 @@ class PreEnrichmentProcessor:
             logger.info(f"   File: {metadata['file_path']}")
             user_urls = metadata.get('user_provided_urls')
             if user_urls:
-                logger.info(f"   User URLs ({len(user_urls)}): {', '.join(user_urls)}")
+                # Flatten nested lists if needed (handle both list of strings and list of lists)
+                flat_urls = []
+                for url in user_urls:
+                    if isinstance(url, list):
+                        flat_urls.extend(url)
+                    else:
+                        flat_urls.append(str(url))
+                logger.info(f"   User URLs ({len(flat_urls)}): {', '.join(flat_urls)}")
+                # Ensure user_urls is a flat list for downstream processing
+                user_urls = flat_urls
             else:
                 logger.info(f"   User URLs: None")
             logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")

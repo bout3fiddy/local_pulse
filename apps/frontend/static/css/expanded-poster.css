@@ -369,6 +369,44 @@
     }
 }
 
+/* Event Page URL Marquee - Slow scrolling */
+.expanded-event-page-url-container {
+    overflow: hidden;
+    white-space: nowrap;
+    position: relative;
+    max-width: 100%;
+    display: inline-block;
+}
+
+.expanded-event-page-url-marquee {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.expanded-event-page-url-content {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+/* Apply marquee animation only when content overflows */
+.expanded-event-page-url-container.expanded-event-page-url-marquee-active .expanded-event-page-url-content {
+    animation: marquee-scroll-slow 30s linear infinite;
+}
+
+.expanded-event-page-url-container.expanded-event-page-url-marquee-active:hover .expanded-event-page-url-content {
+    animation-play-state: paused;
+}
+
+@keyframes marquee-scroll-slow {
+    0% {
+        transform: translateX(0);
+    }
+    100% {
+        /* Scroll from start to end - will be calculated dynamically via JS */
+        transform: translateX(var(--marquee-translate-x, -100%));
+    }
+}
+
 /* Bubbling keyframes - shrink then spring back */
 @keyframes bubble-settle {
     0% { 

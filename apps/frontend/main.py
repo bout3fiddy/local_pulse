@@ -881,7 +881,8 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
                 "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
                 "pricing": event_detail.event.pricing,
                 "location": event_detail.event.location,
-                "schedule": event_detail.event.schedule
+                "schedule": event_detail.event.schedule,
+                "event_page_url": event_detail.event.event_page_url
             },
             "venue": venue_to_dict(event_detail.venue),
             "performers": [entity_to_dict(p) for p in filtered_performers],

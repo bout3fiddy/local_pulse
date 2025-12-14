@@ -946,6 +946,22 @@
             html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genreTags}</span></div>`;
         }
         
+        // Event Page URL as a row item with marquee style
+        if (event.event_page_url) {
+            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
+                <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
+                <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">
+                    <div class="expanded-event-page-url-container">
+                        <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
+                           class="expanded-event-page-url-marquee"
+                           style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
+                            <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
+                        </a>
+                    </div>
+                </span>
+            </div>`;
+        }
+        
         html += '</div>'; // End event info table
         
         // Venue Section (condensed)
@@ -989,9 +1005,37 @@
                 // Social links (compact)
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links" style="display: flex; flex-wrap: wrap; gap: 0.4em; margin-bottom: 0.5em;">';
+                    
                     if (artist.social_media.instagram) {
-                        html += `<a href="${sanitizeUrl(artist.social_media.instagram)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">IG</a>`;
+                        const instagramUrl = typeof artist.social_media.instagram === 'object' 
+                            ? artist.social_media.instagram.url 
+                            : artist.social_media.instagram;
+                        html += `<a href="${sanitizeUrl(instagramUrl)}" target="_blank" 
+                                    class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">
+                                    📷 IG
+                                 </a>`;
                     }
+                    
+                    if (artist.social_media.facebook) {
+                        const fbUrl = typeof artist.social_media.facebook === 'object' 
+                            ? artist.social_media.facebook.url 
+                            : artist.social_media.facebook;
+                        html += `<a href="${sanitizeUrl(fbUrl)}" target="_blank" 
+                                    class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">
+                                    📘 FB
+                                 </a>`;
+                    }
+                    
+                    if (artist.social_media.website) {
+                        const websiteUrl = typeof artist.social_media.website === 'object' 
+                            ? artist.social_media.website.url 
+                            : artist.social_media.website;
+                        html += `<a href="${sanitizeUrl(websiteUrl)}" target="_blank" 
+                                    class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em;">
+                                    🌐 WEB
+                                 </a>`;
+                    }
+                    
                     html += '</div>';
                 }
                 
@@ -1079,7 +1123,7 @@
         if (event.description) {
             html += `<div class="expanded-event-description">${escapeHtml(event.description)}</div>`;
         }
-        
+
         // Event Information Table
         html += '<div class="expanded-info-table">';
         html += '<span class="expanded-section-header">[ EVENT INFORMATION ]</span>';
@@ -1119,6 +1163,22 @@
                 `<span class="expanded-tag expanded-tag-art-style">${escapeHtml(s)}</span>`
             ).join('');
             html += `<div class="expanded-info-row"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStyleTags}</span></div>`;
+        }
+        
+        // Event Page URL as a row item with marquee style
+        if (event.event_page_url) {
+            html += `<div class="expanded-info-row">
+                <span class="expanded-info-label">EVENT PAGE</span>
+                <span class="expanded-info-value" style="overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">
+                    <div class="expanded-event-page-url-container">
+                        <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
+                           class="expanded-event-page-url-marquee"
+                           style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
+                            <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
+                        </a>
+                    </div>
+                </span>
+            </div>`;
         }
         
         html += '</div>'; // End event info table
@@ -1211,16 +1271,25 @@
                 if (artist.social_media) {
                     html += '<div class="expanded-social-links">';
                     if (artist.social_media.instagram) {
-                        html += `<a href="${sanitizeUrl(artist.social_media.instagram)}" target="_blank" class="expanded-social-link">INSTAGRAM</a>`;
+                        const instagramUrl = typeof artist.social_media.instagram === 'object' 
+                            ? artist.social_media.instagram.url 
+                            : artist.social_media.instagram;
+                        html += `<a href="${sanitizeUrl(instagramUrl)}" target="_blank" class="expanded-social-link">📷 INSTAGRAM</a>`;
                     }
                     if (artist.social_media.facebook) {
-                        html += `<a href="${sanitizeUrl(artist.social_media.facebook)}" target="_blank" class="expanded-social-link">FACEBOOK</a>`;
+                        const fbUrl = typeof artist.social_media.facebook === 'object' 
+                            ? artist.social_media.facebook.url 
+                            : artist.social_media.facebook;
+                        html += `<a href="${sanitizeUrl(fbUrl)}" target="_blank" class="expanded-social-link">📘 FACEBOOK</a>`;
+                    }
+                    if (artist.social_media.website) {
+                        const websiteUrl = typeof artist.social_media.website === 'object' 
+                            ? artist.social_media.website.url 
+                            : artist.social_media.website;
+                        html += `<a href="${sanitizeUrl(websiteUrl)}" target="_blank" class="expanded-social-link">🌐 WEBSITE</a>`;
                     }
                     if (artist.social_media.twitter) {
                         html += `<a href="${sanitizeUrl(artist.social_media.twitter)}" target="_blank" class="expanded-social-link">TWITTER</a>`;
-                    }
-                    if (artist.social_media.website) {
-                        html += `<a href="${sanitizeUrl(artist.social_media.website)}" target="_blank" class="expanded-social-link">WEBSITE</a>`;
                     }
                     html += '</div>';
                 }
@@ -1296,6 +1365,7 @@
         
         // Check for URL overflow and apply marquee if needed
         requestAnimationFrame(() => {
+            // Venue URL marquee
             const urlContainers = container.querySelectorAll('.expanded-venue-url-container');
             urlContainers.forEach(urlContainer => {
                 const link = urlContainer.querySelector('.expanded-venue-url-link');
@@ -1326,6 +1396,42 @@
                         urlContainer.classList.add('expanded-venue-marquee');
                         const urlText = link.textContent;
                         link.innerHTML = `<span class="expanded-venue-marquee-content">${urlText}</span>`;
+                    }
+                }
+            });
+            
+            // Event Page URL marquee (slow scrolling)
+            const eventPageContainers = container.querySelectorAll('.expanded-event-page-url-container');
+            eventPageContainers.forEach(containerEl => {
+                const link = containerEl.querySelector('.expanded-event-page-url-marquee');
+                const content = containerEl.querySelector('.expanded-event-page-url-content');
+                if (link && content) {
+                    // Get computed styles
+                    const linkStyles = window.getComputedStyle(link);
+                    const containerStyles = window.getComputedStyle(containerEl);
+                    const valueContainer = containerEl.closest('.expanded-info-value');
+                    
+                    // Create a temporary span to measure the actual width needed
+                    const tempSpan = document.createElement('span');
+                    tempSpan.style.position = 'absolute';
+                    tempSpan.style.visibility = 'hidden';
+                    tempSpan.style.whiteSpace = 'nowrap';
+                    tempSpan.style.fontSize = linkStyles.fontSize;
+                    tempSpan.style.fontFamily = linkStyles.fontFamily;
+                    tempSpan.style.fontWeight = linkStyles.fontWeight;
+                    tempSpan.textContent = content.textContent;
+                    document.body.appendChild(tempSpan);
+                    
+                    const contentWidth = tempSpan.offsetWidth;
+                    const availableWidth = valueContainer ? valueContainer.offsetWidth - 100 : containerEl.offsetWidth; // Subtract label width
+                    document.body.removeChild(tempSpan);
+                    
+                    // If URL overflows, apply marquee animation
+                    if (contentWidth > availableWidth + 10) {
+                        containerEl.classList.add('expanded-event-page-url-marquee-active');
+                        // Calculate translate distance for smooth scrolling
+                        const translateX = -(contentWidth - availableWidth);
+                        containerEl.style.setProperty('--marquee-translate-x', `${translateX}px`);
                     }
                 }
             });

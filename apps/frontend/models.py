@@ -118,6 +118,9 @@ class Event(BaseModel):
     
     @type is_multi_day: bool
     @ivar is_multi_day: Whether the event is part of a multi-date poster
+    
+    @type event_page_url: Optional[str]
+    @ivar event_page_url: URL to the specific event page on the venue/organizer website
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -128,6 +131,7 @@ class Event(BaseModel):
     location: Optional[str] = None
     performers: Optional[List[str]] = None
     pricing: Optional[Any] = None  # Can be dict, list, or string
+    event_page_url: Optional[str] = None
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
     is_multi_day: bool = False
