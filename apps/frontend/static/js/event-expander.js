@@ -186,6 +186,62 @@
                 clearAllPreviews();
             });
         }
+        
+        // Handle viewport resize - cleanup mobile overlay when transitioning to desktop
+        window.addEventListener('resize', handleViewportChange);
+    }
+    
+    /**
+     * Handle viewport size changes to clean up state when transitioning between mobile and desktop.
+     * Prevents mobile overlay from staying visible when resizing to desktop.
+     */
+    function handleViewportChange() {
+        const overlay = document.getElementById('mobile-event-overlay');
+        
+        // If we have a visible mobile overlay but we're now in desktop viewport
+        if (overlay && overlay.classList.contains('is-visible') && !isMobileViewport()) {
+            console.log('🔄 Viewport changed to desktop - cleaning up mobile overlay');
+            
+            // Clean up mobile overlay
+            overlay.classList.remove('is-visible');
+            document.body.classList.remove('has-expanded-mobile-card');
+            
+            const posterWall = document.querySelector('.poster-wall');
+            if (posterWall) {
+                posterWall.classList.remove('has-expanded-mobile');
+            }
+            
+            // Get poster ID before clearing state
+            const posterId = overlay.dataset.posterId;
+            currentlyExpandedId = null;
+            
+            // Clear URL hash
+            if (posterId) {
+                const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+                const currentHash = window.location.hash.slice(1);
+                let shouldClear = false;
+                
+                if (wrapper && wrapper.dataset.slug && currentHash === wrapper.dataset.slug) {
+                    shouldClear = true;
+                } else if (currentHash === `poster=${posterId}`) {
+                    shouldClear = true;
+                }
+                
+                if (shouldClear) {
+                    history.replaceState(null, '', window.location.pathname + window.location.search);
+                }
+            }
+        }
+        
+        // Conversely, if we have a desktop expanded card but we're now mobile
+        if (currentlyExpandedId && isMobileViewport()) {
+            const wrapper = document.querySelector(`[data-poster-id="${currentlyExpandedId}"]`);
+            if (wrapper && wrapper.classList.contains('is-expanded')) {
+                console.log('🔄 Viewport changed to mobile - collapsing desktop card');
+                // Collapse the desktop card (user will need to click again for mobile overlay)
+                collapseCard(currentlyExpandedId);
+            }
+        }
     }
     
     /**

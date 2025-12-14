@@ -1103,6 +1103,11 @@
     transform: translateY(-1px);
 }
 
+/* Mobile overlay - Base rule to ensure it's hidden on desktop */
+.mobile-event-overlay {
+    display: none !important;
+}
+
 /* Mobile Responsive */
 @media (max-width: 968px) {
     .expanded-content-inner {
@@ -1133,7 +1138,7 @@
     
     /* Mobile overlay - DIRECT CHILD OF BODY, no nesting */
     .mobile-event-overlay {
-        display: none;
+        display: none !important;
         position: fixed;
         top: 0;
         left: 0;
@@ -1148,7 +1153,7 @@
     }
     
     .mobile-event-overlay.is-visible {
-        display: flex;
+        display: flex !important;
         flex-direction: column;
     }
     
