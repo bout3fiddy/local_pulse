@@ -2026,7 +2026,7 @@ class PreEnrichmentProcessor:
                                 description,
                                 schedule_for_date,
                                 dt,  # Individual date for this event record
-                                datetimes_to_store,  # Full list for reference
+                                [dt],  # Store only this record's date (not full list) to avoid redundancy
                                 location,
                                 performers,
                                 json.dumps(pricing),

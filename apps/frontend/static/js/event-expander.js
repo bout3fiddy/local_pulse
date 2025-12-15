@@ -1040,25 +1040,33 @@
                     html += '</div>';
                 }
                 
+                // Event role (event-specific)
+                if (artist.event_role) {
+                    html += `<div class="expanded-artist-event-role" style="font-size: 0.7em; color: var(--accent-color); margin-bottom: 0.5em; font-weight: 500;">${escapeHtml(artist.event_role.toUpperCase())}</div>`;
+                }
+                
                 // Full description (scrollable)
                 if (artist.description) {
                     html += `<div class="expanded-artist-description" style="font-size: 0.75em; color: var(--fg-secondary); word-wrap: break-word; margin-bottom: 0.75em;">${escapeHtml(artist.description)}</div>`;
                 }
                 
-                // Spotify embed player
+                // Spotify embed player - only if has top_tracks
                 if (artist.spotify && artist.spotify.url) {
-                    const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
-                    if (embedUrl) {
-                        html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
-                        html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
-                        html += '</div>';
-                    } else {
-                        // Fallback to link if embed URL can't be generated
-                        const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
-                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                    const hasTracks = artist.spotify.top_tracks && Array.isArray(artist.spotify.top_tracks) && artist.spotify.top_tracks.length > 0;
+                    if (hasTracks) {
+                        const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
+                        if (embedUrl) {
+                            html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+                            html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
+                            html += '</div>';
+                        } else {
+                            // Fallback to link if embed URL can't be generated
+                            const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
+                            html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                        }
                     }
                 } else if (artist.social_media && artist.social_media.spotify) {
-                    // Fallback: use social_media.spotify if available
+                    // Fallback: use social_media.spotify if available (no embed, just link)
                     html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                 }
                 
@@ -1300,6 +1308,11 @@
                 const artistGenres = [];
                 if (artist.spotify && artist.spotify.genres && Array.isArray(artist.spotify.genres)) {
                     artistGenres.push(...artist.spotify.genres);
+                }
+                
+                // Event role (event-specific)
+                if (artist.event_role) {
+                    html += `<div style="font-size: 0.7em; color: var(--accent-color); margin-bottom: 0.4em; font-weight: 500;">${escapeHtml(artist.event_role.toUpperCase())}</div>`;
                 }
                 
                 // Artist description with inline genre tags

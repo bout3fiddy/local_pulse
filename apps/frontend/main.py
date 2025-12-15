@@ -63,7 +63,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com https://apis.google.com; "
+            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com https://apis.google.com; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
@@ -840,6 +840,7 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
                 "entity_type": entity.entity_type,
                 "confidence": entity.confidence,
                 "description": entity.description,
+                "event_role": entity.event_role,
                 "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
                 "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
                 "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
