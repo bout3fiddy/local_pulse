@@ -509,7 +509,6 @@ class Database:
                         e.is_recurring,
                         e.recurrence_pattern,
                         e.is_multi_day,
-                        e.is_series_instance,
                         e.series_name,
                         e.location as event_location,
                         e.performers,
@@ -627,8 +626,10 @@ class Database:
                 is_recurring = row.get('is_recurring', False)
                 recurrence_pattern = row.get('recurrence_pattern')
                 is_multi_day = row.get('is_multi_day', False)
-                is_series_instance = row.get('is_series_instance', False)
+                # is_series_instance column doesn't exist in database yet - default to False
+                # Determine if it's a series instance based on series_name presence
                 series_name = row.get('series_name')
+                is_series_instance = bool(series_name)  # If series_name exists, it's a series instance
                 
                 # Get rejection info
                 is_safe = row.get('is_safe', True)
@@ -771,7 +772,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
-                        e.is_series_instance, e.series_name,
+                        e.series_name,
                         e.event_page_url,
                         v.vision_context
                     FROM posters p
@@ -796,6 +797,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.series_name,
                         e.event_page_url,
                         v.vision_context
                     FROM posters p
@@ -835,8 +837,11 @@ class Database:
             logger.info(f"   title: {event_row.get('title')}")
             logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
             logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
-            logger.info(f"   is_series_instance: {event_row.get('is_series_instance')}")
-            logger.info(f"   series_name: {event_row.get('series_name')}")
+            series_name = event_row.get('series_name')
+            logger.info(f"   series_name: {series_name}")
+            # is_series_instance column doesn't exist - derive from series_name
+            is_series_instance = bool(series_name)
+            logger.info(f"   is_series_instance (derived): {is_series_instance}")
             
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
@@ -961,6 +966,10 @@ class Database:
                 else:
                     event_datetimes = None
                 
+                # Derive is_series_instance from series_name (column doesn't exist in DB yet)
+                series_name = event_row.get('series_name')
+                is_series_instance = bool(series_name)
+                
                 event = Event(
                     event_id=str(event_row['event_id']),
                     title=event_row['title'],
@@ -975,8 +984,8 @@ class Database:
                     is_recurring=event_row.get('is_recurring', False),
                     recurrence_pattern=event_row.get('recurrence_pattern'),
                     is_multi_day=event_row.get('is_multi_day', False),
-                    is_series_instance=event_row.get('is_series_instance', False),
-                    series_name=event_row.get('series_name')
+                    is_series_instance=is_series_instance,
+                    series_name=series_name
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
