@@ -67,7 +67,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
-            f"connect-src {connect_src} https://cdnjs.cloudflare.com; "
+            f"connect-src {connect_src} https://cdnjs.cloudflare.com https://www.gstatic.com; "
             "font-src 'self';"
         )
         
