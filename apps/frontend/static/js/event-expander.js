@@ -895,11 +895,12 @@
     function populateMobileBackContent(overlay, data) {
         const { event, venue, performers, vision_context, poster_id } = data;
         
-        // Filter out Organization entities
+        // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();
             return !entityType.includes('organization') && 
                    !entityType.includes('venue') &&
+                   !entityType.includes('event') &&
                    entityType !== 'organization';
         });
         
@@ -1106,11 +1107,12 @@
     function populateExpansionContent(container, data) {
         const { event, venue, performers, vision_context, poster_url } = data;
         
-        // Filter out Organization entities
+        // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();
             return !entityType.includes('organization') && 
                    !entityType.includes('venue') &&
+                   !entityType.includes('event') &&
                    entityType !== 'organization';
         });
         

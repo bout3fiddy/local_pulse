@@ -182,8 +182,8 @@ def _try_fallback_urls(url: str, poster_text: str):
         logger.debug(f"No domain hint found in URL path for fallback")
         return None
     
-    # Try common TLDs
-    for tld in ['.nl', '.com', '.org']:
+    # Try common TLDs (global TLDs first, then country-specific)
+    for tld in ['.com', '.org', '.net', '.io', '.co']:
         fallback_url = f'https://www.{domain_hint}{tld}'
         logger.info(f"🔄 Trying fallback URL: {fallback_url}")
         
