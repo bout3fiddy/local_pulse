@@ -20,6 +20,7 @@
     <meta property="og:site_name" content="{{ site_name }}">
     {% endblock %}
     {% block extra_head %}{% endblock %}
+    {% block extra_styles %}{% endblock %}
 </head>
 <body>
     {% block breadcrumb %}{% endblock %}
@@ -162,46 +163,27 @@
     <!-- Firebase SDK (only loaded in production mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    
-    <!-- Firebase Configuration -->
-    <script>
-        // Firebase configuration
-        const firebaseConfig = {
-            apiKey: "AIzaSyBUSQitbM6ASxU-AWRj_6WxnnLN0-MR3mc",
-            authDomain: "localpulse-469114.firebaseapp.com",
-            projectId: "localpulse-469114",
-            storageBucket: "localpulse-469114.firebasestorage.app",
-            messagingSenderId: "940133235587",
-            appId: "1:940133235587:web:3ba639b5da3ab0465794b6",
-            measurementId: "G-QQPRS04PQD"
-        };
-        
-        // Initialize Firebase
-        firebase.initializeApp(firebaseConfig);
-    </script>
-    {% else %}
-    <!-- LOCAL_MODE: Firebase SDK skipped, auth disabled -->
-    <script>
-        // Mock Firebase object for LOCAL_MODE
-        window.firebase = {
-            auth: function() {
-                return {
-                    signInWithPopup: function() { return Promise.resolve({ user: { email: 'local-dev@localpulse.nl' } }); },
-                    signOut: function() { return Promise.resolve(); },
-                    onAuthStateChanged: function(callback) { callback({ email: 'local-dev@localpulse.nl' }); }
-                };
-            }
-        };
-        window.firebase.auth.GoogleAuthProvider = function() {};
-    </script>
     {% endif %}
     
-    <script>
-        // Pass LOCAL_MODE to JavaScript
-        window.LOCAL_MODE = {{ 'true' if local_mode else 'false' }};
-        // Pass ingestion API URL
-        window.INGESTION_API_URL = {{ ingestion_api_url|tojson }};
+    <!-- Server Configuration (JSON data, not executable) -->
+    <script type="application/json" id="app-config">
+{
+    "localMode": {{ 'true' if local_mode else 'false' }},
+    "ingestionApiUrl": {{ ingestion_api_url|tojson }},
+    "firebaseConfig": {% if not local_mode %}{
+        "apiKey": "AIzaSyBUSQitbM6ASxU-AWRj_6WxnnLN0-MR3mc",
+        "authDomain": "localpulse-469114.firebaseapp.com",
+        "projectId": "localpulse-469114",
+        "storageBucket": "localpulse-469114.firebasestorage.app",
+        "messagingSenderId": "940133235587",
+        "appId": "1:940133235587:web:3ba639b5da3ab0465794b6",
+        "measurementId": "G-QQPRS04PQD"
+    }{% else %}null{% endif %}
+}
     </script>
+    
+    <!-- Application initialization (must load before upload-modal.js) -->
+    <script src="/static/js/app-init.js"></script>
     
     <script src="/static/js/upload-modal.js"></script>
 </body>

@@ -67,7 +67,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
-            f"connect-src {connect_src}; "
+            f"connect-src {connect_src} https://cdnjs.cloudflare.com; "
             "font-src 'self';"
         )
         
@@ -972,6 +972,9 @@ async def health_check():
         else:
             db_status = "no_pool"
     except Exception as e:
+        # Health check endpoints must always return a response, even when database is unavailable.
+        # This allows monitoring systems to detect degraded state without causing cascading failures.
+        # The error is logged for debugging, but we return a degraded status instead of raising.
         logger.error(f"Health check database test failed: {e}")
         db_status = f"error: {str(e)}"
     
