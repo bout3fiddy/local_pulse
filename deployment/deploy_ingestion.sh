@@ -29,7 +29,9 @@ gcloud run deploy ${SERVICE_NAME} \
   --memory 2Gi \
   --cpu 2 \
   --timeout 300 \
+  --min-instances 1 \
   --max-instances 10 \
+  --cpu-boost \
   --project=${PROJECT_ID}
 
 echo "✅ Ingestion API deployed!"

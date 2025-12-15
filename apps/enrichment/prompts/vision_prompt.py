@@ -107,7 +107,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     "notable_clues": [str],
     "genre_hints": [str],
     "movement_tags": [str],
-    "art_style_tags": [str]
+    "art_style_tags": [str],
+    "search_context": str  # NEW: Concise context for web search disambiguation
   }},
   "poster_text": str,
   "events": [
@@ -120,8 +121,10 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
       "time_info": [str],  # Time schedule info (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
       "location": str,
       "performers": [str],
-      "is_recurring": bool,  # true if "every Tuesday", "weekly", etc.
+      "is_recurring": bool,  # true if "every Tuesday", "weekly", etc. (same exact event repeats)
       "recurrence_pattern": str,  # "every_tuesday", "weekly", "monthly", etc. (null if not recurring)
+      "is_series": bool,  # true if event is part of a recurring series where each instance has DIFFERENT content/artists
+      "series_name": str,  # name of the series if is_series is true (e.g., "Jazz Op Tilt Jam Sessions")
       "pricing": {{
         "free": bool,  # true if event is free
         "min": float,  # Minimum price (null if not applicable)
@@ -192,6 +195,16 @@ RECURRING EVENT DETECTION:
 - For recurring events, event_datetime should be the NEXT occurrence from today
 - If event is recurring but no specific date shown, use today's date if it matches the pattern, otherwise next occurrence
 
+SERIES EVENT DETECTION (different from recurring):
+- A "series" is a recurring event concept where each instance has DIFFERENT content/artists
+- Examples: "Jazz Op Tilt Jam Sessions", "Open Mic Night", "Weekly DJ Night", "Jam Sessions"
+- If poster shows patterns like "every Sunday", "weekly", "elke zondag", "wekelijks", but with SPECIFIC artists for THIS instance -> is_series: true
+- Set series_name to the event series name (e.g., "Jazz Op Tilt", "Open Mic Night")
+- This is DIFFERENT from is_recurring which means "show this exact event every week"
+- Series events: each poster is a unique instance with specific artists/date, linked by series_name
+- If event title contains "Jam Sessions", "Open Mic", "Weekly", etc., consider it a series
+- Key distinction: is_recurring = same content repeats; is_series = recurring concept but different content each time
+
 CRITICAL PRICING EXTRACTION RULES:
 - "pricing": MUST be a structured object, NOT an array of strings
 - Extract numeric price values from text (e.g., "€28.85" → amount: 28.85, currency: "EUR")
@@ -235,19 +248,41 @@ VENUE EXTRACTION PRIORITY:
 4. Common patterns: "@ VenueName", "at VenueName", "in VenueName", "locatie: VenueName"
 5. For recurring events at a specific location, that location is the venue
 
+SEARCH CONTEXT GENERATION (search_context field):
+Generate a concise context string for web search disambiguation.
+This context will be appended to entity search queries to find the correct entity.
+
+Include:
+- Event type (concert, workshop, exhibition, etc.)
+- Genre/style hints (jazz, punk, electronic, etc.)
+- Location (venue name, city, country)
+
+Format: "[event_type]. [genres]. at [venue], [city]"
+
+Examples (location and language agnostic):
+- "concert. jazz, jam session. at [VENUE_NAME], [CITY_NAME]"
+- "music festival. punk, hardcore. at [VENUE_NAME], [CITY_NAME]"
+- "art exhibition. contemporary. at [VENUE_NAME], [CITY_NAME]"
+- "workshop. craft, textiles. in [CITY_NAME]"
+
+Keep under 100 characters. Focus on genre/style first, then location.
+Do NOT include specific entity names in the search_context.
+Use the actual venue and city names from the poster/events, but format generically.
+This must work for any location, language, or culture - be completely agnostic.
+
 5. SOCIAL MEDIA VENUE PATTERNS (CRITICAL):
    - "@venuename" (Instagram/social handle WITHOUT space) is OFTEN a venue
-   - Example: "@kapitaalutrecht" → extract "Kapitaal Utrecht" as venue entity
-   - Example: "@vogelfrei_utrecht" → extract "Vogelfrei Utrecht" as venue entity
-   - If handle contains city name (utrecht, amsterdam, rotterdam, etc.), it's VERY LIKELY a venue
-   - Extract venue name by splitting handle: "kapitaalutrecht" → "Kapitaal" + city from handle or location_hint
+   - Example: "@berghainberlin" → extract "Berghain Berlin" as venue entity
+   - Example: "@fabric_london" → extract "Fabric London" as venue entity
+   - If handle contains city name, it's VERY LIKELY a venue
+   - Extract venue name by splitting handle: "berghainberlin" → "Berghain" + city from handle or location_hint
    - Pattern: Look for "@" followed immediately by lowercase letters/numbers/underscores
    - These handles are commonly used to tag venues on social media
 
 6. URL-BASED VENUE DETECTION:
-   - Domain names often contain venue names: "kapitaalutrecht.nl" → "Kapitaal Utrecht"
+   - Domain names often contain venue names: "berghain.berlin" → "Berghain Berlin"
    - Extract venue from URLs when visible in poster text or provided URLs
-   - Pattern: "venuenamecity.nl" or "venuename.nl" → extract "Venue Name" + city
+   - Pattern: "venuename.city" or "venuename.com" → extract "Venue Name" + city from location_hint
    - Combine with location_hint for disambiguation
    - If URL domain matches an Instagram handle mentioned in text, it's DEFINITELY the venue
 
@@ -346,22 +381,22 @@ For "art_style_tags": Only populate for ART events (illustration, contemporary, 
 For "search_query" (per entity): Create SMART, context-aware search queries:
   
   CRITICAL LOCATION RULES:
-  * Extract city from poster text (addresses, venue names, "in Amsterdam", etc.)
-  * For VENUES and ORGANIZATIONS: ALWAYS add city if found ("Kapitaal Utrecht")
+  * Extract city from poster text (addresses, venue names, "in [City]", etc.)
+  * For VENUES and ORGANIZATIONS: ALWAYS add city if found (e.g., "Berghain Berlin")
   * For PEOPLE (artists, musicians): Add city ONLY if they're explicitly local or it helps disambiguation
-  * If no city found, use country ("Netherlands") for venues/orgs, nothing for people
+  * If no city found, use location_hint if provided
   
   QUERY STRATEGY BY ENTITY TYPE:
-  * Venues/Organizations: "{{name}} {{city}}" (e.g., "Kapitaal Utrecht", "Vogelfrei Utrecht")
-  * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Amsterdam")
-  * People with unique names: Just "{{name}}" (e.g., "Zuza Loch", "Bob Mollema")
+  * Venues/Organizations: "{{name}} {{city}}" (e.g., "Berghain Berlin", "Fabric London")
+  * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Berlin")
+  * People with unique names: Just "{{name}}" (e.g., "Amelie Lens", "Nina Kraviz")
   * Ambiguous names: "{{name}} {{type}}" (e.g., "ORTEGA musician")
   
   EXAMPLES:
-  * "Kapitaal Utrecht" → finds print studio, not financial capital
-  * "Zuza Loch" → unique name, no extra words needed
-  * "Vogelfrei Utrecht" → venue needs city
-  * "John Smith illustrator Rotterdam" → common name needs disambiguation
+  * "Berghain Berlin" → finds nightclub, not generic results
+  * "Amelie Lens" → unique name, no extra words needed
+  * "Warehouse Project Manchester" → venue needs city
+  * "John Smith illustrator London" → common name needs disambiguation
   
   Keep queries SHORT (2-4 words). More keywords = worse results.
 

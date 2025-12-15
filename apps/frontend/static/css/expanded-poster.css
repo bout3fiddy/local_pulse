@@ -2,18 +2,19 @@
 
 /* Expanded Card Wrapper State */
 .poster-card-wrapper.is-expanded {
-    /* Force expanded card to be first in grid (top-left) */
-    order: -1;
-    
     /* Span 2 columns x 1 row in parent poster-wall grid */
     grid-column: span 2;
     grid-row: span 1; /* Changed from span 2 to span 1 */
     z-index: 50;
     position: relative;
     
-    /* 3D pop-out effect */
-    transform: translateZ(20px) scale(1.02);
+    /* Subtle depth effect without scaling to maintain edge-to-edge layout */
+    transform: translateZ(0);
     perspective: 1000px;
+    
+    /* Enhanced shadow for depth */
+    box-shadow: 
+        0 25px 50px rgba(0, 0, 0, 0.5);
     
     /* Internal layout: 2 columns side by side */
     display: grid;
@@ -26,30 +27,47 @@
     /* Use aspect-ratio to maintain poster proportions */
     aspect-ratio: 4 / 3; /* 2 columns at 2:3 each = roughly 4:3 overall */
     max-height: 80vh;
-    overflow: visible; /* Allow glow to extend beyond bounds */
+    overflow: hidden; /* Clip content to bounds for edge-to-edge layout */
     
-    /* Use contain: layout only - don't clip paint so glow is visible */
-    contain: layout;
+    /* Use contain: layout and paint to clip content properly */
+    contain: layout paint;
     
-    /* Smooth transition for pop-out effect */
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), 
-                box-shadow 0.4s ease-out;
+    /* Bouncy spring transition */
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                box-shadow 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 /* All non-expanded cards maintain natural order */
 .poster-card-wrapper {
-    order: 0;
     /* Ensure all card wrappers clip their content */
     overflow: hidden;
     position: relative;
+    /* Smooth transitions for visual properties only (grid properties don't animate smoothly) */
+    transition: transform 0.3s ease-out, 
+                box-shadow 0.3s ease-out;
+}
+
+/* Right-edge expansion: position from right side */
+.poster-card-wrapper.is-expanded.is-right-edge {
+    grid-column-start: -3;  /* 3rd from end (2 columns before end) */
+    grid-column-end: -1;    /* End at last column */
+}
+
+/* Poster card inner takes left column */
+.poster-card-wrapper.is-expanded > .poster-card-inner {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* Left column: poster stays at intrinsic size */
-.poster-card-wrapper.is-expanded > .poster-card {
-    grid-column: 1;
-    grid-row: 1;
-    width: 100%; /* Fill the grid column naturally */
-    height: 100%; /* Fill the row height */
+.poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     min-width: 0;
     min-height: 0;
@@ -102,7 +120,7 @@
             0 0 40px rgba(149, 230, 203, 0.2);
     }
     
-    .poster-card-wrapper.is-expanded .poster-card {
+    .poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
         border: none;
         box-shadow: 
             0 20px 60px rgba(0, 0, 0, 0.6),
@@ -113,17 +131,20 @@
 
 /* No grid track animations - let grid snap to new layout instantly */
 /* Only animate visual properties like shadow/opacity for smooth feel */
-.poster-card-wrapper {
-    transition: box-shadow 0.3s ease-out;
-}
+/* Note: transition is already defined above in .poster-card-wrapper */
 
 /* Ensure other cards animate smoothly when one expands */
 .poster-wall {
     transition: grid-template-columns 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Disable dense packing during expansion to preserve DOM order (date sorting) */
+.poster-wall.has-expanded-card {
+    grid-auto-flow: row !important; /* Override 'row dense' from terminal.css */
+}
+
 /* Visual enhancements for expanded card (shadow, 3D effect - border is on wrapper) */
-.poster-card-wrapper.is-expanded .poster-card {
+.poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
     border: none; /* Border is on wrapper, not individual card */
     box-shadow: 
         0 20px 60px rgba(0, 0, 0, 0.6),
@@ -134,21 +155,30 @@
     /* Card width is constrained above - this just adds visual effects */
 }
 
-/* Expanded Card Container - target both class names */
+/* Expanded Card Container - tray animation */
 .poster-expansion-content,
 .poster-expansion-container {
-    display: none;
+    display: none;            /* Hidden when wrapper not expanded */
+    visibility: hidden;       /* Hidden but maintains layout space when visible */
     opacity: 0;
-    transition: opacity 0.3s ease-out;
+    transform: translateX(-30px) scale(0.95);  /* Start offset left and slightly smaller */
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+                opacity 0.4s ease-out,
+                visibility 0s linear 0.5s;  /* Delay visibility:hidden until after animation */
 }
 
-/* Right column: scrollable info */
+/* Right column: scrollable info - tray slides in */
 .poster-card-wrapper.is-expanded > .poster-expansion-content,
 .poster-card-wrapper.is-expanded > .poster-expansion-container {
+    display: block;           /* Show when expanded */
     grid-column: 2;
     grid-row: 1;
-    display: block;
+    visibility: visible;
     opacity: 1;
+    transform: translateX(0) scale(1);
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s,  /* Delay to follow card */
+                opacity 0.4s ease-out 0.15s,
+                visibility 0s linear 0s;
     height: 100%; /* Fill the row height */
     overflow-y: auto;
     overflow-x: hidden; /* Prevent horizontal overflow */
@@ -223,7 +253,7 @@
 }
 
 .expanded-venue-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.3em;
     font-weight: 700;
     color: var(--accent-green);
@@ -339,6 +369,84 @@
     }
 }
 
+/* Event Page URL Marquee - Slow scrolling */
+.expanded-event-page-url-container {
+    overflow: hidden;
+    white-space: nowrap;
+    position: relative;
+    max-width: 100%;
+    display: inline-block;
+}
+
+.expanded-event-page-url-marquee {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.expanded-event-page-url-content {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+/* Apply marquee animation only when content overflows */
+.expanded-event-page-url-container.expanded-event-page-url-marquee-active .expanded-event-page-url-content {
+    animation: marquee-scroll-slow 30s linear infinite;
+}
+
+.expanded-event-page-url-container.expanded-event-page-url-marquee-active:hover .expanded-event-page-url-content {
+    animation-play-state: paused;
+}
+
+@keyframes marquee-scroll-slow {
+    0% {
+        transform: translateX(0);
+    }
+    100% {
+        /* Scroll from start to end - will be calculated dynamically via JS */
+        transform: translateX(var(--marquee-translate-x, -100%));
+    }
+}
+
+/* Bubbling keyframes - shrink then spring back */
+@keyframes bubble-settle {
+    0% { 
+        transform: scale(1) translateY(0); 
+    }
+    40% { 
+        transform: scale(0.92) translateY(4px);  /* Squish down */
+    }
+    70% {
+        transform: scale(1.02) translateY(-2px);  /* Overshoot */
+    }
+    100% { 
+        transform: scale(1) translateY(0);  /* Settle */
+    }
+}
+
+/* Collapse animation - reverse bubble */
+@keyframes bubble-return {
+    0% { 
+        transform: scale(0.95); 
+    }
+    60% {
+        transform: scale(1.03);
+    }
+    100% { 
+        transform: scale(1); 
+    }
+}
+
+/* When poster-wall has expanded card, animate other cards */
+.poster-wall.has-expanded-card .poster-card-wrapper:not(.is-expanded) {
+    animation: bubble-settle 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation-delay: var(--bubble-delay, 0ms);
+}
+
+.poster-wall.is-collapsing .poster-card-wrapper:not(.is-expanded) {
+    animation: bubble-return 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation-delay: var(--bubble-delay, 0ms);
+}
+
 .expanded-venue-address-link {
     color: var(--accent-cyan) !important;
     text-decoration: none !important;
@@ -403,7 +511,7 @@
 }
 
 .expanded-artist-item .expanded-artist-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.4em;
     font-weight: 700;
     color: var(--accent-cyan);
@@ -449,7 +557,7 @@
 
 .expanded-news-header {
     color: var(--accent-yellow);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.85em;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -564,7 +672,7 @@
 
 .expanded-section-header {
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     letter-spacing: 0.1em;
@@ -575,7 +683,7 @@
 }
 
 .expanded-event-title {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.8em;
     font-weight: 700;
     color: var(--accent-yellow);
@@ -774,13 +882,6 @@
         background: rgba(240, 113, 120, 0.15);
     }
 }
-    font-weight: 700;
-    font-size: 0.85em;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    width: 120px;
-    min-width: 120px;
-}
 
 .expanded-info-table td:last-child {
     color: var(--fg-primary);
@@ -820,7 +921,7 @@
 }
 
 .expanded-artist-name {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 1.3em;
     font-weight: 700;
     color: var(--accent-cyan);
@@ -930,7 +1031,7 @@
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
     color: var(--accent-cyan);
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     font-weight: 700;
     cursor: pointer;
@@ -969,7 +1070,7 @@
     justify-content: center;
     transition: all 0.2s ease;
     z-index: 10;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
 }
 
 .expanded-close-btn:hover {
@@ -1001,7 +1102,7 @@
 }
 
 .expanded-loading-text {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     color: var(--fg-tertiary);
 }
@@ -1017,7 +1118,7 @@
 }
 
 .expanded-error-message {
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-size: 0.9em;
     margin-bottom: 1em;
 }
@@ -1027,7 +1128,7 @@
     background: var(--accent-red);
     border: none;
     color: white;
-    font-family: 'Berkeley Mono', monospace;
+    font-family: 'Berkeley Mono';
     font-weight: 700;
     cursor: pointer;
     text-transform: uppercase;
@@ -1038,6 +1139,11 @@
 .expanded-error-retry:hover {
     background: #dc2626;
     transform: translateY(-1px);
+}
+
+/* Mobile overlay - Base rule to ensure it's hidden on desktop */
+.mobile-event-overlay {
+    display: none !important;
 }
 
 /* Mobile Responsive */
@@ -1070,7 +1176,7 @@
     
     /* Mobile overlay - DIRECT CHILD OF BODY, no nesting */
     .mobile-event-overlay {
-        display: none;
+        display: none !important;
         position: fixed;
         top: 0;
         left: 0;
@@ -1085,7 +1191,7 @@
     }
     
     .mobile-event-overlay.is-visible {
-        display: flex;
+        display: flex !important;
         flex-direction: column;
     }
     
@@ -1121,7 +1227,7 @@
         justify-content: center;
         transition: all 0.2s ease;
         z-index: 10000;
-        font-family: 'Berkeley Mono', monospace;
+        font-family: 'Berkeley Mono';
         border-radius: 4px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
@@ -1312,9 +1418,8 @@
     z-index: 1;
 }
 
-/* Smooth scroll behavior */
-html {
-    scroll-behavior: smooth;
-}
+/* Smooth scroll behavior - scoped to specific elements only */
+/* Removed global html scroll-behavior to prevent scroll jumps during DOM updates */
+/* Use behavior: 'smooth' explicitly in scrollIntoView() calls when needed */
 
 /* Scrolling is enabled - users can scroll to view expanded content */

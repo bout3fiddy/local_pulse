@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,39 +62,54 @@ def normalize_event_date_to_next_occurrence(
     """
     Normalize an event date to its NEXT occurrence from the reference date.
     
-    For posters without explicit years, we assume the event is upcoming.
-    This function finds the next occurrence of the given month+day.
+    CRITICAL: If the LLM extracted a future date (date is >= reference_date),
+    trust the LLM's year extraction and return it as-is. Only normalize dates
+    that are clearly in the past.
+    
+    This function fixes LLM year inference errors for dates without explicit years,
+    but respects LLM-extracted future years when they make sense.
     
     Logic:
-    - If month+day this year >= reference_date: use this year
-    - Otherwise: use next year
+    - If extracted date is in the future (>= reference_date): trust LLM, return as-is
+    - If extracted date is in the past (< reference_date): normalize to next occurrence
     
-    Examples (reference = Dec 10, 2025):
-    - Dec 19 (any year) → Dec 19, 2025 (still coming this year)
-    - Jan 2 (any year) → Jan 2, 2026 (January already passed in 2025)
-    - Dec 5 (any year) → Dec 5, 2026 (already passed this year)
+    Examples (reference = Dec 12, 2025):
+    - Dec 18, 2026 → Dec 18, 2026 (future date, trust LLM)
+    - Jan 23, 2026 → Jan 23, 2026 (future date, trust LLM)
+    - Dec 5, 2025 → Dec 5, 2026 (past date, normalize to next occurrence)
+    - Jan 2, 2025 → Jan 2, 2026 (past date, normalize to next occurrence)
     
     @param event_datetime: The datetime extracted from vision analysis
     @type event_datetime: datetime
-    @param reference_date: The reference date (defaults to today in Amsterdam TZ)
+    @param reference_date: The reference date (defaults to today in UTC)
     @type reference_date: date
-    @return: Datetime adjusted to next occurrence
+    @return: Datetime adjusted to next occurrence (if past) or as-is (if future)
     @rtype: datetime
     """
     from datetime import datetime, timezone, date
-    from zoneinfo import ZoneInfo
     
-    amsterdam_tz = ZoneInfo('Europe/Amsterdam')
-    
-    # Default reference to today in Amsterdam
+    # Use UTC as reference to avoid locale-specific assumptions
+    # The event_datetime should already have correct timezone from LLM extraction
     if reference_date is None:
-        reference_date = datetime.now(amsterdam_tz).date()
+        reference_date = datetime.now(timezone.utc).date()
     
-    # Normalize event_datetime to Amsterdam timezone
+    # Preserve the event's original timezone if present, otherwise assume UTC
     if event_datetime.tzinfo is None:
         event_datetime = event_datetime.replace(tzinfo=timezone.utc)
-    event_datetime_local = event_datetime.astimezone(amsterdam_tz)
     
+    # Work with the event datetime in its original timezone
+    event_datetime_local = event_datetime
+    event_date = event_datetime_local.date()
+    
+    # If the extracted date is in the future, trust the LLM's year extraction
+    if event_date >= reference_date:
+        logger.debug(
+            f"📅 Date {event_date} → keeping year {event_datetime_local.year} "
+            f"(LLM extracted future date, ref: {reference_date})"
+        )
+        return event_datetime_local  # Return as-is, don't normalize
+    
+    # Date is in the past - normalize to next occurrence
     # Extract month, day, and time from the event
     month = event_datetime_local.month
     day = event_datetime_local.day
@@ -110,18 +126,18 @@ def normalize_event_date_to_next_occurrence(
         # This year's occurrence is still in the future (or today)
         target_year = reference_date.year
         logger.debug(
-            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
-            f"(still coming this year, ref: {reference_date})"
+            f"📅 Date {event_date} → {month}/{day}/{target_year} "
+            f"(normalized to next occurrence this year, ref: {reference_date})"
         )
     else:
         # This year's occurrence has passed, use next year
         target_year = reference_date.year + 1
         logger.info(
-            f"📅 Date {event_datetime_local.date()} → {month}/{day}/{target_year} "
-            f"(already passed this year, ref: {reference_date})"
+            f"📅 Date {event_date} → {month}/{day}/{target_year} "
+            f"(normalized to next occurrence next year, ref: {reference_date})"
         )
     
-    # Build the corrected datetime
+    # Build the corrected datetime preserving the original timezone
     try:
         corrected_date = date(target_year, month, day)
     except ValueError:
@@ -131,7 +147,7 @@ def normalize_event_date_to_next_occurrence(
     corrected_datetime = datetime.combine(
         corrected_date, 
         time_part, 
-        tzinfo=amsterdam_tz
+        tzinfo=event_datetime_local.tzinfo  # Preserve original timezone
     )
     
     return corrected_datetime
@@ -238,7 +254,16 @@ class PreEnrichmentProcessor:
             logger.info(f"   File: {metadata['file_path']}")
             user_urls = metadata.get('user_provided_urls')
             if user_urls:
-                logger.info(f"   User URLs ({len(user_urls)}): {', '.join(user_urls)}")
+                # Flatten nested lists if needed (handle both list of strings and list of lists)
+                flat_urls = []
+                for url in user_urls:
+                    if isinstance(url, list):
+                        flat_urls.extend(url)
+                    else:
+                        flat_urls.append(str(url))
+                logger.info(f"   User URLs ({len(flat_urls)}): {', '.join(flat_urls)}")
+                # Ensure user_urls is a flat list for downstream processing
+                user_urls = flat_urls
             else:
                 logger.info(f"   User URLs: None")
             logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")
@@ -397,6 +422,14 @@ class PreEnrichmentProcessor:
             # Step 7b: Store events from vision_analysis to events table
             logger.info("💾 Step 7b: Storing events to events table...")
             await self._store_events_from_vision(poster_id, vision_result.get('events', []))
+            
+            # Step 7c: Link events to series if detected
+            logger.info("🔗 Step 7c: Linking events to series...")
+            # Get venue entity from stored entities (venue was stored earlier)
+            stored_venue_entity = None
+            if venue_entity:
+                stored_venue_entity = venue_entity
+            await self._link_events_to_series(poster_id, vision_result.get('events', []), stored_venue_entity)
             
             # Step 8: Register new event type if created
             vision_context = vision_result.get('vision_context', {})
@@ -699,43 +732,24 @@ class PreEnrichmentProcessor:
     
     def _infer_location_from_text(self, poster_text: str) -> Optional[str]:
         """
-        Infer location from poster text using patterns, NOT hardcoded lists.
+        Deprecated: Location inference from text is unreliable with regex.
         
-        Looks for patterns like:
-        - "@ VenueName, CityName"
-        - "VenueName Utrecht"
-        - Address patterns with postal codes
+        The LLM vision analysis already extracts venue entities with search_query
+        fields that include city context when visible on the poster. If no
+        location_hint is provided by user, Google Places will search globally.
         
-        Returns None if no location found (Google Places will use broader search).
+        Returns None always - location context should come from:
+        1. User-provided location_hint (most reliable)
+        2. LLM-extracted venue search_query (includes city if visible)
+        3. Google Places global search (fallback)
         
-        @param poster_text: Extracted poster text
+        @param poster_text: Extracted poster text (unused)
         @type poster_text: str
-        @return: Inferred location or None
+        @return: Always None - use location_hint or LLM extraction
         @rtype: Optional[str]
         """
-        if not poster_text:
-            return None
-        
-        # Pattern: word followed by Netherlands postal code (1234 AB format)
-        postal_match = re.search(r'([A-Za-z\s]+)\s+\d{4}\s*[A-Z]{2}', poster_text)
-        if postal_match:
-            return postal_match.group(0).strip()
-        
-        # Pattern: "@ VenueName, CityName" or "at VenueName, CityName"
-        at_pattern = re.search(r'[@at]\s+[^,]+,\s*([A-Z][a-z]+)', poster_text, re.IGNORECASE)
-        if at_pattern:
-            return at_pattern.group(1)
-        
-        # Pattern: "VenueName CityName" (common format)
-        # Look for capitalized words followed by country indicators
-        # This is a simple heuristic - could be improved
-        # NO hardcoded city lists - just look for country indicators
-        country_pattern = re.search(r'([A-Z][a-z]+)\s+(?:Netherlands|NL|Holland)', poster_text, re.IGNORECASE)
-        if country_pattern:
-            # Return the word before country indicator (likely city name)
-            return country_pattern.group(1)
-        
-        # No location found - return None, let Google Places search broader
+        # Regex-based location extraction is unreliable and locale-specific.
+        # Delegate to user input (location_hint) or LLM (search_query in entities).
         return None
     
     def _find_venue_entity(
@@ -909,24 +923,14 @@ class PreEnrichmentProcessor:
         instagram_pattern = re.compile(r'@([a-z0-9_]+)', re.IGNORECASE)
         handles = instagram_pattern.findall(poster_text.lower())
         
-        # Common Dutch city names for filtering venue-like handles
-        dutch_cities = [
-            'utrecht', 'amsterdam', 'rotterdam', 'den haag', 'eindhoven',
-            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
-            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
-            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
-        ]
-        
-        # Filter handles that contain city names or look venue-like
+        # Filter handles that look venue-like (reasonably long, not generic usernames)
         venue_handles = []
         for handle in handles:
             handle_lower = handle.lower()
-            # Check if handle contains a city name
-            contains_city = any(city in handle_lower for city in dutch_cities)
             # Check if handle is reasonably long (likely venue, not just @username)
             is_venue_like = len(handle) > 5 and not handle.startswith('user')
             
-            if contains_city or is_venue_like:
+            if is_venue_like:
                 venue_handles.append(handle)
         
         # Step 2: Extract venue from URL domains
@@ -950,9 +954,8 @@ class PreEnrichmentProcessor:
                 domain_parts = domain.split('.')
                 if domain_parts:
                     domain_name = domain_parts[0]
-                    # Check if domain contains city name
-                    contains_city = any(city in domain_name.lower() for city in dutch_cities)
-                    if contains_city and len(domain_name) > 5:
+                    # Add domain if reasonably long (likely venue name)
+                    if len(domain_name) > 5:
                         url_venues.append(domain_name)
             except Exception as e:
                 logger.debug(f"Failed to parse URL {url}: {e}")
@@ -973,15 +976,13 @@ class PreEnrichmentProcessor:
         venue_name = None
         city_from_hint = None
         
-        # Extract city from location_hint
+        # Extract city from location_hint (use location_hint as-is if it looks like a city)
+        city_from_hint = None
         if location_hint:
-            hint_lower = location_hint.lower()
-            for city in dutch_cities:
-                if city in hint_lower:
-                    city_from_hint = city.capitalize()
-                    if city == 'den haag':
-                        city_from_hint = 'Den Haag'
-                    break
+            # Use location_hint directly if it's a reasonable city name
+            hint_clean = location_hint.strip()
+            if len(hint_clean) > 2 and len(hint_clean) < 50:
+                city_from_hint = hint_clean
         
         if matched_venue:
             # Use matched handle
@@ -1000,33 +1001,13 @@ class PreEnrichmentProcessor:
         # Remove underscores, capitalize properly
         venue_name_clean = venue_name.replace('_', ' ').title()
         
-        # Try to split venue name from city if city is embedded
-        # e.g., "kapitaalutrecht" -> "Kapitaal" + "Utrecht"
-        venue_base = venue_name_clean
-        extracted_city = None
-        
-        for city in dutch_cities:
-            city_title = city.capitalize()
-            if city == 'den haag':
-                city_title = 'Den Haag'
-            
-            # Check if city name is at the end of venue name
-            if venue_name_clean.lower().endswith(city.lower()):
-                # Extract base name (everything before city)
-                base_len = len(venue_name_clean) - len(city)
-                if base_len > 0:
-                    venue_base = venue_name_clean[:base_len].strip()
-                    extracted_city = city_title
-                    break
-        
-        # Use extracted city, or city from hint, or None
-        final_city = extracted_city or city_from_hint
-        
-        # Build final venue name
-        if final_city and venue_base.lower() != final_city.lower():
-            final_venue_name = f"{venue_base} {final_city}"
+        # Use location_hint for city context if available
+        # Don't try to extract city from venue name - that requires hardcoded city lists
+        # Google Places will handle disambiguation with the search query
+        if city_from_hint and city_from_hint.lower() not in venue_name_clean.lower():
+            final_venue_name = f"{venue_name_clean} {city_from_hint}"
         else:
-            final_venue_name = venue_base
+            final_venue_name = venue_name_clean
         
         logger.info(
             f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' "
@@ -1159,18 +1140,35 @@ class PreEnrichmentProcessor:
     
     def _normalize_venue_name(self, name: str) -> str:
         """
-        Remove Dutch articles and extra whitespace for comparison.
+        Normalize venue name for comparison by removing punctuation, extra whitespace, and diacritics.
+        
+        Strips accents/diacritics (é → e, ñ → n, etc.) to ensure "Café Tilt!" matches "Cafe TILT".
+        This prevents false rejections when Google Places returns accented names but vision extracts unaccented names.
+        
+        Note: We don't remove language-specific articles (the, de, le, etc.) because
+        that would require maintaining locale-specific rules. Google Places matching
+        handles this well, and our substring matching is lenient enough.
         
         @param name: Venue name to normalize
         @type name: str
-        @return: Normalized venue name
+        @return: Normalized venue name (lowercase, no punctuation, no diacritics)
         @rtype: str
         """
-        # Remove common Dutch articles
         normalized = name.lower().strip()
-        for article in ['de ', 'het ', "'t ", 'een ']:
-            if normalized.startswith(article):
-                normalized = normalized[len(article):]
+        
+        # Remove punctuation (exclamation marks, periods, apostrophes, etc.) for comparison
+        normalized = re.sub(r'[!?.\'"]+', '', normalized)
+        
+        # Strip diacritics (é → e, ñ → n, etc.) to handle accent mismatches
+        # Normalize to NFD (decomposed form) then remove combining marks (Mn category)
+        normalized = ''.join(
+            c for c in unicodedata.normalize('NFD', normalized)
+            if unicodedata.category(c) != 'Mn'
+        )
+        
+        # Collapse multiple spaces
+        normalized = re.sub(r'\s+', ' ', normalized)
+        
         return normalized.strip()
     
     def _get_main_word(self, normalized_name: str) -> str:
@@ -1256,15 +1254,14 @@ class PreEnrichmentProcessor:
                         return city
         
         # Try parsing from formatted address
+        # Format is typically: "Street, PostalCode City, Country" or "Street, City, Country"
         address = venue_result.get('address', '') or venue_result.get('formattedAddress', '')
         if address:
             parts = [p.strip() for p in address.split(',')]
-            # City is usually second-to-last or last part (before country)
-            # Skip street addresses (contain numbers) and country names
-            for part in reversed(parts):
-                part_lower = part.lower()
-                if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
-                    continue
+            # Skip the last part (usually country) and iterate from second-to-last
+            # City is usually the second-to-last part or embedded with postal code
+            parts_to_check = parts[:-1] if len(parts) > 1 else parts
+            for part in reversed(parts_to_check):
                 words = part.split()
                 # Skip if any word contains a digit (street address like "Kroonstraat 9")
                 if any(any(c.isdigit() for c in word) for word in words):
@@ -1272,7 +1269,7 @@ class PreEnrichmentProcessor:
                 # Skip if first word is a digit (postal code like "3511 RC")
                 if words and words[0].isdigit():
                     continue
-                # Skip very short parts (likely postal codes or abbreviations)
+                # Skip very short parts (likely abbreviations)
                 if len(part) <= 3:
                     continue
                 # Valid city name found
@@ -1283,35 +1280,25 @@ class PreEnrichmentProcessor:
     
     def _extract_cities_from_text(self, poster_text: str) -> List[str]:
         """
-        Extract city names mentioned in poster text.
+        Deprecated: City extraction from text using regex is unreliable.
         
-        Looks for common Dutch city names and patterns.
+        Regex patterns cannot reliably distinguish city names from person names,
+        organization names, or other capitalized words. For example, "Marieke Berenpas"
+        (a person) would incorrectly match as a "city".
         
-        @param poster_text: Poster text to analyze
+        City context should come from:
+        1. User-provided location_hint (most reliable)
+        2. LLM vision analysis (extracts venue with search_query including city)
+        3. Google Places search (handles disambiguation)
+        
+        @param poster_text: Poster text (unused)
         @type poster_text: str
-        @return: List of city names found
+        @return: Always empty list - use location_hint instead
         @rtype: List[str]
         """
-        cities = []
-        
-        # Common Dutch cities (case-insensitive)
-        dutch_cities = [
-            'amsterdam', 'rotterdam', 'den haag', 'utrecht', 'eindhoven',
-            'groningen', 'tilburg', 'almere', 'breda', 'nijmegen',
-            'enschede', 'haarlem', 'arnhem', 'zaanstad', 'amersfoort',
-            'apeldoorn', 'hoofddorp', 'maastricht', 'leiden', 'dordrecht'
-        ]
-        
-        text_lower = poster_text.lower()
-        for city in dutch_cities:
-            if city in text_lower:
-                # Capitalize properly
-                if city == 'den haag':
-                    cities.append('Den Haag')
-                else:
-                    cities.append(city.capitalize())
-        
-        return cities
+        # Regex-based city extraction is unreliable and produces false positives.
+        # Rely on location_hint from user or LLM-extracted search queries.
+        return []
     
     async def _validate_venue_result(
         self,
@@ -1342,57 +1329,37 @@ class PreEnrichmentProcessor:
         place_name = venue_result.get('name', '').lower()
         place_city = self._extract_city_from_place(venue_result)
         
-        # Extract any cities mentioned in poster text
-        poster_cities = self._extract_cities_from_text(poster_text)
-        
-        # Check 1: If poster mentions a city and Places returns a different city, flag it
-        if poster_cities and place_city:
+        # Primary validation: location_hint is the most reliable source of city context
+        # (provided by user or inferred from poster upload location)
+        if location_hint and place_city:
+            hint_lower = location_hint.lower()
             place_city_lower = place_city.lower()
-            poster_cities_lower = [c.lower() for c in poster_cities]
             
-            # Check if place_city matches any mentioned city
-            city_matches = any(
-                place_city_lower == pc.lower() or 
-                place_city_lower in pc.lower() or 
-                pc.lower() in place_city_lower
-                for pc in poster_cities
+            # Check if location_hint matches the Google Places city
+            city_matches = (
+                hint_lower in place_city_lower or 
+                place_city_lower in hint_lower or
+                hint_lower == place_city_lower
             )
             
-            if not city_matches:
+            if city_matches:
+                logger.info(f"✅ Venue city '{place_city}' matches location_hint '{location_hint}'")
+            else:
+                # Only WARN but don't fail - location_hint might be approximate (region vs city)
                 logger.warning(
-                    f"⚠️  Google Places returned city '{place_city}' but poster mentions cities: {poster_cities}. "
-                    f"This may indicate wrong venue was matched."
+                    f"⚠️  Venue city '{place_city}' differs from location_hint '{location_hint}'. "
+                    f"Accepting anyway (location_hint may be approximate)."
                 )
-                return False
-        
-        # Check 2: If location_hint provided, city should match or be nearby
-        if location_hint:
-            hint_lower = location_hint.lower()
-            if place_city:
-                place_city_lower = place_city.lower()
-                # Check if location_hint contains city or city contains hint
-                if hint_lower not in place_city_lower and place_city_lower not in hint_lower:
-                    # Check if hint is a known city and place_city is different
-                    if hint_lower in [c.lower() for c in poster_cities]:
-                        logger.warning(
-                            f"⚠️  Location hint '{location_hint}' suggests different city than "
-                            f"Google Places result '{place_city}'"
-                        )
-                        return False
         
         # Check 3: Venue name should match something on poster (strict match)
         venue_name = venue_entity.get('name', '').lower().strip()
         place_name_lower = place_name.lower().strip()
         
-        # Remove common words for comparison
-        def normalize_name(name):
-            words = name.split()
-            # Remove common Dutch articles/prepositions
-            filtered = [w for w in words if w not in ['de', 'het', 'van', 'den', 'der']]
-            return ' '.join(filtered)
-        
-        venue_normalized = normalize_name(venue_name)
-        place_normalized = normalize_name(place_name_lower)
+        # Normalize names for comparison (remove punctuation, collapse whitespace)
+        # Note: We don't remove language-specific articles - the matching logic
+        # below is lenient enough to handle "De Sering" vs "Sering"
+        venue_normalized = self._normalize_venue_name(venue_name)
+        place_normalized = self._normalize_venue_name(place_name_lower)
         
         # Check exact match (after normalization)
         exact_match = venue_normalized == place_normalized
@@ -1414,16 +1381,15 @@ class PreEnrichmentProcessor:
             # If no word overlap or very low overlap, reject
             if overlap == 0 or (overlap < len(venue_words) * 0.5):
                 logger.warning(
-                    f"⚠️  Venue name '{venue_entity['name']}' doesn't match Google Places result '{place_result.get('name')}' "
+                    f"⚠️  Venue name '{venue_entity['name']}' doesn't match Google Places result '{venue_result.get('name')}' "
                     f"(normalized: '{venue_normalized}' vs '{place_normalized}')"
                 )
                 return False
         
         # Additional check: reject if place name is significantly longer (likely wrong match)
-        # e.g., "Seringen Bloemenwinkel" vs "De Sering"
         if len(place_normalized) > len(venue_normalized) * 1.5 and not venue_normalized in place_normalized:
             logger.warning(
-                f"⚠️  Place name '{place_result.get('name')}' is much longer than venue '{venue_entity['name']}' "
+                f"⚠️  Place name '{venue_result.get('name')}' is much longer than venue '{venue_entity['name']}' "
                 f"- likely wrong match"
             )
             return False
@@ -1614,21 +1580,33 @@ class PreEnrichmentProcessor:
                 if first_word in ['de', 'het', "'t", 'een']:
                     first_word = venue_words[1] if len(venue_words) > 1 else first_word
                 
-                # Look for cached venue where name starts with same first word
-                cached_venue = await conn.fetchrow("""
-                    SELECT google_places FROM entities 
-                    WHERE entity_type = $1 
-                      AND google_places IS NOT NULL
-                      AND (
-                          LOWER(name) LIKE $2 || ' %'  -- First word matches (e.g., "kapitaal %")
-                          OR LOWER(name) = $2          -- Single word exact match
-                      )
-                    ORDER BY enriched_at DESC
-                    LIMIT 1
-                """,
-                    'venue',
-                    first_word
-                )
+                # Skip first-word caching for generic venue terms to avoid false matches
+                # Generic terms like "cafe", "bar", "restaurant" match too many unrelated venues
+                GENERIC_VENUE_WORDS = {
+                    'cafe', 'café', 'bar', 'restaurant', 'hotel', 'theater', 'theatre',
+                    'club', 'hall', 'venue', 'pub', 'tavern', 'lounge', 'bistro'
+                }
+                
+                cached_venue = None
+                if first_word.lower() not in GENERIC_VENUE_WORDS:
+                    # Look for cached venue where name starts with same first word
+                    # Only do this for distinctive venue names, not generic terms
+                    cached_venue = await conn.fetchrow("""
+                        SELECT google_places FROM entities 
+                        WHERE entity_type = $1 
+                          AND google_places IS NOT NULL
+                          AND (
+                              LOWER(name) LIKE $2 || ' %'  -- First word matches (e.g., "kapitaal %")
+                              OR LOWER(name) = $2          -- Single word exact match
+                          )
+                        ORDER BY enriched_at DESC
+                        LIMIT 1
+                    """,
+                        'venue',
+                        first_word
+                    )
+                else:
+                    logger.debug(f"⚠️  Skipping first-word cache lookup for generic venue term: '{first_word}'")
                 
                 # Prefer cached data over new data
                 final_google_places = None
@@ -1972,6 +1950,16 @@ class PreEnrichmentProcessor:
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # If we have a single event_datetime but no parsed_datetimes, add it
+                    if event_datetime and not parsed_datetimes:
+                        parsed_datetimes = [event_datetime]
+                    
+                    # Determine if this is a multi-day event
+                    is_multi_day = len(parsed_datetimes) > 1
+                    
+                    # Cap at 5 dates to prevent spam
+                    datetimes_to_store = parsed_datetimes[:5] if parsed_datetimes else []
+                    
                     # Handle pricing - ensure it's a dict and normalize
                     pricing = event.get('pricing', {})
                     if isinstance(pricing, str):
@@ -2008,35 +1996,87 @@ class PreEnrichmentProcessor:
                     schedule = event.get('schedule', [])
                     time_info = event.get('time_info', [])
                     
-                    # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
-                    if time_info and not schedule and event_datetime:
-                        from datetime import datetime
-                        if isinstance(event_datetime, datetime):
-                            # Format as human-readable date
-                            schedule = [event_datetime.strftime('%A, %d %B %Y')]
+                    # Prepare common event data
+                    title = event.get('title', 'Untitled Event')
+                    description = event.get('description', '')
+                    location = event.get('location', '')
+                    performers = event.get('performers', [])
+                    is_recurring = event.get('is_recurring', False)
+                    recurrence_pattern = event.get('recurrence_pattern', None)
+                    is_series = event.get('is_series', False)
+                    series_name = event.get('series_name', None)
                     
-                    await conn.execute("""
-                        INSERT INTO events (
-                            poster_id, title, description, schedule,
-                            event_datetime, event_datetimes,
-                            location, performers, pricing,
-                            is_recurring, recurrence_pattern
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    """,
-                        poster_id,
-                        event.get('title', 'Untitled Event'),
-                        event.get('description', ''),
-                        schedule,
-                        event_datetime,
-                        parsed_datetimes if parsed_datetimes else None,
-                        event.get('location', ''),
-                        event.get('performers', []),
-                        json.dumps(pricing),
-                        event.get('is_recurring', False),
-                        event.get('recurrence_pattern', None)
-                    )
+                    if is_multi_day and datetimes_to_store:
+                        # Create one event record per date (max 5)
+                        for dt in datetimes_to_store:
+                            # Create schedule string for this specific date
+                            schedule_for_date = [dt.strftime('%A, %d %B %Y')]
+                            
+                            await conn.execute("""
+                                INSERT INTO events (
+                                    poster_id, title, description, schedule,
+                                    event_datetime, event_datetimes,
+                                    location, performers, pricing,
+                                    is_recurring, recurrence_pattern, is_multi_day,
+                                    is_series_instance, series_name
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                            """,
+                                poster_id,
+                                title,
+                                description,
+                                schedule_for_date,
+                                dt,  # Individual date for this event record
+                                [dt],  # Store only this record's date (not full list) to avoid redundancy
+                                location,
+                                performers,
+                                json.dumps(pricing),
+                                is_recurring,
+                                recurrence_pattern,
+                                True,  # is_multi_day
+                                is_series,
+                                series_name
+                            )
+                    else:
+                        # Single date - use existing logic
+                        # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
+                        if time_info and not schedule and event_datetime:
+                            from datetime import datetime
+                            if isinstance(event_datetime, datetime):
+                                # Format as human-readable date
+                                schedule = [event_datetime.strftime('%A, %d %B %Y')]
+                        
+                        # Use event_datetime if available, otherwise use first from parsed_datetimes
+                        single_datetime = event_datetime if event_datetime else (datetimes_to_store[0] if datetimes_to_store else None)
+                        
+                        await conn.execute("""
+                            INSERT INTO events (
+                                poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
+                                location, performers, pricing,
+                                is_recurring, recurrence_pattern, is_multi_day,
+                                is_series_instance, series_name
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                        """,
+                            poster_id,
+                            title,
+                            description,
+                            schedule,
+                            single_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
+                            location,
+                            performers,
+                            json.dumps(pricing),
+                            is_recurring,
+                            recurrence_pattern,
+                            False,  # is_multi_day
+                            is_series,
+                            series_name
+                        )
         
-        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
+        # Count total event records created (may be more than len(events) if multi-day)
+        async with self.db_pool.acquire() as conn:
+            count = await conn.fetchval("SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id)
+        logger.info(f"💾 Stored {count} event record(s) for poster_id={poster_id} (from {len(events)} extracted event(s))")
     
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """
@@ -2057,3 +2097,79 @@ class PreEnrichmentProcessor:
             await conn.execute(query, status, poster_id)
         
         logger.info(f"✅ Poster status updated to: {status}")
+    
+    async def _link_events_to_series(
+        self,
+        poster_id: str,
+        events: List[Dict[str, Any]],
+        venue_entity: Optional[Dict[str, Any]]
+    ) -> None:
+        """
+        Link events to existing series or create new series_id.
+        
+        Checks if events are marked as series and links them to existing series
+        by matching series_name and venue. If no existing series found, creates
+        a new series_id.
+        
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param events: List of event dicts from vision analysis
+        @type events: List[Dict[str, Any]]
+        @param venue_entity: Venue entity dict (if available)
+        @type venue_entity: Optional[Dict[str, Any]]
+        """
+        if not events:
+            return
+        
+        async with self.db_pool.acquire() as conn:
+            for event in events:
+                is_series = event.get('is_series', False)
+                series_name = event.get('series_name')
+                
+                if not is_series or not series_name:
+                    continue
+                
+                # Get venue name for matching
+                venue_name = None
+                if venue_entity:
+                    venue_name = venue_entity.get('name')
+                
+                # Check if series exists (same series_name at same venue)
+                existing_series = None
+                if venue_name:
+                    existing_series = await conn.fetchrow("""
+                        SELECT series_id FROM events e
+                        JOIN entities ent ON e.poster_id = ent.poster_id
+                        WHERE e.series_name = $1
+                        AND ent.entity_type = 'venue'
+                        AND LOWER(ent.name) = LOWER($2)
+                        AND e.series_id IS NOT NULL
+                        AND e.poster_id != $3
+                        LIMIT 1
+                    """, series_name, venue_name, poster_id)
+                
+                # If no match by venue, try matching by series_name only (fuzzy match)
+                if not existing_series:
+                    existing_series = await conn.fetchrow("""
+                        SELECT series_id FROM events
+                        WHERE series_name = $1
+                        AND series_id IS NOT NULL
+                        AND poster_id != $2
+                        LIMIT 1
+                    """, series_name, poster_id)
+                
+                # Get or create series_id
+                if existing_series:
+                    series_id = existing_series['series_id']
+                    logger.info(f"🔗 Linking to existing series: {series_name} (series_id: {series_id})")
+                else:
+                    import uuid
+                    series_id = uuid.uuid4()
+                    logger.info(f"🔗 Creating new series: {series_name} (series_id: {series_id})")
+                
+                # Update all events for this poster with the series_id
+                await conn.execute("""
+                    UPDATE events
+                    SET series_id = $1, is_series_instance = TRUE
+                    WHERE poster_id = $2 AND series_name = $3
+                """, series_id, poster_id, series_name)

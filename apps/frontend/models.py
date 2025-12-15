@@ -52,7 +52,10 @@ class Entity(BaseModel):
     @ivar is_musical: Whether entity is musical (for Spotify filtering)
     
     @type description: Optional[str]
-    @ivar description: Enriched description
+    @ivar description: Event-agnostic entity biography
+    
+    @type event_role: Optional[str]
+    @ivar event_role: Event-specific role (e.g., "hosting jam session", "headlining")
     
     @type social_media: Optional[Any]
     @ivar social_media: Social media links (JSONB - can be dict or string)
@@ -68,7 +71,8 @@ class Entity(BaseModel):
     entity_type: str
     confidence: Optional[float] = None
     is_musical: bool = False
-    description: Optional[str] = None
+    description: Optional[str] = None  # Event-agnostic biography
+    event_role: Optional[str] = None  # Event-specific role
     social_media: Optional[Any] = None  # JSONB can come as dict or string
     google_places: Optional[Any] = None  # JSONB can come as dict or string
     spotify: Optional[Any] = None  # JSONB can come as dict or string
@@ -115,6 +119,18 @@ class Event(BaseModel):
     
     @type recurrence_pattern: Optional[str]
     @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
+    
+    @type is_multi_day: bool
+    @ivar is_multi_day: Whether the event is part of a multi-date poster
+    
+    @type event_page_url: Optional[str]
+    @ivar event_page_url: URL to the specific event page on the venue/organizer website
+    
+    @type is_series_instance: bool
+    @ivar is_series_instance: Whether the event is part of a recurring series
+    
+    @type series_name: Optional[str]
+    @ivar series_name: Name of the series if is_series_instance is true
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -125,8 +141,12 @@ class Event(BaseModel):
     location: Optional[str] = None
     performers: Optional[List[str]] = None
     pricing: Optional[Any] = None  # Can be dict, list, or string
+    event_page_url: Optional[str] = None
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
+    is_multi_day: bool = False
+    is_series_instance: bool = False
+    series_name: Optional[str] = None
     
     class Config:
         arbitrary_types_allowed = True
@@ -273,6 +293,9 @@ class EventSummary(BaseModel):
     @type poster_id: str
     @ivar poster_id: UUID poster ID
     
+    @type event_id: Optional[str]
+    @ivar event_id: UUID event ID (for multi-date posters to distinguish events)
+    
     @type title: str
     @ivar title: Event title
     
@@ -312,6 +335,15 @@ class EventSummary(BaseModel):
     @type recurrence_pattern: Optional[str]
     @ivar recurrence_pattern: Recurrence pattern (e.g., "every_tuesday", "weekly")
     
+    @type is_multi_day: bool
+    @ivar is_multi_day: Whether the event is part of a multi-date poster
+    
+    @type is_series_instance: bool
+    @ivar is_series_instance: Whether the event is part of a recurring series
+    
+    @type series_name: Optional[str]
+    @ivar series_name: Name of the series if is_series_instance is true
+    
     @type is_rejected: bool
     @ivar is_rejected: Whether the poster was rejected by content moderation
     
@@ -322,6 +354,7 @@ class EventSummary(BaseModel):
     @ivar rejection_details: Human-readable rejection explanation
     """
     poster_id: str
+    event_id: Optional[str] = None
     title: str
     schedule: Optional[List[str]] = None
     event_datetime: Optional[datetime] = None
@@ -336,6 +369,9 @@ class EventSummary(BaseModel):
     vision_context: Optional[VisionContext] = None
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
+    is_multi_day: bool = False
+    is_series_instance: bool = False
+    series_name: Optional[str] = None
     is_rejected: bool = False
     rejection_reason: Optional[str] = None
     rejection_details: Optional[str] = None

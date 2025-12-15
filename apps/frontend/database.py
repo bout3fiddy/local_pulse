@@ -8,6 +8,7 @@ import asyncpg
 from typing import List, Optional, Dict, Any
 import logging
 import json
+import re
 from datetime import timedelta
 from google.cloud import storage
 
@@ -19,7 +20,9 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Confidence threshold for entity filtering (filter out low-confidence entities)
-CONFIDENCE_THRESHOLD = 0.80
+# Lowered to 0.70 to include supporting artists/DJs that may have slightly lower confidence
+# but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
+CONFIDENCE_THRESHOLD = 0.70
 
 
 def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
@@ -489,22 +492,25 @@ class Database:
         @return: List of filtered event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
-            # Use subquery to get only the first event per poster, then order by date
+            # Show all events (including multiple events from same poster for multi-date events)
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                    WITH first_events AS (
-                    SELECT DISTINCT ON (p.poster_id)
+                    SELECT 
                         p.poster_id,
                         p.file_path,
                         p.overall_theme,
                         p.atmosphere,
                         p.atmosphere_tags,
                         p.enriched_at,
+                        e.event_id,
                         e.title,
                         e.schedule,
                         e.event_datetime,
                         e.is_recurring,
                         e.recurrence_pattern,
+                        e.is_multi_day,
+                        e.is_series_instance,
+                        e.series_name,
                         e.location as event_location,
                         e.performers,
                         v.vision_context,
@@ -521,14 +527,12 @@ class Database:
                         AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
                         AND (v.is_safe IS NULL OR v.is_safe = true)
-                    ORDER BY p.poster_id, e.event_id, ven.confidence DESC NULLS LAST
-                )
-                SELECT * FROM first_events
-                ORDER BY 
-                    CASE WHEN event_datetime IS NOT NULL 
-                         THEN event_datetime 
-                         ELSE enriched_at 
-                    END DESC
+                    ORDER BY 
+                        CASE WHEN e.event_datetime IS NOT NULL 
+                             THEN e.event_datetime 
+                             ELSE p.enriched_at 
+                        END DESC,
+                        e.event_id
             """, CONFIDENCE_THRESHOLD)
             
             events = []
@@ -622,6 +626,9 @@ class Database:
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
                 recurrence_pattern = row.get('recurrence_pattern')
+                is_multi_day = row.get('is_multi_day', False)
+                is_series_instance = row.get('is_series_instance', False)
+                series_name = row.get('series_name')
                 
                 # Get rejection info
                 is_safe = row.get('is_safe', True)
@@ -680,6 +687,7 @@ class Database:
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
+                    event_id=str(row['event_id']) if row.get('event_id') else None,
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
@@ -694,6 +702,9 @@ class Database:
                     vision_context=vision_context,
                     is_recurring=is_recurring,
                     recurrence_pattern=recurrence_pattern,
+                    is_multi_day=is_multi_day,
+                    is_series_instance=is_series_instance,
+                    series_name=series_name,
                     is_rejected=is_rejected,
                     rejection_reason=rejection_reason,
                     rejection_details=rejection_details
@@ -706,15 +717,21 @@ class Database:
             logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})")
             return events
     
-    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str, event_id: Optional[str] = None) -> Optional[EventDetail]:
         """
         Get complete event details for event page.
         
         Filters entities by confidence >= 0.80 to show only high-quality data.
         Includes vision_context for rich tagging and categorization.
         
+        For multi-date events, event_id parameter filters to a specific event.
+        If event_id is not provided, returns the first event (ordered by event_datetime).
+        
         @type poster_id: str
         @param poster_id: Poster UUID
+        
+        @type event_id: Optional[str]
+        @param event_id: Optional event UUID for multi-date posters
         
         @rtype: Optional[EventDetail]
         @return: Complete event data or None if not found
@@ -722,30 +739,94 @@ class Database:
         async with self.pool.acquire() as conn:
             # Get poster + event + vision context
             # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
-            event_row = await conn.fetchrow("""
-                SELECT 
-                    p.poster_id, p.file_path, p.status,
-                    p.poster_text, p.overall_theme, p.visual_style,
-                    p.target_audience, p.atmosphere, 
-                    p.atmosphere_tags, p.audience_tags,
-                    p.website_url, p.website_source,
-                    p.user_provided_urls, p.ticketing_url,
-                    p.enriched_at,
-                    e.event_id, e.title, e.description,
-                    e.schedule, e.event_datetime, e.event_datetimes,
-                    e.location, e.performers, 
-                    e.pricing,
-                    v.vision_context
-                FROM posters p
-                LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.poster_id = $1 
-                    AND p.status = 'enriched'
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
-            """, poster_id)
+            if event_id:
+                # Handle event_id - can be UUID string or integer
+                # Try to detect format: UUIDs contain hyphens, integers don't
+                uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
+                
+                if uuid_pattern.match(event_id):
+                    # UUID format - use as string (PostgreSQL will handle UUID type conversion)
+                    event_id_param = event_id
+                    logger.debug(f"Using event_id as UUID: {event_id}")
+                else:
+                    # Try integer format
+                    try:
+                        event_id_param = int(event_id)
+                        logger.debug(f"Using event_id as integer: {event_id_param}")
+                    except (ValueError, TypeError):
+                        logger.error(f"Invalid event_id format: {event_id} (expected UUID or integer)")
+                        return None
+                
+                # Filter by specific event_id for multi-date events
+                event_row = await conn.fetchrow("""
+                    SELECT 
+                        p.poster_id, p.file_path, p.status,
+                        p.poster_text, p.overall_theme, p.visual_style,
+                        p.target_audience, p.atmosphere, 
+                        p.atmosphere_tags, p.audience_tags,
+                        p.website_url, p.website_source,
+                        p.user_provided_urls, p.ticketing_url,
+                        p.enriched_at,
+                        e.event_id, e.title, e.description,
+                        e.schedule, e.event_datetime, e.event_datetimes,
+                        e.location, e.performers, 
+                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.is_series_instance, e.series_name,
+                        e.event_page_url,
+                        v.vision_context
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
+                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    WHERE p.poster_id = $1 
+                        AND p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                """, poster_id, event_id_param)
+            else:
+                # Get first event (ordered by event_datetime) for single-date or default
+                event_row = await conn.fetchrow("""
+                    SELECT 
+                        p.poster_id, p.file_path, p.status,
+                        p.poster_text, p.overall_theme, p.visual_style,
+                        p.target_audience, p.atmosphere, 
+                        p.atmosphere_tags, p.audience_tags,
+                        p.website_url, p.website_source,
+                        p.user_provided_urls, p.ticketing_url,
+                        p.enriched_at,
+                        e.event_id, e.title, e.description,
+                        e.schedule, e.event_datetime, e.event_datetimes,
+                        e.location, e.performers, 
+                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.event_page_url,
+                        v.vision_context
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id
+                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                    WHERE p.poster_id = $1 
+                        AND p.status = 'enriched'
+                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                    ORDER BY e.event_datetime NULLS LAST, e.event_id
+                    LIMIT 1
+                """, poster_id)
             
             if not event_row:
-                logger.warning(f"Event not found: {poster_id}")
+                if event_id:
+                    logger.warning(
+                        f"Event not found: poster_id={poster_id}, event_id={event_id} "
+                        f"(poster may not exist, not enriched, or event_id doesn't match)"
+                    )
+                else:
+                    logger.warning(
+                        f"Event not found: poster_id={poster_id} "
+                        f"(poster may not exist, not enriched, or has no events)"
+                    )
+                return None
+            
+            # Check if event_id was provided but didn't match (LEFT JOIN returns NULL event fields)
+            if event_id and event_row.get('event_id') is None:
+                logger.warning(
+                    f"Event ID mismatch: poster_id={poster_id}, provided event_id={event_id} "
+                    f"(poster exists but event_id doesn't match any events for this poster)"
+                )
                 return None
             
             # DEBUG: Log raw event fields from query
@@ -754,13 +835,15 @@ class Database:
             logger.info(f"   title: {event_row.get('title')}")
             logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
             logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
+            logger.info(f"   is_series_instance: {event_row.get('is_series_instance')}")
+            logger.info(f"   series_name: {event_row.get('series_name')}")
             
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
             entity_rows = await conn.fetch("""
                 SELECT 
                     entity_id, name, entity_type, confidence,
-                    is_musical, description, search_query,
+                    is_musical, description, event_role, search_query,
                     social_media::text as social_media_text,
                     google_places::text as google_places_text,
                     spotify::text as spotify_text,
@@ -782,6 +865,28 @@ class Database:
                     name
             """, poster_id, CONFIDENCE_THRESHOLD)
             
+            # Parse user_provided_urls (handle nested lists from JSONB)
+            user_provided_urls_raw = event_row.get('user_provided_urls')
+            user_provided_urls = None
+            if user_provided_urls_raw:
+                # Handle case where JSONB might be a nested list or already flat
+                if isinstance(user_provided_urls_raw, list):
+                    # Flatten nested lists if needed
+                    flat_urls = []
+                    for item in user_provided_urls_raw:
+                        if isinstance(item, list):
+                            flat_urls.extend([str(url) for url in item])
+                        else:
+                            flat_urls.append(str(item))
+                    user_provided_urls = flat_urls if flat_urls else None
+                else:
+                    # If it's a string, try to parse it
+                    user_provided_urls = self._parse_json(user_provided_urls_raw)
+                    if isinstance(user_provided_urls, list):
+                        user_provided_urls = [str(url) for url in user_provided_urls]
+                    else:
+                        user_provided_urls = None
+            
             # Build Poster object with new fields (safe access for nullable columns)
             poster = Poster(
                 poster_id=str(event_row['poster_id']),
@@ -796,7 +901,7 @@ class Database:
                 audience_tags=event_row.get('audience_tags'),
                 website_url=event_row.get('website_url'),
                 website_source=event_row.get('website_source'),
-                user_provided_urls=event_row.get('user_provided_urls'),
+                user_provided_urls=user_provided_urls,
                 ticketing_url=event_row.get('ticketing_url'),
                 enriched_at=event_row.get('enriched_at')
             )
@@ -866,8 +971,12 @@ class Database:
                     location=event_row.get('location'),
                     performers=event_row.get('performers'),
                     pricing=pricing_value,
+                    event_page_url=event_row.get('event_page_url'),
                     is_recurring=event_row.get('is_recurring', False),
-                    recurrence_pattern=event_row.get('recurrence_pattern')
+                    recurrence_pattern=event_row.get('recurrence_pattern'),
+                    is_multi_day=event_row.get('is_multi_day', False),
+                    is_series_instance=event_row.get('is_series_instance', False),
+                    series_name=event_row.get('series_name')
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
@@ -882,7 +991,8 @@ class Database:
                     event_datetimes=None,
                     location=None,
                     performers=None,
-                    pricing=None
+                    pricing=None,
+                    event_page_url=None
                 )
             
             # Build Entity objects - parse JSONB strings (safe parsing)
@@ -894,6 +1004,33 @@ class Database:
                 spotify = self._parse_json(row.get('spotify_text'))
                 google_kg = self._parse_json(row.get('google_kg_text'))
                 
+                # Filter out empty Spotify profiles
+                # Venues and events shouldn't have Spotify data
+                entity_type_normalized = row['entity_type'].lower()
+                is_venue_or_event = 'venue' in entity_type_normalized or 'event' in entity_type_normalized
+                
+                if spotify and isinstance(spotify, dict):
+                    # Check if Spotify profile is valid
+                    top_tracks = spotify.get('top_tracks', [])
+                    if isinstance(top_tracks, dict):
+                        top_tracks = top_tracks.get('tracks', [])
+                    albums = spotify.get('albums', [])
+                    if isinstance(albums, dict):
+                        albums = albums.get('items', [])
+                    followers = spotify.get('followers', 0)
+                    if isinstance(followers, dict):
+                        followers = followers.get('total', 0)
+                    popularity = spotify.get('popularity', 0)
+                    
+                    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+                    
+                    # Validation: must have at least 1 track
+                    has_valid_content = tracks_count > 0
+                    
+                    # Reject if: no tracks OR venue/event with Spotify
+                    if not has_valid_content or is_venue_or_event:
+                        spotify = None  # Remove empty/invalid Spotify data
+                
                 # Ensure JSONB fields are dicts or None (not strings)
                 entities.append(Entity(
                     entity_id=str(row['entity_id']),
@@ -902,6 +1039,7 @@ class Database:
                     confidence=row.get('confidence'),
                     is_musical=row.get('is_musical', False),
                     description=row.get('description'),
+                    event_role=row.get('event_role'),
                     social_media=social_media if isinstance(social_media, dict) else None,
                     google_places=google_places if isinstance(google_places, dict) else None,
                     spotify=spotify if isinstance(spotify, dict) else None,
@@ -910,9 +1048,48 @@ class Database:
                 ))
             
             # Separate performers and venue using enum normalization
-            # Performers = any entity that's NOT a venue (flexible for all event types)
+            # Performers = entities that are NOT venues or events
             venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
-            performers = [e for e in entities if not EntityType.normalize(e.entity_type).is_venue]
+            performers_raw = [
+                e for e in entities 
+                if not EntityType.normalize(e.entity_type).is_venue
+                and e.entity_type.lower() != 'event'
+            ]
+            
+            # Deduplicate performers by name (case-insensitive) for multi-day events
+            # Keep the entity with the highest confidence or most enrichment data
+            seen_names = {}
+            performers = []
+            for performer in performers_raw:
+                name_lower = performer.name.lower().strip()
+                if name_lower in seen_names:
+                    # Compare with existing entity - keep the one with more enrichment data
+                    existing = seen_names[name_lower]
+                    # Prefer entity with more enrichment data (has description, social_media, spotify, etc.)
+                    existing_score = sum([
+                        1 if existing.description else 0,
+                        1 if existing.social_media else 0,
+                        1 if existing.spotify else 0,
+                        1 if existing.google_kg else 0,
+                        existing.confidence or 0
+                    ])
+                    new_score = sum([
+                        1 if performer.description else 0,
+                        1 if performer.social_media else 0,
+                        1 if performer.spotify else 0,
+                        1 if performer.google_kg else 0,
+                        performer.confidence or 0
+                    ])
+                    # Keep the one with higher score
+                    if new_score > existing_score:
+                        # Replace existing with new one
+                        idx = performers.index(existing)
+                        performers[idx] = performer
+                        seen_names[name_lower] = performer
+                    # Otherwise, skip this duplicate
+                else:
+                    seen_names[name_lower] = performer
+                    performers.append(performer)
             
             logger.info(f"📊 Event detail loaded: {len(entities)} entities total, {len(performers)} performers, {len(venues)} venues")
             logger.info(f"   Confidence threshold: >= {CONFIDENCE_THRESHOLD}")

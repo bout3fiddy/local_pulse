@@ -98,7 +98,7 @@ async def run_local_pipeline(
         logger.info("")
         
         metadata = {
-            'user_provided_url': user_url,
+            'user_provided_urls': user_url if user_url else None,  # Array format (can be multiple URLs)
             'location_hint': location_hint,
             'extra_context': extra_context,
             'ticketing_url': ticketing_url
@@ -237,7 +237,8 @@ Examples:
         '--url',
         dest='user_url',
         type=str,
-        help='User-provided website URL'
+        action='append',
+        help='User-provided website URL (can be specified multiple times)'
     )
     
     parser.add_argument(

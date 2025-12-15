@@ -846,6 +846,54 @@ class SpotifyExtractor:
 
         return processed
 
+    def is_spotify_profile_valid(self, spotify_data: dict[str, Any]) -> bool:
+        """
+        Check if Spotify profile has meaningful content.
+        
+        A profile is considered valid if it has:
+        - At least one top track, OR
+        - At least one album, OR  
+        - At least 10 followers AND popularity >= 5
+        
+        @param spotify_data: Spotify artist data dictionary
+        @type spotify_data: dict[str, Any]
+        @return: True if profile has meaningful content
+        @rtype: bool
+        """
+        if not spotify_data:
+            return False
+        
+        # Check for top tracks
+        top_tracks = spotify_data.get('top_tracks', [])
+        if isinstance(top_tracks, list) and len(top_tracks) > 0:
+            return True
+        if isinstance(top_tracks, dict):
+            # Handle case where top_tracks is a dict with 'tracks' key
+            tracks = top_tracks.get('tracks', [])
+            if isinstance(tracks, list) and len(tracks) > 0:
+                return True
+        
+        # Check for albums
+        albums = spotify_data.get('albums', [])
+        if isinstance(albums, list) and len(albums) > 0:
+            return True
+        if isinstance(albums, dict):
+            # Handle case where albums is a dict with 'items' key
+            items = albums.get('items', [])
+            if isinstance(items, list) and len(items) > 0:
+                return True
+        
+        # Check followers and popularity
+        followers = spotify_data.get('followers', 0)
+        if isinstance(followers, dict):
+            followers = followers.get('total', 0)
+        popularity = spotify_data.get('popularity', 0)
+        
+        if followers >= 10 and popularity >= 5:
+            return True
+        
+        return False
+
     def _generate_embed_urls(self, spotify_id: str, entity_type: str, web_url: str = "") -> dict[str, str]:
         """
         Generate embeddable URLs for Spotify entities.

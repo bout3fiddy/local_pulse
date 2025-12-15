@@ -703,8 +703,11 @@ def _build_performer(payload: Dict[str, Any]) -> TimelinePerformer:
 
     if isinstance(spotify, dict):
         spotify_url = spotify.get("url")
-        if spotify_url:
-            spotify_embed = spotify_url.replace("open.spotify.com", "open.spotify.com/embed")
+        # Only generate embed URL if there are top_tracks
+        top_tracks = spotify.get("top_tracks", [])
+        if isinstance(top_tracks, list) and len(top_tracks) > 0:
+            if spotify_url:
+                spotify_embed = spotify_url.replace("open.spotify.com", "open.spotify.com/embed")
         raw_genres = spotify.get("genres") or []
         if isinstance(raw_genres, list):
             genres = [str(item) for item in raw_genres if item]

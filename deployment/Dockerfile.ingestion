@@ -27,7 +27,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code (only ingestion, NOT enrichment)
 COPY apps/ ./apps/
-COPY migrations/ ./migrations/
 
 # ====================================================================================
 # STAGE 2: Runtime - Slim production image

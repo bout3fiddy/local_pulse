@@ -4,71 +4,117 @@
 {% block title %}Events - {{ site_name }}{% endblock %}
 
 {% block content %}
-<main class="container">
-    <div class="hero-header">
-        <h1 class="hero-title hover-effect">LOCAL PULSE</h1>
-        <p class="hero-subtitle">
-            <span style="color: var(--accent-cyan); font-weight: 600; letter-spacing: 0.05em;">Discover</span> 
-            <span style="color: var(--fg-secondary);">the</span> 
-            <span style="color: var(--accent-red); font-weight: 700; text-shadow: 0 0 10px rgba(240, 113, 120, 0.5);">beating</span> 
-            <span style="color: var(--accent-yellow); font-weight: 600;">heart</span> 
-            <span style="color: var(--fg-secondary);">of</span> 
-            <span style="color: var(--accent-green); font-weight: 600;">your</span> 
-            <span style="color: var(--accent-purple); font-weight: 600; letter-spacing: 0.03em;">city</span>.
-        </p>
-    </div>
-
-    {# Filter Section - sentence style #}
+{# Hero Container: Poster Wall Background + Glass Filter Bar #}
+<div class="hero-container">
+    {# Static Poster Wall Background #}
+    <div class="poster-wall-bg"></div>
+    
+    {# Glassmorphic Filter Bar #}
     {% if filter_options %}
-    <div class="filter-box" id="filters">
-        {# One seamless sentence with all filters #}
-        <div class="filter-sentence">
-            {% for event_type in filter_options.event_types %}
-            <a href="#" class="filter-tag filter-tag-type{% if active_filters.event_type == event_type %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="event_type" data-filter-value="{{ event_type }}">{{ event_type|upper }}</a>
-            {% endfor %}
+    <div class="glass-filter-bar">
+        <div class="filter-sentence-inline" id="filters">
+            {# Mad Libs Sentence: "Show me [TYPE] in [CITY] [TIME]" #}
+            <span class="filter-sentence-text">Show me</span>
+            
+            {# Event Type Container - will hold multiple event type tags #}
+            <div class="filter-event-type-container" id="event-type-container">
+                {# Event Type Picker Button - shown when no types selected #}
+                <a href="#" id="filter-event-toggle" class="filter-tag filter-tag-date{% if active_filters.event_type %} filter-tag-active{% endif %}">PICK EVENT</a>
+                {# Selected event type tags will be inserted here by JS #}
+            </div>
+            
             <span class="filter-sentence-text">in</span>
+            
+            {# City Input #}
             <div class="filter-city-container" id="city-container">
                 {# Selected city tags will be inserted here by JS #}
-                <div class="filter-typeahead">
-                    <span class="filter-typeahead-ghost" id="city-ghost"></span>
-                    <input id="city-input" class="filter-input-sentence" type="text" placeholder="+ City" autocomplete="off">
-                </div>
+                <a href="#" id="filter-city-toggle" class="filter-tag filter-tag-city">PICK CITY</a>
             </div>
-            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'past' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="past">PAST</a>
-            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'today' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="today">TODAY</a>
-            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'this_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="this_week">THIS WEEK</a>
-            <a href="#" class="filter-tag filter-tag-date{% if active_filters.date_bucket == 'next_week' %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
-            <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
-            <a href="#" class="filter-tag filter-tag-date filter-tag-recurring{% if active_filters.is_recurring %} filter-tag-active filter-tag-selected{% endif %}" data-filter-type="is_recurring" data-filter-value="true">RECURRING</a>
-            <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
-            <button id="go-button" class="filter-tag filter-tag-go">GO</button>
-            <button id="share-plan-button" class="share-button-inline" aria-label="Share plan">
-                <span class="share-button-icon">📤</span>
+            
+            <span class="filter-sentence-text">on</span>
+            
+            {# Date Filters #}
+            <div class="filter-date-container" id="date-container">
+                <a href="#" id="filter-month-toggle" class="filter-tag filter-tag-date{% if active_filters.date_month or active_filters.dates %} filter-tag-hidden{% endif %}">PICK A DATE</a>
+            </div>
+            
+            {# "or" separator and Add Event button - inline in filter bar #}
+            <span class="filter-sentence-text filter-or-separator">or</span>
+            <button
+                id="nav-add-event"
+                class="filter-tag filter-tag-add-event-inline"
+                aria-label="Add event"
+            >
+                ADD EVENT
             </button>
-        </div>
-
-        {# Custom Calendar Picker #}
-        <div id="calendar-picker" class="calendar-picker" style="display: none;">
-            <div class="calendar-nav">
-                <button class="calendar-nav-btn" id="calendar-prev">←</button>
-                <div class="calendar-nav-spacer"></div>
-                <button class="calendar-nav-btn" id="calendar-next">→</button>
-            </div>
-            <div class="calendar-header">
-                <span class="calendar-month-name" id="calendar-month-name"></span>
-                <span class="calendar-year" id="calendar-year"></span>
-            </div>
-            <div class="calendar-weekdays">
-                <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
-            </div>
-            <div class="calendar-days" id="calendar-days"></div>
-            <div class="calendar-footer">
-                <button class="calendar-select-month" id="calendar-select-month">Select entire month</button>
-            </div>
+            
+            {# Actions #}
+            <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
         </div>
     </div>
     {% endif %}
+</div>
 
+{# Custom Calendar Picker - Outside hero-container to pop out #}
+<div id="calendar-picker-backdrop" class="calendar-picker-backdrop"></div>
+<div id="calendar-picker" class="calendar-picker" style="display: none;">
+    {# Date Bucket Buttons at Top #}
+    <div class="calendar-date-buckets">
+        <a href="#" class="calendar-bucket-btn{% if active_filters.date_bucket == 'today' %} calendar-bucket-active{% endif %}" data-filter-type="date_bucket" data-filter-value="today">TODAY</a>
+        <a href="#" class="calendar-bucket-btn{% if active_filters.date_bucket == 'this_week' %} calendar-bucket-active{% endif %}" data-filter-type="date_bucket" data-filter-value="this_week">THIS WEEK</a>
+        <a href="#" class="calendar-bucket-btn{% if active_filters.date_bucket == 'next_week' %} calendar-bucket-active{% endif %}" data-filter-type="date_bucket" data-filter-value="next_week">NEXT WEEK</a>
+        <a href="#" class="calendar-bucket-btn{% if active_filters.date_bucket == 'this_month' or active_filters.date_month %} calendar-bucket-active{% endif %}" data-filter-type="date_bucket" data-filter-value="this_month">THIS MONTH</a>
+    </div>
+    
+    <div class="calendar-nav">
+        <button class="calendar-nav-btn" id="calendar-prev">←</button>
+        <div class="calendar-nav-spacer"></div>
+        <button class="calendar-nav-btn" id="calendar-next">→</button>
+    </div>
+    <div class="calendar-header">
+        <span class="calendar-month-name" id="calendar-month-name"></span>
+        <span class="calendar-year" id="calendar-year"></span>
+    </div>
+    <div class="calendar-weekdays">
+        <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+    </div>
+    <div class="calendar-days" id="calendar-days"></div>
+</div>
+
+{# Custom Event Type Picker - Outside hero-container to pop out #}
+<div id="event-type-picker-backdrop" class="event-type-picker-backdrop"></div>
+<div id="event-type-picker" class="event-type-picker" style="display: none;">
+    <div class="event-type-picker-header">
+        <h3>PICK EVENT TYPE</h3>
+    </div>
+    <div class="event-type-picker-options">
+        {% for event_type in filter_options.event_types %}
+        <a href="#" class="event-type-option{% if active_filters.event_type == event_type %} event-type-option-active{% endif %}" data-filter-type="event_type" data-filter-value="{{ event_type }}">{{ event_type|upper }}</a>
+        {% endfor %}
+    </div>
+    <div class="event-type-picker-footer">
+        <button id="event-type-picker-done" class="event-type-picker-done-btn">DONE</button>
+    </div>
+</div>
+
+{# Custom City Picker - Outside hero-container #}
+<div id="city-picker-backdrop" class="event-type-picker-backdrop"></div>
+<div id="city-picker" class="event-type-picker" style="display: none;">
+    <div class="event-type-picker-header">
+        <h3>PICK CITY</h3>
+    </div>
+    <div class="city-picker-search-container" style="padding: 0 1.5em 1em 1.5em;">
+        <input type="text" id="city-picker-input" class="filter-input-sentence" placeholder="Search cities..." autocomplete="off" style="width: 100%; border-bottom: 1px solid var(--border-color);">
+    </div>
+    <div class="event-type-picker-options" id="city-picker-options">
+        {# Cities populated by JS #}
+    </div>
+    <div class="event-type-picker-footer">
+        <button id="city-picker-done" class="event-type-picker-done-btn">DONE</button>
+    </div>
+</div>
+
+<main class="container">
     <!-- Share Modal -->
     <div id="share-modal" class="share-modal" style="display: none;">
         <div class="share-modal-overlay"></div>
@@ -135,7 +181,9 @@
     <!-- Poster Wall Grid -->
     <div class="poster-wall" id="poster-wall">
         {% for event in events %}
-        {% if event.venue_city %}
+        {% if event.is_multi_day and event.event_id and event.event_id|trim != '' %}
+            {% set event_url = "/event/" ~ event.poster_id ~ "/?event_id=" ~ event.event_id %}
+        {% elif event.venue_city %}
             {% set city_slug = event.venue_city|create_slug %}
             {# Use collision-resolved slug from resolved_slugs dict #}
             {% set event_slug_resolved = resolved_slugs.get(event.poster_id, event.title|create_slug) %}
@@ -182,6 +230,87 @@
 </script>
 <script>
 /**
+ * Past Event Indicator
+ * 
+ * Adds a "PAST EVENT" red tape overlay to expired events.
+ * Applies subtle grayscale filter to past event images.
+ * 
+ * @description Client-side detection and DOM manipulation for past events
+ */
+(function() {
+    'use strict';
+    
+    /**
+     * Mark past events with visual indicators
+     * 
+     * @description Iterates through all poster cards and checks event dates.
+     *              Adds "PAST EVENT" tape and applies grayscale filter to expired events.
+     */
+    function markPastEvents() {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        const posterCards = document.querySelectorAll('.poster-card');
+        let pastEventCount = 0;
+        
+        console.log(`🔍 Checking ${posterCards.length} poster cards for past events...`);
+        console.log(`📅 Today: ${today.toISOString().split('T')[0]}`);
+        
+        posterCards.forEach(card => {
+            const eventDateStr = card.dataset.eventDate;
+            
+            // Skip if no date or if it's a recurring event (recurring events don't expire)
+            const isRecurring = card.dataset.isRecurring === 'true';
+            if (!eventDateStr || isRecurring) {
+                return;
+            }
+            
+            // Parse event date and compare with today
+            const eventDate = new Date(eventDateStr + 'T00:00:00');
+            
+            if (eventDate < today) {
+                pastEventCount++;
+                console.log(`⏰ Past event found: ${eventDateStr} < ${today.toISOString().split('T')[0]}`);
+                
+                // Add class to wrapper for grayscale effect
+                const wrapper = card.closest('.poster-card-wrapper');
+                if (wrapper) {
+                    wrapper.classList.add('is-past-event');
+                    console.log(`✅ Added is-past-event class to wrapper`);
+                }
+                
+                // Create and add the "PAST EVENT" badge
+                const imageContainer = card.querySelector('.poster-image-container');
+                if (imageContainer && !imageContainer.querySelector('.poster-past-event-tape')) {
+                    const tape = document.createElement('div');
+                    tape.className = 'poster-past-event-tape';
+                    tape.innerHTML = '<span class="past-event-text">PAST EVENT</span>';
+                    imageContainer.appendChild(tape);
+                    console.log(`🏷️ Added PAST EVENT badge to image container`);
+                } else if (imageContainer) {
+                    console.log(`⚠️ Badge already exists or imageContainer not found`);
+                }
+            }
+        });
+        
+        if (pastEventCount > 0) {
+            console.log(`🕰️  Marked ${pastEventCount} past event${pastEventCount !== 1 ? 's' : ''}`);
+        } else {
+            console.log(`ℹ️ No past events found`);
+        }
+    }
+    
+    // Run on page load
+    document.addEventListener('DOMContentLoaded', markPastEvents);
+    
+    // Re-run when filters change (in case new cards become visible)
+    // Listen for custom event dispatched by filter system
+    document.addEventListener('filtersApplied', markPastEvents);
+    
+})();
+</script>
+<script>
+/**
  * Client-Side Event Filter System
  * 
  * Filters events by showing/hiding DOM elements - works on static sites.
@@ -194,14 +323,36 @@
     // Current filter state
     const activeFilters = {
         city: [],  // Multi-select cities
-        event_type: null,
+        event_type: [],  // Multi-select event types
         date_bucket: null,
         date_month: null,
         dates: [],  // Multi-select specific dates (YYYY-MM-DD format)
-        is_recurring: null  // Recurring events filter
+        is_recurring: null,  // Recurring events filter
+        is_multi_day: null  // Multi-day events filter
     };
+    
 
     const allCities = {{ filter_options.cities | tojson | safe }};
+    
+    // City colors generated by backend (ensures consistency with poster colors)
+    // Uses UPPERCASE to match poster cards which use venue_city.upper()|city_to_color
+    const cityColors = {
+        {% for city in filter_options.cities %}
+        '{{ city.upper() }}': '{{ city.upper()|city_to_color }}',
+        {% endfor %}
+    };
+    
+    /**
+     * Get the color for a city (matches poster venue badge colors).
+     * Uses uppercase to match how poster cards determine colors.
+     * 
+     * @param {string} city - City name (any case)
+     * @returns {string} CSS hex color value
+     */
+    function cityToColor(city) {
+        if (!city) return '#64748b';  // Default gray
+        return cityColors[city.toUpperCase()] || '#64748b';
+    }
     
     // DOM references
     const filterBox = document.getElementById('filters');
@@ -223,15 +374,29 @@
         if (params.has('city')) {
             activeFilters.city = params.get('city').toLowerCase().split(',').filter(c => c.trim());
         }
-        if (params.has('event_type')) activeFilters.event_type = params.get('event_type').toLowerCase();
+        if (params.has('event_type')) {
+            const eventTypeParam = params.get('event_type').toLowerCase();
+            // Handle both single value (backward compatibility) and comma-separated values
+            const eventTypes = eventTypeParam.includes(',') 
+                ? eventTypeParam.split(',').filter(t => t.trim())
+                : [eventTypeParam.trim()].filter(t => t);
+            activeFilters.event_type = eventTypes;
+        }
         if (params.has('date_bucket')) activeFilters.date_bucket = params.get('date_bucket').toLowerCase();
         if (params.has('date_month')) activeFilters.date_month = params.get('date_month');
         if (params.has('is_recurring')) activeFilters.is_recurring = params.get('is_recurring') === 'true';
+        if (params.has('is_multi_day')) activeFilters.is_multi_day = params.get('is_multi_day') === 'true';
     }
 
     // Custom Calendar Picker
     const monthToggle = document.getElementById('filter-month-toggle');
     const calendarPicker = document.getElementById('calendar-picker');
+    const calendarBackdrop = document.getElementById('calendar-picker-backdrop');
+    
+    // Custom Event Type Picker
+    const eventTypeToggle = document.getElementById('filter-event-toggle');
+    const eventTypePicker = document.getElementById('event-type-picker');
+    const eventTypeBackdrop = document.getElementById('event-type-picker-backdrop');
     const calendarDays = document.getElementById('calendar-days');
     const calendarMonthName = document.getElementById('calendar-month-name');
     const calendarYear = document.getElementById('calendar-year');
@@ -272,25 +437,13 @@
         
         const isDirty =
             JSON.stringify(activeFilters.city.sort()) !== JSON.stringify(currentFiltersState.city.sort()) ||
-            activeFilters.event_type !== currentFiltersState.event_type ||
+            JSON.stringify(activeFilters.event_type.sort()) !== JSON.stringify(currentFiltersState.event_type.sort()) ||
             activeFilters.date_bucket !== currentFiltersState.date_bucket ||
             activeFilters.date_month !== currentFiltersState.date_month ||
             JSON.stringify(activeFilters.dates.sort()) !== JSON.stringify(currentFiltersState.dates.sort()) ||
-            activeFilters.is_recurring !== currentFiltersState.is_recurring;
+            activeFilters.is_recurring !== currentFiltersState.is_recurring ||
+            activeFilters.is_multi_day !== currentFiltersState.is_multi_day;
             
-        const goBtn = document.getElementById('go-button');
-        const clearAllBtn = document.getElementById('filter-clear-all');
-        
-        if (goBtn) {
-            goBtn.style.display = isDirty ? 'inline-block' : 'none';
-        }
-        
-        // Toggle Clear button visibility or semantics?
-        // User said "else there should just be a x to reset or clear all".
-        // Let's keep X always visible if there are any active filters (dirty or not), 
-        // but maybe position it differently? 
-        // For now, GO appears when dirty. X is for clearing.
-        
         return isDirty;
     }
 
@@ -300,71 +453,225 @@
     }
 
     function updateDateDisplay() {
+        const dateContainer = document.getElementById('date-container');
+        if (!dateContainer || !monthToggle) return;
+
         const hasMonth = !!activeFilters.date_month;
         const hasSpecificDates = activeFilters.dates.length > 0;
-        const hasDateSelection = hasMonth || hasSpecificDates;
+        const hasDateBucket = !!activeFilters.date_bucket;
+        const hasDateSelection = hasMonth || hasSpecificDates || hasDateBucket;
 
-        let labelText = "PICK A DATE";
-        let isActive = false;
+        // Remove existing date display tags
+        dateContainer.querySelectorAll('.filter-date-display-tag').forEach(tag => tag.remove());
 
-        if (hasMonth) {
-            const [year, month] = activeFilters.date_month.split('-').map(Number);
-            labelText = `${monthNames[month - 1]} ${year}`;
-            isActive = true;
-        } else if (hasSpecificDates) {
-            if (activeFilters.dates.length === 1) {
-                labelText = formatDateStr(activeFilters.dates[0]);
-            } else if (activeFilters.dates.length <= 3) {
-                labelText = activeFilters.dates.map(formatDateStr).join(', ');
-            } else {
-                labelText = `${activeFilters.dates.length} dates`;
-            }
-            isActive = true;
-        }
+        if (hasDateSelection) {
+            // Hide the toggle button
+            monthToggle.style.display = 'none';
 
-        if (monthToggle) {
-            // Keep it visible unless some other bucket is selected AND no date selection
-            const bucketSelected = activeFilters.date_bucket !== null;
+            let labelText = "";
             
-            if (bucketSelected && !hasDateSelection) {
-                monthToggle.classList.add('filter-tag-hidden');
-            } else {
-                monthToggle.classList.remove('filter-tag-hidden');
-            }
-            
-            // Update text and add remove button if active
-            if (isActive) {
-                monthToggle.innerHTML = `${labelText}<span class="filter-date-tag-remove">✕</span>`;
-                monthToggle.classList.add('filter-tag-active');
-                
-                // Add click handler to remove button (remove old listeners first)
-                const existingRemoveBtn = monthToggle.querySelector('.filter-date-tag-remove');
-                if (existingRemoveBtn) {
-                    const newRemoveBtn = existingRemoveBtn.cloneNode(true);
-                    existingRemoveBtn.replaceWith(newRemoveBtn);
-                    newRemoveBtn.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        clearDateSelection();
-                    });
+            if (hasMonth) {
+                const [year, month] = activeFilters.date_month.split('-').map(Number);
+                labelText = `${monthNames[month - 1]} ${year}`.toUpperCase();
+            } else if (hasSpecificDates) {
+                if (activeFilters.dates.length === 1) {
+                    labelText = formatDateStr(activeFilters.dates[0]).toUpperCase();
+                } else if (activeFilters.dates.length === 2) {
+                    labelText = activeFilters.dates.map(formatDateStr).join(', ').toUpperCase();
+                } else {
+                    labelText = `${activeFilters.dates.length} DATES`;
                 }
-            } else {
-                monthToggle.textContent = labelText;
-                monthToggle.classList.remove('filter-tag-active');
+            } else if (hasDateBucket) {
+                const bucketLabels = {
+                    'today': 'TODAY',
+                    'this_week': 'THIS WEEK',
+                    'next_week': 'NEXT WEEK',
+                    'this_month': 'THIS MONTH'
+                };
+                labelText = bucketLabels[activeFilters.date_bucket];
             }
+
+            const tag = document.createElement('span');
+            tag.className = 'filter-tag filter-tag-date filter-tag-active filter-date-display-tag';
+            tag.innerHTML = `${labelText}`;
+            
+            // Clicking tag opens calendar (like toggle)
+            tag.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                // Open calendar picker logic
+                if (calendarPicker) {
+                    const rect = tag.getBoundingClientRect();
+                    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+                    
+                    calendarPicker.style.top = (rect.bottom + scrollTop + 10) + 'px';
+                    
+                    // Center horizontally
+                    const leftPos = rect.left + (rect.width / 2);
+                    calendarPicker.style.left = leftPos + 'px';
+                    calendarPicker.style.transform = 'translateX(-50%)';
+                    
+                    calendarPicker.style.display = 'block';
+                    calendarBackdrop.style.display = 'block';
+                    void calendarBackdrop.offsetWidth;
+                    calendarBackdrop.classList.add('is-visible');
+                    
+                    setTimeout(() => {
+                        calendarPicker.classList.add('is-visible');
+                    }, 10);
+                    
+                    renderCalendar();
+                }
+            });
+
+            dateContainer.appendChild(tag);
+        } else {
+            // Show the toggle button
+            monthToggle.style.display = '';
+            monthToggle.textContent = "PICK A DATE";
+            monthToggle.classList.remove('filter-tag-active', 'filter-tag-hidden');
         }
 
         if (filterBox) {
-            // Only apply summary style if a WHOLE month is selected
-            filterBox.classList.toggle('filter-box-summary', hasMonth);
-        }
-        
-        // We no longer use selectedDateDisplay separate element for the label
-        if (selectedDateDisplay) {
-            selectedDateDisplay.style.display = 'none'; 
+            filterBox.classList.toggle('filter-box-summary', hasDateSelection);
         }
         
         checkDirty();
+    }
+    
+    /**
+     * Update event type display - show single tag or summary count.
+     */
+    function updateEventTypeDisplay() {
+        const eventTypeContainer = document.getElementById('event-type-container');
+        if (!eventTypeContainer || !eventTypeToggle) return;
+        
+        const hasEventTypes = activeFilters.event_type && activeFilters.event_type.length > 0;
+        
+        // Remove existing event type tags
+        eventTypeContainer.querySelectorAll('.filter-event-type-tag').forEach(tag => tag.remove());
+        
+        if (hasEventTypes) {
+            // Hide the toggle button
+            eventTypeToggle.style.display = 'none';
+            
+            const count = activeFilters.event_type.length;
+            const tag = document.createElement('span');
+            tag.className = 'filter-event-type-tag filter-tag';
+            tag.setAttribute('data-filter-type', 'event_type');
+            
+            if (count === 1) {
+                // Single selection: show type name with color
+                const eventType = activeFilters.event_type[0];
+                tag.setAttribute('data-filter-value', eventType);
+                
+                // Get color for this event type
+                let color = '#64748b';
+                if (window.getEventTypeColor) {
+                    color = window.getEventTypeColor(eventType);
+                } else {
+                    const testEl = document.querySelector(`.event-type-option[data-filter-value="${eventType}"]`);
+                    if (testEl) {
+                        const computedStyle = window.getComputedStyle(testEl);
+                        color = computedStyle.borderColor || computedStyle.color || color;
+                    }
+                }
+                
+                tag.style.borderColor = color;
+                tag.style.color = color;
+                tag.dataset.typeColor = color;
+                tag.innerHTML = `${eventType.toUpperCase()}`;
+                
+                // Add hover styles
+                tag.addEventListener('mouseenter', function() {
+                    const tagColor = this.dataset.typeColor || color;
+                    this.style.background = tagColor;
+                    this.style.color = 'white';
+                    this.style.boxShadow = `0 0 15px ${tagColor}40`;
+                });
+                tag.addEventListener('mouseleave', function() {
+                    const tagColor = this.dataset.typeColor || color;
+                    this.style.background = '';
+                    this.style.color = tagColor;
+                    this.style.boxShadow = '';
+                });
+                
+                // Clicking tag opens picker
+                tag.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    // Open event type picker
+                    if (eventTypePicker) {
+                        eventTypePicker.style.display = 'block';
+                        if (eventTypeBackdrop) {
+                            eventTypeBackdrop.style.display = 'block';
+                            void eventTypeBackdrop.offsetWidth;
+                            eventTypeBackdrop.classList.add('is-visible');
+                        }
+                        const originalTransition = eventTypePicker.style.transition;
+                        eventTypePicker.style.setProperty('transition', 'none', 'important');
+                        void eventTypePicker.offsetWidth;
+                        eventTypePicker.classList.add('is-visible');
+                        eventTypePicker.style.setProperty('opacity', '1', 'important');
+                        eventTypePicker.style.setProperty('transform', 'translate(-50%, -50%) scale(1)', 'important');
+                        eventTypePicker.style.setProperty('pointer-events', 'auto', 'important');
+                        eventTypePicker.style.setProperty('z-index', '10000', 'important');
+                        requestAnimationFrame(() => {
+                            eventTypePicker.style.setProperty('transition', originalTransition || '', 'important');
+                        });
+                    }
+                });
+            } else {
+                // Multiple selections: show summary count
+                tag.className += ' filter-summary-tag';
+                tag.innerHTML = `${count} EVENT TYPES`;
+                
+                // Clicking summary opens picker
+                tag.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    // Open event type picker
+                    if (eventTypePicker) {
+                        eventTypePicker.style.display = 'block';
+                        if (eventTypeBackdrop) {
+                            eventTypeBackdrop.style.display = 'block';
+                            void eventTypeBackdrop.offsetWidth;
+                            eventTypeBackdrop.classList.add('is-visible');
+                        }
+                        const originalTransition = eventTypePicker.style.transition;
+                        eventTypePicker.style.setProperty('transition', 'none', 'important');
+                        void eventTypePicker.offsetWidth;
+                        eventTypePicker.classList.add('is-visible');
+                        eventTypePicker.style.setProperty('opacity', '1', 'important');
+                        eventTypePicker.style.setProperty('transform', 'translate(-50%, -50%) scale(1)', 'important');
+                        eventTypePicker.style.setProperty('pointer-events', 'auto', 'important');
+                        eventTypePicker.style.setProperty('z-index', '10000', 'important');
+                        requestAnimationFrame(() => {
+                            eventTypePicker.style.setProperty('transition', originalTransition || '', 'important');
+                        });
+                    }
+                });
+            }
+            
+            eventTypeContainer.appendChild(tag);
+            
+            // Add class to filter bar to apply expanded styles
+            const filterBar = document.querySelector('.glass-filter-bar');
+            if (filterBar) {
+                filterBar.classList.add('has-event-selection');
+            }
+        } else {
+            // Show the toggle button
+            eventTypeToggle.style.display = '';
+            eventTypeToggle.textContent = "PICK EVENT";
+            eventTypeToggle.classList.remove('filter-tag-active');
+            
+            // Remove expanded class
+            const filterBar = document.querySelector('.glass-filter-bar');
+            if (filterBar) {
+                filterBar.classList.remove('has-event-selection');
+            }
+        }
     }
     
     function renderCalendar() {
@@ -466,7 +773,8 @@
             });
         }
         
-        // Do NOT applyFilters() here. Wait for GO.
+        // Apply filters immediately
+        applyFilters();
         updateFilterTagStates();
         checkDirty();
     }
@@ -482,13 +790,18 @@
             calendarPicker.classList.remove('is-visible');
             setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
         }
+        if (calendarBackdrop) {
+            calendarBackdrop.classList.remove('is-visible');
+            setTimeout(() => { calendarBackdrop.style.display = 'none'; }, 300);
+        }
         
         // Clear other date selections but keep chips visible for switching
         document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]').forEach(tag => {
             tag.classList.remove('filter-tag-active', 'filter-tag-selected', 'filter-tag-hidden');
         });
         
-        // Do NOT applyFilters() here. Wait for GO.
+        // Apply filters immediately
+        applyFilters();
         updateFilterTagStates();
         checkDirty();
     }
@@ -507,7 +820,8 @@
             tag.classList.remove('filter-tag-hidden');
         });
         
-        // applyFilters(); // WAIT FOR GO
+        // Apply filters immediately
+        applyFilters();
         updateFilterTagStates();
     }
     
@@ -518,10 +832,11 @@
         const params = new URLSearchParams();
         
         if (activeFilters.city && activeFilters.city.length > 0) params.set('city', activeFilters.city.join(','));
-        if (activeFilters.event_type) params.set('event_type', activeFilters.event_type);
+        if (activeFilters.event_type && activeFilters.event_type.length > 0) params.set('event_type', activeFilters.event_type.join(','));
         if (activeFilters.date_bucket) params.set('date_bucket', activeFilters.date_bucket);
         if (activeFilters.date_month) params.set('date_month', activeFilters.date_month);
         if (activeFilters.is_recurring !== null) params.set('is_recurring', activeFilters.is_recurring.toString());
+        if (activeFilters.is_multi_day !== null) params.set('is_multi_day', activeFilters.is_multi_day.toString());
         
         const hashString = params.toString();
         if (hashString) {
@@ -536,11 +851,12 @@
      */
     function hasActiveFilters() {
         return (activeFilters.city && activeFilters.city.length > 0) || 
-               activeFilters.event_type || 
+               (activeFilters.event_type && activeFilters.event_type.length > 0) || 
                activeFilters.date_bucket ||
                activeFilters.date_month ||
                (activeFilters.dates && activeFilters.dates.length > 0) ||
-               activeFilters.is_recurring !== null;
+               activeFilters.is_recurring !== null ||
+               activeFilters.is_multi_day !== null;
     }
     
     /**
@@ -598,6 +914,7 @@
         const eventDate = card.dataset.eventDate || '';
         const isRecurring = card.dataset.isRecurring === 'true';
         const recurrencePattern = card.dataset.recurrencePattern || '';
+        const isMultiDay = card.dataset.isMultiDay === 'true';
         
         return {
             node: card,
@@ -607,7 +924,8 @@
             event_date: eventDate,
             date_bucket: computeDateBucket(eventDate),
             is_recurring: isRecurring,
-            recurrence_pattern: recurrencePattern
+            recurrence_pattern: recurrencePattern,
+            is_multi_day: isMultiDay
         };
     }) : [];
     
@@ -719,10 +1037,14 @@
         if (filters.city && filters.city.length > 0) {
             if (!filters.city.includes(eventData.city)) return false;
         }
-        if (filters.event_type && eventData.event_type !== filters.event_type) return false;
+        // Event type filter: if any types selected, event must match one of them
+        if (filters.event_type && filters.event_type.length > 0) {
+            if (!filters.event_type.includes(eventData.event_type)) return false;
+        }
         
         // Date bucket filter - special handling for recurring events
-        if (filters.date_bucket) {
+        if (filters.date_bucket && filters.date_bucket !== 'this_month') {
+            // 'this_month' is handled by date_month filter below
             if (eventData.is_recurring && eventData.recurrence_pattern) {
                 // Recurring events: check if pattern matches the bucket
                 if (!recurringMatchesDateBucket(eventData.recurrence_pattern, filters.date_bucket)) {
@@ -770,6 +1092,12 @@
             if (!filters.is_recurring && eventData.is_recurring) return false;
         }
         
+        if (filters.is_multi_day !== null && filters.is_multi_day !== undefined) {
+            // Filter by multi-day status
+            if (filters.is_multi_day && !eventData.is_multi_day) return false;
+            if (!filters.is_multi_day && eventData.is_multi_day) return false;
+        }
+        
         return true;
     }
     
@@ -786,7 +1114,7 @@
         
         filteredEvents.forEach(evt => {
             if (evt.city) available.cities.add(evt.city);
-            if (evt.event_type) available.event_types.add(evt.event_type);
+            if (evt.event_type) available.event_types.add((evt.event_type || '').toLowerCase());
         });
         
         return available;
@@ -863,6 +1191,9 @@
         });
         
         updateAvailableOptions(matchingEvents);
+        // Update filter tag visibility based on available options in filtered results
+        const available = computeAvailableOptions(matchingEvents);
+        updateFilterTagAvailability(available.event_types);
         updateSectionVisibility();
         
         // Show/hide no results message
@@ -875,11 +1206,58 @@
             clearAllBtn.style.display = hasActiveFilters() ? 'inline' : 'none';
         }
         
+        // Show/hide "or ADD EVENT" - only visible when filters are at baseline state
+        const orSeparator = document.querySelector('.filter-or-separator');
+        const addEventBtn = document.getElementById('nav-add-event');
+        const isBaseline = !hasActiveFilters();
+        if (orSeparator) {
+            orSeparator.style.display = isBaseline ? '' : 'none';
+        }
+        if (addEventBtn) {
+            addEventBtn.style.display = isBaseline ? '' : 'none';
+        }
+        
         // Update filter tag active states
         updateFilterTagStates();
         
         // Update URL hash
         updateHash();
+    }
+    
+    /**
+     * Update filter tag visibility based on available event types in filtered results.
+     * Hides event type filter tags that don't appear in any of the filtered events.
+     * 
+     * @param {Set} availableEventTypes - Set of event types available in filtered results
+     */
+    function updateFilterTagAvailability(availableEventTypes) {
+        const typeTags = document.querySelectorAll('.filter-tag-type');
+        const hasActiveFilters = (activeFilters.event_type && activeFilters.event_type.length > 0) ||
+                                activeFilters.city.length > 0 ||
+                                activeFilters.date_bucket !== null || 
+                                activeFilters.date_month !== null || 
+                                activeFilters.dates.length > 0;
+        
+        // Only hide unavailable tags when filters are active
+        if (hasActiveFilters && availableEventTypes.size > 0) {
+            typeTags.forEach(tag => {
+                const tagValue = (tag.dataset.filterValue || '').toLowerCase();
+                const isSelected = tag.classList.contains('filter-tag-selected');
+                const isAvailable = availableEventTypes.has(tagValue);
+                
+                // Hide if not available in filtered results, unless it's the currently selected filter
+                tag.classList.toggle('filter-tag-hidden', !isAvailable && !isSelected);
+            });
+        } else {
+            // No filters active or no events - show all tags
+            typeTags.forEach(tag => {
+                // Only remove hidden class if it was hidden due to availability
+                // Don't remove if hidden due to selection logic (handled by updateFilterVisibility)
+                if (!tag.classList.contains('filter-tag-selected')) {
+                    tag.classList.remove('filter-tag-hidden');
+                }
+            });
+        }
     }
     
     /**
@@ -894,11 +1272,13 @@
             if (filterType === 'city') {
                 isActive = activeFilters.city && activeFilters.city.includes(filterValue);
             } else if (filterType === 'event_type') {
-                isActive = activeFilters.event_type === filterValue;
+                isActive = activeFilters.event_type && activeFilters.event_type.includes(filterValue);
             } else if (filterType === 'date_bucket') {
                 isActive = activeFilters.date_bucket === filterValue;
             } else if (filterType === 'is_recurring') {
                 isActive = activeFilters.is_recurring === (filterValue === 'true');
+            } else if (filterType === 'is_multi_day') {
+                isActive = activeFilters.is_multi_day === (filterValue === 'true');
             }
             
             tag.classList.toggle('filter-tag-active', isActive);
@@ -922,7 +1302,7 @@
      * Toggle a filter value.
      */
     function toggleFilter(filterType, filterValue, isMultiSelect = false) {
-        // Handle boolean filters (is_recurring)
+        // Handle boolean filters (is_recurring, is_multi_day)
         if (filterType === 'is_recurring') {
             const boolValue = filterValue === 'true';
             if (activeFilters[filterType] === boolValue) {
@@ -936,6 +1316,24 @@
         }
         
         filterValue = filterValue.toLowerCase();
+        
+        // Multi-select for event_type: add/remove from array
+        if (filterType === 'event_type') {
+            const index = activeFilters.event_type.indexOf(filterValue);
+            if (index > -1) {
+                // Remove from array
+                activeFilters.event_type.splice(index, 1);
+            } else {
+                // Add to array
+                activeFilters.event_type.push(filterValue);
+            }
+            updateEventTypeDisplay();
+            updateFilterTagStates();
+            updateFilterVisibility();
+            applyFilters();
+            checkDirty();
+            return;
+        }
         
         // Single-select: toggle off if same value
         if (activeFilters[filterType] === filterValue) {
@@ -956,56 +1354,154 @@
             }
         }
         
-        // Do NOT applyFilters() here. Wait for GO.
+        // Apply filters immediately
+        applyFilters();
         updateFilterTagStates();
         updateFilterVisibility(); // Ensure dependent UI updates (like hiding other buckets)
         checkDirty();
     }
 
     /**
-     * City typeahead with ghost text autocomplete - supports multiple cities.
+     * City Picker Modal System
      */
-    const cityInput = document.getElementById('city-input');
-    const cityGhost = document.getElementById('city-ghost');
+    const cityToggle = document.getElementById('filter-city-toggle');
+    const cityPicker = document.getElementById('city-picker');
+    const cityPickerBackdrop = document.getElementById('city-picker-backdrop');
+    const cityPickerInput = document.getElementById('city-picker-input');
+    const cityPickerOptions = document.getElementById('city-picker-options');
+    const cityPickerDone = document.getElementById('city-picker-done');
     const cityContainer = document.getElementById('city-container');
-    let currentCityMatch = null;
+
+    function renderCityOptions(filterText = '') {
+        if (!cityPickerOptions) return;
+        
+        cityPickerOptions.innerHTML = '';
+        const normalizedFilter = filterText.toLowerCase().trim();
+        
+        // Filter cities
+        const matches = allCities.filter(city => 
+            !normalizedFilter || city.toLowerCase().includes(normalizedFilter)
+        );
+        
+        if (matches.length === 0) {
+            const noMatch = document.createElement('div');
+            noMatch.className = 'filter-no-results-text';
+            noMatch.textContent = 'No cities found';
+            noMatch.style.padding = '1em';
+            noMatch.style.color = 'var(--fg-tertiary)';
+            noMatch.style.textAlign = 'center';
+            cityPickerOptions.appendChild(noMatch);
+            return;
+        }
+        
+        matches.forEach(city => {
+            const isSelected = activeFilters.city.includes(city.toLowerCase());
+            const option = document.createElement('a');
+            option.href = '#';
+            option.className = `event-type-option${isSelected ? ' event-type-option-active' : ''}`;
+            option.dataset.filterValue = city;
+            option.textContent = city.toUpperCase();
+            
+            // Apply consistent city color (matches poster city colors)
+            const cityColor = cityToColor(city);
+            option.style.setProperty('--city-color', cityColor);
+            
+            option.addEventListener('click', (e) => {
+                e.preventDefault();
+                toggleCitySelection(city);
+                // Update active state immediately
+                option.classList.toggle('event-type-option-active');
+            });
+            
+            cityPickerOptions.appendChild(option);
+        });
+    }
+
+    function toggleCitySelection(city) {
+        const normalized = city.toLowerCase().trim();
+        const index = activeFilters.city.indexOf(normalized);
+        
+        if (index > -1) {
+            activeFilters.city.splice(index, 1);
+        } else {
+            activeFilters.city.push(normalized);
+        }
+        
+        renderCityTags();
+        applyFilters();
+        checkDirty();
+    }
 
     function renderCityTags() {
-        if (!cityContainer) return;
+        if (!cityContainer || !cityToggle) return;
+        
         // Remove existing city tags
         cityContainer.querySelectorAll('.filter-city-tag').forEach(t => t.remove());
         
-        // Add tags for each selected city
-        const typeahead = cityContainer.querySelector('.filter-typeahead');
-        activeFilters.city.forEach(city => {
-            const tag = document.createElement('span');
-            tag.className = 'filter-city-tag';
-            tag.innerHTML = `${city.toUpperCase()}<span class="filter-city-tag-remove">✕</span>`;
-            tag.querySelector('.filter-city-tag-remove').addEventListener('click', () => {
-                removeCity(city);
-            });
-            cityContainer.insertBefore(tag, typeahead);
-        });
-
-        if (activeFilters.city.length > 0) {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.add('input-plus-mode');
-        } else {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.remove('input-plus-mode');
+        const count = activeFilters.city.length;
+        
+        if (count === 0) {
+            // No cities selected - show toggle
+            cityToggle.style.display = '';
+            cityToggle.textContent = "PICK CITY";
+            cityToggle.classList.remove('filter-tag-active');
+            
+            // Remove expanded class from filter bar
+            const filterBar = document.querySelector('.glass-filter-bar');
+            if (filterBar) {
+                // Check if other filters are active before removing class
+                const hasEventTypes = activeFilters.event_type && activeFilters.event_type.length > 0;
+                if (!hasEventTypes) {
+                    // We might need separate classes for city vs event type expansion?
+                    // For now, let's assume 'has-event-selection' covers both or we need a new one.
+                    // The CSS uses 'has-event-selection' to remove background image/gradient.
+                    // If we want consistent behavior, we should use it for cities too?
+                    // Actually, let's leave it as is for now, user didn't ask for expanded style for cities specifically, 
+                    // but consistency suggests it.
+                }
+            }
+            return;
         }
         
-        typeahead.style.display = 'inline-block';
-        if(cityInput) resizeInput(cityInput);
-    }
-
-    function addCity(city) {
-        const normalized = city.toLowerCase().trim();
-        if (!activeFilters.city.includes(normalized) && allCities.some(c => c.toLowerCase() === normalized)) {
-            activeFilters.city.push(normalized);
-            renderCityTags();
-            // applyFilters(); // WAIT FOR GO
-            checkDirty();
+        // Hide toggle
+        cityToggle.style.display = 'none';
+        
+        if (count === 1) {
+            // Single city: show city name with consistent color
+            const city = activeFilters.city[0];
+            const tag = document.createElement('span');
+            tag.className = 'filter-city-tag filter-tag'; // Use filter-tag base class
+            
+            // Use consistent city color (matches poster city colors)
+            const cityColor = cityToColor(city);
+            tag.style.borderColor = cityColor;
+            tag.style.color = cityColor;
+            tag.style.background = 'rgba(0, 0, 0, 0.3)';
+            
+            tag.innerHTML = `${city.toUpperCase()}`;
+            
+            // Add click handler to reopen picker
+            tag.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openCityPicker();
+            });
+            
+            cityContainer.appendChild(tag);
+        } else {
+            // Multiple cities: show summary count
+            const tag = document.createElement('span');
+            tag.className = 'filter-city-tag filter-tag filter-summary-tag';
+            tag.innerHTML = `${count} CITIES`;
+            
+            // Clicking summary opens picker
+            tag.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openCityPicker();
+            });
+            
+            cityContainer.appendChild(tag);
         }
     }
 
@@ -1013,129 +1509,125 @@
         const normalized = city.toLowerCase().trim();
         activeFilters.city = activeFilters.city.filter(c => c !== normalized);
         renderCityTags();
-        // applyFilters(); // WAIT FOR GO
+        applyFilters();
         checkDirty();
+    }
+
+    function openCityPicker() {
+        if (!cityPicker) return;
         
-        // Ensure input is visible and focused after removing
-        if (cityInput) {
-             // force display update in case renderCityTags logic needs a nudge
-             const typeahead = document.querySelector('.filter-typeahead');
-             if(typeahead) typeahead.style.display = 'inline-block';
-             cityInput.focus();
+        // Populate options (reset search)
+        if (cityPickerInput) cityPickerInput.value = '';
+        renderCityOptions();
+        
+        cityPicker.style.display = 'block';
+        if (cityPickerBackdrop) {
+            cityPickerBackdrop.style.display = 'block';
+            void cityPickerBackdrop.offsetWidth;
+            cityPickerBackdrop.classList.add('is-visible');
+        }
+        
+        // Animation
+        const originalTransition = cityPicker.style.transition;
+        cityPicker.style.setProperty('transition', 'none', 'important');
+        void cityPicker.offsetWidth;
+        cityPicker.classList.add('is-visible');
+        cityPicker.style.setProperty('opacity', '1', 'important');
+        cityPicker.style.setProperty('transform', 'translate(-50%, -50%) scale(1)', 'important');
+        cityPicker.style.setProperty('pointer-events', 'auto', 'important');
+        cityPicker.style.setProperty('z-index', '10000', 'important');
+        
+        requestAnimationFrame(() => {
+            cityPicker.style.setProperty('transition', originalTransition || '', 'important');
+        });
+        
+        // Focus search input
+        if (cityPickerInput) {
+            setTimeout(() => cityPickerInput.focus(), 100);
         }
     }
 
-    function updateCityGhost() {
-        if (!cityInput || !cityGhost) return;
-        const term = cityInput.value.toLowerCase().trim();
+    function closeCityPicker() {
+        if (!cityPicker) return;
         
-        if (!term) {
-            cityGhost.textContent = '';
-            currentCityMatch = null;
-            return;
-        }
+        cityPicker.classList.remove('is-visible');
+        if (cityPickerBackdrop) cityPickerBackdrop.classList.remove('is-visible');
         
-        // Find first city that starts with the typed text and isn't already selected
-        const match = allCities.find(c => 
-            c.toLowerCase().startsWith(term) && 
-            !activeFilters.city.includes(c.toLowerCase())
-        );
-        
-        if (match) {
-            cityGhost.textContent = match.toUpperCase();
-            currentCityMatch = match;
-        } else {
-            cityGhost.textContent = '';
-            currentCityMatch = null;
-        }
-    }
-
-    function acceptCityCompletion() {
-        if (!cityInput || !currentCityMatch) return;
-        addCity(currentCityMatch);
-        cityInput.value = '';
-        cityGhost.textContent = '';
-        currentCityMatch = null;
-        resizeInput(cityInput);
-    }
-
-    function handleCityKeydown(e) {
-        // Backspace on empty input removes last city
-        if (e.key === 'Backspace' && cityInput.value === '' && activeFilters.city.length > 0) {
-            removeCity(activeFilters.city[activeFilters.city.length - 1]);
-            return;
-        }
-        
-        // Tab, Enter, or Right Arrow to accept completion
-        if (currentCityMatch && (e.key === 'Tab' || e.key === 'Enter' || e.key === 'ArrowRight')) {
-            if (e.key === 'ArrowRight' && cityInput.selectionStart !== cityInput.value.length) {
-                return;
+        setTimeout(() => {
+            if (!cityPicker.classList.contains('is-visible')) {
+                cityPicker.style.display = 'none';
+                if (cityPickerBackdrop) cityPickerBackdrop.style.display = 'none';
             }
-            e.preventDefault();
-            acceptCityCompletion();
-        }
+        }, 300);
     }
 
     /**
-     * Hide/show filter options based on selection.
-     * When one is selected, hide the others in the same group.
+     * Hide/show filter options based on active selections.
      */
     function updateFilterVisibility() {
-        // Type filters: hide unselected when one is selected
+        const cityText = document.querySelector('.filter-sentence-text');
+        const cityContainer = document.getElementById('city-container');
+        const recurringTag = document.querySelector('.filter-tag-recurring');
+        const multiDayTag = document.querySelector('.filter-tag-multi-day');
+        
+        const hasSelectedCities = activeFilters.city && activeFilters.city.length > 0;
+        const hasTypeSelected = activeFilters.event_type && activeFilters.event_type.length > 0;
+        const hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
+        const hasDateSelection = !!activeFilters.date_month || activeFilters.dates.length > 0;
+        
+        // Always hide "in" text
+        if (cityText) {
+            cityText.style.display = 'none';
+        }
+        
+        // Event type tags: show all, mark selected (multi-select)
         const typeTags = document.querySelectorAll('.filter-tag-type');
-        const hasTypeSelected = activeFilters.event_type !== null;
         typeTags.forEach(tag => {
-            const isSelected = tag.dataset.filterValue === activeFilters.event_type;
+            const tagValue = (tag.dataset.filterValue || '').toLowerCase();
+            const isSelected = activeFilters.event_type && activeFilters.event_type.includes(tagValue);
             tag.classList.toggle('filter-tag-selected', isSelected);
-            tag.classList.toggle('filter-tag-hidden', hasTypeSelected && !isSelected);
+            tag.classList.remove('filter-tag-hidden');
         });
         
-        // Date filters: hide unselected when one is selected (but not month toggle/display)
+        // Date bucket tags: show all, mark selected
         const dateTags = document.querySelectorAll('.filter-tag-date[data-filter-type="date_bucket"]');
-        const hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
-        
-        // If a whole month is selected, we want to hide the date buckets completely via CSS (handled by .filter-box-summary),
-        // but for logic consistency here:
-        const isMonthMode = !!activeFilters.date_month;
-
         dateTags.forEach(tag => {
             const isSelected = tag.dataset.filterValue === activeFilters.date_bucket;
             tag.classList.toggle('filter-tag-selected', isSelected);
-            // If month is selected, .filter-box-summary css rule hides these. 
-            // Otherwise, we toggle hidden if something else (like specific dates or another bucket) is active.
-            if (!isMonthMode) {
-                 // Logic fix: activeFilters.dates.length > 0 also counts as hasDateSelected
-                 // We only want to hide other buckets if A BUCKET is selected.
-                 // If specific dates are selected, we might still want to see buckets? 
-                 // Actually, usually picking specific dates overrides buckets.
-                 tag.classList.toggle('filter-tag-hidden', hasDateSelected && !isSelected);
-            }
+            tag.classList.remove('filter-tag-hidden');
         });
         
-        // Month toggle visibility
+        // Month toggle: show
         if (monthToggle) {
-             // Hide "PICK A DATE" if we have a full month selected (since it's replaced by the big month text)
-            // OR if we have buckets selected.
-            // But if we have specific dates, we might want to keep it or handle differently.
-            // For now: hide if month is active (replaced by text) or bucket active.
-             monthToggle.classList.toggle('filter-tag-hidden', isMonthMode || activeFilters.date_bucket !== null);
+            monthToggle.classList.remove('filter-tag-hidden');
+        }
+        
+        // Recurring/Multi-day: show all
+        if (recurringTag) {
+            recurringTag.classList.remove('filter-tag-hidden');
+        }
+        if (multiDayTag) {
+            multiDayTag.classList.remove('filter-tag-hidden');
+        }
+        
+        // City: show container
+        if (cityContainer) {
+            cityContainer.style.display = '';
         }
     }
 
     
     /**
-     * Clear all filters.
+     * Clear all filters and reset to editing mode.
      */
     function clearAllFilters() {
         activeFilters.city = [];
-        activeFilters.event_type = null;
+        activeFilters.event_type = [];
         activeFilters.date_bucket = null;
         activeFilters.date_month = null;
         activeFilters.dates = [];
         activeFilters.is_recurring = null;
-        if (cityInput) cityInput.value = '';
-        if (cityGhost) cityGhost.textContent = '';
-        currentCityMatch = null;
+        activeFilters.is_multi_day = null;
         renderCityTags();
         updateDateDisplay();
         
@@ -1146,12 +1638,22 @@
             calendarPicker.classList.remove('is-visible');
             setTimeout(() => { calendarPicker.style.display = 'none'; }, 300);
         }
+        // Close event type picker if open
+        if (eventTypePicker) {
+            eventTypePicker.classList.remove('is-visible');
+            setTimeout(() => { eventTypePicker.style.display = 'none'; }, 300);
+        }
+        if (eventTypeBackdrop) {
+            eventTypeBackdrop.classList.remove('is-visible');
+            setTimeout(() => { eventTypeBackdrop.style.display = 'none'; }, 300);
+        }
         
         // Immediately apply cleared filters to show all posters
         applyFilters();
         saveCurrentState();
         updateFilterTagStates();
         updateFilterVisibility();
+        updateEventTypeDisplay();
         // checkDirty() not needed after saveCurrentState() since state is clean
     }
     
@@ -1191,38 +1693,8 @@
             });
         });
 
-        // City typeahead events
-        if (cityInput) {
-            cityInput.addEventListener('input', updateCityGhost);
-            cityInput.addEventListener('keydown', handleCityKeydown);
-            cityInput.addEventListener('blur', () => {
-                // If there's a match and user typed the full thing, accept it
-                if (currentCityMatch && cityInput.value.toLowerCase() === currentCityMatch.toLowerCase()) {
-                    acceptCityCompletion();
-                } else if (cityInput.value.trim()) {
-                    // Check if typed value exactly matches a city
-                    const exactMatch = allCities.find(c => c.toLowerCase() === cityInput.value.toLowerCase());
-                    if (exactMatch && !activeFilters.city.includes(exactMatch.toLowerCase())) {
-                        addCity(exactMatch);
-                        cityInput.value = '';
-                    }
-                }
-                cityGhost.textContent = '';
-                currentCityMatch = null;
-            });
-        }
-        
         // Render initial city tags
         renderCityTags();
-        
-        if (activeFilters.city && activeFilters.city.length > 0 && cityInput) {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.add('input-plus-mode');
-            resizeInput(cityInput);
-        } else if (cityInput) {
-            cityInput.placeholder = "+ City";
-            cityInput.classList.remove('input-plus-mode');
-        }
     }
     
     /**
@@ -1320,118 +1792,6 @@
     }
     
     /**
-     * Resize input to match content width.
-     * @param {HTMLInputElement} input - The input element to resize
-     */
-    function resizeInput(input) {
-        if (!input) return;
-        const len = input.value.length || input.placeholder.length;
-        input.style.width = (len + 2) + 'ch';
-    }
-
-    /**
-     * Initialize share modal functionality.
-     */
-    function initShareModal() {
-        const shareButton = document.getElementById('share-plan-button');
-        const shareModal = document.getElementById('share-modal');
-        if (!shareButton || !shareModal) return;
-
-        const shareModalOverlay = shareModal.querySelector('.share-modal-overlay');
-        const shareModalClose = shareModal.querySelector('.share-modal-close');
-        const nativeShareOption = document.getElementById('native-share-option');
-
-        function openShareModal() {
-            shareModal.style.display = 'block';
-            requestAnimationFrame(() => shareModal.classList.add('modal-open'));
-            if (navigator.share && nativeShareOption) {
-                nativeShareOption.style.display = 'flex';
-            }
-        }
-
-        function closeShareModal() {
-            shareModal.classList.remove('modal-open');
-            setTimeout(() => { shareModal.style.display = 'none'; }, 200);
-        }
-
-        function getShareUrl() {
-            return window.location.href;
-        }
-
-        function handleShare(platform) {
-            const url = getShareUrl();
-            const text = 'Check out this Local Pulse plan';
-            if (platform === 'copy') {
-                if (navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(url);
-                }
-                closeShareModal();
-                return;
-            }
-            if (platform === 'native' && navigator.share) {
-                navigator.share({ title: 'Local Pulse plan', text, url }).catch(() => {});
-                closeShareModal();
-                return;
-            }
-            let shareLink = '';
-            if (platform === 'whatsapp') {
-                shareLink = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + url);
-            } else if (platform === 'twitter') {
-                shareLink = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
-            } else if (platform === 'facebook') {
-                shareLink = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
-            }
-            if (shareLink) {
-                window.open(shareLink, '_blank', 'noopener,noreferrer');
-            }
-            closeShareModal();
-        }
-
-        shareButton.addEventListener('click', (e) => {
-            e.preventDefault();
-            openShareModal();
-        });
-        if (shareModalOverlay) shareModalOverlay.addEventListener('click', closeShareModal);
-        if (shareModalClose) shareModalClose.addEventListener('click', closeShareModal);
-        shareModal.querySelectorAll('.share-option').forEach(btn => {
-            btn.addEventListener('click', () => handleShare(btn.dataset.platform));
-        });
-    }
-
-    function initGoButton() {
-        const goBtn = document.getElementById('go-button');
-        if (goBtn) {
-            goBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                
-                // Commit logic: 
-                // 1. Hide calendar if open
-                if (calendarPicker) {
-                    calendarPicker.classList.remove('is-visible');
-                    setTimeout(() => {
-                        if (!calendarPicker.classList.contains('is-visible')) {
-                            calendarPicker.style.display = 'none';
-                        }
-                    }, 300);
-                }
-                if (monthToggle) monthToggle.classList.remove('filter-tag-active'); // reset toggle button state just in case
-                
-                // 2. Apply filters (URL update + List filtering)
-                applyFilters();
-                saveCurrentState();
-                updateDateDisplay(); // Update the date display to show selected month
-                
-                // 3. Scroll to results
-                const posterWall = document.getElementById('poster-wall');
-                if (posterWall) {
-                    posterWall.scrollIntoView({ behavior: 'smooth' });
-                }
-            });
-        }
-    }
-    
-
-    /**
      * Initialize all filter functionality.
      */
     function initFilters() {
@@ -1444,8 +1804,6 @@
         initDropdowns();
         initExpandables();
         initSearchInputs();
-        initShareModal();
-        initGoButton();
 
         // Initialize calendar event listeners
         if (monthToggle) {
@@ -1455,17 +1813,55 @@
                 const isVisible = calendarPicker.classList.contains('is-visible');
                 
                 if (isVisible) {
+                    // Close calendar
                     calendarPicker.classList.remove('is-visible');
+                    if (calendarBackdrop) calendarBackdrop.classList.remove('is-visible');
                     setTimeout(() => {
                         if (!calendarPicker.classList.contains('is-visible')) {
                             calendarPicker.style.display = 'none';
                         }
                     }, 300); // Match CSS transition duration
                 } else {
+                    // Open calendar
                     calendarPicker.style.display = 'block';
+                    if (calendarBackdrop) {
+                        calendarBackdrop.style.display = 'block';
+                        void calendarBackdrop.offsetWidth; // Force reflow
+                        calendarBackdrop.classList.add('is-visible');
+                    }
+                    // Temporarily disable transition to ensure immediate application
+                    const originalTransition = calendarPicker.style.transition;
+                    calendarPicker.style.setProperty('transition', 'none', 'important');
                     // Force reflow
                     void calendarPicker.offsetWidth;
                     calendarPicker.classList.add('is-visible');
+                    // Force styles directly via JavaScript to ensure they apply
+                    // Use !important via setProperty to override any CSS rules
+                    calendarPicker.style.setProperty('opacity', '1', 'important');
+                    calendarPicker.style.setProperty('transform', 'translate(-50%, -50%) scale(1)', 'important');
+                    calendarPicker.style.setProperty('pointer-events', 'auto', 'important');
+                    calendarPicker.style.setProperty('z-index', '10000', 'important'); // Ensure above all posters
+                    // Re-enable transition after a frame
+                    requestAnimationFrame(() => {
+                        calendarPicker.style.setProperty('transition', originalTransition || '', 'important');
+                    });
+                    
+                    // Update calendar bucket button active states based on current filters
+                    document.querySelectorAll('.calendar-bucket-btn').forEach(btn => {
+                        const filterValue = btn.dataset.filterValue;
+                        btn.classList.remove('calendar-bucket-active');
+                        
+                        // Check if this button matches the active filter
+                        if (activeFilters.date_bucket === filterValue) {
+                            btn.classList.add('calendar-bucket-active');
+                        } else if (filterValue === 'this_month' && activeFilters.date_month) {
+                            // Also check for date_month for backward compatibility
+                            const currentMonthStr = `${calendarViewDate.getFullYear()}-${String(calendarViewDate.getMonth() + 1).padStart(2, '0')}`;
+                            if (activeFilters.date_month === currentMonthStr) {
+                                btn.classList.add('calendar-bucket-active');
+                            }
+                        }
+                    });
                     
                     // Reset to current month and render calendar
                     calendarViewDate = new Date();
@@ -1477,11 +1873,276 @@
             });
         }
 
-        if (calendarSelectMonth) {
-            calendarSelectMonth.addEventListener('click', () => {
-                selectMonth(calendarViewDate.getFullYear(), calendarViewDate.getMonth());
+        // calendar-select-month button removed - functionality moved to "THIS MONTH" button
+
+        // Initialize event type picker event listeners
+        if (eventTypeToggle) {
+            eventTypeToggle.addEventListener('click', (e) => {
+                e.preventDefault();
+                // Use class for visibility to trigger CSS transitions
+                const isVisible = eventTypePicker.classList.contains('is-visible');
+                
+                if (isVisible) {
+                    // Close event type picker
+                    eventTypePicker.classList.remove('is-visible');
+                    if (eventTypeBackdrop) eventTypeBackdrop.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!eventTypePicker.classList.contains('is-visible')) {
+                            eventTypePicker.style.display = 'none';
+                        }
+                    }, 300); // Match CSS transition duration
+                } else {
+                    // Open event type picker
+                    eventTypePicker.style.display = 'block';
+                    if (eventTypeBackdrop) {
+                        eventTypeBackdrop.style.display = 'block';
+                        void eventTypeBackdrop.offsetWidth; // Force reflow
+                        eventTypeBackdrop.classList.add('is-visible');
+                    }
+                    // Temporarily disable transition to ensure immediate application
+                    const originalTransition = eventTypePicker.style.transition;
+                    eventTypePicker.style.setProperty('transition', 'none', 'important');
+                    // Force reflow
+                    void eventTypePicker.offsetWidth;
+                    eventTypePicker.classList.add('is-visible');
+                    // Force styles directly via JavaScript to ensure they apply
+                    eventTypePicker.style.setProperty('opacity', '1', 'important');
+                    eventTypePicker.style.setProperty('transform', 'translate(-50%, -50%) scale(1)', 'important');
+                    eventTypePicker.style.setProperty('pointer-events', 'auto', 'important');
+                    eventTypePicker.style.setProperty('z-index', '10000', 'important');
+                    // Re-enable transition after a frame
+                    requestAnimationFrame(() => {
+                        eventTypePicker.style.setProperty('transition', originalTransition || '', 'important');
+                    });
+                    
+                    // Update event type option active states based on current filters
+                    document.querySelectorAll('.event-type-option').forEach(option => {
+                        const filterValue = (option.dataset.filterValue || '').toLowerCase();
+                        option.classList.toggle('event-type-option-active', activeFilters.event_type && activeFilters.event_type.includes(filterValue));
+                    });
+                }
+                
+                // Toggle active state on the button itself for visual feedback
+                eventTypeToggle.classList.toggle('filter-tag-active', !isVisible);
             });
         }
+
+        // Close event type picker when clicking backdrop
+        if (eventTypeBackdrop) {
+            eventTypeBackdrop.addEventListener('click', (e) => {
+                if (e.target === eventTypeBackdrop) {
+                    eventTypePicker.classList.remove('is-visible');
+                    eventTypeBackdrop.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!eventTypePicker.classList.contains('is-visible')) {
+                            eventTypePicker.style.display = 'none';
+                            eventTypeBackdrop.style.display = 'none';
+                        }
+                    }, 300);
+                }
+            });
+        }
+        
+        // Close event type picker when clicking Done button
+        const eventTypePickerDone = document.getElementById('event-type-picker-done');
+        if (eventTypePickerDone) {
+            eventTypePickerDone.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                eventTypePicker.classList.remove('is-visible');
+                if (eventTypeBackdrop) {
+                    eventTypeBackdrop.classList.remove('is-visible');
+                }
+                setTimeout(() => {
+                    if (!eventTypePicker.classList.contains('is-visible')) {
+                        eventTypePicker.style.display = 'none';
+                        if (eventTypeBackdrop) eventTypeBackdrop.style.display = 'none';
+                    }
+                }, 300);
+            });
+        }
+
+        // Initialize city picker listeners
+        if (cityToggle) {
+            cityToggle.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (cityPicker.classList.contains('is-visible')) {
+                    closeCityPicker();
+                } else {
+                    openCityPicker();
+                }
+            });
+        }
+
+        if (cityPickerBackdrop) {
+            cityPickerBackdrop.addEventListener('click', (e) => {
+                if (e.target === cityPickerBackdrop) {
+                    closeCityPicker();
+                }
+            });
+        }
+
+        if (cityPickerDone) {
+            cityPickerDone.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                closeCityPicker();
+            });
+        }
+
+        if (cityPickerInput) {
+            cityPickerInput.addEventListener('input', (e) => {
+                renderCityOptions(e.target.value);
+            });
+        }
+
+        // Handle event type option clicks - multi-select behavior
+        document.querySelectorAll('.event-type-option').forEach(option => {
+            option.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const filterType = this.dataset.filterType;
+                const filterValue = this.dataset.filterValue;
+                
+                if (filterType === 'event_type') {
+                    // Toggle event type (add/remove from array)
+                    const normalizedValue = filterValue.toLowerCase();
+                    const index = activeFilters.event_type.indexOf(normalizedValue);
+                    
+                    if (index > -1) {
+                        // Remove from array
+                        activeFilters.event_type.splice(index, 1);
+                    } else {
+                        // Add to array
+                        activeFilters.event_type.push(normalizedValue);
+                    }
+                    
+                    // Update display
+                    updateEventTypeDisplay();
+                    updateFilterTagStates();
+                    
+                    // Update active state in picker (don't close - allow multiple selections)
+                    this.classList.toggle('event-type-option-active', activeFilters.event_type.includes(normalizedValue));
+                    
+                    checkDirty();
+                }
+            });
+        });
+
+        // Close calendar when clicking backdrop
+        if (calendarBackdrop) {
+            calendarBackdrop.addEventListener('click', (e) => {
+                if (e.target === calendarBackdrop) {
+                    calendarPicker.classList.remove('is-visible');
+                    calendarBackdrop.classList.remove('is-visible');
+                    setTimeout(() => {
+                        if (!calendarPicker.classList.contains('is-visible')) {
+                            calendarPicker.style.display = 'none';
+                            calendarBackdrop.style.display = 'none';
+                        }
+                    }, 300);
+                }
+            });
+        }
+
+        // Handle calendar bucket button clicks
+        document.querySelectorAll('.calendar-bucket-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                const filterType = this.dataset.filterType;
+                const filterValue = this.dataset.filterValue;
+                
+                if (filterType === 'date_bucket') {
+                    // Handle "THIS MONTH" the same way as other buckets for consistency
+                    if (filterValue === 'this_month') {
+                        // Clear other date filters
+                        activeFilters.date_month = null;
+                        activeFilters.dates = [];
+                        
+                        // Toggle date bucket
+                        if (activeFilters.date_bucket === filterValue) {
+                            activeFilters.date_bucket = null;
+                        } else {
+                            activeFilters.date_bucket = filterValue;
+                            // Also set date_month for backward compatibility with selectMonth logic
+                            activeFilters.date_month = `${calendarViewDate.getFullYear()}-${String(calendarViewDate.getMonth() + 1).padStart(2, '0')}`;
+                        }
+                        
+                        // Update active states
+                        document.querySelectorAll('.calendar-bucket-btn').forEach(b => {
+                            b.classList.remove('calendar-bucket-active');
+                        });
+                        if (activeFilters.date_bucket === filterValue) {
+                            this.classList.add('calendar-bucket-active');
+                        }
+                        
+                        // Apply filters immediately
+                        applyFilters();
+                        updateDateDisplay();
+                        
+                        // Close calendar after a brief delay so user can see the selection
+                        setTimeout(() => {
+                            if (calendarPicker) {
+                                calendarPicker.classList.remove('is-visible');
+                            }
+                            if (calendarBackdrop) {
+                                calendarBackdrop.classList.remove('is-visible');
+                            }
+                            setTimeout(() => {
+                                if (calendarPicker && !calendarPicker.classList.contains('is-visible')) {
+                                    calendarPicker.style.display = 'none';
+                                }
+                                if (calendarBackdrop && !calendarBackdrop.classList.contains('is-visible')) {
+                                    calendarBackdrop.style.display = 'none';
+                                }
+                            }, 300);
+                        }, 200); // Brief delay to show active state
+                        return;
+                    }
+                    
+                    // Handle other date buckets (today, this_week, next_week)
+                    // Clear other date filters
+                    activeFilters.date_month = null;
+                    activeFilters.dates = [];
+                    
+                    // Toggle date bucket
+                    if (activeFilters.date_bucket === filterValue) {
+                        activeFilters.date_bucket = null;
+                    } else {
+                        activeFilters.date_bucket = filterValue;
+                    }
+                    
+                    // Update active states
+                    document.querySelectorAll('.calendar-bucket-btn').forEach(b => {
+                        b.classList.remove('calendar-bucket-active');
+                    });
+                    if (activeFilters.date_bucket === filterValue) {
+                        this.classList.add('calendar-bucket-active');
+                    }
+                    
+                    // Apply filters immediately
+                    applyFilters();
+                    updateDateDisplay();
+                    
+                    // Close calendar after a brief delay so user can see the selection
+                    setTimeout(() => {
+                        calendarPicker.classList.remove('is-visible');
+                        if (calendarBackdrop) {
+                            calendarBackdrop.classList.remove('is-visible');
+                        }
+                        setTimeout(() => {
+                            if (!calendarPicker.classList.contains('is-visible')) {
+                                calendarPicker.style.display = 'none';
+                                if (calendarBackdrop) calendarBackdrop.style.display = 'none';
+                            }
+                        }, 300);
+                    }, 200); // Brief delay to show active state
+                }
+            });
+        });
 
         // Click on selected date display to reopen calendar
         if (selectedDateDisplay) {
@@ -1527,12 +2188,6 @@
             // Mark toggle as active if month is set
             if (monthToggle) monthToggle.classList.add('filter-tag-active');
         }
-        // Initialize input resizing for city input
-        if (cityInput) {
-            resizeInput(cityInput);
-            cityInput.addEventListener('input', () => resizeInput(cityInput));
-            cityInput.addEventListener('focus', () => resizeInput(cityInput));
-        }
 
         if (monthInput) {
             monthInput.addEventListener('change', () => {
@@ -1550,6 +2205,8 @@
         applyFilters();
         saveCurrentState();
         updateDateDisplay();
+        updateEventTypeDisplay();
+        
         
         // Initialize month display if set
         if (activeFilters.date_month && selectedDateDisplay) {
@@ -1563,12 +2220,12 @@
         window.addEventListener('hashchange', function() {
             // Reset filters and reparse from hash
             activeFilters.city = [];
-            activeFilters.event_type = null;
+            activeFilters.event_type = [];
             activeFilters.date_bucket = null;
             activeFilters.date_month = null;
             activeFilters.dates = []; // Reset specific dates array
             activeFilters.is_recurring = null;
-            if (cityInput) cityInput.value = '';
+        activeFilters.is_multi_day = null;
             if (selectedDateDisplay) selectedDateDisplay.style.display = 'none';
             if (monthToggle) monthToggle.classList.remove('filter-tag-hidden');
             if (calendarPicker) {
@@ -1581,6 +2238,7 @@
             saveCurrentState();
             renderCityTags();
             updateDateDisplay(); // Update date display after hash change
+            updateEventTypeDisplay(); // Update event type display after hash change
         });
     }
     

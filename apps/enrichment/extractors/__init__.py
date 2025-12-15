@@ -2,13 +2,12 @@
 Extractors Package - API-based Data Extraction Services
 
 Purpose:
-    Contains external API extractors used by EnrichmentWithVision.
+    Contains external API extractors for enrichment.
     Each extractor provides a clean interface to a specific external service.
 
 Components:
     - WebSearchExtractor: Abstract base class for search providers
     - ExaExtractor: Primary search provider (Exa.ai semantic search)
-    - GoogleCustomSearchExtractor: Fallback search provider (Google CSE)
     - GooglePlacesExtractor: Google Places API for venue information
     - SpotifyExtractor: Spotify API for music and artist data
     - get_web_search_extractor(): Factory for search provider selection
@@ -17,7 +16,6 @@ Design Principles:
     - Single responsibility: One extractor per API service
     - Consistent interfaces via abstract base classes
     - Environment-based provider selection
-    - Automatic fallback if primary provider unavailable
 """
 
 import logging
@@ -25,7 +23,6 @@ import os
 from typing import Optional
 
 from .base import WebSearchExtractor, SearchResult, SearchResponse, EntityEnrichmentResult
-from .google_custom_search_extractor import GoogleCustomSearchExtractor
 from .google_places_extractor import GooglePlacesExtractor
 from .spotify_extractor import SpotifyExtractor
 
@@ -51,8 +48,6 @@ def _get_exa_class():
 def get_web_search_extractor(
     provider: Optional[str] = None,
     exa_api_key: Optional[str] = None,
-    google_cse_api_key: Optional[str] = None,
-    google_cse_id: Optional[str] = None,
 ) -> WebSearchExtractor:
     """
     Factory function to get configured web search extractor.
@@ -62,21 +57,14 @@ def get_web_search_extractor(
     2. WEB_SEARCH_PROVIDER environment variable
     3. Default to "exa"
     
-    Falls back to Google CSE if primary provider is unavailable.
-    
-    @param provider: "exa" or "google_cse" (optional, uses env var if not set)
+    @param provider: "exa" (optional, uses env var if not set)
     @param exa_api_key: Exa API key (optional, uses env var if not set)
-    @param google_cse_api_key: Google CSE API key (optional, uses env var if not set)
-    @param google_cse_id: Google CSE ID (optional, uses env var if not set)
     @return: Configured WebSearchExtractor instance
-    @raises ValueError: If no provider could be initialized
+    @raises ValueError: If Exa provider is unavailable
     
     Usage:
         # Use default provider (exa) or env var
         extractor = get_web_search_extractor()
-        
-        # Explicitly request provider
-        extractor = get_web_search_extractor(provider="google_cse")
         
         # Pass credentials
         extractor = get_web_search_extractor(exa_api_key="...")
@@ -86,41 +74,23 @@ def get_web_search_extractor(
     
     logger.info(f"Initializing web search extractor: provider={selected_provider}")
     
-    # Try primary provider
     if selected_provider == "exa":
         ExaExtractor = _get_exa_class()
         if ExaExtractor:
             try:
                 extractor = ExaExtractor(api_key=exa_api_key)
                 if extractor.is_available:
-                    logger.info("Using ExaExtractor as primary search provider")
+                    logger.info("Using ExaExtractor as search provider")
                     return extractor
                 else:
-                    logger.warning("Exa configured but not available, falling back...")
+                    raise ValueError("Exa configured but not available")
             except Exception as e:
-                logger.warning(f"Failed to initialize Exa: {e}, falling back to Google CSE")
+                logger.error(f"Failed to initialize Exa: {e}")
+                raise ValueError(f"Exa search provider unavailable: {e}") from e
         else:
-            logger.warning("ExaExtractor not available, falling back to Google CSE")
-        
-        # Fall back to Google CSE
-        selected_provider = "google_cse"
+            raise ValueError("ExaExtractor not available - exa-py package not installed")
     
-    if selected_provider == "google_cse":
-        try:
-            extractor = GoogleCustomSearchExtractor(
-                api_key=google_cse_api_key,
-                cse_id=google_cse_id,
-            )
-            if extractor.is_available:
-                logger.info("Using GoogleCustomSearchExtractor as search provider")
-                return extractor
-            else:
-                raise ValueError("Google CSE configured but not available")
-        except Exception as e:
-            logger.error(f"Failed to initialize Google CSE: {e}")
-            raise ValueError(f"No search provider available: {e}") from e
-    
-    raise ValueError(f"Unknown search provider: {selected_provider}")
+    raise ValueError(f"Unknown search provider: {selected_provider}. Only 'exa' is supported.")
 
 
 __all__ = [
@@ -132,7 +102,6 @@ __all__ = [
     # Factory
     'get_web_search_extractor',
     # Extractors
-    'GoogleCustomSearchExtractor',
     'GooglePlacesExtractor',
     'SpotifyExtractor',
 ]

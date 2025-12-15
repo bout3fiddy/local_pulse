@@ -46,6 +46,7 @@ MIGRATIONS=(
     "011_content_moderation.sql"
     "012_event_types_registry.sql"
     "013_multiple_urls.sql"
+    "014_series_events.sql"
 )
 
 echo ""

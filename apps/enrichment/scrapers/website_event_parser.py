@@ -57,7 +57,7 @@ Performance Notes:
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
 from apps.enrichment.utils.pricing_utils import normalize_pricing
@@ -71,7 +71,8 @@ async def parse_website_for_event_data(
     vision_context: Dict[str, Any],
     api_key: str,
     model: str,
-    use_poster_text_fallback: bool = True
+    use_poster_text_fallback: bool = True,
+    user_provided_urls: Optional[List[str]] = None
 ) -> Optional[Dict[str, Any]]:
     """
     Parse context document into structured event data.
@@ -92,7 +93,9 @@ async def parse_website_for_event_data(
     @type model: str
     @param use_poster_text_fallback: If True, parse poster_text when context_document is insufficient
     @type use_poster_text_fallback: bool
-    @return: Structured event data matching events table schema
+    @param user_provided_urls: Optional list of user-provided URLs to identify event page URL
+    @type user_provided_urls: Optional[List[str]]
+    @return: Structured event data matching events table schema (includes event_page_url if identified)
     @rtype: Optional[Dict[str, Any]]
     """
     # Fallback to poster text if context document is insufficient
@@ -129,7 +132,8 @@ async def parse_website_for_event_data(
             context_document=context_document,
             poster_text=poster_text,
             vision_context=vision_context,
-            poster_text_first=use_poster_text_as_primary
+            poster_text_first=use_poster_text_as_primary,
+            user_provided_urls=user_provided_urls
         )
         
         response = openrouter.generate_text(
@@ -187,6 +191,13 @@ async def parse_website_for_event_data(
             # Validate and normalize
             event_data = _validate_and_normalize(event_data)
             
+            # Extract event_page_url if provided in response
+            event_page_url = event_data.get('event_page_url')
+            if event_page_url:
+                # Clean URL - remove trailing punctuation that might have been included
+                event_page_url = event_page_url.rstrip('.,;:)\'"')
+                logger.info(f"   ✅ Identified event page URL: {event_page_url}")
+            
             logger.info(f"✅ Parsed event data: {event_data.get('title', 'Untitled')}, {event_data.get('event_datetime', 'no datetime')}")
             logger.info(f"   After normalization: event_datetime={event_data.get('event_datetime')}, schedule={event_data.get('schedule')}")
             
@@ -208,7 +219,8 @@ def _build_extraction_prompt(
     context_document: str,
     poster_text: str,
     vision_context: Dict[str, Any],
-    poster_text_first: bool = False
+    poster_text_first: bool = False,
+    user_provided_urls: Optional[List[str]] = None
 ) -> str:
     """
     Build LLM prompt for extracting structured event data.
@@ -221,6 +233,8 @@ def _build_extraction_prompt(
     @type vision_context: Dict[str, Any]
     @param poster_text_first: If True, poster_text is the primary source (context_document is empty/insufficient)
     @type poster_text_first: bool
+    @param user_provided_urls: Optional list of user-provided URLs to identify event page URL
+    @type user_provided_urls: Optional[List[str]]
     @return: Extraction prompt
     @rtype: str
     """
@@ -234,7 +248,16 @@ POSTER TEXT:
 
 POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 
-DATE/TIME PARSING RULES:
+{f'''USER-PROVIDED URLs:
+{chr(10).join([f"{i+1}. {url}" for i, url in enumerate(user_provided_urls)])}
+
+ADDITIONAL TASK:
+Identify which URL (if any) is the event-specific page URL for THIS event.
+An event-specific page is the page that contains details about THIS specific event (e.g., /agenda/12345/event-name, /events/2025/new-year-party).
+NOT event-specific: homepage (/), social media pages, general info pages.
+Return "event_page_url": "URL" or "event_page_url": null in the JSON output.
+
+''' if user_provided_urls and len(user_provided_urls) > 0 else ''}DATE/TIME PARSING RULES:
 - Support multiple languages: Detect and parse dates in the language used on the poster/website
 - If only date is available (no time), use 00:00:00 for event_datetime
 - Use appropriate timezone based on location context (e.g., +01:00 for CET, +02:00 for CEST, +00:00 for UTC, etc.)
@@ -267,6 +290,7 @@ REQUIRED FIELDS:
   * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
 - schedule: Array of human-readable DATE strings ONLY (e.g., ["Wednesday, November 26, 2025"])
 - time_info: Array of time schedule strings (e.g., ["Doors open: 19:30", "Support act: 20:30", "Main act: 21:30"])
+- event_page_url: Event-specific page URL (string or null) - Only include if user-provided URLs were given and one matches this event
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -297,7 +321,8 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "location": "Tivoli Vredenburg",
   "pricing": {{"amount": 25, "currency": "EUR"}},
   "schedule": ["Wednesday, November 26, 2025"],
-  "time_info": ["Doors open: 19:30", "Show starts: 20:00"]
+  "time_info": ["Doors open: 19:30", "Show starts: 20:00"],
+  "event_page_url": "https://venue.nl/agenda/12345/joan-as-police-woman"
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -312,7 +337,16 @@ POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
 CONTEXT DOCUMENT:
 {context_document}
 
-YOUR TASK:
+{f'''USER-PROVIDED URLs:
+{chr(10).join([f"{i+1}. {url}" for i, url in enumerate(user_provided_urls)])}
+
+ADDITIONAL TASK:
+Identify which URL (if any) is the event-specific page URL for THIS event.
+An event-specific page is the page that contains details about THIS specific event (e.g., /agenda/12345/event-name, /events/2025/new-year-party).
+NOT event-specific: homepage (/), social media pages, general info pages.
+Return "event_page_url": "URL" or "event_page_url": null in the JSON output.
+
+''' if user_provided_urls and len(user_provided_urls) > 0 else ''}YOUR TASK:
 Extract and structure the event information into JSON format.
 
 REQUIRED FIELDS:
@@ -328,6 +362,7 @@ REQUIRED FIELDS:
   * {{"min": 5, "max": 28.85, "currency": "EUR", "details": "U-pas tickets: €5 at box office"}} for range with details
 - schedule: Array of human-readable DATE strings ONLY (e.g., ["Sunday, September 28, 2025"])
 - time_info: Array of time schedule strings (e.g., ["Doors open: 11:00", "Event ends: 17:00"])
+- event_page_url: Event-specific page URL (string or null) - Only include if user-provided URLs were given and one matches this event
 
 CRITICAL TITLE GENERATION RULES:
 - The "title" field MUST be an attractive, descriptive event name that people would want to click on
@@ -381,7 +416,8 @@ EXAMPLE OUTPUT (NO MARKDOWN BLOCKS):
   "location": "Vogelfrei, 6 Nijverheidsweg, Utrecht, 3534 AM, Netherlands",
   "pricing": {{"free": true}},
   "schedule": ["Sunday, September 28, 2025"],
-  "time_info": ["Event starts: 11:00", "Event ends: 17:00"]
+  "time_info": ["Event starts: 11:00", "Event ends: 17:00"],
+  "event_page_url": "https://venue.nl/agenda/12345/illustratiemarkt"
 }}
 
 CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanations, NO extra text."""
@@ -514,4 +550,43 @@ def _validate_and_normalize(event_data: Dict[str, Any]) -> Dict[str, Any]:
         normalized['pricing'] = {}
     
     return normalized
+
+
+def extract_event_page_url(scraped_content: str, base_domain: str) -> Optional[str]:
+    """
+    Extract event-specific page URL from scraped content.
+    
+    Looks for URLs containing event-like patterns:
+    - /agenda/, /events/, /calendar/, /event/, /show/
+    - Avoids homepage URLs
+    
+    @param scraped_content: Scraped website content
+    @type scraped_content: str
+    @param base_domain: Base domain to validate against
+    @type base_domain: str
+    @return: Event page URL or None
+    @rtype: Optional[str]
+    """
+    import re
+    from urllib.parse import urlparse
+    
+    # Event URL patterns
+    event_patterns = [
+        r'https?://[^\s<>"]+/agenda/[^\s<>"]+',
+        r'https?://[^\s<>"]+/events/[^\s<>"]+',
+        r'https?://[^\s<>"]+/event/[^\s<>"]+',
+        r'https?://[^\s<>"]+/calendar/[^\s<>"]+',
+        r'https?://[^\s<>"]+/show/[^\s<>"]+',
+        r'https?://[^\s<>"]+/evenement/[^\s<>"]+',
+    ]
+    
+    for pattern in event_patterns:
+        matches = re.findall(pattern, scraped_content, re.IGNORECASE)
+        for url in matches:
+            # Validate it's from same domain
+            parsed = urlparse(url)
+            if base_domain.lower() in parsed.netloc.lower():
+                return url.rstrip('.,;')  # Clean trailing punctuation
+    
+    return None
 
