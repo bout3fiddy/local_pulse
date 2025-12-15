@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -1139,7 +1140,10 @@ class PreEnrichmentProcessor:
     
     def _normalize_venue_name(self, name: str) -> str:
         """
-        Normalize venue name for comparison by removing punctuation and extra whitespace.
+        Normalize venue name for comparison by removing punctuation, extra whitespace, and diacritics.
+        
+        Strips accents/diacritics (é → e, ñ → n, etc.) to ensure "Café Tilt!" matches "Cafe TILT".
+        This prevents false rejections when Google Places returns accented names but vision extracts unaccented names.
         
         Note: We don't remove language-specific articles (the, de, le, etc.) because
         that would require maintaining locale-specific rules. Google Places matching
@@ -1147,14 +1151,20 @@ class PreEnrichmentProcessor:
         
         @param name: Venue name to normalize
         @type name: str
-        @return: Normalized venue name (lowercase, no punctuation)
+        @return: Normalized venue name (lowercase, no punctuation, no diacritics)
         @rtype: str
         """
-        import re
         normalized = name.lower().strip()
         
         # Remove punctuation (exclamation marks, periods, apostrophes, etc.) for comparison
         normalized = re.sub(r'[!?.\'"]+', '', normalized)
+        
+        # Strip diacritics (é → e, ñ → n, etc.) to handle accent mismatches
+        # Normalize to NFD (decomposed form) then remove combining marks (Mn category)
+        normalized = ''.join(
+            c for c in unicodedata.normalize('NFD', normalized)
+            if unicodedata.category(c) != 'Mn'
+        )
         
         # Collapse multiple spaces
         normalized = re.sub(r'\s+', ' ', normalized)
@@ -1570,21 +1580,33 @@ class PreEnrichmentProcessor:
                 if first_word in ['de', 'het', "'t", 'een']:
                     first_word = venue_words[1] if len(venue_words) > 1 else first_word
                 
-                # Look for cached venue where name starts with same first word
-                cached_venue = await conn.fetchrow("""
-                    SELECT google_places FROM entities 
-                    WHERE entity_type = $1 
-                      AND google_places IS NOT NULL
-                      AND (
-                          LOWER(name) LIKE $2 || ' %'  -- First word matches (e.g., "kapitaal %")
-                          OR LOWER(name) = $2          -- Single word exact match
-                      )
-                    ORDER BY enriched_at DESC
-                    LIMIT 1
-                """,
-                    'venue',
-                    first_word
-                )
+                # Skip first-word caching for generic venue terms to avoid false matches
+                # Generic terms like "cafe", "bar", "restaurant" match too many unrelated venues
+                GENERIC_VENUE_WORDS = {
+                    'cafe', 'café', 'bar', 'restaurant', 'hotel', 'theater', 'theatre',
+                    'club', 'hall', 'venue', 'pub', 'tavern', 'lounge', 'bistro'
+                }
+                
+                cached_venue = None
+                if first_word.lower() not in GENERIC_VENUE_WORDS:
+                    # Look for cached venue where name starts with same first word
+                    # Only do this for distinctive venue names, not generic terms
+                    cached_venue = await conn.fetchrow("""
+                        SELECT google_places FROM entities 
+                        WHERE entity_type = $1 
+                          AND google_places IS NOT NULL
+                          AND (
+                              LOWER(name) LIKE $2 || ' %'  -- First word matches (e.g., "kapitaal %")
+                              OR LOWER(name) = $2          -- Single word exact match
+                          )
+                        ORDER BY enriched_at DESC
+                        LIMIT 1
+                    """,
+                        'venue',
+                        first_word
+                    )
+                else:
+                    logger.debug(f"⚠️  Skipping first-word cache lookup for generic venue term: '{first_word}'")
                 
                 # Prefer cached data over new data
                 final_google_places = None

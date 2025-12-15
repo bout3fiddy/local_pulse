@@ -525,6 +525,7 @@ Return JSON with:
         # Build batch prompt
         event_title = events[0].get('title', '') if events else ''
         event_desc = events[0].get('description', '') if events else ''
+        event_location = events[0].get('location', '') if events else ''
         
         entities_json = json.dumps(entity_summaries, indent=2)
         
@@ -533,6 +534,7 @@ Return JSON with:
 EVENT CONTEXT:
 - Event Title: {event_title}
 - Event Description: {event_desc}
+- Event Location: {event_location}
 - Overall Theme: {overall_theme}
 - Event Type: {event_type}
 - Atmosphere: {atmosphere}
@@ -545,6 +547,8 @@ POSTER TEXT (OCR):
 
 CONTEXT DOCUMENT (scraped from user-provided URL):
 {truncated_context if truncated_context else 'N/A'}
+
+IMPORTANT: The CONTEXT DOCUMENT above contains authoritative information scraped from URLs provided by the user. This may include artist bios, venue details, and event information that is MORE RELIABLE than web search results for niche/local entities.
 
 ENTITIES WITH RAW ENRICHMENT DATA:
 {entities_json}
@@ -574,15 +578,37 @@ YOUR TASKS FOR EACH ENTITY:
    - REJECT generic terms (e.g., "concert", "workshop", "event")
    - REJECT items that are part of event title rather than separate entities
 
-5. **Extract Relevant Information**:
-   - Pull out key facts that are actually about this entity
-   - Combine information from multiple sources
-   - Prioritize data that fits the poster context
+5. **Geographic Disambiguation** (CRITICAL):
+   - This event takes place in: {event_location}
+   - Determine if enrichment data describes THE SAME entity or A DIFFERENT entity:
 
-6. **Generate Coherent Description**:
+   ACCEPT if:
+   - Entity is traveling/touring TO this location (performer from elsewhere appearing here)
+   - No geographic specificity in the data (generic profile, streaming data, social media)
+   - Entity operates internationally or across multiple locations
+
+   REJECT if:
+   - Data describes a DIFFERENT organization/entity with the same name in an incompatible location
+   - Local references (community newspaper, local venue, regional media) pointing to a different region
+   - Fixed physical presence (venue, recurring event series) in a different city/country
+   - Geographic markers clearly indicate a different location incompatible with the event location
+
+   Key question: "Does this description match an entity that would appear at an event in {event_location}, or is this a completely different entity that happens to share the name?"
+
+   Note: This disambiguation must work for any location, language, or culture. Use geographic markers and context clues, not hardcoded location lists.
+
+6. **Extract Relevant Information**:
+   - FIRST check the CONTEXT DOCUMENT for information about this entity - it contains authoritative scraped content
+   - If CONTEXT DOCUMENT has biographical info, genre, collaborations, or achievements for this entity, USE IT
+   - Then supplement with web search results if they add value
+   - Prioritize CONTEXT DOCUMENT over generic/weak web search results
+
+7. **Generate Coherent Description**:
    - Write 2-3 sentences describing who/what this entity is
-   - Use actual facts from enrichment, not generic statements
-   - Make it relevant to someone attending this event
+   - PRIORITIZE facts from CONTEXT DOCUMENT (user-provided URLs) over web search results
+   - Use specific details: instruments played, musical style, notable collaborations, achievements
+   - NEVER use filler like "is an entity connected to" or "specific details not provided"
+   - If no useful information exists, set is_relevant to false rather than writing vague descriptions
 
 Return JSON array with one object per entity:
 [
@@ -595,7 +621,7 @@ Return JSON array with one object per entity:
     "filtered_data": {{
       "spotify": {{
         "url": "https://open.spotify.com/artist/...",
-        "genres": ["genre1", "genre2"],
+        "genres": ["genre1", "genre2"],  // Use Spotify genres as-is, don't infer or guess genres
         "followers": 12345,
         "popularity": 85
       }},
