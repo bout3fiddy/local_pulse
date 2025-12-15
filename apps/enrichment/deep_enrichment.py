@@ -318,7 +318,12 @@ class DeepEnrichmentProcessor:
                         'insights': original_entity.get('insights', ''),
                         'raw_enrichment_results': {
                             'spotify': enriched_entity.get('spotify', {}),
-                            'exa': enriched_entity.get('social_media', {}),  # Exa synthesis results
+                            # Include both synthesized description AND social_media URLs
+                            # The consolidator uses this for web_search_data to generate entity bios
+                            'exa': {
+                                'description': enriched_entity.get('description', ''),
+                                'social_media': enriched_entity.get('social_media', {})
+                            },
                             'google_places': enriched_entity.get('google_places', {})
                         }
                     }
