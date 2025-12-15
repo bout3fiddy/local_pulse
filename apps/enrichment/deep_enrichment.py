@@ -39,6 +39,7 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
 from apps.enrichment.extractors import get_web_search_extractor, WebSearchExtractor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
@@ -115,12 +116,18 @@ class DeepEnrichmentProcessor:
         except Exception as e:
             logger.warning(f"Web search not available: {e}")
         
+        # Initialize consolidator for filtering and consolidating enrichment results
+        self.consolidator = EnrichmentConsolidator(
+            openrouter_client=self.openrouter_client
+        )
+        
         logger.info("🚀 Deep Enrichment Processor initialized")
         logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
         if self.web_search_extractor:
             logger.info(f"   Web Search: ✅ ({self.web_search_extractor.provider_name})")
         else:
             logger.info(f"   Web Search: ❌")
+        logger.info(f"   Consolidator: ✅")
     
     async def process(self, poster_id: str, force: bool = False) -> DeepEnrichmentResult:
         """
@@ -160,6 +167,10 @@ class DeepEnrichmentProcessor:
                     error="Poster not found",
                     processing_time=time.time() - start_time
                 )
+            
+            # Extract search_context from vision_context for disambiguation
+            vision_context = vision_data.get('vision_context', {})
+            search_context = vision_context.get('search_context', '')
             
             # Extract region from location_hint for cache partitioning
             region = self._extract_region(poster_metadata.get('location_hint'))
@@ -204,14 +215,15 @@ class DeepEnrichmentProcessor:
                 
                 # Enrich with cache check (unless force mode)
                 enriched_data = await self._enrich_with_cache(
-                    entity, 
-                    region, 
+                    entity,
+                    region,
                     location_hint,
                     user_provided_urls=user_provided_urls,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
-                    force=force
+                    force=force,
+                    search_context=search_context
                 )
                 
                 if enriched_data.get('from_cache'):
@@ -260,14 +272,15 @@ class DeepEnrichmentProcessor:
                     
                     # Enrich with cache check (unless force mode)
                     enriched_data = await self._enrich_with_cache(
-                        entity, 
-                        region, 
+                        entity,
+                        region,
                         location_hint,
                         user_provided_urls=user_provided_urls,
                         poster_id=poster_id,
                         run_id=run_id,
                         stage=stage,
-                        force=force
+                        force=force,
+                        search_context=search_context
                     )
                     
                     # Store enriched event-type entity (for merging, not for storage as regular entity)
@@ -277,6 +290,81 @@ class DeepEnrichmentProcessor:
                         'description': enriched_data.get('description', ''),
                     }
                     enriched_event_type_entities.append(enriched_event_type_entity)
+            
+            # Step 3c: Consolidate enriched entities using context_document
+            logger.info(f"   🔄 Step 3c: Consolidating {len(enriched_entities)} enriched entities with context_document")
+            poster_text = vision_data.get('poster_text', '')
+            context_document = vision_data.get('context_document', '')
+            
+            logger.info(f"      Context document length: {len(context_document)} chars")
+            logger.info(f"      Poster text length: {len(poster_text)} chars")
+            
+            # Prepare entities for consolidation (need raw enrichment results)
+            # We need to store raw enrichment results during enrichment to pass to consolidation
+            entities_for_consolidation = []
+            for enriched_entity in enriched_entities:
+                # Find original entity to get raw enrichment results
+                original_entity = next(
+                    (e for e in top_entities if e['name'] == enriched_entity['name']),
+                    None
+                )
+                if original_entity:
+                    # Get raw enrichment data - we need to store this during enrichment
+                    # For now, reconstruct from enriched_entity
+                    entity_for_consolidation = {
+                        'name': enriched_entity['name'],
+                        'entity_type': enriched_entity['entity_type'],
+                        'confidence': enriched_entity.get('confidence', 0.9),
+                        'insights': original_entity.get('insights', ''),
+                        'raw_enrichment_results': {
+                            'spotify': enriched_entity.get('spotify', {}),
+                            'exa': enriched_entity.get('social_media', {}),  # Exa synthesis results
+                            'google_places': enriched_entity.get('google_places', {})
+                        }
+                    }
+                    entities_for_consolidation.append(entity_for_consolidation)
+                    logger.info(f"      Prepared {enriched_entity['name']} for consolidation")
+            
+            if entities_for_consolidation:
+                logger.info(f"      Consolidating {len(entities_for_consolidation)} entities with batch consolidation")
+                consolidated_entities = self.consolidator.consolidate_and_screen_batch(
+                    entities=entities_for_consolidation,
+                    vision_context=vision_context,
+                    events=events,
+                    poster_text=poster_text,
+                    context_document=context_document
+                )
+                logger.info(f"      ✅ Consolidation complete: {len(consolidated_entities)} entities passed")
+                
+                # Update enriched_entities with consolidated descriptions
+                for consolidated in consolidated_entities:
+                    # Find matching enriched entity
+                    for i, enriched in enumerate(enriched_entities):
+                        if enriched['name'] == consolidated.get('name'):
+                            # Update description from consolidation
+                            if consolidated.get('consolidated_description'):
+                                enriched_entities[i]['description'] = consolidated['consolidated_description']
+                                logger.info(f"      📝 Updated description for {enriched['name']}: {consolidated['consolidated_description'][:100]}...")
+                            # Update filtered data (only if consolidation returned meaningful data)
+                            if consolidated.get('filtered_data'):
+                                filtered = consolidated['filtered_data']
+                                # Only update Spotify if consolidation returned valid data with a URL
+                                # Consolidation may set spotify to null/empty if name doesn't match - preserve original in that case
+                                spotify_from_consolidation = filtered.get('spotify')
+                                if spotify_from_consolidation and isinstance(spotify_from_consolidation, dict):
+                                    # Check if consolidation returned meaningful Spotify data (has url or uri field)
+                                    if spotify_from_consolidation.get('url') or spotify_from_consolidation.get('uri'):
+                                        enriched_entities[i]['spotify'] = spotify_from_consolidation
+                                        logger.info(f"      🎵 Updated Spotify data for {enriched['name']}")
+                                    else:
+                                        # Consolidation returned empty Spotify dict - preserve original
+                                        logger.debug(f"      ⚠️  Consolidation returned empty Spotify for {enriched['name']}, preserving original")
+                                # If consolidation didn't include spotify at all, preserve original (don't overwrite)
+                                if filtered.get('social_media'):
+                                    enriched_entities[i]['social_media'] = filtered['social_media']
+                            break
+            else:
+                logger.warning("      ⚠️  No entities prepared for consolidation")
             
             # Step 4: Store enriched entities to database
             await self._store_enriched_entities(poster_id, enriched_entities)
@@ -560,7 +648,8 @@ class DeepEnrichmentProcessor:
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
-        force: bool = False
+        force: bool = False,
+        search_context: str = ""
     ) -> Dict[str, Any]:
         """
         Enrich entity with cache lookup.
@@ -594,13 +683,14 @@ class DeepEnrichmentProcessor:
         if force:
             logger.info(f"     🔄 FORCE MODE - bypassing cache for: {entity['name']}")
         enriched_data = await self._run_enrichment_providers(
-            entity, 
-            region, 
+            entity,
+            region,
             location_hint=location_hint,
             user_provided_urls=user_provided_urls,
             poster_id=poster_id,
             run_id=run_id,
-            stage=stage
+            stage=stage,
+            search_context=search_context
         )
         enriched_data['from_cache'] = False
         
@@ -727,7 +817,8 @@ class DeepEnrichmentProcessor:
         user_provided_urls: Optional[List[str]] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
+        search_context: str = ""
     ) -> Dict[str, Any]:
         """
         Run enrichment providers (Spotify + Google CSE).
@@ -839,6 +930,11 @@ class DeepEnrichmentProcessor:
                 logger.warning(f"     ⚠️  Spotify search failed: {e}")
         
         # Web search for all entities (with geolocation)
+        # Note: User-provided URLs are scraped in pre-enrichment and their content
+        # informs the search_context from vision analysis. We don't use includeDomains
+        # because: (1) it restricts Exa to ONLY those domains, missing other sources,
+        # and (2) URL string matching is unreliable (e.g., worldofjazz.nl/399136 doesn't
+        # contain "Joost Kesselaar" even though the page is about him).
         if self.web_search_extractor:
             try:
                 search_results = self.web_search_extractor.search_with_ai_synthesis(
@@ -847,6 +943,7 @@ class DeepEnrichmentProcessor:
                     entity_type=entity_type,
                     num_results=10,
                     location_hint=location_hint,  # Pass location_hint for gl parameter extraction
+                    search_context=search_context,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage
@@ -862,69 +959,14 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"     ⚠️  Web search failed: {e}")
         
-        # Check user-provided URLs for entity relevance
-        if user_provided_urls:
-            entity_name_lower = entity_name.lower().strip()
-            for url in user_provided_urls:
-                if not url:
-                    continue
-                # Flatten nested lists if needed
-                if isinstance(url, list):
-                    url_list = url
-                else:
-                    url_list = [url]
-                
-                for url_str in url_list:
-                    url_str = str(url_str).strip()
-                    if not url_str:
-                        continue
-                    
-                    # Check if URL mentions entity name or entity name is in URL domain
-                    url_lower = url_str.lower()
-                    # Simple heuristic: check if entity name appears in URL
-                    if entity_name_lower in url_lower or self._url_relevant_to_entity(url_str, entity_name):
-                        # Add to social_media if not already present
-                        if 'social_media' not in enriched:
-                            enriched['social_media'] = {}
-                        if 'website' not in enriched['social_media'] or not enriched['social_media']['website']:
-                            enriched['social_media']['website'] = {'url': url_str, 'source': 'user_provided'}
-                            logger.info(f"     🔗 Linked user-provided URL to entity: {url_str}")
-                        break
+        # Note: We don't try to match user-provided URLs to entities here because
+        # URL string matching is unreliable (e.g., worldofjazz.nl/399136 is about
+        # "Joost Kesselaar" but the URL doesn't contain his name). The scraped content
+        # from these URLs is already in the context_document and informs search_context.
+        # Exa's semantic search + AI synthesis will find and attribute relevant info.
         
         return enriched
     
-    def _url_relevant_to_entity(self, url: str, entity_name: str) -> bool:
-        """
-        Check if a URL is relevant to an entity.
-        
-        Simple heuristic: checks if entity name appears in URL domain or path.
-        
-        @param url: URL to check
-        @type url: str
-        @param entity_name: Entity name to match
-        @type entity_name: str
-        @return: True if URL appears relevant to entity
-        @rtype: bool
-        """
-        try:
-            from urllib.parse import urlparse
-            parsed = urlparse(url.lower())
-            domain = parsed.netloc.replace('www.', '')
-            path = parsed.path.lower()
-            
-            entity_name_lower = entity_name.lower().strip()
-            # Extract main words from entity name (remove common words)
-            entity_words = [w for w in entity_name_lower.split() if len(w) > 3]
-            
-            # Check if any entity word appears in domain or path
-            for word in entity_words:
-                if word in domain or word in path:
-                    return True
-            
-            return False
-        except Exception:
-            # If URL parsing fails, do simple substring check
-            return entity_name.lower() in url.lower()
     
     def _is_useful_content(
         self,

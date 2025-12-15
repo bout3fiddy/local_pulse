@@ -271,6 +271,7 @@ class ExaExtractor(WebSearchExtractor):
         query: str,
         entity_name: str,
         entity_type: str = "Unknown",
+        search_context: str = "",
         num_results: int = DEFAULT_MAX_RESULTS,
         location_hint: Optional[str] = None,
         poster_id: Optional[str] = None,
@@ -286,6 +287,7 @@ class ExaExtractor(WebSearchExtractor):
         @param query: Search query string
         @param entity_name: Name of entity being enriched
         @param entity_type: Type of entity
+        @param search_context: Context string from vision analysis for disambiguation
         @param num_results: Number of results
         @param location_hint: Location for disambiguation
         @param poster_id: Poster ID for cost tracking
@@ -301,9 +303,16 @@ class ExaExtractor(WebSearchExtractor):
         
         logger.info(f"Exa AI-enhanced search for: {entity_name} ({entity_type})")
         
+        # Build context-enriched query for better disambiguation
+        if search_context:
+            enriched_query = f"{query}. {search_context}"
+            logger.info(f"Using context-enriched query: {enriched_query[:80]}...")
+        else:
+            enriched_query = query
+        
         # Search with full text extraction
         search_response = self.search(
-            query=query,
+            query=enriched_query,  # Use enriched query
             num_results=num_results,
             location_hint=location_hint,
             poster_id=poster_id,

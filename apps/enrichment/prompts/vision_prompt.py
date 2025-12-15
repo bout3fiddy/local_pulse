@@ -107,7 +107,8 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
     "notable_clues": [str],
     "genre_hints": [str],
     "movement_tags": [str],
-    "art_style_tags": [str]
+    "art_style_tags": [str],
+    "search_context": str  # NEW: Concise context for web search disambiguation
   }},
   "poster_text": str,
   "events": [
@@ -246,6 +247,28 @@ VENUE EXTRACTION PRIORITY:
 3. If poster shows address/location text, prefer entity closest to that address
 4. Common patterns: "@ VenueName", "at VenueName", "in VenueName", "locatie: VenueName"
 5. For recurring events at a specific location, that location is the venue
+
+SEARCH CONTEXT GENERATION (search_context field):
+Generate a concise context string for web search disambiguation.
+This context will be appended to entity search queries to find the correct entity.
+
+Include:
+- Event type (concert, workshop, exhibition, etc.)
+- Genre/style hints (jazz, punk, electronic, etc.)
+- Location (venue name, city, country)
+
+Format: "[event_type]. [genres]. at [venue], [city]"
+
+Examples (location and language agnostic):
+- "concert. jazz, jam session. at [VENUE_NAME], [CITY_NAME]"
+- "music festival. punk, hardcore. at [VENUE_NAME], [CITY_NAME]"
+- "art exhibition. contemporary. at [VENUE_NAME], [CITY_NAME]"
+- "workshop. craft, textiles. in [CITY_NAME]"
+
+Keep under 100 characters. Focus on genre/style first, then location.
+Do NOT include specific entity names in the search_context.
+Use the actual venue and city names from the poster/events, but format generically.
+This must work for any location, language, or culture - be completely agnostic.
 
 5. SOCIAL MEDIA VENUE PATTERNS (CRITICAL):
    - "@venuename" (Instagram/social handle WITHOUT space) is OFTEN a venue
