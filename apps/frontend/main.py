@@ -531,6 +531,14 @@ async def landing_page(
     @return: Rendered landing page HTML
     """
     try:
+        # Check database connection before queries
+        if not db.pool:
+            logger.error("Database pool is None - connection not initialized")
+            raise HTTPException(
+                status_code=503,
+                detail="Database connection not available. Please check server logs."
+            )
+        
         # Fetch filter options for UI
         filter_options = await db.get_filter_options()
         
@@ -934,6 +942,18 @@ async def about_page(request: Request):
         raise HTTPException(status_code=500, detail=f"Failed to load about page: {str(e)}")
 
 
+@app.get("/favicon.ico")
+async def favicon():
+    """
+    Favicon endpoint - returns 204 No Content to suppress 404 errors.
+    
+    @rtype: Response
+    @return: 204 No Content response
+    """
+    from fastapi.responses import Response
+    return Response(status_code=204)
+
+
 @app.get("/health")
 async def health_check():
     """
@@ -942,10 +962,23 @@ async def health_check():
     @rtype: dict
     @return: Health status
     """
+    # Test database connection
+    db_status = "disconnected"
+    try:
+        if db.pool:
+            async with db.pool.acquire() as conn:
+                await conn.fetchval("SELECT 1")
+            db_status = "connected"
+        else:
+            db_status = "no_pool"
+    except Exception as e:
+        logger.error(f"Health check database test failed: {e}")
+        db_status = f"error: {str(e)}"
+    
     return {
-        "status": "healthy",
+        "status": "healthy" if db_status == "connected" else "degraded",
         "service": settings.app_name,
-        "database": "connected" if db.pool else "disconnected"
+        "database": db_status
     }
 
 
