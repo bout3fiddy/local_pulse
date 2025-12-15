@@ -161,7 +161,7 @@ class DeepEnrichmentProcessor:
                     processing_time=time.time() - start_time
                 )
             
-            # Extract region from location_hint or default to 'NL'
+            # Extract region from location_hint for cache partitioning
             region = self._extract_region(poster_metadata.get('location_hint'))
             location_hint = poster_metadata.get('location_hint')
             user_provided_urls = poster_metadata.get('user_provided_urls')
@@ -173,7 +173,7 @@ class DeepEnrichmentProcessor:
             # Get event title from vision data for filtering
             events = vision_data.get('events', [])
             event_title = events[0].get('title', '') if events else ''
-            top_entities = self._get_top_entities(entities, max_count=5, event_title=event_title)
+            top_entities, event_type_entities = self._get_top_entities(entities, max_count=5, event_title=event_title)
             
             if len(top_entities) < len([e for e in entities if not EntityType.normalize(e.get('entity_type', '')).is_venue]):
                 logger.info(f"   Limited to top {len(top_entities)} entities (from {len(entities)} total, max 5)")
@@ -248,11 +248,47 @@ class DeepEnrichmentProcessor:
                 
                 enriched_entities.append(enriched_entity)
             
+            # Step 3b: Enrich event-type entities separately (for description merging, not storage)
+            enriched_event_type_entities = []
+            if event_type_entities:
+                logger.info(f"   Enriching {len(event_type_entities)} event-type entities for description merging")
+                for entity in event_type_entities:
+                    entity_name = entity['name']
+                    entity_type = entity['entity_type']
+                    
+                    logger.info(f"   Processing event-type entity: {entity_name}")
+                    
+                    # Enrich with cache check (unless force mode)
+                    enriched_data = await self._enrich_with_cache(
+                        entity, 
+                        region, 
+                        location_hint,
+                        user_provided_urls=user_provided_urls,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage,
+                        force=force
+                    )
+                    
+                    # Store enriched event-type entity (for merging, not for storage as regular entity)
+                    enriched_event_type_entity = {
+                        'name': entity_name,
+                        'entity_type': entity_type,
+                        'description': enriched_data.get('description', ''),
+                    }
+                    enriched_event_type_entities.append(enriched_event_type_entity)
+            
             # Step 4: Store enriched entities to database
             await self._store_enriched_entities(poster_id, enriched_entities)
             
-            # Step 4b: Store events from vision_analysis to events table
-            await self._store_events_from_vision(poster_id, vision_data.get('events', []))
+            # Step 4b: Merge event-type entity descriptions into events, then store
+            events_to_store = vision_data.get('events', [])
+            if enriched_event_type_entities:
+                events_to_store = self._merge_event_descriptions(
+                    events_to_store,
+                    enriched_event_type_entities
+                )
+            await self._store_events_from_vision(poster_id, events_to_store)
             
             # Step 5: Update poster status
             await self._update_poster_status(poster_id, 'enriched')
@@ -294,12 +330,13 @@ class DeepEnrichmentProcessor:
         entities: List[Dict[str, Any]], 
         max_count: int = 5,
         event_title: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
-        Get top N entities by importance_score, excluding venues and title-matching entities.
+        Get top N entities by importance_score, excluding venues, title-matching entities, and event-type entities.
         
         Venues are handled by Google Places in Stage 2, so we skip them here.
         Entities matching the event title are filtered out as they add no enrichment value.
+        Event-type entities are separated out so their descriptions can be merged into the event description.
         Limits to max_count entities (default 5) as per architecture spec.
         
         @param entities: List of entities from vision analysis
@@ -308,11 +345,11 @@ class DeepEnrichmentProcessor:
         @type max_count: int
         @param event_title: Event title to filter out matching entities
         @type event_title: str
-        @return: Top N entities sorted by importance_score
-        @rtype: List[Dict[str, Any]]
+        @return: Tuple of (top N entities sorted by importance_score, event-type entities)
+        @rtype: tuple[List[Dict[str, Any]], List[Dict[str, Any]]]
         """
         if not entities:
-            return []
+            return [], []
         
         # Filter out venues (handled by Google Places in Stage 2)
         non_venue_entities = [
@@ -321,6 +358,20 @@ class DeepEnrichmentProcessor:
         ]
         
         logger.info(f"   Filtered {len(non_venue_entities)} non-venue entities from {len(entities)} total")
+        
+        # Separate out event-type entities (their descriptions will be merged into event)
+        event_type_entities = [
+            e for e in non_venue_entities
+            if e.get('entity_type', '').lower() == 'event'
+        ]
+        if event_type_entities:
+            logger.info(f"   Found {len(event_type_entities)} event-type entities to merge into event description")
+        
+        # Filter out event-type entities from enrichment candidates
+        non_venue_entities = [
+            e for e in non_venue_entities
+            if e.get('entity_type', '').lower() != 'event'
+        ]
         
         # Filter out entities that match event title (low value)
         if event_title:
@@ -351,7 +402,7 @@ class DeepEnrichmentProcessor:
                 score = entity.get('importance_score', 0.5)
                 logger.info(f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}")
         
-        return top_entities
+        return top_entities, event_type_entities
     
     def _is_title_match(self, entity_name: str, event_title: str) -> bool:
         """
@@ -378,6 +429,50 @@ class DeepEnrichmentProcessor:
                 return True
         
         return False
+    
+    def _merge_event_descriptions(
+        self,
+        events: List[Dict[str, Any]],
+        event_type_entities: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """
+        Merge descriptions from event-type entities into the main event description.
+        
+        Event-type entities that match the poster's event title contain valuable
+        context about the event series that should be part of the event description,
+        not displayed as a separate "performer".
+        
+        @param events: List of event dictionaries from vision analysis
+        @type events: List[Dict[str, Any]]
+        @param event_type_entities: List of event-type entities (may be enriched with descriptions)
+        @type event_type_entities: List[Dict[str, Any]]
+        @return: Updated events list with merged descriptions
+        @rtype: List[Dict[str, Any]]
+        """
+        if not event_type_entities or not events:
+            return events
+        
+        # Collect descriptions from event-type entities
+        extra_descriptions = []
+        for entity in event_type_entities:
+            desc = entity.get('description', '').strip()
+            if desc and len(desc) > 20:  # Only meaningful descriptions
+                extra_descriptions.append(desc)
+        
+        if not extra_descriptions:
+            return events
+        
+        # Merge into first event's description
+        merged_desc = '\n\n'.join(extra_descriptions)
+        for event in events:
+            existing_desc = event.get('description', '').strip()
+            if existing_desc:
+                event['description'] = f"{existing_desc}\n\n{merged_desc}"
+            else:
+                event['description'] = merged_desc
+        logger.info(f"   Merged {len(extra_descriptions)} event-type descriptions into event")
+        
+        return events
     
     async def _load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -438,21 +533,23 @@ class DeepEnrichmentProcessor:
     
     def _extract_region(self, location_hint: Optional[str]) -> str:
         """
-        Extract region code from location_hint or default to 'NL'.
+        Extract region identifier from location_hint for cache partitioning.
         
-        @param location_hint: User-provided location hint
+        Uses the location_hint directly as the region identifier to properly
+        partition the entity cache by geography. This allows the same entity
+        name in different cities to be cached separately.
+        
+        @param location_hint: User-provided location hint (e.g., "Utrecht", "Berlin")
         @type location_hint: Optional[str]
-        @return: Region code (default: 'NL')
+        @return: Region identifier (location_hint normalized, or "global" if none)
         @rtype: str
         """
         if not location_hint:
-            return 'NL'
+            return 'global'
         
-        # Extract country code from location hint
-        # Use first 2 characters if available, otherwise default to NL for backwards compatibility
-        if location_hint and len(location_hint) >= 2:
-            return location_hint[:2].upper()
-        return 'NL'
+        # Use location_hint directly as region (normalized to lowercase)
+        # This properly partitions cache by city/region
+        return location_hint.strip().lower()
     
     async def _enrich_with_cache(
         self,

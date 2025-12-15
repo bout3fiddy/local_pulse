@@ -80,24 +80,24 @@ def normalize_event_date_to_next_occurrence(
     
     @param event_datetime: The datetime extracted from vision analysis
     @type event_datetime: datetime
-    @param reference_date: The reference date (defaults to today in Amsterdam TZ)
+    @param reference_date: The reference date (defaults to today in UTC)
     @type reference_date: date
     @return: Datetime adjusted to next occurrence (if past) or as-is (if future)
     @rtype: datetime
     """
     from datetime import datetime, timezone, date
-    from zoneinfo import ZoneInfo
     
-    amsterdam_tz = ZoneInfo('Europe/Amsterdam')
-    
-    # Default reference to today in Amsterdam
+    # Use UTC as reference to avoid locale-specific assumptions
+    # The event_datetime should already have correct timezone from LLM extraction
     if reference_date is None:
-        reference_date = datetime.now(amsterdam_tz).date()
+        reference_date = datetime.now(timezone.utc).date()
     
-    # Normalize event_datetime to Amsterdam timezone
+    # Preserve the event's original timezone if present, otherwise assume UTC
     if event_datetime.tzinfo is None:
         event_datetime = event_datetime.replace(tzinfo=timezone.utc)
-    event_datetime_local = event_datetime.astimezone(amsterdam_tz)
+    
+    # Work with the event datetime in its original timezone
+    event_datetime_local = event_datetime
     event_date = event_datetime_local.date()
     
     # If the extracted date is in the future, trust the LLM's year extraction
@@ -136,7 +136,7 @@ def normalize_event_date_to_next_occurrence(
             f"(normalized to next occurrence next year, ref: {reference_date})"
         )
     
-    # Build the corrected datetime
+    # Build the corrected datetime preserving the original timezone
     try:
         corrected_date = date(target_year, month, day)
     except ValueError:
@@ -146,7 +146,7 @@ def normalize_event_date_to_next_occurrence(
     corrected_datetime = datetime.combine(
         corrected_date, 
         time_part, 
-        tzinfo=amsterdam_tz
+        tzinfo=event_datetime_local.tzinfo  # Preserve original timezone
     )
     
     return corrected_datetime
@@ -731,43 +731,24 @@ class PreEnrichmentProcessor:
     
     def _infer_location_from_text(self, poster_text: str) -> Optional[str]:
         """
-        Infer location from poster text using patterns, NOT hardcoded lists.
+        Deprecated: Location inference from text is unreliable with regex.
         
-        Looks for patterns like:
-        - "@ VenueName, CityName"
-        - "VenueName Utrecht"
-        - Address patterns with postal codes
+        The LLM vision analysis already extracts venue entities with search_query
+        fields that include city context when visible on the poster. If no
+        location_hint is provided by user, Google Places will search globally.
         
-        Returns None if no location found (Google Places will use broader search).
+        Returns None always - location context should come from:
+        1. User-provided location_hint (most reliable)
+        2. LLM-extracted venue search_query (includes city if visible)
+        3. Google Places global search (fallback)
         
-        @param poster_text: Extracted poster text
+        @param poster_text: Extracted poster text (unused)
         @type poster_text: str
-        @return: Inferred location or None
+        @return: Always None - use location_hint or LLM extraction
         @rtype: Optional[str]
         """
-        if not poster_text:
-            return None
-        
-        # Pattern: word followed by Netherlands postal code (1234 AB format)
-        postal_match = re.search(r'([A-Za-z\s]+)\s+\d{4}\s*[A-Z]{2}', poster_text)
-        if postal_match:
-            return postal_match.group(0).strip()
-        
-        # Pattern: "@ VenueName, CityName" or "at VenueName, CityName"
-        at_pattern = re.search(r'[@at]\s+[^,]+,\s*([A-Z][a-z]+)', poster_text, re.IGNORECASE)
-        if at_pattern:
-            return at_pattern.group(1)
-        
-        # Pattern: "VenueName CityName" (common format)
-        # Look for capitalized words followed by country indicators
-        # This is a simple heuristic - could be improved
-        # NO hardcoded country lists - extract city name before country indicators
-        country_pattern = re.search(r'([A-Z][a-z]+)\s+(?:[A-Z][a-z]+)', poster_text)
-        if country_pattern:
-            # Return the first capitalized word (likely city name)
-            return country_pattern.group(1)
-        
-        # No location found - return None, let Google Places search broader
+        # Regex-based location extraction is unreliable and locale-specific.
+        # Delegate to user input (location_hint) or LLM (search_query in entities).
         return None
     
     def _find_venue_entity(
@@ -1019,33 +1000,13 @@ class PreEnrichmentProcessor:
         # Remove underscores, capitalize properly
         venue_name_clean = venue_name.replace('_', ' ').title()
         
-        # Try to split venue name from city if city is embedded
-        # e.g., "kapitaalutrecht" -> "Kapitaal" + "Utrecht"
-        venue_base = venue_name_clean
-        extracted_city = None
-        
-        for city in dutch_cities:
-            city_title = city.capitalize()
-            if city == 'den haag':
-                city_title = 'Den Haag'
-            
-            # Check if city name is at the end of venue name
-            if venue_name_clean.lower().endswith(city.lower()):
-                # Extract base name (everything before city)
-                base_len = len(venue_name_clean) - len(city)
-                if base_len > 0:
-                    venue_base = venue_name_clean[:base_len].strip()
-                    extracted_city = city_title
-                    break
-        
-        # Use extracted city, or city from hint, or None
-        final_city = extracted_city or city_from_hint
-        
-        # Build final venue name
-        if final_city and venue_base.lower() != final_city.lower():
-            final_venue_name = f"{venue_base} {final_city}"
+        # Use location_hint for city context if available
+        # Don't try to extract city from venue name - that requires hardcoded city lists
+        # Google Places will handle disambiguation with the search query
+        if city_from_hint and city_from_hint.lower() not in venue_name_clean.lower():
+            final_venue_name = f"{venue_name_clean} {city_from_hint}"
         else:
-            final_venue_name = venue_base
+            final_venue_name = venue_name_clean
         
         logger.info(
             f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' "
@@ -1178,22 +1139,25 @@ class PreEnrichmentProcessor:
     
     def _normalize_venue_name(self, name: str) -> str:
         """
-        Remove Dutch articles, punctuation, and extra whitespace for comparison.
+        Normalize venue name for comparison by removing punctuation and extra whitespace.
+        
+        Note: We don't remove language-specific articles (the, de, le, etc.) because
+        that would require maintaining locale-specific rules. Google Places matching
+        handles this well, and our substring matching is lenient enough.
         
         @param name: Venue name to normalize
         @type name: str
-        @return: Normalized venue name
+        @return: Normalized venue name (lowercase, no punctuation)
         @rtype: str
         """
         import re
-        # Remove common Dutch articles
         normalized = name.lower().strip()
-        for article in ['de ', 'het ', "'t ", 'een ']:
-            if normalized.startswith(article):
-                normalized = normalized[len(article):]
         
-        # Remove punctuation (exclamation marks, periods, etc.) for comparison
-        normalized = re.sub(r'[!?.]+', '', normalized)
+        # Remove punctuation (exclamation marks, periods, apostrophes, etc.) for comparison
+        normalized = re.sub(r'[!?.\'"]+', '', normalized)
+        
+        # Collapse multiple spaces
+        normalized = re.sub(r'\s+', ' ', normalized)
         
         return normalized.strip()
     
@@ -1280,15 +1244,14 @@ class PreEnrichmentProcessor:
                         return city
         
         # Try parsing from formatted address
+        # Format is typically: "Street, PostalCode City, Country" or "Street, City, Country"
         address = venue_result.get('address', '') or venue_result.get('formattedAddress', '')
         if address:
             parts = [p.strip() for p in address.split(',')]
-            # City is usually second-to-last or last part (before country)
-            # Skip street addresses (contain numbers) and country names
-            for part in reversed(parts):
-                part_lower = part.lower()
-                if part_lower in ['netherlands', 'nederland', 'nl', 'holland']:
-                    continue
+            # Skip the last part (usually country) and iterate from second-to-last
+            # City is usually the second-to-last part or embedded with postal code
+            parts_to_check = parts[:-1] if len(parts) > 1 else parts
+            for part in reversed(parts_to_check):
                 words = part.split()
                 # Skip if any word contains a digit (street address like "Kroonstraat 9")
                 if any(any(c.isdigit() for c in word) for word in words):
@@ -1296,7 +1259,7 @@ class PreEnrichmentProcessor:
                 # Skip if first word is a digit (postal code like "3511 RC")
                 if words and words[0].isdigit():
                     continue
-                # Skip very short parts (likely postal codes or abbreviations)
+                # Skip very short parts (likely abbreviations)
                 if len(part) <= 3:
                     continue
                 # Valid city name found
@@ -1307,28 +1270,25 @@ class PreEnrichmentProcessor:
     
     def _extract_cities_from_text(self, poster_text: str) -> List[str]:
         """
-        Extract city names mentioned in poster text.
+        Deprecated: City extraction from text using regex is unreliable.
         
-        Uses pattern matching to find capitalized words that look like city names.
+        Regex patterns cannot reliably distinguish city names from person names,
+        organization names, or other capitalized words. For example, "Marieke Berenpas"
+        (a person) would incorrectly match as a "city".
         
-        @param poster_text: Poster text to analyze
+        City context should come from:
+        1. User-provided location_hint (most reliable)
+        2. LLM vision analysis (extracts venue with search_query including city)
+        3. Google Places search (handles disambiguation)
+        
+        @param poster_text: Poster text (unused)
         @type poster_text: str
-        @return: List of city names found
+        @return: Always empty list - use location_hint instead
         @rtype: List[str]
         """
-        cities = []
-        
-        # Pattern: Look for capitalized words followed by postal codes or country indicators
-        # This is generic and works for any location
-        import re
-        # Pattern: Capitalized word(s) followed by postal code or country
-        city_pattern = re.findall(r'\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s+(?:\d{4}\s*[A-Z]{2}|[A-Z][a-z]+)', poster_text)
-        for match in city_pattern:
-            city_name = match.strip()
-            if len(city_name) > 2 and len(city_name) < 50:
-                cities.append(city_name)
-        
-        return cities
+        # Regex-based city extraction is unreliable and produces false positives.
+        # Rely on location_hint from user or LLM-extracted search queries.
+        return []
     
     async def _validate_venue_result(
         self,
@@ -1385,15 +1345,11 @@ class PreEnrichmentProcessor:
         venue_name = venue_entity.get('name', '').lower().strip()
         place_name_lower = place_name.lower().strip()
         
-        # Remove common words for comparison
-        def normalize_name(name):
-            words = name.split()
-            # Remove common Dutch articles/prepositions
-            filtered = [w for w in words if w not in ['de', 'het', 'van', 'den', 'der']]
-            return ' '.join(filtered)
-        
-        venue_normalized = normalize_name(venue_name)
-        place_normalized = normalize_name(place_name_lower)
+        # Normalize names for comparison (remove punctuation, collapse whitespace)
+        # Note: We don't remove language-specific articles - the matching logic
+        # below is lenient enough to handle "De Sering" vs "Sering"
+        venue_normalized = self._normalize_venue_name(venue_name)
+        place_normalized = self._normalize_venue_name(place_name_lower)
         
         # Check exact match (after normalization)
         exact_match = venue_normalized == place_normalized
@@ -1415,16 +1371,15 @@ class PreEnrichmentProcessor:
             # If no word overlap or very low overlap, reject
             if overlap == 0 or (overlap < len(venue_words) * 0.5):
                 logger.warning(
-                    f"⚠️  Venue name '{venue_entity['name']}' doesn't match Google Places result '{place_result.get('name')}' "
+                    f"⚠️  Venue name '{venue_entity['name']}' doesn't match Google Places result '{venue_result.get('name')}' "
                     f"(normalized: '{venue_normalized}' vs '{place_normalized}')"
                 )
                 return False
         
         # Additional check: reject if place name is significantly longer (likely wrong match)
-        # e.g., "Seringen Bloemenwinkel" vs "De Sering"
         if len(place_normalized) > len(venue_normalized) * 1.5 and not venue_normalized in place_normalized:
             logger.warning(
-                f"⚠️  Place name '{place_result.get('name')}' is much longer than venue '{venue_entity['name']}' "
+                f"⚠️  Place name '{venue_result.get('name')}' is much longer than venue '{venue_entity['name']}' "
                 f"- likely wrong match"
             )
             return False

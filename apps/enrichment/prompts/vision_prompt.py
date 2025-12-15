@@ -249,17 +249,17 @@ VENUE EXTRACTION PRIORITY:
 
 5. SOCIAL MEDIA VENUE PATTERNS (CRITICAL):
    - "@venuename" (Instagram/social handle WITHOUT space) is OFTEN a venue
-   - Example: "@kapitaalutrecht" → extract "Kapitaal Utrecht" as venue entity
-   - Example: "@vogelfrei_utrecht" → extract "Vogelfrei Utrecht" as venue entity
-   - If handle contains city name (utrecht, amsterdam, rotterdam, etc.), it's VERY LIKELY a venue
-   - Extract venue name by splitting handle: "kapitaalutrecht" → "Kapitaal" + city from handle or location_hint
+   - Example: "@berghainberlin" → extract "Berghain Berlin" as venue entity
+   - Example: "@fabric_london" → extract "Fabric London" as venue entity
+   - If handle contains city name, it's VERY LIKELY a venue
+   - Extract venue name by splitting handle: "berghainberlin" → "Berghain" + city from handle or location_hint
    - Pattern: Look for "@" followed immediately by lowercase letters/numbers/underscores
    - These handles are commonly used to tag venues on social media
 
 6. URL-BASED VENUE DETECTION:
-   - Domain names often contain venue names: "kapitaalutrecht.nl" → "Kapitaal Utrecht"
+   - Domain names often contain venue names: "berghain.berlin" → "Berghain Berlin"
    - Extract venue from URLs when visible in poster text or provided URLs
-   - Pattern: "venuenamecity.nl" or "venuename.nl" → extract "Venue Name" + city
+   - Pattern: "venuename.city" or "venuename.com" → extract "Venue Name" + city from location_hint
    - Combine with location_hint for disambiguation
    - If URL domain matches an Instagram handle mentioned in text, it's DEFINITELY the venue
 
@@ -358,22 +358,22 @@ For "art_style_tags": Only populate for ART events (illustration, contemporary, 
 For "search_query" (per entity): Create SMART, context-aware search queries:
   
   CRITICAL LOCATION RULES:
-  * Extract city from poster text (addresses, venue names, "in Amsterdam", etc.)
-  * For VENUES and ORGANIZATIONS: ALWAYS add city if found ("Kapitaal Utrecht")
+  * Extract city from poster text (addresses, venue names, "in [City]", etc.)
+  * For VENUES and ORGANIZATIONS: ALWAYS add city if found (e.g., "Berghain Berlin")
   * For PEOPLE (artists, musicians): Add city ONLY if they're explicitly local or it helps disambiguation
-  * If no city found, omit location for venues/orgs, nothing for people
+  * If no city found, use location_hint if provided
   
   QUERY STRATEGY BY ENTITY TYPE:
-  * Venues/Organizations: "{{name}} {{city}}" (e.g., "Kapitaal Utrecht", "Vogelfrei Utrecht")
-  * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Amsterdam")
-  * People with unique names: Just "{{name}}" (e.g., "Zuza Loch", "Bob Mollema")
+  * Venues/Organizations: "{{name}} {{city}}" (e.g., "Berghain Berlin", "Fabric London")
+  * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Berlin")
+  * People with unique names: Just "{{name}}" (e.g., "Amelie Lens", "Nina Kraviz")
   * Ambiguous names: "{{name}} {{type}}" (e.g., "ORTEGA musician")
   
   EXAMPLES:
-  * "Kapitaal Utrecht" → finds print studio, not financial capital
-  * "Zuza Loch" → unique name, no extra words needed
-  * "Vogelfrei Utrecht" → venue needs city
-  * "John Smith illustrator Rotterdam" → common name needs disambiguation
+  * "Berghain Berlin" → finds nightclub, not generic results
+  * "Amelie Lens" → unique name, no extra words needed
+  * "Warehouse Project Manchester" → venue needs city
+  * "John Smith illustrator London" → common name needs disambiguation
   
   Keep queries SHORT (2-4 words). More keywords = worse results.
 

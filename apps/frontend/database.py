@@ -1030,9 +1030,13 @@ class Database:
                 ))
             
             # Separate performers and venue using enum normalization
-            # Performers = any entity that's NOT a venue (flexible for all event types)
+            # Performers = entities that are NOT venues or events
             venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
-            performers_raw = [e for e in entities if not EntityType.normalize(e.entity_type).is_venue]
+            performers_raw = [
+                e for e in entities 
+                if not EntityType.normalize(e.entity_type).is_venue
+                and e.entity_type.lower() != 'event'
+            ]
             
             # Deduplicate performers by name (case-insensitive) for multi-day events
             # Keep the entity with the highest confidence or most enrichment data

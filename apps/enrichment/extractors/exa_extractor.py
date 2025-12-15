@@ -548,18 +548,6 @@ Search Results:
         except Exception:
             return ""
     
-    def _extract_country_code(self, location: str) -> str:
-        """Extract country code from location hint."""
-        # Simple mapping - could be enhanced with LLM
-        location_lower = location.lower() if location else ""
-        if any(x in location_lower for x in ["netherlands", "utrecht", "amsterdam", "rotterdam"]):
-            return "NL"
-        elif any(x in location_lower for x in ["germany", "berlin", "munich"]):
-            return "DE"
-        elif any(x in location_lower for x in ["belgium", "brussels", "antwerp"]):
-            return "BE"
-        return "NL"  # Default
-    
     def _get_timestamp(self) -> str:
         """Get current ISO timestamp."""
         from datetime import datetime
