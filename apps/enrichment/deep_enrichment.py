@@ -336,6 +336,9 @@ class DeepEnrichmentProcessor:
                 )
                 logger.info(f"      ✅ Consolidation complete: {len(consolidated_entities)} entities passed")
                 
+                # Build set of entity names that passed screening for efficient lookup
+                passed_entity_names = {consolidated.get('name') for consolidated in consolidated_entities}
+                
                 # Update enriched_entities with consolidated descriptions
                 for consolidated in consolidated_entities:
                     # Find matching enriched entity
@@ -376,12 +379,14 @@ class DeepEnrichmentProcessor:
                                                 logger.debug(f"      🔧 Fixed Spotify URL format for {enriched['name']} (URI → web URL)")
                                             else:
                                                 # Fallback: use original web URL if available
-                                                if original_spotify.get('url') and original_spotify['url'].startswith('https://'):
-                                                    consolidated_spotify['url'] = original_spotify['url']
+                                                original_url = original_spotify.get('url')
+                                                if original_url and isinstance(original_url, str) and original_url.startswith('https://'):
+                                                    consolidated_spotify['url'] = original_url
                                         
                                         # Preserve URI field if original had it
-                                        if original_spotify.get('uri') and not consolidated_spotify.get('uri'):
-                                            consolidated_spotify['uri'] = original_spotify['uri']
+                                        original_uri = original_spotify.get('uri')
+                                        if original_uri and not consolidated_spotify.get('uri'):
+                                            consolidated_spotify['uri'] = original_uri
                                         
                                         # Preserve top_tracks and albums from original if consolidation didn't include them or returned empty
                                         # Check if consolidation has meaningful top_tracks (non-empty list)
@@ -411,10 +416,21 @@ class DeepEnrichmentProcessor:
                                 if filtered.get('social_media'):
                                     enriched_entities[i]['social_media'] = filtered['social_media']
                             break
+                
+                # Filter enriched_entities to only include entities that passed screening
+                # This ensures entities that failed consolidation (wrong domain, wrong Spotify match, etc.) are not stored
+                original_count = len(enriched_entities)
+                enriched_entities = [
+                    enriched for enriched in enriched_entities
+                    if enriched['name'] in passed_entity_names
+                ]
+                filtered_count = original_count - len(enriched_entities)
+                if filtered_count > 0:
+                    logger.info(f"      🚫 Filtered out {filtered_count} entities that failed screening (wrong domain, wrong Spotify match, etc.)")
             else:
                 logger.warning("      ⚠️  No entities prepared for consolidation")
             
-            # Step 4: Store enriched entities to database
+            # Step 4: Store enriched entities to database (only entities that passed screening)
             await self._store_enriched_entities(poster_id, enriched_entities)
             
             # Step 4b: Merge event-type entity descriptions into events, then store
