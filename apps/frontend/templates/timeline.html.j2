@@ -15,7 +15,7 @@
         }
 
         body {
-            font-family: 'Courier New', monospace;
+            font-family: 'Berkeley Mono';
             background: #0a0e14;
             color: #e6e1cf;
         }
@@ -514,7 +514,7 @@
             {% set panel = panel_events[event.id] %}
             
             <!-- Event Header with ALL COLUMNS -->
-            <div class="event-header" onclick="toggleEvent('{{ event.id }}')">
+            <div class="event-header" onclick="toggleEvent({{ event.id | tojson }})">
                 <div class="marquee-cell">
                     <span class="marquee-track">
                         <span class="event-date">{{ event.date }}</span>
@@ -579,7 +579,7 @@
                 <div class="details-content">
                     <!-- Poster -->
                     {% if panel.poster_url %}
-                    <img src="{{ panel.poster_url }}" class="details-poster" alt="{{ panel.title }}" onclick="openLightbox(event, '{{ panel.poster_url }}')">
+                    <img src="{{ panel.poster_url }}" class="details-poster" alt="{{ panel.title }}" onclick="openLightbox(event, {{ panel.poster_url | tojson }})">
                     {% endif %}
                     
                     <!-- Description -->
@@ -605,6 +605,12 @@
                                 <span class="tag tag-genre">{{ genre }}</span>
                                 {% endfor %}
             </div>
+                            {% endif %}
+                            
+                            {% if performer.event_role %}
+                            <div class="performer-event-role" style="font-size: 0.75em; color: var(--accent-color); margin-bottom: 0.4em; font-weight: 500;">
+                                {{ performer.event_role|upper }}
+                            </div>
                             {% endif %}
                             
                             {% if performer.description %}

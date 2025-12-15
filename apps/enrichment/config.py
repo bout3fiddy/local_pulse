@@ -35,8 +35,6 @@ class WorkerConfig:
     @param spotify_client_secret: Spotify API client secret
     @param google_kg_api_key: Google Knowledge Graph API key
     @param tavily_api_key: Tavily search API key
-    @param google_cse_id: Google Custom Search Engine ID
-    @param google_cse_api_key: Google Custom Search API key
     """
     database_url: str
     polling_interval: int = 60
@@ -53,8 +51,6 @@ class WorkerConfig:
     spotify_client_secret: Optional[str] = None
     google_kg_api_key: Optional[str] = None
     tavily_api_key: Optional[str] = None
-    google_cse_id: Optional[str] = None
-    google_cse_api_key: Optional[str] = None
     exa_api_key: Optional[str] = None
     web_search_provider: str = "exa"
     
@@ -89,9 +85,6 @@ class WorkerConfig:
         if self.exa_api_key:
             providers.append("exa")
         
-        if self.google_cse_id and self.google_cse_api_key:
-            providers.append("google_cse")
-        
         return providers
 
 
@@ -125,8 +118,6 @@ def load_config() -> WorkerConfig:
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
         google_kg_api_key=secrets.get("GOOGLE_KG_API_KEY"),
         tavily_api_key=secrets.get("TAVILY_API_KEY"),
-        google_cse_id=secrets.get("GOOGLE_CSE_ID"),
-        google_cse_api_key=secrets.get("GOOGLE_CSE_API_KEY"),
         exa_api_key=secrets.get("EXA_API_KEY"),
         web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "exa"),
     )

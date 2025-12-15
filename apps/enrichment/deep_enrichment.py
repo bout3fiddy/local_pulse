@@ -39,6 +39,7 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
 from apps.enrichment.extractors import get_web_search_extractor, WebSearchExtractor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
@@ -111,11 +112,14 @@ class DeepEnrichmentProcessor:
             self.web_search_extractor = get_web_search_extractor(
                 provider=config.web_search_provider,
                 exa_api_key=config.exa_api_key,
-                google_cse_api_key=config.google_cse_api_key,
-                google_cse_id=config.google_cse_id,
             )
         except Exception as e:
             logger.warning(f"Web search not available: {e}")
+        
+        # Initialize consolidator for filtering and consolidating enrichment results
+        self.consolidator = EnrichmentConsolidator(
+            openrouter_client=self.openrouter_client
+        )
         
         logger.info("🚀 Deep Enrichment Processor initialized")
         logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
@@ -123,6 +127,7 @@ class DeepEnrichmentProcessor:
             logger.info(f"   Web Search: ✅ ({self.web_search_extractor.provider_name})")
         else:
             logger.info(f"   Web Search: ❌")
+        logger.info(f"   Consolidator: ✅")
     
     async def process(self, poster_id: str, force: bool = False) -> DeepEnrichmentResult:
         """
@@ -163,9 +168,14 @@ class DeepEnrichmentProcessor:
                     processing_time=time.time() - start_time
                 )
             
-            # Extract region from location_hint or default to 'NL'
+            # Extract search_context from vision_context for disambiguation
+            vision_context = vision_data.get('vision_context', {})
+            search_context = vision_context.get('search_context', '')
+            
+            # Extract region from location_hint for cache partitioning
             region = self._extract_region(poster_metadata.get('location_hint'))
             location_hint = poster_metadata.get('location_hint')
+            user_provided_urls = poster_metadata.get('user_provided_urls')
             
             # Step 2: Get top 5 entities (excluding venues)
             # Per architecture: LLM should rank entities, but we use vision's importance_score
@@ -174,7 +184,7 @@ class DeepEnrichmentProcessor:
             # Get event title from vision data for filtering
             events = vision_data.get('events', [])
             event_title = events[0].get('title', '') if events else ''
-            top_entities = self._get_top_entities(entities, max_count=5, event_title=event_title)
+            top_entities, event_type_entities = self._get_top_entities(entities, max_count=5, event_title=event_title)
             
             if len(top_entities) < len([e for e in entities if not EntityType.normalize(e.get('entity_type', '')).is_venue]):
                 logger.info(f"   Limited to top {len(top_entities)} entities (from {len(entities)} total, max 5)")
@@ -205,13 +215,15 @@ class DeepEnrichmentProcessor:
                 
                 # Enrich with cache check (unless force mode)
                 enriched_data = await self._enrich_with_cache(
-                    entity, 
-                    region, 
+                    entity,
+                    region,
                     location_hint,
+                    user_provided_urls=user_provided_urls,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
-                    force=force
+                    force=force,
+                    search_context=search_context
                 )
                 
                 if enriched_data.get('from_cache'):
@@ -248,11 +260,187 @@ class DeepEnrichmentProcessor:
                 
                 enriched_entities.append(enriched_entity)
             
-            # Step 4: Store enriched entities to database
+            # Step 3b: Enrich event-type entities separately (for description merging, not storage)
+            enriched_event_type_entities = []
+            if event_type_entities:
+                logger.info(f"   Enriching {len(event_type_entities)} event-type entities for description merging")
+                for entity in event_type_entities:
+                    entity_name = entity['name']
+                    entity_type = entity['entity_type']
+                    
+                    logger.info(f"   Processing event-type entity: {entity_name}")
+                    
+                    # Enrich with cache check (unless force mode)
+                    enriched_data = await self._enrich_with_cache(
+                        entity,
+                        region,
+                        location_hint,
+                        user_provided_urls=user_provided_urls,
+                        poster_id=poster_id,
+                        run_id=run_id,
+                        stage=stage,
+                        force=force,
+                        search_context=search_context
+                    )
+                    
+                    # Store enriched event-type entity (for merging, not for storage as regular entity)
+                    enriched_event_type_entity = {
+                        'name': entity_name,
+                        'entity_type': entity_type,
+                        'description': enriched_data.get('description', ''),
+                    }
+                    enriched_event_type_entities.append(enriched_event_type_entity)
+            
+            # Step 3c: Consolidate enriched entities using context_document
+            logger.info(f"   🔄 Step 3c: Consolidating {len(enriched_entities)} enriched entities with context_document")
+            poster_text = vision_data.get('poster_text', '')
+            context_document = vision_data.get('context_document', '')
+            
+            logger.info(f"      Context document length: {len(context_document)} chars")
+            logger.info(f"      Poster text length: {len(poster_text)} chars")
+            
+            # Prepare entities for consolidation (need raw enrichment results)
+            # We need to store raw enrichment results during enrichment to pass to consolidation
+            entities_for_consolidation = []
+            for enriched_entity in enriched_entities:
+                # Find original entity to get raw enrichment results
+                original_entity = next(
+                    (e for e in top_entities if e['name'] == enriched_entity['name']),
+                    None
+                )
+                if original_entity:
+                    # Get raw enrichment data - we need to store this during enrichment
+                    # For now, reconstruct from enriched_entity
+                    entity_for_consolidation = {
+                        'name': enriched_entity['name'],
+                        'entity_type': enriched_entity['entity_type'],
+                        'confidence': enriched_entity.get('confidence', 0.9),
+                        'insights': original_entity.get('insights', ''),
+                        'raw_enrichment_results': {
+                            'spotify': enriched_entity.get('spotify', {}),
+                            'exa': enriched_entity.get('social_media', {}),  # Exa synthesis results
+                            'google_places': enriched_entity.get('google_places', {})
+                        }
+                    }
+                    entities_for_consolidation.append(entity_for_consolidation)
+                    logger.info(f"      Prepared {enriched_entity['name']} for consolidation")
+            
+            if entities_for_consolidation:
+                logger.info(f"      Consolidating {len(entities_for_consolidation)} entities with batch consolidation")
+                consolidated_entities = self.consolidator.consolidate_and_screen_batch(
+                    entities=entities_for_consolidation,
+                    vision_context=vision_context,
+                    events=events,
+                    poster_text=poster_text,
+                    context_document=context_document
+                )
+                logger.info(f"      ✅ Consolidation complete: {len(consolidated_entities)} entities passed")
+                
+                # Build set of entity names that passed screening for efficient lookup
+                passed_entity_names = {consolidated.get('name') for consolidated in consolidated_entities}
+                
+                # Update enriched_entities with consolidated descriptions
+                for consolidated in consolidated_entities:
+                    # Find matching enriched entity
+                    for i, enriched in enumerate(enriched_entities):
+                        if enriched['name'] == consolidated.get('name'):
+                            # Update description from consolidation (event-agnostic bio)
+                            if consolidated.get('consolidated_description'):
+                                enriched_entities[i]['description'] = consolidated['consolidated_description']
+                                logger.info(f"      📝 Updated description for {enriched['name']}: {consolidated['consolidated_description'][:100]}...")
+                            
+                            # Update event_role from consolidation (event-specific role)
+                            if consolidated.get('event_role'):
+                                enriched_entities[i]['event_role'] = consolidated['event_role']
+                                logger.info(f"      🎭 Updated event_role for {enriched['name']}: {consolidated['event_role']}")
+                            elif 'event_role' in consolidated:
+                                # Explicitly set to None if consolidation returned null/empty event_role
+                                enriched_entities[i]['event_role'] = None
+                            # Update filtered data (only if consolidation returned meaningful data)
+                            if consolidated.get('filtered_data'):
+                                filtered = consolidated['filtered_data']
+                                # Only update Spotify if consolidation returned valid data with a URL
+                                # Consolidation may set spotify to null/empty if name doesn't match - preserve original in that case
+                                spotify_from_consolidation = filtered.get('spotify')
+                                if spotify_from_consolidation and isinstance(spotify_from_consolidation, dict):
+                                    # Check if consolidation returned meaningful Spotify data (has url or uri field)
+                                    if spotify_from_consolidation.get('url') or spotify_from_consolidation.get('uri'):
+                                        # Preserve web URL format - if consolidation returned URI in url field, fix it
+                                        original_spotify = enriched_entities[i].get('spotify', {})
+                                        consolidated_spotify = spotify_from_consolidation.copy()
+                                        
+                                        # Ensure URL is web format, not URI format
+                                        url = consolidated_spotify.get('url', '')
+                                        if url and url.startswith('spotify:'):
+                                            # Consolidation returned URI in url field - extract artist ID and convert to web URL
+                                            if ':' in url:
+                                                artist_id = url.split(':')[-1]
+                                                consolidated_spotify['url'] = f"https://open.spotify.com/artist/{artist_id}"
+                                                logger.debug(f"      🔧 Fixed Spotify URL format for {enriched['name']} (URI → web URL)")
+                                            else:
+                                                # Fallback: use original web URL if available
+                                                original_url = original_spotify.get('url')
+                                                if original_url and isinstance(original_url, str) and original_url.startswith('https://'):
+                                                    consolidated_spotify['url'] = original_url
+                                        
+                                        # Preserve URI field if original had it
+                                        original_uri = original_spotify.get('uri')
+                                        if original_uri and not consolidated_spotify.get('uri'):
+                                            consolidated_spotify['uri'] = original_uri
+                                        
+                                        # Preserve top_tracks and albums from original if consolidation didn't include them or returned empty
+                                        # Check if consolidation has meaningful top_tracks (non-empty list)
+                                        consolidated_tracks = consolidated_spotify.get('top_tracks', [])
+                                        original_tracks = original_spotify.get('top_tracks', [])
+                                        if (not consolidated_tracks or (isinstance(consolidated_tracks, list) and len(consolidated_tracks) == 0)) and original_tracks and isinstance(original_tracks, list) and len(original_tracks) > 0:
+                                            consolidated_spotify['top_tracks'] = original_tracks
+                                            logger.debug(f"      🔧 Preserved top_tracks for {enriched['name']} ({len(original_tracks)} tracks)")
+                                        
+                                        consolidated_albums = consolidated_spotify.get('albums', [])
+                                        original_albums = original_spotify.get('albums', [])
+                                        if (not consolidated_albums or (isinstance(consolidated_albums, list) and len(consolidated_albums) == 0)) and original_albums and isinstance(original_albums, list) and len(original_albums) > 0:
+                                            consolidated_spotify['albums'] = original_albums
+                                            logger.debug(f"      🔧 Preserved albums for {enriched['name']} ({len(original_albums)} albums)")
+                                        
+                                        # Preserve other fields that might be missing
+                                        for key in ['name', 'followers', 'popularity']:
+                                            if key not in consolidated_spotify and key in original_spotify:
+                                                consolidated_spotify[key] = original_spotify[key]
+                                        
+                                        enriched_entities[i]['spotify'] = consolidated_spotify
+                                        logger.info(f"      🎵 Updated Spotify data for {enriched['name']}")
+                                    else:
+                                        # Consolidation returned empty Spotify dict - preserve original
+                                        logger.debug(f"      ⚠️  Consolidation returned empty Spotify for {enriched['name']}, preserving original")
+                                # If consolidation didn't include spotify at all, preserve original (don't overwrite)
+                                if filtered.get('social_media'):
+                                    enriched_entities[i]['social_media'] = filtered['social_media']
+                            break
+                
+                # Filter enriched_entities to only include entities that passed screening
+                # This ensures entities that failed consolidation (wrong domain, wrong Spotify match, etc.) are not stored
+                original_count = len(enriched_entities)
+                enriched_entities = [
+                    enriched for enriched in enriched_entities
+                    if enriched['name'] in passed_entity_names
+                ]
+                filtered_count = original_count - len(enriched_entities)
+                if filtered_count > 0:
+                    logger.info(f"      🚫 Filtered out {filtered_count} entities that failed screening (wrong domain, wrong Spotify match, etc.)")
+            else:
+                logger.warning("      ⚠️  No entities prepared for consolidation")
+            
+            # Step 4: Store enriched entities to database (only entities that passed screening)
             await self._store_enriched_entities(poster_id, enriched_entities)
             
-            # Step 4b: Store events from vision_analysis to events table
-            await self._store_events_from_vision(poster_id, vision_data.get('events', []))
+            # Step 4b: Merge event-type entity descriptions into events, then store
+            events_to_store = vision_data.get('events', [])
+            if enriched_event_type_entities:
+                events_to_store = self._merge_event_descriptions(
+                    events_to_store,
+                    enriched_event_type_entities
+                )
+            await self._store_events_from_vision(poster_id, events_to_store)
             
             # Step 5: Update poster status
             await self._update_poster_status(poster_id, 'enriched')
@@ -294,12 +482,13 @@ class DeepEnrichmentProcessor:
         entities: List[Dict[str, Any]], 
         max_count: int = 5,
         event_title: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
-        Get top N entities by importance_score, excluding venues and title-matching entities.
+        Get top N entities by importance_score, excluding venues, title-matching entities, and event-type entities.
         
         Venues are handled by Google Places in Stage 2, so we skip them here.
         Entities matching the event title are filtered out as they add no enrichment value.
+        Event-type entities are separated out so their descriptions can be merged into the event description.
         Limits to max_count entities (default 5) as per architecture spec.
         
         @param entities: List of entities from vision analysis
@@ -308,11 +497,11 @@ class DeepEnrichmentProcessor:
         @type max_count: int
         @param event_title: Event title to filter out matching entities
         @type event_title: str
-        @return: Top N entities sorted by importance_score
-        @rtype: List[Dict[str, Any]]
+        @return: Tuple of (top N entities sorted by importance_score, event-type entities)
+        @rtype: tuple[List[Dict[str, Any]], List[Dict[str, Any]]]
         """
         if not entities:
-            return []
+            return [], []
         
         # Filter out venues (handled by Google Places in Stage 2)
         non_venue_entities = [
@@ -321,6 +510,20 @@ class DeepEnrichmentProcessor:
         ]
         
         logger.info(f"   Filtered {len(non_venue_entities)} non-venue entities from {len(entities)} total")
+        
+        # Separate out event-type entities (their descriptions will be merged into event)
+        event_type_entities = [
+            e for e in non_venue_entities
+            if e.get('entity_type', '').lower() == 'event'
+        ]
+        if event_type_entities:
+            logger.info(f"   Found {len(event_type_entities)} event-type entities to merge into event description")
+        
+        # Filter out event-type entities from enrichment candidates
+        non_venue_entities = [
+            e for e in non_venue_entities
+            if e.get('entity_type', '').lower() != 'event'
+        ]
         
         # Filter out entities that match event title (low value)
         if event_title:
@@ -351,7 +554,7 @@ class DeepEnrichmentProcessor:
                 score = entity.get('importance_score', 0.5)
                 logger.info(f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}")
         
-        return top_entities
+        return top_entities, event_type_entities
     
     def _is_title_match(self, entity_name: str, event_title: str) -> bool:
         """
@@ -378,6 +581,50 @@ class DeepEnrichmentProcessor:
                 return True
         
         return False
+    
+    def _merge_event_descriptions(
+        self,
+        events: List[Dict[str, Any]],
+        event_type_entities: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """
+        Merge descriptions from event-type entities into the main event description.
+        
+        Event-type entities that match the poster's event title contain valuable
+        context about the event series that should be part of the event description,
+        not displayed as a separate "performer".
+        
+        @param events: List of event dictionaries from vision analysis
+        @type events: List[Dict[str, Any]]
+        @param event_type_entities: List of event-type entities (may be enriched with descriptions)
+        @type event_type_entities: List[Dict[str, Any]]
+        @return: Updated events list with merged descriptions
+        @rtype: List[Dict[str, Any]]
+        """
+        if not event_type_entities or not events:
+            return events
+        
+        # Collect descriptions from event-type entities
+        extra_descriptions = []
+        for entity in event_type_entities:
+            desc = entity.get('description', '').strip()
+            if desc and len(desc) > 20:  # Only meaningful descriptions
+                extra_descriptions.append(desc)
+        
+        if not extra_descriptions:
+            return events
+        
+        # Merge into first event's description only (for multi-day/series events, this is the main event)
+        merged_desc = '\n\n'.join(extra_descriptions)
+        if events:
+            existing_desc = events[0].get('description', '').strip()
+            if existing_desc:
+                events[0]['description'] = f"{existing_desc}\n\n{merged_desc}"
+            else:
+                events[0]['description'] = merged_desc
+        logger.info(f"   Merged {len(extra_descriptions)} event-type descriptions into first event")
+        
+        return events
     
     async def _load_vision_data(self, poster_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -423,7 +670,7 @@ class DeepEnrichmentProcessor:
         @rtype: Optional[Dict[str, Any]]
         """
         query = """
-            SELECT location_hint, region
+            SELECT location_hint, region, user_provided_urls
             FROM posters
             WHERE poster_id = $1
         """
@@ -438,32 +685,35 @@ class DeepEnrichmentProcessor:
     
     def _extract_region(self, location_hint: Optional[str]) -> str:
         """
-        Extract region code from location_hint or default to 'NL'.
+        Extract region identifier from location_hint for cache partitioning.
         
-        @param location_hint: User-provided location hint
+        Uses the location_hint directly as the region identifier to properly
+        partition the entity cache by geography. This allows the same entity
+        name in different cities to be cached separately.
+        
+        @param location_hint: User-provided location hint (e.g., "Utrecht", "Berlin")
         @type location_hint: Optional[str]
-        @return: Region code (default: 'NL')
+        @return: Region identifier (location_hint normalized, or "global" if none)
         @rtype: str
         """
         if not location_hint:
-            return 'NL'
+            return 'global'
         
-        # Extract country code from location hint (more robust parsing needed)
-        # For now, assume Netherlands for common Dutch cities
-        dutch_cities = ['amsterdam', 'utrecht', 'rotterdam', 'den haag', 'the hague']
-        if location_hint and any(city in location_hint.lower() for city in dutch_cities):
-            return 'NL'
-        return location_hint[:2].upper() if len(location_hint) >= 2 else 'NL'
+        # Use location_hint directly as region (normalized to lowercase)
+        # This properly partitions cache by city/region
+        return location_hint.strip().lower()
     
     async def _enrich_with_cache(
         self,
         entity: Dict[str, Any],
         region: str,
         location_hint: Optional[str] = None,
+        user_provided_urls: Optional[List[str]] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
-        force: bool = False
+        force: bool = False,
+        search_context: str = ""
     ) -> Dict[str, Any]:
         """
         Enrich entity with cache lookup.
@@ -497,12 +747,14 @@ class DeepEnrichmentProcessor:
         if force:
             logger.info(f"     🔄 FORCE MODE - bypassing cache for: {entity['name']}")
         enriched_data = await self._run_enrichment_providers(
-            entity, 
-            region, 
-            location_hint,
+            entity,
+            region,
+            location_hint=location_hint,
+            user_provided_urls=user_provided_urls,
             poster_id=poster_id,
             run_id=run_id,
-            stage=stage
+            stage=stage,
+            search_context=search_context
         )
         enriched_data['from_cache'] = False
         
@@ -626,9 +878,11 @@ class DeepEnrichmentProcessor:
         entity: Dict[str, Any],
         region: str,
         location_hint: Optional[str] = None,
+        user_provided_urls: Optional[List[str]] = None,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
+        search_context: str = ""
     ) -> Dict[str, Any]:
         """
         Run enrichment providers (Spotify + Google CSE).
@@ -678,20 +932,73 @@ class DeepEnrichmentProcessor:
                     
                     artist_id = best_artist.get('id', '')
                     if artist_id:
-                        spotify_url = f"https://open.spotify.com/artist/{artist_id}"
-                        enriched['spotify'] = {
-                            'url': spotify_url,
-                            'uri': best_artist.get('uri', ''),
-                            'genres': best_artist.get('genres', []),
-                            'followers': best_artist.get('followers', {}).get('total', 0),
-                            'popularity': best_artist.get('popularity', 0),
-                            'name': best_artist.get('name', entity_name)
-                        }
-                        logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                        # Fetch full artist details including top tracks for validation
+                        try:
+                            artist_details = self.spotify_extractor.get_artist_details(
+                                artist_id=artist_id,
+                                include_top_tracks=True,
+                                max_tracks=3,
+                                poster_id=poster_id,
+                                run_id=run_id,
+                                stage=stage
+                            )
+                            
+                            # Build Spotify data structure
+                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+                            spotify_data = {
+                                'url': spotify_url,
+                                'uri': best_artist.get('uri', ''),
+                                'genres': best_artist.get('genres', []),
+                                'followers': artist_details.get('followers', {}).get('total', 0),
+                                'popularity': artist_details.get('popularity', 0),
+                                'name': best_artist.get('name', entity_name),
+                                'top_tracks': artist_details.get('top_tracks', {}).get('tracks', []),
+                                'albums': artist_details.get('albums', {}).get('items', [])
+                            }
+                            
+                            # Validate profile has meaningful content
+                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
+                                enriched['spotify'] = spotify_data
+                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                            else:
+                                logger.warning(
+                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
+                                    f"(followers: {spotify_data.get('followers', 0)}, "
+                                    f"popularity: {spotify_data.get('popularity', 0)}, "
+                                    f"tracks: {len(spotify_data.get('top_tracks', []))}, "
+                                    f"albums: {len(spotify_data.get('albums', []))})"
+                                )
+                        except Exception as e:
+                            logger.warning(f"     ⚠️  Failed to fetch Spotify details for validation: {e}")
+                            # Fallback: use basic data and validate
+                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
+                            spotify_data = {
+                                'url': spotify_url,
+                                'uri': best_artist.get('uri', ''),
+                                'genres': best_artist.get('genres', []),
+                                'followers': best_artist.get('followers', {}).get('total', 0),
+                                'popularity': best_artist.get('popularity', 0),
+                                'name': best_artist.get('name', entity_name)
+                            }
+                            
+                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
+                                enriched['spotify'] = spotify_data
+                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
+                            else:
+                                logger.warning(
+                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
+                                    f"(followers: {spotify_data.get('followers', 0)}, "
+                                    f"popularity: {spotify_data.get('popularity', 0)})"
+                                )
             except Exception as e:
                 logger.warning(f"     ⚠️  Spotify search failed: {e}")
         
         # Web search for all entities (with geolocation)
+        # Note: User-provided URLs are scraped in pre-enrichment and their content
+        # informs the search_context from vision analysis. We don't use includeDomains
+        # because: (1) it restricts Exa to ONLY those domains, missing other sources,
+        # and (2) URL string matching is unreliable (e.g., worldofjazz.nl/399136 doesn't
+        # contain "Joost Kesselaar" even though the page is about him).
         if self.web_search_extractor:
             try:
                 search_results = self.web_search_extractor.search_with_ai_synthesis(
@@ -700,6 +1007,7 @@ class DeepEnrichmentProcessor:
                     entity_type=entity_type,
                     num_results=10,
                     location_hint=location_hint,  # Pass location_hint for gl parameter extraction
+                    search_context=search_context,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage
@@ -715,7 +1023,14 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"     ⚠️  Web search failed: {e}")
         
+        # Note: We don't try to match user-provided URLs to entities here because
+        # URL string matching is unreliable (e.g., worldofjazz.nl/399136 is about
+        # "Joost Kesselaar" but the URL doesn't contain his name). The scraped content
+        # from these URLs is already in the context_document and informs search_context.
+        # Exa's semantic search + AI synthesis will find and attribute relevant info.
+        
         return enriched
+    
     
     def _is_useful_content(
         self,
@@ -818,13 +1133,14 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     await conn.execute("""
                         INSERT INTO entities (
                             poster_id, name, entity_type, confidence,
-                            description, search_query,
+                            description, event_role, search_query,
                             social_media, spotify, google_places,
                             enriched_at, enrichment_version
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
                         ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
                             confidence = EXCLUDED.confidence,
                             description = EXCLUDED.description,
+                            event_role = EXCLUDED.event_role,
                             search_query = EXCLUDED.search_query,
                             social_media = EXCLUDED.social_media,
                             spotify = EXCLUDED.spotify,
@@ -838,6 +1154,7 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         entity['entity_type'],
                         entity.get('confidence', 0.9),
                         entity.get('description', ''),
+                        entity.get('event_role'),  # Can be None
                         entity.get('search_query', ''),
                         json.dumps(entity.get('social_media', {})),
                         json.dumps(entity.get('spotify', {})),
@@ -870,6 +1187,14 @@ Respond with ONLY "USEFUL" or "FILLER"."""
         
         async with self.db_pool.acquire() as conn:
             async with conn.transaction():
+                # Preserve existing series_id and series_name before deleting
+                existing_series = await conn.fetchrow("""
+                    SELECT series_id, series_name, is_series_instance
+                    FROM events
+                    WHERE poster_id = $1
+                    LIMIT 1
+                """, poster_id)
+                
                 # Delete existing events for this poster (idempotency)
                 await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
                 
@@ -925,6 +1250,16 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 logger.warning(f"Failed to parse event_datetime in array: {dt_str}, error: {e}")
                                 continue
                     
+                    # If we have a single event_datetime but no parsed_datetimes, add it
+                    if event_datetime and not parsed_datetimes:
+                        parsed_datetimes = [event_datetime]
+                    
+                    # Determine if this is a multi-day event
+                    is_multi_day = len(parsed_datetimes) > 1
+                    
+                    # Cap at 5 dates to prevent spam
+                    datetimes_to_store = parsed_datetimes[:5] if parsed_datetimes else []
+                    
                     # Handle pricing - ensure it's a dict
                     pricing = event.get('pricing', {})
                     if isinstance(pricing, str):
@@ -951,28 +1286,90 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     elif not isinstance(pricing, dict):
                         pricing = {}
                     
-                    await conn.execute("""
-                        INSERT INTO events (
-                            poster_id, title, description, schedule,
-                            event_datetime, event_datetimes,
-                            location, performers, pricing,
-                            is_recurring, recurrence_pattern
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    """,
-                        poster_id,
-                        event.get('title', 'Untitled Event'),
-                        event.get('description', ''),
-                        event.get('schedule', []),
-                        event_datetime,
-                        parsed_datetimes if parsed_datetimes else None,
-                        event.get('location', ''),
-                        event.get('performers', []),
-                        json.dumps(pricing),
-                        event.get('is_recurring', False),
-                        event.get('recurrence_pattern', None)
-                    )
+                    # Prepare common event data
+                    title = event.get('title', 'Untitled Event')
+                    description = event.get('description', '')
+                    schedule = event.get('schedule', [])
+                    location = event.get('location', '')
+                    performers = event.get('performers', [])
+                    is_recurring = event.get('is_recurring', False)
+                    recurrence_pattern = event.get('recurrence_pattern', None)
+                    # Preserve series fields from existing event if available, otherwise use vision data
+                    if existing_series and existing_series['series_id']:
+                        is_series = existing_series['is_series_instance']
+                        series_name = existing_series['series_name']
+                        series_id = existing_series['series_id']
+                    else:
+                        is_series = event.get('is_series', False)
+                        series_name = event.get('series_name', None)
+                        series_id = None
+                    
+                    if is_multi_day and datetimes_to_store:
+                        # Create one event record per date (max 5)
+                        for dt in datetimes_to_store:
+                            # Create schedule string for this specific date
+                            schedule_for_date = [dt.strftime('%A, %d %B %Y')]
+                            
+                            await conn.execute("""
+                                INSERT INTO events (
+                                    poster_id, title, description, schedule,
+                                    event_datetime, event_datetimes,
+                                    location, performers, pricing,
+                                    is_recurring, recurrence_pattern, is_multi_day,
+                                    is_series_instance, series_name, series_id
+                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                            """,
+                                poster_id,
+                                title,
+                                description,
+                                schedule_for_date,
+                                dt,  # Individual date for this event record
+                                [dt],  # Store only this record's date (not full list) to avoid redundancy
+                                location,
+                                performers,
+                                json.dumps(pricing),
+                                is_recurring,
+                                recurrence_pattern,
+                                True,  # is_multi_day
+                                is_series,
+                                series_name,
+                                series_id
+                            )
+                    else:
+                        # Single date - use existing logic
+                        # Use event_datetime if available, otherwise use first from parsed_datetimes
+                        single_datetime = event_datetime if event_datetime else (datetimes_to_store[0] if datetimes_to_store else None)
+                        
+                        await conn.execute("""
+                            INSERT INTO events (
+                                poster_id, title, description, schedule,
+                                event_datetime, event_datetimes,
+                                location, performers, pricing,
+                                is_recurring, recurrence_pattern, is_multi_day,
+                                is_series_instance, series_name, series_id
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                        """,
+                            poster_id,
+                            title,
+                            description,
+                            schedule,
+                            single_datetime,
+                            parsed_datetimes if parsed_datetimes else None,
+                            location,
+                            performers,
+                            json.dumps(pricing),
+                            is_recurring,
+                            recurrence_pattern,
+                            False,  # is_multi_day
+                            is_series,
+                            series_name,
+                            series_id
+                        )
         
-        logger.info(f"💾 Stored {len(events)} events for poster_id={poster_id}")
+        # Count total event records created (may be more than len(events) if multi-day)
+        async with self.db_pool.acquire() as conn:
+            count = await conn.fetchval("SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id)
+        logger.info(f"💾 Stored {count} event record(s) for poster_id={poster_id} (from {len(events)} extracted event(s))")
     
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """

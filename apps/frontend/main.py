@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, HTTPException, Query
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 import logging
 import hashlib
 import re
@@ -18,9 +19,71 @@ import unicodedata
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from dateutil import parser as dateutil_parser
+import json
+import os
 
 from apps.frontend.database import db
 from apps.frontend.config import get_settings
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """
+    Middleware to add security headers to all HTTP responses.
+    
+    Implements Content Security Policy (CSP) and other security headers
+    to mitigate XSS, clickjacking, and other client-side attacks.
+    
+    @summary: Adds CSP, X-Content-Type-Options, X-Frame-Options, and
+              Referrer-Policy headers to all responses.
+    """
+    
+    async def dispatch(self, request: Request, call_next):
+        """
+        Process request and add security headers to response.
+        
+        @type request: Request
+        @param request: The incoming HTTP request
+        
+        @type call_next: Callable
+        @param call_next: The next middleware/handler in the chain
+        
+        @rtype: Response
+        @return: The response with security headers added
+        """
+        response = await call_next(request)
+        
+        # Content Security Policy - restricts sources for scripts, styles, etc.
+        # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
+        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), gstatic (Firebase), apis.google.com (Google Sign-In)
+        # frame-src allows Spotify embeds, Google Sign-In popup, and Firebase Auth popup (firebaseapp.com)
+        # connect-src allows Firebase auth, Google APIs, Cloud Run services (ingestion API), and localhost for local dev
+        connect_src = "'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://*.run.app https://apis.google.com"
+        if os.getenv("LOCAL_MODE") == "true":
+            connect_src += " http://localhost:* ws://localhost:*"
+        
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com https://apis.google.com; "
+            "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
+            "img-src 'self' data: https: blob:; "
+            "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
+            f"connect-src {connect_src}; "
+            "font-src 'self';"
+        )
+        
+        # Prevent MIME type sniffing
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        
+        # Prevent clickjacking by disallowing framing
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        
+        # Control referrer information sent with requests
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        
+        # Enable XSS filter in browsers that support it (legacy, but doesn't hurt)
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        
+        return response
 
 # Configure logging
 logging.basicConfig(
@@ -37,6 +100,9 @@ app = FastAPI(
     description="Event discovery platform for Utrecht",
     version="1.0.0"
 )
+
+# Add security headers middleware (must be added before routes)
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Get directory paths
 BASE_DIR = Path(__file__).resolve().parent
@@ -609,12 +675,13 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
 
 
 @app.get("/event/{poster_id}")
-async def event_page(request: Request, poster_id: str):
+async def event_page(request: Request, poster_id: str, event_id: Optional[str] = None):
     """
     Individual event detail page using UUID format - redirects to slug-based URL.
     
-    URL format: /event/{poster_id}
+    URL format: /event/{poster_id} or /event/{poster_id}?event_id={event_id}
     Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
+    Example (multi-date): /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4?event_id=abc123...
     
     When venue city is available, this endpoint performs a 301 redirect to the
     human-readable slug-based URL (e.g., /events/utrecht/event-name/). This ensures
@@ -622,11 +689,16 @@ async def event_page(request: Request, poster_id: str):
     
     If no city is available, falls back to rendering the page directly with UUID URL.
     
+    For multi-date events, event_id parameter specifies which specific event to show.
+    
     @type request: Request
     @param request: FastAPI request object
     
     @type poster_id: str
     @param poster_id: Poster UUID
+    
+    @type event_id: Optional[str]
+    @param event_id: Optional event UUID for multi-date posters
     
     @rtype: RedirectResponse or HTMLResponse
     @return: 301 redirect to slug URL if city available, otherwise rendered event page
@@ -634,7 +706,7 @@ async def event_page(request: Request, poster_id: str):
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id)
+        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
@@ -725,15 +797,20 @@ async def event_page(request: Request, poster_id: str):
 
 
 @app.get("/api/events/{poster_id}")
-async def get_event_json(poster_id: str):
+async def get_event_json(poster_id: str, event_id: Optional[str] = None):
     """
     Get event details as JSON for expandable card.
     
     Returns event data including event info, venue, and performers (excluding Organization entities).
     Used by the frontend JavaScript to populate expanded poster cards.
     
+    For multi-date events, event_id parameter specifies which specific event to return.
+    
     @type poster_id: str
     @param poster_id: Poster UUID
+    
+    @type event_id: Optional[str]
+    @param event_id: Optional event UUID for multi-date posters
     
     @rtype: JSONResponse
     @return: JSON object with event details
@@ -741,7 +818,7 @@ async def get_event_json(poster_id: str):
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id)
+        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
@@ -763,6 +840,7 @@ async def get_event_json(poster_id: str):
                 "entity_type": entity.entity_type,
                 "confidence": entity.confidence,
                 "description": entity.description,
+                "event_role": entity.event_role,
                 "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
                 "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
                 "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
@@ -808,7 +886,8 @@ async def get_event_json(poster_id: str):
                 "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
                 "pricing": event_detail.event.pricing,
                 "location": event_detail.event.location,
-                "schedule": event_detail.event.schedule
+                "schedule": event_detail.event.schedule,
+                "event_page_url": event_detail.event.event_page_url
             },
             "venue": venue_to_dict(event_detail.venue),
             "performers": [entity_to_dict(p) for p in filtered_performers],
