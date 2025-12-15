@@ -52,7 +52,10 @@ class Entity(BaseModel):
     @ivar is_musical: Whether entity is musical (for Spotify filtering)
     
     @type description: Optional[str]
-    @ivar description: Enriched description
+    @ivar description: Event-agnostic entity biography
+    
+    @type event_role: Optional[str]
+    @ivar event_role: Event-specific role (e.g., "hosting jam session", "headlining")
     
     @type social_media: Optional[Any]
     @ivar social_media: Social media links (JSONB - can be dict or string)
@@ -68,7 +71,8 @@ class Entity(BaseModel):
     entity_type: str
     confidence: Optional[float] = None
     is_musical: bool = False
-    description: Optional[str] = None
+    description: Optional[str] = None  # Event-agnostic biography
+    event_role: Optional[str] = None  # Event-specific role
     social_media: Optional[Any] = None  # JSONB can come as dict or string
     google_places: Optional[Any] = None  # JSONB can come as dict or string
     spotify: Optional[Any] = None  # JSONB can come as dict or string

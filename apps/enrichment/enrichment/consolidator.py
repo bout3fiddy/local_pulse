@@ -603,12 +603,21 @@ YOUR TASKS FOR EACH ENTITY:
    - Then supplement with web search results if they add value
    - Prioritize CONTEXT DOCUMENT over generic/weak web search results
 
-7. **Generate Coherent Description**:
-   - Write 2-3 sentences describing who/what this entity is
+7. **Generate Entity Bio** (event-agnostic):
+   - Write 2-3 sentences describing who/what this entity IS (timeless biographical information)
    - PRIORITIZE facts from CONTEXT DOCUMENT (user-provided URLs) over web search results
    - Use specific details: instruments played, musical style, notable collaborations, achievements
+   - NEVER reference "this event", "this jam session", "this show", "hosting this", "performing at this"
    - NEVER use filler like "is an entity connected to" or "specific details not provided"
+   - Focus on: background, style, notable works, achievements, general expertise
    - If no useful information exists, set is_relevant to false rather than writing vague descriptions
+
+8. **Generate Event Role** (event-specific, optional):
+   - Brief phrase describing the entity's role AT THIS SPECIFIC EVENT
+   - Examples: "Hosting jam session", "Headlining", "Guest DJ", "Opening act", "Performing on saxophone"
+   - Only include if CONTEXT DOCUMENT or POSTER TEXT explicitly mentions a specific role
+   - Can be null/empty if no specific role is mentioned (entity is just a performer/participant)
+   - Keep it concise (1-2 phrases max)
 
 Return JSON array with one object per entity:
 [
@@ -616,14 +625,18 @@ Return JSON array with one object per entity:
     "index": 0,
     "is_relevant": true/false,
     "confidence": 0.0-1.0,
-    "consolidated_description": "2-3 sentence description using actual facts",
+    "consolidated_description": "2-3 sentence event-agnostic biography (timeless facts about the entity)",
+    "event_role": "Brief event-specific role or null if not applicable",
     "key_facts": ["fact1", "fact2", "fact3"],
     "filtered_data": {{
       "spotify": {{
         "url": "https://open.spotify.com/artist/...",
+        "uri": "spotify:artist:...",
         "genres": ["genre1", "genre2"],  // Use Spotify genres as-is, don't infer or guess genres
         "followers": 12345,
-        "popularity": 85
+        "popularity": 85,
+        "top_tracks": [],  // Preserve top_tracks array from raw_enrichment_results if available
+        "albums": []  // Preserve albums array from raw_enrichment_results if available
       }},
       "social_media": {{
         "website": "https://...",
@@ -670,7 +683,10 @@ CRITICAL:
             # Parse response
             consolidated_entities = self._parse_batch_response(
                 response,
-                entities
+                entities,
+                vision_context,
+                poster_text,
+                context_document
             )
             
             # Filter to only relevant entities
@@ -693,7 +709,10 @@ CRITICAL:
     def _parse_batch_response(
         self,
         response: str,
-        original_entities: List[Dict[str, Any]]
+        original_entities: List[Dict[str, Any]],
+        vision_context: Dict[str, Any],
+        poster_text: str,
+        context_document: str
     ) -> List[Dict[str, Any]]:
         """
         Parse LLM batch consolidation response.
@@ -702,6 +721,12 @@ CRITICAL:
         @type response: str
         @param original_entities: Original entities list (for fallback)
         @type original_entities: List[Dict[str, Any]]
+        @param vision_context: Vision analysis context (for fallback)
+        @type vision_context: Dict[str, Any]
+        @param poster_text: OCR text from the poster (for fallback)
+        @type poster_text: str
+        @param context_document: Context document scraped from user-provided URL (for fallback)
+        @type context_document: str
         @return: Parsed consolidated entities
         @rtype: List[Dict[str, Any]]
         """
@@ -738,11 +763,11 @@ CRITICAL:
                 return result
             else:
                 logger.warning("No JSON array found in batch consolidation response")
-                return self._batch_fallback(original_entities, {}, '', '')
+                return self._batch_fallback(original_entities, vision_context, poster_text, context_document)
                 
         except json.JSONDecodeError as e:
             logger.warning(f"Failed to parse batch consolidation JSON: {e}")
-            return self._batch_fallback(original_entities, {}, '', '')
+            return self._batch_fallback(original_entities, vision_context, poster_text, context_document)
     
     def _batch_fallback(
         self,

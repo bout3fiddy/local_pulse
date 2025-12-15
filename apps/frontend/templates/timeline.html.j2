@@ -607,6 +607,12 @@
             </div>
                             {% endif %}
                             
+                            {% if performer.event_role %}
+                            <div class="performer-event-role" style="font-size: 0.75em; color: var(--accent-color); margin-bottom: 0.4em; font-weight: 500;">
+                                {{ performer.event_role|upper }}
+                            </div>
+                            {% endif %}
+                            
                             {% if performer.description %}
                             <div class="performer-description hover-effect">{{ performer.description }}</div>
                             {% endif %}

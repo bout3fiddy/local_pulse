@@ -809,7 +809,24 @@ class Database:
                 """, poster_id)
             
             if not event_row:
-                logger.warning(f"Event not found: {poster_id}")
+                if event_id:
+                    logger.warning(
+                        f"Event not found: poster_id={poster_id}, event_id={event_id} "
+                        f"(poster may not exist, not enriched, or event_id doesn't match)"
+                    )
+                else:
+                    logger.warning(
+                        f"Event not found: poster_id={poster_id} "
+                        f"(poster may not exist, not enriched, or has no events)"
+                    )
+                return None
+            
+            # Check if event_id was provided but didn't match (LEFT JOIN returns NULL event fields)
+            if event_id and event_row.get('event_id') is None:
+                logger.warning(
+                    f"Event ID mismatch: poster_id={poster_id}, provided event_id={event_id} "
+                    f"(poster exists but event_id doesn't match any events for this poster)"
+                )
                 return None
             
             # DEBUG: Log raw event fields from query
@@ -826,7 +843,7 @@ class Database:
             entity_rows = await conn.fetch("""
                 SELECT 
                     entity_id, name, entity_type, confidence,
-                    is_musical, description, search_query,
+                    is_musical, description, event_role, search_query,
                     social_media::text as social_media_text,
                     google_places::text as google_places_text,
                     spotify::text as spotify_text,
@@ -1022,6 +1039,7 @@ class Database:
                     confidence=row.get('confidence'),
                     is_musical=row.get('is_musical', False),
                     description=row.get('description'),
+                    event_role=row.get('event_role'),
                     social_media=social_media if isinstance(social_media, dict) else None,
                     google_places=google_places if isinstance(google_places, dict) else None,
                     spotify=spotify if isinstance(spotify, dict) else None,

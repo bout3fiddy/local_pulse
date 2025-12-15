@@ -341,10 +341,18 @@ class DeepEnrichmentProcessor:
                     # Find matching enriched entity
                     for i, enriched in enumerate(enriched_entities):
                         if enriched['name'] == consolidated.get('name'):
-                            # Update description from consolidation
+                            # Update description from consolidation (event-agnostic bio)
                             if consolidated.get('consolidated_description'):
                                 enriched_entities[i]['description'] = consolidated['consolidated_description']
                                 logger.info(f"      📝 Updated description for {enriched['name']}: {consolidated['consolidated_description'][:100]}...")
+                            
+                            # Update event_role from consolidation (event-specific role)
+                            if consolidated.get('event_role'):
+                                enriched_entities[i]['event_role'] = consolidated['event_role']
+                                logger.info(f"      🎭 Updated event_role for {enriched['name']}: {consolidated['event_role']}")
+                            elif 'event_role' in consolidated:
+                                # Explicitly set to None if consolidation returned null/empty event_role
+                                enriched_entities[i]['event_role'] = None
                             # Update filtered data (only if consolidation returned meaningful data)
                             if consolidated.get('filtered_data'):
                                 filtered = consolidated['filtered_data']
@@ -354,7 +362,47 @@ class DeepEnrichmentProcessor:
                                 if spotify_from_consolidation and isinstance(spotify_from_consolidation, dict):
                                     # Check if consolidation returned meaningful Spotify data (has url or uri field)
                                     if spotify_from_consolidation.get('url') or spotify_from_consolidation.get('uri'):
-                                        enriched_entities[i]['spotify'] = spotify_from_consolidation
+                                        # Preserve web URL format - if consolidation returned URI in url field, fix it
+                                        original_spotify = enriched_entities[i].get('spotify', {})
+                                        consolidated_spotify = spotify_from_consolidation.copy()
+                                        
+                                        # Ensure URL is web format, not URI format
+                                        url = consolidated_spotify.get('url', '')
+                                        if url and url.startswith('spotify:'):
+                                            # Consolidation returned URI in url field - extract artist ID and convert to web URL
+                                            if ':' in url:
+                                                artist_id = url.split(':')[-1]
+                                                consolidated_spotify['url'] = f"https://open.spotify.com/artist/{artist_id}"
+                                                logger.debug(f"      🔧 Fixed Spotify URL format for {enriched['name']} (URI → web URL)")
+                                            else:
+                                                # Fallback: use original web URL if available
+                                                if original_spotify.get('url') and original_spotify['url'].startswith('https://'):
+                                                    consolidated_spotify['url'] = original_spotify['url']
+                                        
+                                        # Preserve URI field if original had it
+                                        if original_spotify.get('uri') and not consolidated_spotify.get('uri'):
+                                            consolidated_spotify['uri'] = original_spotify['uri']
+                                        
+                                        # Preserve top_tracks and albums from original if consolidation didn't include them or returned empty
+                                        # Check if consolidation has meaningful top_tracks (non-empty list)
+                                        consolidated_tracks = consolidated_spotify.get('top_tracks', [])
+                                        original_tracks = original_spotify.get('top_tracks', [])
+                                        if (not consolidated_tracks or (isinstance(consolidated_tracks, list) and len(consolidated_tracks) == 0)) and original_tracks and isinstance(original_tracks, list) and len(original_tracks) > 0:
+                                            consolidated_spotify['top_tracks'] = original_tracks
+                                            logger.debug(f"      🔧 Preserved top_tracks for {enriched['name']} ({len(original_tracks)} tracks)")
+                                        
+                                        consolidated_albums = consolidated_spotify.get('albums', [])
+                                        original_albums = original_spotify.get('albums', [])
+                                        if (not consolidated_albums or (isinstance(consolidated_albums, list) and len(consolidated_albums) == 0)) and original_albums and isinstance(original_albums, list) and len(original_albums) > 0:
+                                            consolidated_spotify['albums'] = original_albums
+                                            logger.debug(f"      🔧 Preserved albums for {enriched['name']} ({len(original_albums)} albums)")
+                                        
+                                        # Preserve other fields that might be missing
+                                        for key in ['name', 'followers', 'popularity']:
+                                            if key not in consolidated_spotify and key in original_spotify:
+                                                consolidated_spotify[key] = original_spotify[key]
+                                        
+                                        enriched_entities[i]['spotify'] = consolidated_spotify
                                         logger.info(f"      🎵 Updated Spotify data for {enriched['name']}")
                                     else:
                                         # Consolidation returned empty Spotify dict - preserve original
@@ -550,15 +598,15 @@ class DeepEnrichmentProcessor:
         if not extra_descriptions:
             return events
         
-        # Merge into first event's description
+        # Merge into first event's description only (for multi-day/series events, this is the main event)
         merged_desc = '\n\n'.join(extra_descriptions)
-        for event in events:
-            existing_desc = event.get('description', '').strip()
+        if events:
+            existing_desc = events[0].get('description', '').strip()
             if existing_desc:
-                event['description'] = f"{existing_desc}\n\n{merged_desc}"
+                events[0]['description'] = f"{existing_desc}\n\n{merged_desc}"
             else:
-                event['description'] = merged_desc
-        logger.info(f"   Merged {len(extra_descriptions)} event-type descriptions into event")
+                events[0]['description'] = merged_desc
+        logger.info(f"   Merged {len(extra_descriptions)} event-type descriptions into first event")
         
         return events
     
@@ -1069,13 +1117,14 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                     await conn.execute("""
                         INSERT INTO entities (
                             poster_id, name, entity_type, confidence,
-                            description, search_query,
+                            description, event_role, search_query,
                             social_media, spotify, google_places,
                             enriched_at, enrichment_version
-                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)
+                        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
                         ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
                             confidence = EXCLUDED.confidence,
                             description = EXCLUDED.description,
+                            event_role = EXCLUDED.event_role,
                             search_query = EXCLUDED.search_query,
                             social_media = EXCLUDED.social_media,
                             spotify = EXCLUDED.spotify,
@@ -1089,6 +1138,7 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                         entity['entity_type'],
                         entity.get('confidence', 0.9),
                         entity.get('description', ''),
+                        entity.get('event_role'),  # Can be None
                         entity.get('search_query', ''),
                         json.dumps(entity.get('social_media', {})),
                         json.dumps(entity.get('spotify', {})),
@@ -1258,7 +1308,7 @@ Respond with ONLY "USEFUL" or "FILLER"."""
                                 description,
                                 schedule_for_date,
                                 dt,  # Individual date for this event record
-                                datetimes_to_store,  # Full list for reference
+                                [dt],  # Store only this record's date (not full list) to avoid redundancy
                                 location,
                                 performers,
                                 json.dumps(pricing),
