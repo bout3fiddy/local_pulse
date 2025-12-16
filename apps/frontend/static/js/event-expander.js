@@ -1415,8 +1415,13 @@
                     }
                 } else if (artist.spotify && artist.spotify.url) {
                     // Profile exists but is empty - log warning but don't display
+                    // Handle case where followers is a dict object {total: N} (Spotify API format)
+                    let followers = artist.spotify.followers || 0;
+                    if (typeof followers === 'object' && followers !== null && 'total' in followers) {
+                        followers = followers.total || 0;
+                    }
                     console.warn(`Spotify profile rejected (empty): ${artist.name || 'Unknown'}`, {
-                        followers: artist.spotify.followers || 0,
+                        followers: followers,
                         popularity: artist.spotify.popularity || 0,
                         tracks: artist.spotify.top_tracks ? artist.spotify.top_tracks.length : 0,
                         albums: artist.spotify.albums ? artist.spotify.albums.length : 0
@@ -1740,7 +1745,11 @@
         const hasAlbums = spotifyData.albums && Array.isArray(spotifyData.albums) && spotifyData.albums.length > 0;
         
         // Check for sufficient followers and popularity
-        const followers = spotifyData.followers || 0;
+        // Handle case where followers is a dict object {total: N} (Spotify API format)
+        let followers = spotifyData.followers || 0;
+        if (typeof followers === 'object' && followers !== null && 'total' in followers) {
+            followers = followers.total || 0;
+        }
         const popularity = spotifyData.popularity || 0;
         const hasSufficientFollowers = followers >= 10 && popularity >= 5;
         

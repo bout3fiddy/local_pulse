@@ -181,7 +181,14 @@
             console.log(`[Likes] ${data.liked ? 'Liked' : 'Unliked'} event ${posterId}`);
             
         } catch (error) {
-            // On error, revert and sync all buttons
+            // On error (network failure, timeout, etc.), revert optimistic update
+            // Restore userLikes to previous state
+            if (wasLiked) {
+                userLikes.add(posterId);
+            } else {
+                userLikes.delete(posterId);
+            }
+            // Sync all buttons to reflect reverted state
             updateAllLikeButtons();
             console.error('[Likes] Failed to toggle like:', error);
         }
