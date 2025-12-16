@@ -12,6 +12,7 @@
     let userLikes = new Set();
     let likeCounts = {};
     let isInitialized = false;
+    let clickHandlersSetup = false;
     
     /**
      * Initialize the likes system.
@@ -22,16 +23,14 @@
         
         // Wait for Auth to be ready
         if (!window.Auth || !window.Auth.isAuthenticated()) {
-            // Not authenticated - still setup click handlers for auth prompt
-            setupClickHandlers();
+            // Not authenticated - click handlers already setup at module load
             return;
         }
         
         // Load user's liked events
         await loadUserLikes();
         
-        // Setup click handlers
-        setupClickHandlers();
+        // Click handlers already setup at module load - no need to setup again
         
         isInitialized = true;
         console.log('[Likes] System initialized');
@@ -60,8 +59,14 @@
     
     /**
      * Setup click handlers for all like buttons (both inline and overlay).
+     * Only sets up handlers once to prevent duplicate event listeners.
      */
     function setupClickHandlers() {
+        // Prevent duplicate handler registration
+        if (clickHandlersSetup) {
+            return;
+        }
+        
         // Use event delegation on the document
         // Must use capture: true to run BEFORE event-expander.js which also uses document delegation
         document.addEventListener('click', async function(e) {
@@ -85,6 +90,8 @@
             
             await toggleLike(posterId, likeButton);
         }, true);  // capture: true to run before event-expander.js
+        
+        clickHandlersSetup = true;
     }
     
     /**

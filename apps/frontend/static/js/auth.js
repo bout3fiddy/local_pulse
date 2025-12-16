@@ -81,10 +81,10 @@ async function initSupabase(url, anonKey) {
         }
         
         if (data?.session) {
-            currentUser = data.session.user;
+            // currentUser is already updated by onAuthStateChange listener (line 64)
+            // notifyAuthStateChange is already called by onAuthStateChange listener (line 66)
             // Clear the hash from URL
             window.history.replaceState(null, '', window.location.pathname);
-            notifyAuthStateChange(currentUser);
             return;
         }
     }
