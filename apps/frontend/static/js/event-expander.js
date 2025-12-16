@@ -71,6 +71,13 @@
                 return;
             }
             
+            // Don't handle clicks on like buttons (handled by likes.js)
+            const isLikeButton = e.target.closest('.like-button, .like-button-overlay, .pixel-heart');
+            if (isLikeButton) {
+                console.log('⏭️ Click on like button, ignoring in event-expander');
+                return;
+            }
+            
             // Don't handle clicks on interactive elements inside expansion
             if (e.target.closest('.expanded-share-btn')) {
                 return;
@@ -131,7 +138,9 @@
             }
             
             // Bind click handler directly to wrapper
-            wrapper.addEventListener('click', handleCardClick);
+            wrapper.addEventListener('click', function(e) {
+                handleCardClick(e);
+            });
             wrapper.style.cursor = 'pointer';
             
             // Debug: Log that handler was attached
@@ -276,6 +285,13 @@
             if (target.closest('.poster-view-details-btn')) {
                 wrapper.classList.remove('is-previewed');
                 expandCard(posterId, eventId);
+                return;
+            }
+            
+            // Ignore like buttons (handled by likes.js)
+            const isLikeInHandler = target.closest('.like-button, .like-button-overlay, .pixel-heart');
+            if (isLikeInHandler) {
+                console.log('⏭️ Click on like button, ignoring');
                 return;
             }
             

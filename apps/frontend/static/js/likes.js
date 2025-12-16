@@ -1,0 +1,222 @@
+/**
+ * Event Likes System
+ * 
+ * Handles like/unlike functionality for events using the Auth abstraction layer.
+ * Persists likes to backend and updates UI state.
+ */
+
+(function() {
+    'use strict';
+    
+    // Track liked posters for current user
+    let userLikes = new Set();
+    let likeCounts = {};
+    let isInitialized = false;
+    
+    /**
+     * Initialize the likes system.
+     * Called after Auth is initialized.
+     */
+    async function initLikes() {
+        if (isInitialized) return;
+        
+        // Wait for Auth to be ready
+        if (!window.Auth || !window.Auth.isAuthenticated()) {
+            // Not authenticated - still setup click handlers for auth prompt
+            setupClickHandlers();
+            return;
+        }
+        
+        // Load user's liked events
+        await loadUserLikes();
+        
+        // Setup click handlers
+        setupClickHandlers();
+        
+        isInitialized = true;
+        console.log('[Likes] System initialized');
+    }
+    
+    /**
+     * Load current user's liked events from backend.
+     */
+    async function loadUserLikes() {
+        if (!window.Auth || !window.Auth.isAuthenticated()) return;
+        
+        try {
+            const response = await window.Auth.authFetch('/api/users/me');
+            if (response.ok) {
+                const data = await response.json();
+                userLikes = new Set(data.likes.map(like => like.poster_id));
+                
+                // Update UI for liked events
+                updateAllLikeButtons();
+                console.log(`[Likes] Loaded ${userLikes.size} liked events`);
+            }
+        } catch (error) {
+            console.error('[Likes] Failed to load user likes:', error);
+        }
+    }
+    
+    /**
+     * Setup click handlers for all like buttons (both inline and overlay).
+     */
+    function setupClickHandlers() {
+        // Use event delegation on the document
+        // Must use capture: true to run BEFORE event-expander.js which also uses document delegation
+        document.addEventListener('click', async function(e) {
+            // Handle both .like-button and .like-button-overlay
+            const likeButton = e.target.closest('.like-button, .like-button-overlay');
+            if (!likeButton) return;
+            
+            console.log('[Likes] Heart button clicked');
+            e.preventDefault();
+            e.stopImmediatePropagation(); // Stop other document handlers (event-expander.js)
+            
+            const posterId = likeButton.dataset.posterId;
+            if (!posterId) return;
+            
+            // Check if user is authenticated
+            if (!window.Auth || !window.Auth.isAuthenticated()) {
+                // Prompt to sign in
+                showAuthPrompt();
+                return;
+            }
+            
+            await toggleLike(posterId, likeButton);
+        });
+    }
+    
+    /**
+     * Show prompt to sign in - opens multi-provider login modal.
+     */
+    function showAuthPrompt() {
+        // Show the login modal (multi-provider selector)
+        if (window.LoginModal && window.LoginModal.show) {
+            window.LoginModal.show();
+        } else {
+            // Fallback: direct Google sign-in if modal not loaded
+            if (window.Auth && window.Auth.signInWithGoogle) {
+                window.Auth.signInWithGoogle().catch(error => {
+                    console.error('[Likes] Sign-in failed:', error);
+                });
+            } else {
+                alert('Please sign in to like events');
+            }
+        }
+    }
+    
+    /**
+     * Toggle like status for a poster.
+     */
+    async function toggleLike(posterId, button) {
+        const wasLiked = userLikes.has(posterId);
+        
+        // Optimistic UI update
+        if (wasLiked) {
+            userLikes.delete(posterId);
+            button.classList.remove('liked');
+        } else {
+            userLikes.add(posterId);
+            button.classList.add('liked');
+        }
+        
+        try {
+            const response = await window.Auth.authFetch(`/api/events/${posterId}/like`, {
+                method: 'POST'
+            });
+            
+            if (!response.ok) {
+                // Revert on error
+                if (wasLiked) {
+                    userLikes.add(posterId);
+                    button.classList.add('liked');
+                } else {
+                    userLikes.delete(posterId);
+                    button.classList.remove('liked');
+                }
+                throw new Error('Failed to toggle like');
+            }
+            
+            const data = await response.json();
+            
+            // Update count if shown
+            const countEl = button.querySelector('.like-count');
+            if (countEl && data.count > 0) {
+                countEl.textContent = data.count;
+                countEl.style.display = 'inline';
+            } else if (countEl) {
+                countEl.style.display = 'none';
+            }
+            
+            console.log(`[Likes] ${data.liked ? 'Liked' : 'Unliked'} event ${posterId}`);
+            
+        } catch (error) {
+            console.error('[Likes] Failed to toggle like:', error);
+        }
+    }
+    
+    /**
+     * Update all like buttons based on userLikes set.
+     */
+    function updateAllLikeButtons() {
+        // Handle both inline and overlay like buttons
+        document.querySelectorAll('.like-button, .like-button-overlay').forEach(button => {
+            const posterId = button.dataset.posterId;
+            if (posterId && userLikes.has(posterId)) {
+                button.classList.add('liked');
+            } else {
+                button.classList.remove('liked');
+            }
+        });
+    }
+    
+    /**
+     * Check like status for a poster (for lazy loading).
+     */
+    async function checkLikeStatus(posterId) {
+        try {
+            const response = await fetch(`/api/events/${posterId}/like`);
+            if (response.ok) {
+                const data = await response.json();
+                if (data.liked) {
+                    userLikes.add(posterId);
+                }
+                likeCounts[posterId] = data.count;
+                return data;
+            }
+        } catch (error) {
+            console.error('[Likes] Failed to check like status:', error);
+        }
+        return { liked: false, count: 0 };
+    }
+    
+    // Initialize when Auth is ready
+    if (window.Auth) {
+        window.Auth.onAuthStateChanged(function(user) {
+            if (user) {
+                loadUserLikes();
+            } else {
+                // Clear likes when signed out
+                userLikes.clear();
+                updateAllLikeButtons();
+            }
+        });
+    }
+    
+    // Setup click handlers immediately (even before auth)
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setupClickHandlers);
+    } else {
+        setupClickHandlers();
+    }
+    
+    // Expose for external use
+    window.Likes = {
+        init: initLikes,
+        checkStatus: checkLikeStatus,
+        isLiked: (posterId) => userLikes.has(posterId),
+        refresh: loadUserLikes
+    };
+})();
+
