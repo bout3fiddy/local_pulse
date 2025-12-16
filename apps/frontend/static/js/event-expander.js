@@ -326,6 +326,13 @@
             // Get event_id for multi-date events
             const eventId = wrapper.dataset.eventId || null;
             
+            // Ignore clicks when text is selected (prevents card collapse when copying text)
+            const selection = window.getSelection();
+            if (selection && selection.toString().trim().length > 0) {
+                console.log('⏭️ Text is selected, ignoring click to prevent card collapse');
+                return;
+            }
+            
             // Don't process clicks on interactive elements inside expansion
             const target = e.target;
             
@@ -354,6 +361,7 @@
             
             // Ignore other interactive elements
             if (target.closest('.expanded-share-btn') ||
+                target.closest('.expanded-close-btn') ||
                 target.closest('a') ||
                 (target.closest('button') && !target.closest('.poster-view-details-btn'))) {
                 console.log('⏭️ Click on interactive element, ignoring');
@@ -1199,6 +1207,9 @@
         
         let html = '<div class="expanded-content-inner">';
         
+        // Add close button at top right
+        html += `<button class="expanded-close-btn" aria-label="Close">✕</button>`;
+        
         // Add event title at top of expanded panel
         html += `<h2 class="expanded-event-title">${escapeHtml(event.title)}</h2>`;
         
@@ -1458,6 +1469,22 @@
         
         // Sanitize HTML with DOMPurify for XSS protection
         container.innerHTML = sanitizeHtmlContent(html);
+        
+        // Add close button handler
+        const closeBtn = container.querySelector('.expanded-close-btn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Find poster ID from wrapper
+                const wrapper = container.closest('.poster-card-wrapper');
+                if (wrapper) {
+                    const posterId = wrapper.dataset.posterId;
+                    const eventId = wrapper.dataset.eventId || null;
+                    const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
+                    collapseCard(cardIdentifier);
+                }
+            });
+        }
         
         // Check for URL overflow and apply marquee if needed
         requestAnimationFrame(() => {
