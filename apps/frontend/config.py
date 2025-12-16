@@ -1,11 +1,4 @@
-"""
-Frontend configuration.
-
-@summary: Configuration for the Local Pulse frontend web application.
-
-Database: Always uses Supabase (SUPABASE_DATABASE_URL from env or Secret Manager)
-Auth: Always uses Supabase Auth
-"""
+"""Frontend configuration."""
 
 import os
 import logging

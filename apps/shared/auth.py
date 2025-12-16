@@ -1,10 +1,4 @@
-"""
-Authentication dependency using Supabase Auth.
-
-All authentication uses Supabase JWT tokens verified via the Supabase client.
-
-@summary: Supabase auth dependency for FastAPI.
-"""
+"""Supabase auth dependency for FastAPI."""
 import logging
 from typing import Optional, Dict, Any
 

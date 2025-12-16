@@ -1,21 +1,6 @@
 {% extends "base.html.j2" %}
 
-{% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
-
-{% block og_meta %}
-{{ super() }}
-<meta property="og:title" content="{{ event.title }}">
-<meta property="og:type" content="website">
-<meta property="og:url" content="{{ canonical_url }}">
-{% if poster_url %}
-<meta property="og:image" content="{{ poster_url }}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ event.title }} poster">
-{% endif %}
-{% if event.description %}
-<meta property="og:description" content="{{ event.description }}">
-{% else %}
+{% macro generate_share_vars(event, vision_context) %}
 {% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
 {% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
 {% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
@@ -33,6 +18,31 @@
         {% set pricing_str = event.pricing %}
     {% endif %}
 {% endif %}
+{{ caller(event_type=event_type, date_str=date_str, time_str=time_str, pricing_str=pricing_str) }}
+{% endmacro %}
+
+{% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
+
+{% block og_meta %}
+{{ super() }}
+<meta property="og:title" content="{{ event.title }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ canonical_url }}">
+{% if poster_url %}
+<meta property="og:image" content="{{ poster_url }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ event.title }} poster">
+{% endif %}
+{% if event.description %}
+<meta property="og:description" content="{{ event.description }}">
+{% else %}
+{% call generate_share_vars(event, vision_context) %}
+{% set event_type = event_type %}
+{% set date_str = date_str %}
+{% set time_str = time_str %}
+{% set pricing_str = pricing_str %}
+{% endcall %}
 {% set share_description = event_type ~ " event on " ~ date_str %}
 {% if time_str %}
     {% set share_description = share_description ~ " at " ~ time_str %}
@@ -744,23 +754,12 @@
 <script src="/static/js/hover-effect-standalone.js?v=4"></script>
 
 {# Generate share data for JSON block #}
-{% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
-{% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
-{% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
-{% set pricing_str = "" %}
-{% if event.pricing %}
-    {% if event.pricing is mapping %}
-        {% if event.pricing.free %}
-            {% set pricing_str = "Free entry" %}
-        {% elif event.pricing.min is not none and event.pricing.max is not none %}
-            {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
-        {% elif event.pricing.amount %}
-            {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
-        {% endif %}
-    {% elif event.pricing is string %}
-        {% set pricing_str = event.pricing %}
-    {% endif %}
-{% endif %}
+{% call generate_share_vars(event, vision_context) %}
+{% set event_type = event_type %}
+{% set date_str = date_str %}
+{% set time_str = time_str %}
+{% set pricing_str = pricing_str %}
+{% endcall %}
 
 {# Build share text with all event details (continuous sentence, like OG description) #}
 {% set full_share_text = "Check this " ~ event_type ~ " event" %}
