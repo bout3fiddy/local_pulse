@@ -18,7 +18,7 @@ from apps.ingestion.api.dependencies import (
     get_db_pool, 
     get_ingestion_pipeline, 
     get_combined_processor,
-    verify_firebase_token,
+    verify_upload_token,
 )
 from apps.ingestion.api.models import (
     HealthResponse,
@@ -117,16 +117,16 @@ async def upload_poster(
     extra_context: str = Form(None),
     ticketing_url: str = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),
-    user_email: str = Depends(verify_firebase_token)
+    user_email: str = Depends(verify_upload_token)
 ):
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
     
-    Requires Firebase authentication - only whitelisted emails can upload.
+    Requires Supabase authentication - only whitelisted emails can upload.
     
     Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision, no Moondream)
     
-    - **Authorization**: Bearer <firebase_id_token>
+    - **Authorization**: Bearer <supabase_jwt_token>
     - **file**: Image file (JPEG, PNG) max 20MB
     - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
     - **location_hint**: Optional location hint for venue resolution (max 255 chars)

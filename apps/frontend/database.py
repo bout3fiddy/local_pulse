@@ -260,12 +260,22 @@ class Database:
         @raise Exception: If connection fails
         """
         try:
-            self.pool = await asyncpg.create_pool(
-                settings.database_url,
-                min_size=2,
-                max_size=10,
-                command_timeout=60
-            )
+            # Supabase uses pgbouncer which doesn't support prepared statements
+            # Detect Supabase by checking for 'supabase' or 'pooler' in the URL
+            is_supabase = 'supabase' in settings.database_url or 'pooler' in settings.database_url
+            
+            pool_kwargs = {
+                'min_size': 2,
+                'max_size': 10,
+                'command_timeout': 60,
+            }
+            
+            if is_supabase:
+                # Disable statement cache for pgbouncer compatibility
+                pool_kwargs['statement_cache_size'] = 0
+                logger.info("🔌 Supabase detected: disabled statement caching for pgbouncer")
+            
+            self.pool = await asyncpg.create_pool(settings.database_url, **pool_kwargs)
             logger.info(f"✅ Connected to PostgreSQL database")
             
             # Initialize GCS client
@@ -1332,6 +1342,173 @@ class Database:
                     return await self.get_event_detail(row_poster_id)
             
             return None
+
+    # =========================================================================
+    # User Likes Methods (for Supabase integration)
+    # =========================================================================
+    
+    async def get_like(self, user_id: str, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Check if user has liked a poster.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: Optional[Dict[str, Any]]
+        @return: Like record if exists, None otherwise
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM event_likes WHERE user_id = $1 AND poster_id = $2",
+                user_id, poster_id
+            )
+            return dict(row) if row else None
+    
+    async def create_like(self, user_id: str, poster_id: str) -> Dict[str, Any]:
+        """
+        Create a like for a poster.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: Dict[str, Any]
+        @return: Created like record
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO event_likes (user_id, poster_id)
+                VALUES ($1, $2)
+                RETURNING *
+                """,
+                user_id, poster_id
+            )
+            logger.info(f"❤️  User {user_id[:8]}... liked poster {poster_id[:8]}...")
+            return dict(row)
+    
+    async def delete_like(self, user_id: str, poster_id: str) -> bool:
+        """
+        Remove a like from a poster.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: bool
+        @return: True if deleted, False if not found
+        """
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                "DELETE FROM event_likes WHERE user_id = $1 AND poster_id = $2",
+                user_id, poster_id
+            )
+            deleted = result == "DELETE 1"
+            if deleted:
+                logger.info(f"💔 User {user_id[:8]}... unliked poster {poster_id[:8]}...")
+            return deleted
+    
+    async def get_user_likes(self, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Get all posters liked by a user.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @rtype: List[Dict[str, Any]]
+        @return: List of liked poster summaries
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT 
+                    p.poster_id,
+                    e.title,
+                    e.event_datetime,
+                    e.location,
+                    el.created_at as liked_at
+                FROM event_likes el
+                JOIN posters p ON el.poster_id = p.poster_id
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                WHERE el.user_id = $1
+                ORDER BY el.created_at DESC
+                """,
+                user_id
+            )
+            return [dict(row) for row in rows]
+    
+    async def get_poster_like_count(self, poster_id: str) -> int:
+        """
+        Get total number of likes for a poster.
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: int
+        @return: Number of likes
+        """
+        async with self.pool.acquire() as conn:
+            count = await conn.fetchval(
+                "SELECT COUNT(*) FROM event_likes WHERE poster_id = $1",
+                poster_id
+            )
+            return count or 0
+    
+    async def get_user_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get user profile from database.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @rtype: Optional[Dict[str, Any]]
+        @return: User profile or None if not found
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM user_profiles WHERE id = $1",
+                user_id
+            )
+            return dict(row) if row else None
+    
+    async def create_or_update_profile(
+        self, user_id: str, email: str, display_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Create or update user profile (upsert).
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type email: str
+        @param email: User email
+        
+        @type display_name: Optional[str]
+        @param display_name: Display name
+        
+        @rtype: Dict[str, Any]
+        @return: User profile
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO user_profiles (id, display_name, updated_at)
+                VALUES ($1, $2, now())
+                ON CONFLICT (id) DO UPDATE SET
+                    display_name = COALESCE($2, user_profiles.display_name),
+                    updated_at = now()
+                RETURNING *
+                """,
+                user_id, display_name
+            )
+            return dict(row)
 
 
 # Global database instance

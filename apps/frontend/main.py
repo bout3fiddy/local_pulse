@@ -23,7 +23,9 @@ import json
 import os
 
 from apps.frontend.database import db
-from apps.frontend.config import get_settings
+from apps.frontend.config import get_settings, get_supabase_url, get_supabase_anon_key
+from apps.shared.auth import get_current_user, get_optional_user
+from fastapi import Depends
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -54,20 +56,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         
         # Content Security Policy - restricts sources for scripts, styles, etc.
         # Note: 'unsafe-inline' needed for inline styles (CSS-in-JS patterns)
-        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), gstatic (Firebase), apis.google.com (Google Sign-In)
-        # frame-src allows Spotify embeds, Google Sign-In popup, and Firebase Auth popup (firebaseapp.com)
-        # connect-src allows Firebase auth, Google APIs, Cloud Run services (ingestion API), and localhost for local dev
-        connect_src = "'self' https://*.googleapis.com https://*.firebaseapp.com https://*.firebaseio.com https://*.run.app https://apis.google.com"
-        if os.getenv("LOCAL_MODE") == "true":
-            connect_src += " http://localhost:* ws://localhost:*"
+        # script-src includes CDNs used: cdnjs (GSAP, Cropper), unpkg (SplitType), apis.google.com (Google Sign-In popup), jsdelivr (Supabase)
+        # frame-src allows Spotify embeds, Google Sign-In popup, and Supabase Auth
+        # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
+        connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co http://localhost:* ws://localhost:* http://127.0.0.1:*"
         
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://www.gstatic.com https://apis.google.com; "
+            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
-            "frame-src https://open.spotify.com https://accounts.google.com https://*.firebaseapp.com; "
-            f"connect-src {connect_src} https://cdnjs.cloudflare.com https://www.gstatic.com; "
+            "frame-src https://open.spotify.com https://accounts.google.com https://*.supabase.co; "
+            f"connect-src {connect_src} https://cdnjs.cloudflare.com; "
             "font-src 'self';"
         )
         
@@ -614,8 +614,9 @@ async def landing_page(
                 "active_filters": active_filters,
                 "has_active_filters": has_active_filters,
                 "site_name": settings.app_name,
-                "local_mode": os.getenv("LOCAL_MODE") == "true",
-                "ingestion_api_url": settings.ingestion_api_url
+                "ingestion_api_url": settings.ingestion_api_url,
+                "supabase_url": get_supabase_url(),
+                "supabase_anon_key": get_supabase_anon_key()
             }
         )
     except Exception as e:
@@ -671,8 +672,9 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
                 "canonical_url": canonical_url,
-                "local_mode": os.getenv("LOCAL_MODE") == "true",
-                "ingestion_api_url": settings.ingestion_api_url
+                "ingestion_api_url": settings.ingestion_api_url,
+                "supabase_url": get_supabase_url(),
+                "supabase_anon_key": get_supabase_anon_key()
             }
         )
     except HTTPException:
@@ -793,8 +795,9 @@ async def event_page(request: Request, poster_id: str, event_id: Optional[str] =
                 "site_name": settings.app_name,
                 "site_url": settings.site_url,
                 "canonical_url": canonical_url,
-                "local_mode": os.getenv("LOCAL_MODE") == "true",
-                "ingestion_api_url": settings.ingestion_api_url
+                "ingestion_api_url": settings.ingestion_api_url,
+                "supabase_url": get_supabase_url(),
+                "supabase_anon_key": get_supabase_anon_key()
             }
         )
     except HTTPException:
@@ -933,8 +936,9 @@ async def about_page(request: Request):
             {
                 "request": request,
                 "site_name": settings.app_name,
-                "local_mode": os.getenv("LOCAL_MODE") == "true",
-                "ingestion_api_url": settings.ingestion_api_url
+                "ingestion_api_url": settings.ingestion_api_url,
+                "supabase_url": get_supabase_url(),
+                "supabase_anon_key": get_supabase_anon_key()
             }
         )
     except Exception as e:
@@ -952,6 +956,152 @@ async def favicon():
     """
     from fastapi.responses import Response
     return Response(status_code=204)
+
+
+# =============================================================================
+# Auth Configuration API (exposes auth mode and keys to frontend)
+# =============================================================================
+
+@app.get("/api/auth/config")
+async def get_auth_config():
+    """
+    Get authentication configuration for frontend.
+    
+    Returns Supabase auth configuration.
+    
+    @rtype: dict
+    @return: Supabase URL and anon key
+    """
+    return {
+        "provider": "supabase",
+        "supabase_url": get_supabase_url(),
+        "supabase_anon_key": get_supabase_anon_key()
+    }
+
+
+# =============================================================================
+# User Profile API
+# =============================================================================
+
+@app.get("/api/users/me")
+async def get_current_user_profile(user: dict = Depends(get_current_user)):
+    """
+    Get current user's profile.
+    
+    @type user: dict
+    @param user: Authenticated user from auth dependency
+    
+    @rtype: dict
+    @return: User profile with likes
+    """
+    profile = await db.get_user_profile(user["id"])
+    likes = await db.get_user_likes(user["id"])
+    
+    return {
+        "id": user["id"],
+        "email": user["email"],
+        "display_name": profile.get("display_name") if profile else None,
+        "likes_count": len(likes),
+        "likes": likes
+    }
+
+
+# =============================================================================
+# Event Likes API
+# =============================================================================
+
+@app.get("/api/events/{poster_id}/like")
+async def check_like(
+    poster_id: str,
+    user: dict = Depends(get_optional_user)
+):
+    """
+    Check if current user has liked an event.
+    
+    @type poster_id: str
+    @param poster_id: Poster ID (UUID)
+    
+    @type user: dict
+    @param user: Optional authenticated user
+    
+    @rtype: dict
+    @return: Like status and count
+    """
+    like_count = await db.get_poster_like_count(poster_id)
+    
+    if user:
+        like = await db.get_like(user["id"], poster_id)
+        return {
+            "liked": like is not None,
+            "count": like_count
+        }
+    
+    return {
+        "liked": False,
+        "count": like_count
+    }
+
+
+@app.post("/api/events/{poster_id}/like")
+async def toggle_like(
+    poster_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """
+    Toggle like on an event (like if not liked, unlike if already liked).
+    
+    @type poster_id: str
+    @param poster_id: Poster ID (UUID)
+    
+    @type user: dict
+    @param user: Authenticated user
+    
+    @rtype: dict
+    @return: New like status
+    """
+    existing = await db.get_like(user["id"], poster_id)
+    
+    if existing:
+        # Unlike
+        await db.delete_like(user["id"], poster_id)
+        liked = False
+    else:
+        # Like
+        await db.create_like(user["id"], poster_id)
+        liked = True
+    
+    count = await db.get_poster_like_count(poster_id)
+    
+    return {
+        "liked": liked,
+        "count": count
+    }
+
+
+@app.delete("/api/events/{poster_id}/like")
+async def remove_like(
+    poster_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """
+    Remove like from an event.
+    
+    @type poster_id: str
+    @param poster_id: Poster ID (UUID)
+    
+    @type user: dict
+    @param user: Authenticated user
+    
+    @rtype: dict
+    @return: Result status
+    """
+    deleted = await db.delete_like(user["id"], poster_id)
+    count = await db.get_poster_like_count(poster_id)
+    
+    return {
+        "deleted": deleted,
+        "count": count
+    }
 
 
 @app.get("/health")
