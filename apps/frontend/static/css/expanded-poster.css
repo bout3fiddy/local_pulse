@@ -2,10 +2,10 @@
 
 /* Expanded Card Wrapper State */
 .poster-card-wrapper.is-expanded {
-    /* Span 2 columns x 1 row in parent poster-wall grid */
-    grid-column: span 2;
-    grid-row: span 1; /* Changed from span 2 to span 1 */
-    z-index: 50;
+    /* Use CSS variables for flexibility - change --expansion-columns in :root to modify */
+    grid-column: span var(--expansion-columns);
+    grid-row: span var(--expansion-rows);
+    z-index: var(--z-poster-expanded);
     position: relative;
     
     /* Subtle depth effect without scaling to maintain edge-to-edge layout */
@@ -13,28 +13,25 @@
     perspective: 1000px;
     
     /* Enhanced shadow for depth */
-    box-shadow: 
-        0 25px 50px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
     
-    /* Internal layout: 2 columns side by side */
+    /* Internal layout: poster | info panel (1:2 ratio for 1x3 expansion) */
     display: grid;
-    grid-template-columns: 1fr 1fr; /* Equal columns - poster gets natural grid cell width */
-    grid-template-rows: 1fr; /* Single row, both columns same height */
+    grid-template-columns: var(--expansion-poster-ratio) var(--expansion-info-ratio);
+    grid-template-rows: 1fr;
     gap: 0;
     
-    /* Height: maintain aspect ratio based on actual column width */
-    /* With 1fr 1fr, first column = 50% of total width (2 grid cells) */
-    /* Use aspect-ratio to maintain poster proportions */
-    aspect-ratio: 4 / 3; /* 2 columns at 2:3 each = roughly 4:3 overall */
+    /* Dynamic aspect ratio based on expansion size */
+    aspect-ratio: var(--expansion-aspect);
     max-height: 80vh;
-    overflow: hidden; /* Clip content to bounds for edge-to-edge layout */
+    overflow: hidden;
     
     /* Use contain: layout and paint to clip content properly */
     contain: layout paint;
     
-    /* Bouncy spring transition */
-    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-                box-shadow 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    /* Bouncy spring transition using animation tokens */
+    transition: transform var(--animation-duration-slow) var(--animation-easing-bounce),
+                box-shadow var(--animation-duration-slow) var(--animation-easing-standard);
 }
 
 /* All non-expanded cards maintain natural order */
@@ -48,9 +45,16 @@
 }
 
 /* Right-edge expansion: position from right side */
+/* Uses calc() to dynamically position based on expansion column count */
 .poster-card-wrapper.is-expanded.is-right-edge {
-    grid-column-start: -3;  /* 3rd from end (2 columns before end) */
-    grid-column-end: -1;    /* End at last column */
+    grid-column-start: calc(-1 - var(--expansion-columns));
+    grid-column-end: -1;
+}
+
+/* Middle-column expansion: start from calculated column to avoid wrapping to next row */
+.poster-card-wrapper.is-expanded.is-middle-column {
+    grid-column-start: 1;
+    grid-column-end: span var(--expansion-columns);
 }
 
 /* Poster card inner takes left column */
@@ -114,18 +118,16 @@
 /* Fallback for browsers without color-mix support */
 @supports not (color-mix(in srgb, red, transparent)) {
     .poster-card-wrapper.is-expanded::before {
-        border: 2px solid rgba(149, 230, 203, 1);
-        box-shadow: 
-            0 0 20px rgba(149, 230, 203, 0.4),
-            0 0 40px rgba(149, 230, 203, 0.2);
+        border: 2px solid var(--accent-cyan);
+        box-shadow: 0 0 20px var(--accent-cyan-glow), 0 0 40px var(--accent-cyan-dim);
     }
-    
+
     .poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
         border: none;
-        box-shadow: 
+        box-shadow:
             0 20px 60px rgba(0, 0, 0, 0.6),
             0 10px 30px rgba(0, 0, 0, 0.4),
-            inset 0 0 30px rgba(149, 230, 203, 0.1);
+            inset 0 0 30px var(--accent-cyan-dim);
     }
 }
 
@@ -191,8 +193,8 @@
 
 /* Expanded Content Inner - appears below the existing card */
 .expanded-content-inner {
-    padding: 2em;
-    padding-top: 1.5em;
+    padding: var(--space-6);
+    padding-top: var(--space-5);
     border-top: 1px solid var(--border-color);
     background: var(--bg-secondary);
     position: relative;
@@ -202,65 +204,37 @@
     overflow: hidden; /* Clip any overflowing content */
 }
 
-/* Desktop Close Button */
-.expanded-close-btn {
-    position: absolute;
-    top: 1em;
-    right: 1em;
-    background: var(--bg-primary);
-    border: 2px solid var(--border-color);
-    color: var(--fg-secondary);
-    font-size: 1.5em;
+/* Active/Expanded state highlighting - visual cue that poster is expanded and clickable to close */
+.poster-card-wrapper.is-expanded > .poster-card-inner > .poster-card {
+    outline: 3px solid var(--accent-cyan);
+    outline-offset: -3px;
     cursor: pointer;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-    z-index: 100;
-    font-family: 'Berkeley Mono';
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-    padding: 0;
-    line-height: 1;
-}
-
-.expanded-close-btn:hover {
-    border-color: var(--accent-red);
-    color: var(--accent-red);
-    background: var(--bg-secondary);
-    transform: scale(1.1);
-}
-
-.expanded-close-btn:active {
-    transform: scale(0.95);
 }
 
 /* Content Grid - 2 column layout (Venue | Artists) */
 .expanded-content-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 2em;
-    margin-bottom: 2em;
+    gap: var(--space-6);
+    margin-bottom: var(--space-6);
 }
 
 /* Content Column */
 .expanded-content-column {
     display: flex;
     flex-direction: column;
-    gap: 1em;
+    gap: var(--space-4);
 }
 
 /* Quick Info Block */
 .expanded-quick-info {
-    margin-bottom: 1.5em;
+    margin-bottom: var(--space-5);
 }
 
 .expanded-info-item {
     display: flex;
-    gap: 0.75em;
-    margin-bottom: 0.75em;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
     font-size: 0.9em;
     color: var(--fg-primary);
 }
@@ -276,9 +250,9 @@
 
 /* Venue Section Styles */
 .expanded-venue-section {
-    margin-top: 2em;
-    margin-bottom: 2em;
-    padding: 1.5em;
+    margin-top: var(--space-6);
+    margin-bottom: var(--space-6);
+    padding: var(--space-5);
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
     border-radius: 4px;
@@ -955,31 +929,6 @@
     margin-bottom: 1em;
 }
 
-.expanded-artist-name {
-    font-family: 'Berkeley Mono';
-    font-size: 1.3em;
-    font-weight: 700;
-    color: var(--accent-cyan);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-bottom: 0.3em;
-    display: flex;
-    align-items: center;
-    gap: 0.75em;
-    flex-wrap: wrap;
-}
-
-
-/* Duplicate - keep first definition, this one adds overflow handling */
-.expanded-artist-card .expanded-artist-description {
-    color: var(--fg-secondary);
-    line-height: 1.6;
-    margin-bottom: 1em;
-    font-size: 0.9em;
-    word-wrap: break-word;
-    overflow-wrap: break-word;
-}
-
 .expanded-artist-genres {
     display: flex;
     flex-wrap: wrap;
@@ -1057,62 +1006,17 @@
     align-items: center;
 }
 
+/* Share button - inherits from .btn, only layout-specific overrides */
 .expanded-share-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5em;
-    padding: 0.8em 2em;
-    background: var(--bg-tertiary);
-    border: 2px solid var(--accent-cyan);
-    color: var(--accent-cyan);
-    font-family: 'Berkeley Mono';
-    font-size: 0.9em;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    width: auto;
     min-width: 140px;
     max-width: 200px;
-}
-
-.expanded-share-btn:hover {
-    background: var(--accent-cyan);
-    color: var(--bg-primary);
-    box-shadow: 0 0 20px rgba(149, 230, 203, 0.4);
 }
 
 .expanded-share-btn-icon {
     font-size: 1.1em;
 }
 
-/* Close Button */
-.expanded-close-btn {
-    position: absolute;
-    top: 1em;
-    right: 1em;
-    background: transparent;
-    border: 2px solid var(--border-color);
-    color: var(--fg-secondary);
-    font-size: 1.5em;
-    cursor: pointer;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-    z-index: 10;
-    font-family: 'Berkeley Mono';
-}
-
-.expanded-close-btn:hover {
-    border-color: var(--accent-red);
-    color: var(--accent-red);
-    transform: rotate(90deg);
-}
+/* Close Button - now uses .btn--close base class */
 
 /* Loading State */
 .expanded-loading {
@@ -1158,23 +1062,7 @@
     margin-bottom: 1em;
 }
 
-.expanded-error-retry {
-    padding: 0.6em 1.5em;
-    background: var(--accent-red);
-    border: none;
-    color: white;
-    font-family: 'Berkeley Mono';
-    font-weight: 700;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    transition: all 0.2s ease;
-}
-
-.expanded-error-retry:hover {
-    background: #dc2626;
-    transform: translateY(-1px);
-}
+/* Error retry button - now uses .btn--secondary base class */
 
 /* Mobile overlay - Base rule to ensure it's hidden on desktop */
 .mobile-event-overlay {
@@ -1218,7 +1106,7 @@
         right: 0;
         bottom: 0;
         background: var(--bg-secondary);
-        z-index: 9999;
+        z-index: var(--z-overlay-content);
         overflow-y: auto;
         overflow-x: hidden;
         -webkit-overflow-scrolling: touch;
@@ -1250,28 +1138,8 @@
         position: fixed;
         top: calc(0.75em + env(safe-area-inset-top, 0px));
         right: calc(0.75em + env(safe-area-inset-right, 0px));
-        background: var(--bg-primary);
-        border: 2px solid var(--border-color);
-        color: var(--fg-secondary);
-        font-size: 1.5em;
-        cursor: pointer;
-        width: 40px;
-        height: 40px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.2s ease;
-        z-index: 10000;
-        font-family: 'Berkeley Mono';
-        border-radius: 4px;
+        z-index: var(--z-modal);
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-    }
-    
-    .mobile-overlay-close:hover {
-        border-color: var(--accent-red);
-        color: var(--accent-red);
-        transform: rotate(90deg);
-        background: var(--bg-secondary);
     }
     
     /* Hide other cards when overlay is visible */
@@ -1293,11 +1161,11 @@
         max-width: 100%;
     }
     
-    /* Mobile-specific info row - smaller label width */
-    .mobile-event-overlay .expanded-info-row {
-        grid-template-columns: 60px minmax(0, 1fr) !important;
-        gap: 0.75em !important;
-        padding: 0.75em 0 !important;
+    /* Mobile-specific info row - use modifier class instead of !important */
+    .expanded-info-row--mobile {
+        grid-template-columns: 60px minmax(0, 1fr);
+        gap: var(--space-3);
+        padding: var(--space-3) 0;
         width: 100%;
         max-width: 100%;
     }
@@ -1357,14 +1225,6 @@
     .expanded-content-grid {
         grid-template-columns: 1fr;
         gap: 1em;
-    }
-    
-    .expanded-close-btn {
-        top: 0.5em;
-        right: 0.5em;
-        width: 35px;
-        height: 35px;
-        font-size: 1.2em;
     }
     
     .expanded-venue-name {

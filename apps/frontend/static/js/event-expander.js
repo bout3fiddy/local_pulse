@@ -12,6 +12,25 @@
     let expansionDataCache = new Map(); // Cache fetched event data
     let hasHover = false; // Will be set in init()
     
+    // Debug toggle - set to true to enable console logging
+    const DEBUG = false;
+    const log = (...args) => DEBUG && console.log(...args);
+    const warn = (...args) => DEBUG && console.warn(...args);
+    // Always log errors, regardless of DEBUG flag
+    
+    // Read CSS variables once at init time for performance
+    // These values are used for geometric calculations
+    let CSS_VARS = null;
+    
+    function initCssVars() {
+        const styles = getComputedStyle(document.documentElement);
+        CSS_VARS = {
+            edgeThreshold: parseFloat(styles.getPropertyValue('--edge-detection-threshold')) || 5,
+            bubbleMaxDelay: parseFloat(styles.getPropertyValue('--bubble-animation-max-delay')) || 200,
+            expansionColumns: parseInt(styles.getPropertyValue('--expansion-columns')) || 3,
+        };
+    }
+    
     /**
      * Check if current viewport is mobile (≤768px).
      * 
@@ -91,6 +110,9 @@
      * Initialize event expander on DOM ready.
      */
     function init() {
+        // Initialize CSS variable cache
+        initCssVars();
+        
         // Detect hover capability and add class to body for CSS targeting
         hasHover = window.matchMedia('(hover: hover)').matches;
         if (hasHover) {
@@ -108,21 +130,21 @@
             
             const posterId = wrapper.dataset.posterId;
             if (!posterId) {
-                console.warn('Wrapper missing data-poster-id attribute:', wrapper);
+                warn('Wrapper missing data-poster-id attribute:', wrapper);
                 return;
             }
             
             // Don't handle clicks on like buttons (handled by likes.js)
             const isLikeButton = e.target.closest('.like-button, .like-button-overlay, .pixel-heart');
             if (isLikeButton) {
-                console.log('⏭️ Click on like button, ignoring in event-expander');
+                log('⏭️ Click on like button, ignoring in event-expander');
                 return;
             }
             
             // Don't handle clicks within padding zone around like button overlay
             // Prevents card expansion when user tries to click like but misses slightly
             if (isClickNearLikeButton(wrapper, e.clientX, e.clientY)) {
-                console.log('⏭️ Click near like button overlay, ignoring in event-expander');
+                log('⏭️ Click near like button overlay, ignoring in event-expander');
                 return;
             }
             
@@ -175,13 +197,13 @@
         posterWrappers.forEach((wrapper, index) => {
             const card = wrapper.querySelector('.poster-card');
             if (!card) {
-                console.warn('No .poster-card found in wrapper');
+                warn('No .poster-card found in wrapper');
                 return;
             }
             
             const posterId = wrapper.dataset.posterId;
             if (!posterId) {
-                console.warn('Wrapper missing data-poster-id attribute:', wrapper);
+                warn('Wrapper missing data-poster-id attribute:', wrapper);
                 return;
             }
             
@@ -192,10 +214,10 @@
             wrapper.style.cursor = 'pointer';
             
             // Debug: Log that handler was attached
-            console.log(`✅ Attached click handler to card ${index + 1}: ${posterId}`);
+            log(`✅ Attached click handler to card ${index + 1}: ${posterId}`);
         });
         
-        console.log(`✅ Event expander initialized: ${posterWrappers.length} cards`);
+        log(`✅ Event expander initialized: ${posterWrappers.length} cards`);
         
         // Handle URL hash on page load
         handleUrlHash();
@@ -237,7 +259,7 @@
         
         // If we have a visible mobile overlay but we're now in desktop viewport
         if (overlay && overlay.classList.contains('is-visible') && !isMobileViewport()) {
-            console.log('🔄 Viewport changed to desktop - cleaning up mobile overlay');
+            log('🔄 Viewport changed to desktop - cleaning up mobile overlay');
             
             // Clean up mobile overlay
             overlay.classList.remove('is-visible');
@@ -274,7 +296,7 @@
         if (currentlyExpandedId && isMobileViewport()) {
             const wrapper = document.querySelector(`[data-poster-id="${currentlyExpandedId}"]`);
             if (wrapper && wrapper.classList.contains('is-expanded')) {
-                console.log('🔄 Viewport changed to mobile - collapsing desktop card');
+                log('🔄 Viewport changed to mobile - collapsing desktop card');
                 // Collapse the desktop card (user will need to click again for mobile overlay)
                 collapseCard(currentlyExpandedId);
             }
@@ -288,7 +310,7 @@
      * @param e: Click event
      */
     function handleCardClick(e) {
-        console.log('🔵 handleCardClick called', e.target, e.currentTarget);
+        log('🔵 handleCardClick called', e.target, e.currentTarget);
         try {
             // Get wrapper from currentTarget (works for both real and synthetic events)
             const wrapper = e.currentTarget;
@@ -309,7 +331,7 @@
             // Ignore clicks when text is selected (prevents card collapse when copying text)
             const selection = window.getSelection();
             if (selection && selection.toString().trim().length > 0) {
-                console.log('⏭️ Text is selected, ignoring click to prevent card collapse');
+                log('⏭️ Text is selected, ignoring click to prevent card collapse');
                 return;
             }
             
@@ -326,7 +348,7 @@
             // Ignore like buttons (handled by likes.js)
             const isLikeInHandler = target.closest('.like-button, .like-button-overlay, .pixel-heart');
             if (isLikeInHandler) {
-                console.log('⏭️ Click on like button, ignoring');
+                log('⏭️ Click on like button, ignoring');
                 return;
             }
             
@@ -334,17 +356,16 @@
             // Prevents card expansion when user tries to click like but misses slightly
             if (e.clientX !== undefined && e.clientY !== undefined) {
                 if (isClickNearLikeButton(wrapper, e.clientX, e.clientY)) {
-                    console.log('⏭️ Click near like button overlay, ignoring');
+                    log('⏭️ Click near like button overlay, ignoring');
                     return;
                 }
             }
             
-            // Ignore other interactive elements
+            // Ignore other interactive elements (but NOT the poster image - clicking it collapses)
             if (target.closest('.expanded-share-btn') ||
-                target.closest('.expanded-close-btn') ||
                 target.closest('a') ||
                 (target.closest('button') && !target.closest('.poster-view-details-btn'))) {
-                console.log('⏭️ Click on interactive element, ignoring');
+                log('⏭️ Click on interactive element, ignoring');
                 return;
             }
             
@@ -354,14 +375,23 @@
             // Don't process clicks inside expansion container - let users interact with content
             if (target.closest('.poster-expansion-content') ||
                 target.closest('.poster-expansion-container')) {
-                // Ignore all clicks inside expansion content - only X button closes
-                console.log('⏭️ Click inside expansion content, ignoring');
+                // Ignore clicks inside expansion content
+                log('⏭️ Click inside expansion content, ignoring');
                 return;
             }
             
-            // Don't collapse when clicking anywhere on an already expanded card - only X button closes
+            // If clicking on the poster image of an already expanded card, collapse it
             if (currentlyExpandedId === cardIdentifier) {
-                console.log('⏭️ Card already expanded, ignoring click (use X button to close)');
+                // Only collapse if clicking on the poster image or poster card area
+                if (target.closest('.poster-card-inner') || target.closest('.poster-card')) {
+                    log('📉 Clicking on expanded poster to collapse');
+                    // Stop propagation to prevent document-level handler from re-expanding
+                    if (e.stopPropagation) e.stopPropagation();
+                    collapseCard(cardIdentifier);
+                    return;
+                }
+                // Ignore other clicks on expanded card
+                log('⏭️ Click on expanded card (not poster), ignoring');
                 return;
             }
             
@@ -369,7 +399,7 @@
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             
-            console.log(`✅ Card clicked: ${posterId}${eventId ? ' (event_id: ' + eventId + ')' : ''}, currently expanded: ${currentlyExpandedId}`);
+            log(`✅ Card clicked: ${posterId}${eventId ? ' (event_id: ' + eventId + ')' : ''}, currently expanded: ${currentlyExpandedId}`);
             
             // For touch devices (no hover), implement two-tap behavior
             if (!hasHover) {
@@ -377,7 +407,7 @@
                 if (!wrapper.classList.contains('is-previewed')) {
                     clearAllPreviews();
                     wrapper.classList.add('is-previewed');
-                    console.log('📱 First tap: showing preview');
+                    log('📱 First tap: showing preview');
                     return; // Don't expand yet
                 }
                 // If card IS previewed, expand it (second tap)
@@ -386,12 +416,12 @@
             
             // Collapse any currently expanded card
             if (currentlyExpandedId) {
-                console.log('📉 Collapsing previous card, then expanding new one');
+                log('📉 Collapsing previous card, then expanding new one');
                 collapseCard(currentlyExpandedId);
                 // Wait for collapse animation before expanding new one
                 setTimeout(() => expandCard(posterId, eventId), 300);
             } else {
-                console.log('📈 Expanding card');
+                log('📈 Expanding card');
                 expandCard(posterId, eventId);
             }
         } catch (error) {
@@ -401,21 +431,21 @@
     
     /**
      * Calculate grid position using geometric detection.
-     * Returns { isRightEdge, rowNumber }
+     * Returns { isRightEdge, needsRepositioning, startColumn, rowNumber }
      * 
      * Uses getBoundingClientRect() to detect if a poster is visually at the right edge
-     * of the grid container and calculates its row number. This is more robust than 
+     * or would overflow when expanding, and calculates its row number. This is more robust than 
      * index-based calculations because it works regardless of column count, hidden 
      * elements, or responsive reflows.
      * 
      * @type wrapper: HTMLElement
      * @param wrapper: The poster card wrapper element
      * @rtype: Object
-     * @return: Object with isRightEdge boolean and rowNumber (1-indexed)
+     * @return: Object with isRightEdge boolean, needsRepositioning boolean, startColumn number, and rowNumber (1-indexed)
      */
     function getGridPosition(wrapper) {
         const posterWall = wrapper.closest('.poster-wall');
-        if (!posterWall) return { isRightEdge: false, rowNumber: 1 };
+        if (!posterWall) return { isRightEdge: false, needsRepositioning: false, startColumn: null, rowNumber: 1 };
         
         // Get bounding rectangles for geometric comparison
         const wallRect = posterWall.getBoundingClientRect();
@@ -424,14 +454,17 @@
         // Check computed style for padding/border that might offset the content box
         const wallStyle = window.getComputedStyle(posterWall);
         const paddingRight = parseFloat(wallStyle.paddingRight) || 0;
+        const paddingLeft = parseFloat(wallStyle.paddingLeft) || 0;
         const borderRight = parseFloat(wallStyle.borderRightWidth) || 0;
+        const borderLeft = parseFloat(wallStyle.borderLeftWidth) || 0;
         
-        // Calculate the visual right edge of the content area
+        // Calculate the visual edges of the content area
         const containerRightEdge = wallRect.right - paddingRight - borderRight;
+        const containerLeftEdge = wallRect.left + paddingLeft + borderLeft;
         
-        // Check if the wrapper's right side is within a small threshold (5px) of the container's right edge
+        // Check if the wrapper's right side is within a small threshold of the container's right edge
         // We use a small threshold to account for sub-pixel rendering differences
-        const isRightEdge = Math.abs(containerRightEdge - wrapperRect.right) < 5;
+        const isRightEdge = Math.abs(containerRightEdge - wrapperRect.right) < CSS_VARS.edgeThreshold;
         
         // Calculate row number by finding unique row top positions
         const allWrappers = Array.from(posterWall.querySelectorAll('.poster-card-wrapper'))
@@ -457,7 +490,42 @@
             }
         }
         
-        return { isRightEdge, rowNumber };
+        // Calculate actual column count from grid template
+        const gridTemplateColumns = wallStyle.gridTemplateColumns;
+        const totalColumns = gridTemplateColumns ? gridTemplateColumns.split(' ').length : 0;
+        
+        // Get expansion column count
+        const expansionColumns = CSS_VARS.expansionColumns || 3;
+        
+        // Find which column this card is in (1-indexed) by finding cards in same row
+        const cardsInSameRow = allWrappers
+            .filter(w => {
+                const rect = w.getBoundingClientRect();
+                return Math.abs(rect.top - wrapperRect.top) < 10;
+            })
+            .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        
+        const columnIndex = cardsInSameRow.findIndex(w => w === wrapper) + 1;
+        
+        // Check if expansion would overflow: columnIndex + expansionColumns - 1 > totalColumns
+        // Example: column 3 in 4-column grid with 3-column expansion: 3 + 3 - 1 = 5 > 4 → overflow
+        const wouldOverflow = totalColumns > 0 && columnIndex + expansionColumns - 1 > totalColumns;
+        
+        // Calculate correct starting column if overflow
+        // startColumn + expansionColumns - 1 = totalColumns
+        // startColumn = totalColumns - expansionColumns + 1
+        let startColumn = null;
+        if (wouldOverflow && !isRightEdge) {
+            startColumn = totalColumns - expansionColumns + 1;
+            if (startColumn < 1) startColumn = 1;
+        }
+        
+        return { 
+            isRightEdge, 
+            needsRepositioning: wouldOverflow && !isRightEdge, 
+            startColumn, 
+            rowNumber 
+        };
     }
     
     /**
@@ -477,7 +545,7 @@
         };
         
         const allWrappers = posterWall.querySelectorAll('.poster-card-wrapper:not(.is-expanded)');
-        const maxDelay = 200; // Max delay in ms
+        const maxDelay = CSS_VARS.bubbleMaxDelay;
         let maxDistance = 0;
         
         // First pass: find max distance
@@ -567,7 +635,7 @@
             
             // Show loading state
             overlay.innerHTML = `
-                <button class="mobile-overlay-close" aria-label="Close">✕</button>
+                <button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>
                 <div class="mobile-overlay-content">
                     <div class="expanded-loading">
                         <div class="expanded-loading-spinner"></div>
@@ -667,34 +735,44 @@
             }
         }
         
-        // Check grid position for right-edge handling using geometric detection
-        const { isRightEdge, rowNumber } = getGridPosition(wrapper);
-        if (isRightEdge) {
-            wrapper.classList.add('is-right-edge');
-            // Pin to original row so it doesn't jump to Row 1
-            wrapper.style.gridRow = String(rowNumber);
-        } else {
-            // Ensure we remove the class if it's not a right-edge card
-            wrapper.classList.remove('is-right-edge');
-            wrapper.style.removeProperty('grid-row');
-        }
+        // Check grid position for edge handling using geometric detection
+        // Calculate now but apply in RAF to batch all layout changes
+        const { isRightEdge, needsRepositioning, startColumn, rowNumber } = getGridPosition(wrapper);
         
-        // Add has-expanded-card class to trigger bubble animations
+        // Calculate bubble delays BEFORE any layout changes (so we measure original positions)
         const posterWall = wrapper.closest('.poster-wall');
         if (posterWall) {
-            // Calculate bubble delays BEFORE adding is-expanded (so we measure original positions)
             setBubbleDelays(wrapper, posterWall);
-            posterWall.classList.add('has-expanded-card');
         }
         
-        // Complete expansion animation - CSS handles transitions
+        // Batch ALL layout changes in a single requestAnimationFrame to prevent double reflow
+        // This ensures grid positioning, has-expanded-card, and is-expanded are applied together
         requestAnimationFrame(() => {
-            // Ensure expansion content is visible (clear any inline display:none from previous collapse)
-            if (expansionContent) {
-                expansionContent.style.removeProperty('display'); // Let CSS handle it
+            // Apply grid positioning (must happen in same frame as expansion)
+            if (isRightEdge) {
+                wrapper.classList.add('is-right-edge');
+                wrapper.classList.remove('is-middle-column');
+                wrapper.style.gridRow = String(rowNumber);
+            } else if (needsRepositioning && startColumn !== null) {
+                wrapper.classList.add('is-middle-column');
+                wrapper.classList.remove('is-right-edge');
+                wrapper.style.gridColumnStart = String(startColumn);
+                wrapper.style.gridRow = String(rowNumber);
+            } else {
+                wrapper.classList.remove('is-right-edge', 'is-middle-column');
+                wrapper.style.removeProperty('grid-row');
+                wrapper.style.removeProperty('grid-column-start');
             }
             
-            // Simple class toggle - CSS transitions handle the animation smoothly
+            // Ensure expansion content is visible (clear any inline display:none from previous collapse)
+            if (expansionContent) {
+                expansionContent.style.removeProperty('display');
+            }
+            
+            // Add expansion classes together to batch layout changes
+            if (posterWall) {
+                posterWall.classList.add('has-expanded-card');
+            }
             wrapper.classList.add('is-expanded');
             
             // DON'T call scrollIntoView() - card expands in place
@@ -770,10 +848,11 @@
         }
         
         // Remove expanded classes (triggers CSS transition back to 1x1)
-        wrapper.classList.remove('is-expanded', 'is-right-edge');
-        // Clear grid-row style to restore normal flow
+        wrapper.classList.remove('is-expanded', 'is-right-edge', 'is-middle-column');
+        // Clear grid positioning styles to restore normal flow
         // NOTE: removeProperty requires CSS property name (kebab-case), not JS camelCase
         wrapper.style.removeProperty('grid-row');
+        wrapper.style.removeProperty('grid-column-start');
         
         // Hide the expansion content container
         const expansionContent = wrapper.querySelector('.poster-expansion-content') || 
@@ -852,7 +931,7 @@
             <div class="expanded-content-inner">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
+                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
                         RETRY
                     </button>
                 </div>
@@ -919,11 +998,11 @@
      */
     function showMobileErrorState(overlay, cardIdentifier) {
         overlay.innerHTML = `
-            <button class="mobile-overlay-close" aria-label="Close">✕</button>
+            <button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>
             <div class="mobile-overlay-content">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
+                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
                         RETRY
                     </button>
                 </div>
@@ -958,7 +1037,7 @@
                    entityType !== 'organization';
         });
         
-        let html = '<button class="mobile-overlay-close" aria-label="Close">✕</button>';
+        let html = '<button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>';
         html += '<div class="mobile-overlay-content">';
         
         // Add event title at top
@@ -970,40 +1049,40 @@
         }
         
         // Event Information Table (condensed)
-        html += '<div class="expanded-info-table" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+        html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
         if (event.event_datetime) {
             const date = new Date(event.event_datetime);
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${formatDate(date)}</span></div>`;
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${formatDate(date)}</span></div>`;
             const timeStr = formatTime(date);
             if (timeStr !== '00:00') {
-                html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeStr}</span></div>`;
+                html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeStr}</span></div>`;
             }
         } else if (event.schedule && event.schedule.length > 0) {
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${escapeHtml(event.schedule[0])}</span></div>`;
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${escapeHtml(event.schedule[0])}</span></div>`;
         }
         
         if (event.pricing) {
             let priceHtml = formatPricing(event.pricing);
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceHtml}</span></div>`;
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceHtml}</span></div>`;
         }
         
         if (vision_context && vision_context.event_type) {
             const eventType = vision_context.event_type.toLowerCase();
             const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
         }
         
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
             const genreTags = vision_context.genre_hints.slice(0, 3).map(g => 
                 `<span class="expanded-tag expanded-tag-genre" style="font-size: 0.65em; padding: 0.25em 0.5em; word-wrap: break-word;">${escapeHtml(g)}</span>`
             ).join('');
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genreTags}</span></div>`;
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genreTags}</span></div>`;
         }
         
         // Event Page URL as a row item with marquee style
         if (event.event_page_url) {
-            html += `<div class="expanded-info-row" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
+            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
                 <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
                 <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">
                     <div class="expanded-event-page-url-container">
@@ -1137,7 +1216,7 @@
         
         // Share button
         html += '<div class="expanded-share-container">';
-        html += `<button class="expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
+        html += `<button class="btn btn--primary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
         html += '</button>';
@@ -1180,8 +1259,7 @@
         
         let html = '<div class="expanded-content-inner">';
         
-        // Add close button at top right
-        html += `<button class="expanded-close-btn" aria-label="Close">✕</button>`;
+        // No close button - user clicks poster image to collapse
         
         // Add event title at top of expanded panel
         html += `<h2 class="expanded-event-title">${escapeHtml(event.title)}</h2>`;
@@ -1420,7 +1498,7 @@
                     if (typeof followers === 'object' && followers !== null && 'total' in followers) {
                         followers = followers.total || 0;
                     }
-                    console.warn(`Spotify profile rejected (empty): ${artist.name || 'Unknown'}`, {
+                    warn(`Spotify profile rejected (empty): ${artist.name || 'Unknown'}`, {
                         followers: followers,
                         popularity: artist.spotify.popularity || 0,
                         tracks: artist.spotify.top_tracks ? artist.spotify.top_tracks.length : 0,
@@ -1437,7 +1515,7 @@
         
         // Share button (full width at bottom)
         html += '<div class="expanded-share-container">';
-        html += `<button class="expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
+        html += `<button class="btn btn--primary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
         html += '</button>';
@@ -1448,21 +1526,7 @@
         // Sanitize HTML with DOMPurify for XSS protection
         container.innerHTML = sanitizeHtmlContent(html);
         
-        // Add close button handler
-        const closeBtn = container.querySelector('.expanded-close-btn');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                // Find poster ID from wrapper
-                const wrapper = container.closest('.poster-card-wrapper');
-                if (wrapper) {
-                    const posterId = wrapper.dataset.posterId;
-                    const eventId = wrapper.dataset.eventId || null;
-                    const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
-                    collapseCard(cardIdentifier);
-                }
-            });
-        }
+        // No close button - user clicks poster image to collapse (highlight shows it's clickable)
         
         // Check for URL overflow and apply marquee if needed
         requestAnimationFrame(() => {
@@ -1667,7 +1731,7 @@
             return escapeHtml(url);
         }
         // Block javascript:, data:, vbscript:, and other dangerous schemes
-        console.warn('Blocked potentially dangerous URL:', url);
+        warn('Blocked potentially dangerous URL:', url);
         return '#';
     }
     
@@ -1688,7 +1752,7 @@
         // Allow named CSS colors (letters only, no special chars)
         if (/^[a-zA-Z]+$/.test(trimmed)) return trimmed;
         // Reject anything else (could contain CSS injection)
-        console.warn('Blocked potentially dangerous CSS color:', color);
+        warn('Blocked potentially dangerous CSS color:', color);
         return '#64748b'; // Fallback gray
     }
     
