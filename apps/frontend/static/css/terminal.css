@@ -428,6 +428,11 @@ footer.footer {
     border-width: var(--btn-border-width-thick);
 }
 
+/* Remove triangle from close buttons */
+.btn--close::before {
+    content: '';
+}
+
 .btn--close:hover {
     border-color: var(--accent-red);
     color: var(--accent-red);

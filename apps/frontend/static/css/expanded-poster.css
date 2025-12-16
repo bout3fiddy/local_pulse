@@ -1136,10 +1136,42 @@
     
     .mobile-overlay-close {
         position: fixed;
-        top: calc(0.75em + env(safe-area-inset-top, 0px));
-        right: calc(0.75em + env(safe-area-inset-right, 0px));
+        top: calc(1em + env(safe-area-inset-top, 0px));
+        right: calc(1em + env(safe-area-inset-right, 0px));
+        background: var(--bg-primary);
+        border: 2px solid var(--border-color);
+        color: var(--fg-secondary);
+        font-size: 1.5em;
+        cursor: pointer;
+        width: 40px;
+        height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
         z-index: var(--z-modal);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        font-family: 'Berkeley Mono';
+        border-radius: 4px;
+        padding: 0;
+        line-height: 1;
+    }
+
+    /* Remove triangle from mobile close button */
+    .mobile-overlay-close::before {
+        content: '' !important;
+        display: none !important;
+    }
+
+    .mobile-overlay-close:hover {
+        border-color: var(--accent-red);
+        color: var(--accent-red);
+        background: var(--bg-secondary);
+        transform: rotate(90deg);
+        box-shadow: none !important; /* Override base .btn:hover glow */
+    }
+
+    .mobile-overlay-close:active {
+        transform: scale(0.95);
     }
     
     /* Hide other cards when overlay is visible */
