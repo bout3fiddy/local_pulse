@@ -1183,21 +1183,21 @@
                     html += `<div class="expanded-artist-description" style="font-size: 0.75em; color: var(--fg-secondary); word-wrap: break-word; margin-bottom: 0.75em;">${escapeHtml(artist.description)}</div>`;
                 }
                 
-                // Spotify embed player - only if has top_tracks
-                if (artist.spotify && artist.spotify.url) {
-                    const hasTracks = artist.spotify.top_tracks && Array.isArray(artist.spotify.top_tracks) && artist.spotify.top_tracks.length > 0;
-                    if (hasTracks) {
-                        const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
-                        if (embedUrl) {
-                            html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
-                            html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
-                            html += '</div>';
-                        } else {
-                            // Fallback to link if embed URL can't be generated
-                            const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
-                            html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
-                        }
+                // Spotify embed player - use same validation as desktop
+                if (artist.spotify && artist.spotify.url && isSpotifyProfileValid(artist.spotify)) {
+                    const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
+                    if (embedUrl) {
+                        html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+                        html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
+                        html += '</div>';
+                    } else {
+                        // Fallback to link if embed URL can't be generated
+                        const spotifyUrl = artist.social_media?.spotify || artist.spotify.url;
+                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                     }
+                } else if (artist.spotify && artist.spotify.url) {
+                    // Profile exists but doesn't meet validation - show link as fallback
+                    html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                 } else if (artist.social_media && artist.social_media.spotify) {
                     // Fallback: use social_media.spotify if available (no embed, just link)
                     html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
