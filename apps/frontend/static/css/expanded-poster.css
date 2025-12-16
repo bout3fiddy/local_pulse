@@ -202,6 +202,41 @@
     overflow: hidden; /* Clip any overflowing content */
 }
 
+/* Desktop Close Button */
+.expanded-close-btn {
+    position: absolute;
+    top: 1em;
+    right: 1em;
+    background: var(--bg-primary);
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: 1.5em;
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 100;
+    font-family: 'Berkeley Mono';
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    padding: 0;
+    line-height: 1;
+}
+
+.expanded-close-btn:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    background: var(--bg-secondary);
+    transform: scale(1.1);
+}
+
+.expanded-close-btn:active {
+    transform: scale(0.95);
+}
+
 /* Content Grid - 2 column layout (Venue | Artists) */
 .expanded-content-grid {
     display: grid;
