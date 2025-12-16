@@ -97,8 +97,8 @@
     --expansion-info-columns: 2;   /* Columns for info panel (more space for content) */
     
     /* Calculated values - DO NOT MODIFY DIRECTLY */
-    --expansion-poster-ratio: calc(var(--expansion-poster-columns) / var(--expansion-columns));
-    --expansion-info-ratio: calc(var(--expansion-info-columns) / var(--expansion-columns));
+    --expansion-poster-ratio: 1fr; /* Fractional unit for grid layout (1 part) */
+    --expansion-info-ratio: 2fr;   /* Fractional unit for grid layout (2 parts) */
     --expansion-aspect: calc(var(--expansion-columns) * 2 / 3);
     
     /* === SPACING SCALE (8px baseline grid) === */
