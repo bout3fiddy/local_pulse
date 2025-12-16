@@ -74,6 +74,12 @@ async function initSupabase(url, anonKey) {
             refresh_token: CAPTURED_REFRESH_TOKEN
         });
         
+        if (error) {
+            console.error('[Auth] Failed to restore session:', error.message);
+            // Clear invalid tokens from URL and continue to check for existing session
+            window.history.replaceState(null, '', window.location.pathname);
+        }
+        
         if (data?.session) {
             currentUser = data.session.user;
             // Clear the hash from URL

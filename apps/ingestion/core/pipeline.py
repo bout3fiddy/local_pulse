@@ -185,9 +185,8 @@ class SSCDDeduplicationChecker:
         """
         embedding_list = embedding.tolist()
         
-        # pgvector cosine distance: <=> returns distance (0 = identical, 2 = opposite)
-        # Convert to similarity: similarity = 1 - (distance / 2) for normalized vectors
-        # But for normalized vectors, cosine similarity = 1 - cosine_distance
+        # pgvector cosine distance for normalized vectors: <=> returns 0 (identical) to 2 (opposite)
+        # For normalized vectors, similarity = 1 - distance
         query = """
             SELECT 
                 poster_id,

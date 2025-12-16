@@ -25,6 +25,57 @@ settings = get_settings()
 CONFIDENCE_THRESHOLD = 0.70
 
 
+def _safe_int(value: Any, default: int = 0) -> int:
+    """
+    Safely convert a value to an integer, handling non-numeric strings and edge cases.
+    
+    Handles:
+    - Numeric types (int, float) - converts directly
+    - Numeric strings ("123", "45.6") - converts to int
+    - Non-numeric strings ("N/A", "unknown", "", etc.) - returns default
+    - None or invalid types - returns default
+    
+    @type value: Any
+    @param value: Value to convert to integer
+    
+    @type default: int
+    @param default: Default value to return if conversion fails (default: 0)
+    
+    @rtype: int
+    @return: Integer value or default if conversion fails
+    """
+    if value is None:
+        return default
+    
+    if isinstance(value, int):
+        return value
+    
+    if isinstance(value, float):
+        return int(value)
+    
+    if isinstance(value, str):
+        # Strip whitespace and check if empty
+        value = value.strip()
+        if not value:
+            return default
+        
+        # Try to convert numeric string
+        try:
+            # Handle float strings by converting to float first, then int
+            return int(float(value))
+        except (ValueError, OverflowError):
+            # SAFE TO CONTINUE: This function is specifically designed to handle conversion
+            # failures gracefully. Non-numeric strings (e.g., "N/A", "unknown", empty strings
+            # from malformed API responses) are expected edge cases that should return the
+            # default value rather than crashing. The error is logged for debugging purposes.
+            logger.debug(f"_safe_int: Non-numeric string '{value}', returning default {default}")
+            return default
+    
+    # Invalid type
+    logger.debug(f"_safe_int: Invalid type {type(value).__name__}, returning default {default}")
+    return default
+
+
 def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
     """
     Check if a recurring event pattern matches a date bucket.
@@ -261,8 +312,8 @@ class Database:
         """
         try:
             # Supabase uses pgbouncer which doesn't support prepared statements
-            # Detect Supabase by checking for 'supabase' or 'pooler' in the URL
-            is_supabase = 'supabase' in settings.database_url or 'pooler' in settings.database_url
+            # Detect Supabase by checking for specific Supabase domain patterns
+            is_supabase = '.supabase.co' in settings.database_url or 'pooler.supabase.com' in settings.database_url
             
             pool_kwargs = {
                 'min_size': 2,
@@ -1036,8 +1087,8 @@ class Database:
                     
                     tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
                     albums_count = len(albums) if isinstance(albums, list) else 0
-                    followers_int = int(followers) if isinstance(followers, (int, float, str)) else 0
-                    popularity_int = int(popularity) if isinstance(popularity, (int, float, str)) else 0
+                    followers_int = _safe_int(followers, default=0)
+                    popularity_int = _safe_int(popularity, default=0)
                     
                     # Validation: must have at least 1 track OR at least 1 album OR sufficient followers
                     has_tracks = tracks_count > 0
@@ -1499,14 +1550,15 @@ class Database:
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
-                INSERT INTO user_profiles (id, display_name, updated_at)
-                VALUES ($1, $2, now())
+                INSERT INTO user_profiles (id, email, display_name, updated_at)
+                VALUES ($1, $2, $3, now())
                 ON CONFLICT (id) DO UPDATE SET
-                    display_name = COALESCE($2, user_profiles.display_name),
+                    email = $2,
+                    display_name = COALESCE($3, user_profiles.display_name),
                     updated_at = now()
                 RETURNING *
                 """,
-                user_id, display_name
+                user_id, email, display_name
             )
             return dict(row)
 

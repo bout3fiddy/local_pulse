@@ -84,7 +84,7 @@
             }
             
             await toggleLike(posterId, likeButton);
-        });
+        }, true);  // capture: true to run before event-expander.js
     }
     
     /**
@@ -112,14 +112,13 @@
     async function toggleLike(posterId, button) {
         const wasLiked = userLikes.has(posterId);
         
-        // Optimistic UI update
+        // Optimistic UI update - update state and sync all buttons
         if (wasLiked) {
             userLikes.delete(posterId);
-            button.classList.remove('liked');
         } else {
             userLikes.add(posterId);
-            button.classList.add('liked');
         }
+        updateAllLikeButtons();
         
         try {
             const response = await window.Auth.authFetch(`/api/events/${posterId}/like`, {
@@ -127,31 +126,39 @@
             });
             
             if (!response.ok) {
-                // Revert on error
+                // Revert on error - sync all buttons
                 if (wasLiked) {
                     userLikes.add(posterId);
-                    button.classList.add('liked');
                 } else {
                     userLikes.delete(posterId);
-                    button.classList.remove('liked');
                 }
+                updateAllLikeButtons();
                 throw new Error('Failed to toggle like');
             }
             
             const data = await response.json();
             
-            // Update count if shown
-            const countEl = button.querySelector('.like-count');
-            if (countEl && data.count > 0) {
-                countEl.textContent = data.count;
-                countEl.style.display = 'inline';
-            } else if (countEl) {
-                countEl.style.display = 'none';
-            }
+            // Update like counts for all buttons with this poster_id
+            document.querySelectorAll(`[data-poster-id="${posterId}"]`).forEach(btn => {
+                const countEl = btn.querySelector('.like-count');
+                if (countEl) {
+                    if (data.count > 0) {
+                        countEl.textContent = data.count;
+                        countEl.style.display = 'inline';
+                    } else {
+                        countEl.style.display = 'none';
+                    }
+                }
+            });
+            
+            // Sync all like buttons for this poster (both overlay and inline)
+            updateAllLikeButtons();
             
             console.log(`[Likes] ${data.liked ? 'Liked' : 'Unliked'} event ${posterId}`);
             
         } catch (error) {
+            // On error, revert and sync all buttons
+            updateAllLikeButtons();
             console.error('[Likes] Failed to toggle like:', error);
         }
     }
@@ -176,7 +183,7 @@
      */
     async function checkLikeStatus(posterId) {
         try {
-            const response = await fetch(`/api/events/${posterId}/like`);
+            const response = await window.Auth.authFetch(`/api/events/${posterId}/like`);
             if (response.ok) {
                 const data = await response.json();
                 if (data.liked) {
