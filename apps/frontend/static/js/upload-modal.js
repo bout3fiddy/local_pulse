@@ -470,12 +470,6 @@
             handleFileSelect(cachedFile);
         }
         
-        // In LOCAL_MODE, skip auth and go directly to upload
-        if (LOCAL_MODE) {
-            showStep('upload');
-            return;
-        }
-        
         // Check if user is authenticated
         if (currentUser) {
             showStep('upload');
@@ -712,13 +706,10 @@
     async function uploadFile() {
         if (!selectedFile) return;
         
-        // In LOCAL_MODE, skip auth check
-        if (!LOCAL_MODE) {
-            // Check authentication
-            if (!currentUser) {
-                showStep('auth');
-                return;
-            }
+        // Check authentication
+        if (!currentUser) {
+            showStep('auth');
+            return;
         }
         
         // Capture file reference and cropper before closing modal
@@ -894,12 +885,7 @@
                 // Provide more helpful error messages
                 let errorMessage = error.message || 'An error occurred while uploading your poster.';
                 if (error.message && error.message.includes('fetch')) {
-                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. `;
-                    if (LOCAL_MODE) {
-                        errorMessage += 'Make sure the ingestion API is running locally with LOCAL_MODE=true.';
-                    } else {
-                        errorMessage += 'Please check your connection or try again later.';
-                    }
+                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. Please check your connection or try again later.`;
                 }
                 
                 showToast('error', 'UPLOAD FAILED', errorMessage, { duration: 10000 });
