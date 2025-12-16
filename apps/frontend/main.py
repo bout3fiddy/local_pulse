@@ -1050,6 +1050,8 @@ async def toggle_like(
     """
     Toggle like on an event (like if not liked, unlike if already liked).
     
+    Uses atomic database operation to prevent race conditions from concurrent requests.
+    
     @type poster_id: str
     @param poster_id: Poster ID (UUID)
     
@@ -1059,16 +1061,8 @@ async def toggle_like(
     @rtype: dict
     @return: New like status
     """
-    existing = await db.get_like(user["id"], poster_id)
-    
-    if existing:
-        # Unlike
-        await db.delete_like(user["id"], poster_id)
-        liked = False
-    else:
-        # Like
-        await db.create_like(user["id"], poster_id)
-        liked = True
+    # Use atomic toggle_like method to avoid TOCTOU race conditions
+    liked, _ = await db.toggle_like(user["id"], poster_id)
     
     count = await db.get_poster_like_count(poster_id)
     
