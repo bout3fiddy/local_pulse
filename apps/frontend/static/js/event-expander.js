@@ -1660,8 +1660,19 @@
             return false;
         }
         
-        // Only valid if has at least 1 track
-        return spotifyData.top_tracks && Array.isArray(spotifyData.top_tracks) && spotifyData.top_tracks.length > 0;
+        // Check for tracks
+        const hasTracks = spotifyData.top_tracks && Array.isArray(spotifyData.top_tracks) && spotifyData.top_tracks.length > 0;
+        
+        // Check for albums
+        const hasAlbums = spotifyData.albums && Array.isArray(spotifyData.albums) && spotifyData.albums.length > 0;
+        
+        // Check for sufficient followers and popularity
+        const followers = spotifyData.followers || 0;
+        const popularity = spotifyData.popularity || 0;
+        const hasSufficientFollowers = followers >= 10 && popularity >= 5;
+        
+        // Valid if has tracks OR albums OR sufficient followers
+        return hasTracks || hasAlbums || hasSufficientFollowers;
     }
     
     function getSpotifyEmbedUrl(spotifyUrl) {

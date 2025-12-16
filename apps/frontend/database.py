@@ -1012,6 +1012,7 @@ class Database:
                 
                 if spotify and isinstance(spotify, dict):
                     # Check if Spotify profile is valid
+                    # Must match template logic: show if has tracks OR albums OR sufficient followers
                     top_tracks = spotify.get('top_tracks', [])
                     if isinstance(top_tracks, dict):
                         top_tracks = top_tracks.get('tracks', [])
@@ -1024,11 +1025,17 @@ class Database:
                     popularity = spotify.get('popularity', 0)
                     
                     tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+                    albums_count = len(albums) if isinstance(albums, list) else 0
+                    followers_int = int(followers) if isinstance(followers, (int, float, str)) else 0
+                    popularity_int = int(popularity) if isinstance(popularity, (int, float, str)) else 0
                     
-                    # Validation: must have at least 1 track
-                    has_valid_content = tracks_count > 0
+                    # Validation: must have at least 1 track OR at least 1 album OR sufficient followers
+                    has_tracks = tracks_count > 0
+                    has_albums = albums_count > 0
+                    has_sufficient_followers = followers_int >= 10 and popularity_int >= 5
+                    has_valid_content = has_tracks or has_albums or has_sufficient_followers
                     
-                    # Reject if: no tracks OR venue/event with Spotify
+                    # Reject if: no valid content OR venue/event with Spotify
                     if not has_valid_content or is_venue_or_event:
                         spotify = None  # Remove empty/invalid Spotify data
                 
