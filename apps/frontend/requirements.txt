@@ -22,3 +22,6 @@ python-dateutil>=2.8.0,<3.0.0
 # Templating
 jinja2>=3.1.2,<4.0.0
 
+# Supabase Auth
+supabase>=2.26.0,<3.0.0
+
