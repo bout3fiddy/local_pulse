@@ -23,6 +23,47 @@
     }
     
     /**
+     * Check if a click is within a padding zone around the like button overlay.
+     * Prevents card expansion when clicking near the like button.
+     * 
+     * @type wrapper: Element
+     * @param wrapper: The poster card wrapper element
+     * @type clickX: number
+     * @param clickX: X coordinate of the click
+     * @type clickY: number
+     * @param clickY: Y coordinate of the click
+     * @type padding: number
+     * @param padding: Padding in pixels around the button (default: 15px)
+     * 
+     * @rtype: boolean
+     * @return: True if click is within padding zone around like button
+     */
+    function isClickNearLikeButton(wrapper, clickX, clickY, padding = 15) {
+        // Find the like button overlay within this wrapper
+        const likeButtonOverlay = wrapper.querySelector('.like-button-overlay');
+        if (!likeButtonOverlay) {
+            return false;
+        }
+        
+        // Get the bounding rectangle of the button
+        const buttonRect = likeButtonOverlay.getBoundingClientRect();
+        
+        // Expand the rectangle by padding amount
+        const expandedRect = {
+            left: buttonRect.left - padding,
+            right: buttonRect.right + padding,
+            top: buttonRect.top - padding,
+            bottom: buttonRect.bottom + padding
+        };
+        
+        // Check if click coordinates fall within expanded rectangle
+        return clickX >= expandedRect.left &&
+               clickX <= expandedRect.right &&
+               clickY >= expandedRect.top &&
+               clickY <= expandedRect.bottom;
+    }
+    
+    /**
      * Clear all preview states from poster cards.
      */
     function clearAllPreviews() {
@@ -75,6 +116,13 @@
             const isLikeButton = e.target.closest('.like-button, .like-button-overlay, .pixel-heart');
             if (isLikeButton) {
                 console.log('⏭️ Click on like button, ignoring in event-expander');
+                return;
+            }
+            
+            // Don't handle clicks within padding zone around like button overlay
+            // Prevents card expansion when user tries to click like but misses slightly
+            if (isClickNearLikeButton(wrapper, e.clientX, e.clientY)) {
+                console.log('⏭️ Click near like button overlay, ignoring in event-expander');
                 return;
             }
             
@@ -293,6 +341,15 @@
             if (isLikeInHandler) {
                 console.log('⏭️ Click on like button, ignoring');
                 return;
+            }
+            
+            // Don't handle clicks within padding zone around like button overlay
+            // Prevents card expansion when user tries to click like but misses slightly
+            if (e.clientX !== undefined && e.clientY !== undefined) {
+                if (isClickNearLikeButton(wrapper, e.clientX, e.clientY)) {
+                    console.log('⏭️ Click near like button overlay, ignoring');
+                    return;
+                }
             }
             
             // Ignore other interactive elements

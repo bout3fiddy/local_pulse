@@ -1305,15 +1305,18 @@ footer.footer {
 /* Like Button Overlay (on poster image - pixel heart is the button) */
 .like-button-overlay {
     position: absolute;
-    top: 0.6em;
-    right: 0.6em;
+    /* Position button accounting for padding - keeps heart visually at 0.6em */
+    top: calc(0.6em - 15px);
+    right: calc(0.6em - 15px);
     z-index: 10;
     width: 24px;
     height: 21px;
-    padding: 0;
+    /* Expand hover area with padding (15px matches click protection zone) */
+    padding: 15px;
     background: transparent;
     border: none;
     cursor: pointer;
+    box-sizing: content-box;
 }
 
 /* Darken poster image when hovering the heart */
@@ -1386,7 +1389,8 @@ footer.footer {
     filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
 }
 
-.like-button-overlay:hover .pixel-heart {
+/* Hover state only applies when NOT liked and NOT unliking - ensures immediate return to baseline after unliking */
+.like-button-overlay:hover:not(.liked):not(.unliking) .pixel-heart {
     box-shadow:
         /* Row 0 - Bright red */
         3px 0 0 #ff4757,
@@ -1462,9 +1466,9 @@ footer.footer {
     filter: drop-shadow(0 0 10px #ff4757) drop-shadow(0 0 20px rgba(255, 71, 87, 0.5));
 }
 
-/* Animation for both button types */
-.like-button:hover,
-.like-button-overlay:hover {
+/* Animation for both button types - disabled during unliking to prevent hover effects */
+.like-button:hover:not(.unliking),
+.like-button-overlay:hover:not(.unliking) {
     transform: scale(1.1);
 }
 
@@ -1497,7 +1501,8 @@ footer.footer {
     transition: fill 0.3s ease, stroke 0.3s ease;
 }
 
-.like-button:hover .heart-path {
+/* Hover state only applies when NOT liked and NOT unliking - ensures immediate return to baseline after unliking */
+.like-button:hover:not(.liked):not(.unliking) .heart-path {
     stroke: var(--accent-red);
     filter: drop-shadow(0 0 4px var(--accent-red));
 }
