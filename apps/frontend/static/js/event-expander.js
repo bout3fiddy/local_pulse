@@ -210,27 +210,7 @@
             }
         });
         
-        // Handle click outside expanded card (on backdrop)
-        // Use capture: false so wrapper click handler runs first
-        document.addEventListener('click', function(e) {
-            if (!currentlyExpandedId) return;
-            
-            // Don't interfere with clicks on poster cards (those have their own handlers)
-            if (e.target.closest('.poster-card-wrapper')) {
-                return;
-            }
-            
-            const wrapper = document.querySelector(`[data-poster-id="${currentlyExpandedId}"]`);
-            if (!wrapper) return;
-            
-            // Check if click is outside the expanded card content
-            const expandedContent = wrapper.querySelector('.poster-expansion-content');
-            
-            // If click is outside the expanded content, collapse
-            if (expandedContent && !expandedContent.contains(e.target)) {
-                collapseCard(currentlyExpandedId);
-            }
-        });
+        // Removed click-outside-to-close behavior - only X button closes the card
         
         // Handle click outside to clear preview states (for touch devices)
         if (!hasHover) {
@@ -368,35 +348,28 @@
                 return;
             }
             
-            // Don't process clicks inside expansion container (except empty space which collapses)
+            // Use posterId:eventId format for multi-date events, otherwise just posterId
+            const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
+            
+            // Don't process clicks inside expansion container - let users interact with content
             if (target.closest('.poster-expansion-content') ||
                 target.closest('.poster-expansion-container')) {
-                // Only process if clicking empty space (not interactive elements)
-                const isInteractive = target.closest('.expanded-share-btn') ||
-                                     target.closest('a') ||
-                                     target.closest('button');
-                if (isInteractive) {
-                    return;
-                }
-                // Otherwise, clicking empty space - treat as toggle (handled below)
+                // Ignore all clicks inside expansion content - only X button closes
+                console.log('⏭️ Click inside expansion content, ignoring');
+                return;
+            }
+            
+            // Don't collapse when clicking anywhere on an already expanded card - only X button closes
+            if (currentlyExpandedId === cardIdentifier) {
+                console.log('⏭️ Card already expanded, ignoring click (use X button to close)');
+                return;
             }
             
             // Prevent default navigation and stop propagation
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             
-            // Use posterId:eventId format for multi-date events, otherwise just posterId
-            const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
-            
             console.log(`✅ Card clicked: ${posterId}${eventId ? ' (event_id: ' + eventId + ')' : ''}, currently expanded: ${currentlyExpandedId}`);
-            
-            // If clicking the same card, collapse it
-            if (currentlyExpandedId === cardIdentifier) {
-                console.log('📉 Collapsing same card');
-                collapseCard(cardIdentifier);
-                wrapper.classList.remove('is-previewed');
-                return;
-            }
             
             // For touch devices (no hover), implement two-tap behavior
             if (!hasHover) {
