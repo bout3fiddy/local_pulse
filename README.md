@@ -21,12 +21,14 @@ That's it! The entire pipeline runs automatically in the cloud.
 Local Pulse uses a **two-stage pipeline** architecture deployed on Google Cloud Platform:
 
 **Stage 1: Combined Detection + Vision (Cloud Run)**
+
 - Poster detection, cropping, SSCD deduplication
 - QR code decoding and vision analysis
 - Entity extraction with vision context
 - Writes to Cloud SQL with `status='pending_enrichment'`
 
 **Stage 2: Enrichment (Cloud Run)**
+
 - Website scraping from QR codes
 - Context-aware smart query generation
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
@@ -34,19 +36,23 @@ Local Pulse uses a **two-stage pipeline** architecture deployed on Google Cloud 
 - Updates to `status='enriched'`
 
 **Frontend (Local/Cloud Run)**
+
 - FastAPI web server with Jinja2 templates
-- Displays enriched events from Cloud SQL
+- Displays enriched events from Supabase PostgreSQL
 - Serves poster images from Google Cloud Storage
+- Supabase Auth for user authentication (Google OAuth)
 - Terminal-style UI with Berkeley Mono font
 
 **Infrastructure**
+
 - **Telegram Bot** (Cloud Run): Webhook service for receiving images, spam isolation
 - **Ingestion Worker** (Cloud Run): Combined detection and vision processing
 - **Enrichment Worker** (Cloud Run): Multi-provider entity enrichment
 - **Frontend** (Cloud Run): Public-facing event discovery website
-- **Database**: Cloud SQL PostgreSQL 17 for structured data storage
+- **Database**: Supabase PostgreSQL (Cloud SQL compatible) for structured data storage
 - **Storage**: Google Cloud Storage for poster images
 - **Secrets**: Google Secret Manager for secure credential management
+- **Auth**: Supabase Auth for frontend authentication
 
 ### Key Features
 
@@ -82,22 +88,46 @@ cd local_pulse
 poetry install
 
 # Set up environment variables
-cp .env.example .env
+cp env.local.example .env
 # Edit .env and add your API keys (see Environment Variables section)
 ```
 
 ### Environment Variables
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root (copy from `env.local.example`):
 
 ```bash
-# Database (for local development)
-DATABASE_URL=postgresql://postgres:MQF7GEvnuwiWrlCJ9Ixf2YxLRhiG0j-c@104.155.57.169:5432/de-onderbuik-db
+# ==============================================================================
+# SUPABASE CONFIGURATION (REQUIRED)
+# ==============================================================================
+# Get these from Supabase Dashboard > Settings > API
 
-# For local database (if running PostgreSQL locally)
-LOCAL_DATABASE_URL=postgresql://user@localhost:5432/de_onderbuik_db
+# Supabase project URL
+SUPABASE_URL=https://your-project-id.supabase.co
 
+# Anon/public key (safe for frontend)
+SUPABASE_PUBLISHABLE_KEY=your-supabase-anon-key-here
+
+# Service role key (backend only, bypasses RLS)
+SUPABASE_SECRET_KEY=your-supabase-service-role-key-here
+
+# Database connection string - get from Dashboard > Settings > Database
+# Use "Transaction pooler" URI (port 6543) for serverless compatibility
+SUPABASE_DATABASE_URL=postgresql://postgres.your-project-id:password@aws-0-region.pooler.supabase.com:6543/postgres
+
+# ==============================================================================
+# APPLICATION CONFIGURATION
+# ==============================================================================
+
+# Site URL for event links
+SITE_URL=http://localhost:8000
+
+# Ingestion API URL (use localhost for local dev)
+INGESTION_API_URL=http://localhost:8001
+
+# ==============================================================================
 # API Keys (required for enrichment)
+# ==============================================================================
 OPENROUTER_API_KEY=your_openrouter_key
 MOONDREAM_API_KEY=your_moondream_key
 GOOGLE_PLACES_API_KEY=your_google_places_key
@@ -108,11 +138,19 @@ SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
 
 # Vision Model
-MULTIMODAL_MODEL=google/gemini-2.0-flash-lite
+MULTIMODAL_MODEL=google/gemini-2.5-flash-lite-preview-09-2025
 
+# ==============================================================================
+# STORAGE
+# ==============================================================================
 # Cloud Storage (for production)
 GCS_BUCKET_NAME=localpulse-posters
+
+# Local storage directory (fallback if GCS not configured)
+POSTER_STORAGE_DIR=storage/posters
 ```
+
+**Note:** The frontend uses Supabase for both database and authentication. Make sure to configure all Supabase variables before running the frontend.
 
 ## 📱 Complete Usage Guide
 
@@ -134,7 +172,7 @@ User sends image via Telegram
 │                               │  Stores in GCS → Saves to DB
 │  Status: pending_enrichment   │
 └───────────┬───────────────────┘
-            ↓ (HTTP POST)
+            ↓ (Pub/Sub message in production, HTTP POST in local mode)
 ┌───────────────────────────────┐
 │  Stage 2: Enrichment          │  Website scrape → Smart queries
 │  (Cloud Run)                  │  Multi-provider APIs → LLM consolidation
@@ -372,13 +410,15 @@ curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/inge
 5. **Step 3**: Checks for visual duplicates in database (95%+ similarity)
 6. **Step 4**: Stores cropped poster in Cloud Storage
 7. **Step 5**: Saves metadata + embedding to database (status: pending_enrichment)
-8. **Step 6**: **Triggers enrichment worker via HTTP POST**
+8. **Step 6**: **Triggers enrichment worker**
+   - **Production**: Publishes to Pub/Sub topic `poster-enrichment`
+   - **Local Mode**: Calls enrichment worker directly via HTTP POST
 9. Returns acceptance status
 
 **Automatic Enrichment Trigger:**
 
-- Uses simple HTTP POST to enrichment worker
-- No complex Cloud Tasks setup
+- **Production**: Uses Cloud Pub/Sub for async message delivery
+- **Local Mode**: Uses HTTP POST to enrichment worker endpoint
 - Fire-and-forget (doesn't wait for enrichment to complete)
 - Returns response to user immediately
 
@@ -466,12 +506,13 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 ### Running the Frontend Locally
 
-The frontend displays enriched events from Cloud SQL with a terminal-style UI.
+The frontend displays enriched events from Supabase PostgreSQL with a terminal-style UI and Supabase authentication.
 
 **Prerequisites:**
-- Google Cloud SDK authenticated (`gcloud auth application-default login`)
-- Cloud SQL Proxy installed
-- Access to Local Pulse GCP project
+
+- Google Cloud SDK authenticated (`gcloud auth application-default login`) - for Secret Manager access
+- Supabase project configured (see Environment Variables section)
+- All Supabase environment variables set in `.env` file
 
 **Start the frontend:**
 
@@ -481,23 +522,37 @@ cd apps/frontend
 ```
 
 This script automatically:
-1. Checks if Cloud SQL Proxy is running (port 5433)
-2. Starts it if needed
-3. Fetches DATABASE_URL from Secret Manager
-4. Launches FastAPI server on port 8000
+
+1. Loads Supabase configuration from environment variables or Secret Manager
+2. Launches FastAPI server on port 8000
 
 **Access the frontend:**
+
 - Landing page: http://localhost:8000
 - Health check: http://localhost:8000/health
 - Event details: http://localhost:8000/event/{poster_id}
 
 **Features:**
+
 - 🎨 Poster images from GCS with signed URLs
 - 🎭 Conditional rendering for different event types
 - 🎵 Spotify embeds when available
 - 📍 Venue details with Google Maps
 - 🏷️ Atmosphere and genre tags
 - 📱 Responsive design (mobile, tablet, desktop)
+- 🔐 Supabase Auth with Google OAuth for user authentication
+- ❤️ Like/unlike functionality for authenticated users
+
+**Authentication:**
+
+The frontend uses Supabase Auth for user authentication:
+
+- **Google OAuth**: Users can sign in with their Google account
+- **JWT Tokens**: Authentication tokens are managed by Supabase SDK
+- **Protected Routes**: Like/unlike endpoints require authentication
+- **Session Management**: Automatic token refresh and session persistence
+
+To enable authentication, configure Supabase in your `.env` file (see Environment Variables section).
 
 ### Running Tests
 
