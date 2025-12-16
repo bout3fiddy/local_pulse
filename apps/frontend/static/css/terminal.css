@@ -84,6 +84,73 @@
     
     /* Font */
     --font-mono: 'Berkeley Mono', monospace;
+    
+    /* === GRID SYSTEM TOKENS === */
+    --grid-poster-min-width: 300px;
+    --grid-poster-aspect: 2 / 3;
+    --grid-gap: 0;
+    
+    /* Expansion Configuration - Change these to modify expansion layout! */
+    --expansion-columns: 3;        /* Total columns for expanded card (was 2) */
+    --expansion-rows: 1;           /* Total rows for expanded card */
+    --expansion-poster-columns: 1; /* Columns for poster image */
+    --expansion-info-columns: 2;   /* Columns for info panel (more space for content) */
+    
+    /* Calculated values - DO NOT MODIFY DIRECTLY */
+    --expansion-poster-ratio: calc(var(--expansion-poster-columns) / var(--expansion-columns));
+    --expansion-info-ratio: calc(var(--expansion-info-columns) / var(--expansion-columns));
+    --expansion-aspect: calc(var(--expansion-columns) * 2 / 3);
+    
+    /* === SPACING SCALE (8px baseline grid) === */
+    --space-0: 0;
+    --space-1: 0.25rem;  /* 4px */
+    --space-2: 0.5rem;   /* 8px */
+    --space-3: 0.75rem;  /* 12px */
+    --space-4: 1rem;     /* 16px */
+    --space-5: 1.5rem;   /* 24px */
+    --space-6: 2rem;     /* 32px */
+    --space-8: 3rem;     /* 48px */
+    --space-10: 4rem;    /* 64px */
+    
+    /* === BUTTON SYSTEM TOKENS === */
+    --btn-padding-x: var(--space-4);
+    --btn-padding-y: var(--space-2);
+    --btn-padding-compact-x: var(--space-3);
+    --btn-padding-compact-y: var(--space-1);
+    --btn-border-width: 1px;
+    --btn-border-width-thick: 2px;
+    --btn-border-radius: 0;
+    --btn-font-weight: 600;
+    --btn-font-weight-bold: 800;
+    --btn-transition: all 0.2s ease;
+    --btn-size-sm: 32px;
+    --btn-size-md: 36px;
+    --btn-size-lg: 40px;
+    
+    /* === Z-INDEX SCALE (prevents arbitrary values) === */
+    --z-base: 1;
+    --z-poster-card: 10;
+    --z-poster-expanded: 50;
+    --z-header: 100;
+    --z-filter-bar: 1000;
+    --z-overlay-backdrop: 9000;
+    --z-overlay-content: 9999;
+    --z-modal: 10000;
+    
+    /* === ANIMATION TOKENS === */
+    --animation-duration-fast: 0.15s;
+    --animation-duration-normal: 0.3s;
+    --animation-duration-slow: 0.5s;
+    --animation-easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --animation-easing-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    
+    /* === EDGE DETECTION (used by JS) === */
+    --edge-detection-threshold: 5px;
+    --bubble-animation-max-delay: 200ms;
+    
+    /* === COLOR EXTENSIONS (for fallbacks) === */
+    --accent-cyan-glow: rgba(149, 230, 203, 0.4);
+    --accent-cyan-dim: rgba(149, 230, 203, 0.2);
 }
 
 * {
@@ -181,7 +248,7 @@ footer.footer {
     padding: 0;
     position: sticky;
     top: 0;
-    z-index: 100;
+    z-index: var(--z-header);
 }
 
 .header-statusbar {
@@ -284,6 +351,101 @@ footer.footer {
     box-shadow: 0 0 10px rgba(149, 230, 203, 0.3);
 }
 
+/* ============================================
+   BUTTON COMPONENT SYSTEM
+   ============================================ */
+
+/* Base button - all buttons inherit from this */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--btn-padding-y) var(--btn-padding-x);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    font-weight: var(--btn-font-weight);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-decoration: none;
+    border: var(--btn-border-width) solid var(--border-color);
+    border-radius: var(--btn-border-radius);
+    background: transparent;
+    color: var(--fg-primary);
+    cursor: pointer;
+    transition: var(--btn-transition);
+    white-space: nowrap;
+}
+
+/* Button variants */
+.btn--primary {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.btn--primary:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+.btn--secondary {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.btn--secondary:hover {
+    background: var(--accent-blue);
+    color: var(--bg-primary);
+}
+
+.btn--danger {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+.btn--danger:hover {
+    background: var(--accent-red);
+    color: white;
+}
+
+/* Button sizes */
+.btn--sm {
+    padding: var(--btn-padding-compact-y) var(--btn-padding-compact-x);
+    font-size: 0.75em;
+}
+
+.btn--lg {
+    padding: var(--space-3) var(--space-6);
+    font-size: 1em;
+    font-weight: var(--btn-font-weight-bold);
+}
+
+/* Special button types */
+.btn--close {
+    width: var(--btn-size-lg);
+    height: var(--btn-size-lg);
+    padding: 0;
+    border-width: var(--btn-border-width-thick);
+}
+
+.btn--close:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    transform: rotate(90deg);
+}
+
+.btn--icon {
+    width: var(--btn-size-md);
+    height: var(--btn-size-md);
+    padding: 0;
+}
+
+/* Focus states for accessibility */
+.btn:focus-visible {
+    outline: 2px solid var(--accent-cyan);
+    outline-offset: 2px;
+}
+
 /* Breadcrumb */
 .breadcrumb {
     padding: 1em 2em;
@@ -369,7 +531,7 @@ footer.footer {
 /* Glassmorphic Filter Bar */
 .glass-filter-bar {
     position: relative; /* Needed for calendar picker positioning */
-    z-index: 1000; /* High z-index to ensure calendar picker is above posters */
+    z-index: var(--z-filter-bar); /* High z-index to ensure calendar picker is above posters */
     width: fit-content; /* Shrink to fit content */
     max-width: min(90%, 900px); /* Increased to accommodate multiple event type tags */
     margin: 0 auto; /* Center the bar */
@@ -681,7 +843,7 @@ footer.footer {
     gap: 0;
     margin: 2em 0 1em 0;
     position: relative;
-    z-index: 10;
+    z-index: var(--z-poster-card);
 }
 
 .event-tab {
@@ -749,6 +911,13 @@ footer.footer {
     grid-auto-flow: row dense; /* Ensures row-first, left-to-right flow */
     gap: 0; /* Edge-to-edge poster wall */
     margin: 0; /* Edge-to-edge with hero container */
+}
+
+/* Ultra-wide displays (2560px+) - larger minimum poster width to prevent tiny cards */
+@media (min-width: 2560px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    }
 }
 
 /* Disable dense packing during expansion to preserve DOM order (date sorting) */
@@ -1311,7 +1480,7 @@ footer.footer {
     /* Position button accounting for padding - keeps heart visually at 0.6em */
     top: calc(0.6em - 15px);
     right: calc(0.6em - 15px);
-    z-index: 10;
+    z-index: var(--z-poster-card);
     width: 24px;
     height: 21px;
     /* Expand hover area with padding (15px matches click protection zone) */
@@ -2518,8 +2687,9 @@ footer.footer {
     }
     
     .poster-wall {
+        /* Adaptive: roughly 1 column per 250px of viewport width */
         grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-        gap: 0; /* Edge-to-edge poster wall */
+        gap: var(--grid-gap);
     }
     
     .poster-image-container,
@@ -2618,8 +2788,9 @@ footer.footer {
     }
     
     .poster-wall {
+        /* Fixed 2 columns on small mobile portrait */
         grid-template-columns: repeat(2, 1fr);
-        gap: 0; /* Edge-to-edge poster wall */
+        gap: var(--grid-gap);
         max-width: 100vw;
         overflow-x: hidden;
     }
@@ -2660,6 +2831,24 @@ footer.footer {
     .poster-venue-badge .venue-badge-city {
         font-size: 0.65em;
         padding: 0.3em 0.6em;
+    }
+}
+
+/* === ORIENTATION-SPECIFIC GRID LAYOUTS === */
+
+/* Mobile landscape: 3-4 columns depending on width */
+@media (max-width: 768px) and (orientation: landscape) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: var(--grid-gap);
+    }
+}
+
+/* Tablet landscape: more aggressive column count */
+@media (min-width: 769px) and (max-width: 968px) and (orientation: landscape) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: var(--grid-gap);
     }
 }
 
