@@ -112,6 +112,23 @@
     async function toggleLike(posterId, button) {
         const wasLiked = userLikes.has(posterId);
         
+        // If unliking, temporarily add a class to prevent hover state
+        // This ensures the button returns to baseline immediately, even if cursor is still hovering
+        if (wasLiked) {
+            const allButtons = document.querySelectorAll(`[data-poster-id="${posterId}"]`);
+            allButtons.forEach(btn => {
+                btn.classList.add('unliking');
+            });
+            
+            // Remove the class after delay, allowing hover to work again on re-hover
+            // Longer delay ensures baseline state persists and prevents immediate re-hover effects
+            setTimeout(() => {
+                allButtons.forEach(btn => {
+                    btn.classList.remove('unliking');
+                });
+            }, 1000); // 1 second delay before hover effects re-enable
+        }
+        
         // Optimistic UI update - update state and sync all buttons
         if (wasLiked) {
             userLikes.delete(posterId);
