@@ -889,7 +889,10 @@ footer.footer {
     transform: translateY(6px) scale(0.9709);
 }
 
+/* Counter-transform to keep heart visually fixed when card hovers */
 .poster-card:hover .like-button-overlay {
+    /* Card transforms: translateY(-6px) scale(1.03) */
+    /* Counter-transform: translateY(6px) scale(0.9709) to keep heart visually fixed */
     transform: translateY(6px) scale(0.9709);
 }
 
@@ -1317,6 +1320,8 @@ footer.footer {
     border: none;
     cursor: pointer;
     box-sizing: content-box;
+    /* Smooth transition for counter-transform when card hovers */
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Darken poster image when hovering the heart */
@@ -1467,9 +1472,13 @@ footer.footer {
 }
 
 /* Animation for both button types - disabled during unliking to prevent hover effects */
-.like-button:hover:not(.unliking),
-.like-button-overlay:hover:not(.unliking) {
+.like-button:hover:not(.unliking) {
     transform: scale(1.1);
+}
+
+/* No transform on overlay button hover - just color change */
+.like-button-overlay:hover:not(.unliking) {
+    /* Transform removed - only color change on hover */
 }
 
 .like-button:active,
