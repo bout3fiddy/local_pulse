@@ -2,4 +2,4 @@
 alwaysApply: true
 ---
 
-Do not write unnecessary summary docs. Only write documentation when explicitly told to.
+Do not write unnecessary summary docs or .md files unless explicitly instructed to. Only write documentation when explicitly told to. Documentation here is specifically .md files. Docstrings in code is fine.
