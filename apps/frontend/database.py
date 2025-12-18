@@ -1077,7 +1077,10 @@ class Database:
                 
                 if spotify and isinstance(spotify, dict):
                     # Check if Spotify profile is valid
-                    # Must match template logic: show if has tracks OR albums OR sufficient followers
+                    # Show if has URL (for embeds) OR has tracks OR albums OR sufficient followers
+                    spotify_url = spotify.get('url')
+                    has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
+                    
                     top_tracks = spotify.get('top_tracks', [])
                     if isinstance(top_tracks, dict):
                         top_tracks = top_tracks.get('tracks', [])
@@ -1094,11 +1097,11 @@ class Database:
                     followers_int = _safe_int(followers, default=0)
                     popularity_int = _safe_int(popularity, default=0)
                     
-                    # Validation: must have at least 1 track OR at least 1 album OR sufficient followers
+                    # Validation: valid if has URL OR has tracks OR albums OR sufficient followers
                     has_tracks = tracks_count > 0
                     has_albums = albums_count > 0
                     has_sufficient_followers = followers_int >= 10 and popularity_int >= 5
-                    has_valid_content = has_tracks or has_albums or has_sufficient_followers
+                    has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
                     
                     # Reject if: no valid content OR venue/event with Spotify
                     if not has_valid_content or is_venue_or_event:

@@ -9,6 +9,7 @@
     
     let editModeActive = false;
     let currentPosterId = null;
+    let currentEventId = null;  // Track event_id for multi-day events
     let originalData = null;
     
     /**
@@ -54,6 +55,79 @@
             
             // Fallback: simple strip of protocol and trailing slash
             return trimmed.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+        }
+    }
+    
+    /**
+     * Normalize Spotify URL - converts embed URLs to regular URLs for storage.
+     * Handles both embed URLs and regular Spotify URLs.
+     * 
+     * @type url: string
+     * @param url: Spotify URL (can be embed or regular format)
+     * @rtype: string|null
+     * @return: Normalized regular Spotify URL, or null if invalid/empty
+     */
+    function normalizeSpotifyUrl(url) {
+        if (!url || typeof url !== 'string') {
+            return null;
+        }
+        
+        const trimmed = url.trim();
+        if (!trimmed) {
+            return null;
+        }
+        
+        // Extract URL from iframe HTML if present
+        // Handles: <iframe src="https://open.spotify.com/embed/artist/..." ...></iframe>
+        let extractedUrl = trimmed;
+        const iframeMatch = trimmed.match(/src=["']([^"']+)["']/i);
+        if (iframeMatch) {
+            extractedUrl = iframeMatch[1];
+        }
+        
+        // Handle Spotify URI format (spotify:artist:4Z8W4fKeB5YxbusRsdQVPb)
+        if (extractedUrl.startsWith('spotify:')) {
+            const parts = extractedUrl.split(':');
+            if (parts.length >= 3) {
+                const type = parts[1]; // artist, track, album, playlist
+                const id = parts[2].split('?')[0]; // Remove query params if any
+                return `https://open.spotify.com/${type}/${id}`;
+            }
+            return null;
+        }
+        
+        // Handle embed URL format (https://open.spotify.com/embed/artist/...)
+        const embedMatch = extractedUrl.match(/open\.spotify\.com\/embed\/(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
+        if (embedMatch) {
+            const type = embedMatch[1];
+            const id = embedMatch[2];
+            return `https://open.spotify.com/${type}/${id}`;
+        }
+        
+        // Handle regular Spotify URL format (https://open.spotify.com/artist/...)
+        const regularMatch = extractedUrl.match(/open\.spotify\.com\/(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
+        if (regularMatch) {
+            const type = regularMatch[1];
+            const id = regularMatch[2];
+            return `https://open.spotify.com/${type}/${id}`;
+        }
+        
+        // If it's a full URL but doesn't match Spotify patterns, try to validate as URL
+        try {
+            if (/^https?:\/\//i.test(extractedUrl)) {
+                new URL(extractedUrl); // Validate
+                // If it's a valid URL but not Spotify, return as-is (might be a different format)
+                return extractedUrl;
+            }
+            
+            // Otherwise, add https:// and validate
+            const urlWithProtocol = `https://${extractedUrl}`;
+            new URL(urlWithProtocol); // Validate
+            return urlWithProtocol;
+        } catch (e) {
+            // Invalid URL format
+            console.error('Invalid Spotify URL format:', trimmed, e);
+            return null;
         }
     }
     
@@ -137,6 +211,7 @@
      */
     function enterEditMode(posterId, eventData) {
         currentPosterId = posterId;
+        currentEventId = eventData?.event?.event_id || null;  // Store event_id for multi-day events
         originalData = JSON.parse(JSON.stringify(eventData)); // Deep copy
         editModeActive = true;
         
@@ -354,6 +429,7 @@
         
         editModeActive = false;
         currentPosterId = null;
+        currentEventId = null;  // Clear event_id
         originalData = null;
         
         // Find container
@@ -900,11 +976,25 @@
      * @param input: Input element
      */
     async function initializeVenueAutocomplete(input) {
-        // Ensure input is visible
-        if (input.offsetParent === null) {
-            console.warn('Venue input not visible, cannot initialize autocomplete');
-            showVenueAutocompleteError(input, 'Input not visible');
+        // Ensure input is in the DOM
+        if (!input.isConnected) {
+            console.warn('Venue input not in DOM, cannot initialize autocomplete');
             return;
+        }
+        
+        // Wait for input to become visible (retry up to 10 times with 100ms delay)
+        // This handles cases where the element is being rendered or is in a collapsible section
+        let attempts = 0;
+        const maxAttempts = 10;
+        while (input.offsetParent === null && attempts < maxAttempts) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            attempts++;
+        }
+        
+        // If still not visible after retries, log warning but continue
+        // (element might be in a collapsible section that will be expanded later)
+        if (input.offsetParent === null) {
+            console.warn('Venue input not visible after retries, attempting to initialize autocomplete anyway');
         }
         
         // Wait for Google Places API to load
@@ -1050,7 +1140,9 @@
         const instagramValue = existingData?.social_media?.instagram?.url || existingData?.social_media?.instagram || '';
         const facebookValue = existingData?.social_media?.facebook?.url || existingData?.social_media?.facebook || '';
         const websiteValue = existingData?.social_media?.website?.url || existingData?.social_media?.website || '';
-        const spotifyValue = existingData?.spotify?.url || '';
+        // Normalize Spotify URL for display (convert embed URLs to regular URLs)
+        const rawSpotifyValue = existingData?.spotify?.url || '';
+        const spotifyValue = rawSpotifyValue ? normalizeSpotifyUrl(rawSpotifyValue) || rawSpotifyValue : '';
         
         editor.innerHTML = `
             <div class="performer-editor-header">
@@ -1081,14 +1173,50 @@
                 <input type="url" class="edit-input performer-website" placeholder="Website URL" value="${escapeHtml(websiteValue)}">
             </div>
             <div class="performer-editor-field">
-                <label>Spotify Artist URL</label>
-                <input type="url" class="edit-input performer-spotify" placeholder="https://open.spotify.com/artist/..." value="${escapeHtml(spotifyValue)}">
+                <label>Spotify URL (for embed)</label>
+                <input type="url" class="edit-input performer-spotify" placeholder="https://open.spotify.com/artist/... or embed URL" value="${escapeHtml(spotifyValue)}">
+                <small class="spotify-url-hint field-hint" style="display: block; margin-top: 0.25em; color: #888; font-size: 0.85em;">Accepts regular or embed URLs - will be converted automatically</small>
             </div>
             <div class="performer-editor-actions">
                 <button type="button" class="btn save-performer-btn">Save</button>
                 <button type="button" class="btn cancel-performer-btn">Cancel</button>
             </div>
         `;
+        
+        // Add real-time feedback for Spotify URL input
+        const spotifyInput = editor.querySelector('.performer-spotify');
+        const spotifyHint = editor.querySelector('.spotify-url-hint');
+        
+        if (spotifyInput && spotifyHint) {
+            spotifyInput.addEventListener('input', () => {
+                const value = spotifyInput.value.trim();
+                if (!value) {
+                    spotifyHint.textContent = 'Accepts regular URL, embed URL, or iframe HTML - will be converted automatically';
+                    spotifyHint.style.color = '#888';
+                    return;
+                }
+                
+                // Check if it's a valid Spotify URL (handles iframe HTML too)
+                const normalized = normalizeSpotifyUrl(value);
+                if (normalized) {
+                    // Extract type from normalized URL
+                    const typeMatch = normalized.match(/open\.spotify\.com\/(artist|track|album|playlist)\//);
+                    const type = typeMatch ? typeMatch[1] : 'content';
+                    const isIframe = value.includes('<iframe') || value.includes('src=');
+                    const sourceHint = isIframe ? ' (extracted from iframe)' : '';
+                    spotifyHint.textContent = `✓ Valid Spotify ${type} URL${sourceHint} - will be embedded`;
+                    spotifyHint.style.color = '#4caf50';
+                } else {
+                    spotifyHint.textContent = '⚠ Invalid Spotify URL format - paste URL or iframe HTML';
+                    spotifyHint.style.color = '#f44336';
+                }
+            });
+            
+            // Trigger on load if there's already a value
+            if (spotifyValue) {
+                spotifyInput.dispatchEvent(new Event('input'));
+            }
+        }
         
         return editor;
     }
@@ -1170,6 +1298,10 @@
                 nameInput.classList.remove('error');
                 clearPerformerNameError(nameInput);
                 
+                // Normalize Spotify URL (convert embed URLs to regular URLs)
+                const spotifyInput = editor.querySelector('.performer-spotify').value.trim();
+                const normalizedSpotifyUrl = spotifyInput ? normalizeSpotifyUrl(spotifyInput) : null;
+                
                 const performerData = {
                     name: name,
                     entity_type: editor.querySelector('.performer-type').value,
@@ -1177,7 +1309,7 @@
                     instagram_url: editor.querySelector('.performer-instagram').value.trim() || null,
                     facebook_url: editor.querySelector('.performer-facebook').value.trim() || null,
                     website_url: editor.querySelector('.performer-website').value.trim() || null,
-                    spotify_url: editor.querySelector('.performer-spotify').value.trim() || null
+                    spotify_url: normalizedSpotifyUrl
                 };
                 
                 // Store performer data in a hidden element for later collection
@@ -1286,6 +1418,10 @@
             nameInput.classList.remove('error');
             clearPerformerNameError(nameInput);
             
+            // Normalize Spotify URL (convert embed URLs to regular URLs)
+            const spotifyInput = editor.querySelector('.performer-spotify').value.trim();
+            const normalizedSpotifyUrl = spotifyInput ? normalizeSpotifyUrl(spotifyInput) : null;
+            
             const performerData = {
                 name: name,
                 entity_type: editor.querySelector('.performer-type').value,
@@ -1293,7 +1429,7 @@
                 instagram_url: editor.querySelector('.performer-instagram').value.trim() || null,
                 facebook_url: editor.querySelector('.performer-facebook').value.trim() || null,
                 website_url: editor.querySelector('.performer-website').value.trim() || null,
-                spotify_url: editor.querySelector('.performer-spotify').value.trim() || null
+                spotify_url: normalizedSpotifyUrl
             };
             
             originalItem.dataset.performerData = JSON.stringify(performerData);
@@ -1692,6 +1828,11 @@
                 return true;
             })
         );
+        
+        // Add event_id to payload if available (for multi-day events)
+        if (currentEventId) {
+            payload.event_id = currentEventId;
+        }
         
         if (Object.keys(payload).length === 0) {
             // No changes, just exit edit mode

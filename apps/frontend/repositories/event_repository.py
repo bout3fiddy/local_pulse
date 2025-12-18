@@ -28,6 +28,7 @@ class EventRepository:
         conn,
         poster_id: str,
         user_email: str,
+        event_id: Any = NOT_PROVIDED,  # Optional event_id for multi-day events
         title: Any = NOT_PROVIDED,
         description: Any = NOT_PROVIDED,
         event_datetime: Any = NOT_PROVIDED,
@@ -45,6 +46,9 @@ class EventRepository:
         Only fields explicitly provided (not NOT_PROVIDED) will be updated.
         Always updates last_edited_by and last_edited_at.
         
+        If event_id is provided, only updates that specific event (for multi-day posters).
+        Otherwise updates all events for the poster (backwards compatible).
+        
         @type conn: asyncpg.Connection
         @param conn: Database connection
         
@@ -53,6 +57,9 @@ class EventRepository:
         
         @type user_email: str
         @param user_email: Email of the user making the edit
+        
+        @type event_id: Any
+        @param event_id: Optional event UUID for multi-day posters (NOT_PROVIDED to update all)
         
         @type title: Any
         @param title: Event title (NOT_PROVIDED to skip)
@@ -104,7 +111,12 @@ class EventRepository:
         builder.add_field('last_edited_by', user_email)
         builder.add_always_update('last_edited_at', 'NOW()')
         
+        # WHERE clause - always include poster_id
         builder.add_where('poster_id', poster_id)
+        
+        # Conditionally add event_id for multi-day targeting
+        if event_id is not NOT_PROVIDED and event_id is not None:
+            builder.add_where('event_id', event_id)
         
         sql, params = builder.build()
         

@@ -1299,8 +1299,17 @@
                         html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(spotifyUrl)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
                     }
                 } else if (artist.spotify && artist.spotify.url) {
-                    // Profile exists but doesn't meet validation - show link as fallback
-                    html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                    // Profile exists but doesn't meet validation - still show embed if URL is valid
+                    // Spotify embed player works with just a URL, even without tracks/albums data
+                    const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
+                    if (embedUrl) {
+                        html += '<div class="expanded-spotify-embed" style="margin-top: 0.75em; width: 100%; max-width: 100%; box-sizing: border-box;">';
+                        html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="152" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px; border: none; max-width: 100%; box-sizing: border-box;"></iframe>`;
+                        html += '</div>';
+                    } else {
+                        // Fallback to link if embed URL can't be generated
+                        html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
+                    }
                 } else if (artist.social_media && artist.social_media.spotify) {
                     // Fallback: use social_media.spotify if available (no embed, just link)
                     html += `<div style="margin-top: 0.75em; width: 100%; max-width: 100%;"><a href="${sanitizeUrl(artist.social_media.spotify)}" target="_blank" class="expanded-social-link" style="font-size: 0.65em; padding: 0.25em 0.5em; display: inline-block; word-wrap: break-word;">SPOTIFY</a></div>`;
@@ -1634,18 +1643,17 @@
                         html += `<a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-artist-spotify-link">[SPOTIFY] [ LISTEN ON SPOTIFY ]</a>`;
                     }
                 } else if (artist.spotify && artist.spotify.url) {
-                    // Profile exists but is empty - log warning but don't display
-                    // Handle case where followers is a dict object {total: N} (Spotify API format)
-                    let followers = artist.spotify.followers || 0;
-                    if (typeof followers === 'object' && followers !== null && 'total' in followers) {
-                        followers = followers.total || 0;
+                    // Profile exists but doesn't meet validation - still show embed if URL is valid
+                    // Spotify embed player works with just a URL, even without tracks/albums data
+                    const embedUrl = getSpotifyEmbedUrl(artist.spotify.url);
+                    if (embedUrl) {
+                        html += '<div class="expanded-spotify-embed">';
+                        html += `<iframe src="${escapeHtml(embedUrl)}" width="100%" height="352" frameBorder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" style="border-radius: 12px;"></iframe>`;
+                        html += '</div>';
+                    } else {
+                        // Fallback to link if embed URL can't be generated
+                        html += `<a href="${sanitizeUrl(artist.spotify.url)}" target="_blank" class="expanded-artist-spotify-link">[SPOTIFY] [ LISTEN ON SPOTIFY ]</a>`;
                     }
-                    warn(`Spotify profile rejected (empty): ${artist.name || 'Unknown'}`, {
-                        followers: followers,
-                        popularity: artist.spotify.popularity || 0,
-                        tracks: artist.spotify.top_tracks ? artist.spotify.top_tracks.length : 0,
-                        albums: artist.spotify.albums ? artist.spotify.albums.length : 0
-                    });
                 }
                 
                 html += '</div>'; // End artist item
@@ -1985,6 +1993,7 @@
         // - https://open.spotify.com/track/{id}
         // - https://open.spotify.com/album/{id}
         // - https://open.spotify.com/playlist/{id}
+        // - https://open.spotify.com/embed/artist/{id} (already embed format)
         // - spotify:artist:{id} (URI format)
         
         // Handle URI format (spotify:artist:4Z8W4fKeB5YxbusRsdQVPb)
@@ -1992,13 +2001,21 @@
             const parts = spotifyUrl.split(':');
             if (parts.length >= 3) {
                 const type = parts[1]; // artist, track, album, playlist
-                const id = parts[2];
+                const id = parts[2].split('?')[0]; // Remove query params
                 return `https://open.spotify.com/embed/${type}/${id}`;
             }
             return null;
         }
         
-        // Handle web URL format
+        // Handle embed URL format (already embed) - just clean query params
+        const embedMatch = spotifyUrl.match(/open\.spotify\.com\/embed\/(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
+        if (embedMatch) {
+            const type = embedMatch[1];
+            const id = embedMatch[2];
+            return `https://open.spotify.com/embed/${type}/${id}`;
+        }
+        
+        // Handle regular web URL format - convert to embed
         const urlMatch = spotifyUrl.match(/open\.spotify\.com\/(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
         if (urlMatch) {
             const type = urlMatch[1];
