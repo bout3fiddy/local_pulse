@@ -25,3 +25,6 @@ jinja2>=3.1.2,<4.0.0
 # Supabase Auth
 supabase>=2.26.0,<3.0.0
 
+# HTTP client (needed by GooglePlacesExtractor in edit routes)
+requests>=2.31.0,<3.0.0
+
