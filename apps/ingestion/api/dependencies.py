@@ -3,12 +3,14 @@ FastAPI Dependencies
 
 Purpose:
     Dependency injection for database pool, ingestion pipeline, authentication, etc.
+    
+Authentication uses Supabase JWT tokens verified via the Supabase client.
 """
 
 import json
 import logging
 import os
-from typing import AsyncGenerator, List, Optional
+from typing import List, Optional
 
 from asyncpg import Pool
 from fastapi import Depends, Header, HTTPException
@@ -29,7 +31,7 @@ class CombinedConfig:
     Uses field(default_factory=...) to defer os.getenv() evaluation until
     instantiation time, ensuring .env file is loaded before reading env vars.
     """
-    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
+    database_url: str = field(default_factory=lambda: os.getenv("SUPABASE_DATABASE_URL", ""))
     vision_model: str = field(default_factory=lambda: os.getenv("MULTIMODAL_MODEL", "google/gemini-2.5-flash-lite-preview-09-2025"))
     vision_api_key: str = field(default_factory=lambda: os.getenv("OPENROUTER_API_KEY"))
     storage_dir: str = field(default_factory=lambda: os.getenv("POSTER_STORAGE_DIR", "storage/posters"))
@@ -37,8 +39,6 @@ class CombinedConfig:
     batch_size: int = 40
     gcs_bucket: str = field(default_factory=lambda: os.getenv("GCS_BUCKET_NAME", "localpulse-posters"))
 
-# Firebase Admin SDK - initialized lazily
-_firebase_app = None
 
 # Global database pool (initialized on startup)
 _db_pool: Pool = None
@@ -130,45 +130,8 @@ async def get_combined_processor() -> CombinedProcessor:
 
 
 # ============================================================================
-# Firebase Authentication
+# Supabase Authentication
 # ============================================================================
-
-def _get_firebase_app():
-    """
-    Lazily initialize Firebase Admin SDK.
-    
-    Uses default credentials from GOOGLE_APPLICATION_CREDENTIALS 
-    or GCP metadata service when running on Cloud Run.
-    
-    @rtype: firebase_admin.App
-    @return: Initialized Firebase app
-    """
-    global _firebase_app
-    
-    if _firebase_app is not None:
-        return _firebase_app
-    
-    try:
-        import firebase_admin
-        from firebase_admin import credentials
-        
-        # Initialize with default credentials (uses ADC or metadata service)
-        # Project ID is inferred from GCP_PROJECT or GCLOUD_PROJECT env vars
-        project_id = os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or "localpulse-469114"
-        
-        _firebase_app = firebase_admin.initialize_app(
-            options={"projectId": project_id}
-        )
-        logger.info(f"✅ Firebase Admin SDK initialized for project: {project_id}")
-        return _firebase_app
-        
-    except Exception as e:
-        logger.error(f"❌ Failed to initialize Firebase Admin SDK: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail="Authentication service unavailable"
-        )
-
 
 def _get_allowed_emails() -> List[str]:
     """
@@ -179,7 +142,7 @@ def _get_allowed_emails() -> List[str]:
     
     SECURITY: This function implements fail-secure behavior. If the whitelist
     cannot be loaded for any reason (Secret Manager unavailable, parse error,
-    misconfiguration), it returns an empty list. The caller (verify_firebase_token)
+    misconfiguration), it returns an empty list. The caller (verify_upload_token)
     then denies ALL uploads when the whitelist is empty. This ensures we fail
     closed rather than accidentally allowing unauthorized access.
     
@@ -199,7 +162,7 @@ def _get_allowed_emails() -> List[str]:
             emails_json = response.payload.data.decode("UTF-8")
             logger.info("✅ Loaded allowed emails from Secret Manager")
         except Exception as e:
-            # SAFE TO CONTINUE: Fail-secure - returning empty list causes verify_firebase_token
+            # SAFE TO CONTINUE: Fail-secure - returning empty list causes verify_upload_token
             # to deny all uploads. We log the error for debugging but don't crash the service.
             # This handles: Secret Manager unavailable, secret doesn't exist, permission denied.
             logger.warning(f"⚠️  Could not load UPLOAD_ALLOWED_EMAILS from Secret Manager: {e}")
@@ -225,32 +188,21 @@ def _get_allowed_emails() -> List[str]:
         return []
 
 
-async def verify_firebase_token(
+async def verify_upload_token(
     authorization: Optional[str] = Header(None, alias="Authorization")
 ) -> str:
     """
-    Verify Firebase ID token from Authorization header.
+    Verify Supabase JWT token from Authorization header for upload access.
     
-    Expected format: "Bearer <id_token>"
+    Expected format: "Bearer <jwt_token>"
     
-    In LOCAL_MODE, skips Firebase authentication and returns a mock email.
+    Verifies the token with Supabase and checks if the email is in the whitelist.
     
     @param authorization: Authorization header value
     @rtype: str
-    @return: Verified user email address (or mock email in LOCAL_MODE)
-    @raises HTTPException: If token is missing, invalid, or user not authorized (only in production)
+    @return: Verified user email address
+    @raises HTTPException: If token is missing, invalid, or user not authorized
     """
-    # Check LOCAL_MODE (case-insensitive, accepts "true", "1", "yes")
-    local_mode_env = os.getenv("LOCAL_MODE", "").lower()
-    is_local_mode = local_mode_env in ("true", "1", "yes")
-    
-    logger.info(f"🔍 Auth check: LOCAL_MODE={os.getenv('LOCAL_MODE')}, is_local_mode={is_local_mode}, has_auth_header={bool(authorization)}")
-    
-    if is_local_mode:
-        mock_email = "local-dev@localpulse.nl"
-        logger.info(f"🏠 LOCAL_MODE detected (env={os.getenv('LOCAL_MODE')}): Skipping Firebase auth, using mock email: {mock_email}")
-        return mock_email
-    
     if not authorization:
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(
@@ -267,18 +219,22 @@ async def verify_firebase_token(
             detail="Invalid Authorization header format. Expected: Bearer <token>"
         )
     
-    id_token = parts[1]
+    token = parts[1]
     
     try:
-        # Initialize Firebase if needed
-        _get_firebase_app()
+        # Verify token with Supabase
+        from apps.shared.supabase_client import get_supabase_client
+        supabase = get_supabase_client()
+        response = supabase.auth.get_user(token)
         
-        from firebase_admin import auth
+        if not response.user:
+            logger.warning("❌ Invalid or expired token")
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or expired token"
+            )
         
-        # Verify the ID token
-        decoded_token = auth.verify_id_token(id_token)
-        
-        email = decoded_token.get("email")
+        email = response.user.email
         if not email:
             logger.warning("❌ Token missing email claim")
             raise HTTPException(
@@ -287,7 +243,7 @@ async def verify_firebase_token(
             )
         
         email = email.lower().strip()
-        logger.info(f"✅ Verified Firebase token for: {email}")
+        logger.info(f"✅ Verified Supabase token for: {email}")
         
         # Check email whitelist
         allowed_emails = _get_allowed_emails()
@@ -320,3 +276,5 @@ async def verify_firebase_token(
         )
 
 
+# Alias for backwards compatibility (routes may still use verify_firebase_token)
+verify_firebase_token = verify_upload_token

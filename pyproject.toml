@@ -102,7 +102,8 @@ pgvector = "^0.4.1"
 # paddleocr and paddlepaddle removed - not needed for vision-only pipeline
 qreader = "^3.16"
 google-cloud-pubsub = "^2.31.1"
-firebase-admin = "^6.0.0"
+supabase = "^2.26.0"
+google-cloud-storage = "^3.4.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"
