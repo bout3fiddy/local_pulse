@@ -79,6 +79,15 @@ async def init_app_state():
     _combined_processor = CombinedProcessor(db_pool=_db_pool, config=config)
     logger.info("✅ Stage 1 processor initialized (SSCD dedupe + QR decode)")
 
+    # Verify Supabase configuration
+    try:
+        from apps.shared.supabase_client import get_supabase_url, get_supabase_client
+        url = get_supabase_url()
+        client = get_supabase_client()
+        logger.info(f"✅ Supabase client initialized for ingestion: {url}")
+    except Exception as e:
+        logger.error(f"❌ Failed to initialize Supabase client: {e}")
+
 
 async def shutdown_app_state():
     """
@@ -225,10 +234,12 @@ async def verify_upload_token(
         # Verify token with Supabase
         from apps.shared.supabase_client import get_supabase_client
         supabase = get_supabase_client()
+        
+        logger.debug(f"🔍 Verifying token (length: {len(token) if token else 0})")
         response = supabase.auth.get_user(token)
         
         if not response.user:
-            logger.warning("❌ Invalid or expired token")
+            logger.warning("❌ Invalid or expired token - response.user is None")
             raise HTTPException(
                 status_code=401,
                 detail="Invalid or expired token"
@@ -244,6 +255,11 @@ async def verify_upload_token(
         
         email = email.lower().strip()
         logger.info(f"✅ Verified Supabase token for: {email}")
+        
+        # In LOCAL_MODE, bypass email whitelist
+        if os.getenv("LOCAL_MODE") == "true":
+            logger.info(f"✅ User authorized (LOCAL_MODE bypass): {email}")
+            return email
         
         # Check email whitelist
         allowed_emails = _get_allowed_emails()
@@ -269,10 +285,10 @@ async def verify_upload_token(
         # Re-raise HTTP exceptions as-is
         raise
     except Exception as e:
-        logger.error(f"❌ Token verification failed: {e}")
+        logger.error(f"❌ Token verification failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired token. Please sign in again."
+            detail=f"Token verification failed: {str(e)}"
         )
 
 

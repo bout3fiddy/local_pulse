@@ -707,7 +707,7 @@ footer.footer {
 
 /* Auth Indicator Button */
 .auth-indicator {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 0.4em;
     padding: 0.4em 0.8em;
@@ -716,10 +716,11 @@ footer.footer {
     color: var(--fg-tertiary);
     border-radius: 0;
     font-family: "Berkeley Mono", monospace;
-    font-size: 0.85em;
+    font-size: 0.75em;
     cursor: pointer;
     transition: all 0.2s ease;
     margin-left: 0.5em;
+    vertical-align: middle;
 }
 
 .auth-indicator:hover {

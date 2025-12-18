@@ -190,7 +190,8 @@ async def upload_poster(
                 'user_provided_urls': metadata.user_provided_urls,
                 'location_hint': metadata.location_hint,
                 'extra_context': metadata.extra_context,
-                'ticketing_url': metadata.ticketing_url
+                'ticketing_url': metadata.ticketing_url,
+                'uploaded_by': user_email
             }
         )
         processing_time = time.time() - start_time

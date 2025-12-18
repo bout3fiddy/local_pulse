@@ -1002,6 +1002,8 @@
     border-top: 1px solid var(--border-color);
     text-align: center;
     display: flex;
+    gap: 0.5em;
+    justify-content: flex-end;
     justify-content: center;
     align-items: center;
 }
@@ -1313,7 +1315,8 @@
     /* Share button styling for mobile/tablet - centered, fixed width */
     .expanded-share-container {
         display: flex;
-        justify-content: center;
+        gap: 0.5em;
+        justify-content: flex-end;
         align-items: center;
         margin-top: 1.5em;
         padding-top: 1.5em;
@@ -1330,7 +1333,8 @@
     .mobile-event-overlay .expanded-share-container {
         width: 100%;
         display: flex;
-        justify-content: center;
+        gap: 0.5em;
+        justify-content: flex-end;
     }
     
     .mobile-event-overlay .expanded-share-btn {
@@ -1350,3 +1354,520 @@
 /* Use behavior: 'smooth' explicitly in scrollIntoView() calls when needed */
 
 /* Scrolling is enabled - users can scroll to view expanded content */
+
+/* ============================================================================
+   EDIT MODE STYLES
+   ============================================================================ */
+
+/* Edit button */
+.edit-event-btn {
+    position: static;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--accent-cyan);
+    padding: 0.5em 1em;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.edit-event-btn:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+.edit-event-btn.save-btn {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+.edit-event-btn.save-btn:hover {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+/* Edit mode container */
+/* Only hide non-editing values - don't hide values that are being edited */
+.edit-mode .expanded-info-value:not(.editing):not(.editable-active) .field-empty {
+    display: none;
+}
+
+/* Hide display elements when editing, but only if they're not contenteditable */
+.edit-mode .expanded-event-title:not([contenteditable="true"]),
+.edit-mode .expanded-event-description:not([contenteditable="true"]),
+.edit-mode .expanded-venue-name:not(:has(input)),
+.edit-mode .expanded-venue-info:not(:has(input)) {
+    display: none !important;
+}
+
+/* Edit inputs */
+.edit-input {
+    display: none;
+    width: 100%;
+    padding: 0.25em;
+    background: transparent;
+    border: none;
+    border-bottom: 1px dashed var(--accent-cyan);
+    color: var(--fg-primary);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.edit-mode .edit-input {
+    display: block;
+}
+
+.edit-input:focus {
+    outline: none;
+    border-bottom: 2px solid var(--accent-cyan);
+}
+
+.edit-input::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.edit-title-input {
+    font-size: 1.2em;
+    font-weight: bold;
+    margin-bottom: 0.5em;
+}
+
+.edit-description-input {
+    min-height: 100px;
+    resize: vertical;
+    margin-bottom: 1em;
+}
+
+/* Price container */
+.edit-price-container {
+    display: none;
+    display: flex;
+    gap: 0.5em;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.edit-mode .edit-price-container {
+    display: flex;
+}
+
+.edit-price-min,
+.edit-price-max {
+    width: 100px;
+}
+
+.edit-free-checkbox {
+    margin-left: 1em;
+}
+
+/* Status checkboxes */
+.edit-status-container,
+.status-checkboxes {
+    display: none;
+    flex-direction: row;
+    gap: 1rem;
+    margin: 1rem 0;
+    padding: 0.5em;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+}
+
+.edit-mode .edit-status-container {
+    display: flex;
+}
+
+.status-checkboxes label {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    cursor: pointer;
+    font-size: 0.9em;
+}
+
+.status-checkboxes input[type="checkbox"] {
+    cursor: pointer;
+    width: 1.2em;
+    height: 1.2em;
+}
+
+/* Image replacement overlay */
+.edit-image-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+}
+
+.edit-mode .edit-image-overlay {
+    display: flex;
+}
+
+.replace-image-btn {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    border: none;
+    padding: 0.75em 1.5em;
+    font-size: 0.9em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.replace-image-btn:hover {
+    background: var(--accent-color);
+}
+
+/* Performers editor */
+.edit-performers-container {
+    display: none;
+    margin: 1em 0;
+    padding: 1em;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+}
+
+.edit-mode .edit-performers-container {
+    display: block;
+}
+
+.edit-performers-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.edit-performer-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.5em 0.75em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-size: 0.9em;
+}
+
+.remove-performer {
+    background: transparent;
+    border: none;
+    color: var(--fg-secondary);
+    cursor: pointer;
+    font-size: 1.2em;
+    padding: 0;
+    width: 1.5em;
+    height: 1.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.remove-performer:hover {
+    color: var(--accent-color);
+}
+
+.add-performer-container {
+    display: flex;
+    gap: 0.5em;
+    margin-top: 0.5em;
+}
+
+.add-performer-input {
+    flex: 1;
+    padding: 0.5em;
+    background: var(--bg-secondary);
+    border: 1px solid var(--accent-cyan);
+    color: var(--fg-primary);
+    font-family: inherit;
+}
+
+.add-performer-btn {
+    width: 100%;
+    padding: 0.75em;
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    border: none;
+    cursor: pointer;
+    font-size: 1em;
+}
+
+.add-performer-btn:hover {
+    background: var(--accent-color);
+}
+
+.edit-performer-item {
+    margin-bottom: 0.5em;
+}
+
+.edit-performer-btn {
+    background: transparent;
+    border: none;
+    color: var(--accent-cyan);
+    cursor: pointer;
+    font-size: 1em;
+    padding: 0;
+    width: 1.5em;
+    height: 1.5em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.edit-performer-btn:hover {
+    color: var(--accent-color);
+}
+
+/* Performer editor component */
+.performer-editor {
+    margin: 1em 0;
+    padding: 1.5em;
+    border: 1px solid var(--accent-cyan);
+    background: var(--bg-secondary);
+    border-radius: 4px;
+}
+
+.performer-editor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1em;
+    padding-bottom: 0.5em;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.performer-editor-header h4 {
+    margin: 0;
+    font-size: 1em;
+    color: var(--accent-cyan);
+}
+
+.btn-close-performer-editor {
+    background: transparent;
+    border: none;
+    color: var(--fg-secondary);
+    cursor: pointer;
+    font-size: 1.5em;
+    padding: 0;
+    width: 1.5em;
+    height: 1.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.btn-close-performer-editor:hover {
+    color: var(--accent-red);
+}
+
+.performer-editor-field {
+    margin-bottom: 1em;
+}
+
+.performer-editor-field label {
+    display: block;
+    margin-bottom: 0.25em;
+    font-size: 0.85em;
+    color: var(--fg-secondary);
+    text-transform: uppercase;
+}
+
+.performer-editor-section {
+    margin-bottom: 1em;
+    padding: 1em;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+}
+
+.performer-editor-section label {
+    display: block;
+    margin-bottom: 0.5em;
+    font-size: 0.85em;
+    color: var(--fg-secondary);
+    text-transform: uppercase;
+}
+
+.performer-editor-section .edit-input {
+    margin-bottom: 0.5em;
+}
+
+.performer-editor-actions {
+    display: flex;
+    gap: 0.5em;
+    justify-content: flex-end;
+    margin-top: 1.5em;
+    padding-top: 1em;
+    border-top: 1px solid var(--border-color);
+}
+
+.save-performer-btn,
+.cancel-performer-btn {
+    padding: 0.5em 1em;
+    font-size: 0.85em;
+}
+
+/* Status badges for display */
+.event-status-badge {
+    display: inline-block;
+    padding: 0.25em 0.75em;
+    font-size: 0.75em;
+    font-weight: bold;
+    text-transform: uppercase;
+    border-radius: 4px;
+    margin-left: 0.5em;
+}
+
+.event-status-badge.cancelled {
+    background: var(--accent-red);
+    color: var(--bg-primary);
+}
+
+.event-status-badge.sold-out {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.event-status-badge.postponed {
+    background: var(--accent-orange);
+    color: var(--bg-primary);
+}
+
+/* ============================================================================
+   Inline Editable Fields
+   ============================================================================ */
+
+/* Inline editable fields */
+.editable-active {
+    border-bottom: 1px dashed var(--accent-cyan);
+    padding-bottom: 0.1em;
+    min-height: 1.2em;
+    cursor: text;
+}
+
+.editable-active:focus {
+    border-bottom: 2px solid var(--accent-cyan);
+    outline: none;
+}
+
+/* Placeholder for empty editable fields */
+.editable-active:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* New fields added in edit mode */
+.new-field {
+    opacity: 0.8;
+    border-left: 2px solid var(--accent-cyan);
+    padding-left: 0.5em;
+}
+
+/* Empty field indicator */
+.field-empty {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* Cancel button */
+.cancel-edit-btn {
+    background: transparent;
+    border: 1px solid var(--text-muted);
+    color: var(--text-muted);
+    padding: 0.5em 1em;
+    margin-left: 0.5em;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.8em;
+    text-transform: uppercase;
+}
+
+.cancel-edit-btn:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
+}
+
+/* Edit mode value containers */
+.expanded-info-value.editing {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.expanded-info-value.editing .edit-input {
+    display: inline-block;
+    flex: 1;
+}
+
+/* Google Places Autocomplete styling */
+.pac-container {
+    background-color: var(--bg-secondary) !important;
+    border: 1px solid var(--accent-cyan) !important;
+    border-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+    font-family: inherit !important;
+    z-index: 10000 !important;
+}
+
+.pac-item {
+    padding: 0.5em !important;
+    cursor: pointer !important;
+    border-top: 1px solid var(--border-color) !important;
+    color: #e6e1cf !important; /* off-white text */
+    background-color: transparent !important;
+}
+
+.pac-item:first-child {
+    border-top: none !important;
+}
+
+.pac-item:hover,
+.pac-item-selected {
+    background-color: var(--bg-tertiary) !important;
+    color: #e6e1cf !important; /* off-white text on hover */
+}
+
+/* Target all text elements within pac-item */
+.pac-item * {
+    color: #e6e1cf !important; /* off-white for all child elements */
+}
+
+.pac-item-query {
+    color: #e6e1cf !important; /* off-white for query text */
+}
+
+.pac-icon {
+    margin-right: 0.5em !important;
+    opacity: 1 !important;
+}
+
+.pac-matched {
+    font-weight: bold !important;
+    color: var(--accent-cyan) !important; /* cyan for matched text */
+}
+
+/* Ensure matched text within pac-item is visible */
+.pac-item .pac-matched {
+    color: var(--accent-cyan) !important;
+}
+
+/* Target the description/secondary text */
+.pac-item-query .pac-matched {
+    color: var(--accent-cyan) !important;
+}
+
+/* Ensure all text in the container is visible */
+.pac-container * {
+    color: #e6e1cf !important;
+}
+
+.pac-container .pac-matched {
+    color: var(--accent-cyan) !important;
+}

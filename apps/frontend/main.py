@@ -23,8 +23,9 @@ import json
 import os
 
 from apps.frontend.database import db
-from apps.frontend.config import get_settings, get_supabase_url, get_supabase_anon_key
+from apps.frontend.config import get_settings, get_supabase_url, get_supabase_anon_key, get_google_places_api_key
 from apps.shared.auth import get_current_user, get_optional_user
+from apps.frontend.api import edit_routes
 from fastapi import Depends
 
 
@@ -63,11 +64,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://cdn.jsdelivr.net; "
+            "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src 'self' data: https: blob:; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.supabase.co; "
-            f"connect-src {connect_src} https://cdnjs.cloudflare.com; "
+            f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self';"
         )
         
@@ -616,7 +617,8 @@ async def landing_page(
                 "site_name": settings.app_name,
                 "ingestion_api_url": settings.ingestion_api_url,
                 "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key()
+                "supabase_anon_key": get_supabase_anon_key(),
+                "google_places_api_key": get_google_places_api_key()
             }
         )
     except Exception as e:
@@ -797,7 +799,8 @@ async def event_page(request: Request, poster_id: str, event_id: Optional[str] =
                 "canonical_url": canonical_url,
                 "ingestion_api_url": settings.ingestion_api_url,
                 "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key()
+                "supabase_anon_key": get_supabase_anon_key(),
+                "google_places_api_key": get_google_places_api_key()
             }
         )
     except HTTPException:
@@ -891,6 +894,7 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
         # Build response
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
+            "uploaded_by": event_detail.poster.uploaded_by,
             "event": {
                 "title": event_detail.event.title,
                 "description": event_detail.event.description,
@@ -898,7 +902,11 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
                 "pricing": event_detail.event.pricing,
                 "location": event_detail.event.location,
                 "schedule": event_detail.event.schedule,
-                "event_page_url": event_detail.event.event_page_url
+                "event_page_url": event_detail.event.event_page_url,
+                "is_cancelled": event_detail.event.is_cancelled or False,
+                "is_sold_out": event_detail.event.is_sold_out or False,
+                "is_postponed": event_detail.event.is_postponed or False,
+                "ticketing_url": event_detail.poster.ticketing_url
             },
             "venue": venue_to_dict(event_detail.venue),
             "performers": [entity_to_dict(p) for p in filtered_performers],
@@ -938,7 +946,8 @@ async def about_page(request: Request):
                 "site_name": settings.app_name,
                 "ingestion_api_url": settings.ingestion_api_url,
                 "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key()
+                "supabase_anon_key": get_supabase_anon_key(),
+                "google_places_api_key": get_google_places_api_key()
             }
         )
     except Exception as e:
@@ -1096,6 +1105,10 @@ async def remove_like(
         "deleted": deleted,
         "count": count
     }
+
+
+# Include edit routes
+app.include_router(edit_routes.router)
 
 
 @app.get("/health")

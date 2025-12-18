@@ -125,6 +125,21 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 
+def get_google_places_api_key() -> Optional[str]:
+    """
+    Get Google Places API key (from env or Secret Manager).
+    
+    @rtype: Optional[str]
+    @return: Google Places API key
+    """
+    key = os.getenv("GOOGLE_PLACES_API_KEY")
+    if not key:
+        key = get_secret_from_gcp("GOOGLE_PLACES_API_KEY")
+    if not key:
+        logger.warning("⚠️ Google Places API key not found in env or Secret Manager")
+    return key
+
+
 def get_settings() -> Settings:
     """
     Get application settings with Supabase database URL.
