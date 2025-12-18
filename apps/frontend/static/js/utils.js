@@ -58,10 +58,6 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = { debounce, getEventTypeColor };
 }
 
-// Make functions available globally for regular script usage
-window.debounce = debounce;
-window.getEventTypeColor = getEventTypeColor;
-
 /**
  * Fallback palette if CSS custom properties are unavailable.
  * Matches the --palette-* variables defined in terminal.css
@@ -351,4 +347,9 @@ if (document.readyState === 'loading') {
 } else {
     applyEventTypeColors();
 }
+
+// Make functions available globally for regular script usage
+window.debounce = debounce;
+window.getEventTypeColor = getEventTypeColor;
+window.applyEventTypeColors = applyEventTypeColors;
 

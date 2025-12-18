@@ -894,7 +894,6 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
         # Build response
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
-            "uploaded_by": event_detail.poster.uploaded_by,
             "event": {
                 "title": event_detail.event.title,
                 "description": event_detail.event.description,

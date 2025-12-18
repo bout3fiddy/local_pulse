@@ -44,7 +44,8 @@ class EventRepository:
         Update event record with partial update support.
         
         Only fields explicitly provided (not NOT_PROVIDED) will be updated.
-        Always updates last_edited_by and last_edited_at.
+        Audit fields (last_edited_by, last_edited_at) are only updated if
+        at least one content field is being changed.
         
         If event_id is provided, only updates that specific event (for multi-day posters).
         Otherwise updates all events for the poster (backwards compatible).
@@ -107,9 +108,10 @@ class EventRepository:
         builder.add_field('location', location)
         builder.add_field('event_page_url', event_page_url)
         
-        # Always update edit tracking
-        builder.add_field('last_edited_by', user_email)
-        builder.add_always_update('last_edited_at', 'NOW()')
+        # Only add audit fields if we have actual content updates
+        if builder.has_updates():
+            builder.add_field('last_edited_by', user_email)
+            builder.add_always_update('last_edited_at', 'NOW()')
         
         # WHERE clause - always include poster_id
         builder.add_where('poster_id', poster_id)
@@ -162,8 +164,8 @@ class EventRepository:
         
         builder.add_field('ticketing_url', ticketing_url)
         
-        # Only add edit tracking if we have actual updates
-        if ticketing_url is not NOT_PROVIDED:
+        # Only add audit fields if we have actual updates
+        if builder.has_updates():
             builder.add_field('last_edited_by', user_email)
             builder.add_always_update('last_edited_at', 'NOW()')
         
@@ -183,7 +185,8 @@ class EventRepository:
         conn,
         poster_id: str,
         performer_names: list,
-        action: str = 'add'
+        action: str = 'add',
+        event_id: Any = NOT_PROVIDED
     ) -> None:
         """
         Update the performers array in the events table.
@@ -199,26 +202,48 @@ class EventRepository:
         
         @type action: str
         @param action: 'add' to append performers, 'remove' to remove them
+        
+        @type event_id: Any
+        @param event_id: Optional event UUID for multi-day posters (NOT_PROVIDED to update all)
         """
         if not performer_names:
             return
         
+        # Build base WHERE clause
+        where_clause = "WHERE poster_id = $2"
+        params = [performer_names, poster_id]
+        
+        # Add event_id to WHERE if provided
+        if event_id is not NOT_PROVIDED and event_id is not None:
+            try:
+                if isinstance(event_id, str) and event_id.isdigit():
+                    event_id = int(event_id)
+            except (ValueError, TypeError):
+                pass
+            where_clause += " AND event_id = $3"
+            params.append(event_id)
+        
         if action == 'add':
             # Use COALESCE to handle NULL performers column - without it,
             # NULL || $1 returns NULL due to PostgreSQL's NULL propagation
-            await conn.execute("""
+            await conn.execute(f"""
                 UPDATE events 
                 SET performers = array(
                     SELECT DISTINCT unnest(COALESCE(performers, ARRAY[]::text[]) || $1)
                 )
-                WHERE poster_id = $2
-            """, performer_names, poster_id)
-            logger.debug(f"Added {len(performer_names)} performers to event {poster_id}")
+                {where_clause}
+            """, *params)
+            logger.debug(f"Added {len(performer_names)} performers to event {poster_id} (event_id: {event_id})")
         elif action == 'remove':
             for name in performer_names:
-                await conn.execute("""
+                # Re-build params for each name
+                current_params = [name, poster_id]
+                if len(params) > 2:
+                    current_params.append(params[2])
+                
+                await conn.execute(f"""
                     UPDATE events 
                     SET performers = array_remove(performers, $1)
-                    WHERE poster_id = $2
-                """, name, poster_id)
-            logger.debug(f"Removed {len(performer_names)} performers from event {poster_id}")
+                    {where_clause}
+                """, *current_params)
+            logger.debug(f"Removed {len(performer_names)} performers from event {poster_id} (event_id: {event_id})")
