@@ -1453,6 +1453,50 @@
     display: flex;
 }
 
+/* Tag editor container */
+.edit-tag-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    align-items: center;
+}
+
+.edit-tags-wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
+}
+
+.edit-tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.25em 0.5em;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--accent-cyan);
+    border-radius: 3px;
+    font-size: 0.85em;
+}
+
+.edit-tag-chip .remove-tag {
+    background: none;
+    border: none;
+    color: var(--accent-pink);
+    cursor: pointer;
+    padding: 0;
+    font-size: 1.1em;
+    line-height: 1;
+}
+
+.edit-tag-chip .remove-tag:hover {
+    opacity: 0.8;
+}
+
+.edit-tag-input {
+    min-width: 100px;
+    flex: 1;
+}
+
 .edit-price-min,
 .edit-price-max {
     width: 100px;
