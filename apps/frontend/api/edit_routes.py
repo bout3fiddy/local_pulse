@@ -44,6 +44,7 @@ class PerformerData(BaseModel):
 
 class UpdatePosterRequest(BaseModel):
     """Request model for updating poster data."""
+    event_id: Optional[str] = None  # Target specific event for multi-day posters
     title: Optional[str] = None
     description: Optional[str] = None
     event_datetime: Optional[str] = None
@@ -250,6 +251,7 @@ async def update_poster(
                     conn=conn,
                     poster_id=poster_id,
                     user_email=user_email,
+                    event_id=request.event_id if request.event_id is not None else NOT_PROVIDED,
                     title=request.title if request.title is not None else NOT_PROVIDED,
                     description=request.description if request.description is not None else NOT_PROVIDED,
                     event_datetime=event_datetime_val,

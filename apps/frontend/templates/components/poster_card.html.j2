@@ -72,10 +72,11 @@
             
             <!-- Date Badge (Calendar Page Style) -->
             {% if event.event_datetime %}
-            <div class="poster-date-badge">
-                <span class="date-badge-day">{{ event.event_datetime.strftime('%d') }}</span>
-                <span class="date-badge-month">{{ event.event_datetime.strftime('%b')|upper }}</span>
-            </div>
+                <div class="poster-date-badge">
+                    <span class="date-badge-day">{{ event.event_datetime.strftime('%d') }}</span>
+                    <span class="date-badge-month">{{ event.event_datetime.strftime('%b')|upper }}</span>
+                </div>
+                {% endif %}
             {% elif event.schedule %}
             <div class="poster-date-badge poster-date-badge-tba">
                 <span class="date-badge-text">TBA</span>

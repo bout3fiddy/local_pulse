@@ -710,17 +710,19 @@
                     </div>
                 </div>
 
-                {# Spotify Embed - only if spotify.url exists and has at least 1 track #}
+                {# Spotify Embed - show if spotify.url exists (works even without tracks data) #}
                 {% if artist.spotify is mapping and artist.spotify.get('url') %}
-                    {% set has_tracks = artist.spotify.get('top_tracks') and artist.spotify.top_tracks|length > 0 %}
-                    {% if has_tracks %}
                 <div class="artist-spotify-section">
                     <div class="spotify-container-compact">
                         <div class="spotify-header">
                             <span class="spotify-title">[ LISTEN ON SPOTIFY ]</span>
                         </div>
                         <div class="spotify-embed-wrapper">
-                            {% set spotify_embed_url = artist.spotify.url.replace('open.spotify.com', 'open.spotify.com/embed') %}
+                            {% if 'open.spotify.com/embed' in artist.spotify.url %}
+                                {% set spotify_embed_url = artist.spotify.url.split('?')[0] %}
+                            {% else %}
+                                {% set spotify_embed_url = artist.spotify.url.replace('open.spotify.com/', 'open.spotify.com/embed/') %}
+                            {% endif %}
                             <iframe 
                                 src="{{ spotify_embed_url }}?utm_source=generator&theme=0"
                                 width="100%" 
@@ -735,7 +737,6 @@
                         </div>
                     </div>
                 </div>
-                {% endif %}
             </div>
             {% endif %}
         </div>
