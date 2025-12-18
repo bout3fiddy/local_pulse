@@ -1,6 +1,26 @@
 /**
- * @file utils.js
- * @description Utility functions for the frontend
+ * @file Dynamic Event Type Color System
+ * @description Utility functions for the frontend, including dynamic color assignment
+ * 
+ * PURPOSE:
+ * Event types (music, art, theatre, etc.) are user-generated and infinite.
+ * This system assigns colors deterministically at runtime.
+ * 
+ * GUARANTEES:
+ * 1. Same event type always gets the same color (deterministic)
+ * 2. No two event types share a color (uniqueness)
+ * 3. Colors are visually distinct and accessible
+ * 
+ * HOW IT WORKS:
+ * 1. On DOMContentLoaded, collect all event types on page
+ * 2. Sort alphabetically for deterministic ordering
+ * 3. Assign colors sequentially from palette
+ * 4. Inject <style id="dynamic-event-type-colors"> with generated rules
+ * 
+ * PALETTE SOURCE:
+ * Colors are defined in CSS custom properties (--palette-*)
+ * in terminal.css and read at runtime. Falls back to hardcoded values
+ * if CSS vars unavailable.
  * 
  * Key Components:
  * - debounce: Rate-limits function calls for performance optimization
@@ -43,37 +63,71 @@ window.debounce = debounce;
 window.getEventTypeColor = getEventTypeColor;
 
 /**
- * Website accent color palette.
- * Expanded to support many unique event types.
- * Colors chosen to be visually distinct and accessible.
- * Each color is unique - no duplicates.
+ * Fallback palette if CSS custom properties are unavailable.
+ * Matches the --palette-* variables defined in terminal.css
  */
-const EVENT_TYPE_PALETTE = [
-    '#8b5cf6', // purple
-    '#06b6d4', // cyan
-    '#10b981', // green
-    '#f59e0b', // amber
-    '#f97316', // orange
-    '#ec4899', // pink
-    '#3b82f6', // blue
-    '#eab308', // yellow
-    '#ef4444', // red
-    '#14b8a6', // teal
-    '#a855f7', // violet
-    '#f43f5e', // rose
-    '#84cc16', // lime
-    '#0ea5e9', // sky
-    '#6366f1', // indigo
-    '#22c55e', // emerald
-    '#d946ef', // fuchsia
-    '#64748b', // slate
-    '#fb923c', // orange-light
-    '#34d399', // emerald-light
-    '#60a5fa', // blue-light
-    '#f472b6', // pink-light
-    '#a78bfa', // purple-light
-    '#38bdf8', // sky-light
-];
+const FALLBACK_PALETTE = {
+    purple: '#8b5cf6',
+    cyan: '#06b6d4',
+    green: '#10b981',
+    amber: '#f59e0b',
+    orange: '#f97316',
+    pink: '#ec4899',
+    blue: '#3b82f6',
+    yellow: '#eab308',
+    red: '#ef4444',
+    teal: '#14b8a6',
+    violet: '#a855f7',
+    rose: '#f43f5e',
+    lime: '#84cc16',
+    sky: '#0ea5e9',
+    indigo: '#6366f1',
+    emerald: '#22c55e',
+    fuchsia: '#d946ef',
+    slate: '#64748b',
+    'orange-light': '#fb923c',
+    'emerald-light': '#34d399',
+    'blue-light': '#60a5fa',
+    'pink-light': '#f472b6',
+    'purple-light': '#a78bfa',
+    'sky-light': '#38bdf8'
+};
+
+/**
+ * Get palette colors from CSS custom properties.
+ * Falls back to hardcoded values if CSS vars unavailable.
+ * 
+ * @return {string[]} Array of hex color strings
+ */
+function getPaletteFromCSS() {
+    const root = getComputedStyle(document.documentElement);
+    const paletteKeys = [
+        'purple', 'cyan', 'green', 'amber', 'orange', 'pink',
+        'blue', 'yellow', 'red', 'teal', 'violet', 'rose',
+        'lime', 'sky', 'indigo', 'emerald', 'fuchsia', 'slate',
+        'orange-light', 'emerald-light', 'blue-light', 'pink-light',
+        'purple-light', 'sky-light'
+    ];
+    
+    return paletteKeys.map(key => {
+        const value = root.getPropertyValue(`--palette-${key}`).trim();
+        return value || FALLBACK_PALETTE[key] || '#64748b'; // Default to slate if missing
+    });
+}
+
+/**
+ * Get the event type palette, reading from CSS custom properties.
+ * Cached after first call to avoid repeated DOM queries.
+ * 
+ * @return {string[]} Array of hex color strings
+ */
+let cachedPalette = null;
+function getEventTypePalette() {
+    if (cachedPalette === null) {
+        cachedPalette = getPaletteFromCSS();
+    }
+    return cachedPalette;
+}
 
 /**
  * Generate a unique color by adjusting HSL values if we run out of palette colors.
@@ -82,9 +136,10 @@ const EVENT_TYPE_PALETTE = [
  * @return {string} - Hex color string
  */
 function generateUniqueColor(index) {
+    const palette = getEventTypePalette();
     // If we have enough palette colors, use them
-    if (index < EVENT_TYPE_PALETTE.length) {
-        return EVENT_TYPE_PALETTE[index];
+    if (index < palette.length) {
+        return palette[index];
     }
     
     // Generate variations by rotating hue
@@ -144,8 +199,9 @@ function getEventTypeColor(eventType) {
         hash = hash & hash; // Convert to 32-bit integer
     }
     
-    const index = Math.abs(hash) % EVENT_TYPE_PALETTE.length;
-    return EVENT_TYPE_PALETTE[index];
+    const palette = getEventTypePalette();
+    const index = Math.abs(hash) % palette.length;
+    return palette[index];
 }
 
 /**
@@ -184,19 +240,20 @@ function applyEventTypeColors() {
     
     // Track used colors to ensure uniqueness
     const usedColors = new Set();
+    const palette = getEventTypePalette();
     let paletteIndex = 0;
     
     sortedEventTypes.forEach((eventType) => {
         let color;
         
         // Find next available color from palette
-        while (paletteIndex < EVENT_TYPE_PALETTE.length && usedColors.has(EVENT_TYPE_PALETTE[paletteIndex])) {
+        while (paletteIndex < palette.length && usedColors.has(palette[paletteIndex])) {
             paletteIndex++;
         }
         
-        if (paletteIndex < EVENT_TYPE_PALETTE.length) {
+        if (paletteIndex < palette.length) {
             // Use palette color
-            color = EVENT_TYPE_PALETTE[paletteIndex];
+            color = palette[paletteIndex];
             paletteIndex++;
         } else {
             // Generate unique color if we've exhausted the palette

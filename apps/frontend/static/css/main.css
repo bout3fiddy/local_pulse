@@ -1,0 +1,65 @@
+/**
+ * Local Pulse Design System
+ * Main CSS Entry Point
+ * 
+ * This file aggregates all design system modules.
+ * Import order matters - tokens must come first.
+ * 
+ * Structure:
+ * 1. Design Tokens (variables)
+ * 2. Base (reset, typography)
+ * 3. Components (buttons, tags, etc.)
+ * 4. Layouts (grid, containers)
+ * 5. Views (page-specific styles)
+ * 
+ * Note: Currently, terminal.css and expanded-poster.css are still 
+ * the primary stylesheets loaded in base.html.j2. This file represents
+ * the target architecture for gradual migration.
+ */
+
+/* === 1. DESIGN TOKENS === */
+@import 'design-system/tokens/_variables.css';
+
+/* === 2. BASE === */
+@import 'design-system/base/_reset.css';
+
+/* === 3. COMPONENTS === */
+@import 'design-system/components/_buttons.css';
+@import 'design-system/components/_tags.css';
+
+/* === 4. LAYOUTS === */
+@import 'design-system/layouts/_grid.css';
+
+/* === 5. VIEWS === */
+/* View-specific styles remain in terminal.css and expanded-poster.css for now */
+/* Future: @import 'views/_landing.css'; */
+/* Future: @import 'views/_event-page.css'; */
+/* Future: @import 'views/_expanded-poster.css'; */
+
+/**
+ * Migration Notes:
+ * 
+ * The design system is now structured as follows:
+ * 
+ * css/
+ * ├── design-system/
+ * │   ├── tokens/
+ * │   │   └── _variables.css    # All CSS custom properties
+ * │   ├── base/
+ * │   │   └── _reset.css        # Reset, fonts, body
+ * │   ├── components/
+ * │   │   ├── _buttons.css      # Button system
+ * │   │   └── _tags.css         # Tags and badges
+ * │   └── layouts/
+ * │       └── _grid.css         # Grid system
+ * ├── views/                    # (empty - for future use)
+ * ├── terminal.css              # Legacy monolith (still primary)
+ * ├── expanded-poster.css       # Expanded card styles
+ * ├── event-page.css            # Event page modal
+ * └── main.css                  # This file - aggregator
+ * 
+ * To complete migration:
+ * 1. Extract remaining styles from terminal.css into component files
+ * 2. Update base.html.j2 to use main.css instead of terminal.css
+ * 3. Remove duplicate definitions from terminal.css
+ */
