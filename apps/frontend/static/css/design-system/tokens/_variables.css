@@ -1,0 +1,186 @@
+/**
+ * Design System Tokens
+ * 
+ * This file contains all CSS custom properties (design tokens) for the Local Pulse design system.
+ * These tokens are the single source of truth for colors, spacing, typography, and other design values.
+ * 
+ * Organization:
+ * - Color Palette: Background, foreground, and accent colors
+ * - Component Tokens: Poster cards, filters, buttons
+ * - Spacing Scale: 8px baseline grid
+ * - Typography Scale: Font sizes
+ * - Border Radius Scale: Rounded corners
+ * - Transition Presets: Animation timing
+ * - Z-Index Scale: Stacking order
+ * - Dynamic Palette: Colors for JS-generated content (event types)
+ */
+
+:root {
+    /* === COLOR PALETTE === */
+    /* Background colors (dark to light) */
+    --bg-primary: #0a0e14;
+    --bg-secondary: #151922;
+    --bg-tertiary: #1f2430;
+    
+    /* Foreground colors (light to dark) */
+    --fg-primary: #e6e1cf;
+    --fg-secondary: #b8b4a3;
+    --fg-tertiary: #707a8c;
+    
+    /* Accent colors */
+    --accent-green: #8bd49c;
+    --accent-blue: #59c2ff;
+    --accent-yellow: #ffcb6b;
+    --accent-red: #f07178;
+    --accent-purple: #d4bfff; /* Deprecated - use --accent-primary */
+    --accent-primary: #8bd49c; /* Soft mint green - main accent */
+    --accent-primary-dim: rgba(139, 212, 156, 0.2);
+    --accent-primary-glow: rgba(139, 212, 156, 0.5);
+    --accent-cyan: #95e6cb;
+    --accent-cyan-glow: rgba(149, 230, 203, 0.4);
+    --accent-cyan-dim: rgba(149, 230, 203, 0.2);
+    
+    /* Utility colors */
+    --border-color: #2d3640;
+    --shadow: rgba(0, 0, 0, 0.5);
+    
+    /* === TYPOGRAPHY === */
+    --font-mono: 'Berkeley Mono', monospace;
+    --char-width: 0.6em;
+    
+    /* Font size scale */
+    --font-size-2xs: 0.7em;
+    --font-size-xs: 0.75em;
+    --font-size-sm: 0.85em;
+    --font-size-base: 0.9em;
+    --font-size-md: 0.95em;
+    --font-size-lg: 1em;
+    --font-size-xl: 1.1em;
+    --font-size-2xl: 1.2em;
+    --font-size-3xl: 1.5em;
+    --font-size-4xl: 1.8em;
+    
+    /* === SPACING SCALE (8px baseline grid) === */
+    --space-0: 0;
+    --space-1: 0.25rem;  /* 4px */
+    --space-2: 0.5rem;   /* 8px */
+    --space-3: 0.75rem;  /* 12px */
+    --space-4: 1rem;     /* 16px */
+    --space-5: 1.5rem;   /* 24px */
+    --space-6: 2rem;     /* 32px */
+    --space-8: 3rem;     /* 48px */
+    --space-10: 4rem;    /* 64px */
+    
+    /* === BORDER RADIUS SCALE === */
+    --radius-none: 0;
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-lg: 8px;
+    --radius-xl: 12px;
+    --radius-full: 50%;
+    
+    /* === TRANSITION PRESETS === */
+    --transition-fast: all 0.15s ease;
+    --transition-base: all 0.2s ease;
+    --transition-slow: all 0.3s ease;
+    --transition-bounce: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    
+    /* === ANIMATION TOKENS === */
+    --animation-duration-fast: 0.15s;
+    --animation-duration-normal: 0.3s;
+    --animation-duration-slow: 0.5s;
+    --animation-easing-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --animation-easing-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    
+    /* === Z-INDEX SCALE === */
+    --z-base: 1;
+    --z-poster-card: 10;
+    --z-poster-expanded: 50;
+    --z-header: 100;
+    --z-filter-bar: 1000;
+    --z-overlay-backdrop: 9000;
+    --z-overlay-content: 9999;
+    --z-modal: 10000;
+    
+    /* === COMPONENT TOKENS === */
+    
+    /* Poster Card */
+    --poster-card-width: 300px;
+    --poster-card-aspect: 2 / 3;
+    
+    /* Grid System */
+    --grid-poster-min-width: 300px;
+    --grid-poster-aspect: 2 / 3;
+    --grid-gap: 0;
+    
+    /* Expansion Configuration */
+    --expansion-columns: 3;
+    --expansion-rows: 1;
+    --expansion-poster-columns: 1;
+    --expansion-info-columns: 2;
+    --expansion-poster-ratio: 1fr;
+    --expansion-info-ratio: 2fr;
+    --expansion-aspect: calc(var(--expansion-columns) * 2 / 3);
+    
+    /* Edge Detection (used by JS) */
+    --edge-detection-threshold: 5px;
+    --bubble-animation-max-delay: 200ms;
+    
+    /* Filter System */
+    --filter-height: 36px;
+    --filter-font-size: 0.85rem;
+    --filter-padding-x: 0.8em;
+    --filter-padding-y: 0.4em;
+    --filter-gap: 0.5em;
+    --filter-bar-height: 76px;
+    --filter-element-height: 36px;
+    --filter-bar-padding-x: 2rem;
+    --filter-bar-padding-y: 12px;
+    --filter-gap-unified: 0.8rem;
+    --filter-padding-x-unified: 0.8em;
+    --filter-padding-y-unified: 0;
+    --filter-font-weight-base: 600;
+    --filter-font-weight-bold: 800;
+    --filter-border-width: 1px;
+    --filter-border-radius: var(--radius-none);
+    --filter-transition: var(--transition-base);
+    --filter-glass-bg: rgba(0, 0, 0, 0.75);
+    --filter-glass-tag-bg: rgba(0, 0, 0, 0.4);
+    --filter-glass-border: rgba(82, 82, 82, 1);
+    
+    /* Button System */
+    --btn-padding-x: var(--space-4);
+    --btn-padding-y: var(--space-2);
+    --btn-padding-compact-x: var(--space-3);
+    --btn-padding-compact-y: var(--space-1);
+    --btn-border-width: 1px;
+    --btn-border-width-thick: 2px;
+    --btn-border-radius: var(--radius-none);
+    --btn-font-weight: 600;
+    --btn-font-weight-bold: 800;
+    --btn-transition: var(--transition-base);
+    --btn-size-sm: 32px;
+    --btn-size-md: 36px;
+    --btn-size-lg: 40px;
+    
+    /* === DYNAMIC COLOR PALETTE (for JS reference) === */
+    /* Used by utils.js for event type colors */
+    --palette-purple: #8b5cf6;
+    --palette-cyan: #06b6d4;
+    --palette-green: #10b981;
+    --palette-amber: #f59e0b;
+    --palette-orange: #f97316;
+    --palette-pink: #ec4899;
+    --palette-blue: #3b82f6;
+    --palette-yellow: #eab308;
+    --palette-red: #ef4444;
+    --palette-teal: #14b8a6;
+    --palette-violet: #a855f7;
+    --palette-rose: #f43f5e;
+    --palette-lime: #84cc16;
+    --palette-sky: #0ea5e9;
+    --palette-indigo: #6366f1;
+    --palette-emerald: #22c55e;
+    --palette-fuchsia: #d946ef;
+    --palette-slate: #64748b;
+}

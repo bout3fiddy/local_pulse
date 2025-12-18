@@ -1,0 +1,259 @@
+/**
+ * Tags and Badges Component
+ * 
+ * Includes:
+ * - Event type tags
+ * - Date badges
+ * - City badges
+ * - Status badges (recurring, series, multi-day)
+ * - Confidence badges
+ */
+
+/* === BASE TAG STYLES === */
+
+.tag {
+    display: inline-block;
+    padding: 0.25em 0.5em;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+}
+
+.tag-pill {
+    font-size: var(--font-size-2xs);
+    padding: 0.4em 0.8em;
+    border-radius: var(--radius-xl);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+/* === CITY BADGE === */
+
+.city-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3em 0.6em;
+    font-size: var(--font-size-2xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: white;
+    border-radius: var(--radius-sm);
+    animation: badge-pop 0.3s ease-out;
+    flex-shrink: 0;
+    white-space: nowrap;
+    z-index: 2;
+    visibility: visible;
+    opacity: 1;
+}
+
+@keyframes badge-pop {
+    0% {
+        transform: scale(0.8);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.1);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* === DATE BADGE (Calendar Style) === */
+
+.poster-date-badge {
+    position: absolute;
+    top: 0.75em;
+    left: 0.75em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 3.5em;
+    height: 3.5em;
+    background: var(--bg-primary);
+    border: 2px solid var(--accent-color, var(--accent-cyan));
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color, var(--accent-cyan)) 40%, transparent);
+    z-index: 5;
+    transition: var(--transition-base);
+}
+
+.poster-date-badge:hover {
+    background: var(--accent-color, var(--accent-cyan));
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color, var(--accent-cyan)) 70%, transparent);
+}
+
+.poster-date-badge:hover .date-badge-day {
+    color: white;
+}
+
+.poster-date-badge:hover .date-badge-month {
+    color: white;
+}
+
+.date-badge-day {
+    font-family: 'Berkeley Mono';
+    font-size: var(--font-size-3xl);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent-color, var(--accent-cyan));
+    transition: color var(--transition-base);
+}
+
+.date-badge-month {
+    font-family: 'Berkeley Mono';
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    color: var(--fg-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    transition: color var(--transition-base);
+}
+
+/* TBA Date Badge */
+.poster-date-badge-tba {
+    background: var(--bg-tertiary);
+    border-color: var(--fg-tertiary);
+}
+
+.poster-date-badge-tba .date-badge-text {
+    font-family: 'Berkeley Mono';
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: var(--fg-tertiary);
+}
+
+/* === PAST EVENT BADGE === */
+
+.poster-past-event-tape {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    background: rgb(220, 38, 38);
+    border: none;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.25rem;
+    z-index: 20;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+    display: block;
+    visibility: visible;
+    opacity: 1;
+}
+
+.past-event-text {
+    display: block;
+    text-align: center;
+    font-family: 'Berkeley Mono';
+    font-weight: 700;
+    font-size: var(--font-size-2xs);
+    letter-spacing: 0.05em;
+    color: white;
+    text-shadow: none;
+}
+
+/* === STATUS TAGS === */
+
+.tag-recurring {
+    background: #f59e0b;
+    color: white;
+    border-color: #f59e0b;
+}
+
+.tag-series {
+    background-color: var(--accent-purple);
+    color: var(--bg-primary);
+    border-color: var(--accent-purple);
+}
+
+.tag-multi-day {
+    background: #8b5cf6;
+    color: white;
+    border-color: #8b5cf6;
+}
+
+/* === CONFIDENCE BADGES === */
+
+.confidence-badge {
+    font-size: var(--font-size-xs);
+    padding: 0.35em 0.7em;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+}
+
+.confidence-high {
+    background-color: #10b981;
+    color: white;
+}
+
+.confidence-medium {
+    background-color: #eab308;
+    color: #1e293b;
+}
+
+.confidence-low {
+    background-color: #ef4444;
+    color: white;
+}
+
+/* === EXPANDED CONTENT TAGS === */
+
+.expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+    transition: var(--transition-base);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+.expanded-tag-event-type {
+    font-weight: 800;
+    color: var(--tag-color, var(--accent-cyan));
+}
+
+.expanded-tag-event-type:hover {
+    background: var(--tag-color, var(--accent-cyan));
+    color: white;
+    border-color: var(--tag-color, var(--accent-cyan));
+    box-shadow: 0 0 15px color-mix(in srgb, var(--tag-color, var(--accent-cyan)) 40%, transparent);
+}
+
+.expanded-tag-genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-tag-genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+}
+
+.expanded-tag-art-style {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-tag-art-style:hover {
+    background: var(--accent-purple);
+    color: white;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+}

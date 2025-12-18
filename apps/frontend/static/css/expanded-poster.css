@@ -106,7 +106,7 @@
     position: absolute;
     inset: 0; /* Flush with edges - no gap */
     border: 2px solid var(--accent-color);
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     box-shadow: 
         0 0 20px color-mix(in srgb, var(--accent-color) 40%, transparent),
         0 0 40px color-mix(in srgb, var(--accent-color) 20%, transparent);
@@ -235,14 +235,14 @@
     display: flex;
     gap: var(--space-3);
     margin-bottom: var(--space-3);
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     color: var(--fg-primary);
 }
 
 .expanded-info-label {
     color: var(--accent-green);
     font-weight: 700;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     min-width: 60px;
@@ -255,7 +255,7 @@
     padding: var(--space-5);
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
     overflow: hidden;
     min-width: 0; /* Allow shrinking in flex/grid contexts */
@@ -273,7 +273,7 @@
 
 .expanded-venue-address {
     color: var(--fg-secondary);
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     line-height: 1.5;
     margin-bottom: 0.5em;
 }
@@ -285,9 +285,9 @@
     border: 1px solid var(--accent-cyan);
     color: var(--accent-cyan);
     text-decoration: none;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     margin-top: 0.5em;
 }
 
@@ -299,13 +299,13 @@
 /* Venue description */
 .expanded-venue-description {
     color: var(--fg-secondary);
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     line-height: 1.6;
     margin: 1em 0;
     padding: 0.75em;
     background: rgba(0, 0, 0, 0.2);
     border-left: 3px solid var(--accent-green);
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
 }
 
 /* Venue info table */
@@ -457,11 +457,11 @@
 }
 
 .expanded-venue-address-link {
-    color: var(--accent-cyan) !important;
-    text-decoration: none !important;
-    cursor: pointer !important;
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
     font-weight: 500;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     border: 2px solid var(--accent-cyan);
     padding: 0.3em 0.6em;
     display: inline-block;
@@ -473,8 +473,8 @@
 }
 
 .expanded-venue-address-link:hover {
-    background: var(--accent-cyan) !important;
-    color: #ffffff !important;
+    background: var(--accent-cyan);
+    color: white;
     border-color: var(--accent-cyan);
     transform: translate(2px, 2px);
     box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 50%, transparent);
@@ -502,7 +502,7 @@
     padding: 1.25em;
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     margin-bottom: 1em;
     overflow: hidden; /* Clip content to prevent bleeding */
     min-width: 0; /* Allow shrinking in flex/grid contexts */
@@ -554,8 +554,8 @@
     background: var(--bg-secondary);
     border: 1px solid var(--accent-blue);
     color: var(--accent-blue);
-    font-size: 0.8em;
-    border-radius: 2px;
+    font-size: var(--font-size-xs);
+    border-radius: var(--radius-sm);
 }
 
 .expanded-news-section {
@@ -567,7 +567,7 @@
 .expanded-news-header {
     color: var(--accent-yellow);
     font-family: 'Berkeley Mono';
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -584,12 +584,12 @@
 .expanded-news-link {
     display: block;
     color: var(--fg-secondary);
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     text-decoration: none;
     padding: 0.5em;
     background: var(--bg-secondary);
     border-left: 2px solid var(--accent-yellow);
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
 }
 
 .expanded-news-link:hover {
@@ -613,10 +613,10 @@
     border: 1px solid var(--accent-green);
     color: var(--accent-green);
     text-decoration: none;
-    font-size: 0.75em;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     letter-spacing: 0.03em;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
 }
 
 .expanded-social-link:hover {
@@ -631,9 +631,9 @@
     border: 1px solid var(--accent-blue);
     color: var(--accent-blue);
     text-decoration: none;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     margin-top: 0.75em;
     width: fit-content;
 }
@@ -665,9 +665,9 @@
     border: 1px solid var(--accent-blue);
     color: var(--accent-blue);
     text-decoration: none;
-    font-size: 0.8em;
+    font-size: var(--font-size-xs);
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     width: fit-content;
     margin-top: 0.25em;
 }
@@ -682,7 +682,7 @@
 .expanded-section-header {
     color: var(--accent-cyan);
     font-family: 'Berkeley Mono';
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     font-weight: 700;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -693,7 +693,7 @@
 
 .expanded-event-title {
     font-family: 'Berkeley Mono';
-    font-size: 1.8em;
+    font-size: var(--font-size-4xl);
     font-weight: 700;
     color: var(--accent-yellow);
     text-transform: uppercase;
@@ -735,7 +735,7 @@
 
 .expanded-info-value {
     color: var(--fg-primary);
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     display: inline-flex;
     flex-wrap: wrap;
     gap: 0.5em;
@@ -752,13 +752,13 @@
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     color: var(--fg-secondary);
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.02em;
-    border-radius: 2px;
+    border-radius: var(--radius-sm);
     white-space: nowrap;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
 }
 
@@ -771,7 +771,7 @@
 
 .expanded-info-value .expanded-tag.expanded-tag-event-type:hover {
     background: var(--tag-color, var(--accent-cyan)) !important;
-    color: #ffffff !important; /* Force white text on hover for visibility - must override inline style */
+    color: white !important; /* Force white text on hover for visibility - must override inline style */
     border-color: var(--tag-color, var(--accent-cyan)) !important;
     box-shadow: 0 0 15px color-mix(in srgb, var(--tag-color, var(--accent-cyan)) 40%, transparent);
 }
@@ -813,8 +813,8 @@
     background: var(--bg-tertiary);
     border: 1px solid var(--accent-purple);
     color: var(--accent-purple);
-    font-size: 0.8em;
-    border-radius: 2px;
+    font-size: var(--font-size-xs);
+    border-radius: var(--radius-sm);
 }
 
 /* Inline genre tags that flow within description text - rotating colors */
@@ -822,8 +822,8 @@
     display: inline;
     padding: 0.2em 0.5em;
     margin-right: 0.4em;
-    border-radius: 3px;
-    font-size: 0.85em;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     letter-spacing: 0.02em;
     vertical-align: baseline;
@@ -894,7 +894,7 @@
 
 .expanded-info-table td:last-child {
     color: var(--fg-primary);
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     word-break: break-word;
 }
 
@@ -917,7 +917,7 @@
     border: 1px solid var(--border-color);
     padding: 1.5em;
     margin-bottom: 1.5em;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
 }
 
 .expanded-artist-card:hover {
@@ -949,9 +949,9 @@
     border: 1px solid var(--border-color);
     color: var(--accent-blue);
     text-decoration: none;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
     white-space: nowrap;
 }
 
@@ -981,7 +981,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
 }
 
 .expanded-artist-spotify-embed {
@@ -992,7 +992,7 @@
 .expanded-artist-spotify-embed iframe {
     width: 100%;
     border: none;
-    border-radius: 0;
+    border-radius: var(--radius-none);
 }
 
 /* Share Button in Expanded View */
@@ -1033,7 +1033,7 @@
     height: 40px;
     border: 3px solid var(--border-color);
     border-top-color: var(--accent-cyan);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     animation: spin 1s linear infinite;
     margin-bottom: 1em;
 }
@@ -1044,7 +1044,7 @@
 
 .expanded-loading-text {
     font-family: 'Berkeley Mono';
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     color: var(--fg-tertiary);
 }
 
@@ -1060,7 +1060,7 @@
 
 .expanded-error-message {
     font-family: 'Berkeley Mono';
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     margin-bottom: 1em;
 }
 
@@ -1083,11 +1083,11 @@
     }
     
     .expanded-event-title {
-        font-size: 1.5em;
+        font-size: var(--font-size-3xl);
     }
     
     .expanded-venue-name {
-        font-size: 1.2em;
+        font-size: var(--font-size-2xl);
     }
 }
 
@@ -1143,17 +1143,17 @@
         background: var(--bg-primary);
         border: 2px solid var(--border-color);
         color: var(--fg-secondary);
-        font-size: 1.5em;
+        font-size: var(--font-size-3xl);
         cursor: pointer;
         width: 40px;
         height: 40px;
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: all 0.2s ease;
+        transition: var(--transition-base);
         z-index: var(--z-modal);
         font-family: 'Berkeley Mono';
-        border-radius: 4px;
+        border-radius: var(--radius-md);
         padding: 0;
         line-height: 1;
     }
@@ -1270,7 +1270,7 @@
     }
     
     .expanded-artist-item .expanded-artist-name {
-        font-size: 0.9em;
+        font-size: var(--font-size-base);
     }
     
     /* Error state styling for mobile/tablet */
@@ -1278,17 +1278,17 @@
         padding: 1.5em;
         margin: 2em auto;
         max-width: 90%;
-        border-radius: 4px;
+        border-radius: var(--radius-md);
     }
     
     .expanded-error-message {
-        font-size: 0.85em;
+        font-size: var(--font-size-sm);
         margin-bottom: 1.5em;
     }
     
     .expanded-error-retry {
         padding: 0.7em 2em;
-        font-size: 0.85em;
+        font-size: var(--font-size-sm);
     }
     
     /* Center error in mobile overlay - ensure it's centered both horizontally and vertically */
@@ -1323,11 +1323,10 @@
     }
     
     .expanded-share-btn {
-        width: auto !important;
         min-width: 140px;
         max-width: 200px;
         padding: 0.7em 1.5em;
-        font-size: 0.85em;
+        font-size: var(--font-size-sm);
     }
     
     .mobile-event-overlay .expanded-share-container {
@@ -1338,7 +1337,6 @@
     }
     
     .mobile-event-overlay .expanded-share-btn {
-        width: auto !important;
         min-width: 140px;
         max-width: 200px;
     }
@@ -1359,31 +1357,23 @@
    EDIT MODE STYLES
    ============================================================================ */
 
-/* Edit button */
+/* Edit button - inherits from .btn, only edit-specific overrides */
 .edit-event-btn {
-    position: static;
-    background: var(--bg-secondary);
-    border: 1px solid var(--accent-cyan);
-    color: var(--accent-cyan);
-    padding: 0.5em 1em;
-    font-size: 0.85em;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.edit-event-btn:hover {
-    background: var(--accent-cyan);
-    color: var(--bg-primary);
+    /* Uses .btn base sizing for consistency with adjacent buttons */
+    min-width: 140px;
+    max-width: 200px;
 }
 
 .edit-event-btn.save-btn {
+    /* Save state: filled primary style */
     background: var(--accent-cyan);
     color: var(--bg-primary);
+    border-color: var(--accent-cyan);
 }
 
 .edit-event-btn.save-btn:hover {
-    background: var(--accent-color);
-    border-color: var(--accent-color);
+    background: var(--accent-green);
+    border-color: var(--accent-green);
 }
 
 /* Edit mode container */
@@ -1428,7 +1418,7 @@
 }
 
 .edit-title-input {
-    font-size: 1.2em;
+    font-size: var(--font-size-2xl);
     font-weight: bold;
     margin-bottom: 0.5em;
 }
@@ -1482,7 +1472,7 @@
     align-items: center;
     gap: 0.5em;
     cursor: pointer;
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
 }
 
 .status-checkboxes input[type="checkbox"] {
@@ -1514,9 +1504,9 @@
     color: var(--bg-primary);
     border: none;
     padding: 0.75em 1.5em;
-    font-size: 0.9em;
+    font-size: var(--font-size-base);
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: var(--transition-base);
 }
 
 .replace-image-btn:hover {
@@ -1549,8 +1539,8 @@
     padding: 0.5em 0.75em;
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
-    border-radius: 4px;
-    font-size: 0.9em;
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-base);
 }
 
 .remove-performer {
@@ -1558,7 +1548,7 @@
     border: none;
     color: var(--fg-secondary);
     cursor: pointer;
-    font-size: 1.2em;
+    font-size: var(--font-size-2xl);
     padding: 0;
     width: 1.5em;
     height: 1.5em;
@@ -1594,7 +1584,7 @@
     color: var(--bg-primary);
     border: none;
     cursor: pointer;
-    font-size: 1em;
+    font-size: var(--font-size-lg);
 }
 
 .add-performer-btn:hover {
@@ -1610,7 +1600,7 @@
     border: none;
     color: var(--accent-cyan);
     cursor: pointer;
-    font-size: 1em;
+    font-size: var(--font-size-lg);
     padding: 0;
     width: 1.5em;
     height: 1.5em;
@@ -1630,7 +1620,7 @@
     padding: 1.5em;
     border: 1px solid var(--accent-cyan);
     background: var(--bg-secondary);
-    border-radius: 4px;
+    border-radius: var(--radius-md);
 }
 
 .performer-editor-header {
@@ -1644,7 +1634,7 @@
 
 .performer-editor-header h4 {
     margin: 0;
-    font-size: 1em;
+    font-size: var(--font-size-lg);
     color: var(--accent-cyan);
 }
 
@@ -1653,7 +1643,7 @@
     border: none;
     color: var(--fg-secondary);
     cursor: pointer;
-    font-size: 1.5em;
+    font-size: var(--font-size-3xl);
     padding: 0;
     width: 1.5em;
     height: 1.5em;
@@ -1674,7 +1664,7 @@
 .performer-editor-field label {
     display: block;
     margin-bottom: 0.25em;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     color: var(--fg-secondary);
     text-transform: uppercase;
 }
@@ -1683,13 +1673,13 @@
     margin-bottom: 1em;
     padding: 1em;
     background: var(--bg-tertiary);
-    border-radius: 4px;
+    border-radius: var(--radius-md);
 }
 
 .performer-editor-section label {
     display: block;
     margin-bottom: 0.5em;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
     color: var(--fg-secondary);
     text-transform: uppercase;
 }
@@ -1710,17 +1700,17 @@
 .save-performer-btn,
 .cancel-performer-btn {
     padding: 0.5em 1em;
-    font-size: 0.85em;
+    font-size: var(--font-size-sm);
 }
 
 /* Status badges for display */
 .event-status-badge {
     display: inline-block;
     padding: 0.25em 0.75em;
-    font-size: 0.75em;
+    font-size: var(--font-size-xs);
     font-weight: bold;
     text-transform: uppercase;
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     margin-left: 0.5em;
 }
 
@@ -1785,7 +1775,7 @@
     margin-left: 0.5em;
     cursor: pointer;
     font-family: inherit;
-    font-size: 0.8em;
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
 }
 
@@ -1820,7 +1810,7 @@
     padding: 0.5em !important;
     cursor: pointer !important;
     border-top: 1px solid var(--border-color) !important;
-    color: #e6e1cf !important; /* off-white text */
+    color: var(--fg-primary) !important; /* off-white text */
     background-color: transparent !important;
 }
 
@@ -1831,16 +1821,16 @@
 .pac-item:hover,
 .pac-item-selected {
     background-color: var(--bg-tertiary) !important;
-    color: #e6e1cf !important; /* off-white text on hover */
+    color: var(--fg-primary) !important; /* off-white text on hover */
 }
 
 /* Target all text elements within pac-item */
 .pac-item * {
-    color: #e6e1cf !important; /* off-white for all child elements */
+    color: var(--fg-primary) !important; /* off-white for all child elements */
 }
 
 .pac-item-query {
-    color: #e6e1cf !important; /* off-white for query text */
+    color: var(--fg-primary) !important; /* off-white for query text */
 }
 
 .pac-icon {
@@ -1865,7 +1855,7 @@
 
 /* Ensure all text in the container is visible */
 .pac-container * {
-    color: #e6e1cf !important;
+    color: var(--fg-primary) !important;
 }
 
 .pac-container .pac-matched {

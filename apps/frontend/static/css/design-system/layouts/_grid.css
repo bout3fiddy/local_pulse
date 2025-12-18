@@ -1,0 +1,60 @@
+/**
+ * Grid and Layout System
+ * 
+ * Contains:
+ * - Container utilities
+ * - Poster wall grid
+ * - Responsive grid layouts
+ */
+
+/* === CONTAINER === */
+
+.container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 var(--space-4);
+}
+
+/* === POSTER WALL GRID === */
+
+.poster-wall {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--grid-poster-min-width), 1fr));
+    gap: var(--grid-gap);
+    width: 100%;
+    padding: 0;
+    /* Dense packing fills gaps - overridden to 'row' when expanded */
+    grid-auto-flow: row dense;
+}
+
+/* Disable dense packing during expansion to preserve DOM order */
+.poster-wall.has-expanded-card {
+    grid-auto-flow: row;
+}
+
+/* === RESPONSIVE GRID LAYOUTS === */
+
+/* Tablet */
+@media (max-width: 968px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    }
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+    
+    .container {
+        padding: 0 var(--space-3);
+    }
+}
+
+/* Small mobile */
+@media (max-width: 480px) {
+    .poster-wall {
+        grid-template-columns: 1fr;
+    }
+}
