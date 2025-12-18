@@ -12,6 +12,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
 COPY apps/frontend/ ./apps/frontend/
+# Copy enrichment modules needed by edit routes (GooglePlacesExtractor)
+COPY apps/enrichment/__init__.py ./apps/enrichment/__init__.py
+COPY apps/enrichment/extractors/ ./apps/enrichment/extractors/
+COPY apps/enrichment/utils/ ./apps/enrichment/utils/
 
 EXPOSE 8080
 
