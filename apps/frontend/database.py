@@ -827,13 +827,13 @@ class Database:
                         p.atmosphere_tags, p.audience_tags,
                         p.website_url, p.website_source,
                         p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at,
+                        p.enriched_at, p.uploaded_by,
                         e.event_id, e.title, e.description,
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
                         e.is_series_instance, e.series_name,
-                        e.event_page_url,
+                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
                         v.vision_context
                     FROM posters p
                     LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
@@ -852,13 +852,13 @@ class Database:
                         p.atmosphere_tags, p.audience_tags,
                         p.website_url, p.website_source,
                         p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at,
+                        p.enriched_at, p.uploaded_by,
                         e.event_id, e.title, e.description,
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
                         e.is_series_instance, e.series_name,
-                        e.event_page_url,
+                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
                         v.vision_context
                     FROM posters p
                     LEFT JOIN events e ON p.poster_id = e.poster_id
@@ -965,7 +965,8 @@ class Database:
                 website_source=event_row.get('website_source'),
                 user_provided_urls=user_provided_urls,
                 ticketing_url=event_row.get('ticketing_url'),
-                enriched_at=event_row.get('enriched_at')
+                enriched_at=event_row.get('enriched_at'),
+                uploaded_by=event_row.get('uploaded_by')
             )
             
             # Parse pricing (asyncpg returns JSONB as dict or str)
@@ -1038,7 +1039,10 @@ class Database:
                     recurrence_pattern=event_row.get('recurrence_pattern'),
                     is_multi_day=event_row.get('is_multi_day', False),
                     is_series_instance=event_row.get('is_series_instance', False),
-                    series_name=event_row.get('series_name')
+                    series_name=event_row.get('series_name'),
+                    is_cancelled=event_row.get('is_cancelled', False),
+                    is_sold_out=event_row.get('is_sold_out', False),
+                    is_postponed=event_row.get('is_postponed', False)
                 )
                 logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
             else:
@@ -1174,6 +1178,31 @@ class Database:
                 poster_url=poster_url,
                 vision_context=vision_context
             )
+    
+    async def verify_poster_ownership(self, poster_id: str, user_email: str) -> bool:
+        """
+        Check if user owns this poster.
+        
+        @type poster_id: str
+        @param poster_id: UUID of the poster
+        
+        @type user_email: str
+        @param user_email: Email address of the user
+        
+        @rtype: bool
+        @return: True if user owns the poster, False otherwise
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT uploaded_by FROM posters WHERE poster_id = $1",
+                poster_id
+            )
+            if not row:
+                return False
+            owner_email = row.get('uploaded_by')
+            if not owner_email:
+                return False
+            return owner_email.lower().strip() == user_email.lower().strip()
     
     async def get_event_by_slug(self, city_slug: str, event_slug: str) -> Optional[EventDetail]:
         """

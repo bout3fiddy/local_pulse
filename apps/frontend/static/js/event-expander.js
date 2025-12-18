@@ -670,12 +670,46 @@
             if (expansionDataCache.has(cacheKey)) {
                 eventData = expansionDataCache.get(cacheKey);
                 populateMobileBackContent(overlay, eventData);
+                
+                // Check if user can edit and show edit button
+                if (window.EditMode) {
+                    const canEdit = await window.EditMode.checkCanEdit(posterId);
+                    const editBtn = overlay.querySelector('.edit-event-btn');
+                    if (editBtn) {
+                        if (canEdit) {
+                            editBtn.style.display = 'block';
+                            editBtn.onclick = (e) => {
+                                e.stopPropagation();
+                                window.EditMode.enterEditMode(posterId, eventData);
+                            };
+                        } else {
+                            editBtn.style.display = 'none';
+                        }
+                    }
+                }
             } else {
                 try {
                     eventData = await fetchEventData(posterId, eventId);
                     if (eventData) {
                         expansionDataCache.set(cacheKey, eventData);
                         populateMobileBackContent(overlay, eventData);
+                        
+                        // Check if user can edit and show edit button
+                        if (window.EditMode) {
+                            const canEdit = await window.EditMode.checkCanEdit(posterId);
+                            const editBtn = overlay.querySelector('.edit-event-btn');
+                            if (editBtn) {
+                                if (canEdit) {
+                                    editBtn.style.display = 'block';
+                                    editBtn.onclick = (e) => {
+                                        e.stopPropagation();
+                                        window.EditMode.enterEditMode(posterId, eventData);
+                                    };
+                                } else {
+                                    editBtn.style.display = 'none';
+                                }
+                            }
+                        }
                     } else {
                         showMobileErrorState(overlay, cardIdentifier);
                         return;
@@ -715,15 +749,49 @@
         // For multi-date events, use event_id in cache key
         const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
         let eventData;
-        if (expansionDataCache.has(cacheKey)) {
-            eventData = expansionDataCache.get(cacheKey);
-            populateExpansionContent(expansionContent, eventData);
-        } else {
+            if (expansionDataCache.has(cacheKey)) {
+                eventData = expansionDataCache.get(cacheKey);
+                populateExpansionContent(expansionContent, eventData);
+                
+                // Check if user can edit and show edit button
+                if (window.EditMode) {
+                    const canEdit = await window.EditMode.checkCanEdit(posterId);
+                    const editBtn = expansionContent.querySelector('.edit-event-btn');
+                    if (editBtn) {
+                        if (canEdit) {
+                            editBtn.style.display = 'block';
+                            editBtn.onclick = (e) => {
+                                e.stopPropagation();
+                                window.EditMode.enterEditMode(posterId, eventData);
+                            };
+                        } else {
+                            editBtn.style.display = 'none';
+                        }
+                    }
+                }
+            } else {
             try {
                 eventData = await fetchEventData(posterId, eventId);
                 if (eventData) {
                     expansionDataCache.set(cacheKey, eventData);
                     populateExpansionContent(expansionContent, eventData);
+                    
+                    // Check if user can edit and show edit button
+                    if (window.EditMode) {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = expansionContent.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    }
                 } else {
                     showErrorState(expansionContent, cardIdentifier);
                     return;
@@ -1041,7 +1109,18 @@
         html += '<div class="mobile-overlay-content">';
         
         // Add event title at top
-        html += `<h2 class="expanded-event-title" style="font-size: 1.2em; margin-bottom: 0.75em; word-wrap: break-word; overflow-wrap: break-word; max-width: 100%;">${escapeHtml(event.title)}</h2>`;
+        html += `<h2 class="expanded-event-title" style="font-size: 1.2em; margin-bottom: 0.75em; word-wrap: break-word; overflow-wrap: break-word; max-width: 100%;">${escapeHtml(event.title)}`;
+        // Add status badges
+        if (event.is_cancelled) {
+            html += ` <span class="event-status-badge cancelled">CANCELLED</span>`;
+        }
+        if (event.is_sold_out) {
+            html += ` <span class="event-status-badge sold-out">SOLD OUT</span>`;
+        }
+        if (event.is_postponed) {
+            html += ` <span class="event-status-badge postponed">POSTPONED</span>`;
+        }
+        html += `</h2>`;
         
         // Event description (full, scrollable)
         if (event.description) {
@@ -1051,50 +1130,74 @@
         // Event Information Table (condensed)
         html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
+        // DATE - always render with placeholder if missing
+        let dateValue = '';
         if (event.event_datetime) {
             const date = new Date(event.event_datetime);
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${formatDate(date)}</span></div>`;
+            dateValue = formatDate(date);
+        } else if (event.schedule && event.schedule.length > 0) {
+            dateValue = escapeHtml(event.schedule[0]);
+        }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="date" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${dateValue || '<span class="field-empty">—</span>'}</span></div>`;
+        
+        // TIME - always render with placeholder if missing
+        let timeValue = '';
+        if (event.event_datetime) {
+            const date = new Date(event.event_datetime);
             const timeStr = formatTime(date);
             if (timeStr !== '00:00') {
-                html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeStr}</span></div>`;
+                timeValue = timeStr;
             }
-        } else if (event.schedule && event.schedule.length > 0) {
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${escapeHtml(event.schedule[0])}</span></div>`;
         }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="time" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // PRICE - always render with placeholder if missing
+        let priceValue = '';
         if (event.pricing) {
-            let priceHtml = formatPricing(event.pricing);
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceHtml}</span></div>`;
+            priceValue = formatPricing(event.pricing);
         }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="price" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // EVENT TYPE - always render with placeholder if missing
+        let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
             const eventType = vision_context.event_type.toLowerCase();
             const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
+            eventTypeValue = `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span>`;
         }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-type" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // GENRES - always render with placeholder if missing
+        let genresValue = '';
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
-            const genreTags = vision_context.genre_hints.slice(0, 3).map(g => 
+            genresValue = vision_context.genre_hints.slice(0, 3).map(g =>
                 `<span class="expanded-tag expanded-tag-genre" style="font-size: 0.65em; padding: 0.25em 0.5em; word-wrap: break-word;">${escapeHtml(g)}</span>`
             ).join('');
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genreTags}</span></div>`;
         }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="genres" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genresValue || '<span class="field-empty">—</span>'}</span></div>`;
         
-        // Event Page URL as a row item with marquee style
+        // TICKETING URL - always render with placeholder if missing
+        let ticketingValue = '';
+        if (event.ticketing_url) {
+            ticketingValue = `<a href="${sanitizeUrl(event.ticketing_url)}" target="_blank" style="color: var(--accent-cyan);">${escapeHtml(event.ticketing_url)}</a>`;
+        }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="ticketing-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TICKETING</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${ticketingValue || '<span class="field-empty">—</span>'}</span></div>`;
+        
+        // EVENT PAGE URL - always render with placeholder if missing
+        let eventPageValue = '';
         if (event.event_page_url) {
-            html += `<div class="expanded-info-row expanded-info-row--mobile" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
-                <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
-                <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">
-                    <div class="expanded-event-page-url-container">
-                        <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
-                           class="expanded-event-page-url-marquee"
-                           style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
-                            <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
-                        </a>
-                    </div>
-                </span>
+            eventPageValue = `<div class="expanded-event-page-url-container">
+                <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
+                   class="expanded-event-page-url-marquee"
+                   style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
+                    <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
+                </a>
             </div>`;
         }
+        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-page-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
+            <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
+            <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue || '<span class="field-empty">—</span>'}</span>
+        </div>`;
         
         html += '</div>'; // End event info table
         
@@ -1214,8 +1317,14 @@
             html += '</div>';
         }
         
-        // Share button
+        // Share button container - add edit button here
         html += '<div class="expanded-share-container">';
+        
+        // Add edit button (will be shown if user owns poster)
+        html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(poster_id)}" style="display: none;">`;
+        html += '<span>EDIT</span>';
+        html += '</button>';
+        
         html += `<button class="btn btn--primary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
@@ -1262,7 +1371,18 @@
         // No close button - user clicks poster image to collapse
         
         // Add event title at top of expanded panel
-        html += `<h2 class="expanded-event-title">${escapeHtml(event.title)}</h2>`;
+        html += `<h2 class="expanded-event-title">${escapeHtml(event.title)}`;
+        // Add status badges
+        if (event.is_cancelled) {
+            html += ` <span class="event-status-badge cancelled">CANCELLED</span>`;
+        }
+        if (event.is_sold_out) {
+            html += ` <span class="event-status-badge sold-out">SOLD OUT</span>`;
+        }
+        if (event.is_postponed) {
+            html += ` <span class="event-status-badge postponed">POSTPONED</span>`;
+        }
+        html += `</h2>`;
         
         // Event description (full width at top)
         if (event.description) {
@@ -1273,58 +1393,80 @@
         html += '<div class="expanded-info-table">';
         html += '<span class="expanded-section-header">[ EVENT INFORMATION ]</span>';
         
+        // DATE - always render with placeholder if missing
+        let dateValue = '';
         if (event.event_datetime) {
             const date = new Date(event.event_datetime);
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">DATE</span><span class="expanded-info-value">${formatDate(date)}</span></div>`;
+            dateValue = formatDate(date);
+        } else if (event.schedule && event.schedule.length > 0) {
+            dateValue = escapeHtml(event.schedule[0]);
+        }
+        html += `<div class="expanded-info-row" data-field="date"><span class="expanded-info-label">DATE</span><span class="expanded-info-value">${dateValue || '<span class="field-empty">—</span>'}</span></div>`;
+        
+        // TIME - always render with placeholder if missing
+        let timeValue = '';
+        if (event.event_datetime) {
+            const date = new Date(event.event_datetime);
             const timeStr = formatTime(date);
             if (timeStr !== '00:00') {
-                html += `<div class="expanded-info-row"><span class="expanded-info-label">TIME</span><span class="expanded-info-value">${timeStr}</span></div>`;
+                timeValue = timeStr;
             }
-        } else if (event.schedule && event.schedule.length > 0) {
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">DATE</span><span class="expanded-info-value">${escapeHtml(event.schedule[0])}</span></div>`;
         }
+        html += `<div class="expanded-info-row" data-field="time"><span class="expanded-info-label">TIME</span><span class="expanded-info-value">${timeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // PRICE - always render with placeholder if missing
+        let priceValue = '';
         if (event.pricing) {
-            let priceHtml = formatPricing(event.pricing);
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">PRICE</span><span class="expanded-info-value">${priceHtml}</span></div>`;
+            priceValue = formatPricing(event.pricing);
         }
+        html += `<div class="expanded-info-row" data-field="price"><span class="expanded-info-label">PRICE</span><span class="expanded-info-value">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // EVENT TYPE - always render with placeholder if missing
+        let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
             const eventType = vision_context.event_type.toLowerCase();
             const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
-            // Set CSS variable and border-color inline, let CSS handle text color (both default and hover)
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value"><span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(vision_context.event_type.toUpperCase())}</span></span></div>`;
+            eventTypeValue = `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(vision_context.event_type.toUpperCase())}</span>`;
         }
+        html += `<div class="expanded-info-row" data-field="event-type"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // GENRES - always render with placeholder if missing
+        let genresValue = '';
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
-            const genreTags = vision_context.genre_hints.map(g => 
+            genresValue = vision_context.genre_hints.map(g => 
                 `<span class="expanded-tag expanded-tag-genre">${escapeHtml(g)}</span>`
             ).join('');
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genreTags}</span></div>`;
         }
+        html += `<div class="expanded-info-row" data-field="genres"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genresValue || '<span class="field-empty">—</span>'}</span></div>`;
         
+        // ART STYLES - always render with placeholder if missing
+        let artStylesValue = '';
         if (vision_context && vision_context.art_style_tags && vision_context.art_style_tags.length > 0) {
-            const artStyleTags = vision_context.art_style_tags.map(s => 
+            artStylesValue = vision_context.art_style_tags.map(s => 
                 `<span class="expanded-tag expanded-tag-art-style">${escapeHtml(s)}</span>`
             ).join('');
-            html += `<div class="expanded-info-row"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStyleTags}</span></div>`;
         }
+        html += `<div class="expanded-info-row" data-field="art-styles"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStylesValue || '<span class="field-empty">—</span>'}</span></div>`;
         
-        // Event Page URL as a row item with marquee style
+        // TICKETING URL - always render with placeholder if missing
+        let ticketingValue = '';
+        if (event.ticketing_url) {
+            ticketingValue = `<a href="${sanitizeUrl(event.ticketing_url)}" target="_blank" style="color: var(--accent-cyan);">${escapeHtml(event.ticketing_url)}</a>`;
+        }
+        html += `<div class="expanded-info-row" data-field="ticketing-url"><span class="expanded-info-label">TICKETING</span><span class="expanded-info-value">${ticketingValue || '<span class="field-empty">—</span>'}</span></div>`;
+        
+        // EVENT PAGE URL - always render with placeholder if missing
+        let eventPageValue = '';
         if (event.event_page_url) {
-            html += `<div class="expanded-info-row">
-                <span class="expanded-info-label">EVENT PAGE</span>
-                <span class="expanded-info-value" style="overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">
-                    <div class="expanded-event-page-url-container">
-                        <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
-                           class="expanded-event-page-url-marquee"
-                           style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
-                            <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
-                        </a>
-                    </div>
-                </span>
+            eventPageValue = `<div class="expanded-event-page-url-container">
+                <a href="${sanitizeUrl(event.event_page_url)}" target="_blank" 
+                   class="expanded-event-page-url-marquee"
+                   style="display: inline-block; color: var(--accent-cyan); text-decoration: none; white-space: nowrap;">
+                    <span class="expanded-event-page-url-content">${escapeHtml(event.event_page_url)}</span>
+                </a>
             </div>`;
         }
+        html += `<div class="expanded-info-row" data-field="event-page-url"><span class="expanded-info-label">EVENT PAGE</span><span class="expanded-info-value" style="overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue || '<span class="field-empty">—</span>'}</span></div>`;
         
         html += '</div>'; // End event info table
         
@@ -1513,8 +1655,14 @@
             html += '</div>'; // End artists section
         }
         
-        // Share button (full width at bottom)
+        // Share button container - add edit button here
         html += '<div class="expanded-share-container">';
+        
+        // Add edit button (will be shown if user owns poster)
+        html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(data.poster_id)}" style="display: none;">`;
+        html += '<span>EDIT</span>';
+        html += '</button>';
+        
         html += `<button class="btn btn--primary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
         html += '<span class="expanded-share-btn-icon">📤</span>';
         html += '<span>SHARE</span>';
@@ -1941,6 +2089,86 @@
     }
     
     /**
+     * Refresh card data after edit.
+     * 
+     * @type posterId: string
+     * @param posterId: Poster ID to refresh
+     */
+    async function refreshCard(posterId) {
+        // Clear cache for this poster
+        const keysToDelete = [];
+        for (const key of expansionDataCache.keys()) {
+            if (key === posterId || key.startsWith(`${posterId}:`)) {
+                keysToDelete.push(key);
+            }
+        }
+        keysToDelete.forEach(key => expansionDataCache.delete(key));
+        
+        // If card is currently expanded, reload it
+        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
+        if (wrapper && currentlyExpandedId === posterId) {
+            // Check if mobile overlay is active
+            const mobileOverlay = document.querySelector('.mobile-overlay.is-visible');
+            if (mobileOverlay) {
+                // Mobile view - refresh overlay content
+                const eventId = wrapper.dataset.eventId || null;
+                const eventData = await fetchEventData(posterId, eventId);
+                if (eventData) {
+                    expansionDataCache.set(eventId ? `${posterId}:${eventId}` : posterId, eventData);
+                    populateMobileBackContent(mobileOverlay, eventData);
+                    
+                    // Re-check edit permission
+                    if (window.EditMode) {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = mobileOverlay.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Desktop view - refresh expansion content
+                const expansionContent = wrapper.querySelector('.poster-expansion-content') || 
+                                       wrapper.querySelector('.poster-expansion-container');
+                if (expansionContent) {
+                    // Re-fetch and populate
+                    const eventId = wrapper.dataset.eventId || null;
+                    const eventData = await fetchEventData(posterId, eventId);
+                    if (eventData) {
+                        expansionDataCache.set(eventId ? `${posterId}:${eventId}` : posterId, eventData);
+                        populateExpansionContent(expansionContent, eventData);
+                        
+                        // Re-check edit permission
+                        if (window.EditMode) {
+                            const canEdit = await window.EditMode.checkCanEdit(posterId);
+                            const editBtn = expansionContent.querySelector('.edit-event-btn');
+                            if (editBtn) {
+                                if (canEdit) {
+                                    editBtn.style.display = 'block';
+                                    editBtn.onclick = (e) => {
+                                        e.stopPropagation();
+                                        window.EditMode.enterEditMode(posterId, eventData);
+                                    };
+                                } else {
+                                    editBtn.style.display = 'none';
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    /**
      * Share event URL.
      * 
      * @type posterId: string
@@ -2003,8 +2231,12 @@
         collapseCard,
         retryLoad,
         shareEvent,
-        handleViewDetailsClick
+        handleViewDetailsClick,
+        refreshCard
     };
+    
+    // Also expose as EventExpander for consistency
+    window.EventExpander = window.eventExpander;
     
     // Initialize on DOM ready
     if (document.readyState === 'loading') {

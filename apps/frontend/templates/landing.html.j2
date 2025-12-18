@@ -48,6 +48,12 @@
                 ADD EVENT
             </button>
             
+            {# Auth indicator button #}
+            <button id="auth-indicator" class="auth-indicator" title="Click to sign in">
+                <span class="auth-icon">👤</span>
+                <span class="auth-label">LOGIN</span>
+            </button>
+            
             {# Actions #}
             <a href="#" class="filter-clear" id="filter-clear-all">✕</a>
         </div>
@@ -214,6 +220,8 @@
 {% block extra_scripts %}
 <!-- Initialize hover animations for glitch effect -->
 <script src="/static/js/hover-effect-standalone.js"></script>
+<!-- Edit mode functionality (must load before event-expander) -->
+<script src="/static/js/edit-mode.js"></script>
 <!-- Event expander for in-place card expansion -->
 <script src="/static/js/event-expander.js"></script>
 <!-- Dynamic color generation for event types -->

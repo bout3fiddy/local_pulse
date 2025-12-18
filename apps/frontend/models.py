@@ -131,6 +131,15 @@ class Event(BaseModel):
     
     @type series_name: Optional[str]
     @ivar series_name: Name of the series if is_series_instance is true
+    
+    @type is_cancelled: bool
+    @ivar is_cancelled: Whether the event has been cancelled
+    
+    @type is_sold_out: bool
+    @ivar is_sold_out: Whether the event is sold out
+    
+    @type is_postponed: bool
+    @ivar is_postponed: Whether the event has been postponed
     """
     event_id: Any  # Can be int or UUID depending on schema
     title: str
@@ -144,6 +153,9 @@ class Event(BaseModel):
     event_page_url: Optional[str] = None
     is_recurring: bool = False
     recurrence_pattern: Optional[str] = None
+    is_cancelled: bool = False
+    is_sold_out: bool = False
+    is_postponed: bool = False
     is_multi_day: bool = False
     is_series_instance: bool = False
     series_name: Optional[str] = None
@@ -236,6 +248,9 @@ class Poster(BaseModel):
     
     @type ticketing_url: Optional[str]
     @ivar ticketing_url: Ticketing URL provided by user
+    
+    @type uploaded_by: Optional[str]
+    @ivar uploaded_by: Email of user who uploaded the poster
     """
     poster_id: str
     file_path: str
@@ -254,6 +269,7 @@ class Poster(BaseModel):
     vision_status: Optional[str] = None
     vision_completed_at: Optional[datetime] = None
     enriched_at: Optional[datetime] = None
+    uploaded_by: Optional[str] = None
 
 
 class EventDetail(BaseModel):
