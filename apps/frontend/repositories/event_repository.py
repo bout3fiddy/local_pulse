@@ -116,6 +116,12 @@ class EventRepository:
         
         # Conditionally add event_id for multi-day targeting
         if event_id is not NOT_PROVIDED and event_id is not None:
+            # Try to convert to int if it looks like an integer ID
+            try:
+                if isinstance(event_id, str) and event_id.isdigit():
+                    event_id = int(event_id)
+            except (ValueError, TypeError):
+                pass
             builder.add_where('event_id', event_id)
         
         sql, params = builder.build()
