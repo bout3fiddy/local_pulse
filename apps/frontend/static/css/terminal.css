@@ -669,6 +669,7 @@ footer.footer {
 /* (If any view-specific overrides are needed, they go here) */
 
 /* Event Header */
+.event-header::before {
     content: '';
     position: absolute;
     top: 0;

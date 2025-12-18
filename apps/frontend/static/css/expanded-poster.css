@@ -1443,7 +1443,6 @@
 /* Price container */
 .edit-price-container {
     display: none;
-    display: flex;
     gap: 0.5em;
     align-items: center;
     flex-wrap: wrap;

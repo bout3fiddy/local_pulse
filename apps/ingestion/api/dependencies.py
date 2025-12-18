@@ -288,7 +288,7 @@ async def verify_upload_token(
         logger.error(f"❌ Token verification failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=401,
-            detail=f"Token verification failed: {str(e)}"
+            detail="Invalid or expired token. Please sign in again."
         )
 
 

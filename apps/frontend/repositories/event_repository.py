@@ -186,10 +186,12 @@ class EventRepository:
             return
         
         if action == 'add':
+            # Use COALESCE to handle NULL performers column - without it,
+            # NULL || $1 returns NULL due to PostgreSQL's NULL propagation
             await conn.execute("""
                 UPDATE events 
                 SET performers = array(
-                    SELECT DISTINCT unnest(performers || $1)
+                    SELECT DISTINCT unnest(COALESCE(performers, ARRAY[]::text[]) || $1)
                 )
                 WHERE poster_id = $2
             """, performer_names, poster_id)
