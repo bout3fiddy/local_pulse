@@ -34,8 +34,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
   --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,STORAGE_DIR=/app/storage/posters" \
-  --set-secrets=BATCH_SIZE=BATCH_SIZE:latest \
-  --add-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
+  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,BATCH_SIZE=BATCH_SIZE:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,GOOGLE_PLACES_API_KEY=GOOGLE_PLACES_API_KEY:latest" \
   --memory 4Gi \
   --cpu 2 \
   --timeout 3600 \
@@ -44,7 +43,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --project=${PROJECT_ID}
 
 echo ""
-echo "✅ Enrichment Worker deployed successfully!"
+echo "✅ Enrichment Worker deployed with Supabase!"
 echo ""
 echo "📋 Service Details:"
 ENRICHMENT_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format='value(status.url)')

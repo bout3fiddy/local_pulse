@@ -1,10 +1,10 @@
 /**
- * Upload Modal JavaScript with Firebase Authentication
+ * Upload Modal JavaScript with Supabase Auth
  * 
  * Handles the multi-step upload flow:
- * 1. Authentication via Firebase (Google sign-in)
+ * 1. Authentication via Supabase Auth
  * 2. File selection & cropping (combined)
- * 3. Upload progress (sends Firebase ID token to backend)
+ * 3. Upload progress (sends auth token to backend)
  * 4. Success/Error states
  */
 
@@ -15,24 +15,13 @@
     let selectedFile = null;
     let cropper = null;
     let currentUser = null;
-    
-    // Check if LOCAL_MODE is enabled
-    const LOCAL_MODE = window.LOCAL_MODE === true || window.LOCAL_MODE === 'true';
-    
-    // Firebase Auth (only initialized if not in LOCAL_MODE)
-    let auth = null;
-    let googleProvider = null;
-    if (!LOCAL_MODE && typeof firebase !== 'undefined') {
-        auth = firebase.auth();
-        googleProvider = new firebase.auth.GoogleAuthProvider();
-    }
+    let authInitialized = false;
     
     // Ingestion API URL (configurable, defaults to production)
     const INGESTION_API_URL = window.INGESTION_API_URL || 'https://ingestion-api-940133235587.europe-west1.run.app';
     
     // Log API URL for debugging
     console.log('🌐 Ingestion API URL:', INGESTION_API_URL);
-    console.log('🏠 LOCAL_MODE:', LOCAL_MODE);
     
     // DOM Elements
     const modal = document.getElementById('upload-modal');
@@ -81,30 +70,47 @@
     const btnCloseError = document.getElementById('btn-upload-close-error');
     
     /**
-     * Listen to Firebase auth state changes (only in production mode).
+     * Initialize auth using Supabase Auth.
      */
-    if (!LOCAL_MODE && auth) {
-        auth.onAuthStateChanged(function(user) {
-            currentUser = user;
-            console.log('Auth state changed:', user ? user.email : 'not signed in');
+    async function initializeAuth() {
+        if (authInitialized) return;
+        
+        // Wait for Auth module to be available
+        if (!window.Auth) {
+            console.warn('Auth module not loaded yet, waiting...');
+            setTimeout(initializeAuth, 100);
+            return;
+        }
+        
+        try {
+            await window.Auth.init();
+            authInitialized = true;
+            console.log(`🔐 Auth initialized: ${window.Auth.getProvider()}`);
             
-            // If modal is open, update the displayed step
-            if (modal && modal.classList.contains('modal-open')) {
-                if (user) {
-                    showStep('upload');
-                } else {
-                    showStep('auth');
+            // Listen for auth state changes
+            window.Auth.onAuthStateChanged(function(user) {
+                currentUser = user;
+                console.log('Auth state changed:', user ? user.email : 'not signed in');
+                
+                // If modal is open, update the displayed step
+                if (modal && modal.classList.contains('modal-open')) {
+                    if (user) {
+                        showStep('upload');
+                    } else {
+                        showStep('auth');
+                    }
                 }
-            }
-        });
-    } else if (LOCAL_MODE) {
-        // In LOCAL_MODE, set a mock user so we skip auth
-        currentUser = { email: 'local-dev@localpulse.nl' };
-        console.log('🏠 LOCAL_MODE: Auth disabled, using mock user');
+            });
+        } catch (error) {
+            console.error('Failed to initialize auth:', error);
+        }
     }
     
+    // Start auth initialization
+    initializeAuth();
+    
     /**
-     * Sign in with Google using Firebase popup.
+     * Sign in with Google using Supabase Auth.
      */
     async function signInWithGoogle() {
         try {
@@ -114,12 +120,14 @@
                 btnGoogleAuth.innerHTML = '<span class="btn-google-icon">⏳</span> Signing in...';
             }
             
-            const result = await auth.signInWithPopup(googleProvider);
-            currentUser = result.user;
-            console.log('Signed in:', currentUser.email);
+            await window.Auth.signInWithGoogle();
+            currentUser = window.Auth.getCurrentUser();
+            console.log('Signed in:', currentUser?.email);
             
-            // Move to upload step
-            showStep('upload');
+            // Move to upload step (Supabase OAuth redirects back after authentication)
+            if (currentUser) {
+                showStep('upload');
+            }
             
         } catch (error) {
             console.error('Sign in error:', error);
@@ -130,7 +138,7 @@
                 message = 'Sign-in was cancelled.';
             } else if (error.code === 'auth/popup-blocked') {
                 message = 'Pop-up was blocked. Please allow pop-ups for this site.';
-            } else if (error.code === 'auth/network-request-failed') {
+            } else if (error.code === 'auth/network-request-failed' || error.message?.includes('network')) {
                 message = 'Network error. Please check your connection.';
             }
             
@@ -145,11 +153,11 @@
     }
     
     /**
-     * Sign out from Firebase.
+     * Sign out using Auth abstraction.
      */
     async function signOut() {
         try {
-            await auth.signOut();
+            await window.Auth.signOut();
             currentUser = null;
             console.log('Signed out');
         } catch (error) {
@@ -158,20 +166,19 @@
     }
     
     /**
-     * Get Firebase ID token for API calls.
+     * Get access token for API calls using Auth abstraction.
      * 
-     * @returns {Promise<string|null>} ID token or null if not signed in
+     * @returns {Promise<string|null>} Access token or null if not signed in
      */
     async function getIdToken() {
-        if (!currentUser) {
+        if (!window.Auth) {
             return null;
         }
         
         try {
-            // Force refresh to ensure token is fresh
-            return await currentUser.getIdToken(true);
+            return await window.Auth.getAccessToken();
         } catch (error) {
-            console.error('Failed to get ID token:', error);
+            console.error('Failed to get access token:', error);
             return null;
         }
     }
@@ -463,12 +470,6 @@
             handleFileSelect(cachedFile);
         }
         
-        // In LOCAL_MODE, skip auth and go directly to upload
-        if (LOCAL_MODE) {
-            showStep('upload');
-            return;
-        }
-        
         // Check if user is authenticated
         if (currentUser) {
             showStep('upload');
@@ -705,13 +706,10 @@
     async function uploadFile() {
         if (!selectedFile) return;
         
-        // In LOCAL_MODE, skip auth check
-        if (!LOCAL_MODE) {
-            // Check authentication
-            if (!currentUser) {
-                showStep('auth');
-                return;
-            }
+        // Check authentication
+        if (!currentUser) {
+            showStep('auth');
+            return;
         }
         
         // Capture file reference and cropper before closing modal
@@ -736,13 +734,10 @@
         // Upload in background
         (async () => {
             try {
-                // Get Firebase ID token (skip in LOCAL_MODE)
-                let idToken = null;
-                if (!LOCAL_MODE) {
-                    idToken = await getIdToken();
-                    if (!idToken) {
-                        throw new Error('Failed to authenticate. Please sign in again.');
-                    }
+                // Get Supabase access token
+                const idToken = await getIdToken();
+                if (!idToken) {
+                    throw new Error('Failed to authenticate. Please sign in again.');
                 }
                 
                 // Get cropped blob using captured references
@@ -806,13 +801,12 @@
                     // Ignore localStorage errors
                 }
                 
-                // Build headers - only include Authorization if not in LOCAL_MODE
-                const headers = {};
-                if (!LOCAL_MODE && idToken) {
-                    headers['Authorization'] = `Bearer ${idToken}`;
-                }
+                // Build headers with auth token
+                const headers = {
+                    'Authorization': `Bearer ${idToken}`
+                };
                 
-                // Send to Ingestion API (with or without Firebase ID token)
+                // Send to Ingestion API with auth token
                 let response;
                 try {
                     response = await fetch(`${INGESTION_API_URL}/api/v1/upload`, {
@@ -824,7 +818,7 @@
                     // Network error - API might not be running or wrong URL
                     if (uploadingToast) uploadingToast.remove();
                     const errorMsg = fetchError.message || 'Failed to connect to ingestion API';
-                    const detailMsg = `Cannot reach ${INGESTION_API_URL}. Make sure the ingestion API is running${LOCAL_MODE ? ' locally' : ''}.`;
+                    const detailMsg = `Cannot reach ${INGESTION_API_URL}. Make sure the ingestion API is running.`;
                     showToast('error', 'UPLOAD FAILED', `${errorMsg}. ${detailMsg}`, { duration: 10000 });
                     return;
                 }
@@ -891,12 +885,7 @@
                 // Provide more helpful error messages
                 let errorMessage = error.message || 'An error occurred while uploading your poster.';
                 if (error.message && error.message.includes('fetch')) {
-                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. `;
-                    if (LOCAL_MODE) {
-                        errorMessage += 'Make sure the ingestion API is running locally with LOCAL_MODE=true.';
-                    } else {
-                        errorMessage += 'Please check your connection or try again later.';
-                    }
+                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. Please check your connection or try again later.`;
                 }
                 
                 showToast('error', 'UPLOAD FAILED', errorMessage, { duration: 10000 });
@@ -954,14 +943,9 @@
             }
         });
         
-        // Google auth button - only show/enable if not in LOCAL_MODE
+        // Google auth button - always add event listener (auth abstraction handles provider)
         if (btnGoogleAuth) {
-            if (LOCAL_MODE) {
-                // Hide auth button in LOCAL_MODE
-                btnGoogleAuth.style.display = 'none';
-            } else {
-                btnGoogleAuth.addEventListener('click', signInWithGoogle);
-            }
+            btnGoogleAuth.addEventListener('click', signInWithGoogle);
         }
         
         // File input change
@@ -1201,5 +1185,5 @@
     window.openUploadModal = openModal;
     
     // Expose signOut for potential use
-    window.firebaseSignOut = signOut;
+    window.authSignOut = signOut;
 })();

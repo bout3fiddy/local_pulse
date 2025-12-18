@@ -1,5 +1,6 @@
 #!/bin/bash
 # Deploy Dynamic Frontend (FastAPI) to Cloud Run with always-warm instance
+# Uses Supabase for database and authentication
 
 set -e
 
@@ -22,9 +23,8 @@ gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
-  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,SITE_URL=https://localpulse.nl,USE_CLOUD_SQL_PROXY=false" \
-  --set-secrets="DATABASE_URL=DATABASE_URL:latest" \
-  --set-cloudsql-instances localpulse-469114:europe-west1:de-onderbuik-db \
+  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,SITE_URL=https://localpulse.nl" \
+  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest" \
   --memory 512Mi \
   --cpu 1 \
   --concurrency 80 \
@@ -32,9 +32,8 @@ gcloud run deploy ${SERVICE_NAME} \
   --max-instances 10 \
   --project=${PROJECT_ID}
 
-echo "✅ Frontend deployed with min-instances=1"
+echo "✅ Frontend deployed with Supabase (min-instances=1)"
 
 # Cleanup local images
 docker image prune -af --filter "label!=keep"
 docker builder prune -f
-

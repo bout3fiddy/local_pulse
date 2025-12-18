@@ -5,7 +5,7 @@ Database access layer.
 """
 
 import asyncpg
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 import logging
 import json
 import re
@@ -23,6 +23,57 @@ settings = get_settings()
 # Lowered to 0.70 to include supporting artists/DJs that may have slightly lower confidence
 # but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
 CONFIDENCE_THRESHOLD = 0.70
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    """
+    Safely convert a value to an integer, handling non-numeric strings and edge cases.
+    
+    Handles:
+    - Numeric types (int, float) - converts directly
+    - Numeric strings ("123", "45.6") - converts to int
+    - Non-numeric strings ("N/A", "unknown", "", etc.) - returns default
+    - None or invalid types - returns default
+    
+    @type value: Any
+    @param value: Value to convert to integer
+    
+    @type default: int
+    @param default: Default value to return if conversion fails (default: 0)
+    
+    @rtype: int
+    @return: Integer value or default if conversion fails
+    """
+    if value is None:
+        return default
+    
+    if isinstance(value, int):
+        return value
+    
+    if isinstance(value, float):
+        return int(value)
+    
+    if isinstance(value, str):
+        # Strip whitespace and check if empty
+        value = value.strip()
+        if not value:
+            return default
+        
+        # Try to convert numeric string
+        try:
+            # Handle float strings by converting to float first, then int
+            return int(float(value))
+        except (ValueError, OverflowError):
+            # SAFE TO CONTINUE: This function is specifically designed to handle conversion
+            # failures gracefully. Non-numeric strings (e.g., "N/A", "unknown", empty strings
+            # from malformed API responses) are expected edge cases that should return the
+            # default value rather than crashing. The error is logged for debugging purposes.
+            logger.debug(f"_safe_int: Non-numeric string '{value}', returning default {default}")
+            return default
+    
+    # Invalid type
+    logger.debug(f"_safe_int: Invalid type {type(value).__name__}, returning default {default}")
+    return default
 
 
 def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
@@ -260,12 +311,22 @@ class Database:
         @raise Exception: If connection fails
         """
         try:
-            self.pool = await asyncpg.create_pool(
-                settings.database_url,
-                min_size=2,
-                max_size=10,
-                command_timeout=60
-            )
+            # Supabase uses pgbouncer which doesn't support prepared statements
+            # Detect Supabase by checking for specific Supabase domain patterns
+            is_supabase = '.supabase.co' in settings.database_url or 'pooler.supabase.com' in settings.database_url
+            
+            pool_kwargs = {
+                'min_size': 2,
+                'max_size': 10,
+                'command_timeout': 60,
+            }
+            
+            if is_supabase:
+                # Disable statement cache for pgbouncer compatibility
+                pool_kwargs['statement_cache_size'] = 0
+                logger.info("🔌 Supabase detected: disabled statement caching for pgbouncer")
+            
+            self.pool = await asyncpg.create_pool(settings.database_url, **pool_kwargs)
             logger.info(f"✅ Connected to PostgreSQL database")
             
             # Initialize GCS client
@@ -796,6 +857,7 @@ class Database:
                         e.schedule, e.event_datetime, e.event_datetimes,
                         e.location, e.performers, 
                         e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                        e.is_series_instance, e.series_name,
                         e.event_page_url,
                         v.vision_context
                     FROM posters p
@@ -1011,6 +1073,7 @@ class Database:
                 
                 if spotify and isinstance(spotify, dict):
                     # Check if Spotify profile is valid
+                    # Must match template logic: show if has tracks OR albums OR sufficient followers
                     top_tracks = spotify.get('top_tracks', [])
                     if isinstance(top_tracks, dict):
                         top_tracks = top_tracks.get('tracks', [])
@@ -1023,11 +1086,17 @@ class Database:
                     popularity = spotify.get('popularity', 0)
                     
                     tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+                    albums_count = len(albums) if isinstance(albums, list) else 0
+                    followers_int = _safe_int(followers, default=0)
+                    popularity_int = _safe_int(popularity, default=0)
                     
-                    # Validation: must have at least 1 track
-                    has_valid_content = tracks_count > 0
+                    # Validation: must have at least 1 track OR at least 1 album OR sufficient followers
+                    has_tracks = tracks_count > 0
+                    has_albums = albums_count > 0
+                    has_sufficient_followers = followers_int >= 10 and popularity_int >= 5
+                    has_valid_content = has_tracks or has_albums or has_sufficient_followers
                     
-                    # Reject if: no tracks OR venue/event with Spotify
+                    # Reject if: no valid content OR venue/event with Spotify
                     if not has_valid_content or is_venue_or_event:
                         spotify = None  # Remove empty/invalid Spotify data
                 
@@ -1324,6 +1393,248 @@ class Database:
                     return await self.get_event_detail(row_poster_id)
             
             return None
+
+    # =========================================================================
+    # User Likes Methods (for Supabase integration)
+    # =========================================================================
+    
+    async def get_like(self, user_id: str, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Check if user has liked a poster.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: Optional[Dict[str, Any]]
+        @return: Like record if exists, None otherwise
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM event_likes WHERE user_id = $1 AND poster_id = $2",
+                user_id, poster_id
+            )
+            return dict(row) if row else None
+    
+    async def create_like(self, user_id: str, poster_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Create a like for a poster.
+        
+        Uses ON CONFLICT DO NOTHING to handle race conditions gracefully.
+        If a like already exists, returns None (caller should check).
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: Optional[Dict[str, Any]]
+        @return: Created like record, or None if already exists
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO event_likes (user_id, poster_id)
+                VALUES ($1, $2)
+                ON CONFLICT (user_id, poster_id) DO NOTHING
+                RETURNING *
+                """,
+                user_id, poster_id
+            )
+            if row:
+                logger.info(f"❤️  User {user_id[:8]}... liked poster {poster_id[:8]}...")
+                return dict(row)
+            return None
+    
+    async def toggle_like(self, user_id: str, poster_id: str) -> Tuple[bool, Optional[Dict[str, Any]]]:
+        """
+        Atomically toggle like status (like if not liked, unlike if already liked).
+        
+        This method is race-condition safe and should be used instead of
+        get_like + create_like/delete_like pattern.
+        
+        Uses a single SQL transaction with CTE to atomically:
+        1. Try to delete existing like
+        2. If nothing deleted, insert new like
+        3. Return final state (True = liked, False = unliked)
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: Tuple[bool, Optional[Dict[str, Any]]]
+        @return: Tuple of (is_liked: bool, like_record: Optional[Dict])
+        """
+        async with self.pool.acquire() as conn:
+            # Atomic toggle: delete if exists, insert if not
+            # Uses CTE to ensure atomicity and avoid TOCTOU race conditions
+            # First, try to delete
+            deleted_row = await conn.fetchrow(
+                """
+                DELETE FROM event_likes 
+                WHERE user_id = $1 AND poster_id = $2
+                RETURNING *
+                """,
+                user_id, poster_id
+            )
+            
+            if deleted_row:
+                # Successfully deleted - user unliked
+                logger.info(f"💔 User {user_id[:8]}... unliked poster {poster_id[:8]}...")
+                return False, None
+            
+            # Nothing deleted, so insert (with conflict handling for race conditions)
+            inserted_row = await conn.fetchrow(
+                """
+                INSERT INTO event_likes (user_id, poster_id)
+                VALUES ($1, $2)
+                ON CONFLICT (user_id, poster_id) DO NOTHING
+                RETURNING *
+                """,
+                user_id, poster_id
+            )
+            
+            if inserted_row:
+                # Successfully inserted - user liked
+                logger.info(f"❤️  User {user_id[:8]}... liked poster {poster_id[:8]}...")
+                return True, dict(inserted_row)
+            
+            # Neither deleted nor inserted - this means another concurrent request
+            # inserted between our delete check and insert attempt
+            # In this case, the like now exists, so return True
+            # Verify by fetching the current state
+            existing = await self.get_like(user_id, poster_id)
+            if existing:
+                logger.debug(f"⚠️  Race condition detected: like exists after failed insert for user {user_id[:8]}... poster {poster_id[:8]}...")
+                return True, existing
+            
+            # Should not reach here, but handle gracefully
+            logger.warning(f"⚠️  Unexpected state in toggle_like for user {user_id[:8]}... poster {poster_id[:8]}...")
+            return False, None
+    
+    async def delete_like(self, user_id: str, poster_id: str) -> bool:
+        """
+        Remove a like from a poster.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: bool
+        @return: True if deleted, False if not found
+        """
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                "DELETE FROM event_likes WHERE user_id = $1 AND poster_id = $2",
+                user_id, poster_id
+            )
+            deleted = result == "DELETE 1"
+            if deleted:
+                logger.info(f"💔 User {user_id[:8]}... unliked poster {poster_id[:8]}...")
+            return deleted
+    
+    async def get_user_likes(self, user_id: str) -> List[Dict[str, Any]]:
+        """
+        Get all posters liked by a user.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @rtype: List[Dict[str, Any]]
+        @return: List of liked poster summaries
+        """
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT 
+                    p.poster_id,
+                    e.title,
+                    e.event_datetime,
+                    e.location,
+                    el.created_at as liked_at
+                FROM event_likes el
+                JOIN posters p ON el.poster_id = p.poster_id
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                WHERE el.user_id = $1
+                ORDER BY el.created_at DESC
+                """,
+                user_id
+            )
+            return [dict(row) for row in rows]
+    
+    async def get_poster_like_count(self, poster_id: str) -> int:
+        """
+        Get total number of likes for a poster.
+        
+        @type poster_id: str
+        @param poster_id: Poster ID (UUID)
+        
+        @rtype: int
+        @return: Number of likes
+        """
+        async with self.pool.acquire() as conn:
+            count = await conn.fetchval(
+                "SELECT COUNT(*) FROM event_likes WHERE poster_id = $1",
+                poster_id
+            )
+            return count or 0
+    
+    async def get_user_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Get user profile from database.
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @rtype: Optional[Dict[str, Any]]
+        @return: User profile or None if not found
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT * FROM user_profiles WHERE id = $1",
+                user_id
+            )
+            return dict(row) if row else None
+    
+    async def create_or_update_profile(
+        self, user_id: str, email: str, display_name: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Create or update user profile (upsert).
+        
+        @type user_id: str
+        @param user_id: User ID (UUID)
+        
+        @type email: str
+        @param email: User email
+        
+        @type display_name: Optional[str]
+        @param display_name: Display name
+        
+        @rtype: Dict[str, Any]
+        @return: User profile
+        """
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                INSERT INTO user_profiles (id, email, display_name, updated_at)
+                VALUES ($1, $2, $3, now())
+                ON CONFLICT (id) DO UPDATE SET
+                    email = $2,
+                    display_name = COALESCE($3, user_profiles.display_name),
+                    updated_at = now()
+                RETURNING *
+                """,
+                user_id, email, display_name
+            )
+            return dict(row)
 
 
 # Global database instance

@@ -18,8 +18,8 @@ Navigation:
 Design Decisions:
     - Uses asyncpg for high-performance async PostgreSQL operations
     - Connection pooling for efficient resource management
-    - Environment-based configuration with sensible defaults
-    - Comprehensive error handling and logging
+    - Database URL from env or GCP Secret Manager
+    - Automatic pgbouncer detection for Supabase compatibility
 """
 
 import logging
@@ -32,6 +32,48 @@ from asyncpg import Pool
 
 logger = logging.getLogger(__name__)
 
+
+def _get_secret_from_gcp(secret_name: str) -> Optional[str]:
+    """
+    Fetch secret from Google Cloud Secret Manager.
+    
+    @type secret_name: str
+    @param secret_name: Name of the secret
+    
+    @rtype: Optional[str]
+    @return: Secret value or None
+    """
+    try:
+        from google.cloud import secretmanager
+        client = secretmanager.SecretManagerServiceClient()
+        project_id = os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or "localpulse-469114"
+        name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
+        response = client.access_secret_version(request={"name": name})
+        return response.payload.data.decode("UTF-8")
+    except Exception as e:
+        logger.debug(f"Secret '{secret_name}' not in Secret Manager: {e}")
+        return None
+
+
+def _get_database_url() -> str:
+    """
+    Get Supabase database URL from env or Secret Manager.
+    
+    @rtype: str
+    @return: PostgreSQL connection string
+    @raises ValueError: If not found
+    """
+    url = os.getenv('SUPABASE_DATABASE_URL')
+    if not url:
+        url = _get_secret_from_gcp('SUPABASE_DATABASE_URL')
+    if not url:
+        raise ValueError(
+            "SUPABASE_DATABASE_URL not found. "
+            "Set it in .env (local) or GCP Secret Manager (production)."
+        )
+    return url
+
+
 class DatabaseManager:
     """
     Manages PostgreSQL connection pool lifecycle.
@@ -39,20 +81,19 @@ class DatabaseManager:
 
     def __init__(self):
         self.pool: Optional[Pool] = None
-        # Use DATABASE_URL_LOCAL if LOCAL_MODE is enabled, otherwise use DATABASE_URL
-        if os.getenv('LOCAL_MODE') == 'true':
-            self.database_url = os.getenv('DATABASE_URL_LOCAL') or os.getenv('DATABASE_URL')
-        else:
-            self.database_url = os.getenv('DATABASE_URL')
-        if not self.database_url:
-            raise ValueError("DATABASE_URL or DATABASE_URL_LOCAL environment variable is required")
+        self.database_url = _get_database_url()
 
         # Sensible defaults - no environment variables needed
         self.pool_min = 1
         self.pool_max = 10
         self.statement_timeout_ms = 10000
+        
+        # Detect Supabase pooler (uses pgbouncer which doesn't support prepared statements)
+        self.is_supabase = 'supabase' in self.database_url or 'pooler' in self.database_url
 
         logger.info(f"DatabaseManager initialized with URL: {self._mask_url(self.database_url)}")
+        if self.is_supabase:
+            logger.info("🔌 Supabase detected: will disable statement caching for pgbouncer")
 
     def _mask_url(self, url: str) -> str:
         """Mask password in database URL for logging."""
@@ -72,15 +113,21 @@ class DatabaseManager:
 
         try:
             logger.info("Initializing database connection pool...")
-            self.pool = await asyncpg.create_pool(
-                self.database_url,
-                min_size=self.pool_min,
-                max_size=self.pool_max,
-                command_timeout=self.statement_timeout_ms / 1000,
-                server_settings={
-                    'application_name': 'de_onderbuik_extraction_pipeline'
+            
+            pool_kwargs = {
+                'min_size': self.pool_min,
+                'max_size': self.pool_max,
+                'command_timeout': self.statement_timeout_ms / 1000,
+                'server_settings': {
+                    'application_name': 'local_pulse_ingestion'
                 }
-            )
+            }
+            
+            # Disable statement cache for pgbouncer compatibility (Supabase)
+            if self.is_supabase:
+                pool_kwargs['statement_cache_size'] = 0
+            
+            self.pool = await asyncpg.create_pool(self.database_url, **pool_kwargs)
 
             # Test connection
             async with self.pool.acquire() as conn:
@@ -102,8 +149,10 @@ class DatabaseManager:
             self.pool = None
             logger.info("Database pool closed")
 
+
 # Global database manager instance
 _db_manager: Optional[DatabaseManager] = None
+
 
 async def get_database_pool() -> Pool:
     """Get or create the global database pool."""
@@ -118,6 +167,7 @@ async def get_database_pool() -> Pool:
 
     return _db_manager.pool
 
+
 async def close_database_pool():
     """Close the global database pool."""
     global _db_manager
@@ -125,6 +175,7 @@ async def close_database_pool():
     if _db_manager:
         await _db_manager.close()
         _db_manager = None
+
 
 @asynccontextmanager
 async def database_transaction(pool: Pool):

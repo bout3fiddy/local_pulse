@@ -1,21 +1,6 @@
 {% extends "base.html.j2" %}
 
-{% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
-
-{% block og_meta %}
-{{ super() }}
-<meta property="og:title" content="{{ event.title }}">
-<meta property="og:type" content="website">
-<meta property="og:url" content="{{ canonical_url }}">
-{% if poster_url %}
-<meta property="og:image" content="{{ poster_url }}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{ event.title }} poster">
-{% endif %}
-{% if event.description %}
-<meta property="og:description" content="{{ event.description }}">
-{% else %}
+{% macro generate_share_vars(event, vision_context) %}
 {% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
 {% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
 {% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
@@ -33,6 +18,31 @@
         {% set pricing_str = event.pricing %}
     {% endif %}
 {% endif %}
+{{ caller(event_type=event_type, date_str=date_str, time_str=time_str, pricing_str=pricing_str) }}
+{% endmacro %}
+
+{% block title %}{{ event.title }} - {{ site_name }}{% endblock %}
+
+{% block og_meta %}
+{{ super() }}
+<meta property="og:title" content="{{ event.title }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ canonical_url }}">
+{% if poster_url %}
+<meta property="og:image" content="{{ poster_url }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ event.title }} poster">
+{% endif %}
+{% if event.description %}
+<meta property="og:description" content="{{ event.description }}">
+{% else %}
+{% call generate_share_vars(event, vision_context) %}
+{% set event_type = event_type %}
+{% set date_str = date_str %}
+{% set time_str = time_str %}
+{% set pricing_str = pricing_str %}
+{% endcall %}
 {% set share_description = event_type ~ " event on " ~ date_str %}
 {% if time_str %}
     {% set share_description = share_description ~ " at " ~ time_str %}
@@ -736,337 +746,47 @@
 </main>
 {% endblock %}
 
+{% block extra_styles %}
+<link rel="stylesheet" href="/static/css/event-page.css">
+{% endblock %}
+
 {% block extra_scripts %}
 <script src="/static/js/hover-effect-standalone.js?v=4"></script>
-<script>
-// Poster modal functionality
-document.addEventListener('DOMContentLoaded', function() {
-    const posterImage = document.getElementById('poster-image');
-    const modal = document.getElementById('poster-modal');
-    const overlay = modal?.querySelector('.poster-modal-overlay');
-    const closeBtn = modal?.querySelector('.poster-modal-close');
-    
-    if (!posterImage || !modal) return;
-    
-    // Open modal
-    posterImage.addEventListener('click', function(e) {
-        e.preventDefault();
-        modal.style.display = 'flex';
-        // Trigger animation
-        requestAnimationFrame(() => {
-            modal.classList.add('modal-open');
-        });
-        // Prevent body scroll
-        document.body.style.overflow = 'hidden';
-    });
-    
-    // Close modal
-    function closeModal() {
-        modal.classList.remove('modal-open');
-        setTimeout(() => {
-            modal.style.display = 'none';
-            document.body.style.overflow = '';
-        }, 300); // Match CSS transition duration
-    }
-    
-    if (overlay) {
-        overlay.addEventListener('click', closeModal);
-    }
-    
-    if (closeBtn) {
-        closeBtn.addEventListener('click', closeModal);
-    }
-    
-    // Close on Escape key
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && modal.classList.contains('modal-open')) {
-            closeModal();
-        }
-    });
-    
-    // Hover effect on poster
-    posterImage.addEventListener('mouseenter', function() {
-        this.style.transform = 'scale(1.02)';
-    });
-    
-    posterImage.addEventListener('mouseleave', function() {
-        this.style.transform = 'scale(1)';
-    });
-    
-    // Share modal functionality
-    const shareButton = document.getElementById('share-button');
-    const shareModal = document.getElementById('share-modal');
-    const shareModalOverlay = shareModal?.querySelector('.share-modal-overlay');
-    const shareModalClose = shareModal?.querySelector('.share-modal-close');
-    const nativeShareOption = document.getElementById('native-share-option');
-    
-    // Show native share option if available
-    const shareOptionsContainer = document.querySelector('.share-options');
-    if (nativeShareOption && navigator.share) {
-        nativeShareOption.style.display = 'flex';
-        // Update grid layout to accommodate 5 items (3 columns)
-        if (shareOptionsContainer) {
-            shareOptionsContainer.classList.add('has-native-share');
-        }
-    } else {
-        // Ensure 2-column layout when native share is not available
-        if (shareOptionsContainer) {
-            shareOptionsContainer.classList.remove('has-native-share');
-        }
-    }
-    
-    // Generate share text with all event details
-    {% set event_type = vision_context.event_type|upper if vision_context and vision_context.event_type else "EVENT" %}
-    {% set date_str = event.event_datetime.strftime('%A, %d %B %Y') if event.event_datetime else (event.schedule|join(' | ') if event.schedule else "TBA") %}
-    {% set time_str = event.event_datetime.strftime('%H:%M') if event.event_datetime and (event.event_datetime.hour > 0 or event.event_datetime.minute > 0) else "" %}
-    {% set pricing_str = "" %}
-    {% if event.pricing %}
-        {% if event.pricing is mapping %}
-            {% if event.pricing.free %}
-                {% set pricing_str = "Free entry" %}
-            {% elif event.pricing.min is not none and event.pricing.max is not none %}
-                {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.min ~ ' - ' ~ (event.pricing.currency or '€') ~ event.pricing.max %}
-            {% elif event.pricing.amount %}
-                {% set pricing_str = (event.pricing.currency or '€') ~ event.pricing.amount %}
-            {% endif %}
-        {% elif event.pricing is string %}
-            {% set pricing_str = event.pricing %}
-        {% endif %}
-    {% endif %}
-    
-    // Build share text with all event details (continuous sentence, like OG description)
-    {% set full_share_text = "Check this " ~ event_type ~ " event" %}
-    {% if venue %}
-        {% set full_share_text = full_share_text ~ " at " ~ venue.name %}
-    {% endif %}
-    {% set full_share_text = full_share_text ~ " on " ~ date_str %}
-    {% if time_str %}
-        {% set full_share_text = full_share_text ~ " at " ~ time_str %}
-    {% endif %}
-    {% if pricing_str %}
-        {% set full_share_text = full_share_text ~ ". " ~ pricing_str %}
-    {% endif %}
-    {% set full_share_text = full_share_text ~ "." %}
-    {% if canonical_url %}
-        {% set full_share_text = full_share_text ~ " " ~ canonical_url %}
-    {% endif %}
-    
-    const shareData = {
-        title: {{ event.title|tojson }},
-        text: {{ full_share_text|tojson }},
-        url: {{ (canonical_url or '')|tojson }}
-    };
-    
-    // Open share modal
-    function openShareModal() {
-        if (!shareModal) return;
-        shareModal.style.display = 'flex';
-        requestAnimationFrame(() => {
-            shareModal.classList.add('modal-open');
-        });
-        document.body.style.overflow = 'hidden';
-    }
-    
-    // Close share modal
-    function closeShareModal() {
-        if (!shareModal) return;
-        shareModal.classList.remove('modal-open');
-        setTimeout(() => {
-            shareModal.style.display = 'none';
-            document.body.style.overflow = '';
-        }, 300);
-    }
-    
-    // Share button click
-    if (shareButton) {
-        shareButton.addEventListener('click', function(e) {
-            e.preventDefault();
-            openShareModal();
-        });
-    }
-    
-    // Close modal handlers
-    if (shareModalOverlay) {
-        shareModalOverlay.addEventListener('click', closeShareModal);
-    }
-    
-    if (shareModalClose) {
-        shareModalClose.addEventListener('click', closeShareModal);
-    }
-    
-    // Close on Escape key
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && shareModal && shareModal.classList.contains('modal-open')) {
-            closeShareModal();
-        }
-    });
-    
-    // Share option handlers
-    const shareOptions = document.querySelectorAll('.share-option');
-    shareOptions.forEach(option => {
-        option.addEventListener('click', async function() {
-            const platform = this.dataset.platform;
-            const encodedText = encodeURIComponent(shareData.text);
-            const encodedUrl = encodeURIComponent(shareData.url);
-            const encodedTitle = encodeURIComponent(shareData.title);
-            
-            let shareUrl = '';
-            
-            switch(platform) {
-                case 'whatsapp':
-                    shareUrl = `https://wa.me/?text=${encodedText}`;
-                    window.open(shareUrl, '_blank');
-                    break;
-                    
-                case 'twitter':
-                    shareUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
-                    window.open(shareUrl, '_blank');
-                    break;
-                    
-                case 'facebook':
-                    shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`;
-                    window.open(shareUrl, '_blank');
-                    break;
-                    
-                case 'copy':
-                    try {
-                        // Ensure URL is included in copied text
-                        const textToCopy = shareData.text || `${shareData.title} - ${shareData.url}`;
-                        await navigator.clipboard.writeText(textToCopy);
-                        const copyBtn = this;
-                        const originalLabel = copyBtn.querySelector('.share-option-label').textContent;
-                        copyBtn.querySelector('.share-option-label').textContent = 'COPIED!';
-                        copyBtn.classList.add('share-option-copied');
-                        setTimeout(() => {
-                            copyBtn.querySelector('.share-option-label').textContent = originalLabel;
-                            copyBtn.classList.remove('share-option-copied');
-                        }, 2000);
-                        closeShareModal();
-                    } catch (err) {
-                        console.error('Failed to copy:', err);
-                        // Fallback: show URL in alert
-                        alert('Share URL: ' + shareData.url);
-                    }
-                    break;
-                    
-                case 'native':
-                    // This would be shown if navigator.share is available
-                    if (navigator.share) {
-                        try {
-                            await navigator.share(shareData);
-                            closeShareModal();
-                        } catch (err) {
-                            if (err.name !== 'AbortError') {
-                                console.error('Share failed:', err);
-                            }
-                        }
-                    }
-                    break;
-            }
-            
-            // Close modal after sharing (except for copy which handles it)
-            if (platform !== 'copy' && platform !== 'native') {
-                setTimeout(() => closeShareModal(), 500);
-            }
-        });
-    });
-});
+
+{# Generate share data for JSON block #}
+{% call generate_share_vars(event, vision_context) %}
+{% set event_type = event_type %}
+{% set date_str = date_str %}
+{% set time_str = time_str %}
+{% set pricing_str = pricing_str %}
+{% endcall %}
+
+{# Build share text with all event details (continuous sentence, like OG description) #}
+{% set full_share_text = "Check this " ~ event_type ~ " event" %}
+{% if venue %}
+    {% set full_share_text = full_share_text ~ " at " ~ venue.name %}
+{% endif %}
+{% set full_share_text = full_share_text ~ " on " ~ date_str %}
+{% if time_str %}
+    {% set full_share_text = full_share_text ~ " at " ~ time_str %}
+{% endif %}
+{% if pricing_str %}
+    {% set full_share_text = full_share_text ~ ". " ~ pricing_str %}
+{% endif %}
+{% set full_share_text = full_share_text ~ "." %}
+{% if canonical_url %}
+    {% set full_share_text = full_share_text ~ " " ~ canonical_url %}
+{% endif %}
+
+<!-- Share Configuration (JSON data, not executable) -->
+<script type="application/json" id="share-config">
+{
+    "title": {{ event.title|tojson }},
+    "text": {{ full_share_text|tojson }},
+    "url": {{ (canonical_url or '')|tojson }}
+}
 </script>
-<style>
-.poster-image-clickable:hover {
-    transform: scale(1.02);
-    box-shadow: 0 4px 12px rgba(0, 255, 255, 0.2);
-}
 
-.poster-modal {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 10000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.3s ease, visibility 0.3s ease;
-}
-
-.poster-modal.modal-open {
-    opacity: 1;
-    visibility: visible;
-}
-
-.poster-modal-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.9);
-    backdrop-filter: blur(4px);
-}
-
-.poster-modal-content {
-    position: relative;
-    z-index: 1;
-    max-width: 90%;
-    max-height: 90%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transform: scale(0.8);
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.poster-modal.modal-open .poster-modal-content {
-    transform: scale(1);
-}
-
-.poster-modal-image {
-    max-width: 100%;
-    max-height: 90vh;
-    object-fit: contain;
-    border-radius: 4px;
-    box-shadow: 0 8px 32px rgba(0, 255, 255, 0.3);
-}
-
-.poster-modal-close {
-    position: absolute;
-    top: -40px;
-    right: 0;
-    background: transparent;
-    border: none;
-    color: var(--accent-cyan, #00ffff);
-    font-size: 2.5em;
-    cursor: pointer;
-    line-height: 1;
-    padding: 0;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 0.2s ease, color 0.2s ease;
-    z-index: 2;
-}
-
-.poster-modal-close:hover {
-    transform: rotate(90deg);
-    color: var(--accent-yellow, #ffff00);
-}
-
-@media (max-width: 768px) {
-    .poster-modal-content {
-        max-width: 95%;
-        max-height: 85%;
-    }
-    
-    .poster-modal-close {
-        top: -35px;
-        font-size: 2em;
-    }
-}
-</style>
+<!-- Event page initialization -->
+<script src="/static/js/event-page.js"></script>
 {% endblock %}

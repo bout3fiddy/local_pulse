@@ -154,13 +154,76 @@ class SSCDDeduplicationChecker:
         """
         Find similar poster in database using cosine similarity.
         
-        Without pgvector, we fetch all embeddings and compute similarity in Python.
-        For production scale, consider installing pgvector extension.
+        Uses pgvector for database-native similarity search when available.
+        Falls back to Python-based search for non-pgvector databases.
         
         @param embedding: Query embedding (2048-dim normalized)
         @return: Tuple of (poster_id, similarity) if similar found, None otherwise
         """
-        # Fetch all existing embeddings from database
+        # Try pgvector-native search first (much faster for large datasets)
+        try:
+            result = await self._find_similar_pgvector(embedding)
+            if result:
+                return result
+            return None
+        except Exception as e:
+            # If pgvector fails (not installed or wrong column type), fall back to Python
+            if "vector" in str(e).lower() or "operator" in str(e).lower():
+                logger.info("pgvector not available, using Python-based similarity search")
+                return await self._find_similar_python(embedding)
+            raise
+    
+    async def _find_similar_pgvector(self, embedding: np.ndarray) -> Optional[Tuple[str, float]]:
+        """
+        Find similar poster using pgvector cosine distance operator.
+        
+        Uses <=> operator (cosine distance). Similarity = 1 - distance.
+        No index needed - sequential scan is fine for moderate dataset sizes.
+        
+        @param embedding: Query embedding (2048-dim normalized)
+        @return: Tuple of (poster_id, similarity) if similar found, None otherwise
+        """
+        embedding_list = embedding.tolist()
+        
+        # pgvector cosine distance for normalized vectors: <=> returns 0 (identical) to 2 (opposite)
+        # For normalized vectors, similarity = 1 - distance
+        query = """
+            SELECT 
+                poster_id,
+                1 - (sscd_embedding <=> $1::vector) as similarity
+            FROM posters
+            WHERE sscd_embedding IS NOT NULL
+            ORDER BY sscd_embedding <=> $1::vector
+            LIMIT 1
+        """
+        
+        async with self.db_pool.acquire() as conn:
+            row = await conn.fetchrow(query, str(embedding_list))
+        
+        if not row:
+            logger.debug("No existing posters with embeddings in database")
+            return None
+        
+        poster_id = str(row['poster_id'])
+        similarity = float(row['similarity'])
+        
+        if similarity >= self.similarity_threshold:
+            logger.info(f"🔄 Similar poster found (pgvector): poster_id={poster_id}, similarity={similarity:.3f}")
+            return poster_id, similarity
+        
+        logger.debug(f"✅ No similar poster found (pgvector) (best: {similarity:.3f} < {self.similarity_threshold})")
+        return None
+    
+    async def _find_similar_python(self, embedding: np.ndarray) -> Optional[Tuple[str, float]]:
+        """
+        Find similar poster using Python-based cosine similarity (fallback).
+        
+        Fetches all embeddings and computes similarity in Python.
+        Used when pgvector is not available.
+        
+        @param embedding: Query embedding (2048-dim normalized)
+        @return: Tuple of (poster_id, similarity) if similar found, None otherwise
+        """
         query = """
             SELECT poster_id, sscd_embedding
             FROM posters
@@ -190,10 +253,10 @@ class SSCDDeduplicationChecker:
                 best_match = poster_id
         
         if best_similarity >= self.similarity_threshold:
-            logger.info(f"🔄 Similar poster found: poster_id={best_match}, similarity={best_similarity:.3f}")
+            logger.info(f"🔄 Similar poster found (Python): poster_id={best_match}, similarity={best_similarity:.3f}")
             return best_match, best_similarity
         
-        logger.debug(f"✅ No similar poster found (best: {best_similarity:.3f} < {self.similarity_threshold})")
+        logger.debug(f"✅ No similar poster found (Python) (best: {best_similarity:.3f} < {self.similarity_threshold})")
         return None
     
     async def store_with_embedding(

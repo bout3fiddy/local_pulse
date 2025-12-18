@@ -133,15 +133,11 @@ def load_all_secrets() -> dict[str, Optional[str]]:
     else:
         logger.info("☁️  Running in Cloud Run - will fetch secrets from Secret Manager")
     
-    # Use DATABASE_URL_LOCAL if LOCAL_MODE is enabled, otherwise use DATABASE_URL
-    database_url = None
-    if os.getenv('LOCAL_MODE') == 'true':
-        database_url = os.getenv('DATABASE_URL_LOCAL') or get_secret("DATABASE_URL")
-    else:
-        database_url = get_secret("DATABASE_URL")
+    # Always use Supabase for database
+    database_url = get_secret("SUPABASE_DATABASE_URL")
     
     secrets = {
-        "DATABASE_URL": database_url,
+        "DATABASE_URL": database_url,  # Keep as DATABASE_URL for backward compatibility
         "OPENROUTER_API_KEY": get_secret("OPENROUTER_API_KEY"),
         "MULTIMODAL_MODEL": get_secret("MULTIMODAL_MODEL"),
         "GOOGLE_PLACES_API_KEY": get_secret("GOOGLE_PLACES_API_KEY"),
