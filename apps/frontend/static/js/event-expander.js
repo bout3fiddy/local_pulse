@@ -1802,11 +1802,19 @@
             return false;
         }
         
-        // Check for tracks
-        const hasTracks = spotifyData.top_tracks && Array.isArray(spotifyData.top_tracks) && spotifyData.top_tracks.length > 0;
+        // Check for tracks - handle nested format {tracks: [...]} from Spotify API
+        let topTracks = spotifyData.top_tracks || [];
+        if (topTracks && typeof topTracks === 'object' && !Array.isArray(topTracks) && 'tracks' in topTracks) {
+            topTracks = topTracks.tracks || [];
+        }
+        const hasTracks = Array.isArray(topTracks) && topTracks.length > 0;
         
-        // Check for albums
-        const hasAlbums = spotifyData.albums && Array.isArray(spotifyData.albums) && spotifyData.albums.length > 0;
+        // Check for albums - handle nested format {items: [...]} from Spotify API
+        let albums = spotifyData.albums || [];
+        if (albums && typeof albums === 'object' && !Array.isArray(albums) && 'items' in albums) {
+            albums = albums.items || [];
+        }
+        const hasAlbums = Array.isArray(albums) && albums.length > 0;
         
         // Check for sufficient followers and popularity
         // Handle case where followers is a dict object {total: N} (Spotify API format)
