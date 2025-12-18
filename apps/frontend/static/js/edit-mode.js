@@ -162,6 +162,12 @@
         
         container.classList.add('edit-mode');
         
+        // Hide share button in edit mode (replace with cancel)
+        const shareBtn = container.querySelector('.expanded-share-btn');
+        if (shareBtn) {
+            shareBtn.style.display = 'none';
+        }
+        
         // Transform fields to inputs
         transformToEditMode(container, eventData);
         
@@ -173,6 +179,164 @@
             editBtn.classList.remove('edit-event-btn');
             editBtn.onclick = () => saveChanges(posterId);
         }
+        
+        // Add cancel button next to save button (replaces share button)
+        addCancelButton(container);
+        
+        // Add escape key handler for canceling with confirmation
+        // Store handler on container for cleanup
+        const escapeHandler = (e) => {
+            if (e.key === 'Escape' && editModeActive && currentPosterId === posterId) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Check if there are any changes
+                const hasChanges = checkForChanges(container);
+                
+                if (hasChanges) {
+                    // Show confirmation dialog
+                    if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                        document.removeEventListener('keydown', escapeHandler);
+                        exitEditMode(posterId, false);
+                    }
+                } else {
+                    // No changes, just exit
+                    document.removeEventListener('keydown', escapeHandler);
+                    exitEditMode(posterId, false);
+                }
+            }
+        };
+        
+        // Store handler reference on container for cleanup
+        container._escapeHandler = escapeHandler;
+        document.addEventListener('keydown', escapeHandler);
+    }
+    
+    /**
+     * Check if there are any unsaved changes in the container.
+     * 
+     * @type container: HTMLElement
+     * @param container: Container element
+     * @rtype: boolean
+     * @return: True if there are changes, false otherwise
+     */
+    function checkForChanges(container) {
+        if (!originalData) return false;
+        
+        // Check title
+        const titleEl = container.querySelector('.expanded-event-title');
+        if (titleEl && titleEl.contentEditable === 'true') {
+            const newTitle = titleEl.textContent.trim();
+            if (newTitle !== (originalData?.event?.title || '')) {
+                return true;
+            }
+        }
+        
+        // Check description
+        const descEl = container.querySelector('.expanded-event-description');
+        if (descEl && descEl.contentEditable === 'true') {
+            const newDesc = descEl.textContent.trim();
+            if (newDesc !== (originalData?.event?.description || '')) {
+                return true;
+            }
+        }
+        
+        // Check datetime
+        const datetimeInput = container.querySelector('.edit-datetime-input');
+        if (datetimeInput && datetimeInput.value) {
+            const newDate = datetimeInput.value;
+            const oldDate = originalData?.event?.event_datetime;
+            if (newDate && (!oldDate || new Date(newDate).toISOString() !== new Date(oldDate).toISOString())) {
+                return true;
+            }
+        }
+        
+        // Check venue
+        const venueInput = container.querySelector('.edit-venue-autocomplete');
+        if (venueInput) {
+            const venueValue = venueInput.value.trim();
+            const oldVenueName = originalData?.venue?.name || '';
+            const oldVenueAddress = originalData?.venue?.google_places?.address || originalData?.event?.location || '';
+            const oldVenueDisplay = oldVenueName && oldVenueAddress ? `${oldVenueName}, ${oldVenueAddress}` : (oldVenueName || oldVenueAddress);
+            
+            if (venueValue !== oldVenueDisplay) {
+                return true;
+            }
+        }
+        
+        // Check performers
+        const performersContainer = container.querySelector('.edit-performers-list');
+        if (performersContainer) {
+            const currentPerformerItems = Array.from(performersContainer.querySelectorAll('.edit-performer-item'));
+            const originalPerformers = (originalData?.performers || []).map(p => p.name).sort();
+            const currentPerformerNames = currentPerformerItems.map(item => {
+                const performerDataStr = item.dataset.performerData;
+                if (performerDataStr) {
+                    try {
+                        const performerData = JSON.parse(performerDataStr);
+                        return performerData.name;
+                    } catch (e) {
+                        return item.dataset.performerName || '';
+                    }
+                }
+                return item.dataset.performerName || '';
+            }).filter(n => n).sort();
+            
+            if (originalPerformers.length !== currentPerformerNames.length ||
+                !originalPerformers.every((name, idx) => name === currentPerformerNames[idx])) {
+                return true;
+            }
+        }
+        
+        // Check pricing
+        const priceMin = container.querySelector('.edit-price-min');
+        const priceMax = container.querySelector('.edit-price-max');
+        const priceFree = container.querySelector('.edit-free-checkbox');
+        if (priceMin || priceMax || priceFree) {
+            const newMin = priceMin && priceMin.value ? parseFloat(priceMin.value) : undefined;
+            const newMax = priceMax && priceMax.value ? parseFloat(priceMax.value) : undefined;
+            const newFree = priceFree ? priceFree.checked : false;
+            const oldPricing = originalData?.event?.pricing || {};
+            
+            if (newMin !== oldPricing.min || newMax !== oldPricing.max || newFree !== (oldPricing.free || false)) {
+                return true;
+            }
+        }
+        
+        // Check status flags
+        const cancelledCheckbox = container.querySelector('.edit-cancelled-checkbox');
+        if (cancelledCheckbox && cancelledCheckbox.checked !== (originalData?.event?.is_cancelled || false)) {
+            return true;
+        }
+        const soldOutCheckbox = container.querySelector('.edit-soldout-checkbox');
+        if (soldOutCheckbox && soldOutCheckbox.checked !== (originalData?.event?.is_sold_out || false)) {
+            return true;
+        }
+        const postponedCheckbox = container.querySelector('.edit-postponed-checkbox');
+        if (postponedCheckbox && postponedCheckbox.checked !== (originalData?.event?.is_postponed || false)) {
+            return true;
+        }
+        
+        // Check URLs
+        const ticketingInput = container.querySelector('[data-field="ticketing-url"] input[type="url"]');
+        if (ticketingInput) {
+            const normalizedUrl = normalizeUrlForSave(ticketingInput.value);
+            const oldUrl = normalizeUrlForSave(originalData?.event?.ticketing_url || '');
+            if (normalizedUrl !== oldUrl) {
+                return true;
+            }
+        }
+        
+        const eventPageInput = container.querySelector('[data-field="event-page-url"] input[type="url"]');
+        if (eventPageInput) {
+            const normalizedUrl = normalizeUrlForSave(eventPageInput.value);
+            const oldUrl = normalizeUrlForSave(originalData?.event?.event_page_url || '');
+            if (normalizedUrl !== oldUrl) {
+                return true;
+            }
+        }
+        
+        return false;
     }
     
     /**
@@ -190,6 +354,7 @@
         
         editModeActive = false;
         currentPosterId = null;
+        originalData = null;
         
         // Find container
         let container = document.querySelector('#mobile-event-overlay .mobile-overlay-content');
@@ -202,6 +367,12 @@
         if (!container) return;
         
         container.classList.remove('edit-mode');
+        
+        // Restore share button
+        const shareBtn = container.querySelector('.expanded-share-btn');
+        if (shareBtn) {
+            shareBtn.style.display = '';
+        }
         
         // Remove all edit-specific elements
         container.querySelectorAll('.new-field').forEach(el => el.remove());
@@ -234,14 +405,18 @@
             saveBtn.classList.add('edit-event-btn');
         }
         
+        // Remove escape key handler
+        if (container._escapeHandler) {
+            document.removeEventListener('keydown', container._escapeHandler);
+            delete container._escapeHandler;
+        }
+        
         // If saved, refresh the card to show updated data
         // If cancelled, refresh to restore original display
         const eventExpander = window.EventExpander || window.eventExpander;
         if (eventExpander && eventExpander.refreshCard) {
             await eventExpander.refreshCard(posterId);
         }
-        
-        originalData = null;
     }
     
     /**
@@ -349,6 +524,29 @@
                 valueSpan.classList.add('editing');
                 break;
                 
+            case 'event-type':
+                // Extract event type from tag element
+                const eventTypeTag = valueSpan.querySelector('.expanded-tag-event-type');
+                const eventType = eventTypeTag ? eventTypeTag.textContent.trim() : '';
+                createTagEditor(valueSpan, eventType ? [eventType] : [], 'event-type');
+                break;
+                
+            case 'genres':
+                // Extract genre tags
+                const genreTags = Array.from(valueSpan.querySelectorAll('.expanded-tag-genre'))
+                    .map(el => el.textContent.trim())
+                    .filter(Boolean);
+                createTagEditor(valueSpan, genreTags, 'genres');
+                break;
+                
+            case 'art-styles':
+                // Extract art style tags
+                const artTags = Array.from(valueSpan.querySelectorAll('.expanded-tag-art-style'))
+                    .map(el => el.textContent.trim())
+                    .filter(Boolean);
+                createTagEditor(valueSpan, artTags, 'art-styles');
+                break;
+                
             default:
                 // Text fields - use contenteditable
                 valueSpan.contentEditable = 'true';
@@ -394,6 +592,79 @@
         valueSpan.innerHTML = '';
         valueSpan.appendChild(priceContainer);
         valueSpan.classList.add('editing');
+    }
+    
+    /**
+     * Create tag editor UI for event_type, genres, or art_styles.
+     * 
+     * @type valueSpan: HTMLElement
+     * @param valueSpan: Value span element
+     * @type tags: Array<string>
+     * @param tags: Array of tag strings
+     * @type fieldType: string
+     * @param fieldType: Field type ('event-type', 'genres', 'art-styles')
+     */
+    function createTagEditor(valueSpan, tags, fieldType) {
+        const container = document.createElement('div');
+        container.className = 'edit-tag-container';
+        container.dataset.fieldType = fieldType;
+        
+        // Create tag chips wrapper
+        const tagsWrapper = document.createElement('div');
+        tagsWrapper.className = 'edit-tags-wrapper';
+        
+        // Create chips for existing tags
+        (tags || []).forEach(tag => {
+            const chip = createTagChip(tag, tagsWrapper);
+            tagsWrapper.appendChild(chip);
+        });
+        
+        // Add input for new tags
+        const addInput = document.createElement('input');
+        addInput.type = 'text';
+        addInput.className = 'edit-input edit-tag-input';
+        addInput.placeholder = fieldType === 'event-type' ? 'Type event type...' : 'Add tag...';
+        
+        // For event-type, only allow one value (single input, no chips)
+        if (fieldType === 'event-type') {
+            addInput.value = tags?.[0] || '';
+            container.appendChild(addInput);
+        } else {
+            // For genres and art-styles, show chips + input for adding
+            container.appendChild(tagsWrapper);
+            container.appendChild(addInput);
+            
+            addInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && addInput.value.trim()) {
+                    e.preventDefault();
+                    const chip = createTagChip(addInput.value.trim(), tagsWrapper);
+                    tagsWrapper.appendChild(chip);
+                    addInput.value = '';
+                }
+            });
+        }
+        
+        valueSpan.innerHTML = '';
+        valueSpan.appendChild(container);
+        valueSpan.classList.add('editing');
+    }
+    
+    /**
+     * Create a single tag chip element.
+     * 
+     * @type text: string
+     * @param text: Tag text
+     * @type container: HTMLElement
+     * @param container: Container element (for reference, not used)
+     * @rtype: HTMLElement
+     * @return: Tag chip element
+     */
+    function createTagChip(text, container) {
+        const chip = document.createElement('span');
+        chip.className = 'edit-tag-chip';
+        chip.innerHTML = `${escapeHtml(text)} <button type="button" class="remove-tag">×</button>`;
+        chip.querySelector('.remove-tag').onclick = () => chip.remove();
+        return chip;
     }
     
     /**
@@ -501,9 +772,22 @@
         const venueSection = container.querySelector('.expanded-venue-section');
         
         // Determine initial value
+        // Avoid concatenating name + address if name already contains the address
         let initialValue = '';
         if (venue?.name && venue?.google_places?.address) {
-            initialValue = `${venue.name}, ${venue.google_places.address}`;
+            // Check if venue name already contains the address (common with Google Places data)
+            const addressLower = venue.google_places.address.toLowerCase();
+            const nameLower = venue.name.toLowerCase();
+            // Extract street name from address (first part before comma) to check if it's in the name
+            const addressStreet = addressLower.split(',')[0].trim();
+            
+            if (nameLower.includes(addressStreet) && addressStreet.length > 5) {
+                // Name already contains address, just use the name
+                initialValue = venue.name;
+            } else {
+                // Name doesn't contain address, concatenate them
+                initialValue = `${venue.name}, ${venue.google_places.address}`;
+            }
         } else if (venue?.name) {
             initialValue = venue.name;
         } else if (venue?.google_places?.address) {
@@ -536,6 +820,18 @@
                 }
             }
             return;
+        }
+        
+        // Hide venue name display when editing (to avoid duplication)
+        const venueName = venueSection.querySelector('.expanded-venue-name');
+        if (venueName) {
+            venueName.style.display = 'none';
+        }
+        
+        // Hide venue description if present
+        const venueDescription = venueSection.querySelector('.expanded-venue-description');
+        if (venueDescription) {
+            venueDescription.style.display = 'none';
         }
         
         // Replace venue section content with single autocomplete input
@@ -1034,11 +1330,24 @@
         const saveBtn = container.querySelector('.save-btn');
         if (saveBtn && !container.querySelector('.cancel-edit-btn')) {
             const cancelBtn = document.createElement('button');
-            cancelBtn.className = 'btn cancel-edit-btn';
+            cancelBtn.className = 'btn btn--secondary cancel-edit-btn';
             cancelBtn.textContent = 'CANCEL';
-            cancelBtn.onclick = (e) => {
+            cancelBtn.onclick = async (e) => {
                 e.stopPropagation();
-                exitEditMode(currentPosterId, false); // false = don't save
+                e.preventDefault();
+                
+                // Check if there are changes before canceling
+                const hasChanges = checkForChanges(container);
+                
+                if (hasChanges) {
+                    // Show confirmation dialog
+                    if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                        await exitEditMode(currentPosterId, false); // false = don't save
+                    }
+                } else {
+                    // No changes, just exit
+                    await exitEditMode(currentPosterId, false);
+                }
             };
             saveBtn.insertAdjacentElement('afterend', cancelBtn);
         }
@@ -1121,8 +1430,7 @@
             };
         }
         
-        // Add Cancel button next to Save
-        addCancelButton(container);
+        // Cancel button is added in enterEditMode after save button is created
     }
     
     /**
@@ -1136,7 +1444,7 @@
         container.querySelectorAll('.edit-input').forEach(input => {
             input.style.display = 'none';
         });
-        container.querySelectorAll('.expanded-info-value, .expanded-event-title, .expanded-event-description, .expanded-venue-name, .expanded-venue-info').forEach(el => {
+        container.querySelectorAll('.expanded-info-value, .expanded-event-title, .expanded-event-description, .expanded-venue-name, .expanded-venue-description, .expanded-venue-info').forEach(el => {
             el.style.display = '';
         });
         
@@ -1204,44 +1512,86 @@
             }
         }
         
-        // Price - from price inputs
+        // Price - from price inputs (only if changed)
         const priceMin = container.querySelector('.edit-price-min');
         const priceMax = container.querySelector('.edit-price-max');
         const priceFree = container.querySelector('.edit-free-checkbox');
         if (priceMin || priceMax || priceFree) {
-            const pricing = {
-                min: priceMin && priceMin.value ? parseFloat(priceMin.value) : undefined,
-                max: priceMax && priceMax.value ? parseFloat(priceMax.value) : undefined,
-                free: priceFree ? priceFree.checked : false,
-                currency: originalData?.event?.pricing?.currency || 'EUR'
-            };
-            // Only include pricing if at least one field has a value
-            if (pricing.min !== undefined || pricing.max !== undefined || pricing.free) {
-                updates.pricing = pricing;
+            const oldPricing = originalData?.event?.pricing || {};
+            const newMin = priceMin && priceMin.value ? parseFloat(priceMin.value) : undefined;
+            const newMax = priceMax && priceMax.value ? parseFloat(priceMax.value) : undefined;
+            const newFree = priceFree ? priceFree.checked : false;
+            
+            // Compare with original values
+            const minChanged = newMin !== (oldPricing.min ?? undefined);
+            const maxChanged = newMax !== (oldPricing.max ?? undefined);
+            const freeChanged = newFree !== (oldPricing.free || false);
+            
+            if (minChanged || maxChanged || freeChanged) {
+                updates.pricing = {
+                    min: newMin,
+                    max: newMax,
+                    free: newFree,
+                    currency: oldPricing.currency || 'EUR'
+                };
+            }
+        }
+        
+        // Event Type - from tag editor
+        const eventTypeRow = container.querySelector('[data-field="event-type"]');
+        if (eventTypeRow) {
+            const input = eventTypeRow.querySelector('.edit-tag-input');
+            if (input) {
+                const newEventType = input.value.trim().toLowerCase() || null;
+                const oldEventType = originalData?.vision_context?.event_type || null;
+                if (newEventType !== oldEventType) {
+                    updates.event_type = newEventType;
+                }
+            }
+        }
+        
+        // Genres - from tag editor
+        const genresRow = container.querySelector('[data-field="genres"]');
+        if (genresRow) {
+            const chips = Array.from(genresRow.querySelectorAll('.edit-tag-chip'))
+                .map(chip => chip.textContent.replace('×', '').trim())
+                .filter(Boolean);
+            const oldGenres = originalData?.vision_context?.genre_hints || [];
+            // Compare sorted arrays
+            if (JSON.stringify(chips.sort()) !== JSON.stringify([...oldGenres].sort())) {
+                updates.genres = chips;
+            }
+        }
+        
+        // Art Styles - from tag editor
+        const artStylesRow = container.querySelector('[data-field="art-styles"]');
+        if (artStylesRow) {
+            const chips = Array.from(artStylesRow.querySelectorAll('.edit-tag-chip'))
+                .map(chip => chip.textContent.replace('×', '').trim())
+                .filter(Boolean);
+            const oldStyles = originalData?.vision_context?.art_style_tags || [];
+            // Compare sorted arrays
+            if (JSON.stringify(chips.sort()) !== JSON.stringify([...oldStyles].sort())) {
+                updates.art_styles = chips;
             }
         }
         
         // Venue - from autocomplete input
+        // Only send venue updates if user explicitly selected from autocomplete (has placeId)
+        // This prevents false positives from formatting differences in the display string
+        // If user types manually without selecting from autocomplete, we require placeId to be set
+        // to ensure we have proper venue data (name + address separated)
         const venueInput = container.querySelector('.edit-venue-autocomplete');
-        if (venueInput) {
-            const venueValue = venueInput.value.trim();
-            const oldVenueName = originalData?.venue?.name || '';
-            const oldVenueAddress = originalData?.venue?.google_places?.address || originalData?.event?.location || '';
-            const oldVenueDisplay = oldVenueName && oldVenueAddress ? `${oldVenueName}, ${oldVenueAddress}` : (oldVenueName || oldVenueAddress);
-            
-            if (venueValue !== oldVenueDisplay) {
-                // If place_id is available, use it for lookup
-                if (venueInput.dataset.placeId) {
-                    updates.venue_place_id = venueInput.dataset.placeId;
-                    updates.venue_name = venueInput.dataset.placeName || venueValue;
-                    updates.venue_address = venueInput.dataset.placeAddress || venueValue;
-                } else {
-                    // Fallback: send as venue_name and let backend search
-                    updates.venue_name = venueValue || null;
-                    updates.venue_address = null;
-                }
-            }
+        if (venueInput && venueInput.dataset.placeId) {
+            // User selected a venue from autocomplete - this is a real change
+            // placeId ensures we have proper separated name and address
+            updates.venue_place_id = venueInput.dataset.placeId;
+            updates.venue_name = venueInput.dataset.placeName || venueInput.value.trim();
+            updates.venue_address = venueInput.dataset.placeAddress || '';
         }
+        // If no placeId, user didn't change the venue (or autocomplete selection wasn't made)
+        // Don't send venue update to avoid duplicate key errors from formatting differences
+        // The display string (name + address) should not be sent as venue_name
         
         // Status checkboxes
         const cancelledCheckbox = container.querySelector('.edit-cancelled-checkbox');
@@ -1383,7 +1733,25 @@
             
         } catch (error) {
             console.error('Error saving changes:', error);
-            alert('Failed to save changes. Please try again.');
+            
+            // Extract user-friendly error message
+            let errorMessage = 'Failed to save changes. Please try again.';
+            if (error.message) {
+                // Check for specific error types
+                if (error.message.includes('duplicate key')) {
+                    errorMessage = 'A venue with this name already exists. Please select a different venue or refresh the page.';
+                } else if (error.message.includes('Failed to update poster')) {
+                    errorMessage = error.message.replace('Failed to update poster: ', '');
+                } else {
+                    errorMessage = error.message;
+                }
+            }
+            
+            alert(errorMessage);
+            
+            // Don't exit edit mode on error - keep user's changes visible
+            // User can fix the issue and try again, or cancel to discard changes
+            // The card display should remain intact (not cleared) so user can see what went wrong
         }
     }
     
