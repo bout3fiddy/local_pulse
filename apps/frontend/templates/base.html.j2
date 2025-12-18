@@ -6,8 +6,11 @@
     <meta name="google-site-verification" content="VUxaMMrBX8dVQH9geKty9vqXafrvpwILBx4Fq2cgSPY" />
     <meta name="google-site-verification" content="B7FY6CvvhmLtPVMlRToD-gw8JaxpwS2DnZ12m9ZpnBI" />
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
-    <link rel="stylesheet" href="/static/css/terminal.css?v=4">
-    <link rel="stylesheet" href="/static/css/expanded-poster.css?v=4">
+    <!-- Design System (loads tokens, base, components, layouts) -->
+    <link rel="stylesheet" href="/static/css/main.css?v=5">
+    <!-- Legacy view-specific styles (will be migrated to views/ folder) -->
+    <link rel="stylesheet" href="/static/css/terminal.css?v=5">
+    <link rel="stylesheet" href="/static/css/expanded-poster.css?v=5">
     <!-- Cropper.js for image cropping -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <!-- GSAP for animations -->
@@ -16,6 +19,10 @@
     <script src="https://unpkg.com/split-type"></script>
     <!-- DOMPurify for XSS protection when using innerHTML -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js" integrity="sha512-H+rglffZ6f5gF7UJgvH4Naa+fGCgjrHKMgoFOGmcPTRwR6oILo5R+gtzNrpDp7iMV3udbymBVjkeZGNz1Em4rQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    {% if google_places_api_key %}
+    <!-- Google Places API for venue autocomplete -->
+    <script src="https://maps.googleapis.com/maps/api/js?key={{ google_places_api_key }}&libraries=places&loading=async"></script>
+    {% endif %}
     {% block og_meta %}
     <meta property="og:site_name" content="{{ site_name }}">
     {% endblock %}
@@ -182,6 +189,9 @@
     
     <!-- Likes system (heart button) -->
     <script src="/static/js/likes.js"></script>
+    
+    <!-- Edit mode functionality -->
+    <script src="/static/js/edit-mode.js"></script>
     
     <script src="/static/js/upload-modal.js"></script>
 </body>

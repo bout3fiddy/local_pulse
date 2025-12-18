@@ -1,0 +1,68 @@
+/**
+ * Grid and Layout System
+ * 
+ * Contains:
+ * - Container utilities
+ * - Poster wall grid
+ * - Responsive grid layouts
+ */
+
+/* === CONTAINER === */
+
+.container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 var(--space-4);
+}
+
+/* === POSTER WALL GRID === */
+
+.poster-wall {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--poster-card-width), 1fr));
+    grid-auto-rows: minmax(auto, max-content); /* Rows size to content */
+    grid-auto-flow: row dense; /* Ensures row-first, left-to-right flow */
+    gap: var(--grid-gap);
+    width: 100%;
+    padding: 0;
+    margin: 0; /* Edge-to-edge with hero container */
+}
+
+/* Ultra-wide displays (2560px+) - larger minimum poster width to prevent tiny cards */
+@media (min-width: 2560px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    }
+}
+
+/* Disable dense packing during expansion to preserve DOM order */
+.poster-wall.has-expanded-card {
+    grid-auto-flow: row; /* Override 'row dense' when card is expanded */
+}
+
+/* === RESPONSIVE GRID LAYOUTS === */
+
+/* Tablet */
+@media (max-width: 968px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    }
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+    .poster-wall {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+    
+    .container {
+        padding: 0 var(--space-3);
+    }
+}
+
+/* Small mobile */
+@media (max-width: 480px) {
+    .poster-wall {
+        grid-template-columns: 1fr;
+    }
+}

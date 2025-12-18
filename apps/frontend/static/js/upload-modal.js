@@ -737,8 +737,13 @@
                 // Get Supabase access token
                 const idToken = await getIdToken();
                 if (!idToken) {
-                    throw new Error('Failed to authenticate. Please sign in again.');
+                    if (uploadingToast) uploadingToast.remove();
+                    showToast('error', 'AUTHENTICATION FAILED', 'Failed to get access token. Please sign in again.', { duration: 8000 });
+                    console.error('❌ No access token available. User:', currentUser);
+                    return;
                 }
+                
+                console.log('🔑 Got access token, length:', idToken.length);
                 
                 // Get cropped blob using captured references
                 let blob;
@@ -806,6 +811,9 @@
                     'Authorization': `Bearer ${idToken}`
                 };
                 
+                console.log('📤 Uploading to:', `${INGESTION_API_URL}/api/v1/upload`);
+                console.log('🔑 Token present:', !!idToken, 'Token length:', idToken ? idToken.length : 0);
+                
                 // Send to Ingestion API with auth token
                 let response;
                 try {
@@ -814,12 +822,15 @@
                         headers: headers,
                         body: formData
                     });
+                    
+                    console.log('📥 Response status:', response.status, response.statusText);
                 } catch (fetchError) {
                     // Network error - API might not be running or wrong URL
                     if (uploadingToast) uploadingToast.remove();
                     const errorMsg = fetchError.message || 'Failed to connect to ingestion API';
                     const detailMsg = `Cannot reach ${INGESTION_API_URL}. Make sure the ingestion API is running.`;
                     showToast('error', 'UPLOAD FAILED', `${errorMsg}. ${detailMsg}`, { duration: 10000 });
+                    console.error('❌ Network error:', fetchError);
                     return;
                 }
                 
@@ -841,11 +852,19 @@
                     // Handle different error codes
                     let errorMsg = 'Upload failed';
                     if (response.status === 401) {
-                        errorMsg = 'Authentication failed. Please sign in again.';
+                        errorMsg = result.detail || 'Authentication failed. Please sign in again.';
+                        console.error('❌ Auth failed (401):', result);
+                        // Try to refresh the session
+                        if (window.Auth && window.Auth.signOut) {
+                            console.log('🔄 Attempting to refresh auth...');
+                            // Don't auto-sign-out, just show error
+                        }
                     } else if (response.status === 403) {
-                        errorMsg = 'Access denied. Your email is not authorized to upload posters.';
+                        errorMsg = result.detail || 'Access denied. Your email is not authorized to upload posters.';
+                        console.error('❌ Access denied (403):', result);
                     } else {
-                        errorMsg = result.detail || result.message || 'Upload failed';
+                        errorMsg = result.detail || result.message || `Upload failed (${response.status})`;
+                        console.error('❌ Upload error:', response.status, result);
                     }
                     showToast('error', 'UPLOAD FAILED', errorMsg, { duration: 8000 });
                     return;

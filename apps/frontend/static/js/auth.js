@@ -133,8 +133,40 @@ async function signOut() {
  * @returns {Promise<string|null>} Access token or null if not authenticated
  */
 async function getAccessToken() {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    return session?.access_token || null;
+    if (!supabaseClient) {
+        console.error('❌ Supabase client not initialized');
+        return null;
+    }
+    
+    try {
+        const { data: { session }, error } = await supabaseClient.auth.getSession();
+        if (error) {
+            console.error('❌ Error getting session:', error);
+            return null;
+        }
+        
+        if (!session || !session.access_token) {
+            console.warn('⚠️ No active session');
+            return null;
+        }
+        
+        // Check if token is expired (with 5 minute buffer)
+        if (session.expires_at && session.expires_at * 1000 < Date.now() + 5 * 60 * 1000) {
+            console.warn('⚠️ Token expired, refreshing...');
+            // Try to refresh
+            const { data: refreshData, error: refreshError } = await supabaseClient.auth.refreshSession();
+            if (refreshError || !refreshData.session) {
+                console.error('❌ Failed to refresh session:', refreshError);
+                return null;
+            }
+            return refreshData.session.access_token;
+        }
+        
+        return session.access_token;
+    } catch (error) {
+        console.error('❌ Exception getting access token:', error);
+        return null;
+    }
 }
 
 /**

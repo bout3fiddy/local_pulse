@@ -22,6 +22,7 @@ Critical Changes from Previous Version:
 """
 
 import hashlib
+import json
 import logging
 import os
 import tempfile
@@ -50,11 +51,13 @@ class IngestionMetadata:
     @param location_hint: Location hint for venue resolution
     @param extra_context: Additional context about the event
     @param ticketing_url: Ticketing/purchase URL
+    @param uploaded_by: Email address of the user who uploaded the poster
     """
     user_provided_urls: Optional[List[str]] = None
     location_hint: Optional[str] = None
     extra_context: Optional[str] = None
     ticketing_url: Optional[str] = None
+    uploaded_by: Optional[str] = None
 
 
 @dataclass
@@ -151,7 +154,8 @@ class CombinedProcessor:
             user_provided_urls=metadata.get('user_provided_urls') if metadata else None,
             location_hint=metadata.get('location_hint') if metadata else None,
             extra_context=metadata.get('extra_context') if metadata else None,
-            ticketing_url=metadata.get('ticketing_url') if metadata else None
+            ticketing_url=metadata.get('ticketing_url') if metadata else None,
+            uploaded_by=metadata.get('uploaded_by') if metadata else None
         )
         
         # Validate image exists
@@ -265,7 +269,13 @@ class CombinedProcessor:
         
         for row in rows:
             poster_id = str(row['poster_id'])
-            stored_embedding = np.array(row['sscd_embedding'], dtype=np.float32)
+            
+            # Handle both list and string representations of embeddings
+            embedding_data = row['sscd_embedding']
+            if isinstance(embedding_data, str):
+                # Parse JSON string to list
+                embedding_data = json.loads(embedding_data)
+            stored_embedding = np.array(embedding_data, dtype=np.float32)
             
             similarity = float(np.dot(embedding, stored_embedding))
             
@@ -326,6 +336,7 @@ class CombinedProcessor:
         """
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
+        embedding_json = json.dumps(embedding_list)
         
         async with self.db_pool.acquire() as conn:
             # Check if poster with this text_hash already exists
@@ -349,10 +360,12 @@ class CombinedProcessor:
                         extra_context = $4,
                         ticketing_url = $5,
                         status = $6,
+                        uploaded_by = COALESCE($7, uploaded_by),
                         updated_at = NOW()
-                    WHERE poster_id = $7
+                    WHERE poster_id = $8
                 """, stored_path, metadata.user_provided_urls, metadata.location_hint,
-                    metadata.extra_context, metadata.ticketing_url, 'pending_pre_enrichment', poster_id)
+                    metadata.extra_context, metadata.ticketing_url, 'pending_pre_enrichment', 
+                    metadata.uploaded_by, poster_id)
             else:
                 # Insert new poster record
                 poster_query = """
@@ -361,8 +374,8 @@ class CombinedProcessor:
                         vision_model, enrichment_providers, status,
                         sscd_embedding, embedding_model, embedding_extracted_at,
                         user_provided_urls, location_hint, extra_context, ticketing_url,
-                        region, website_url
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                        region, website_url, uploaded_by
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
                     RETURNING poster_id
                 """
                 
@@ -375,7 +388,7 @@ class CombinedProcessor:
                     "pending",  # vision_model - placeholder, will be set in Stage 2
                     [],
                     "pending_pre_enrichment",  # NEW status
-                    embedding_list,
+                    embedding_json,
                     "resnet50",
                     datetime.now(),
                     metadata.user_provided_urls,
@@ -383,7 +396,8 @@ class CombinedProcessor:
                     metadata.extra_context,
                     metadata.ticketing_url,
                     'NL',  # Default region
-                    qr_url  # Store QR URL in website_url field
+                    qr_url,  # Store QR URL in website_url field
+                    metadata.uploaded_by  # Store uploader email
                 )
         
         logger.info(f"💾 Created/updated poster_id={poster_id} with status='pending_pre_enrichment'")
@@ -481,10 +495,16 @@ class CombinedProcessor:
             blob = bucket.blob(blob_path)
             
             temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.jpg')
-            blob.download_to_filename(temp_file.name)
-            temp_file.close()
-            
-            return temp_file.name
+            try:
+                blob.download_to_filename(temp_file.name)
+                temp_file.close()
+                return temp_file.name
+            except Exception as e:
+                # Cleanup if download fails
+                if os.path.exists(temp_file.name):
+                    os.unlink(temp_file.name)
+                logger.error(f"❌ Failed to download from GCS to {temp_file.name}: {e}")
+                raise
         else:
             return file_path
     

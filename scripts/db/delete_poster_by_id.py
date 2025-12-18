@@ -30,14 +30,18 @@ logger = logging.getLogger(__name__)
 async def delete_poster_by_id(poster_id: str):
     """Delete poster and all related data by poster_id."""
     
-    database_url = os.getenv('DATABASE_URL_LOCAL') or os.getenv('DATABASE_URL')
+    # Prioritize Supabase for production, fallback to local
+    database_url = (os.getenv('SUPABASE_DATABASE_URL') or 
+                    os.getenv('DATABASE_URL_LOCAL') or 
+                    os.getenv('DATABASE_URL'))
     if not database_url:
         logger.error("DATABASE_URL or DATABASE_URL_LOCAL environment variable not found")
         return False
     
     try:
         logger.info(f"Connecting to database...")
-        conn = await asyncpg.connect(database_url)
+        # Disable statement cache for pgbouncer compatibility (Supabase uses pgbouncer)
+        conn = await asyncpg.connect(database_url, statement_cache_size=0)
         
         try:
             # Check if poster exists
