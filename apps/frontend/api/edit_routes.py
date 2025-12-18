@@ -284,19 +284,26 @@ async def update_poster(
                     )
                     
                     # Update events.location with formatted address if available
-                    if venue_data and venue_data.get('address'):
-                        await conn.execute("""
+                    # Ensure we only update the specific event if event_id is provided
+                    where_clause = "WHERE poster_id = $2"
+                    params = [venue_data['address'] if venue_data and venue_data.get('address') else request.venue_name, poster_id]
+                    
+                    if request.event_id is not None:
+                        event_id = request.event_id
+                        try:
+                            if isinstance(event_id, str) and event_id.isdigit():
+                                event_id = int(event_id)
+                        except (ValueError, TypeError):
+                            pass
+                        where_clause += " AND event_id = $3"
+                        params.append(event_id)
+
+                    if (venue_data and venue_data.get('address')) or request.venue_name:
+                        await conn.execute(f"""
                             UPDATE events 
                             SET location = $1
-                            WHERE poster_id = $2
-                        """, venue_data['address'], poster_id)
-                    elif request.venue_name:
-                        # Fallback to venue name if no address found
-                        await conn.execute("""
-                            UPDATE events 
-                            SET location = $1
-                            WHERE poster_id = $2
-                        """, request.venue_name, poster_id)
+                            {where_clause}
+                        """, *params)
                 
                 # Handle performers using repository
                 if request.performers_add:
@@ -307,7 +314,8 @@ async def update_poster(
                     # Update events.performers array
                     if performer_names:
                         await EventRepository.update_performers_array(
-                            conn, poster_id, performer_names, action='add'
+                            conn, poster_id, performer_names, action='add',
+                            event_id=request.event_id if request.event_id is not None else NOT_PROVIDED
                         )
                 
                 if request.performers_remove:
@@ -318,7 +326,8 @@ async def update_poster(
                     
                     # Update events.performers array
                     await EventRepository.update_performers_array(
-                        conn, poster_id, request.performers_remove, action='remove'
+                        conn, poster_id, request.performers_remove, action='remove',
+                        event_id=request.event_id if request.event_id is not None else NOT_PROVIDED
                     )
                 
                 # Handle vision_context updates (event_type, genres, art_styles)
@@ -330,12 +339,13 @@ async def update_poster(
                     """, poster_id)
                     
                     if existing_vc:
-                        # Parse existing vision_context
-                        if isinstance(existing_vc['vision_context'], dict):
-                            vc_data = existing_vc['vision_context'].copy()
-                        elif existing_vc['vision_context']:
-                            vc_data = json.loads(existing_vc['vision_context'])
-                        else:
+                        # Parse existing vision_context safely using database helper
+                        vc_raw = existing_vc['vision_context']
+                        vc_data = db._parse_json(vc_raw) or {}
+                        
+                        # Ensure we have a dict to work with (if _parse_json returned a list)
+                        if not isinstance(vc_data, dict):
+                            logger.warning(f"vision_context for poster {poster_id} is not a dict: {type(vc_data)}")
                             vc_data = {}
                         
                         # Update only provided fields

@@ -495,10 +495,16 @@ class CombinedProcessor:
             blob = bucket.blob(blob_path)
             
             temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.jpg')
-            blob.download_to_filename(temp_file.name)
-            temp_file.close()
-            
-            return temp_file.name
+            try:
+                blob.download_to_filename(temp_file.name)
+                temp_file.close()
+                return temp_file.name
+            except Exception as e:
+                # Cleanup if download fails
+                if os.path.exists(temp_file.name):
+                    os.unlink(temp_file.name)
+                logger.error(f"❌ Failed to download from GCS to {temp_file.name}: {e}")
+                raise
         else:
             return file_path
     
