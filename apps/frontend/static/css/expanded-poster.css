@@ -1412,6 +1412,17 @@
     border-bottom: 2px solid var(--accent-cyan);
 }
 
+.edit-input.error {
+    border-bottom-color: var(--accent-yellow, #ffd700);
+    border-bottom-width: 2px;
+    border-bottom-style: solid;
+}
+
+.edit-input.error:focus {
+    border-bottom-color: var(--accent-yellow, #ffd700);
+    box-shadow: 0 0 0 2px rgba(255, 215, 0, 0.2);
+}
+
 .edit-input::placeholder {
     color: var(--text-muted);
     font-style: italic;
