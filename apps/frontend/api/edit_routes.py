@@ -176,6 +176,9 @@ async def lookup_and_update_venue(
         
         # Update or create venue entity atomically
         # Use CTE to delete old venue entities and insert new one in single transaction
+        # Use google_places_data["name"] instead of venue_name to ensure we use the name
+        # extracted from Google Places API (which has fallback to venue_name if API doesn't return one)
+        entity_name = google_places_data["name"]
         await conn.execute("""
             WITH deleted AS (
                 DELETE FROM entities 
@@ -187,9 +190,9 @@ async def lookup_and_update_venue(
                 poster_id, name, entity_type, confidence,
                 google_places, enriched_at, enrichment_version
             ) VALUES ($1, $2, $3, $4, $5, NOW(), 'v3_manual_edit')
-        """, poster_id, venue_name, 'Venue', 0.95, json.dumps(google_places_data))
+        """, poster_id, entity_name, 'Venue', 0.95, json.dumps(google_places_data))
         
-        logger.info(f"✅ Updated venue entity for poster {poster_id}: {venue_name}")
+        logger.info(f"✅ Updated venue entity for poster {poster_id}: {entity_name}")
         return google_places_data
         
     except Exception as e:
