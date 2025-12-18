@@ -26,13 +26,16 @@
 /* === 3. COMPONENTS === */
 @import 'design-system/components/_buttons.css';
 @import 'design-system/components/_tags.css';
+@import 'design-system/components/_filters.css';
+@import 'design-system/components/_header.css';
+@import 'design-system/components/_modals.css';
+@import 'design-system/components/_poster-card.css';
 
 /* === 4. LAYOUTS === */
 @import 'design-system/layouts/_grid.css';
 
 /* === 5. VIEWS === */
-/* View-specific styles remain in terminal.css and expanded-poster.css for now */
-/* Future: @import 'views/_landing.css'; */
+@import 'design-system/views/_landing.css';
 /* Future: @import 'views/_event-page.css'; */
 /* Future: @import 'views/_expanded-poster.css'; */
 
@@ -49,17 +52,24 @@
  * │   │   └── _reset.css        # Reset, fonts, body
  * │   ├── components/
  * │   │   ├── _buttons.css      # Button system
- * │   │   └── _tags.css         # Tags and badges
- * │   └── layouts/
- * │       └── _grid.css         # Grid system
- * ├── views/                    # (empty - for future use)
- * ├── terminal.css              # Legacy monolith (still primary)
+ * │   │   ├── _tags.css         # Tags and badges
+ * │   │   ├── _filters.css      # Filter bar, calendar picker, event type picker
+ * │   │   ├── _header.css       # Header, navigation, breadcrumb
+ * │   │   └── _modals.css       # Share modal, upload modal
+ * │   ├── layouts/
+ * │   │   └── _grid.css         # Grid system
+ * │   └── views/
+ * │       └── _landing.css      # Landing page view styles
+ * ├── terminal.css              # Legacy monolith (contains remaining view-specific styles)
  * ├── expanded-poster.css       # Expanded card styles
  * ├── event-page.css            # Event page modal
- * └── main.css                  # This file - aggregator
+ * └── main.css                  # This file - aggregator (ACTIVE - loads before terminal.css)
  * 
- * To complete migration:
- * 1. Extract remaining styles from terminal.css into component files
- * 2. Update base.html.j2 to use main.css instead of terminal.css
- * 3. Remove duplicate definitions from terminal.css
+ * Migration Status:
+ * ✅ Design system integrated - main.css loads before terminal.css
+ * ✅ Duplicate :root, fonts, reset, buttons, tags, grid removed from terminal.css
+ * ✅ Components extracted: buttons, tags, filters, header, modals
+ * ✅ Views folder created with landing page styles
+ * ✅ Poster card components extracted to components/_poster-card.css
+ * ⏳ Remaining: Remove duplicate filter/modal/header styles from terminal.css (comments added, styles still present)
  */

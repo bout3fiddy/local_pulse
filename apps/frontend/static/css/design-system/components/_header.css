@@ -1,0 +1,142 @@
+/**
+ * Header and Navigation Component
+ * 
+ * Contains terminal header, navigation links, and breadcrumb styles.
+ */
+
+/* === TERMINAL HEADER === */
+
+.terminal-header {
+    background: var(--bg-primary);
+    border-bottom: none;
+    padding: 0;
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header);
+}
+
+.header-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    font-family: 'Berkeley Mono';
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    line-height: 1;
+}
+
+.header-statusbar .status-block {
+    padding: 1.2em 1.5em; /* Thicker header */
+    transition: var(--transition-base);
+    font-weight: 800;
+    position: relative;
+}
+
+/* Hard Brutalist Button Style - Mechanical & Tactile */
+.header-statusbar a.status-block {
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    /* Hard black shadow offset - no blur, pure brutalist */
+    box-shadow: 4px 4px 0 0 #000000;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    border: 2px solid #000000; /* Hard black border for definition */
+}
+
+.header-statusbar a.status-block:hover {
+    /* Button shifts down to cover shadow - mechanical press */
+    transform: translate(4px, 4px);
+    box-shadow: 0 0 0 0 #000000; /* Shadow disappears as button covers it */
+    filter: brightness(1.1); /* Slight glow on hover */
+}
+
+/* Enhanced visibility for dark buttons (like HOME) */
+.header-statusbar a.status-block.block-dark:hover {
+    background: var(--bg-secondary); /* Slightly lighter background on hover */
+    color: #ffffff !important; /* Keep white text */
+    filter: brightness(1.2); /* More brightness for better visibility */
+}
+
+.header-statusbar a.status-block:active {
+    /* Pressed state - fully down */
+    transform: translate(4px, 4px);
+    box-shadow: 0 0 0 0 #000000;
+    filter: brightness(0.95); /* Slightly dimmed when pressed */
+}
+
+/* Static spans in header remain flat */
+.header-statusbar span.status-block {
+    cursor: default;
+}
+
+/* Legacy classes kept for compatibility */
+.header-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 2em;
+}
+
+.terminal-title {
+    font-size: var(--font-size-2xl);
+    color: var(--accent-cyan);
+    letter-spacing: 0.1em;
+    margin: 0;
+    font-weight: 700;
+}
+
+/* === NAVIGATION === */
+
+.header-nav {
+    display: flex;
+    gap: 1.5em;
+    align-items: center;
+}
+
+.nav-link {
+    color: var(--accent-blue);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: var(--font-size-md);
+    padding: 0.5em 1em;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    transition: var(--transition-base);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.nav-link:hover {
+    color: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    background: var(--bg-secondary);
+    box-shadow: 0 0 10px rgba(149, 230, 203, 0.3);
+}
+
+/* === BREADCRUMB === */
+
+.breadcrumb {
+    padding: 1em 2em;
+    color: var(--fg-tertiary);
+    font-size: var(--font-size-base);
+}
+
+.breadcrumb-sep {
+    color: var(--accent-blue);
+    margin: 0 0.5em;
+}
+
+.breadcrumb-link {
+    color: var(--accent-blue);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.breadcrumb-link:hover {
+    color: var(--accent-yellow);
+    text-decoration: underline;
+}
