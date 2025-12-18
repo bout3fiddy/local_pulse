@@ -1134,6 +1134,11 @@
         editor.className = 'performer-editor';
         editor.dataset.isEditing = existingData ? 'true' : 'false';
         
+        // Store entity_id if available to handle name changes correctly
+        if (existingData?.entity_id) {
+            editor.dataset.entityId = existingData.entity_id;
+        }
+        
         const nameValue = existingData?.name || '';
         const typeValue = existingData?.entity_type || 'Performer';
         const descValue = existingData?.description || '';
@@ -1304,6 +1309,7 @@
                 
                 const performerData = {
                     name: name,
+                    entity_id: editor.dataset.entityId || null,
                     entity_type: editor.querySelector('.performer-type').value,
                     description: editor.querySelector('.performer-description').value.trim() || null,
                     instagram_url: editor.querySelector('.performer-instagram').value.trim() || null,
@@ -1424,6 +1430,7 @@
             
             const performerData = {
                 name: name,
+                entity_id: editor.dataset.entityId || null,
                 entity_type: editor.querySelector('.performer-type').value,
                 description: editor.querySelector('.performer-description').value.trim() || null,
                 instagram_url: editor.querySelector('.performer-instagram').value.trim() || null,
@@ -1805,11 +1812,21 @@
                 }
             });
             
+            // Find added/edited and removed performers
+            // performers_add should include any performer that was newly added or explicitly edited
+            const performersAdd = [];
+            currentPerformerItems.forEach(item => {
+                if (item.dataset.performerData) {
+                    try {
+                        performersAdd.push(JSON.parse(item.dataset.performerData));
+                    } catch (e) {
+                        console.error('Error parsing performer data:', e);
+                    }
+                }
+            });
+            
             const originalPerformers = (originalData?.performers || []).map(p => p.name);
             const currentPerformerNames = currentPerformers.map(p => p.name);
-            
-            // Find added and removed performers
-            const performersAdd = currentPerformers.filter(p => !originalPerformers.includes(p.name));
             const performersRemove = originalPerformers.filter(name => !currentPerformerNames.includes(name));
             
             if (performersAdd.length > 0) {
@@ -1861,16 +1878,8 @@
             }
             
             // Success - refresh the card
-            exitEditMode(posterId, false); // Don't save again, we already saved
-            
-            // Refresh card data
-            const eventExpander = window.EventExpander || window.eventExpander;
-            if (eventExpander && eventExpander.refreshCard) {
-                await eventExpander.refreshCard(posterId);
-            } else {
-                // Fallback: reload page
-                window.location.reload();
-            }
+            // exitEditMode handles UI cleanup and calls refreshCard internally
+            await exitEditMode(posterId, false);
             
         } catch (error) {
             console.error('Error saving changes:', error);

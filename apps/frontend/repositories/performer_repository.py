@@ -63,7 +63,7 @@ class PerformerRepository:
     @staticmethod
     async def get_existing_entity(
         conn,
-        entity_id: str,
+        entity_id: Any,
         poster_id: str
     ) -> Optional[Dict[str, Any]]:
         """
@@ -72,8 +72,8 @@ class PerformerRepository:
         @type conn: asyncpg.Connection
         @param conn: Database connection
         
-        @type entity_id: str
-        @param entity_id: UUID of the entity
+        @type entity_id: Any
+        @param entity_id: UUID or integer ID of the entity
         
         @type poster_id: str
         @param poster_id: UUID of the poster
@@ -81,6 +81,13 @@ class PerformerRepository:
         @rtype: Optional[Dict[str, Any]]
         @return: Existing entity data or None if not found
         """
+        # Try to convert to int if it looks like an integer ID
+        try:
+            if isinstance(entity_id, str) and entity_id.isdigit():
+                entity_id = int(entity_id)
+        except (ValueError, TypeError):
+            pass
+
         row = await conn.fetchrow("""
             SELECT entity_id, name, entity_type, description, 
                    social_media, spotify, confidence
@@ -207,6 +214,13 @@ class PerformerRepository:
         builder.add_field('confidence', 0.9)
         
         # WHERE clause
+        # Try to convert to int if it looks like an integer ID
+        try:
+            if isinstance(entity_id, str) and entity_id.isdigit():
+                entity_id = int(entity_id)
+        except (ValueError, TypeError):
+            pass
+            
         builder.add_where('entity_id', entity_id)
         builder.add_where('poster_id', poster_id)
         
