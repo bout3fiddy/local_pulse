@@ -9,7 +9,7 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 from fastapi import APIRouter, HTTPException, UploadFile, File, Body, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -28,6 +28,7 @@ settings = get_settings()
 class PerformerData(BaseModel):
     """Performer data model for rich editing."""
     name: str
+    entity_id: Optional[str] = None  # Entity ID for updating existing performers (handles name changes)
     entity_type: Optional[str] = "Performer"
     description: Optional[str] = None
     instagram_url: Optional[str] = None
@@ -52,7 +53,7 @@ class UpdatePosterRequest(BaseModel):
     location: Optional[str] = None
     ticketing_url: Optional[str] = None
     event_page_url: Optional[str] = None
-    performers_add: Optional[List[Dict[str, Any]]] = None  # Can be PerformerData objects or simple name strings
+    performers_add: Optional[List[Union[Dict[str, Any], str]]] = None  # Can be PerformerData objects or simple name strings
     performers_remove: Optional[List[str]] = None
 
 
@@ -163,16 +164,15 @@ async def lookup_and_update_venue(
             "addressComponents": place.get("addressComponents", []) or place.get("address_components", [])
         }
         
-        # Update or create venue entity
-        # First, delete any existing venue entities for this poster
+        # Update or create venue entity atomically
+        # Use CTE to delete old venue entities and insert new one in single transaction
         await conn.execute("""
-            DELETE FROM entities 
-            WHERE poster_id = $1 
-            AND entity_type IN ('Venue', 'venue', 'VENUE')
-        """, poster_id)
-        
-        # Then insert the new venue entity
-        await conn.execute("""
+            WITH deleted AS (
+                DELETE FROM entities 
+                WHERE poster_id = $1 
+                AND entity_type IN ('Venue', 'venue', 'VENUE')
+                RETURNING poster_id
+            )
             INSERT INTO entities (
                 poster_id, name, entity_type, confidence,
                 google_places, enriched_at, enrichment_version
@@ -239,10 +239,58 @@ async def update_poster(
                     param_idx += 1
                 
                 if request.door_time is not None:
-                    # Parse HH:MM time string
+                    # Parse HH:MM time string with validation
                     from datetime import time as dt_time
-                    time_parts = request.door_time.split(':')
-                    door_dt_time = dt_time(int(time_parts[0]), int(time_parts[1]) if len(time_parts) > 1 else 0)
+                    
+                    # Validate non-empty string
+                    door_time_str = request.door_time.strip()
+                    if not door_time_str:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="door_time cannot be empty. Expected format: HH:MM (e.g., '19:30')"
+                        )
+                    
+                    # Validate format: must have exactly one colon and both parts must be non-empty
+                    time_parts = door_time_str.split(':')
+                    if len(time_parts) != 2:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid door_time format: '{request.door_time}'. Expected format: HH:MM (e.g., '19:30'). Must contain exactly one colon."
+                        )
+                    
+                    # Validate both parts are non-empty
+                    hours_str = time_parts[0].strip()
+                    minutes_str = time_parts[1].strip()
+                    
+                    if not hours_str or not minutes_str:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid door_time format: '{request.door_time}'. Hours and minutes cannot be empty. Expected format: HH:MM (e.g., '19:30')"
+                        )
+                    
+                    # Validate both parts are numeric
+                    try:
+                        hours = int(hours_str)
+                        minutes = int(minutes_str)
+                    except ValueError as e:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid door_time format: '{request.door_time}'. Hours and minutes must be numeric. Expected format: HH:MM (e.g., '19:30')"
+                        )
+                    
+                    # Validate range: hours 0-23, minutes 0-59
+                    if hours < 0 or hours > 23:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid door_time hours: {hours}. Must be between 0 and 23."
+                        )
+                    if minutes < 0 or minutes > 59:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Invalid door_time minutes: {minutes}. Must be between 0 and 59."
+                        )
+                    
+                    door_dt_time = dt_time(hours, minutes)
                     event_updates.append(f"door_time = ${param_idx}")
                     event_params.append(door_dt_time)
                     param_idx += 1
@@ -351,6 +399,7 @@ async def update_poster(
                             if not name:
                                 continue
                             
+                            entity_id = performer.get('entity_id')
                             entity_type = performer.get('entity_type', 'Performer')
                             description = performer.get('description')
                             
@@ -368,19 +417,38 @@ async def update_poster(
                             if performer.get('spotify_url'):
                                 spotify = {'url': performer['spotify_url']}
                             
-                            # Insert or update entity with full data
-                            await conn.execute("""
-                                INSERT INTO entities (
-                                    poster_id, name, entity_type, confidence,
-                                    description, social_media, spotify
-                                ) VALUES ($1, $2, $3, 0.9, $4, $5::jsonb, $6::jsonb)
-                                ON CONFLICT (poster_id, name, entity_type) DO UPDATE
-                                SET description = $4, 
-                                    social_media = $5::jsonb,
-                                    spotify = $6::jsonb
-                            """, poster_id, name, entity_type, description, 
-                                json.dumps(social_media) if social_media else None,
-                                json.dumps(spotify) if spotify else None)
+                            # If entity_id is provided, update existing entity (handles name changes)
+                            # Otherwise, use UPSERT with conflict key
+                            if entity_id:
+                                # Update existing entity by ID (allows name changes)
+                                await conn.execute("""
+                                    UPDATE entities 
+                                    SET name = $1,
+                                        entity_type = $2,
+                                        description = $3,
+                                        social_media = $4::jsonb,
+                                        spotify = $5::jsonb,
+                                        confidence = 0.9
+                                    WHERE entity_id = $6
+                                    AND poster_id = $7
+                                """, name, entity_type, description,
+                                    json.dumps(social_media) if social_media else None,
+                                    json.dumps(spotify) if spotify else None,
+                                    entity_id, poster_id)
+                            else:
+                                # Insert or update entity with full data (new performer)
+                                await conn.execute("""
+                                    INSERT INTO entities (
+                                        poster_id, name, entity_type, confidence,
+                                        description, social_media, spotify
+                                    ) VALUES ($1, $2, $3, 0.9, $4, $5::jsonb, $6::jsonb)
+                                    ON CONFLICT (poster_id, name, entity_type) DO UPDATE
+                                    SET description = $4, 
+                                        social_media = $5::jsonb,
+                                        spotify = $6::jsonb
+                                """, poster_id, name, entity_type, description, 
+                                    json.dumps(social_media) if social_media else None,
+                                    json.dumps(spotify) if spotify else None)
                             
                             performer_names.append(name)
                         elif isinstance(performer, str):
@@ -479,13 +547,21 @@ async def replace_poster_image(
         import tempfile
         import hashlib
         
-        # Create temp file
+        # Handle case where filename might be None (malformed multipart request)
+        if file.filename is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Missing filename in upload. Please ensure the file has a valid filename."
+            )
         suffix = Path(file.filename).suffix or '.jpg'
-        temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir='/tmp')
-        temp_file.write(content)
-        temp_file.close()
         
+        # Create temp file with context manager to ensure cleanup
+        temp_file_path = None
         try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir='/tmp') as temp_file:
+                temp_file.write(content)
+                temp_file_path = temp_file.name
+            
             # Generate new file path (keep same structure)
             embedding_hash = hashlib.md5(content).hexdigest()[:8]
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -494,7 +570,7 @@ async def replace_poster_image(
             
             # Store using storage backend
             storage_backend = get_storage_backend()
-            new_file_path = storage_backend.store_file(temp_file.name, destination_key)
+            new_file_path = storage_backend.store_file(temp_file_path, destination_key)
             
             # Update database
             async with db.pool.acquire() as conn:
@@ -517,10 +593,12 @@ async def replace_poster_image(
             })
             
         finally:
-            # Clean up temp file
-            import os
-            if os.path.exists(temp_file.name):
-                os.unlink(temp_file.name)
+            # Clean up temp file - ensure cleanup even if exceptions occur
+            if temp_file_path and os.path.exists(temp_file_path):
+                try:
+                    os.unlink(temp_file_path)
+                except Exception as cleanup_error:
+                    logger.warning(f"Failed to cleanup temp file {temp_file_path}: {cleanup_error}")
         
     except HTTPException:
         raise

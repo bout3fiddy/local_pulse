@@ -12,6 +12,90 @@
     let originalData = null;
     
     /**
+     * Normalize URL for display in input field (strip protocol and trailing slash).
+     * Validates URL format before stripping to avoid issues with malformed URLs.
+     * 
+     * @type url: string
+     * @param url: URL string to normalize
+     * @rtype: string
+     * @return: URL without protocol and trailing slash, or empty string if invalid
+     */
+    function normalizeUrlForInput(url) {
+        if (!url || typeof url !== 'string') {
+            return '';
+        }
+        
+        const trimmed = url.trim();
+        if (!trimmed) {
+            return '';
+        }
+        
+        try {
+            // Try to parse as URL to validate format
+            // If it already has a protocol, use it; otherwise add https:// for validation
+            let urlToParse = trimmed;
+            if (!/^https?:\/\//i.test(trimmed)) {
+                urlToParse = `https://${trimmed}`;
+            }
+            
+            const urlObj = new URL(urlToParse);
+            
+            // Reconstruct without protocol and trailing slash
+            let normalized = urlObj.hostname + urlObj.pathname + urlObj.search + urlObj.hash;
+            
+            // Remove trailing slash
+            normalized = normalized.replace(/\/$/, '');
+            
+            return normalized;
+        } catch (e) {
+            // If URL parsing fails, try simple regex-based approach for display
+            // but log warning for debugging
+            console.warn('URL validation failed, using fallback:', trimmed, e);
+            
+            // Fallback: simple strip of protocol and trailing slash
+            return trimmed.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+        }
+    }
+    
+    /**
+     * Validate and normalize URL for saving.
+     * Ensures URL has a protocol and is valid format.
+     * 
+     * @type url: string
+     * @param url: URL string from input
+     * @rtype: string|null
+     * @return: Valid URL with protocol, or null if empty/invalid
+     */
+    function normalizeUrlForSave(url) {
+        if (!url || typeof url !== 'string') {
+            return null;
+        }
+        
+        const trimmed = url.trim();
+        if (!trimmed) {
+            return null;
+        }
+        
+        try {
+            // If URL already has protocol, validate as-is
+            if (/^https?:\/\//i.test(trimmed)) {
+                new URL(trimmed); // Validate
+                return trimmed;
+            }
+            
+            // Otherwise, add https:// and validate
+            const urlWithProtocol = `https://${trimmed}`;
+            new URL(urlWithProtocol); // Validate
+            return urlWithProtocol;
+        } catch (e) {
+            // Invalid URL format
+            console.error('Invalid URL format:', trimmed, e);
+            // Return null to indicate invalid URL (will be rejected by backend validation)
+            return null;
+        }
+    }
+    
+    /**
      * Check if user can edit a poster.
      * 
      * @type posterId: string
@@ -195,7 +279,9 @@
             case 'datetime':
                 return `<input type="datetime-local" class="edit-input edit-datetime-input" value="${escapeHtml(value)}">`;
             case 'url':
-                return `<input type="url" class="edit-input" value="${escapeHtml(value)}" placeholder="https://...">`;
+                // Normalize URL for display (strip protocol for easier editing)
+                const normalizedUrl = normalizeUrlForInput(value || '');
+                return `<input type="url" class="edit-input" value="${escapeHtml(normalizedUrl)}" placeholder="example.com or https://example.com">`;
             case 'price':
                 return `<div class="edit-price-container">
                     <input type="number" class="edit-input edit-price-min" placeholder="Min" value="${value?.min || ''}">
@@ -255,8 +341,9 @@
                 urlInput.type = 'url';
                 urlInput.className = 'edit-input';
                 const currentValue = valueSpan.textContent.trim();
-                urlInput.value = currentValue.replace(/^https?:\/\//, '').replace(/\/$/, '');
-                urlInput.placeholder = 'https://...';
+                // Normalize URL for display (validates before stripping protocol)
+                urlInput.value = normalizeUrlForInput(currentValue);
+                urlInput.placeholder = 'example.com or https://example.com';
                 valueSpan.innerHTML = '';
                 valueSpan.appendChild(urlInput);
                 valueSpan.classList.add('editing');
@@ -444,17 +531,7 @@
                 if (venueInput) {
                     // Use setTimeout to ensure DOM is ready and input is visible
                     setTimeout(() => {
-                        if (window.google && window.google.maps && window.google.maps.places) {
-                            initializeVenueAutocomplete(venueInput);
-                        } else {
-                            console.warn('Google Places API not loaded yet, retrying...');
-                            // Retry after a delay if Google Maps isn't loaded yet
-                            setTimeout(() => {
-                                if (window.google && window.google.maps && window.google.maps.places) {
-                                    initializeVenueAutocomplete(venueInput);
-                                }
-                            }, 500);
-                        }
+                        initializeVenueAutocomplete(venueInput);
                     }, 100);
                 }
             }
@@ -475,35 +552,75 @@
             
             // Initialize Google Places Autocomplete - wait for DOM to settle
             setTimeout(() => {
-                if (window.google && window.google.maps && window.google.maps.places) {
-                    initializeVenueAutocomplete(venueInput);
-                } else {
-                    console.warn('Google Places API not loaded yet, retrying...');
-                    // Retry after a delay if Google Maps isn't loaded yet
-                    setTimeout(() => {
-                        if (window.google && window.google.maps && window.google.maps.places) {
-                            initializeVenueAutocomplete(venueInput);
-                        }
-                    }, 500);
-                }
+                initializeVenueAutocomplete(venueInput);
             }, 100);
         }
     }
     
     /**
-     * Initialize Google Places Autocomplete on venue input.
+     * Wait for Google Places API to load with retry logic.
+     * 
+     * @type maxAttempts: number
+     * @param maxAttempts: Maximum number of retry attempts (default: 10)
+     * @type initialDelay: number
+     * @param initialDelay: Initial delay in ms (default: 100)
+     * @type maxDelay: number
+     * @param maxDelay: Maximum delay between retries in ms (default: 1000)
+     * @rtype: Promise<boolean>
+     * @return: True if API is available, false if timeout exceeded
+     */
+    function waitForGooglePlacesAPI(maxAttempts = 10, initialDelay = 100, maxDelay = 1000) {
+        return new Promise((resolve) => {
+            let attempts = 0;
+            let currentDelay = initialDelay;
+            
+            const checkAPI = () => {
+                attempts++;
+                
+                if (window.google && window.google.maps && window.google.maps.places) {
+                    resolve(true);
+                    return;
+                }
+                
+                if (attempts >= maxAttempts) {
+                    console.error('Google Places API failed to load after', attempts, 'attempts');
+                    resolve(false);
+                    return;
+                }
+                
+                // Exponential backoff with max cap
+                currentDelay = Math.min(currentDelay * 1.5, maxDelay);
+                setTimeout(checkAPI, currentDelay);
+            };
+            
+            checkAPI();
+        });
+    }
+    
+    /**
+     * Initialize Google Places Autocomplete on venue input with robust error handling.
      * 
      * @type input: HTMLInputElement
      * @param input: Input element
      */
-    function initializeVenueAutocomplete(input) {
+    async function initializeVenueAutocomplete(input) {
+        // Ensure input is visible
+        if (input.offsetParent === null) {
+            console.warn('Venue input not visible, cannot initialize autocomplete');
+            showVenueAutocompleteError(input, 'Input not visible');
+            return;
+        }
+        
+        // Wait for Google Places API to load
+        const apiAvailable = await waitForGooglePlacesAPI();
+        
+        if (!apiAvailable) {
+            console.error('Google Places API not available - autocomplete disabled');
+            showVenueAutocompleteError(input, 'Venue autocomplete unavailable. You can still type the venue name manually.');
+            return;
+        }
+        
         try {
-            // Ensure input is visible
-            if (input.offsetParent === null) {
-                console.warn('Venue input not visible, cannot initialize autocomplete');
-                return;
-            }
-            
             const autocomplete = new google.maps.places.Autocomplete(input, {
                 types: ['establishment'],
                 componentRestrictions: { country: 'nl' },
@@ -517,12 +634,104 @@
                     input.dataset.placeName = place.name || '';
                     input.dataset.placeAddress = place.formatted_address || '';
                     console.log('Place selected:', place.name, place.formatted_address);
+                    
+                    // Clear any error message on successful selection
+                    clearVenueAutocompleteError(input);
                 }
             });
             
-            console.log('Google Places Autocomplete initialized for venue input');
+            // Clear any error message on successful initialization
+            clearVenueAutocompleteError(input);
+            console.log('✅ Google Places Autocomplete initialized for venue input');
         } catch (error) {
-            console.error('Error initializing Google Places Autocomplete:', error);
+            console.error('❌ Error initializing Google Places Autocomplete:', error);
+            showVenueAutocompleteError(input, 'Failed to initialize venue autocomplete. You can still type the venue name manually.');
+        }
+    }
+    
+    /**
+     * Show error message for venue autocomplete failure.
+     * 
+     * @type input: HTMLInputElement
+     * @param input: Input element
+     * @type message: string
+     * @param message: Error message to display
+     */
+    function showVenueAutocompleteError(input, message) {
+        // Remove any existing error message
+        clearVenueAutocompleteError(input);
+        
+        // Create error message element
+        const errorEl = document.createElement('div');
+        errorEl.className = 'venue-autocomplete-error';
+        errorEl.style.cssText = 'font-size: 0.85em; color: var(--accent-yellow, #ffd700); margin-top: 0.5em; padding: 0.5em; background: rgba(255, 215, 0, 0.1); border-left: 2px solid var(--accent-yellow, #ffd700);';
+        errorEl.textContent = `⚠️ ${message}`;
+        
+        // Insert after input or its parent container
+        const container = input.parentElement;
+        if (container) {
+            container.appendChild(errorEl);
+        } else {
+            input.insertAdjacentElement('afterend', errorEl);
+        }
+    }
+    
+    /**
+     * Clear error message for venue autocomplete.
+     * 
+     * @type input: HTMLInputElement
+     * @param input: Input element
+     */
+    function clearVenueAutocompleteError(input) {
+        const container = input.parentElement;
+        if (container) {
+            const errorEl = container.querySelector('.venue-autocomplete-error');
+            if (errorEl) {
+                errorEl.remove();
+            }
+        }
+    }
+    
+    /**
+     * Show inline validation error for performer name field.
+     * 
+     * @type input: HTMLInputElement
+     * @param input: Input element
+     * @type message: string
+     * @param message: Error message to display
+     */
+    function showPerformerNameError(input, message) {
+        // Remove any existing error message
+        clearPerformerNameError(input);
+        
+        // Create error message element
+        const errorEl = document.createElement('div');
+        errorEl.className = 'performer-name-error';
+        errorEl.style.cssText = 'font-size: 0.85em; color: var(--accent-yellow, #ffd700); margin-top: 0.25em; padding: 0.25em 0.5em; background: rgba(255, 215, 0, 0.1); border-left: 2px solid var(--accent-yellow, #ffd700);';
+        errorEl.textContent = `⚠️ ${message}`;
+        
+        // Insert after input's parent container
+        const container = input.closest('.performer-editor-field');
+        if (container) {
+            container.appendChild(errorEl);
+        } else {
+            input.insertAdjacentElement('afterend', errorEl);
+        }
+    }
+    
+    /**
+     * Clear inline validation error for performer name field.
+     * 
+     * @type input: HTMLInputElement
+     * @param input: Input element
+     */
+    function clearPerformerNameError(input) {
+        const container = input.closest('.performer-editor-field');
+        if (container) {
+            const errorEl = container.querySelector('.performer-name-error');
+            if (errorEl) {
+                errorEl.remove();
+            }
         }
     }
     
@@ -638,17 +847,32 @@
             const saveBtn = editor.querySelector('.save-performer-btn');
             const cancelBtn = editor.querySelector('.cancel-performer-btn');
             const closeBtn = editor.querySelector('.btn-close-performer-editor');
+            const nameInput = editor.querySelector('.performer-name');
+            
+            // Clear error when user starts typing
+            nameInput.addEventListener('input', () => {
+                nameInput.classList.remove('error');
+                clearPerformerNameError(nameInput);
+            });
             
             const closeEditor = () => {
                 editor.replaceWith(addContainer);
             };
             
             saveBtn.onclick = () => {
-                const name = editor.querySelector('.performer-name').value.trim();
+                const nameInput = editor.querySelector('.performer-name');
+                const name = nameInput.value.trim();
                 if (!name) {
-                    alert('Performer name is required');
+                    // Show inline validation error
+                    nameInput.classList.add('error');
+                    showPerformerNameError(nameInput, 'Performer name is required');
+                    nameInput.focus();
                     return;
                 }
+                
+                // Clear any existing error
+                nameInput.classList.remove('error');
+                clearPerformerNameError(nameInput);
                 
                 const performerData = {
                     name: name,
@@ -739,17 +963,32 @@
         const saveBtn = editor.querySelector('.save-performer-btn');
         const cancelBtn = editor.querySelector('.cancel-performer-btn');
         const closeBtn = editor.querySelector('.btn-close-performer-editor');
+        const nameInput = editor.querySelector('.performer-name');
+        
+        // Clear error when user starts typing
+        nameInput.addEventListener('input', () => {
+            nameInput.classList.remove('error');
+            clearPerformerNameError(nameInput);
+        });
         
         const closeEditor = () => {
             editor.replaceWith(originalItem);
         };
         
         saveBtn.onclick = () => {
-            const name = editor.querySelector('.performer-name').value.trim();
+            const nameInput = editor.querySelector('.performer-name');
+            const name = nameInput.value.trim();
             if (!name) {
-                alert('Performer name is required');
+                // Show inline validation error
+                nameInput.classList.add('error');
+                showPerformerNameError(nameInput, 'Performer name is required');
+                nameInput.focus();
                 return;
             }
+            
+            // Clear any existing error
+            nameInput.classList.remove('error');
+            clearPerformerNameError(nameInput);
             
             const performerData = {
                 name: name,
@@ -1025,10 +1264,12 @@
         if (ticketingRow) {
             const ticketingInput = ticketingRow.querySelector('input[type="url"]');
             if (ticketingInput) {
-                const newUrl = ticketingInput.value.trim();
+                const normalizedUrl = normalizeUrlForSave(ticketingInput.value);
                 const oldUrl = originalData?.event?.ticketing_url || '';
-                if (newUrl !== oldUrl) {
-                    updates.ticketing_url = newUrl || null;
+                // Compare normalized URLs (handle both with/without protocol)
+                const oldNormalized = normalizeUrlForSave(oldUrl);
+                if (normalizedUrl !== oldNormalized) {
+                    updates.ticketing_url = normalizedUrl;
                 }
             }
         }
@@ -1038,10 +1279,12 @@
         if (eventPageRow) {
             const eventPageInput = eventPageRow.querySelector('input[type="url"]');
             if (eventPageInput) {
-                const newUrl = eventPageInput.value.trim();
+                const normalizedUrl = normalizeUrlForSave(eventPageInput.value);
                 const oldUrl = originalData?.event?.event_page_url || '';
-                if (newUrl !== oldUrl) {
-                    updates.event_page_url = newUrl || null;
+                // Compare normalized URLs (handle both with/without protocol)
+                const oldNormalized = normalizeUrlForSave(oldUrl);
+                if (normalizedUrl !== oldNormalized) {
+                    updates.event_page_url = normalizedUrl;
                 }
             }
         }
@@ -1140,7 +1383,7 @@
             
         } catch (error) {
             console.error('Error saving changes:', error);
-            alert(`Failed to save changes: ${error.message}`);
+            alert('Failed to save changes. Please try again.');
         }
     }
     
@@ -1189,7 +1432,7 @@
             
         } catch (error) {
             console.error('Error replacing image:', error);
-            alert(`Failed to replace image: ${error.message}`);
+            alert('Failed to replace image. Please try again.');
         }
     }
     
