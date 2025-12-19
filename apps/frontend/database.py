@@ -653,10 +653,8 @@ class Database:
                         AND (v.is_safe IS NULL OR v.is_safe = true)
                     ORDER BY 
                         p.poster_id,
-                        CASE WHEN e.event_datetime IS NOT NULL 
-                             THEN e.event_datetime 
-                             ELSE p.enriched_at 
-                        END ASC,
+                        e.event_datetime ASC NULLS LAST,
+                        p.enriched_at ASC,
                         e.event_id
             """, CONFIDENCE_THRESHOLD)
             
