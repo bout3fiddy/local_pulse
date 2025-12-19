@@ -132,7 +132,12 @@ storage/
 *.bak*
 
 docs/
-.cursor/
+
+# Cursor - ignore most files but track rules
+.cursor/plans/
+.cursor/commands/
+.cursor/debug.log
+.cursor/*.log
 
 # sql stuff
 *.sql
