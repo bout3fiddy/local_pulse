@@ -94,9 +94,15 @@
                 <span class="tag tag-multi-day tag-pill">MULTI-DAY</span>
                 {% endif %}
                 {% if event.vision_context and event.vision_context.event_type %}
-                <span class="tag tag-type-{{ event.vision_context.event_type }} tag-pill">
-                    {{ event.vision_context.event_type|upper }}
-                </span>
+                    {% set event_types = event.vision_context.event_type.split(',') %}
+                    {% for event_type in event_types %}
+                        {% set event_type_trimmed = event_type.strip() %}
+                        {% if event_type_trimmed %}
+                        <span class="tag tag-type-{{ event_type_trimmed|lower }} tag-pill">
+                            {{ event_type_trimmed|upper }}
+                        </span>
+                        {% endif %}
+                    {% endfor %}
                 {% endif %}
             </div>
             

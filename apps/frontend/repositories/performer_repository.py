@@ -354,7 +354,7 @@ class PerformerRepository:
             DELETE FROM entities 
             WHERE poster_id = $1 
             AND name = ANY($2)
-            AND entity_type = 'Performer'
+            AND entity_type IN ('Performer', 'Musician', 'DJ', 'Band')
         """, poster_id, names)
         
         # Parse result like "DELETE 3" to get count

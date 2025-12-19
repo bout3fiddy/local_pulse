@@ -2,8 +2,7 @@
 Ingestion Service - Stage 1 Fast Lane Pipeline
 
 Stage 1 of the 3-stage architecture: SSCD deduplication, QR decode, and storage.
-Provides two endpoints:
-    - /ingest: Legacy pipeline (still uses Moondream)
+Provides endpoint:
     - /upload: Stage 1 pipeline (SSCD dedupe + QR decode, no Moondream/vision)
 
 Structure:

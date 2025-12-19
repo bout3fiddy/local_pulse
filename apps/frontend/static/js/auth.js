@@ -106,7 +106,10 @@ async function signInWithGoogle() {
     const { data, error } = await supabaseClient.auth.signInWithOAuth({
         provider: 'google',
         options: {
-            redirectTo: redirectUrl
+            redirectTo: redirectUrl,
+            queryParams: {
+                prompt: 'select_account'
+            }
         }
     });
     
@@ -274,16 +277,30 @@ function setupAuthIndicatorClick() {
         e.stopPropagation();
         
         if (isAuthenticated()) {
-            // Sign out
-            if (confirm('Sign out?')) {
-                await signOut();
+            // Sign out - show logout modal
+            if (window.LogoutModal && window.LogoutModal.show) {
+                window.LogoutModal.show();
+            } else {
+                // Fallback to confirm if modal not loaded
+                if (confirm('Sign out?')) {
+                    try {
+                        await signOut();
+                    } catch (error) {
+                        console.error('[Auth] Sign out failed:', error);
+                    }
+                }
             }
         } else {
-            // Sign in
-            try {
-                await signInWithGoogle();
-            } catch (error) {
-                console.error('[Auth] Sign in failed:', error);
+            // Sign in - show login modal
+            if (window.LoginModal && window.LoginModal.show) {
+                window.LoginModal.show();
+            } else {
+                // Fallback to direct Google sign-in if modal not loaded
+                try {
+                    await signInWithGoogle();
+                } catch (error) {
+                    console.error('[Auth] Sign in failed:', error);
+                }
             }
         }
     });

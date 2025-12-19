@@ -262,6 +262,12 @@
         // Store handler on container for cleanup
         const escapeHandler = (e) => {
             if (e.key === 'Escape' && editModeActive && currentPosterId === posterId) {
+                // Don't handle escape if cancel confirmation modal is visible
+                const cancelModal = document.getElementById('cancel-confirm-modal');
+                if (cancelModal && cancelModal.classList.contains('is-visible')) {
+                    return;
+                }
+                
                 e.preventDefault();
                 e.stopPropagation();
                 
@@ -269,15 +275,25 @@
                 const hasChanges = checkForChanges(container);
                 
                 if (hasChanges) {
-                    // Show confirmation dialog
-                    if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
-                        document.removeEventListener('keydown', escapeHandler);
-                        exitEditMode(posterId, false);
+                    // Show confirmation modal (prefer styled modal over native confirm)
+                    if (window.CancelConfirmModal && window.CancelConfirmModal.show) {
+                        window.CancelConfirmModal.show().then(async (confirmed) => {
+                            if (confirmed) {
+                                document.removeEventListener('keydown', escapeHandler);
+                                await exitEditMode(posterId, false);
+                            }
+                        });
+                    } else {
+                        // Fallback to native confirm if modal not loaded
+                        if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                            document.removeEventListener('keydown', escapeHandler);
+                            exitEditMode(posterId, false).catch(() => {});
+                        }
                     }
                 } else {
                     // No changes, just exit
                     document.removeEventListener('keydown', escapeHandler);
-                    exitEditMode(posterId, false);
+                    exitEditMode(posterId, false).catch(() => {});
                 }
             }
         };
@@ -450,6 +466,19 @@
             shareBtn.style.display = '';
         }
         
+        // Restore hidden sections BEFORE removing edit containers
+        // This prevents content from clearing out during refresh
+        const artistsSection = container.querySelector('.expanded-artists-section');
+        if (artistsSection) {
+            artistsSection.style.display = '';
+        }
+        
+        // Restore venue section if it was hidden
+        const venueSection = container.querySelector('.expanded-venue-section');
+        if (venueSection) {
+            venueSection.style.display = '';
+        }
+        
         // Remove all edit-specific elements
         container.querySelectorAll('.new-field').forEach(el => el.remove());
         container.querySelectorAll('.cancel-edit-btn').forEach(el => el.remove());
@@ -601,10 +630,11 @@
                 break;
                 
             case 'event-type':
-                // Extract event type from tag element
-                const eventTypeTag = valueSpan.querySelector('.expanded-tag-event-type');
-                const eventType = eventTypeTag ? eventTypeTag.textContent.trim() : '';
-                createTagEditor(valueSpan, eventType ? [eventType] : [], 'event-type');
+                // Extract event type tags - get all tag elements (now rendered as separate tags)
+                const eventTypeTags = Array.from(valueSpan.querySelectorAll('.expanded-tag-event-type'))
+                    .map(el => el.textContent.trim())
+                    .filter(Boolean);
+                createTagEditor(valueSpan, eventTypeTags, 'event-type');
                 break;
                 
             case 'genres':
@@ -701,24 +731,27 @@
         addInput.className = 'edit-input edit-tag-input';
         addInput.placeholder = fieldType === 'event-type' ? 'Type event type...' : 'Add tag...';
         
-        // For event-type, only allow one value (single input, no chips)
-        if (fieldType === 'event-type') {
-            addInput.value = tags?.[0] || '';
-            container.appendChild(addInput);
-        } else {
-            // For genres and art-styles, show chips + input for adding
-            container.appendChild(tagsWrapper);
-            container.appendChild(addInput);
-            
-            addInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' && addInput.value.trim()) {
-                    e.preventDefault();
-                    const chip = createTagChip(addInput.value.trim(), tagsWrapper);
+        // For all tag types (event-type, genres, art-styles), show chips + input for adding
+        container.appendChild(tagsWrapper);
+        container.appendChild(addInput);
+        
+        addInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && addInput.value.trim()) {
+                e.preventDefault();
+                const chip = createTagChip(addInput.value.trim(), tagsWrapper);
+                tagsWrapper.appendChild(chip);
+                addInput.value = '';
+            } else if (e.key === ',' && addInput.value.trim()) {
+                e.preventDefault();
+                // Split by comma and create tags for each part
+                const parts = addInput.value.split(',').map(part => part.trim()).filter(Boolean);
+                parts.forEach(part => {
+                    const chip = createTagChip(part, tagsWrapper);
                     tagsWrapper.appendChild(chip);
-                    addInput.value = '';
-                }
-            });
-        }
+                });
+                addInput.value = '';
+            }
+        });
         
         valueSpan.innerHTML = '';
         valueSpan.appendChild(container);
@@ -1483,9 +1516,16 @@
                 const hasChanges = checkForChanges(container);
                 
                 if (hasChanges) {
-                    // Show confirmation dialog
-                    if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
-                        await exitEditMode(currentPosterId, false); // false = don't save
+                    // Show confirmation modal
+                    if (window.CancelConfirmModal && window.CancelConfirmModal.show) {
+                        if (await window.CancelConfirmModal.show()) {
+                            await exitEditMode(currentPosterId, false); // false = don't save
+                        }
+                    } else {
+                        // Fallback to confirm if modal not loaded
+                        if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                            await exitEditMode(currentPosterId, false);
+                        }
                     }
                 } else {
                     // No changes, just exit
@@ -1680,16 +1720,21 @@
             }
         }
         
-        // Event Type - from tag editor
+        // Event Type - from tag editor (comma-separated tags)
         const eventTypeRow = container.querySelector('[data-field="event-type"]');
         if (eventTypeRow) {
-            const input = eventTypeRow.querySelector('.edit-tag-input');
-            if (input) {
-                const newEventType = input.value.trim().toLowerCase() || null;
-                const oldEventType = originalData?.vision_context?.event_type || null;
-                if (newEventType !== oldEventType) {
-                    updates.event_type = newEventType;
-                }
+            const chips = Array.from(eventTypeRow.querySelectorAll('.edit-tag-chip'))
+                .map(chip => chip.textContent.replace('×', '').trim())
+                .filter(Boolean);
+            const oldEventTypes = (originalData?.vision_context?.event_type || '')
+                .split(',')
+                .map(t => t.trim().toLowerCase())
+                .filter(Boolean);
+            const newEventTypes = chips.map(t => t.toLowerCase());
+            // Compare sorted arrays
+            if (JSON.stringify(newEventTypes.sort()) !== JSON.stringify([...oldEventTypes].sort())) {
+                // Join tags with comma and space for display
+                updates.event_type = chips.join(', ');
             }
         }
         

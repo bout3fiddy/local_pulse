@@ -60,7 +60,7 @@ async def init_app_state():
     _db_pool = await get_database_pool()
     logger.info("✅ Database pool initialized")
 
-    # Initialize ingestion pipeline (legacy /ingest endpoint)
+    # Initialize ingestion pipeline (for /stats endpoint only)
     # Make this optional - only initialize if MoondreamPosterDetector is available
     try:
         _ingestion_pipeline = PosterIngestionPipeline(
@@ -68,10 +68,10 @@ async def init_app_state():
             storage_dir=os.getenv("POSTER_STORAGE_DIR", "storage/posters"),
             similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.90"))
         )
-        logger.info("✅ Ingestion pipeline initialized (legacy)")
+        logger.info("✅ Ingestion pipeline initialized (for stats)")
     except ImportError as e:
-        logger.warning(f"⚠️  Legacy ingestion pipeline not available: {e}")
-        logger.warning("   Legacy /ingest endpoint will not work. Use /upload endpoint instead.")
+        logger.warning(f"⚠️  Ingestion pipeline not available: {e}")
+        logger.warning("   /stats endpoint will not work.")
         _ingestion_pipeline = None
     
     # Initialize combined processor (/upload endpoint with detection+vision)
@@ -104,16 +104,16 @@ async def shutdown_app_state():
 
 async def get_ingestion_pipeline() -> PosterIngestionPipeline:
     """
-    Dependency injection for ingestion pipeline.
+    Dependency injection for ingestion pipeline (used by /stats endpoint).
 
     Usage in routes:
         async def endpoint(pipeline = Depends(get_ingestion_pipeline)):
-            result = await pipeline.ingest(...)
+            stats = pipeline.get_statistics()
     """
     if _ingestion_pipeline is None:
         raise HTTPException(
             status_code=503,
-            detail="Legacy ingestion pipeline not available. Use /upload endpoint instead."
+            detail="Ingestion pipeline not available."
         )
     return _ingestion_pipeline
 

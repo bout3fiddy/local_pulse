@@ -150,13 +150,20 @@ class CombinedProcessor:
         start_time = time.time()
         
         # Parse metadata
+        uploaded_by_value = metadata.get('uploaded_by') if metadata else None
         ingestion_metadata = IngestionMetadata(
             user_provided_urls=metadata.get('user_provided_urls') if metadata else None,
             location_hint=metadata.get('location_hint') if metadata else None,
             extra_context=metadata.get('extra_context') if metadata else None,
             ticketing_url=metadata.get('ticketing_url') if metadata else None,
-            uploaded_by=metadata.get('uploaded_by') if metadata else None
+            uploaded_by=uploaded_by_value
         )
+        
+        # Log uploaded_by for debugging
+        if uploaded_by_value:
+            logger.info(f"👤 Uploaded by: {uploaded_by_value}")
+        else:
+            logger.warning("⚠️  No uploaded_by email provided in metadata")
         
         # Validate image exists
         if not Path(image_path).exists():
@@ -336,6 +343,7 @@ class CombinedProcessor:
         """
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
+        # Store as JSON string - retrieval code expects JSON strings (see _find_similar line 280-284)
         embedding_json = json.dumps(embedding_list)
         
         async with self.db_pool.acquire() as conn:
@@ -352,6 +360,7 @@ class CombinedProcessor:
                 poster_id = existing_poster_id
                 
                 # Update existing poster with new metadata
+                logger.info(f"📝 Updating existing poster with uploaded_by={metadata.uploaded_by}")
                 await conn.execute("""
                     UPDATE posters SET
                         file_path = $1,
@@ -366,8 +375,23 @@ class CombinedProcessor:
                 """, stored_path, metadata.user_provided_urls, metadata.location_hint,
                     metadata.extra_context, metadata.ticketing_url, 'pending_pre_enrichment', 
                     metadata.uploaded_by, poster_id)
+                
+                # Verify uploaded_by was updated correctly
+                if metadata.uploaded_by:
+                    stored_uploaded_by = await conn.fetchval(
+                        "SELECT uploaded_by FROM posters WHERE poster_id = $1",
+                        poster_id
+                    )
+                    if stored_uploaded_by != metadata.uploaded_by:
+                        logger.error(
+                            f"❌ uploaded_by mismatch after UPDATE! Expected '{metadata.uploaded_by}', "
+                            f"but stored '{stored_uploaded_by}'"
+                        )
+                    else:
+                        logger.info(f"✅ Verified uploaded_by updated correctly: {stored_uploaded_by}")
             else:
                 # Insert new poster record
+                logger.info(f"📝 Inserting new poster with uploaded_by={metadata.uploaded_by}")
                 poster_query = """
                     INSERT INTO posters (
                         text_hash, file_path, processing_date, total_processing_time,
@@ -388,7 +412,7 @@ class CombinedProcessor:
                     "pending",  # vision_model - placeholder, will be set in Stage 2
                     [],
                     "pending_pre_enrichment",  # NEW status
-                    embedding_json,
+                    embedding_json,  # Store as JSON string (retrieval code uses json.loads())
                     "resnet50",
                     datetime.now(),
                     metadata.user_provided_urls,
@@ -399,6 +423,20 @@ class CombinedProcessor:
                     qr_url,  # Store QR URL in website_url field
                     metadata.uploaded_by  # Store uploader email
                 )
+                
+                # Verify uploaded_by was stored correctly
+                if metadata.uploaded_by:
+                    stored_uploaded_by = await conn.fetchval(
+                        "SELECT uploaded_by FROM posters WHERE poster_id = $1",
+                        poster_id
+                    )
+                    if stored_uploaded_by != metadata.uploaded_by:
+                        logger.error(
+                            f"❌ uploaded_by mismatch! Expected '{metadata.uploaded_by}', "
+                            f"but stored '{stored_uploaded_by}'"
+                        )
+                    else:
+                        logger.info(f"✅ Verified uploaded_by stored correctly: {stored_uploaded_by}")
         
         logger.info(f"💾 Created/updated poster_id={poster_id} with status='pending_pre_enrichment'")
         return str(poster_id)

@@ -22,7 +22,6 @@ from apps.ingestion.api.dependencies import (
 )
 from apps.ingestion.api.models import (
     HealthResponse,
-    IngestionResponse,
     StatsResponse,
     UploadRequest,
     UploadResponse,
@@ -33,80 +32,6 @@ from apps.ingestion.core.combined_processor import CombinedProcessor
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-@router.post("/ingest", response_model=IngestionResponse)
-async def ingest_poster(
-    file: UploadFile = File(...),
-    pipeline: PosterIngestionPipeline = Depends(get_ingestion_pipeline)
-):
-    """
-    Ingest a poster image.
-
-    Accepts image upload, runs detection, classification, and deduplication.
-
-    - **file**: Image file (JPEG, PNG) max 20MB
-    - **Returns**: IngestionResponse with acceptance status
-    """
-    logger.info(f"📥 Received poster upload: {file.filename}")
-
-    # Validate file type
-    if not file.content_type.startswith('image/'):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid file type: {file.content_type}. Must be image."
-        )
-
-    # Save to temporary file
-    temp_file = None
-    try:
-        # Create temp file with original extension
-        suffix = Path(file.filename).suffix or '.jpg'
-        temp_file = tempfile.NamedTemporaryFile(
-            delete=False,
-            suffix=suffix,
-            dir='/tmp'
-        )
-
-        # Write uploaded file
-        content = await file.read()
-        temp_file.write(content)
-        temp_file.close()
-
-        logger.info(f"💾 Saved to temp file: {temp_file.name}")
-
-        # Run ingestion pipeline
-        result = await pipeline.ingest(temp_file.name)
-
-        # Build response
-        response = IngestionResponse(
-            accepted=result.accepted,
-            is_event_poster=result.is_event_poster,
-            rejection_reason=result.rejection_reason,
-            poster_id=result.stored_path,
-            processing_time=result.processing_time
-        )
-
-        logger.info(
-            f"✅ Ingestion complete: "
-            f"accepted={result.accepted}, "
-            f"time={result.processing_time:.2f}s"
-        )
-
-        return response
-
-    except Exception as e:
-        logger.error(f"❌ Ingestion failed: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Ingestion failed: {str(e)}"
-        )
-
-    finally:
-        # Cleanup temp file
-        if temp_file and os.path.exists(temp_file.name):
-            os.remove(temp_file.name)
-            logger.debug(f"🗑️  Deleted temp file: {temp_file.name}")
 
 
 @router.post("/upload", response_model=UploadResponse)
