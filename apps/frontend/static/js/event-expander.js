@@ -1382,8 +1382,15 @@
         html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
         // DATE - only render if data exists
+        // Show all dates for multi-day events
         let dateValue = '';
-        if (event.event_datetime) {
+        if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Multiple dates - format all of them
+            dateValue = event.event_datetimes.map(dt => {
+                const date = new Date(dt);
+                return formatDate(date);
+            }).join(', ');
+        } else if (event.event_datetime) {
             const date = new Date(event.event_datetime);
             dateValue = formatDate(date);
         } else if (event.schedule && event.schedule.length > 0) {

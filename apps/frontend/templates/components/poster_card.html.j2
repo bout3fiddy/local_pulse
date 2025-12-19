@@ -74,7 +74,7 @@
                  loading="lazy">
             
             <!-- Date Badge (Calendar Page Style) -->
-            {% if event.event_datetime %}
+            {% if event.event_datetime or (event.event_datetimes and event.event_datetimes|length > 0) %}
                 <div class="poster-date-badge{% if event.event_datetimes and event.event_datetimes|length > 1 %} has-multiple-dates{% endif %}">
                     {% if event.event_datetimes and event.event_datetimes|length > 1 %}
                         {% for dt in event.event_datetimes %}
@@ -83,9 +83,12 @@
                             <span class="date-badge-month">{{ dt.strftime('%b')|upper }}</span>
                         </div>
                         {% endfor %}
-                    {% else %}
+                    {% elif event.event_datetime %}
                         <span class="date-badge-day">{{ event.event_datetime.strftime('%d') }}</span>
                         <span class="date-badge-month">{{ event.event_datetime.strftime('%b')|upper }}</span>
+                    {% elif event.event_datetimes and event.event_datetimes|length == 1 %}
+                        <span class="date-badge-day">{{ event.event_datetimes[0].strftime('%d') }}</span>
+                        <span class="date-badge-month">{{ event.event_datetimes[0].strftime('%b')|upper }}</span>
                     {% endif %}
                 </div>
             {% elif event.schedule %}
