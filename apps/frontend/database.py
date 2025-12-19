@@ -603,59 +603,65 @@ class Database:
             # Return one row per poster with aggregated event_datetimes array
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                    SELECT DISTINCT ON (p.poster_id)
-                        p.poster_id,
-                        p.file_path,
-                        p.overall_theme,
-                        p.atmosphere,
-                        p.atmosphere_tags,
-                        p.enriched_at,
-                        e.event_id,
-                        e.title,
-                        e.schedule,
-                        e.event_datetime,
-                        e.is_recurring,
-                        e.recurrence_pattern,
-                        e.is_multi_day,
-                        e.is_series_instance,
-                        e.series_name,
-                        e.location as event_location,
-                        e.performers,
-                        v.vision_context,
-                        v.is_safe,
-                        v.rejection_reason,
-                        v.rejection_details,
-                        -- Get first venue (by confidence DESC, then name)
-                        (SELECT ven_sub.name
-                         FROM entities ven_sub
-                         WHERE ven_sub.poster_id = p.poster_id
-                         AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
-                         AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
-                         ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
-                         LIMIT 1) as venue_name,
-                        -- Get first venue's google_places
-                        (SELECT ven_sub.google_places::text
-                         FROM entities ven_sub
-                         WHERE ven_sub.poster_id = p.poster_id
-                         AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
-                         AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
-                         ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
-                         LIMIT 1) as venue_google_places,
-                        -- Aggregate all event_datetimes for this poster
-                        (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
-                         FROM events e2 
-                         WHERE e2.poster_id = p.poster_id 
-                         AND e2.event_datetime IS NOT NULL) as event_datetimes
-                    FROM posters p
-                    JOIN events e ON p.poster_id = e.poster_id
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    WHERE p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                    SELECT *
+                    FROM (
+                        SELECT DISTINCT ON (p.poster_id)
+                            p.poster_id,
+                            p.file_path,
+                            p.overall_theme,
+                            p.atmosphere,
+                            p.atmosphere_tags,
+                            p.enriched_at,
+                            e.event_id,
+                            e.title,
+                            e.schedule,
+                            e.event_datetime,
+                            e.is_recurring,
+                            e.recurrence_pattern,
+                            e.is_multi_day,
+                            e.is_series_instance,
+                            e.series_name,
+                            e.location as event_location,
+                            e.performers,
+                            v.vision_context,
+                            v.is_safe,
+                            v.rejection_reason,
+                            v.rejection_details,
+                            -- Get first venue (by confidence DESC, then name)
+                            (SELECT ven_sub.name
+                             FROM entities ven_sub
+                             WHERE ven_sub.poster_id = p.poster_id
+                             AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                             AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                             ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                             LIMIT 1) as venue_name,
+                            -- Get first venue's google_places
+                            (SELECT ven_sub.google_places::text
+                             FROM entities ven_sub
+                             WHERE ven_sub.poster_id = p.poster_id
+                             AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                             AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                             ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                             LIMIT 1) as venue_google_places,
+                            -- Aggregate all event_datetimes for this poster
+                            (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                             FROM events e2 
+                             WHERE e2.poster_id = p.poster_id 
+                             AND e2.event_datetime IS NOT NULL) as event_datetimes
+                        FROM posters p
+                        JOIN events e ON p.poster_id = e.poster_id
+                        LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                        WHERE p.status = 'enriched'
+                            AND (v.is_safe IS NULL OR v.is_safe = true)
+                        ORDER BY 
+                            p.poster_id,
+                            e.event_datetime ASC NULLS LAST,
+                            p.enriched_at ASC,
+                            e.event_id
+                    ) subquery
                     ORDER BY 
-                        p.poster_id,
-                        e.event_datetime ASC NULLS LAST,
-                        p.enriched_at ASC,
-                        e.event_id
+                        event_datetime DESC NULLS LAST,
+                        enriched_at DESC NULLS LAST
             """, CONFIDENCE_THRESHOLD)
             
             events = []
