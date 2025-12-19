@@ -26,6 +26,42 @@
     // These values are used for geometric calculations
     let CSS_VARS = null;
     
+    // =============================================================================
+    // EARLY HASH FETCH - Start API call immediately for direct poster links
+    // This runs BEFORE DOMContentLoaded to parallelize fetch with page load
+    // =============================================================================
+    let earlyHashFetchPromise = null;
+    let earlyHashPosterId = null;
+    
+    (function initEarlyHashFetch() {
+        const hash = window.location.hash.slice(1);
+        if (!hash) return;
+        
+        // Only handle UUID format (poster=UUID) - slug format needs DOM to resolve
+        const uuidMatch = hash.match(/^poster=([a-f0-9-]{36})$/i);
+        if (uuidMatch) {
+            earlyHashPosterId = uuidMatch[1];
+            earlyHashFetchPromise = fetch(`/api/events/${earlyHashPosterId}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null);
+        }
+        
+        // For slug format (#city-event-name), we need to wait for DOM
+        // A future optimization could add a /api/events/by-slug/{slug} endpoint
+    })();
+    
+    // Prefetch configuration
+    const PREFETCH_CONFIG = {
+        hoverDelay: 150,           // ms to wait before prefetching on hover
+        adjacentCount: 3,          // Number of adjacent cards to prefetch
+        batchEnabled: true,        // Use batch API for adjacent cards
+        enabled: true              // Master feature flag
+    };
+    
+    // Track active prefetch operations
+    let activeBatchPrefetch = null;  // Promise for current batch request
+    let hoverPrefetchTimeout = null;
+    
     function initCssVars() {
         const styles = getComputedStyle(document.documentElement);
         CSS_VARS = {
@@ -307,6 +343,9 @@
             });
         }
         
+        // Set up hover-based prefetching for desktop
+        setupHoverPrefetch();
+        
         // Handle viewport resize - cleanup mobile overlay when transitioning to desktop
         window.addEventListener('resize', handleViewportChange);
     }
@@ -463,6 +502,10 @@
                     clearAllPreviews();
                     wrapper.classList.add('is-previewed');
                     log('📱 First tap: showing preview');
+                    
+                    // Prefetch data (with adjacent cards) while user sees the preview
+                    prefetchEventData(posterId, eventId, wrapper);
+                    
                     return; // Don't expand yet
                 }
                 // If card IS previewed, expand it (second tap)
@@ -1109,6 +1152,228 @@
             console.error('Error fetching event data:', error);
             return null;
         }
+    }
+    
+    /**
+     * Fetch multiple events in a single batch request.
+     * 
+     * @type posterIds: string[]
+     * @param posterIds: Array of poster IDs to fetch
+     * @rtype: Promise<Object>
+     * @return: Object mapping poster_id to event data
+     */
+    async function fetchEventDataBatch(posterIds) {
+        if (!posterIds || posterIds.length === 0) {
+            return {};
+        }
+        
+        try {
+            const response = await fetch('/api/events/batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ poster_ids: posterIds })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            return await response.json();
+        } catch (error) {
+            return {};
+        }
+    }
+    
+    /**
+     * Find adjacent poster cards in the grid layout.
+     * Returns IDs of cards to the left, right, and below the given card.
+     * 
+     * @type wrapper: HTMLElement
+     * @param wrapper: The poster card wrapper element
+     * @type count: number
+     * @param count: Maximum number of adjacent cards to return
+     * @rtype: Array<{posterId: string, eventId: string|null}>
+     * @return: Array of adjacent card identifiers
+     */
+    function getAdjacentPosterIds(wrapper, count = 3) {
+        const posterWall = wrapper.closest('.poster-wall');
+        if (!posterWall) return [];
+        
+        const allWrappers = Array.from(posterWall.querySelectorAll('.poster-card-wrapper'))
+            .filter(w => w.style.display !== 'none' && !w.classList.contains('is-expanded'));
+        
+        const currentIndex = allWrappers.indexOf(wrapper);
+        if (currentIndex === -1) return [];
+        
+        // Get adjacent indices: right, below-left, below, below-right
+        // In a responsive grid, we approximate "below" as +columns
+        const wrapperRect = wrapper.getBoundingClientRect();
+        const cardWidth = wrapperRect.width;
+        const containerWidth = posterWall.getBoundingClientRect().width;
+        const columnsEstimate = Math.max(1, Math.floor(containerWidth / cardWidth));
+        
+        const adjacentIndices = [
+            currentIndex + 1,                    // Right
+            currentIndex + columnsEstimate - 1,  // Below-left
+            currentIndex + columnsEstimate,      // Below
+            currentIndex + columnsEstimate + 1,  // Below-right
+            currentIndex - 1,                    // Left (in case user moves left)
+        ];
+        
+        const results = [];
+        for (const idx of adjacentIndices) {
+            if (idx >= 0 && idx < allWrappers.length && idx !== currentIndex) {
+                const adjWrapper = allWrappers[idx];
+                const posterId = adjWrapper.dataset.posterId;
+                const eventId = adjWrapper.dataset.eventId || null;
+                const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
+                
+                // Only include if not already cached
+                if (posterId && !expansionDataCache.has(cacheKey)) {
+                    results.push({ posterId, eventId });
+                }
+            }
+            if (results.length >= count) break;
+        }
+        
+        return results;
+    }
+    
+    /**
+     * Prefetch event data for a poster card and its adjacent cards.
+     * Uses batch API to fetch all in a single request.
+     * 
+     * @type posterId: string
+     * @param posterId: Primary poster ID to prefetch
+     * @type eventId: string|null
+     * @param eventId: Optional event ID for multi-date events
+     * @type wrapper: HTMLElement|null
+     * @param wrapper: Optional wrapper element for finding adjacent cards
+     * @rtype: Promise<void>
+     */
+    async function prefetchEventData(posterId, eventId = null, wrapper = null) {
+        if (!PREFETCH_CONFIG.enabled) return;
+        
+        const primaryCacheKey = eventId ? `${posterId}:${eventId}` : posterId;
+        
+        // Skip if primary card already cached
+        if (expansionDataCache.has(primaryCacheKey)) {
+            log(`⏭️ Prefetch skipped (already cached): ${primaryCacheKey}`);
+            return;
+        }
+        
+        // If batch is disabled or no wrapper, fall back to single fetch
+        if (!PREFETCH_CONFIG.batchEnabled || !wrapper) {
+            log(`🔄 Single prefetch: ${primaryCacheKey}`);
+            try {
+                const data = await fetchEventData(posterId, eventId);
+                if (data) {
+                    expansionDataCache.set(primaryCacheKey, data);
+                    log(`✅ Prefetched: ${primaryCacheKey}`);
+                }
+            } catch (error) {
+                log(`⚠️ Prefetch failed: ${primaryCacheKey}`);
+            }
+            return;
+        }
+        
+        // Collect IDs for batch fetch: primary + adjacent
+        const idsToFetch = [posterId];
+        const adjacent = getAdjacentPosterIds(wrapper, PREFETCH_CONFIG.adjacentCount);
+        
+        for (const adj of adjacent) {
+            if (!idsToFetch.includes(adj.posterId)) {
+                idsToFetch.push(adj.posterId);
+            }
+        }
+        
+        log(`🔄 Batch prefetch: ${idsToFetch.length} cards (${idsToFetch.join(', ')})`);
+        
+        try {
+            const batchData = await fetchEventDataBatch(idsToFetch);
+            
+            // Cache all returned events with proper keys (handle multi-date events)
+            let cachedCount = 0;
+            for (const [pid, data] of Object.entries(batchData)) {
+                // Always cache with poster_id (for single-date events or first event)
+                expansionDataCache.set(pid, data);
+                
+                // For primary card: cache with eventId if provided
+                if (pid === posterId && eventId) {
+                    const eventCacheKey = `${pid}:${eventId}`;
+                    expansionDataCache.set(eventCacheKey, data);
+                }
+                
+                // For adjacent cards: find wrapper and cache with its eventId if it exists
+                const adjWrapper = Array.from(document.querySelectorAll('.poster-card-wrapper'))
+                    .find(w => w.dataset.posterId === pid);
+                if (adjWrapper) {
+                    const adjEventId = adjWrapper.dataset.eventId || null;
+                    if (adjEventId) {
+                        const adjCacheKey = `${pid}:${adjEventId}`;
+                        expansionDataCache.set(adjCacheKey, data);
+                    }
+                }
+                
+                cachedCount++;
+            }
+            
+            log(`✅ Batch prefetched and cached: ${cachedCount} events`);
+        } catch (error) {
+            log(`⚠️ Batch prefetch failed: ${error.message}`);
+            
+            // Fallback: try to fetch just the primary card
+            try {
+                const data = await fetchEventData(posterId, eventId);
+                if (data) {
+                    expansionDataCache.set(primaryCacheKey, data);
+                }
+            } catch (fallbackError) {
+                log(`⚠️ Fallback prefetch also failed`);
+            }
+        }
+    }
+    
+    /**
+     * Set up hover-based prefetching for desktop devices.
+     * Uses mouseenter with debounce to avoid excessive fetches.
+     */
+    function setupHoverPrefetch() {
+        if (!hasHover || !PREFETCH_CONFIG.enabled) {
+            log('⏭️ Hover prefetch disabled (no hover capability or feature off)');
+            return;
+        }
+        
+        const posterWrappers = document.querySelectorAll('.poster-card-wrapper');
+        
+        posterWrappers.forEach(wrapper => {
+            wrapper.addEventListener('mouseenter', function() {
+                const posterId = this.dataset.posterId;
+                const eventId = this.dataset.eventId || null;
+                
+                if (!posterId) return;
+                
+                // Clear any pending prefetch from previous hover
+                if (hoverPrefetchTimeout) {
+                    clearTimeout(hoverPrefetchTimeout);
+                }
+                
+                // Debounce: only prefetch if user hovers for a moment
+                hoverPrefetchTimeout = setTimeout(() => {
+                    prefetchEventData(posterId, eventId, this);
+                }, PREFETCH_CONFIG.hoverDelay);
+            });
+            
+            wrapper.addEventListener('mouseleave', function() {
+                // Cancel prefetch if user moves away quickly
+                if (hoverPrefetchTimeout) {
+                    clearTimeout(hoverPrefetchTimeout);
+                    hoverPrefetchTimeout = null;
+                }
+            });
+        });
+        
+        log(`✅ Hover prefetch enabled for ${posterWrappers.length} cards`);
     }
     
     /**
@@ -2164,7 +2429,18 @@
                 wrapper.scrollIntoView({ behavior: 'instant', block: 'center' });
                 
                 // Then expand after a brief delay to ensure scroll completes
-                setTimeout(() => {
+                setTimeout(async () => {
+                    // Check if we have early fetch data for this poster
+                    if (earlyHashPosterId === posterId && earlyHashFetchPromise) {
+                        const earlyData = await earlyHashFetchPromise;
+                        if (earlyData) {
+                            expansionDataCache.set(posterId, earlyData);
+                            log(`✅ Used early hash fetch data for: ${posterId}`);
+                        }
+                        // Clear early fetch state (one-time use)
+                        earlyHashFetchPromise = null;
+                        earlyHashPosterId = null;
+                    }
                     expandCard(posterId);
                 }, 100);
             }
@@ -2317,7 +2593,8 @@
         retryLoad,
         shareEvent,
         handleViewDetailsClick,
-        refreshCard
+        refreshCard,
+        prefetchEventData  // Add for external use if needed
     };
     
     // Also expose as EventExpander for consistency
