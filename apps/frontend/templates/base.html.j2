@@ -6,6 +6,16 @@
     <meta name="google-site-verification" content="VUxaMMrBX8dVQH9geKty9vqXafrvpwILBx4Fq2cgSPY" />
     <meta name="google-site-verification" content="B7FY6CvvhmLtPVMlRToD-gw8JaxpwS2DnZ12m9ZpnBI" />
     <title>{% block title %}{{ site_name }}{% endblock %}</title>
+    <!-- DNS Prefetch - resolve domains early -->
+    <link rel="dns-prefetch" href="https://storage.googleapis.com" />
+    <link rel="dns-prefetch" href="https://open.spotify.com" />
+    <link rel="dns-prefetch" href="https://www.google.com" />
+    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
+    <link rel="dns-prefetch" href="https://unpkg.com" />
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+    <!-- Preconnect - establish early connections for critical resources -->
+    <link rel="preconnect" href="https://storage.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <!-- Design System (loads tokens, base, components, layouts) -->
     <link rel="stylesheet" href="/static/css/main.css?v=5">
     <!-- Legacy view-specific styles (will be migrated to views/ folder) -->

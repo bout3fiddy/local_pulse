@@ -27,6 +27,7 @@ from apps.frontend.config import get_settings, get_supabase_url, get_supabase_an
 from apps.shared.auth import get_current_user, get_optional_user
 from apps.frontend.api import edit_routes
 from fastapi import Depends
+from pydantic import BaseModel, Field
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -845,53 +846,7 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
             if 'organization' not in entity_type and 'venue' not in entity_type:
                 filtered_performers.append(performer)
         
-        # Convert to dict format for JSON serialization
-        def entity_to_dict(entity):
-            """Convert Entity model to dict."""
-            return {
-                "entity_id": str(entity.entity_id),
-                "name": entity.name,
-                "entity_type": entity.entity_type,
-                "confidence": entity.confidence,
-                "description": entity.description,
-                "event_role": entity.event_role,
-                "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
-                "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
-                "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
-            }
-        
-        def venue_to_dict(venue):
-            """Convert venue Entity to dict."""
-            if not venue:
-                return None
-            gp = venue.google_places if isinstance(venue.google_places, dict) else {}
-            return {
-                "name": venue.name,
-                "confidence": venue.confidence,
-                "google_places": {
-                    "address": gp.get("address") or gp.get("formattedAddress"),
-                    "rating": gp.get("rating"),
-                    "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
-                    "website": gp.get("website") or gp.get("websiteUri"),
-                    "phone": gp.get("phone") or gp.get("phone_international") or gp.get("internationalPhoneNumber"),
-                    "phone_international": gp.get("phone_international") or gp.get("internationalPhoneNumber"),
-                    "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
-                    "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
-                } if gp else None
-            }
-        
-        def vision_context_to_dict(vc):
-            """Convert VisionContext to dict."""
-            if not vc:
-                return None
-            return {
-                "event_type": vc.event_type,
-                "genre_hints": vc.genre_hints,
-                "art_style_tags": vc.art_style_tags,
-                "movement_tags": vc.movement_tags
-            }
-        
-        # Build response
+        # Build response (using module-level helper functions)
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
             "event": {
@@ -922,6 +877,116 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
     except Exception as e:
         logger.error(f"Error fetching event JSON for {poster_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}")
+
+
+# Helper functions for JSON serialization (reused by single and batch endpoints)
+def entity_to_dict(entity):
+    """Convert Entity model to dict."""
+    return {
+        "entity_id": str(entity.entity_id),
+        "name": entity.name,
+        "entity_type": entity.entity_type,
+        "confidence": entity.confidence,
+        "description": entity.description,
+        "event_role": entity.event_role,
+        "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
+        "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
+        "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None
+    }
+
+
+def venue_to_dict(venue):
+    """Convert venue Entity to dict."""
+    if not venue:
+        return None
+    gp = venue.google_places if isinstance(venue.google_places, dict) else {}
+    return {
+        "name": venue.name,
+        "confidence": venue.confidence,
+        "google_places": {
+            "address": gp.get("address") or gp.get("formattedAddress"),
+            "rating": gp.get("rating"),
+            "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
+            "website": gp.get("website") or gp.get("websiteUri"),
+            "phone": gp.get("phone") or gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+            "phone_international": gp.get("phone_international") or gp.get("internationalPhoneNumber"),
+            "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
+            "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
+        } if gp else None
+    }
+
+
+def vision_context_to_dict(vc):
+    """Convert VisionContext to dict."""
+    if not vc:
+        return None
+    return {
+        "event_type": vc.event_type,
+        "genre_hints": vc.genre_hints,
+        "art_style_tags": vc.art_style_tags,
+        "movement_tags": vc.movement_tags
+    }
+
+
+class BatchEventsRequest(BaseModel):
+    """Request body for batch event fetching."""
+    poster_ids: list[str] = Field(..., min_length=1, max_length=10)
+
+
+@app.post("/api/events/batch")
+async def get_events_batch(request: BatchEventsRequest):
+    """
+    Batch fetch event details for multiple posters.
+
+    Efficiently fetches multiple events in a single database query.
+    Used by frontend prefetching to load adjacent cards.
+
+    @type request: BatchEventsRequest
+    @param request: Request body with list of poster IDs (max 10)
+
+    @rtype: JSONResponse
+    @return: Dictionary mapping poster_id to event data
+    """
+    try:
+        events = await db.get_events_batch(request.poster_ids)
+
+        # Serialize each event using the same logic as get_event_json
+        result = {}
+        for poster_id, event_detail in events.items():
+            # Filter performers (exclude organizations/venues)
+            filtered_performers = [
+                p for p in event_detail.performers
+                if 'organization' not in (p.entity_type or '').lower()
+                and 'venue' not in (p.entity_type or '').lower()
+            ]
+
+            result[poster_id] = {
+                "poster_id": poster_id,
+                "event": {
+                    "title": event_detail.event.title,
+                    "description": event_detail.event.description,
+                    "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
+                    "pricing": event_detail.event.pricing,
+                    "location": event_detail.event.location,
+                    "schedule": event_detail.event.schedule,
+                    "event_page_url": event_detail.event.event_page_url,
+                    "is_cancelled": event_detail.event.is_cancelled or False,
+                    "is_sold_out": event_detail.event.is_sold_out or False,
+                    "is_postponed": event_detail.event.is_postponed or False,
+                    "ticketing_url": event_detail.poster.ticketing_url
+                },
+                "venue": venue_to_dict(event_detail.venue),
+                "performers": [entity_to_dict(p) for p in filtered_performers],
+                "vision_context": vision_context_to_dict(event_detail.vision_context),
+                "poster_url": event_detail.poster_url
+            }
+
+        logger.info(f"📦 Batch API: Returning {len(result)} events")
+        return JSONResponse(content=result)
+
+    except Exception as e:
+        logger.error(f"Error in batch fetch: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/about", response_class=HTMLResponse)
