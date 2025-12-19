@@ -25,6 +25,53 @@ settings = get_settings()
 CONFIDENCE_THRESHOLD = 0.70
 
 
+def _deduplicate_datetimes_by_date(datetimes: List[Any]) -> List[Any]:
+    """
+    Deduplicate datetime objects by date, keeping the earliest timestamp for each unique date.
+    
+    When multiple events occur on the same calendar day (e.g., matinee and evening shows),
+    this function ensures only one datetime per date is returned. This prevents duplicate
+    date badges in the UI when rendering multi-day events.
+    
+    @type datetimes: List[Any]
+    @param datetimes: List of datetime objects (may include None values)
+    
+    @rtype: List[Any]
+    @return: Deduplicated list of datetimes, one per unique date, sorted chronologically
+    """
+    if not datetimes:
+        return []
+    
+    # Group datetimes by date (year-month-day), keeping the earliest timestamp for each date
+    date_map: Dict[Tuple[int, int, int], Any] = {}
+    
+    for dt in datetimes:
+        if dt is None:
+            continue
+        
+        # Extract date components (year, month, day)
+        # Use date() method if available (standard datetime objects), otherwise fall back to attributes
+        try:
+            if hasattr(dt, 'date') and callable(getattr(dt, 'date', None)):
+                date_obj = dt.date()
+                date_key = (date_obj.year, date_obj.month, date_obj.day)
+            elif hasattr(dt, 'year') and hasattr(dt, 'month') and hasattr(dt, 'day'):
+                date_key = (dt.year, dt.month, dt.day)
+            else:
+                # If it's not a datetime-like object, skip it
+                continue
+        except (AttributeError, TypeError):
+            # Skip invalid datetime objects
+            continue
+        
+        # Keep the earliest timestamp for each date
+        if date_key not in date_map or dt < date_map[date_key]:
+            date_map[date_key] = dt
+    
+    # Return sorted list of unique dates (one timestamp per date)
+    return sorted(date_map.values())
+
+
 def _safe_int(value: Any, default: int = 0) -> int:
     """
     Safely convert a value to an integer, handling non-numeric strings and edge cases.
@@ -553,47 +600,68 @@ class Database:
         @return: List of filtered event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
-            # Show all events (including multiple events from same poster for multi-date events)
+            # Return one row per poster with aggregated event_datetimes array
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                    SELECT 
-                        p.poster_id,
-                        p.file_path,
-                        p.overall_theme,
-                        p.atmosphere,
-                        p.atmosphere_tags,
-                        p.enriched_at,
-                        e.event_id,
-                        e.title,
-                        e.schedule,
-                        e.event_datetime,
-                        e.is_recurring,
-                        e.recurrence_pattern,
-                        e.is_multi_day,
-                        e.is_series_instance,
-                        e.series_name,
-                        e.location as event_location,
-                        e.performers,
-                        v.vision_context,
-                        v.is_safe,
-                        v.rejection_reason,
-                        v.rejection_details,
-                        ven.name as venue_name,
-                        ven.google_places::text as venue_google_places
-                    FROM posters p
-                    JOIN events e ON p.poster_id = e.poster_id
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
-                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ven.confidence IS NULL OR ven.confidence >= $1)
-                    WHERE p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
+                    SELECT *
+                    FROM (
+                        SELECT DISTINCT ON (p.poster_id)
+                            p.poster_id,
+                            p.file_path,
+                            p.overall_theme,
+                            p.atmosphere,
+                            p.atmosphere_tags,
+                            p.enriched_at,
+                            e.event_id,
+                            e.title,
+                            e.schedule,
+                            e.event_datetime,
+                            e.is_recurring,
+                            e.recurrence_pattern,
+                            e.is_multi_day,
+                            e.is_series_instance,
+                            e.series_name,
+                            e.location as event_location,
+                            e.performers,
+                            v.vision_context,
+                            v.is_safe,
+                            v.rejection_reason,
+                            v.rejection_details,
+                            -- Get first venue (by confidence DESC, then name)
+                            (SELECT ven_sub.name
+                             FROM entities ven_sub
+                             WHERE ven_sub.poster_id = p.poster_id
+                             AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                             AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                             ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                             LIMIT 1) as venue_name,
+                            -- Get first venue's google_places
+                            (SELECT ven_sub.google_places::text
+                             FROM entities ven_sub
+                             WHERE ven_sub.poster_id = p.poster_id
+                             AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                             AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                             ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                             LIMIT 1) as venue_google_places,
+                            -- Aggregate all event_datetimes for this poster
+                            (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                             FROM events e2 
+                             WHERE e2.poster_id = p.poster_id 
+                             AND e2.event_datetime IS NOT NULL) as event_datetimes
+                        FROM posters p
+                        JOIN events e ON p.poster_id = e.poster_id
+                        LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                        WHERE p.status = 'enriched'
+                            AND (v.is_safe IS NULL OR v.is_safe = true)
+                        ORDER BY 
+                            p.poster_id,
+                            e.event_datetime ASC NULLS LAST,
+                            p.enriched_at ASC,
+                            e.event_id
+                    ) subquery
                     ORDER BY 
-                        CASE WHEN e.event_datetime IS NOT NULL 
-                             THEN e.event_datetime 
-                             ELSE p.enriched_at 
-                        END DESC,
-                        e.event_id
+                        event_datetime DESC NULLS LAST,
+                        enriched_at DESC NULLS LAST
             """, CONFIDENCE_THRESHOLD)
             
             events = []
@@ -677,12 +745,27 @@ class Database:
                         continue
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
+                from zoneinfo import ZoneInfo
                 event_datetime = row.get('event_datetime')
                 if event_datetime and hasattr(event_datetime, 'tzinfo'):
-                    from zoneinfo import ZoneInfo
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                
+                # Parse and convert event_datetimes array (for multi-day events)
+                event_datetimes = None
+                event_datetimes_raw = row.get('event_datetimes')
+                if event_datetimes_raw:
+                    converted_datetimes = []
+                    for dt in event_datetimes_raw:
+                        if dt and hasattr(dt, 'tzinfo'):
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=ZoneInfo('UTC'))
+                            converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
+                        else:
+                            converted_datetimes.append(dt)
+                    # Deduplicate by date to prevent duplicate date badges for same-day events
+                    event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
                 
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
@@ -707,51 +790,64 @@ class Database:
                         else:
                             # Recurring event doesn't match this bucket
                             continue
-                    elif not event_datetime:
+                    elif not event_datetime and not event_datetimes:
                         # Non-recurring events without dates are excluded from date bucket filtering
                         continue
                     else:
-                        # Regular date bucket filtering for non-recurring events
+                        # Regular date bucket filtering - check if ANY date matches
                         from datetime import datetime, timedelta
                         now = datetime.now(ZoneInfo('Europe/Amsterdam'))
                         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-                        event_date = event_datetime.date()
+                        
+                        # Collect all dates to check (primary date + all dates from event_datetimes)
+                        dates_to_check = []
+                        if event_datetime:
+                            dates_to_check.append(event_datetime.date())
+                        if event_datetimes:
+                            for dt in event_datetimes:
+                                if dt and hasattr(dt, 'date'):
+                                    dates_to_check.append(dt.date())
+                        
+                        # If no dates to check, skip
+                        if not dates_to_check:
+                            continue
+                        
+                        # Check if date(s) match the bucket
+                        # For 'past': ALL dates must be in the past (multi-day events with future dates shouldn't appear)
+                        # For other buckets: ANY date matching is sufficient
+                        matches_bucket = False
                         
                         if date_bucket == 'today':
-                            if event_date != today_start.date():
-                                continue
+                            matches_bucket = any(d == today_start.date() for d in dates_to_check)
                         elif date_bucket == 'this_week':
                             # This week: Monday through Sunday of the current week
                             today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                            # Find Monday of current week
                             days_since_monday = today_weekday
                             monday = today_start - timedelta(days=days_since_monday)
                             sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
-                            # Include Monday through Sunday
-                            if not (monday.date() <= event_date <= sunday.date()):
-                                continue
+                            matches_bucket = any(monday.date() <= d <= sunday.date() for d in dates_to_check)
                         elif date_bucket == 'next_week':
                             # Next week: Monday through Sunday of the week after this week
                             today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                            # Find Monday of current week
                             days_since_monday = today_weekday
                             monday_this_week = today_start - timedelta(days=days_since_monday)
-                            # Next week starts the Monday after this week's Sunday
                             week_start = monday_this_week + timedelta(days=7)  # Monday of next week
                             week_end = week_start + timedelta(days=6)  # Sunday of next week
-                            if not (week_start.date() <= event_date <= week_end.date()):
-                                continue
+                            matches_bucket = any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
                         elif date_bucket == 'past':
-                            # Past events: event date is before today
-                            if event_date >= today_start.date():
-                                continue
+                            # Past events: ALL dates must be before today
+                            # For multi-day events, if any date is in the future, the event is not "past"
+                            matches_bucket = all(d < today_start.date() for d in dates_to_check)
+                        
+                        if not matches_bucket:
+                            continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
-                    event_id=str(row['event_id']) if row.get('event_id') else None,
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
+                    event_datetimes=event_datetimes,
                     location=row['event_location'],
                     venue_name=venue_name,
                     venue_city=venue_city,
@@ -778,127 +874,62 @@ class Database:
             logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})")
             return events
     
-    async def get_event_detail(self, poster_id: str, event_id: Optional[str] = None) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
         """
         Get complete event details for event page.
         
         Filters entities by confidence >= 0.80 to show only high-quality data.
         Includes vision_context for rich tagging and categorization.
         
-        For multi-date events, event_id parameter filters to a specific event.
-        If event_id is not provided, returns the first event (ordered by event_datetime).
+        Returns the earliest event (ordered by event_datetime) and includes
+        all event_datetimes for multi-day events.
         
         @type poster_id: str
         @param poster_id: Poster UUID
-        
-        @type event_id: Optional[str]
-        @param event_id: Optional event UUID for multi-date posters
         
         @rtype: Optional[EventDetail]
         @return: Complete event data or None if not found
         """
         async with self.pool.acquire() as conn:
-            # Get poster + event + vision context
-            # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
-            if event_id:
-                # Handle event_id - can be UUID string or integer
-                # Try to detect format: UUIDs contain hyphens, integers don't
-                uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
-                
-                if uuid_pattern.match(event_id):
-                    # UUID format - use as string (PostgreSQL will handle UUID type conversion)
-                    event_id_param = event_id
-                    logger.debug(f"Using event_id as UUID: {event_id}")
-                else:
-                    # Try integer format
-                    try:
-                        event_id_param = int(event_id)
-                        logger.debug(f"Using event_id as integer: {event_id_param}")
-                    except (ValueError, TypeError):
-                        logger.error(f"Invalid event_id format: {event_id} (expected UUID or integer)")
-                        return None
-                
-                # Filter by specific event_id for multi-date events
-                event_row = await conn.fetchrow("""
-                    SELECT 
-                        p.poster_id, p.file_path, p.status,
-                        p.poster_text, p.overall_theme, p.visual_style,
-                        p.target_audience, p.atmosphere, 
-                        p.atmosphere_tags, p.audience_tags,
-                        p.website_url, p.website_source,
-                        p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at, p.uploaded_by,
-                        e.event_id, e.title, e.description,
-                        e.schedule, e.event_datetime, e.event_datetimes,
-                        e.location, e.performers, 
-                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
-                        e.is_series_instance, e.series_name,
-                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
-                        v.vision_context
-                    FROM posters p
-                    LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    WHERE p.poster_id = $1 
-                        AND p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
-                """, poster_id, event_id_param)
-            else:
-                # Get first event (ordered by event_datetime) for single-date or default
-                event_row = await conn.fetchrow("""
-                    SELECT 
-                        p.poster_id, p.file_path, p.status,
-                        p.poster_text, p.overall_theme, p.visual_style,
-                        p.target_audience, p.atmosphere, 
-                        p.atmosphere_tags, p.audience_tags,
-                        p.website_url, p.website_source,
-                        p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at, p.uploaded_by,
-                        e.event_id, e.title, e.description,
-                        e.schedule, e.event_datetime, e.event_datetimes,
-                        e.location, e.performers, 
-                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
-                        e.is_series_instance, e.series_name,
-                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
-                        v.vision_context
-                    FROM posters p
-                    LEFT JOIN events e ON p.poster_id = e.poster_id
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    WHERE p.poster_id = $1 
-                        AND p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
-                    ORDER BY e.event_datetime NULLS LAST, e.event_id
-                    LIMIT 1
-                """, poster_id)
+            # Get poster + earliest event + vision context
+            # Also aggregate all event_datetimes for this poster
+            event_row = await conn.fetchrow("""
+                SELECT 
+                    p.poster_id, p.file_path, p.status,
+                    p.poster_text, p.overall_theme, p.visual_style,
+                    p.target_audience, p.atmosphere, 
+                    p.atmosphere_tags, p.audience_tags,
+                    p.website_url, p.website_source,
+                    p.user_provided_urls, p.ticketing_url,
+                    p.enriched_at, p.uploaded_by,
+                    e.event_id, e.title, e.description,
+                    e.schedule, e.event_datetime, e.event_datetimes,
+                    e.location, e.performers, 
+                    e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                    e.is_series_instance, e.series_name,
+                    e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
+                    v.vision_context,
+                    -- Aggregate all event_datetimes for this poster
+                    (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                     FROM events e2 
+                     WHERE e2.poster_id = p.poster_id 
+                     AND e2.event_datetime IS NOT NULL) as all_event_datetimes
+                FROM posters p
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.poster_id = $1 
+                    AND p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                ORDER BY e.event_datetime NULLS LAST, e.event_id
+                LIMIT 1
+            """, poster_id)
             
             if not event_row:
-                if event_id:
-                    logger.warning(
-                        f"Event not found: poster_id={poster_id}, event_id={event_id} "
-                        f"(poster may not exist, not enriched, or event_id doesn't match)"
-                    )
-                else:
-                    logger.warning(
-                        f"Event not found: poster_id={poster_id} "
-                        f"(poster may not exist, not enriched, or has no events)"
-                    )
-                return None
-            
-            # Check if event_id was provided but didn't match (LEFT JOIN returns NULL event fields)
-            if event_id and event_row.get('event_id') is None:
                 logger.warning(
-                    f"Event ID mismatch: poster_id={poster_id}, provided event_id={event_id} "
-                    f"(poster exists but event_id doesn't match any events for this poster)"
+                    f"Event not found: poster_id={poster_id} "
+                    f"(poster may not exist, not enriched, or has no events)"
                 )
                 return None
-            
-            # DEBUG: Log raw event fields from query
-            logger.info(f"🔍 Raw event_row data:")
-            logger.info(f"   event_id: {event_row.get('event_id')}")
-            logger.info(f"   title: {event_row.get('title')}")
-            logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
-            logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
-            logger.info(f"   is_series_instance: {event_row.get('is_series_instance')}")
-            logger.info(f"   series_name: {event_row.get('series_name')}")
             
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
@@ -927,260 +958,351 @@ class Database:
                     name
             """, poster_id, CONFIDENCE_THRESHOLD)
             
-            # Parse user_provided_urls (handle nested lists from JSONB)
-            user_provided_urls_raw = event_row.get('user_provided_urls')
-            user_provided_urls = None
-            if user_provided_urls_raw:
-                # Handle case where JSONB might be a nested list or already flat
-                if isinstance(user_provided_urls_raw, list):
-                    # Flatten nested lists if needed
-                    flat_urls = []
-                    for item in user_provided_urls_raw:
-                        if isinstance(item, list):
-                            flat_urls.extend([str(url) for url in item])
-                        else:
-                            flat_urls.append(str(item))
-                    user_provided_urls = flat_urls if flat_urls else None
-                else:
-                    # If it's a string, try to parse it
-                    user_provided_urls = self._parse_json(user_provided_urls_raw)
-                    if isinstance(user_provided_urls, list):
-                        user_provided_urls = [str(url) for url in user_provided_urls]
+            # Use helper method to build EventDetail (reuses parsing logic)
+            return self._build_event_detail(event_row, entity_rows)
+    
+    def _build_event_detail(self, event_row: asyncpg.Record, entity_rows: list[asyncpg.Record]) -> Optional[EventDetail]:
+        """
+        Build EventDetail object from database rows.
+        
+        Helper method to extract common parsing logic for reuse in single and batch queries.
+        
+        @type event_row: asyncpg.Record
+        @param event_row: Single row from posters/events/vision_analysis JOIN
+        
+        @type entity_rows: list[asyncpg.Record]
+        @param entity_rows: List of entity rows for this poster
+        
+        @rtype: Optional[EventDetail]
+        @return: EventDetail object or None if invalid
+        """
+        poster_id = str(event_row['poster_id'])
+        
+        # Parse user_provided_urls (handle nested lists from JSONB)
+        user_provided_urls_raw = event_row.get('user_provided_urls')
+        user_provided_urls = None
+        if user_provided_urls_raw:
+            if isinstance(user_provided_urls_raw, list):
+                flat_urls = []
+                for item in user_provided_urls_raw:
+                    if isinstance(item, list):
+                        flat_urls.extend([str(url) for url in item])
                     else:
-                        user_provided_urls = None
-            
-            # Build Poster object with new fields (safe access for nullable columns)
-            poster = Poster(
-                poster_id=str(event_row['poster_id']),
-                file_path=event_row['file_path'],
-                status=event_row['status'],
-                poster_text=event_row.get('poster_text'),
-                overall_theme=event_row.get('overall_theme'),
-                visual_style=event_row.get('visual_style'),
-                atmosphere=event_row.get('atmosphere'),
-                atmosphere_tags=event_row.get('atmosphere_tags'),
-                target_audience=event_row.get('target_audience'),
-                audience_tags=event_row.get('audience_tags'),
-                website_url=event_row.get('website_url'),
-                website_source=event_row.get('website_source'),
-                user_provided_urls=user_provided_urls,
-                ticketing_url=event_row.get('ticketing_url'),
-                enriched_at=event_row.get('enriched_at'),
-                uploaded_by=event_row.get('uploaded_by')
-            )
-            
-            # Parse pricing (asyncpg returns JSONB as dict or str)
-            pricing_value = self._parse_json(event_row.get('pricing'))
-            
-            # Parse vision_context (safe handling for partial/missing data)
-            vision_context = None
-            vc_raw = event_row.get('vision_context')
-            if vc_raw:
-                vc_data = self._parse_json(vc_raw)
-                if vc_data and isinstance(vc_data, dict):
-                    try:
-                        # Only pass fields that VisionContext expects
-                        vision_context = VisionContext(
-                            event_type=vc_data.get('event_type'),
-                            overall_theme=vc_data.get('overall_theme'),
-                            visual_style=vc_data.get('visual_style'),
-                            atmosphere_tags=vc_data.get('atmosphere_tags'),
-                            audience_tags=vc_data.get('audience_tags'),
-                            genre_hints=vc_data.get('genre_hints'),
-                            movement_tags=vc_data.get('movement_tags'),
-                            art_style_tags=vc_data.get('art_style_tags'),
-                            notable_clues=vc_data.get('notable_clues')
-                        )
-                    except Exception as e:
-                        logger.warning(f"Failed to parse vision_context: {e}, data: {vc_data}")
-            
-            # Build Event object with new datetime fields (safe access)
-            # Handle case where no event exists (LEFT JOIN returns NULL)
-            event = None
-            if event_row['event_id'] is not None and event_row['title'] is not None:
-                # Convert UTC datetime to Europe/Amsterdam timezone for display
-                event_datetime = event_row.get('event_datetime')
-                if event_datetime and hasattr(event_datetime, 'tzinfo'):
-                    from zoneinfo import ZoneInfo
-                    # Convert UTC to Europe/Amsterdam (CET/CEST)
-                    if event_datetime.tzinfo is None:
-                        # If no timezone, assume UTC
-                        event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
-                    event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
-                
-                # Convert event_datetimes array if present
-                event_datetimes = event_row.get('event_datetimes')
-                if event_datetimes:
-                    from zoneinfo import ZoneInfo
-                    converted_datetimes = []
-                    for dt in event_datetimes:
-                        if dt and hasattr(dt, 'tzinfo'):
-                            if dt.tzinfo is None:
-                                dt = dt.replace(tzinfo=ZoneInfo('UTC'))
-                            converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
-                        else:
-                            converted_datetimes.append(dt)
-                    event_datetimes = converted_datetimes
-                else:
-                    event_datetimes = None
-                
-                event = Event(
-                    event_id=str(event_row['event_id']),
-                    title=event_row['title'],
-                    description=event_row.get('description'),
-                    schedule=event_row.get('schedule'),
-                    event_datetime=event_datetime,
-                    event_datetimes=event_datetimes,
-                    location=event_row.get('location'),
-                    performers=event_row.get('performers'),
-                    pricing=pricing_value,
-                    event_page_url=event_row.get('event_page_url'),
-                    is_recurring=event_row.get('is_recurring', False),
-                    recurrence_pattern=event_row.get('recurrence_pattern'),
-                    is_multi_day=event_row.get('is_multi_day', False),
-                    is_series_instance=event_row.get('is_series_instance', False),
-                    series_name=event_row.get('series_name'),
-                    is_cancelled=event_row.get('is_cancelled', False),
-                    is_sold_out=event_row.get('is_sold_out', False),
-                    is_postponed=event_row.get('is_postponed', False)
-                )
-                logger.info(f"🔍 Event loaded: title={event.title}, event_datetime={event.event_datetime}, schedule={event.schedule}")
+                        flat_urls.append(str(item))
+                user_provided_urls = flat_urls if flat_urls else None
             else:
-                # No event record exists - create a minimal placeholder
-                logger.warning(f"No event record found for poster {poster_id}")
-                event = Event(
-                    event_id='placeholder',
-                    title='Event Information Pending',
-                    description='Event details are being processed.',
-                    schedule=None,
-                    event_datetime=None,
-                    event_datetimes=None,
-                    location=None,
-                    performers=None,
-                    pricing=None,
-                    event_page_url=None
-                )
-            
-            # Build Entity objects - parse JSONB strings (safe parsing)
-            entities = []
-            for row in entity_rows:
-                # Parse JSONB fields from text (handles both str and dict)
-                social_media = self._parse_json(row.get('social_media_text'))
-                google_places = self._parse_json(row.get('google_places_text'))
-                spotify = self._parse_json(row.get('spotify_text'))
-                google_kg = self._parse_json(row.get('google_kg_text'))
-                
-                # Filter out empty Spotify profiles
-                # Venues and events shouldn't have Spotify data
-                entity_type_normalized = row['entity_type'].lower()
-                is_venue_or_event = 'venue' in entity_type_normalized or 'event' in entity_type_normalized
-                
-                if spotify and isinstance(spotify, dict):
-                    # Check if Spotify profile is valid
-                    # Show if has URL (for embeds) OR has tracks OR albums OR sufficient followers
-                    spotify_url = spotify.get('url')
-                    has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
-                    
-                    top_tracks = spotify.get('top_tracks', [])
-                    if isinstance(top_tracks, dict):
-                        top_tracks = top_tracks.get('tracks', [])
-                    albums = spotify.get('albums', [])
-                    if isinstance(albums, dict):
-                        albums = albums.get('items', [])
-                    followers = spotify.get('followers', 0)
-                    if isinstance(followers, dict):
-                        followers = followers.get('total', 0)
-                    popularity = spotify.get('popularity', 0)
-                    
-                    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
-                    albums_count = len(albums) if isinstance(albums, list) else 0
-                    followers_int = _safe_int(followers, default=0)
-                    popularity_int = _safe_int(popularity, default=0)
-                    
-                    # Validation: valid if has URL OR has tracks OR albums OR sufficient followers
-                    has_tracks = tracks_count > 0
-                    has_albums = albums_count > 0
-                    has_sufficient_followers = followers_int >= 10 and popularity_int >= 5
-                    has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
-                    
-                    # Reject if: no valid content OR venue/event with Spotify
-                    if not has_valid_content or is_venue_or_event:
-                        spotify = None  # Remove empty/invalid Spotify data
-                
-                # Ensure JSONB fields are dicts or None (not strings)
-                entities.append(Entity(
-                    entity_id=str(row['entity_id']),
-                    name=row['name'],
-                    entity_type=row['entity_type'],
-                    confidence=row.get('confidence'),
-                    is_musical=row.get('is_musical', False),
-                    description=row.get('description'),
-                    event_role=row.get('event_role'),
-                    social_media=social_media if isinstance(social_media, dict) else None,
-                    google_places=google_places if isinstance(google_places, dict) else None,
-                    spotify=spotify if isinstance(spotify, dict) else None,
-                    google_kg=google_kg if isinstance(google_kg, dict) else None,
-                    enriched_at=row.get('enriched_at')
-                ))
-            
-            # Separate performers and venue using enum normalization
-            # Performers = entities that are NOT venues or events
-            venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
-            performers_raw = [
-                e for e in entities 
-                if not EntityType.normalize(e.entity_type).is_venue
-                and e.entity_type.lower() != 'event'
-            ]
-            
-            # Deduplicate performers by name (case-insensitive) for multi-day events
-            # Keep the entity with the highest confidence or most enrichment data
-            seen_names = {}
-            performers = []
-            for performer in performers_raw:
-                name_lower = performer.name.lower().strip()
-                if name_lower in seen_names:
-                    # Compare with existing entity - keep the one with more enrichment data
-                    existing = seen_names[name_lower]
-                    # Prefer entity with more enrichment data (has description, social_media, spotify, etc.)
-                    existing_score = sum([
-                        1 if existing.description else 0,
-                        1 if existing.social_media else 0,
-                        1 if existing.spotify else 0,
-                        1 if existing.google_kg else 0,
-                        existing.confidence or 0
-                    ])
-                    new_score = sum([
-                        1 if performer.description else 0,
-                        1 if performer.social_media else 0,
-                        1 if performer.spotify else 0,
-                        1 if performer.google_kg else 0,
-                        performer.confidence or 0
-                    ])
-                    # Keep the one with higher score
-                    if new_score > existing_score:
-                        # Replace existing with new one
-                        idx = performers.index(existing)
-                        performers[idx] = performer
-                        seen_names[name_lower] = performer
-                    # Otherwise, skip this duplicate
+                user_provided_urls = self._parse_json(user_provided_urls_raw)
+                if isinstance(user_provided_urls, list):
+                    user_provided_urls = [str(url) for url in user_provided_urls]
                 else:
-                    seen_names[name_lower] = performer
-                    performers.append(performer)
+                    user_provided_urls = None
+        
+        # Build Poster object
+        poster = Poster(
+            poster_id=poster_id,
+            file_path=event_row['file_path'],
+            status=event_row['status'],
+            poster_text=event_row.get('poster_text'),
+            overall_theme=event_row.get('overall_theme'),
+            visual_style=event_row.get('visual_style'),
+            atmosphere=event_row.get('atmosphere'),
+            atmosphere_tags=event_row.get('atmosphere_tags'),
+            target_audience=event_row.get('target_audience'),
+            audience_tags=event_row.get('audience_tags'),
+            website_url=event_row.get('website_url'),
+            website_source=event_row.get('website_source'),
+            user_provided_urls=user_provided_urls,
+            ticketing_url=event_row.get('ticketing_url'),
+            enriched_at=event_row.get('enriched_at'),
+            uploaded_by=event_row.get('uploaded_by')
+        )
+        
+        # Parse pricing
+        pricing_value = self._parse_json(event_row.get('pricing'))
+        
+        # Parse vision_context
+        vision_context = None
+        vc_raw = event_row.get('vision_context')
+        if vc_raw:
+            vc_data = self._parse_json(vc_raw)
+            if vc_data and isinstance(vc_data, dict):
+                try:
+                    vision_context = VisionContext(
+                        event_type=vc_data.get('event_type'),
+                        overall_theme=vc_data.get('overall_theme'),
+                        visual_style=vc_data.get('visual_style'),
+                        atmosphere_tags=vc_data.get('atmosphere_tags'),
+                        audience_tags=vc_data.get('audience_tags'),
+                        genre_hints=vc_data.get('genre_hints'),
+                        movement_tags=vc_data.get('movement_tags'),
+                        art_style_tags=vc_data.get('art_style_tags'),
+                        notable_clues=vc_data.get('notable_clues')
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to parse vision_context: {e}, data: {vc_data}")
+        
+        # Build Event object
+        event = None
+        if event_row['event_id'] is not None and event_row['title'] is not None:
+            from zoneinfo import ZoneInfo
             
-            logger.info(f"📊 Event detail loaded: {len(entities)} entities total, {len(performers)} performers, {len(venues)} venues")
-            logger.info(f"   Confidence threshold: >= {CONFIDENCE_THRESHOLD}")
+            event_datetime = event_row.get('event_datetime')
+            if event_datetime and hasattr(event_datetime, 'tzinfo'):
+                if event_datetime.tzinfo is None:
+                    event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
+                event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
             
-            # Generate signed URL
-            poster_url = self.get_signed_url(event_row['file_path'])
+            # Use aggregated all_event_datetimes if available (from get_event_detail),
+            # otherwise use event_datetimes from single event row
+            event_datetimes_raw = event_row.get('all_event_datetimes') or event_row.get('event_datetimes')
+            event_datetimes = None
+            if event_datetimes_raw:
+                converted_datetimes = []
+                for dt in event_datetimes_raw:
+                    if dt and hasattr(dt, 'tzinfo'):
+                        if dt.tzinfo is None:
+                            dt = dt.replace(tzinfo=ZoneInfo('UTC'))
+                        converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
+                    else:
+                        converted_datetimes.append(dt)
+                # Deduplicate by date to prevent duplicate date badges for same-day events
+                event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
             
-            return EventDetail(
-                poster=poster,
-                event=event,
-                performers=performers,
-                venue=venues[0] if venues else None,
-                poster_url=poster_url,
-                vision_context=vision_context
+            event = Event(
+                event_id=str(event_row['event_id']),
+                title=event_row['title'],
+                description=event_row.get('description'),
+                schedule=event_row.get('schedule'),
+                event_datetime=event_datetime,
+                event_datetimes=event_datetimes,
+                location=event_row.get('location'),
+                performers=event_row.get('performers'),
+                pricing=pricing_value,
+                event_page_url=event_row.get('event_page_url'),
+                is_recurring=event_row.get('is_recurring', False),
+                recurrence_pattern=event_row.get('recurrence_pattern'),
+                is_multi_day=event_row.get('is_multi_day', False),
+                is_series_instance=event_row.get('is_series_instance', False),
+                series_name=event_row.get('series_name'),
+                is_cancelled=event_row.get('is_cancelled', False),
+                is_sold_out=event_row.get('is_sold_out', False),
+                is_postponed=event_row.get('is_postponed', False)
             )
+        else:
+            event = Event(
+                event_id='placeholder',
+                title='Event Information Pending',
+                description='Event details are being processed.',
+                schedule=None,
+                event_datetime=None,
+                event_datetimes=None,
+                location=None,
+                performers=None,
+                pricing=None,
+                event_page_url=None
+            )
+        
+        # Build Entity objects
+        entities = []
+        for row in entity_rows:
+            social_media = self._parse_json(row.get('social_media_text'))
+            google_places = self._parse_json(row.get('google_places_text'))
+            spotify = self._parse_json(row.get('spotify_text'))
+            google_kg = self._parse_json(row.get('google_kg_text'))
+            
+            entity_type_normalized = row['entity_type'].lower()
+            is_venue_or_event = 'venue' in entity_type_normalized or 'event' in entity_type_normalized
+            
+            if spotify and isinstance(spotify, dict):
+                spotify_url = spotify.get('url')
+                has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
+                
+                top_tracks = spotify.get('top_tracks', [])
+                if isinstance(top_tracks, dict):
+                    top_tracks = top_tracks.get('tracks', [])
+                albums = spotify.get('albums', [])
+                if isinstance(albums, dict):
+                    albums = albums.get('items', [])
+                followers = spotify.get('followers', 0)
+                if isinstance(followers, dict):
+                    followers = followers.get('total', 0)
+                popularity = spotify.get('popularity', 0)
+                
+                tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
+                albums_count = len(albums) if isinstance(albums, list) else 0
+                followers_int = _safe_int(followers, default=0)
+                popularity_int = _safe_int(popularity, default=0)
+                
+                has_tracks = tracks_count > 0
+                has_albums = albums_count > 0
+                has_sufficient_followers = followers_int >= 10 and popularity_int >= 5
+                has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
+                
+                if not has_valid_content or is_venue_or_event:
+                    spotify = None
+            
+            entities.append(Entity(
+                entity_id=str(row['entity_id']),
+                name=row['name'],
+                entity_type=row['entity_type'],
+                confidence=row.get('confidence'),
+                is_musical=row.get('is_musical', False),
+                description=row.get('description'),
+                event_role=row.get('event_role'),
+                social_media=social_media if isinstance(social_media, dict) else None,
+                google_places=google_places if isinstance(google_places, dict) else None,
+                spotify=spotify if isinstance(spotify, dict) else None,
+                google_kg=google_kg if isinstance(google_kg, dict) else None,
+                enriched_at=row.get('enriched_at')
+            ))
+        
+        # Separate performers and venue
+        venues = [e for e in entities if EntityType.normalize(e.entity_type).is_venue]
+        performers_raw = [
+            e for e in entities 
+            if not EntityType.normalize(e.entity_type).is_venue
+            and e.entity_type.lower() != 'event'
+        ]
+        
+        # Deduplicate performers by name
+        seen_names = {}
+        performers = []
+        for performer in performers_raw:
+            name_lower = performer.name.lower().strip()
+            if name_lower in seen_names:
+                existing = seen_names[name_lower]
+                existing_score = sum([
+                    1 if existing.description else 0,
+                    1 if existing.social_media else 0,
+                    1 if existing.spotify else 0,
+                    1 if existing.google_kg else 0,
+                    existing.confidence or 0
+                ])
+                new_score = sum([
+                    1 if performer.description else 0,
+                    1 if performer.social_media else 0,
+                    1 if performer.spotify else 0,
+                    1 if performer.google_kg else 0,
+                    performer.confidence or 0
+                ])
+                if new_score > existing_score:
+                    idx = performers.index(existing)
+                    performers[idx] = performer
+                    seen_names[name_lower] = performer
+            else:
+                seen_names[name_lower] = performer
+                performers.append(performer)
+        
+        # Generate signed URL
+        poster_url = self.get_signed_url(event_row['file_path'])
+        
+        return EventDetail(
+            poster=poster,
+            event=event,
+            performers=performers,
+            venue=venues[0] if venues else None,
+            poster_url=poster_url,
+            vision_context=vision_context
+        )
+    
+    async def get_events_batch(self, poster_ids: list[str]) -> dict[str, EventDetail]:
+        """
+        Fetch multiple events in a single database query.
+
+        Uses WHERE poster_id = ANY($1) for efficient batch retrieval.
+        Returns a dictionary mapping poster_id to EventDetail.
+
+        @type poster_ids: list[str]
+        @param poster_ids: List of poster UUIDs to fetch (max 10)
+
+        @rtype: dict[str, EventDetail]
+        @return: Dictionary of poster_id -> EventDetail (missing IDs are omitted)
+        """
+        if not poster_ids:
+            return {}
+
+        # Limit batch size to prevent abuse
+        poster_ids = poster_ids[:10]
+
+        async with self.pool.acquire() as conn:
+            # Fetch all posters, events, and vision data in one query
+            # Aggregate all event_datetimes for each poster
+            event_rows = await conn.fetch("""
+                SELECT DISTINCT ON (p.poster_id)
+                    p.poster_id, p.file_path, p.status,
+                    p.poster_text, p.overall_theme, p.visual_style,
+                    p.target_audience, p.atmosphere,
+                    p.atmosphere_tags, p.audience_tags,
+                    p.website_url, p.website_source,
+                    p.user_provided_urls, p.ticketing_url,
+                    p.enriched_at, p.uploaded_by,
+                    e.event_id, e.title, e.description,
+                    e.schedule, e.event_datetime, e.event_datetimes,
+                    e.location, e.performers, e.pricing,
+                    e.is_recurring, e.recurrence_pattern,
+                    e.is_multi_day, e.is_series_instance, e.series_name,
+                    e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
+                    v.vision_context,
+                    -- Aggregate all event_datetimes for this poster
+                    (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                     FROM events e2 
+                     WHERE e2.poster_id = p.poster_id 
+                     AND e2.event_datetime IS NOT NULL) as all_event_datetimes
+                FROM posters p
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.poster_id = ANY($1)
+                    AND p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                ORDER BY p.poster_id, e.event_datetime NULLS LAST, e.event_id
+            """, poster_ids)
+
+            if not event_rows:
+                return {}
+
+            # Get all entities for these posters in one query
+            found_poster_ids = [str(row['poster_id']) for row in event_rows]
+            entity_rows = await conn.fetch("""
+                SELECT
+                    poster_id,
+                    entity_id, name, entity_type, confidence,
+                    is_musical, description, event_role, search_query,
+                    social_media::text as social_media_text,
+                    google_places::text as google_places_text,
+                    spotify::text as spotify_text,
+                    google_kg::text as google_kg_text,
+                    enriched_at
+                FROM entities
+                WHERE poster_id = ANY($1)
+                AND (confidence IS NULL OR confidence >= $2)
+                ORDER BY poster_id, confidence DESC NULLS LAST
+            """, found_poster_ids, CONFIDENCE_THRESHOLD)
+
+            # Group entities by poster_id
+            entities_by_poster: dict[str, list] = {}
+            for row in entity_rows:
+                pid = str(row['poster_id'])
+                if pid not in entities_by_poster:
+                    entities_by_poster[pid] = []
+                entities_by_poster[pid].append(row)
+
+            # Build EventDetail for each poster (reuse existing parsing logic)
+            results = {}
+            # Group event_rows by poster_id (take first event per poster)
+            seen_posters = set()
+            for event_row in event_rows:
+                poster_id = str(event_row['poster_id'])
+                if poster_id in seen_posters:
+                    continue  # Skip if we already processed this poster
+                seen_posters.add(poster_id)
+                
+                entity_list = entities_by_poster.get(poster_id, [])
+                event_detail = self._build_event_detail(event_row, entity_list)
+                if event_detail:
+                    results[poster_id] = event_detail
+
+            logger.info(f"📦 Batch fetched {len(results)} events from {len(poster_ids)} requested")
+            return results
     
     async def verify_poster_ownership(self, poster_id: str, user_email: str) -> bool:
         """
