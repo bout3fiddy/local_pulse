@@ -1185,7 +1185,6 @@
 }
 
 /* Body lock - simpler, no position:fixed on body (works in portrait and landscape) */
-.is-mobile-device body.has-expanded-mobile-card,
 body.is-mobile-device.has-expanded-mobile-card {
     overflow: hidden;
     /* DO NOT use position: fixed on body - causes scroll jump */
