@@ -25,6 +25,53 @@ settings = get_settings()
 CONFIDENCE_THRESHOLD = 0.70
 
 
+def _deduplicate_datetimes_by_date(datetimes: List[Any]) -> List[Any]:
+    """
+    Deduplicate datetime objects by date, keeping the earliest timestamp for each unique date.
+    
+    When multiple events occur on the same calendar day (e.g., matinee and evening shows),
+    this function ensures only one datetime per date is returned. This prevents duplicate
+    date badges in the UI when rendering multi-day events.
+    
+    @type datetimes: List[Any]
+    @param datetimes: List of datetime objects (may include None values)
+    
+    @rtype: List[Any]
+    @return: Deduplicated list of datetimes, one per unique date, sorted chronologically
+    """
+    if not datetimes:
+        return []
+    
+    # Group datetimes by date (year-month-day), keeping the earliest timestamp for each date
+    date_map: Dict[Tuple[int, int, int], Any] = {}
+    
+    for dt in datetimes:
+        if dt is None:
+            continue
+        
+        # Extract date components (year, month, day)
+        # Use date() method if available (standard datetime objects), otherwise fall back to attributes
+        try:
+            if hasattr(dt, 'date') and callable(getattr(dt, 'date', None)):
+                date_obj = dt.date()
+                date_key = (date_obj.year, date_obj.month, date_obj.day)
+            elif hasattr(dt, 'year') and hasattr(dt, 'month') and hasattr(dt, 'day'):
+                date_key = (dt.year, dt.month, dt.day)
+            else:
+                # If it's not a datetime-like object, skip it
+                continue
+        except (AttributeError, TypeError):
+            # Skip invalid datetime objects
+            continue
+        
+        # Keep the earliest timestamp for each date
+        if date_key not in date_map or dt < date_map[date_key]:
+            date_map[date_key] = dt
+    
+    # Return sorted list of unique dates (one timestamp per date)
+    return sorted(date_map.values())
+
+
 def _safe_int(value: Any, default: int = 0) -> int:
     """
     Safely convert a value to an integer, handling non-numeric strings and edge cases.
@@ -713,7 +760,8 @@ class Database:
                             converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
                         else:
                             converted_datetimes.append(dt)
-                    event_datetimes = converted_datetimes if converted_datetimes else None
+                    # Deduplicate by date to prevent duplicate date badges for same-day events
+                    event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
                 
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
@@ -1013,7 +1061,8 @@ class Database:
                         converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
                     else:
                         converted_datetimes.append(dt)
-                event_datetimes = converted_datetimes if converted_datetimes else None
+                # Deduplicate by date to prevent duplicate date badges for same-day events
+                event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
             
             event = Event(
                 event_id=str(event_row['event_id']),
