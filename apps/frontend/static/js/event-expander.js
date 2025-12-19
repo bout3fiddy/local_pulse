@@ -843,64 +843,6 @@
         // Show loading state
         showLoadingState(expansionContent);
         
-        // Fetch event data (use cache if available)
-        // For multi-date events, use event_id in cache key
-        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
-        let eventData;
-            if (expansionDataCache.has(cacheKey)) {
-                eventData = expansionDataCache.get(cacheKey);
-                populateExpansionContent(expansionContent, eventData);
-                
-                // Check if user can edit and show edit button
-                if (window.EditMode) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = expansionContent.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
-                            editBtn.style.display = 'none';
-                        }
-                    }
-                }
-            } else {
-            try {
-                eventData = await fetchEventData(posterId, eventId);
-                if (eventData) {
-                    expansionDataCache.set(cacheKey, eventData);
-                    populateExpansionContent(expansionContent, eventData);
-                    
-                    // Check if user can edit and show edit button
-                    if (window.EditMode) {
-                        const canEdit = await window.EditMode.checkCanEdit(posterId);
-                        const editBtn = expansionContent.querySelector('.edit-event-btn');
-                        if (editBtn) {
-                            if (canEdit) {
-                                editBtn.style.display = 'block';
-                                editBtn.onclick = (e) => {
-                                    e.stopPropagation();
-                                    window.EditMode.enterEditMode(posterId, eventData);
-                                };
-                            } else {
-                                editBtn.style.display = 'none';
-                            }
-                        }
-                    }
-                } else {
-                    showErrorState(expansionContent, cardIdentifier);
-                    return;
-                }
-            } catch (error) {
-                console.error('Failed to fetch event data:', error);
-                showErrorState(expansionContent, cardIdentifier);
-                return;
-            }
-        }
-        
         // Check grid position for edge handling using geometric detection
         // Calculate now but apply in RAF to batch all layout changes
         const { isRightEdge, needsRepositioning, startColumn, rowNumber } = getGridPosition(wrapper);
@@ -913,6 +855,7 @@
         
         // Batch ALL layout changes in a single requestAnimationFrame to prevent double reflow
         // This ensures grid positioning, has-expanded-card, and is-expanded are applied together
+        // CRITICAL: Apply expansion classes IMMEDIATELY (before async data operations) to prevent lag
         requestAnimationFrame(() => {
             // Apply grid positioning (must happen in same frame as expansion)
             if (isRightEdge) {
@@ -948,6 +891,50 @@
         // Extract posterId from cardIdentifier for URL hash
         const posterIdForHash = cardIdentifier.includes(':') ? cardIdentifier.split(':')[0] : cardIdentifier;
         updateUrlHash(posterIdForHash);
+        
+        // Load event data asynchronously AFTER expansion classes are applied
+        // This prevents blocking the visual expansion animation
+        // For multi-date events, use event_id in cache key
+        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
+        
+        (async () => {
+            try {
+                let eventData;
+                if (expansionDataCache.has(cacheKey)) {
+                    eventData = expansionDataCache.get(cacheKey);
+                    populateExpansionContent(expansionContent, eventData);
+                } else {
+                    eventData = await fetchEventData(posterId, eventId);
+                    if (eventData) {
+                        expansionDataCache.set(cacheKey, eventData);
+                        populateExpansionContent(expansionContent, eventData);
+                    } else {
+                        showErrorState(expansionContent, cardIdentifier);
+                        return;
+                    }
+                }
+                
+                // Check if user can edit and show edit button (async, after expansion)
+                if (window.EditMode && eventData) {
+                    const canEdit = await window.EditMode.checkCanEdit(posterId);
+                    const editBtn = expansionContent.querySelector('.edit-event-btn');
+                    if (editBtn) {
+                        if (canEdit) {
+                            editBtn.style.display = 'block';
+                            editBtn.onclick = (e) => {
+                                e.stopPropagation();
+                                window.EditMode.enterEditMode(posterId, eventData);
+                            };
+                        } else {
+                            editBtn.style.display = 'none';
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load event data:', error);
+                showErrorState(expansionContent, cardIdentifier);
+            }
+        })();
     }
     
     /**
