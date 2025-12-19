@@ -1071,6 +1071,22 @@
     display: none !important;
 }
 
+/* Show overlay when mobile device is detected (works in portrait AND landscape) */
+.is-mobile-device .mobile-event-overlay.is-visible {
+    display: flex !important;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--bg-secondary);
+    z-index: var(--z-overlay-content);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+}
+
 /* Mobile Responsive */
 @media (max-width: 968px) {
     .expanded-content-inner {
@@ -1099,101 +1115,90 @@
         position: relative;
     }
     
-    /* Mobile overlay - DIRECT CHILD OF BODY, no nesting */
-    .mobile-event-overlay {
-        display: none !important;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: var(--bg-secondary);
-        z-index: var(--z-overlay-content);
-        overflow-y: auto;
-        overflow-x: hidden;
-        -webkit-overflow-scrolling: touch;
-        /* NO width/height - let inset handle it */
-    }
-    
-    .mobile-event-overlay.is-visible {
-        display: flex !important;
-        flex-direction: column;
-    }
-    
-    .mobile-overlay-content {
-        flex: 1;
-        padding: 1em;
-        padding-top: calc(3.5em + env(safe-area-inset-top, 0px));
-        padding-right: calc(1em + env(safe-area-inset-right, 0px));
-        padding-bottom: calc(1em + env(safe-area-inset-bottom, 0px));
-        padding-left: calc(1em + env(safe-area-inset-left, 0px));
-        overflow-y: auto;
-        overflow-x: hidden;
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 100%;
-        word-wrap: break-word;
-        overflow-wrap: break-word;
-    }
-    
-    .mobile-overlay-close {
-        position: fixed;
-        top: calc(1em + env(safe-area-inset-top, 0px));
-        right: calc(1em + env(safe-area-inset-right, 0px));
-        background: var(--bg-primary);
-        border: 2px solid var(--border-color);
-        color: var(--fg-secondary);
-        font-size: var(--font-size-3xl);
-        cursor: pointer;
-        width: 40px;
-        height: 40px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: var(--transition-base);
-        z-index: var(--z-modal);
-        font-family: 'Berkeley Mono';
-        border-radius: var(--radius-md);
-        padding: 0;
-        line-height: 1;
-    }
+    /* Portrait-specific responsive adjustments for mobile overlay */
+    /* Base positioning is defined in .is-mobile-device .mobile-event-overlay.is-visible above */
+}
 
-    /* Remove triangle from mobile close button */
-    .mobile-overlay-close::before {
-        content: '' !important;
-        display: none !important;
-    }
+/* Mobile overlay styles that work in both portrait and landscape */
+/* These are scoped to device class, not viewport width */
+.is-mobile-device .mobile-overlay-content {
+    flex: 1;
+    padding: 1em;
+    padding-top: calc(3.5em + env(safe-area-inset-top, 0px));
+    padding-right: calc(1em + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(1em + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(1em + env(safe-area-inset-left, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+    
+.is-mobile-device .mobile-overlay-close {
+    position: fixed;
+    top: calc(1em + env(safe-area-inset-top, 0px));
+    right: calc(1em + env(safe-area-inset-right, 0px));
+    background: var(--bg-primary);
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: var(--font-size-3xl);
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-base);
+    z-index: var(--z-modal);
+    font-family: 'Berkeley Mono';
+    border-radius: var(--radius-md);
+    padding: 0;
+    line-height: 1;
+}
 
-    .mobile-overlay-close:hover {
-        border-color: var(--accent-red);
-        color: var(--accent-red);
-        background: var(--bg-secondary);
-        transform: rotate(90deg);
-        box-shadow: none !important; /* Override base .btn:hover glow */
-    }
+/* Remove triangle from mobile close button */
+.is-mobile-device .mobile-overlay-close::before {
+    content: '' !important;
+    display: none !important;
+}
 
-    .mobile-overlay-close:active {
-        transform: scale(0.95);
-    }
-    
-    /* Hide other cards when overlay is visible */
-    .poster-wall.has-expanded-mobile .poster-card-wrapper {
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.3s ease;
-    }
-    
-    /* Body lock - simpler, no position:fixed on body */
-    body.has-expanded-mobile-card {
-        overflow: hidden;
-        /* DO NOT use position: fixed on body - causes scroll jump */
-    }
-    
-    /* Ensure all content containers respect viewport width */
-    .mobile-event-overlay * {
-        box-sizing: border-box;
-        max-width: 100%;
-    }
+.is-mobile-device .mobile-overlay-close:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    background: var(--bg-secondary);
+    transform: rotate(90deg);
+    box-shadow: none !important; /* Override base .btn:hover glow */
+}
+
+.is-mobile-device .mobile-overlay-close:active {
+    transform: scale(0.95);
+}
+
+/* Hide other cards when overlay is visible (works in portrait and landscape) */
+.is-mobile-device .poster-wall.has-expanded-mobile .poster-card-wrapper {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+/* Body lock - simpler, no position:fixed on body (works in portrait and landscape) */
+.is-mobile-device body.has-expanded-mobile-card,
+body.is-mobile-device.has-expanded-mobile-card {
+    overflow: hidden;
+    /* DO NOT use position: fixed on body - causes scroll jump */
+}
+
+/* Ensure all content containers respect viewport width */
+.is-mobile-device .mobile-event-overlay * {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+@media (max-width: 768px) {
+    /* Portrait-specific responsive adjustments */
     
     /* Mobile-specific info row - use modifier class instead of !important */
     .expanded-info-row--mobile {
@@ -1204,13 +1209,13 @@
         max-width: 100%;
     }
     
-    .mobile-event-overlay .expanded-info-label {
+    .is-mobile-device .mobile-event-overlay .expanded-info-label {
         min-width: 0 !important;
         font-size: 0.7em !important;
         flex-shrink: 0;
     }
     
-    .mobile-event-overlay .expanded-info-value {
+    .is-mobile-device .mobile-event-overlay .expanded-info-value {
         min-width: 0;
         word-wrap: break-word;
         overflow-wrap: break-word;
@@ -1218,8 +1223,8 @@
     }
     
     /* Ensure text elements wrap properly */
-    .mobile-event-overlay .expanded-event-description,
-    .mobile-event-overlay .expanded-artist-description {
+    .is-mobile-device .mobile-event-overlay .expanded-event-description,
+    .is-mobile-device .mobile-event-overlay .expanded-artist-description {
         word-wrap: break-word;
         overflow-wrap: break-word;
         white-space: normal;
@@ -1228,25 +1233,25 @@
     }
     
     /* Ensure all sections respect width */
-    .mobile-event-overlay .expanded-info-table,
-    .mobile-event-overlay .expanded-venue-section,
-    .mobile-event-overlay .expanded-artists-section,
-    .mobile-event-overlay .expanded-artist-item {
+    .is-mobile-device .mobile-event-overlay .expanded-info-table,
+    .is-mobile-device .mobile-event-overlay .expanded-venue-section,
+    .is-mobile-device .mobile-event-overlay .expanded-artists-section,
+    .is-mobile-device .mobile-event-overlay .expanded-artist-item {
         width: 100%;
         max-width: 100%;
         box-sizing: border-box;
     }
     
     /* Fix iframe overflow */
-    .mobile-event-overlay .expanded-spotify-embed,
-    .mobile-event-overlay .expanded-spotify-embed iframe {
+    .is-mobile-device .mobile-event-overlay .expanded-spotify-embed,
+    .is-mobile-device .mobile-event-overlay .expanded-spotify-embed iframe {
         max-width: 100%;
         box-sizing: border-box;
     }
     
     /* Fix links and buttons */
-    .mobile-event-overlay a,
-    .mobile-event-overlay button {
+    .is-mobile-device .mobile-event-overlay a,
+    .is-mobile-device .mobile-event-overlay button {
         max-width: 100%;
         word-wrap: break-word;
         overflow-wrap: break-word;
@@ -1292,7 +1297,7 @@
     }
     
     /* Center error in mobile overlay - ensure it's centered both horizontally and vertically */
-    .mobile-event-overlay .expanded-error {
+    .is-mobile-device .mobile-event-overlay .expanded-error {
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1305,8 +1310,8 @@
     }
     
     /* When error is present, center the content container */
-    .mobile-event-overlay .mobile-overlay-content:only-child,
-    .mobile-event-overlay .mobile-overlay-content:has(.expanded-error) {
+    .is-mobile-device .mobile-event-overlay .mobile-overlay-content:only-child,
+    .is-mobile-device .mobile-event-overlay .mobile-overlay-content:has(.expanded-error) {
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1329,14 +1334,14 @@
         font-size: var(--font-size-sm);
     }
     
-    .mobile-event-overlay .expanded-share-container {
+    .is-mobile-device .mobile-event-overlay .expanded-share-container {
         width: 100%;
         display: flex;
         gap: 0.5em;
         justify-content: flex-end;
     }
     
-    .mobile-event-overlay .expanded-share-btn {
+    .is-mobile-device .mobile-event-overlay .expanded-share-btn {
         min-width: 140px;
         max-width: 200px;
     }
