@@ -26,6 +26,42 @@
     // These values are used for geometric calculations
     let CSS_VARS = null;
     
+    // =============================================================================
+    // EARLY HASH FETCH - Start API call immediately for direct poster links
+    // This runs BEFORE DOMContentLoaded to parallelize fetch with page load
+    // =============================================================================
+    let earlyHashFetchPromise = null;
+    let earlyHashPosterId = null;
+    
+    (function initEarlyHashFetch() {
+        const hash = window.location.hash.slice(1);
+        if (!hash) return;
+        
+        // Only handle UUID format (poster=UUID) - slug format needs DOM to resolve
+        const uuidMatch = hash.match(/^poster=([a-f0-9-]{36})$/i);
+        if (uuidMatch) {
+            earlyHashPosterId = uuidMatch[1];
+            earlyHashFetchPromise = fetch(`/api/events/${earlyHashPosterId}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null);
+        }
+        
+        // For slug format (#city-event-name), we need to wait for DOM
+        // A future optimization could add a /api/events/by-slug/{slug} endpoint
+    })();
+    
+    // Prefetch configuration
+    const PREFETCH_CONFIG = {
+        hoverDelay: 150,           // ms to wait before prefetching on hover
+        adjacentCount: 3,          // Number of adjacent cards to prefetch
+        batchEnabled: true,        // Use batch API for adjacent cards
+        enabled: true              // Master feature flag
+    };
+    
+    // Track active prefetch operations
+    let activeBatchPrefetch = null;  // Promise for current batch request
+    let hoverPrefetchTimeout = null;
+    
     function initCssVars() {
         const styles = getComputedStyle(document.documentElement);
         CSS_VARS = {
@@ -307,8 +343,22 @@
             });
         }
         
+        // Set up hover-based prefetching for desktop
+        setupHoverPrefetch();
+        
+        // Set up date badge animation for multi-day events
+        setupDateBadgeAnimation();
+        
         // Handle viewport resize - cleanup mobile overlay when transitioning to desktop
         window.addEventListener('resize', handleViewportChange);
+    }
+    
+    /**
+     * Set up date badge animation for multi-day events.
+     * No longer needed - all dates are displayed horizontally.
+     */
+    function setupDateBadgeAnimation() {
+        // All dates are now displayed horizontally, no animation needed
     }
     
     /**
@@ -380,9 +430,6 @@
                 return;
             }
             
-            // Get event_id for multi-date events
-            const eventId = wrapper.dataset.eventId || null;
-            
             // Ignore clicks when text is selected (prevents card collapse when copying text)
             const selection = window.getSelection();
             if (selection && selection.toString().trim().length > 0) {
@@ -396,7 +443,7 @@
             // Check if clicking on View Details button (handle it specially)
             if (target.closest('.poster-view-details-btn')) {
                 wrapper.classList.remove('is-previewed');
-                expandCard(posterId, eventId);
+                expandCard(posterId);
                 return;
             }
             
@@ -424,8 +471,8 @@
                 return;
             }
             
-            // Use posterId:eventId format for multi-date events, otherwise just posterId
-            const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
+            // Use posterId as card identifier
+            const cardIdentifier = posterId;
             
             // Don't process clicks inside expansion container - let users interact with content
             if (target.closest('.poster-expansion-content') ||
@@ -454,7 +501,7 @@
             if (e.preventDefault) e.preventDefault();
             if (e.stopPropagation) e.stopPropagation();
             
-            log(`✅ Card clicked: ${posterId}${eventId ? ' (event_id: ' + eventId + ')' : ''}, currently expanded: ${currentlyExpandedId}`);
+            log(`✅ Card clicked: ${posterId}, currently expanded: ${currentlyExpandedId}`);
             
             // For touch devices (no hover), implement two-tap behavior
             if (!hasHover) {
@@ -463,6 +510,10 @@
                     clearAllPreviews();
                     wrapper.classList.add('is-previewed');
                     log('📱 First tap: showing preview');
+                    
+                    // Prefetch data (with adjacent cards) while user sees the preview
+                    prefetchEventData(posterId, wrapper);
+                    
                     return; // Don't expand yet
                 }
                 // If card IS previewed, expand it (second tap)
@@ -474,10 +525,10 @@
                 log('📉 Collapsing previous card, then expanding new one');
                 collapseCard(currentlyExpandedId);
                 // Wait for collapse animation before expanding new one
-                setTimeout(() => expandCard(posterId, eventId), 300);
+                setTimeout(() => expandCard(posterId), 300);
             } else {
                 log('📈 Expanding card');
-                expandCard(posterId, eventId);
+                expandCard(posterId);
             }
         } catch (error) {
             console.error('❌ Error in handleCardClick:', error, error.stack);
@@ -654,25 +705,15 @@
     
     /**
      * Expand a poster card.
-     * 
+     *
      * @type posterId: string
      * @param posterId: Poster ID to expand
-     * @type eventId: string|null
-     * @param eventId: Optional event ID for multi-date events
      */
-    async function expandCard(posterId, eventId = null) {
-        // For multi-date events, use event_id to find the specific card
-        let wrapper;
-        if (eventId) {
-            wrapper = document.querySelector(`[data-poster-id="${posterId}"][data-event-id="${eventId}"]`);
-        } else {
-            wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
-        }
+    async function expandCard(posterId) {
+        const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
         if (!wrapper) return;
         
-        // Use posterId:eventId format for multi-date events, otherwise just posterId
-        const cardIdentifier = eventId ? `${posterId}:${eventId}` : posterId;
-        currentlyExpandedId = cardIdentifier;
+        currentlyExpandedId = posterId;
         
         // Mobile: Use overlay (portal to body, not nested flip)
         if (isMobileDevice()) {
@@ -719,8 +760,7 @@
             }
             
             // Fetch event data (use cache if available)
-            // For multi-date events, use event_id in cache key
-            const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
+            const cacheKey = posterId;
             let eventData;
             if (expansionDataCache.has(cacheKey)) {
                 eventData = expansionDataCache.get(cacheKey);
@@ -744,7 +784,7 @@
                 }
             } else {
                 try {
-                    eventData = await fetchEventData(posterId, eventId);
+                    eventData = await fetchEventData(posterId);
                     if (eventData) {
                         expansionDataCache.set(cacheKey, eventData);
                         populateMobileBackContent(overlay, eventData);
@@ -766,18 +806,18 @@
                             }
                         }
                     } else {
-                        showMobileErrorState(overlay, cardIdentifier);
+                        showMobileErrorState(overlay, posterId);
                         return;
                     }
                 } catch (error) {
                     console.error('Failed to fetch event data:', error);
-                    showMobileErrorState(overlay, cardIdentifier);
+                    showMobileErrorState(overlay, posterId);
                     return;
                 }
             }
             
             // Update URL hash
-            updateUrlHash(cardIdentifier);
+            updateUrlHash(posterId);
             return;
         }
         
@@ -800,64 +840,6 @@
         // Show loading state
         showLoadingState(expansionContent);
         
-        // Fetch event data (use cache if available)
-        // For multi-date events, use event_id in cache key
-        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
-        let eventData;
-            if (expansionDataCache.has(cacheKey)) {
-                eventData = expansionDataCache.get(cacheKey);
-                populateExpansionContent(expansionContent, eventData);
-                
-                // Check if user can edit and show edit button
-                if (window.EditMode) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = expansionContent.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
-                            editBtn.style.display = 'none';
-                        }
-                    }
-                }
-            } else {
-            try {
-                eventData = await fetchEventData(posterId, eventId);
-                if (eventData) {
-                    expansionDataCache.set(cacheKey, eventData);
-                    populateExpansionContent(expansionContent, eventData);
-                    
-                    // Check if user can edit and show edit button
-                    if (window.EditMode) {
-                        const canEdit = await window.EditMode.checkCanEdit(posterId);
-                        const editBtn = expansionContent.querySelector('.edit-event-btn');
-                        if (editBtn) {
-                            if (canEdit) {
-                                editBtn.style.display = 'block';
-                                editBtn.onclick = (e) => {
-                                    e.stopPropagation();
-                                    window.EditMode.enterEditMode(posterId, eventData);
-                                };
-                            } else {
-                                editBtn.style.display = 'none';
-                            }
-                        }
-                    }
-                } else {
-                    showErrorState(expansionContent, cardIdentifier);
-                    return;
-                }
-            } catch (error) {
-                console.error('Failed to fetch event data:', error);
-                showErrorState(expansionContent, cardIdentifier);
-                return;
-            }
-        }
-        
         // Check grid position for edge handling using geometric detection
         // Calculate now but apply in RAF to batch all layout changes
         const { isRightEdge, needsRepositioning, startColumn, rowNumber } = getGridPosition(wrapper);
@@ -870,6 +852,7 @@
         
         // Batch ALL layout changes in a single requestAnimationFrame to prevent double reflow
         // This ensures grid positioning, has-expanded-card, and is-expanded are applied together
+        // CRITICAL: Apply expansion classes IMMEDIATELY (before async data operations) to prevent lag
         requestAnimationFrame(() => {
             // Apply grid positioning (must happen in same frame as expansion)
             if (isRightEdge) {
@@ -902,29 +885,60 @@
         });
         
         // Update URL hash
-        // Extract posterId from cardIdentifier for URL hash
-        const posterIdForHash = cardIdentifier.includes(':') ? cardIdentifier.split(':')[0] : cardIdentifier;
-        updateUrlHash(posterIdForHash);
+        updateUrlHash(posterId);
+        
+        // Load event data asynchronously AFTER expansion classes are applied
+        // This prevents blocking the visual expansion animation
+        const cacheKey = posterId;
+        
+        (async () => {
+            try {
+                let eventData;
+                if (expansionDataCache.has(cacheKey)) {
+                    eventData = expansionDataCache.get(cacheKey);
+                    populateExpansionContent(expansionContent, eventData);
+                } else {
+                    eventData = await fetchEventData(posterId);
+                    if (eventData) {
+                        expansionDataCache.set(cacheKey, eventData);
+                        populateExpansionContent(expansionContent, eventData);
+                    } else {
+                        showErrorState(expansionContent, posterId);
+                        return;
+                    }
+                }
+                
+                // Check if user can edit and show edit button (async, after expansion)
+                if (window.EditMode && eventData) {
+                    const canEdit = await window.EditMode.checkCanEdit(posterId);
+                    const editBtn = expansionContent.querySelector('.edit-event-btn');
+                    if (editBtn) {
+                        if (canEdit) {
+                            editBtn.style.display = 'block';
+                            editBtn.onclick = (e) => {
+                                e.stopPropagation();
+                                window.EditMode.enterEditMode(posterId, eventData);
+                            };
+                        } else {
+                            editBtn.style.display = 'none';
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load event data:', error);
+                showErrorState(expansionContent, posterId);
+            }
+        })();
     }
     
     /**
      * Collapse a poster card.
-     * 
+     *
      * @type cardIdentifier: string
-     * @param cardIdentifier: Poster ID or event ID (for multi-date events) to collapse
+     * @param cardIdentifier: Poster ID to collapse
      */
     function collapseCard(cardIdentifier) {
-        // cardIdentifier could be posterId or eventId for multi-date events
-        // Try to find wrapper by event_id first (format: "posterId:eventId"), then by poster_id
-        let wrapper;
-        if (cardIdentifier.includes(':')) {
-            // Multi-date event: format is "posterId:eventId"
-            const [posterId, eventId] = cardIdentifier.split(':');
-            wrapper = document.querySelector(`[data-poster-id="${posterId}"][data-event-id="${eventId}"]`);
-        } else {
-            // Single-date event: just posterId
-            wrapper = document.querySelector(`[data-poster-id="${cardIdentifier}"]`);
-        }
+        const wrapper = document.querySelector(`[data-poster-id="${cardIdentifier}"]`);
         if (!wrapper) return;
         
         const posterId = wrapper.dataset.posterId;
@@ -1049,12 +1063,12 @@
      * @type posterId: string
      * @param posterId: Poster ID that failed to load
      */
-    function showErrorState(container, cardIdentifier) {
+    function showErrorState(container, posterId) {
         container.innerHTML = `
             <div class="expanded-content-inner">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
+                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(posterId)}">
                         RETRY
                     </button>
                 </div>
@@ -1064,24 +1078,14 @@
     
     /**
      * Retry loading event data.
-     * 
+     *
      * @type cardIdentifier: string
-     * @param cardIdentifier: Poster ID or event ID (for multi-date events) to retry
+     * @param cardIdentifier: Poster ID to retry
      */
     function retryLoad(cardIdentifier) {
-        // Parse cardIdentifier to extract posterId and eventId
-        let posterId, eventId;
-        if (cardIdentifier.includes(':')) {
-            [posterId, eventId] = cardIdentifier.split(':');
-        } else {
-            posterId = cardIdentifier;
-            eventId = null;
-        }
-        
-        // Clear cache (use same cache key format as expandCard)
-        const cacheKey = eventId ? `${posterId}:${eventId}` : posterId;
-        expansionDataCache.delete(cacheKey);
-        expandCard(posterId, eventId);
+        // Clear cache and re-expand
+        expansionDataCache.delete(cardIdentifier);
+        expandCard(cardIdentifier);
     }
     
     /**
@@ -1092,13 +1096,9 @@
      * @rtype: Promise<Object|null>
      * @return: Event data object or null on error
      */
-    async function fetchEventData(posterId, eventId = null) {
+    async function fetchEventData(posterId) {
         try {
-            // For multi-date events, include event_id as query parameter
-            let url = `/api/events/${posterId}`;
-            if (eventId) {
-                url += `?event_id=${encodeURIComponent(eventId)}`;
-            }
+            const url = `/api/events/${posterId}`;
             const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -1112,20 +1112,216 @@
     }
     
     /**
+     * Fetch multiple events in a single batch request.
+     * 
+     * @type posterIds: string[]
+     * @param posterIds: Array of poster IDs to fetch
+     * @rtype: Promise<Object>
+     * @return: Object mapping poster_id to event data
+     */
+    async function fetchEventDataBatch(posterIds) {
+        if (!posterIds || posterIds.length === 0) {
+            return {};
+        }
+        
+        try {
+            const response = await fetch('/api/events/batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ poster_ids: posterIds })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            return await response.json();
+        } catch (error) {
+            return {};
+        }
+    }
+    
+    /**
+     * Find adjacent poster cards in the grid layout.
+     * Returns IDs of cards to the left, right, and below the given card.
+     * 
+     * @type wrapper: HTMLElement
+     * @param wrapper: The poster card wrapper element
+     * @type count: number
+     * @param count: Maximum number of adjacent cards to return
+     * @rtype: Array<string>
+     * @return: Array of adjacent poster IDs
+     */
+    function getAdjacentPosterIds(wrapper, count = 3) {
+        const posterWall = wrapper.closest('.poster-wall');
+        if (!posterWall) return [];
+        
+        const allWrappers = Array.from(posterWall.querySelectorAll('.poster-card-wrapper'))
+            .filter(w => w.style.display !== 'none' && !w.classList.contains('is-expanded'));
+        
+        const currentIndex = allWrappers.indexOf(wrapper);
+        if (currentIndex === -1) return [];
+        
+        // Get adjacent indices: right, below-left, below, below-right
+        // In a responsive grid, we approximate "below" as +columns
+        const wrapperRect = wrapper.getBoundingClientRect();
+        const cardWidth = wrapperRect.width;
+        const containerWidth = posterWall.getBoundingClientRect().width;
+        const columnsEstimate = Math.max(1, Math.floor(containerWidth / cardWidth));
+        
+        const adjacentIndices = [
+            currentIndex + 1,                    // Right
+            currentIndex + columnsEstimate - 1,  // Below-left
+            currentIndex + columnsEstimate,      // Below
+            currentIndex + columnsEstimate + 1,  // Below-right
+            currentIndex - 1,                    // Left (in case user moves left)
+        ];
+        
+        const results = [];
+        for (const idx of adjacentIndices) {
+            if (idx >= 0 && idx < allWrappers.length && idx !== currentIndex) {
+                const adjWrapper = allWrappers[idx];
+                const posterId = adjWrapper.dataset.posterId;
+                
+                // Only include if not already cached
+                if (posterId && !expansionDataCache.has(posterId)) {
+                    results.push(posterId);
+                }
+            }
+            if (results.length >= count) break;
+        }
+        
+        return results;
+    }
+    
+    /**
+     * Prefetch event data for a poster card and its adjacent cards.
+     * Uses batch API to fetch all in a single request.
+     * 
+     * @type posterId: string
+     * @param posterId: Primary poster ID to prefetch
+     * @type wrapper: HTMLElement|null
+     * @param wrapper: Optional wrapper element for finding adjacent cards
+     * @rtype: Promise<void>
+     */
+    async function prefetchEventData(posterId, wrapper = null) {
+        if (!PREFETCH_CONFIG.enabled) return;
+        
+        // Skip if primary card already cached
+        if (expansionDataCache.has(posterId)) {
+            log(`⏭️ Prefetch skipped (already cached): ${posterId}`);
+            return;
+        }
+        
+        // If batch is disabled or no wrapper, fall back to single fetch
+        if (!PREFETCH_CONFIG.batchEnabled || !wrapper) {
+            log(`🔄 Single prefetch: ${posterId}`);
+            try {
+                const data = await fetchEventData(posterId);
+                if (data) {
+                    expansionDataCache.set(posterId, data);
+                    log(`✅ Prefetched: ${posterId}`);
+                }
+            } catch (error) {
+                log(`⚠️ Prefetch failed: ${posterId}`);
+            }
+            return;
+        }
+        
+        // Collect IDs for batch fetch: primary + adjacent
+        const idsToFetch = [posterId];
+        const adjacent = getAdjacentPosterIds(wrapper, PREFETCH_CONFIG.adjacentCount);
+        
+        for (const adjId of adjacent) {
+            if (!idsToFetch.includes(adjId)) {
+                idsToFetch.push(adjId);
+            }
+        }
+        
+        log(`🔄 Batch prefetch: ${idsToFetch.length} cards (${idsToFetch.join(', ')})`);
+        
+        try {
+            const batchData = await fetchEventDataBatch(idsToFetch);
+            
+            // Cache all returned events with poster_id keys
+            let cachedCount = 0;
+            for (const [pid, data] of Object.entries(batchData)) {
+                expansionDataCache.set(pid, data);
+                cachedCount++;
+            }
+            
+            log(`✅ Batch prefetched and cached: ${cachedCount} events`);
+        } catch (error) {
+            log(`⚠️ Batch prefetch failed: ${error.message}`);
+            
+            // Fallback: try to fetch just the primary card
+            try {
+                const data = await fetchEventData(posterId);
+                if (data) {
+                    expansionDataCache.set(posterId, data);
+                }
+            } catch (fallbackError) {
+                log(`⚠️ Fallback prefetch also failed`);
+            }
+        }
+    }
+    
+    /**
+     * Set up hover-based prefetching for desktop devices.
+     * Uses mouseenter with debounce to avoid excessive fetches.
+     */
+    function setupHoverPrefetch() {
+        if (!hasHover || !PREFETCH_CONFIG.enabled) {
+            log('⏭️ Hover prefetch disabled (no hover capability or feature off)');
+            return;
+        }
+        
+        const posterWrappers = document.querySelectorAll('.poster-card-wrapper');
+        
+        posterWrappers.forEach(wrapper => {
+            wrapper.addEventListener('mouseenter', function() {
+                const posterId = this.dataset.posterId;
+                
+                if (!posterId) return;
+                
+                // Clear any pending prefetch from previous hover
+                if (hoverPrefetchTimeout) {
+                    clearTimeout(hoverPrefetchTimeout);
+                }
+                
+                // Debounce: only prefetch if user hovers for a moment
+                hoverPrefetchTimeout = setTimeout(() => {
+                    prefetchEventData(posterId, this);
+                }, PREFETCH_CONFIG.hoverDelay);
+            });
+            
+            wrapper.addEventListener('mouseleave', function() {
+                // Cancel prefetch if user moves away quickly
+                if (hoverPrefetchTimeout) {
+                    clearTimeout(hoverPrefetchTimeout);
+                    hoverPrefetchTimeout = null;
+                }
+            });
+        });
+        
+        log(`✅ Hover prefetch enabled for ${posterWrappers.length} cards`);
+    }
+    
+    /**
      * Show error state in mobile back face.
      * 
      * @type overlay: HTMLElement
      * @param overlay: Overlay element
-     * @type cardIdentifier: string
-     * @param cardIdentifier: Poster ID or event ID (for multi-date events) that failed to load
+     * @type posterId: string
+     * @param posterId: Poster ID that failed to load
      */
-    function showMobileErrorState(overlay, cardIdentifier) {
+    function showMobileErrorState(overlay, posterId) {
         overlay.innerHTML = `
             <button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>
             <div class="mobile-overlay-content">
                 <div class="expanded-error">
                     <div class="expanded-error-message">FAILED TO LOAD EVENT DETAILS</div>
-                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(cardIdentifier)}">
+                    <button class="btn btn--secondary expanded-error-retry" data-action="retry" data-card-identifier="${escapeHtmlAttr(posterId)}">
                         RETRY
                     </button>
                 </div>
@@ -1135,7 +1331,7 @@
         if (closeBtn) {
             closeBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                collapseCard(cardIdentifier);
+                collapseCard(posterId);
             });
         }
     }
@@ -1185,17 +1381,26 @@
         // Event Information Table (condensed)
         html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
-        // DATE - always render with placeholder if missing
+        // DATE - only render if data exists
+        // Show all dates for multi-day events
         let dateValue = '';
-        if (event.event_datetime) {
+        if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Multiple dates - format all of them
+            dateValue = event.event_datetimes.map(dt => {
+                const date = new Date(dt);
+                return formatDate(date);
+            }).join(', ');
+        } else if (event.event_datetime) {
             const date = new Date(event.event_datetime);
             dateValue = formatDate(date);
         } else if (event.schedule && event.schedule.length > 0) {
             dateValue = escapeHtml(event.schedule[0]);
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="date" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${dateValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (dateValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="date" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">DATE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${dateValue}</span></div>`;
+        }
         
-        // TIME - always render with placeholder if missing
+        // TIME - only render if data exists
         let timeValue = '';
         if (event.event_datetime) {
             const date = new Date(event.event_datetime);
@@ -1204,16 +1409,20 @@
                 timeValue = timeStr;
             }
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="time" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (timeValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="time" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TIME</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${timeValue}</span></div>`;
+        }
         
-        // PRICE - always render with placeholder if missing
+        // PRICE - only render if data exists
         let priceValue = '';
         if (event.pricing) {
             priceValue = formatPricing(event.pricing);
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="price" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (priceValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="price" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceValue}</span></div>`;
+        }
         
-        // EVENT TYPE - always render with placeholder if missing
+        // EVENT TYPE - only render if data exists
         // Split comma-separated event types into separate tags
         let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
@@ -1224,25 +1433,31 @@
                 return `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(eventType.toUpperCase())}</span>`;
             }).join('');
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-type" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (eventTypeValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-type" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${eventTypeValue}</span></div>`;
+        }
         
-        // GENRES - always render with placeholder if missing
+        // GENRES - only render if data exists
         let genresValue = '';
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
             genresValue = vision_context.genre_hints.slice(0, 3).map(g =>
                 `<span class="expanded-tag expanded-tag-genre" style="font-size: 0.65em; padding: 0.25em 0.5em; word-wrap: break-word;">${escapeHtml(g)}</span>`
             ).join('');
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="genres" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genresValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (genresValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="genres" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">GENRES</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${genresValue}</span></div>`;
+        }
         
-        // TICKETING URL - always render with placeholder if missing
+        // TICKETING URL - only render if data exists
         let ticketingValue = '';
         if (event.ticketing_url) {
             ticketingValue = `<a href="${sanitizeUrl(event.ticketing_url)}" target="_blank" style="color: var(--accent-cyan);">${escapeHtml(event.ticketing_url)}</a>`;
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="ticketing-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TICKETING</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${ticketingValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (ticketingValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="ticketing-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TICKETING</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${ticketingValue}</span></div>`;
+        }
         
-        // EVENT PAGE URL - always render with placeholder if missing
+        // EVENT PAGE URL - only render if data exists
         let eventPageValue = '';
         if (event.event_page_url) {
             eventPageValue = `<div class="expanded-event-page-url-container">
@@ -1253,10 +1468,12 @@
                 </a>
             </div>`;
         }
-        html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-page-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
-            <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
-            <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue || '<span class="field-empty">—</span>'}</span>
-        </div>`;
+        if (eventPageValue) {
+            html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-page-url" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;">
+                <span class="expanded-info-label" style="font-size: 0.75em;">EVENT PAGE</span>
+                <span class="expanded-info-value" style="font-size: 0.85em; overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue}</span>
+            </div>`;
+        }
         
         html += '</div>'; // End event info table
         
@@ -1461,17 +1678,26 @@
         html += '<div class="expanded-info-table">';
         html += '<span class="expanded-section-header">[ EVENT INFORMATION ]</span>';
         
-        // DATE - always render with placeholder if missing
+        // DATE - only render if data exists
+        // Show all dates for multi-day events
         let dateValue = '';
-        if (event.event_datetime) {
+        if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Multiple dates - format all of them
+            dateValue = event.event_datetimes.map(dt => {
+                const date = new Date(dt);
+                return formatDate(date);
+            }).join(', ');
+        } else if (event.event_datetime) {
             const date = new Date(event.event_datetime);
             dateValue = formatDate(date);
         } else if (event.schedule && event.schedule.length > 0) {
             dateValue = escapeHtml(event.schedule[0]);
         }
-        html += `<div class="expanded-info-row" data-field="date"><span class="expanded-info-label">DATE</span><span class="expanded-info-value">${dateValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (dateValue) {
+            html += `<div class="expanded-info-row" data-field="date"><span class="expanded-info-label">DATE</span><span class="expanded-info-value">${dateValue}</span></div>`;
+        }
         
-        // TIME - always render with placeholder if missing
+        // TIME - only render if data exists
         let timeValue = '';
         if (event.event_datetime) {
             const date = new Date(event.event_datetime);
@@ -1480,16 +1706,20 @@
                 timeValue = timeStr;
             }
         }
-        html += `<div class="expanded-info-row" data-field="time"><span class="expanded-info-label">TIME</span><span class="expanded-info-value">${timeValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (timeValue) {
+            html += `<div class="expanded-info-row" data-field="time"><span class="expanded-info-label">TIME</span><span class="expanded-info-value">${timeValue}</span></div>`;
+        }
         
-        // PRICE - always render with placeholder if missing
+        // PRICE - only render if data exists
         let priceValue = '';
         if (event.pricing) {
             priceValue = formatPricing(event.pricing);
         }
-        html += `<div class="expanded-info-row" data-field="price"><span class="expanded-info-label">PRICE</span><span class="expanded-info-value">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (priceValue) {
+            html += `<div class="expanded-info-row" data-field="price"><span class="expanded-info-label">PRICE</span><span class="expanded-info-value">${priceValue}</span></div>`;
+        }
         
-        // EVENT TYPE - always render with placeholder if missing
+        // EVENT TYPE - only render if data exists
         // Split comma-separated event types into separate tags
         let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
@@ -1500,34 +1730,42 @@
                 return `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(eventType.toUpperCase())}</span>`;
             }).join('');
         }
-        html += `<div class="expanded-info-row" data-field="event-type"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (eventTypeValue) {
+            html += `<div class="expanded-info-row" data-field="event-type"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value">${eventTypeValue}</span></div>`;
+        }
         
-        // GENRES - always render with placeholder if missing
+        // GENRES - only render if data exists
         let genresValue = '';
         if (vision_context && vision_context.genre_hints && vision_context.genre_hints.length > 0) {
             genresValue = vision_context.genre_hints.map(g => 
                 `<span class="expanded-tag expanded-tag-genre">${escapeHtml(g)}</span>`
             ).join('');
         }
-        html += `<div class="expanded-info-row" data-field="genres"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genresValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (genresValue) {
+            html += `<div class="expanded-info-row" data-field="genres"><span class="expanded-info-label">GENRES</span><span class="expanded-info-value">${genresValue}</span></div>`;
+        }
         
-        // ART STYLES - always render with placeholder if missing
+        // ART STYLES - only render if data exists
         let artStylesValue = '';
         if (vision_context && vision_context.art_style_tags && vision_context.art_style_tags.length > 0) {
             artStylesValue = vision_context.art_style_tags.map(s => 
                 `<span class="expanded-tag expanded-tag-art-style">${escapeHtml(s)}</span>`
             ).join('');
         }
-        html += `<div class="expanded-info-row" data-field="art-styles"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStylesValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (artStylesValue) {
+            html += `<div class="expanded-info-row" data-field="art-styles"><span class="expanded-info-label">ART STYLES</span><span class="expanded-info-value">${artStylesValue}</span></div>`;
+        }
         
-        // TICKETING URL - always render with placeholder if missing
+        // TICKETING URL - only render if data exists
         let ticketingValue = '';
         if (event.ticketing_url) {
             ticketingValue = `<a href="${sanitizeUrl(event.ticketing_url)}" target="_blank" style="color: var(--accent-cyan);">${escapeHtml(event.ticketing_url)}</a>`;
         }
-        html += `<div class="expanded-info-row" data-field="ticketing-url"><span class="expanded-info-label">TICKETING</span><span class="expanded-info-value">${ticketingValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (ticketingValue) {
+            html += `<div class="expanded-info-row" data-field="ticketing-url"><span class="expanded-info-label">TICKETING</span><span class="expanded-info-value">${ticketingValue}</span></div>`;
+        }
         
-        // EVENT PAGE URL - always render with placeholder if missing
+        // EVENT PAGE URL - only render if data exists
         let eventPageValue = '';
         if (event.event_page_url) {
             eventPageValue = `<div class="expanded-event-page-url-container">
@@ -1538,7 +1776,9 @@
                 </a>
             </div>`;
         }
-        html += `<div class="expanded-info-row" data-field="event-page-url"><span class="expanded-info-label">EVENT PAGE</span><span class="expanded-info-value" style="overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue || '<span class="field-empty">—</span>'}</span></div>`;
+        if (eventPageValue) {
+            html += `<div class="expanded-info-row" data-field="event-page-url"><span class="expanded-info-label">EVENT PAGE</span><span class="expanded-info-value" style="overflow: hidden; white-space: nowrap; max-width: 100%; position: relative;">${eventPageValue}</span></div>`;
+        }
         
         html += '</div>'; // End event info table
         
@@ -2164,7 +2404,18 @@
                 wrapper.scrollIntoView({ behavior: 'instant', block: 'center' });
                 
                 // Then expand after a brief delay to ensure scroll completes
-                setTimeout(() => {
+                setTimeout(async () => {
+                    // Check if we have early fetch data for this poster
+                    if (earlyHashPosterId === posterId && earlyHashFetchPromise) {
+                        const earlyData = await earlyHashFetchPromise;
+                        if (earlyData) {
+                            expansionDataCache.set(posterId, earlyData);
+                            log(`✅ Used early hash fetch data for: ${posterId}`);
+                        }
+                        // Clear early fetch state (one-time use)
+                        earlyHashFetchPromise = null;
+                        earlyHashPosterId = null;
+                    }
                     expandCard(posterId);
                 }, 100);
             }
@@ -2180,26 +2431,19 @@
      */
     async function refreshCard(posterId) {
         // Clear cache for this poster
-        const keysToDelete = [];
-        for (const key of expansionDataCache.keys()) {
-            if (key === posterId || key.startsWith(`${posterId}:`)) {
-                keysToDelete.push(key);
-            }
-        }
-        keysToDelete.forEach(key => expansionDataCache.delete(key));
+        // Clear cache for this poster
+        expansionDataCache.delete(posterId);
         
         // If card is currently expanded, reload it
-        // Note: currentlyExpandedId can be "posterId" or "posterId:eventId" for multi-day events
         const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
-        if (wrapper && (currentlyExpandedId === posterId || currentlyExpandedId?.startsWith(`${posterId}:`))) {
+        if (wrapper && currentlyExpandedId === posterId) {
             // Check if mobile overlay is active
             const mobileOverlay = document.querySelector('.mobile-overlay.is-visible');
             if (mobileOverlay) {
                 // Mobile view - refresh overlay content
-                const eventId = wrapper.dataset.eventId || null;
-                const eventData = await fetchEventData(posterId, eventId);
+                const eventData = await fetchEventData(posterId);
                 if (eventData) {
-                    expansionDataCache.set(eventId ? `${posterId}:${eventId}` : posterId, eventData);
+                    expansionDataCache.set(posterId, eventData);
                     populateMobileBackContent(mobileOverlay, eventData);
                     
                     // Re-check edit permission
@@ -2225,10 +2469,9 @@
                                        wrapper.querySelector('.poster-expansion-container');
                 if (expansionContent) {
                     // Re-fetch and populate
-                    const eventId = wrapper.dataset.eventId || null;
-                    const eventData = await fetchEventData(posterId, eventId);
+                    const eventData = await fetchEventData(posterId);
                     if (eventData) {
-                        expansionDataCache.set(eventId ? `${posterId}:${eventId}` : posterId, eventData);
+                        expansionDataCache.set(posterId, eventData);
                         populateExpansionContent(expansionContent, eventData);
                         
                         // Re-check edit permission
@@ -2317,7 +2560,8 @@
         retryLoad,
         shareEvent,
         handleViewDetailsClick,
-        refreshCard
+        refreshCard,
+        prefetchEventData  // Add for external use if needed
     };
     
     // Also expose as EventExpander for consistency

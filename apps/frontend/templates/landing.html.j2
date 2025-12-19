@@ -187,9 +187,7 @@
     <!-- Poster Wall Grid -->
     <div class="poster-wall" id="poster-wall">
         {% for event in events %}
-        {% if event.is_multi_day and event.event_id and event.event_id|trim != '' %}
-            {% set event_url = "/event/" ~ event.poster_id ~ "/?event_id=" ~ event.event_id %}
-        {% elif event.venue_city %}
+        {% if event.venue_city %}
             {% set city_slug = event.venue_city|create_slug %}
             {# Use collision-resolved slug from resolved_slugs dict #}
             {% set event_slug_resolved = resolved_slugs.get(event.poster_id, event.title|create_slug) %}

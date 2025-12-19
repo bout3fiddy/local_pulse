@@ -94,7 +94,8 @@
 }
 
 /* Counter-transform badges to keep them visually fixed during card hover */
-.poster-card:hover .poster-date-badge {
+/* Exclude expanded cards - they don't have hover transform */
+.poster-card-wrapper:not(.is-expanded) .poster-card:hover .poster-date-badge {
     transform: translateY(6px) scale(0.9709);
 }
 
