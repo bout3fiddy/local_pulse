@@ -12,6 +12,10 @@
     let expansionDataCache = new Map(); // Cache fetched event data
     let hasHover = false; // Will be set in init()
     
+    // Cached mobile device detection - determined once at init, persists through session
+    // This ensures consistent mobile behavior regardless of orientation changes
+    let IS_MOBILE_DEVICE = null;
+    
     // Debug toggle - set to true to enable console logging
     const DEBUG = false;
     const log = (...args) => DEBUG && console.log(...args);
@@ -32,12 +36,61 @@
     }
     
     /**
-     * Check if current viewport is mobile (≤768px).
+     * Detect if user is on a mobile device using multi-layered approach.
+     * Determined once at initialization and cached for session stability.
+     * 
+     * Detection layers (combined with OR logic):
+     * 1. Navigator userAgentData.mobile (modern API - Chrome, Edge, Opera)
+     * 2. Media query (pointer: coarse) - touch-first input devices
+     * 3. User-Agent string fallback (legacy browsers + DevTools emulation)
+     * 
+     * Note: All signals are checked and combined with OR logic to ensure
+     * DevTools device emulation works (which modifies UA but not userAgentData).
      * 
      * @rtype: boolean
-     * @return: True if mobile viewport
+     * @return: True if on mobile device
      */
-    function isMobileViewport() {
+    function detectMobileDevice() {
+        // Check all signals and combine with OR logic
+        // This ensures DevTools emulation works (via UA string)
+        // while still being accurate on real devices (via userAgentData)
+        
+        // 1. Modern API (most reliable on real devices)
+        const isUserAgentDataMobile = navigator.userAgentData?.mobile === true;
+        
+        // 2. Touch-first input device
+        const isMobilePointer = window.matchMedia("(pointer: coarse)").matches;
+        
+        // 3. User-Agent string (works in DevTools emulation + legacy browsers)
+        const isMobileUA = /Mobi|Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        
+        // Any signal being true indicates mobile
+        return isUserAgentDataMobile || isMobilePointer || isMobileUA;
+    }
+    
+    /**
+     * Check if device is mobile (uses cached detection).
+     * Returns stable value that doesn't change with viewport/orientation.
+     * 
+     * @rtype: boolean
+     * @return: True if on mobile device
+     */
+    function isMobileDevice() {
+        if (IS_MOBILE_DEVICE === null) {
+            IS_MOBILE_DEVICE = detectMobileDevice();
+            log(`📱 Mobile device detection: ${IS_MOBILE_DEVICE}`);
+        }
+        return IS_MOBILE_DEVICE;
+    }
+    
+    /**
+     * Check if current viewport is narrow (≤768px).
+     * Used for CSS-related viewport checks, not device detection.
+     * 
+     * @rtype: boolean
+     * @return: True if narrow viewport
+     */
+    function isNarrowViewport() {
         return window.innerWidth <= 768;
     }
     
@@ -112,6 +165,14 @@
     function init() {
         // Initialize CSS variable cache
         initCssVars();
+        
+        // Initialize mobile device detection (cached for session)
+        const isMobile = isMobileDevice(); // This will cache the result
+        
+        // Add device class to body for CSS targeting (works across all orientations)
+        if (isMobile) {
+            document.body.classList.add('is-mobile-device');
+        }
         
         // Detect hover capability and add class to body for CSS targeting
         hasHover = window.matchMedia('(hover: hover)').matches;
@@ -251,17 +312,22 @@
     }
     
     /**
-     * Handle viewport size changes to clean up state when transitioning between mobile and desktop.
-     * Prevents mobile overlay from staying visible when resizing to desktop.
+     * Handle viewport size changes.
+     * On mobile devices: No-op (mobile behavior is consistent across orientations).
+     * On desktop: Handle edge case cleanup if mobile overlay somehow exists.
      */
     function handleViewportChange() {
-        const overlay = document.getElementById('mobile-event-overlay');
+        // On mobile devices, don't do anything - behavior stays consistent across orientations
+        if (isMobileDevice()) {
+            log('📱 Viewport changed on mobile device - no action needed (behavior stays consistent)');
+            return;
+        }
         
-        // If we have a visible mobile overlay but we're now in desktop viewport
-        if (overlay && overlay.classList.contains('is-visible') && !isMobileViewport()) {
-            log('🔄 Viewport changed to desktop - cleaning up mobile overlay');
+        // Desktop-only: Handle edge case where mobile overlay somehow exists
+        const overlay = document.getElementById('mobile-event-overlay');
+        if (overlay && overlay.classList.contains('is-visible')) {
+            log('🖥️ Desktop with visible mobile overlay - cleaning up');
             
-            // Clean up mobile overlay
             overlay.classList.remove('is-visible');
             document.body.classList.remove('has-expanded-mobile-card');
             
@@ -270,7 +336,6 @@
                 posterWall.classList.remove('has-expanded-mobile');
             }
             
-            // Get poster ID before clearing state
             const posterId = overlay.dataset.posterId;
             currentlyExpandedId = null;
             
@@ -289,16 +354,6 @@
                 if (shouldClear) {
                     history.replaceState(null, '', window.location.pathname + window.location.search);
                 }
-            }
-        }
-        
-        // Conversely, if we have a desktop expanded card but we're now mobile
-        if (currentlyExpandedId && isMobileViewport()) {
-            const wrapper = document.querySelector(`[data-poster-id="${currentlyExpandedId}"]`);
-            if (wrapper && wrapper.classList.contains('is-expanded')) {
-                log('🔄 Viewport changed to mobile - collapsing desktop card');
-                // Collapse the desktop card (user will need to click again for mobile overlay)
-                collapseCard(currentlyExpandedId);
             }
         }
     }
@@ -620,7 +675,7 @@
         currentlyExpandedId = cardIdentifier;
         
         // Mobile: Use overlay (portal to body, not nested flip)
-        if (isMobileViewport()) {
+        if (isMobileDevice()) {
             // Create or get overlay - ALWAYS a direct child of body
             let overlay = document.getElementById('mobile-event-overlay');
             if (!overlay) {
@@ -875,7 +930,7 @@
         const posterId = wrapper.dataset.posterId;
         
         // Mobile: Hide overlay
-        if (isMobileViewport()) {
+        if (isMobileDevice()) {
             const overlay = document.getElementById('mobile-event-overlay');
             if (overlay) {
                 overlay.classList.remove('is-visible');
