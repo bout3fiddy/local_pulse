@@ -9,7 +9,6 @@
     
     let editModeActive = false;
     let currentPosterId = null;
-    let currentEventId = null;  // Track event_id for multi-day events
     let originalData = null;
     
     /**
@@ -211,7 +210,6 @@
      */
     function enterEditMode(posterId, eventData) {
         currentPosterId = posterId;
-        currentEventId = eventData?.event?.event_id || null;  // Store event_id for multi-day events
         originalData = JSON.parse(JSON.stringify(eventData)); // Deep copy
         editModeActive = true;
         
@@ -445,7 +443,6 @@
         
         editModeActive = false;
         currentPosterId = null;
-        currentEventId = null;  // Clear event_id
         originalData = null;
         
         // Find container
@@ -1890,11 +1887,6 @@
                 return true;
             })
         );
-        
-        // Add event_id to payload if available (for multi-day events)
-        if (currentEventId) {
-            payload.event_id = currentEventId;
-        }
         
         if (Object.keys(payload).length === 0) {
             // No changes, just exit edit mode

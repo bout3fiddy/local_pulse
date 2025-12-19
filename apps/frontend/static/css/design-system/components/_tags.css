@@ -83,8 +83,17 @@
     box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
 }
 
+/* Ensure date badge stays in correct position when card is expanded */
+.poster-card-wrapper.is-expanded .poster-date-badge {
+    transform: none !important; /* Reset any transforms from hover states */
+    position: absolute;
+    top: 1em;
+    left: 1em;
+}
+
 /* When card is hovered AND badge is hovered, combine counter-transform with badge hover effect */
-.poster-card:hover .poster-date-badge:hover {
+/* Exclude expanded cards - they don't have hover transform */
+.poster-card-wrapper:not(.is-expanded) .poster-card:hover .poster-date-badge:hover {
     transform: translateY(6px) scale(0.9709) translate(2px, 2px);
 }
 
@@ -124,6 +133,24 @@
     font-size: var(--font-size-sm);
     font-weight: 700;
     color: var(--fg-tertiary);
+}
+
+/* === MULTI-DATE BADGE === */
+
+/* Multi-date badge: horizontal layout with multiple dates */
+.poster-date-badge.has-multiple-dates {
+    flex-direction: row;
+    gap: 0.75em;
+    padding: 0.5em 0.75em;
+    align-items: center;
+}
+
+/* Individual date item within multi-date badge */
+.date-badge-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
 }
 
 /* === PAST EVENT BADGE === */

@@ -706,6 +706,8 @@
         const eventType = (card.dataset.eventType || '').toLowerCase();
         const genres = (card.dataset.genres || '').split(',').filter(g => g);
         const eventDate = card.dataset.eventDate || '';
+        const eventDatesStr = card.dataset.eventDates || '';
+        const eventDates = eventDatesStr ? eventDatesStr.split(',').filter(d => d.trim()) : [];
         const isRecurring = card.dataset.isRecurring === 'true';
         const recurrencePattern = card.dataset.recurrencePattern || '';
         const isMultiDay = card.dataset.isMultiDay === 'true';
@@ -716,6 +718,7 @@
             event_type: eventType,
             genres,
             event_date: eventDate,
+            event_dates: eventDates,
             date_bucket: computeDateBucket(eventDate),
             is_recurring: isRecurring,
             recurrence_pattern: recurrencePattern,
@@ -830,7 +833,7 @@
             if (!filters.event_type.includes(eventData.event_type)) return false;
         }
         
-        // Date bucket filter - special handling for recurring events
+        // Date bucket filter - special handling for recurring events and multi-day events
         if (filters.date_bucket && filters.date_bucket !== 'this_month') {
             // 'this_month' is handled by date_month filter below
             if (eventData.is_recurring && eventData.recurrence_pattern) {
@@ -839,15 +842,25 @@
                     return false;
                 }
             } else {
-                // Non-recurring: must match the computed date bucket
-                if (eventData.date_bucket !== filters.date_bucket) return false;
+                // Non-recurring: check if ANY date matches the bucket
+                const datesToCheck = eventData.event_dates && eventData.event_dates.length > 0 
+                    ? eventData.event_dates 
+                    : (eventData.event_date ? [eventData.event_date] : []);
+                
+                if (datesToCheck.length === 0) return false;
+                
+                // Check if any date matches the bucket
+                const matchesBucket = datesToCheck.some(dateStr => {
+                    const bucket = computeDateBucket(dateStr);
+                    return bucket === filters.date_bucket;
+                });
+                
+                if (!matchesBucket) return false;
             }
         }
         
-        // Month filter - special handling for recurring events
+        // Month filter - special handling for recurring events and multi-day events
         if (filters.date_month) {
-            const monthStr = (eventData.event_date || '').slice(0, 7); // YYYY-MM
-            
             // If it's a recurring event, check if it would have occurrences in the selected month
             if (eventData.is_recurring && eventData.recurrence_pattern) {
                 if (!recurringMatchesMonth(eventData.recurrence_pattern, filters.date_month)) {
@@ -855,12 +868,23 @@
                 }
                 // Recurring event matches the month - include it
             } else {
-                // Non-recurring event: must match the exact month
-                if (monthStr !== filters.date_month) return false;
+                // Non-recurring: check if ANY date matches the selected month
+                const datesToCheck = eventData.event_dates && eventData.event_dates.length > 0 
+                    ? eventData.event_dates 
+                    : (eventData.event_date ? [eventData.event_date] : []);
+                
+                if (datesToCheck.length === 0) return false;
+                
+                const matchesMonth = datesToCheck.some(dateStr => {
+                    const monthStr = dateStr.slice(0, 7); // YYYY-MM
+                    return monthStr === filters.date_month;
+                });
+                
+                if (!matchesMonth) return false;
             }
         }
         
-        // Specific dates filter - special handling for recurring events
+        // Specific dates filter - special handling for recurring events and multi-day events
         if (filters.dates && filters.dates.length > 0) {
             if (eventData.is_recurring && eventData.recurrence_pattern) {
                 // Check if any of the selected dates match the recurrence pattern
@@ -869,8 +893,18 @@
                 );
                 if (!matchesAnyDate) return false;
             } else {
-                // Non-recurring: check if event date matches any of the selected dates
-                if (!eventData.event_date || !filters.dates.includes(eventData.event_date)) return false;
+                // Non-recurring: check if ANY event date matches any of the selected dates
+                const datesToCheck = eventData.event_dates && eventData.event_dates.length > 0 
+                    ? eventData.event_dates 
+                    : (eventData.event_date ? [eventData.event_date] : []);
+                
+                if (datesToCheck.length === 0) return false;
+                
+                const matchesAnyDate = datesToCheck.some(eventDate => 
+                    filters.dates.includes(eventDate)
+                );
+                
+                if (!matchesAnyDate) return false;
             }
         }
         

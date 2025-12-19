@@ -309,9 +309,6 @@ class EventSummary(BaseModel):
     @type poster_id: str
     @ivar poster_id: UUID poster ID
     
-    @type event_id: Optional[str]
-    @ivar event_id: UUID event ID (for multi-date posters to distinguish events)
-    
     @type title: str
     @ivar title: Event title
     
@@ -320,6 +317,9 @@ class EventSummary(BaseModel):
     
     @type event_datetime: Optional[datetime]
     @ivar event_datetime: Primary event datetime (structured)
+    
+    @type event_datetimes: Optional[List[datetime]]
+    @ivar event_datetimes: All event datetimes for multi-day events (structured)
     
     @type location: Optional[str]
     @ivar location: Event location
@@ -370,10 +370,10 @@ class EventSummary(BaseModel):
     @ivar rejection_details: Human-readable rejection explanation
     """
     poster_id: str
-    event_id: Optional[str] = None
     title: str
     schedule: Optional[List[str]] = None
     event_datetime: Optional[datetime] = None
+    event_datetimes: Optional[List[datetime]] = None
     location: Optional[str] = None
     venue_name: Optional[str] = None
     venue_city: Optional[str] = None
