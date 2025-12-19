@@ -343,6 +343,8 @@ class CombinedProcessor:
         """
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
+        # Store as JSON string - retrieval code expects JSON strings (see _find_similar line 280-284)
+        embedding_json = json.dumps(embedding_list)
         
         async with self.db_pool.acquire() as conn:
             # Check if poster with this text_hash already exists
@@ -410,7 +412,7 @@ class CombinedProcessor:
                     "pending",  # vision_model - placeholder, will be set in Stage 2
                     [],
                     "pending_pre_enrichment",  # NEW status
-                    embedding_list,  # Pass Python list directly, asyncpg handles vector conversion
+                    embedding_json,  # Store as JSON string (retrieval code uses json.loads())
                     "resnet50",
                     datetime.now(),
                     metadata.user_provided_urls,

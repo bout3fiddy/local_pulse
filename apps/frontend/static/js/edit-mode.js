@@ -1501,8 +1501,15 @@
                 
                 if (hasChanges) {
                     // Show confirmation modal
-                    if (window.CancelConfirmModal && await window.CancelConfirmModal.show()) {
-                        await exitEditMode(currentPosterId, false); // false = don't save
+                    if (window.CancelConfirmModal && window.CancelConfirmModal.show) {
+                        if (await window.CancelConfirmModal.show()) {
+                            await exitEditMode(currentPosterId, false); // false = don't save
+                        }
+                    } else {
+                        // Fallback to confirm if modal not loaded
+                        if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                            await exitEditMode(currentPosterId, false);
+                        }
                     }
                 } else {
                     // No changes, just exit
