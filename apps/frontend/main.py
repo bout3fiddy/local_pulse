@@ -688,13 +688,12 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
 
 
 @app.get("/event/{poster_id}")
-async def event_page(request: Request, poster_id: str, event_id: Optional[str] = None):
+async def event_page(request: Request, poster_id: str):
     """
     Individual event detail page using UUID format - redirects to slug-based URL.
     
-    URL format: /event/{poster_id} or /event/{poster_id}?event_id={event_id}
+    URL format: /event/{poster_id}
     Example: /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4
-    Example (multi-date): /event/6dd320e2-e5ec-4ba5-9133-dd1fd2076aa4?event_id=abc123...
     
     When venue city is available, this endpoint performs a 301 redirect to the
     human-readable slug-based URL (e.g., /events/utrecht/event-name/). This ensures
@@ -702,7 +701,7 @@ async def event_page(request: Request, poster_id: str, event_id: Optional[str] =
     
     If no city is available, falls back to rendering the page directly with UUID URL.
     
-    For multi-date events, event_id parameter specifies which specific event to show.
+    Returns the earliest event for multi-date posters, with all dates in event_datetimes.
     
     @type request: Request
     @param request: FastAPI request object
@@ -710,16 +709,13 @@ async def event_page(request: Request, poster_id: str, event_id: Optional[str] =
     @type poster_id: str
     @param poster_id: Poster UUID
     
-    @type event_id: Optional[str]
-    @param event_id: Optional event UUID for multi-date posters
-    
     @rtype: RedirectResponse or HTMLResponse
     @return: 301 redirect to slug URL if city available, otherwise rendered event page
     
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
+        event_detail = await db.get_event_detail(poster_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
@@ -812,20 +808,17 @@ async def event_page(request: Request, poster_id: str, event_id: Optional[str] =
 
 
 @app.get("/api/events/{poster_id}")
-async def get_event_json(poster_id: str, event_id: Optional[str] = None):
+async def get_event_json(poster_id: str):
     """
     Get event details as JSON for expandable card.
     
     Returns event data including event info, venue, and performers (excluding Organization entities).
     Used by the frontend JavaScript to populate expanded poster cards.
     
-    For multi-date events, event_id parameter specifies which specific event to return.
+    Returns the earliest event for multi-date posters, with all dates in event_datetimes array.
     
     @type poster_id: str
     @param poster_id: Poster UUID
-    
-    @type event_id: Optional[str]
-    @param event_id: Optional event UUID for multi-date posters
     
     @rtype: JSONResponse
     @return: JSON object with event details
@@ -833,7 +826,7 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
     @raise HTTPException: 404 if event not found
     """
     try:
-        event_detail = await db.get_event_detail(poster_id, event_id=event_id)
+        event_detail = await db.get_event_detail(poster_id)
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
         
@@ -847,12 +840,18 @@ async def get_event_json(poster_id: str, event_id: Optional[str] = None):
                 filtered_performers.append(performer)
         
         # Build response (using module-level helper functions)
+        # Format event_datetimes array for JSON serialization
+        event_datetimes_iso = None
+        if event_detail.event.event_datetimes:
+            event_datetimes_iso = [dt.isoformat() for dt in event_detail.event.event_datetimes if dt]
+        
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
             "event": {
                 "title": event_detail.event.title,
                 "description": event_detail.event.description,
                 "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
+                "event_datetimes": event_datetimes_iso,
                 "pricing": event_detail.event.pricing,
                 "location": event_detail.event.location,
                 "schedule": event_detail.event.schedule,
@@ -959,6 +958,11 @@ async def get_events_batch(request: BatchEventsRequest):
                 if 'organization' not in (p.entity_type or '').lower()
                 and 'venue' not in (p.entity_type or '').lower()
             ]
+            
+            # Format event_datetimes array for JSON serialization
+            event_datetimes_iso = None
+            if event_detail.event.event_datetimes:
+                event_datetimes_iso = [dt.isoformat() for dt in event_detail.event.event_datetimes if dt]
 
             result[poster_id] = {
                 "poster_id": poster_id,
@@ -966,6 +970,7 @@ async def get_events_batch(request: BatchEventsRequest):
                     "title": event_detail.event.title,
                     "description": event_detail.event.description,
                     "event_datetime": event_detail.event.event_datetime.isoformat() if event_detail.event.event_datetime else None,
+                    "event_datetimes": event_datetimes_iso,
                     "pricing": event_detail.event.pricing,
                     "location": event_detail.event.location,
                     "schedule": event_detail.event.schedule,

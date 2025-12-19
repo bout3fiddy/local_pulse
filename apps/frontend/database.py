@@ -553,10 +553,10 @@ class Database:
         @return: List of filtered event summaries with venue cities
         """
         async with self.pool.acquire() as conn:
-            # Show all events (including multiple events from same poster for multi-date events)
+            # Return one row per poster with aggregated event_datetimes array
             # Join with entities to get venue information for city extraction
             rows = await conn.fetch("""
-                    SELECT 
+                    SELECT DISTINCT ON (p.poster_id)
                         p.poster_id,
                         p.file_path,
                         p.overall_theme,
@@ -578,21 +578,38 @@ class Database:
                         v.is_safe,
                         v.rejection_reason,
                         v.rejection_details,
-                        ven.name as venue_name,
-                        ven.google_places::text as venue_google_places
+                        -- Get first venue (by confidence DESC, then name)
+                        (SELECT ven_sub.name
+                         FROM entities ven_sub
+                         WHERE ven_sub.poster_id = p.poster_id
+                         AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                         AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                         ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                         LIMIT 1) as venue_name,
+                        -- Get first venue's google_places
+                        (SELECT ven_sub.google_places::text
+                         FROM entities ven_sub
+                         WHERE ven_sub.poster_id = p.poster_id
+                         AND ven_sub.entity_type IN ('Venue', 'venue', 'VENUE')
+                         AND (ven_sub.confidence IS NULL OR ven_sub.confidence >= $1)
+                         ORDER BY ven_sub.confidence DESC NULLS LAST, ven_sub.name
+                         LIMIT 1) as venue_google_places,
+                        -- Aggregate all event_datetimes for this poster
+                        (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                         FROM events e2 
+                         WHERE e2.poster_id = p.poster_id 
+                         AND e2.event_datetime IS NOT NULL) as event_datetimes
                     FROM posters p
                     JOIN events e ON p.poster_id = e.poster_id
                     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id 
-                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ven.confidence IS NULL OR ven.confidence >= $1)
                     WHERE p.status = 'enriched'
                         AND (v.is_safe IS NULL OR v.is_safe = true)
                     ORDER BY 
+                        p.poster_id,
                         CASE WHEN e.event_datetime IS NOT NULL 
                              THEN e.event_datetime 
                              ELSE p.enriched_at 
-                        END DESC,
+                        END ASC,
                         e.event_id
             """, CONFIDENCE_THRESHOLD)
             
@@ -677,12 +694,26 @@ class Database:
                         continue
                 
                 # Convert UTC datetime to Europe/Amsterdam timezone for display
+                from zoneinfo import ZoneInfo
                 event_datetime = row.get('event_datetime')
                 if event_datetime and hasattr(event_datetime, 'tzinfo'):
-                    from zoneinfo import ZoneInfo
                     if event_datetime.tzinfo is None:
                         event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                     event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
+                
+                # Parse and convert event_datetimes array (for multi-day events)
+                event_datetimes = None
+                event_datetimes_raw = row.get('event_datetimes')
+                if event_datetimes_raw:
+                    converted_datetimes = []
+                    for dt in event_datetimes_raw:
+                        if dt and hasattr(dt, 'tzinfo'):
+                            if dt.tzinfo is None:
+                                dt = dt.replace(tzinfo=ZoneInfo('UTC'))
+                            converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
+                        else:
+                            converted_datetimes.append(dt)
+                    event_datetimes = converted_datetimes if converted_datetimes else None
                 
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
@@ -707,51 +738,61 @@ class Database:
                         else:
                             # Recurring event doesn't match this bucket
                             continue
-                    elif not event_datetime:
+                    elif not event_datetime and not event_datetimes:
                         # Non-recurring events without dates are excluded from date bucket filtering
                         continue
                     else:
-                        # Regular date bucket filtering for non-recurring events
+                        # Regular date bucket filtering - check if ANY date matches
                         from datetime import datetime, timedelta
                         now = datetime.now(ZoneInfo('Europe/Amsterdam'))
                         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-                        event_date = event_datetime.date()
+                        
+                        # Collect all dates to check (primary date + all dates from event_datetimes)
+                        dates_to_check = []
+                        if event_datetime:
+                            dates_to_check.append(event_datetime.date())
+                        if event_datetimes:
+                            for dt in event_datetimes:
+                                if dt and hasattr(dt, 'date'):
+                                    dates_to_check.append(dt.date())
+                        
+                        # If no dates to check, skip
+                        if not dates_to_check:
+                            continue
+                        
+                        # Check if ANY date matches the bucket
+                        matches_bucket = False
                         
                         if date_bucket == 'today':
-                            if event_date != today_start.date():
-                                continue
+                            matches_bucket = any(d == today_start.date() for d in dates_to_check)
                         elif date_bucket == 'this_week':
                             # This week: Monday through Sunday of the current week
                             today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                            # Find Monday of current week
                             days_since_monday = today_weekday
                             monday = today_start - timedelta(days=days_since_monday)
                             sunday = monday + timedelta(days=6)  # Sunday is 6 days after Monday
-                            # Include Monday through Sunday
-                            if not (monday.date() <= event_date <= sunday.date()):
-                                continue
+                            matches_bucket = any(monday.date() <= d <= sunday.date() for d in dates_to_check)
                         elif date_bucket == 'next_week':
                             # Next week: Monday through Sunday of the week after this week
                             today_weekday = today_start.weekday()  # 0=Monday, 5=Saturday, 6=Sunday
-                            # Find Monday of current week
                             days_since_monday = today_weekday
                             monday_this_week = today_start - timedelta(days=days_since_monday)
-                            # Next week starts the Monday after this week's Sunday
                             week_start = monday_this_week + timedelta(days=7)  # Monday of next week
                             week_end = week_start + timedelta(days=6)  # Sunday of next week
-                            if not (week_start.date() <= event_date <= week_end.date()):
-                                continue
+                            matches_bucket = any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
                         elif date_bucket == 'past':
                             # Past events: event date is before today
-                            if event_date >= today_start.date():
-                                continue
+                            matches_bucket = any(d < today_start.date() for d in dates_to_check)
+                        
+                        if not matches_bucket:
+                            continue
                 
                 events.append(EventSummary(
                     poster_id=str(row['poster_id']),
-                    event_id=str(row['event_id']) if row.get('event_id') else None,
                     title=row['title'],
                     schedule=row['schedule'],
                     event_datetime=event_datetime,
+                    event_datetimes=event_datetimes,
                     location=row['event_location'],
                     venue_name=venue_name,
                     venue_city=venue_city,
@@ -778,118 +819,65 @@ class Database:
             logger.info(f"📋 Loaded {len(events)} events (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})")
             return events
     
-    async def get_event_detail(self, poster_id: str, event_id: Optional[str] = None) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
         """
         Get complete event details for event page.
         
         Filters entities by confidence >= 0.80 to show only high-quality data.
         Includes vision_context for rich tagging and categorization.
         
-        For multi-date events, event_id parameter filters to a specific event.
-        If event_id is not provided, returns the first event (ordered by event_datetime).
+        Returns the earliest event (ordered by event_datetime) and includes
+        all event_datetimes for multi-day events.
         
         @type poster_id: str
         @param poster_id: Poster UUID
-        
-        @type event_id: Optional[str]
-        @param event_id: Optional event UUID for multi-date posters
         
         @rtype: Optional[EventDetail]
         @return: Complete event data or None if not found
         """
         async with self.pool.acquire() as conn:
-            # Get poster + event + vision context
-            # Note: CAST pricing to TEXT then parse in Python to handle JSONB properly
-            if event_id:
-                # Handle event_id - can be UUID string or integer
-                # Try to detect format: UUIDs contain hyphens, integers don't
-                uuid_pattern = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.IGNORECASE)
-                
-                if uuid_pattern.match(event_id):
-                    # UUID format - use as string (PostgreSQL will handle UUID type conversion)
-                    event_id_param = event_id
-                    logger.debug(f"Using event_id as UUID: {event_id}")
-                else:
-                    # Try integer format
-                    try:
-                        event_id_param = int(event_id)
-                        logger.debug(f"Using event_id as integer: {event_id_param}")
-                    except (ValueError, TypeError):
-                        logger.error(f"Invalid event_id format: {event_id} (expected UUID or integer)")
-                        return None
-                
-                # Filter by specific event_id for multi-date events
-                event_row = await conn.fetchrow("""
-                    SELECT 
-                        p.poster_id, p.file_path, p.status,
-                        p.poster_text, p.overall_theme, p.visual_style,
-                        p.target_audience, p.atmosphere, 
-                        p.atmosphere_tags, p.audience_tags,
-                        p.website_url, p.website_source,
-                        p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at, p.uploaded_by,
-                        e.event_id, e.title, e.description,
-                        e.schedule, e.event_datetime, e.event_datetimes,
-                        e.location, e.performers, 
-                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
-                        e.is_series_instance, e.series_name,
-                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
-                        v.vision_context
-                    FROM posters p
-                    LEFT JOIN events e ON p.poster_id = e.poster_id AND e.event_id = $2
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    WHERE p.poster_id = $1 
-                        AND p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
-                """, poster_id, event_id_param)
-            else:
-                # Get first event (ordered by event_datetime) for single-date or default
-                event_row = await conn.fetchrow("""
-                    SELECT 
-                        p.poster_id, p.file_path, p.status,
-                        p.poster_text, p.overall_theme, p.visual_style,
-                        p.target_audience, p.atmosphere, 
-                        p.atmosphere_tags, p.audience_tags,
-                        p.website_url, p.website_source,
-                        p.user_provided_urls, p.ticketing_url,
-                        p.enriched_at, p.uploaded_by,
-                        e.event_id, e.title, e.description,
-                        e.schedule, e.event_datetime, e.event_datetimes,
-                        e.location, e.performers, 
-                        e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
-                        e.is_series_instance, e.series_name,
-                        e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
-                        v.vision_context
-                    FROM posters p
-                    LEFT JOIN events e ON p.poster_id = e.poster_id
-                    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                    WHERE p.poster_id = $1 
-                        AND p.status = 'enriched'
-                        AND (v.is_safe IS NULL OR v.is_safe = true)
-                    ORDER BY e.event_datetime NULLS LAST, e.event_id
-                    LIMIT 1
-                """, poster_id)
+            # Get poster + earliest event + vision context
+            # Also aggregate all event_datetimes for this poster
+            event_row = await conn.fetchrow("""
+                SELECT 
+                    p.poster_id, p.file_path, p.status,
+                    p.poster_text, p.overall_theme, p.visual_style,
+                    p.target_audience, p.atmosphere, 
+                    p.atmosphere_tags, p.audience_tags,
+                    p.website_url, p.website_source,
+                    p.user_provided_urls, p.ticketing_url,
+                    p.enriched_at, p.uploaded_by,
+                    e.event_id, e.title, e.description,
+                    e.schedule, e.event_datetime, e.event_datetimes,
+                    e.location, e.performers, 
+                    e.pricing, e.is_recurring, e.recurrence_pattern, e.is_multi_day,
+                    e.is_series_instance, e.series_name,
+                    e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
+                    v.vision_context,
+                    -- Aggregate all event_datetimes for this poster
+                    (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                     FROM events e2 
+                     WHERE e2.poster_id = p.poster_id 
+                     AND e2.event_datetime IS NOT NULL) as all_event_datetimes
+                FROM posters p
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.poster_id = $1 
+                    AND p.status = 'enriched'
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                ORDER BY e.event_datetime NULLS LAST, e.event_id
+                LIMIT 1
+            """, poster_id)
             
             if not event_row:
-                if event_id:
-                    logger.warning(
-                        f"Event not found: poster_id={poster_id}, event_id={event_id} "
-                        f"(poster may not exist, not enriched, or event_id doesn't match)"
-                    )
-                else:
-                    logger.warning(
-                        f"Event not found: poster_id={poster_id} "
-                        f"(poster may not exist, not enriched, or has no events)"
-                    )
-                return None
-            
-            # Check if event_id was provided but didn't match (LEFT JOIN returns NULL event fields)
-            if event_id and event_row.get('event_id') is None:
                 logger.warning(
-                    f"Event ID mismatch: poster_id={poster_id}, provided event_id={event_id} "
-                    f"(poster exists but event_id doesn't match any events for this poster)"
+                    f"Event not found: poster_id={poster_id} "
+                    f"(poster may not exist, not enriched, or has no events)"
                 )
                 return None
+            
+            # Use aggregated event_datetimes if available, otherwise use single event_datetimes
+            event_datetimes_raw = event_row.get('all_event_datetimes') or event_row.get('event_datetimes')
             
             # DEBUG: Log raw event fields from query
             logger.info(f"🔍 Raw event_row data:")
@@ -1021,19 +1009,20 @@ class Database:
                     event_datetime = event_datetime.replace(tzinfo=ZoneInfo('UTC'))
                 event_datetime = event_datetime.astimezone(ZoneInfo('Europe/Amsterdam'))
             
-            event_datetimes = event_row.get('event_datetimes')
-            if event_datetimes:
+            # Use aggregated all_event_datetimes if available (from get_event_detail),
+            # otherwise use event_datetimes from single event row
+            event_datetimes_raw = event_row.get('all_event_datetimes') or event_row.get('event_datetimes')
+            event_datetimes = None
+            if event_datetimes_raw:
                 converted_datetimes = []
-                for dt in event_datetimes:
+                for dt in event_datetimes_raw:
                     if dt and hasattr(dt, 'tzinfo'):
                         if dt.tzinfo is None:
                             dt = dt.replace(tzinfo=ZoneInfo('UTC'))
                         converted_datetimes.append(dt.astimezone(ZoneInfo('Europe/Amsterdam')))
                     else:
                         converted_datetimes.append(dt)
-                event_datetimes = converted_datetimes
-            else:
-                event_datetimes = None
+                event_datetimes = converted_datetimes if converted_datetimes else None
             
             event = Event(
                 event_id=str(event_row['event_id']),
@@ -1193,8 +1182,9 @@ class Database:
 
         async with self.pool.acquire() as conn:
             # Fetch all posters, events, and vision data in one query
+            # Aggregate all event_datetimes for each poster
             event_rows = await conn.fetch("""
-                SELECT
+                SELECT DISTINCT ON (p.poster_id)
                     p.poster_id, p.file_path, p.status,
                     p.poster_text, p.overall_theme, p.visual_style,
                     p.target_audience, p.atmosphere,
@@ -1208,7 +1198,12 @@ class Database:
                     e.is_recurring, e.recurrence_pattern,
                     e.is_multi_day, e.is_series_instance, e.series_name,
                     e.event_page_url, e.is_cancelled, e.is_sold_out, e.is_postponed,
-                    v.vision_context
+                    v.vision_context,
+                    -- Aggregate all event_datetimes for this poster
+                    (SELECT array_agg(e2.event_datetime ORDER BY e2.event_datetime)
+                     FROM events e2 
+                     WHERE e2.poster_id = p.poster_id 
+                     AND e2.event_datetime IS NOT NULL) as all_event_datetimes
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
