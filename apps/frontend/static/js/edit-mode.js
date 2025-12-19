@@ -262,6 +262,12 @@
         // Store handler on container for cleanup
         const escapeHandler = (e) => {
             if (e.key === 'Escape' && editModeActive && currentPosterId === posterId) {
+                // Don't handle escape if cancel confirmation modal is visible
+                const cancelModal = document.getElementById('cancel-confirm-modal');
+                if (cancelModal && cancelModal.classList.contains('is-visible')) {
+                    return;
+                }
+                
                 e.preventDefault();
                 e.stopPropagation();
                 
@@ -269,15 +275,25 @@
                 const hasChanges = checkForChanges(container);
                 
                 if (hasChanges) {
-                    // Show confirmation dialog
-                    if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
-                        document.removeEventListener('keydown', escapeHandler);
-                        exitEditMode(posterId, false);
+                    // Show confirmation modal (prefer styled modal over native confirm)
+                    if (window.CancelConfirmModal && window.CancelConfirmModal.show) {
+                        window.CancelConfirmModal.show().then(async (confirmed) => {
+                            if (confirmed) {
+                                document.removeEventListener('keydown', escapeHandler);
+                                await exitEditMode(posterId, false);
+                            }
+                        });
+                    } else {
+                        // Fallback to native confirm if modal not loaded
+                        if (confirm('You have unsaved changes. Are you sure you want to cancel? All changes will be lost.')) {
+                            document.removeEventListener('keydown', escapeHandler);
+                            exitEditMode(posterId, false).catch(() => {});
+                        }
                     }
                 } else {
                     // No changes, just exit
                     document.removeEventListener('keydown', escapeHandler);
-                    exitEditMode(posterId, false);
+                    exitEditMode(posterId, false).catch(() => {});
                 }
             }
         };

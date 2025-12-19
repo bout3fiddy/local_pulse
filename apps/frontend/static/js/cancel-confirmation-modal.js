@@ -115,6 +115,8 @@
         // Escape key
         const escapeHandler = (e) => {
             if (e.key === 'Escape' && modalElement.classList.contains('is-visible')) {
+                e.preventDefault();
+                e.stopPropagation();
                 handleCancel();
             }
         };
