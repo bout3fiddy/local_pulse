@@ -450,6 +450,19 @@
             shareBtn.style.display = '';
         }
         
+        // Restore hidden sections BEFORE removing edit containers
+        // This prevents content from clearing out during refresh
+        const artistsSection = container.querySelector('.expanded-artists-section');
+        if (artistsSection) {
+            artistsSection.style.display = '';
+        }
+        
+        // Restore venue section if it was hidden
+        const venueSection = container.querySelector('.expanded-venue-section');
+        if (venueSection) {
+            venueSection.style.display = '';
+        }
+        
         // Remove all edit-specific elements
         container.querySelectorAll('.new-field').forEach(el => el.remove());
         container.querySelectorAll('.cancel-edit-btn').forEach(el => el.remove());
