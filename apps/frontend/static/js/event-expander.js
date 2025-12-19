@@ -1214,11 +1214,15 @@
         html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="price" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">PRICE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
         
         // EVENT TYPE - always render with placeholder if missing
+        // Split comma-separated event types into separate tags
         let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
-            const eventType = vision_context.event_type.toLowerCase();
-            const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
-            eventTypeValue = `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(vision_context.event_type.toUpperCase())}</span>`;
+            const eventTypes = vision_context.event_type.split(',').map(t => t.trim()).filter(Boolean);
+            eventTypeValue = eventTypes.map(eventType => {
+                const eventTypeLower = eventType.toLowerCase();
+                const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventTypeLower) : '#64748b');
+                return `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor}; font-size: 0.7em; padding: 0.3em 0.6em;">${escapeHtml(eventType.toUpperCase())}</span>`;
+            }).join('');
         }
         html += `<div class="expanded-info-row expanded-info-row--mobile" data-field="event-type" style="padding: 0.75em 0; width: 100%; max-width: 100%; box-sizing: border-box;"><span class="expanded-info-label" style="font-size: 0.75em;">TYPE</span><span class="expanded-info-value" style="font-size: 0.85em; word-wrap: break-word; overflow-wrap: break-word;">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
@@ -1486,11 +1490,15 @@
         html += `<div class="expanded-info-row" data-field="price"><span class="expanded-info-label">PRICE</span><span class="expanded-info-value">${priceValue || '<span class="field-empty">—</span>'}</span></div>`;
         
         // EVENT TYPE - always render with placeholder if missing
+        // Split comma-separated event types into separate tags
         let eventTypeValue = '';
         if (vision_context && vision_context.event_type) {
-            const eventType = vision_context.event_type.toLowerCase();
-            const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventType) : '#64748b');
-            eventTypeValue = `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(vision_context.event_type.toUpperCase())}</span>`;
+            const eventTypes = vision_context.event_type.split(',').map(t => t.trim()).filter(Boolean);
+            eventTypeValue = eventTypes.map(eventType => {
+                const eventTypeLower = eventType.toLowerCase();
+                const eventTypeColor = sanitizeCssColor(window.getEventTypeColor ? window.getEventTypeColor(eventTypeLower) : '#64748b');
+                return `<span class="expanded-tag expanded-tag-event-type" style="--tag-color: ${eventTypeColor}; border-color: ${eventTypeColor};">${escapeHtml(eventType.toUpperCase())}</span>`;
+            }).join('');
         }
         html += `<div class="expanded-info-row" data-field="event-type"><span class="expanded-info-label">EVENT TYPE</span><span class="expanded-info-value">${eventTypeValue || '<span class="field-empty">—</span>'}</span></div>`;
         
@@ -1735,7 +1743,11 @@
         html += '</div>'; // End expanded-content-inner
         
         // Sanitize HTML with DOMPurify for XSS protection
-        container.innerHTML = sanitizeHtmlContent(html);
+        const sanitizedHtml = sanitizeHtmlContent(html);
+        // Only replace if we have valid content (prevent clearing if HTML is empty or invalid)
+        if (sanitizedHtml && sanitizedHtml.trim().length > 0) {
+            container.innerHTML = sanitizedHtml;
+        }
         
         // No close button - user clicks poster image to collapse (highlight shows it's clickable)
         
@@ -2177,8 +2189,9 @@
         keysToDelete.forEach(key => expansionDataCache.delete(key));
         
         // If card is currently expanded, reload it
+        // Note: currentlyExpandedId can be "posterId" or "posterId:eventId" for multi-day events
         const wrapper = document.querySelector(`[data-poster-id="${posterId}"]`);
-        if (wrapper && currentlyExpandedId === posterId) {
+        if (wrapper && (currentlyExpandedId === posterId || currentlyExpandedId?.startsWith(`${posterId}:`))) {
             // Check if mobile overlay is active
             const mobileOverlay = document.querySelector('.mobile-overlay.is-visible');
             if (mobileOverlay) {

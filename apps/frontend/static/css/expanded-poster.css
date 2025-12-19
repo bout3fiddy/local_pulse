@@ -1827,19 +1827,21 @@ body.is-mobile-device.has-expanded-mobile-card {
 /* Cancel button */
 .cancel-edit-btn {
     background: transparent;
-    border: 1px solid var(--text-muted);
-    color: var(--text-muted);
+    border: 1px solid var(--accent-red);
+    color: var(--accent-red);
     padding: 0.5em 1em;
     margin-left: 0.5em;
     cursor: pointer;
     font-family: inherit;
     font-size: var(--font-size-xs);
     text-transform: uppercase;
+    transition: var(--transition-base);
 }
 
 .cancel-edit-btn:hover {
-    border-color: var(--accent-color);
-    color: var(--accent-color);
+    background: var(--accent-red);
+    color: white;
+    box-shadow: 0 0 15px rgba(240, 113, 120, 0.3);
 }
 
 /* Edit mode value containers */

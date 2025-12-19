@@ -247,9 +247,15 @@
                         <tr>
                             <td>EVENT TYPE</td>
                             <td>
-                                <span class="tag tag-type-{{ vision_context.event_type }}" style="font-size: 0.9em; font-weight: 700;">
-                                    {{ vision_context.event_type|upper }}
-                                </span>
+                                {% set event_types = vision_context.event_type.split(',') %}
+                                {% for event_type in event_types %}
+                                    {% set event_type_trimmed = event_type.strip() %}
+                                    {% if event_type_trimmed %}
+                                    <span class="tag tag-type-{{ event_type_trimmed|lower }}" style="font-size: 0.9em; font-weight: 700;">
+                                        {{ event_type_trimmed|upper }}
+                                    </span>
+                                    {% endif %}
+                                {% endfor %}
                             </td>
                         </tr>
                         {% endif %}
