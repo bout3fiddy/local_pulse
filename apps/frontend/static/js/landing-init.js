@@ -842,18 +842,29 @@
                     return false;
                 }
             } else {
-                // Non-recurring: check if ANY date matches the bucket
+                // Non-recurring: check if date(s) match the bucket
+                // For 'past': ALL dates must be in the past (multi-day events with future dates shouldn't appear)
+                // For other buckets: ANY date matching is sufficient
                 const datesToCheck = eventData.event_dates && eventData.event_dates.length > 0 
                     ? eventData.event_dates 
                     : (eventData.event_date ? [eventData.event_date] : []);
                 
                 if (datesToCheck.length === 0) return false;
                 
-                // Check if any date matches the bucket
-                const matchesBucket = datesToCheck.some(dateStr => {
-                    const bucket = computeDateBucket(dateStr);
-                    return bucket === filters.date_bucket;
-                });
+                let matchesBucket;
+                if (filters.date_bucket === 'past') {
+                    // Past bucket: ALL dates must be in the past
+                    matchesBucket = datesToCheck.every(dateStr => {
+                        const bucket = computeDateBucket(dateStr);
+                        return bucket === 'past';
+                    });
+                } else {
+                    // Other buckets: ANY date matching is sufficient
+                    matchesBucket = datesToCheck.some(dateStr => {
+                        const bucket = computeDateBucket(dateStr);
+                        return bucket === filters.date_bucket;
+                    });
+                }
                 
                 if (!matchesBucket) return false;
             }
