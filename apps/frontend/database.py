@@ -760,7 +760,9 @@ class Database:
                         if not dates_to_check:
                             continue
                         
-                        # Check if ANY date matches the bucket
+                        # Check if date(s) match the bucket
+                        # For 'past': ALL dates must be in the past (multi-day events with future dates shouldn't appear)
+                        # For other buckets: ANY date matching is sufficient
                         matches_bucket = False
                         
                         if date_bucket == 'today':
@@ -781,8 +783,9 @@ class Database:
                             week_end = week_start + timedelta(days=6)  # Sunday of next week
                             matches_bucket = any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
                         elif date_bucket == 'past':
-                            # Past events: event date is before today
-                            matches_bucket = any(d < today_start.date() for d in dates_to_check)
+                            # Past events: ALL dates must be before today
+                            # For multi-day events, if any date is in the future, the event is not "past"
+                            matches_bucket = all(d < today_start.date() for d in dates_to_check)
                         
                         if not matches_bucket:
                             continue
@@ -875,18 +878,6 @@ class Database:
                     f"(poster may not exist, not enriched, or has no events)"
                 )
                 return None
-            
-            # Use aggregated event_datetimes if available, otherwise use single event_datetimes
-            event_datetimes_raw = event_row.get('all_event_datetimes') or event_row.get('event_datetimes')
-            
-            # DEBUG: Log raw event fields from query
-            logger.info(f"🔍 Raw event_row data:")
-            logger.info(f"   event_id: {event_row.get('event_id')}")
-            logger.info(f"   title: {event_row.get('title')}")
-            logger.info(f"   event_datetime: {event_row.get('event_datetime')} (type: {type(event_row.get('event_datetime'))})")
-            logger.info(f"   schedule: {event_row.get('schedule')} (type: {type(event_row.get('schedule'))})")
-            logger.info(f"   is_series_instance: {event_row.get('is_series_instance')}")
-            logger.info(f"   series_name: {event_row.get('series_name')}")
             
             # Get all entities (filter by confidence)
             # Cast JSONB to TEXT to handle asyncpg returning them as strings
