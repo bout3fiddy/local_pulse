@@ -67,6 +67,10 @@ fi
 unset DATABASE_URL
 export DATABASE_URL="$DATABASE_URL_LOCAL"
 
+# Force local ingestion API URL
+export INGESTION_API_URL="http://localhost:8001"
+echo "🌐 INGESTION_API_URL=$INGESTION_API_URL"
+
 # Also set GCS_BUCKET_NAME if not set (for poster URLs)
 if [ -z "$GCS_BUCKET_NAME" ]; then
     export GCS_BUCKET_NAME="localpulse-posters"

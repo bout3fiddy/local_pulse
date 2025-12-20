@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 from asyncpg import Pool
@@ -16,17 +17,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from apps.ingestion.api.dependencies import (
     get_db_pool, 
-    get_ingestion_pipeline, 
     get_combined_processor,
     verify_upload_token,
 )
 from apps.ingestion.api.models import (
     HealthResponse,
-    StatsResponse,
     UploadRequest,
     UploadResponse,
 )
-from apps.ingestion.core.pipeline import PosterIngestionPipeline
 from apps.ingestion.core.combined_processor import CombinedProcessor
 
 logger = logging.getLogger(__name__)
@@ -49,7 +47,7 @@ async def upload_poster(
     
     Requires Supabase authentication - only whitelisted emails can upload.
     
-    Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision, no Moondream)
+    Stage 1 Pipeline: SSCD Dedupe → QR Decode → Store (no vision)
     
     - **Authorization**: Bearer <supabase_jwt_token>
     - **file**: Image file (JPEG, PNG) max 20MB
@@ -237,28 +235,6 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)):
         status="healthy" if db_connected else "degraded",
         version="1.0.0",
         database_connected=db_connected
-    )
-
-
-@router.get("/stats", response_model=StatsResponse)
-async def get_stats(
-    pipeline: PosterIngestionPipeline = Depends(get_ingestion_pipeline)
-):
-    """
-    Get ingestion pipeline statistics.
-
-    Returns acceptance rates, rejection breakdown, performance metrics.
-    """
-    stats = pipeline.get_statistics()
-
-    return StatsResponse(
-        total_ingested=stats.get('total_ingested', 0),
-        accepted=stats.get('accepted', 0),
-        rejected=stats.get('rejected', 0),
-        rejected_no_poster=stats.get('rejected_no_poster', 0),
-        rejected_duplicate=stats.get('rejected_duplicate', 0),
-        acceptance_rate=stats.get('acceptance_rate', 0.0),
-        avg_processing_time=stats.get('avg_processing_time', 0.0)
     )
 
 

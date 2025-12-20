@@ -153,6 +153,16 @@
     flex-shrink: 0;
 }
 
+/* Separator for date range (when more than 2 dates) */
+.date-badge-separator {
+    font-family: 'Berkeley Mono';
+    font-size: 1em;
+    font-weight: 600;
+    color: var(--fg-secondary);
+    margin: 0 0.25em;
+    flex-shrink: 0;
+}
+
 /* === PAST EVENT BADGE === */
 
 .poster-past-event-tape {

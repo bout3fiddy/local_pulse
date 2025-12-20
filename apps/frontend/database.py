@@ -765,7 +765,10 @@ class Database:
                         else:
                             converted_datetimes.append(dt)
                     # Deduplicate by date to prevent duplicate date badges for same-day events
+                    # _deduplicate_datetimes_by_date already sorts dates, but add defensive sort for safety
                     event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
+                    if event_datetimes:
+                        event_datetimes = sorted(event_datetimes)
                 
                 # Get recurring event fields
                 is_recurring = row.get('is_recurring', False)
@@ -1066,7 +1069,10 @@ class Database:
                     else:
                         converted_datetimes.append(dt)
                 # Deduplicate by date to prevent duplicate date badges for same-day events
+                # _deduplicate_datetimes_by_date already sorts dates, but add defensive sort for safety
                 event_datetimes = _deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
+                if event_datetimes:
+                    event_datetimes = sorted(event_datetimes)
             
             event = Event(
                 event_id=str(event_row['event_id']),

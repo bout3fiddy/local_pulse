@@ -73,8 +73,7 @@ async def root():
         "version": "2.0.0",
         "endpoints": {
             "upload": "POST /api/v1/upload - Stage 1 pipeline (SSCD dedupe + QR decode)",
-            "health": "GET /api/v1/health",
-            "stats": "GET /api/v1/stats"
+            "health": "GET /api/v1/health"
         }
     }
 

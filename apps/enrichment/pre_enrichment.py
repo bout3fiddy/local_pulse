@@ -1954,6 +1954,11 @@ class PreEnrichmentProcessor:
                     if event_datetime and not parsed_datetimes:
                         parsed_datetimes = [event_datetime]
                     
+                    # CRITICAL: Sort dates chronologically before storing
+                    # This ensures dates are always in correct order regardless of LLM output order
+                    if parsed_datetimes:
+                        parsed_datetimes = sorted(parsed_datetimes)
+                    
                     # Determine if this is a multi-day event
                     is_multi_day = len(parsed_datetimes) > 1
                     

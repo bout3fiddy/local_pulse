@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     site_url: str = os.getenv("SITE_URL", "https://www.localpulse.nl")
     ingestion_api_url: str = os.getenv(
         "INGESTION_API_URL",
-        "https://ingestion-api-940133235587.europe-west1.run.app"
+        "https://ingestion-api-940133235587.europe-west1.run.app"  # Production default
     )
     debug: bool = os.getenv("DEBUG", "false").lower() == "true"
     
@@ -153,6 +153,11 @@ def get_settings() -> Settings:
     
     # Get Supabase database URL (env first, then Secret Manager)
     settings.database_url = get_supabase_database_url()
+    
+    # FORCE LOCAL OVERRIDE for ingestion API
+    if os.getenv("LOCAL_MODE") == "true":
+        settings.ingestion_api_url = os.getenv("INGESTION_API_URL", "http://localhost:8001")
+        logger.info(f"🏠 LOCAL_MODE detected! Forcing ingestion API URL to: {settings.ingestion_api_url}")
     
     if not settings.database_url:
         raise ValueError(

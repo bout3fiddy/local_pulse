@@ -129,7 +129,6 @@ INGESTION_API_URL=http://localhost:8001
 # API Keys (required for enrichment)
 # ==============================================================================
 OPENROUTER_API_KEY=your_openrouter_key
-MOONDREAM_API_KEY=your_moondream_key
 GOOGLE_PLACES_API_KEY=your_google_places_key
 GOOGLE_CSE_API_KEY=your_google_cse_key
 GOOGLE_CSE_ID=your_cse_id
@@ -238,7 +237,7 @@ Refresh your website to see the new event with:
 
 #### ❌ Not a Poster?
 
-- Moondream AI rejects non-posters
+- Non-posters are filtered out during processing
 - Selfies, landscapes, etc. filtered out
 - Saves processing time
 
@@ -344,15 +343,7 @@ Service URL: `https://telegram-bot-adwymjh2pa-ew.a.run.app`
 
 ### Deploy Ingestion API
 
-The ingestion API handles poster detection, cropping, deduplication, and storage. It also triggers the enrichment worker via HTTP.
-
-#### Prerequisites
-
-1. **Get Moondream API Key**: https://console.moondream.ai/
-2. **Set Environment Variable**:
-   ```bash
-   export MOONDREAM_API_KEY="your_moondream_api_key"
-   ```
+The ingestion API handles poster deduplication and storage. It also triggers the enrichment worker via HTTP.
 
 #### Deploy
 
@@ -363,7 +354,6 @@ bash deployment/deploy_ingestion.sh
 
 This configures:
 
-- **MOONDREAM_API_KEY**: For poster detection and classification
 - **ENRICHMENT_WORKER_URL**: For automatic enrichment triggering
 - **GCS_BUCKET_NAME**: Cloud Storage bucket for poster images
 - **DATABASE_URL**: From Secret Manager
@@ -377,12 +367,8 @@ curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health | jq 
 # Expected output:
 # {
 #   "status": "healthy",
-#   "database_connected": true,
-#   "moondream_api_configured": true
+#   "database_connected": true
 # }
-
-# Check stats
-curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/stats | jq .
 ```
 
 #### Test
@@ -405,15 +391,14 @@ curl -X POST https://ingestion-api-940133235587.europe-west1.run.app/api/v1/inge
 
 1. Receives image upload (multipart/form-data)
 2. Saves to temporary file
-3. **Step 1**: Moondream AI detects and crops poster
-4. **Step 2**: Extracts SSCD embedding for deduplication
-5. **Step 3**: Checks for visual duplicates in database (95%+ similarity)
-6. **Step 4**: Stores cropped poster in Cloud Storage
-7. **Step 5**: Saves metadata + embedding to database (status: pending_enrichment)
-8. **Step 6**: **Triggers enrichment worker**
+3. **Step 1**: Extracts SSCD embedding for deduplication
+4. **Step 2**: Checks for visual duplicates in database (95%+ similarity)
+5. **Step 3**: Stores poster in Cloud Storage
+6. **Step 4**: Saves metadata + embedding to database (status: pending_pre_enrichment)
+7. **Step 5**: **Triggers enrichment worker**
    - **Production**: Publishes to Pub/Sub topic `poster-enrichment`
    - **Local Mode**: Calls enrichment worker directly via HTTP POST
-9. Returns acceptance status
+8. Returns acceptance status
 
 **Automatic Enrichment Trigger:**
 
@@ -440,7 +425,6 @@ All sensitive credentials are stored in Google Secret Manager:
 - `TELEGRAM_BOT_TOKEN`: Telegram Bot API token
 - `DATABASE_URL`: Cloud SQL connection string
 - `OPENROUTER_API_KEY`: OpenRouter API key
-- `MOONDREAM_API_KEY`: Moondream API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
 - `GOOGLE_CSE_API_KEY`: Google Custom Search API key
 - `GOOGLE_CSE_ID`: Custom Search Engine ID
@@ -480,10 +464,6 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 **GET** `/api/v1/health`
 
 - Health check endpoint
-
-**GET** `/api/v1/stats`
-
-- Database statistics (poster counts)
 
 ### Enrichment Worker
 
@@ -599,7 +579,7 @@ local_pulse/
 │   ├── ingestion/          # Ingestion API (Cloud Run)
 │   │   ├── api/           # FastAPI routes and dependencies
 │   │   ├── core/          # Pipeline, database, storage
-│   │   └── extractors/    # SSCD, Moondream
+│   │   └── extractors/    # SSCD
 │   ├── enrichment_worker/  # Enrichment Worker (Cloud Run)
 │   │   ├── main.py        # Worker polling logic
 │   │   ├── api.py         # FastAPI endpoints
@@ -745,7 +725,6 @@ SELECT status, COUNT(*) FROM posters GROUP BY status;
    Look for errors after "📥 Received poster upload"
 
 3. **Common causes**:
-   - Moondream API key expired/invalid
    - Database connection issue
    - Image too large (>20MB)
 

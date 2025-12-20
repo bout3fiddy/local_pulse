@@ -271,7 +271,7 @@ def test_qr_decoder_no_llm_fallback():
         from apps.ingestion.extractors.qr_decoder import decode_qr_code
         
         # Should only call QReader, not LLM
-        result = decode_qr_code("test.jpg", api_key="dummy", vision_model="dummy")
+        result = decode_qr_code("test.jpg", _api_key="dummy")
         
         # Verify QReader was called
         mock_qreader.assert_called_once_with("test.jpg")
