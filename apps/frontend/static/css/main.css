@@ -22,6 +22,7 @@
 
 /* === 2. BASE === */
 @import 'design-system/base/_reset.css';
+@import 'design-system/base/_utilities.css';
 
 /* === 3. COMPONENTS === */
 @import 'design-system/components/_buttons.css';
