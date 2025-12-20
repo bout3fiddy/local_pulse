@@ -12,7 +12,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Union
-from fastapi import APIRouter, HTTPException, UploadFile, File, Body, Depends
+from fastapi import APIRouter, HTTPException, UploadFile, File, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 

@@ -17,11 +17,11 @@
     let currentUser = null;
     let authInitialized = false;
     
-    // Ingestion API URL (configurable, defaults to production)
-    const INGESTION_API_URL = window.INGESTION_API_URL || 'https://ingestion-api-940133235587.europe-west1.run.app';
+    // Ingestion API URL - use value set by app-init.js from server configuration
+    function getIngestionApiUrl() {
+        return window.INGESTION_API_URL;
+    }
     
-    // Log API URL for debugging
-    console.log('🌐 Ingestion API URL:', INGESTION_API_URL);
     
     // DOM Elements
     const modal = document.getElementById('upload-modal');
@@ -712,9 +712,8 @@
             return;
         }
         
-        // Capture file reference and cropper before closing modal
+        // Capture file reference and metadata values before closing modal
         const fileToProcess = selectedFile;
-        const cropperInstance = cropper;
         const fileName = fileToProcess.name;
         const fileType = fileToProcess.type || 'image/jpeg';
         
@@ -725,7 +724,37 @@
         const locationValue = locationInput ? locationInput.value.trim() : '';
         const contextValue = contextInput ? contextInput.value.trim() : '';
         
-        // Close modal immediately - don't block user experience
+        // CRITICAL: Get cropped blob BEFORE closing modal (closing destroys the cropper)
+        let croppedBlob = null;
+        if (cropper) {
+            try {
+                // Get cropped canvas while cropper is still active
+                const canvas = cropper.getCroppedCanvas({
+                    maxWidth: 4096,
+                    maxHeight: 4096,
+                    imageSmoothingEnabled: true,
+                    imageSmoothingQuality: 'high',
+                });
+                
+                if (canvas) {
+                    croppedBlob = await new Promise((resolve) => {
+                        canvas.toBlob(function(blob) {
+                            resolve(blob || fileToProcess);
+                        }, fileType, 0.95);
+                    });
+                } else {
+                    croppedBlob = fileToProcess;
+                }
+            } catch (e) {
+                // If cropper fails, use original file
+                console.warn('Cropper failed, using original file:', e);
+                croppedBlob = fileToProcess;
+            }
+        } else {
+            croppedBlob = fileToProcess;
+        }
+        
+        // Now close modal (this will destroy the cropper, but we already have the blob)
         closeModal();
         
         // Show initial toast
@@ -739,41 +768,11 @@
                 if (!idToken) {
                     if (uploadingToast) uploadingToast.remove();
                     showToast('error', 'AUTHENTICATION FAILED', 'Failed to get access token. Please sign in again.', { duration: 8000 });
-                    console.error('❌ No access token available. User:', currentUser);
                     return;
                 }
                 
-                console.log('🔑 Got access token, length:', idToken.length);
-                
-                // Get cropped blob using captured references
-                let blob;
-                if (cropperInstance) {
-                    try {
-                        // Get cropped canvas
-                        const canvas = cropperInstance.getCroppedCanvas({
-                            maxWidth: 4096,
-                            maxHeight: 4096,
-                            imageSmoothingEnabled: true,
-                            imageSmoothingQuality: 'high',
-                        });
-                        
-                        if (canvas) {
-                            blob = await new Promise((resolve) => {
-                                canvas.toBlob(function(blob) {
-                                    resolve(blob || fileToProcess);
-                                }, fileType, 0.95);
-                            });
-                        } else {
-                            blob = fileToProcess;
-                        }
-                    } catch (e) {
-                        // If cropper fails, use original file
-                        console.warn('Cropper failed, using original file:', e);
-                        blob = fileToProcess;
-                    }
-                } else {
-                    blob = fileToProcess;
-                }
+                // Use the cropped blob we captured before closing modal
+                const blob = croppedBlob || fileToProcess;
                 
                 // Create a File object from the blob with original filename
                 const fileToUpload = new File([blob], fileName, {
@@ -811,26 +810,20 @@
                     'Authorization': `Bearer ${idToken}`
                 };
                 
-                console.log('📤 Uploading to:', `${INGESTION_API_URL}/api/v1/upload`);
-                console.log('🔑 Token present:', !!idToken, 'Token length:', idToken ? idToken.length : 0);
-                
                 // Send to Ingestion API with auth token
                 let response;
                 try {
-                    response = await fetch(`${INGESTION_API_URL}/api/v1/upload`, {
+                    const apiUrl = getIngestionApiUrl();
+                    response = await fetch(`${apiUrl}/api/v1/upload`, {
                         method: 'POST',
                         headers: headers,
                         body: formData
                     });
-                    
-                    console.log('📥 Response status:', response.status, response.statusText);
                 } catch (fetchError) {
                     // Network error - API might not be running or wrong URL
                     if (uploadingToast) uploadingToast.remove();
                     const errorMsg = fetchError.message || 'Failed to connect to ingestion API';
-                    const detailMsg = `Cannot reach ${INGESTION_API_URL}. Make sure the ingestion API is running.`;
-                    showToast('error', 'UPLOAD FAILED', `${errorMsg}. ${detailMsg}`, { duration: 10000 });
-                    console.error('❌ Network error:', fetchError);
+                    showToast('error', 'UPLOAD FAILED', `${errorMsg}. Make sure the ingestion API is running.`, { duration: 10000 });
                     return;
                 }
                 
@@ -844,7 +837,7 @@
                 } catch (jsonError) {
                     // Response is not JSON - might be HTML error page or empty response
                     const statusText = response.statusText || 'Unknown error';
-                    showToast('error', 'UPLOAD FAILED', `Server error (${response.status}): ${statusText}. Check if ingestion API is running at ${INGESTION_API_URL}`, { duration: 10000 });
+                    showToast('error', 'UPLOAD FAILED', `Server error (${response.status}): ${statusText}. Check if ingestion API is running.`, { duration: 10000 });
                     return;
                 }
                 
@@ -853,18 +846,14 @@
                     let errorMsg = 'Upload failed';
                     if (response.status === 401) {
                         errorMsg = result.detail || 'Authentication failed. Please sign in again.';
-                        console.error('❌ Auth failed (401):', result);
                         // Try to refresh the session
                         if (window.Auth && window.Auth.signOut) {
-                            console.log('🔄 Attempting to refresh auth...');
                             // Don't auto-sign-out, just show error
                         }
                     } else if (response.status === 403) {
                         errorMsg = result.detail || 'Access denied. Your email is not authorized to upload posters.';
-                        console.error('❌ Access denied (403):', result);
                     } else {
                         errorMsg = result.detail || result.message || `Upload failed (${response.status})`;
-                        console.error('❌ Upload error:', response.status, result);
                     }
                     showToast('error', 'UPLOAD FAILED', errorMsg, { duration: 8000 });
                     return;
@@ -897,14 +886,13 @@
                     showToast('error', 'UPLOAD REJECTED', rejectionReason, { duration: 8000 });
                 }
             } catch (error) {
-                console.error('Upload error:', error);
                 // Remove uploading toast if still showing
                 if (uploadingToast) uploadingToast.remove();
                 
                 // Provide more helpful error messages
                 let errorMessage = error.message || 'An error occurred while uploading your poster.';
                 if (error.message && error.message.includes('fetch')) {
-                    errorMessage = `Failed to connect to ingestion API at ${INGESTION_API_URL}. Please check your connection or try again later.`;
+                    errorMessage = 'Failed to connect to ingestion API. Please check your connection or try again later.';
                 }
                 
                 showToast('error', 'UPLOAD FAILED', errorMessage, { duration: 10000 });

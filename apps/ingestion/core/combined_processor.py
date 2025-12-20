@@ -3,7 +3,7 @@ Stage 1 Ingestion Processor - Fast Lane
 
 Purpose:
     Stage 1 of the 3-stage pipeline: SSCD deduplication, QR decode, and storage.
-    No Moondream detection, no vision analysis, no LLM fallback for QR.
+    No vision analysis, no LLM fallback for QR.
     
 Architecture:
     1. SSCD embedding extraction (FIRST STEP)
@@ -13,7 +13,6 @@ Architecture:
     5. Trigger pre-enrichment via Pub/Sub (or skip in LOCAL_MODE)
     
 Critical Changes from Previous Version:
-    - Removed Moondream poster detection (user crops manually)
     - Removed vision analysis (moved to Stage 2 pre-enrichment)
     - Removed LLM QR fallback (QReader only)
     - SSCD deduplication is now the FIRST step
@@ -34,6 +33,7 @@ from typing import List, Optional, Tuple, Dict, Any
 
 import asyncpg
 import numpy as np
+from pgvector.asyncpg import register_vector
 
 from apps.ingestion.core.storage import get_storage_backend
 from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
@@ -97,7 +97,7 @@ class CombinedProcessor:
     Stage 1 ingestion processor.
     
     Simplified pipeline: SSCD dedupe → QR decode → store.
-    No Moondream, no vision analysis, no LLM fallback.
+    No vision analysis, no LLM fallback.
     """
     
     def __init__(self, db_pool: asyncpg.Pool, config):
@@ -175,7 +175,7 @@ class CombinedProcessor:
             )
         
         try:
-            # Step 1: Extract SSCD embedding (FIRST STEP - no Moondream)
+            # Step 1: Extract SSCD embedding (FIRST STEP)
             logger.info("🎨 Step 1: Extracting SSCD embedding...")
             embedding_result = self.sscd_extractor.extract_embedding(image_path)
             logger.info(f"✅ Embedding extracted ({embedding_result.processing_time:.3f}s)")
@@ -266,6 +266,25 @@ class CombinedProcessor:
         """
         
         async with self.db_pool.acquire() as conn:
+            # Register pgvector type adapter for this connection - required for vector deserialization
+            try:
+                # Find which schema the vector type is in (Supabase often uses 'extensions')
+                vector_schema = await conn.fetchval("""
+                    SELECT n.nspname
+                    FROM pg_type t
+                    JOIN pg_namespace n ON n.oid = t.typnamespace
+                    WHERE t.typname = 'vector'
+                    LIMIT 1
+                """)
+                
+                if vector_schema:
+                    await register_vector(conn, schema=vector_schema)
+                else:
+                    await register_vector(conn)
+            except Exception as reg_error:
+                logger.error(f"Failed to register pgvector adapter in _find_similar: {reg_error}", exc_info=True)
+                raise RuntimeError(f"Failed to register pgvector adapter - cannot query embeddings: {reg_error}") from reg_error
+            
             rows = await conn.fetch(query)
         
         if not rows:
@@ -332,8 +351,6 @@ class CombinedProcessor:
         """
         Store poster to database with Stage 1 metadata.
         
-        Sets status='pending_pre_enrichment' (vision moved to Stage 2).
-        
         @param stored_path: Path to stored poster
         @param embedding: SSCD embedding
         @param qr_url: QR URL if detected
@@ -343,10 +360,27 @@ class CombinedProcessor:
         """
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
-        # Store as JSON string - retrieval code expects JSON strings (see _find_similar line 280-284)
-        embedding_json = json.dumps(embedding_list)
         
         async with self.db_pool.acquire() as conn:
+            # Register pgvector type adapter for this connection - CRITICAL for vector inserts
+            try:
+                # Find which schema the vector type is in (Supabase often uses 'extensions')
+                vector_schema = await conn.fetchval("""
+                    SELECT n.nspname
+                    FROM pg_type t
+                    JOIN pg_namespace n ON n.oid = t.typnamespace
+                    WHERE t.typname = 'vector'
+                    LIMIT 1
+                """)
+                
+                if vector_schema:
+                    await register_vector(conn, schema=vector_schema)
+                else:
+                    await register_vector(conn)
+            except Exception as reg_error:
+                logger.error(f"Failed to register pgvector adapter: {reg_error}", exc_info=True)
+                raise RuntimeError(f"Failed to register pgvector adapter - cannot insert embeddings: {reg_error}") from reg_error
+            
             # Check if poster with this text_hash already exists
             embedding_bytes = embedding.tobytes()
             text_hash = hashlib.md5(embedding_bytes).hexdigest()
@@ -412,7 +446,7 @@ class CombinedProcessor:
                     "pending",  # vision_model - placeholder, will be set in Stage 2
                     [],
                     "pending_pre_enrichment",  # NEW status
-                    embedding_json,  # Store as JSON string (retrieval code uses json.loads())
+                    embedding_list,  # Store as list - pgvector column type requires list/array
                     "resnet50",
                     datetime.now(),
                     metadata.user_provided_urls,

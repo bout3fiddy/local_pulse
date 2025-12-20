@@ -30,10 +30,10 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
     @return: Decoded URL or None
     @rtype: Optional[str]
     """
+    from qreader import QReader
+    import cv2
+    
     try:
-        from qreader import QReader
-        import cv2
-        
         # Load image
         image = cv2.imread(image_path)
         if image is None:
@@ -52,11 +52,6 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
         logger.debug("QReader found no QR codes")
         return None
         
-    except ImportError as e:
-        # SAFE TO CONTINUE: QR detection is optional - posters can be ingested without QR codes.
-        # Missing QReader library is a non-fatal error. The poster will be stored without QR URL.
-        logger.warning(f"QReader not available: {e}")
-        return None
     except Exception as e:
         # SAFE TO CONTINUE: QR detection failures are non-fatal - posters can be ingested without QR codes.
         # QReader may fail due to image quality, format issues, or missing QR codes, which is acceptable.
@@ -66,8 +61,7 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
 
 async def decode_qr_code(
     image_path: str,
-    api_key: Optional[str] = None,
-    vision_model: Optional[str] = None
+    _api_key: Optional[str] = None  # Unused, kept for API compatibility
 ) -> Optional[str]:
     """
     Decode QR code using QReader only (Stage 1 - no LLM fallback).
@@ -77,10 +71,8 @@ async def decode_qr_code(
     
     @param image_path: Path to image file
     @type image_path: str
-    @param api_key: DEPRECATED - kept for API compatibility, not used
-    @type api_key: Optional[str]
-    @param vision_model: DEPRECATED - kept for API compatibility, not used
-    @type vision_model: Optional[str]
+    @param _api_key: DEPRECATED - kept for API compatibility, not used
+    @type _api_key: Optional[str]
     @return: Decoded URL or None
     @rtype: Optional[str]
     """

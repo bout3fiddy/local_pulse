@@ -6,7 +6,7 @@ Purpose:
 """
 
 from typing import List, Optional
-from pydantic import BaseModel, HttpUrl, field_validator
+from pydantic import BaseModel, field_validator
 
 
 class IngestionResponse(BaseModel):
@@ -31,17 +31,6 @@ class HealthResponse(BaseModel):
     status: str = "healthy"
     version: str = "1.0.0"
     database_connected: bool
-
-
-class StatsResponse(BaseModel):
-    """Ingestion statistics response."""
-    total_ingested: int
-    accepted: int
-    rejected: int
-    rejected_no_poster: int
-    rejected_duplicate: int
-    acceptance_rate: float
-    avg_processing_time: float
 
 
 class ErrorResponse(BaseModel):

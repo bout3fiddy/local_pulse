@@ -16,7 +16,6 @@ from asyncpg import Pool
 from fastapi import Depends, Header, HTTPException
 
 from apps.ingestion.core.database import get_database_pool
-from apps.ingestion.core.pipeline import PosterIngestionPipeline
 from apps.ingestion.core.combined_processor import CombinedProcessor
 from dataclasses import dataclass, field
 
@@ -42,7 +41,6 @@ class CombinedConfig:
 
 # Global database pool (initialized on startup)
 _db_pool: Pool = None
-_ingestion_pipeline: PosterIngestionPipeline = None
 _combined_processor: 'CombinedProcessor' = None
 
 
@@ -52,29 +50,15 @@ async def init_app_state():
 
     Call this on FastAPI startup event.
     """
-    global _db_pool, _ingestion_pipeline, _combined_processor
+    global _db_pool, _combined_processor
 
     logger.info("Initializing application state...")
 
     # Initialize database pool
     _db_pool = await get_database_pool()
     logger.info("✅ Database pool initialized")
-
-    # Initialize ingestion pipeline (for /stats endpoint only)
-    # Make this optional - only initialize if MoondreamPosterDetector is available
-    try:
-        _ingestion_pipeline = PosterIngestionPipeline(
-            db_pool=_db_pool,
-            storage_dir=os.getenv("POSTER_STORAGE_DIR", "storage/posters"),
-            similarity_threshold=float(os.getenv("SSCD_THRESHOLD", "0.90"))
-        )
-        logger.info("✅ Ingestion pipeline initialized (for stats)")
-    except ImportError as e:
-        logger.warning(f"⚠️  Ingestion pipeline not available: {e}")
-        logger.warning("   /stats endpoint will not work.")
-        _ingestion_pipeline = None
     
-    # Initialize combined processor (/upload endpoint with detection+vision)
+    # Initialize combined processor (/upload endpoint)
     config = CombinedConfig()
     _combined_processor = CombinedProcessor(db_pool=_db_pool, config=config)
     logger.info("✅ Stage 1 processor initialized (SSCD dedupe + QR decode)")
@@ -100,22 +84,6 @@ async def shutdown_app_state():
     if _db_pool:
         await _db_pool.close()
         logger.info("✅ Database pool closed")
-
-
-async def get_ingestion_pipeline() -> PosterIngestionPipeline:
-    """
-    Dependency injection for ingestion pipeline (used by /stats endpoint).
-
-    Usage in routes:
-        async def endpoint(pipeline = Depends(get_ingestion_pipeline)):
-            stats = pipeline.get_statistics()
-    """
-    if _ingestion_pipeline is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Ingestion pipeline not available."
-        )
-    return _ingestion_pipeline
 
 
 async def get_db_pool() -> Pool:

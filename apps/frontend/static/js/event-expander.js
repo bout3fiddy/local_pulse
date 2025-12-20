@@ -768,16 +768,25 @@
                 
                 // Check if user can edit and show edit button
                 if (window.EditMode) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = overlay.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
+                    try {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = overlay.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    } catch (error) {
+                        // EditMode failures are non-critical - log but don't break expansion
+                        console.error('Failed to check edit permission (non-critical):', error);
+                        const editBtn = overlay.querySelector('.edit-event-btn');
+                        if (editBtn) {
                             editBtn.style.display = 'none';
                         }
                     }
@@ -791,16 +800,25 @@
                         
                         // Check if user can edit and show edit button
                         if (window.EditMode) {
-                            const canEdit = await window.EditMode.checkCanEdit(posterId);
-                            const editBtn = overlay.querySelector('.edit-event-btn');
-                            if (editBtn) {
-                                if (canEdit) {
-                                    editBtn.style.display = 'block';
-                                    editBtn.onclick = (e) => {
-                                        e.stopPropagation();
-                                        window.EditMode.enterEditMode(posterId, eventData);
-                                    };
-                                } else {
+                            try {
+                                const canEdit = await window.EditMode.checkCanEdit(posterId);
+                                const editBtn = overlay.querySelector('.edit-event-btn');
+                                if (editBtn) {
+                                    if (canEdit) {
+                                        editBtn.style.display = 'block';
+                                        editBtn.onclick = (e) => {
+                                            e.stopPropagation();
+                                            window.EditMode.enterEditMode(posterId, eventData);
+                                        };
+                                    } else {
+                                        editBtn.style.display = 'none';
+                                    }
+                                }
+                            } catch (error) {
+                                // EditMode failures are non-critical - log but don't break expansion
+                                console.error('Failed to check edit permission (non-critical):', error);
+                                const editBtn = overlay.querySelector('.edit-event-btn');
+                                if (editBtn) {
                                     editBtn.style.display = 'none';
                                 }
                             }
@@ -910,16 +928,25 @@
                 
                 // Check if user can edit and show edit button (async, after expansion)
                 if (window.EditMode && eventData) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = expansionContent.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
+                    try {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = expansionContent.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    } catch (error) {
+                        // EditMode failures are non-critical - log but don't break expansion
+                        console.error('Failed to check edit permission (non-critical):', error);
+                        const editBtn = expansionContent.querySelector('.edit-event-btn');
+                        if (editBtn) {
                             editBtn.style.display = 'none';
                         }
                     }
@@ -1382,10 +1409,15 @@
         html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
         // DATE - only render if data exists
-        // Show all dates for multi-day events
+        // Show range for more than 2 dates, otherwise show all dates
         let dateValue = '';
-        if (event.event_datetimes && event.event_datetimes.length > 1) {
-            // Multiple dates - format all of them
+        if (event.event_datetimes && event.event_datetimes.length > 2) {
+            // More than 2 dates: show range
+            const firstDate = new Date(event.event_datetimes[0]);
+            const lastDate = new Date(event.event_datetimes[event.event_datetimes.length - 1]);
+            dateValue = `${formatDate(firstDate)} - ${formatDate(lastDate)}`;
+        } else if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Exactly 2 dates: show both
             dateValue = event.event_datetimes.map(dt => {
                 const date = new Date(dt);
                 return formatDate(date);
@@ -1679,10 +1711,15 @@
         html += '<span class="expanded-section-header">[ EVENT INFORMATION ]</span>';
         
         // DATE - only render if data exists
-        // Show all dates for multi-day events
+        // Show range for more than 2 dates, otherwise show all dates
         let dateValue = '';
-        if (event.event_datetimes && event.event_datetimes.length > 1) {
-            // Multiple dates - format all of them
+        if (event.event_datetimes && event.event_datetimes.length > 2) {
+            // More than 2 dates: show range
+            const firstDate = new Date(event.event_datetimes[0]);
+            const lastDate = new Date(event.event_datetimes[event.event_datetimes.length - 1]);
+            dateValue = `${formatDate(firstDate)} - ${formatDate(lastDate)}`;
+        } else if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Exactly 2 dates: show both
             dateValue = event.event_datetimes.map(dt => {
                 const date = new Date(dt);
                 return formatDate(date);
@@ -2448,16 +2485,25 @@
                     
                     // Re-check edit permission
                     if (window.EditMode) {
-                        const canEdit = await window.EditMode.checkCanEdit(posterId);
-                        const editBtn = mobileOverlay.querySelector('.edit-event-btn');
-                        if (editBtn) {
-                            if (canEdit) {
-                                editBtn.style.display = 'block';
-                                editBtn.onclick = (e) => {
-                                    e.stopPropagation();
-                                    window.EditMode.enterEditMode(posterId, eventData);
-                                };
-                            } else {
+                        try {
+                            const canEdit = await window.EditMode.checkCanEdit(posterId);
+                            const editBtn = mobileOverlay.querySelector('.edit-event-btn');
+                            if (editBtn) {
+                                if (canEdit) {
+                                    editBtn.style.display = 'block';
+                                    editBtn.onclick = (e) => {
+                                        e.stopPropagation();
+                                        window.EditMode.enterEditMode(posterId, eventData);
+                                    };
+                                } else {
+                                    editBtn.style.display = 'none';
+                                }
+                            }
+                        } catch (error) {
+                            // EditMode failures are non-critical - log but don't break refresh
+                            console.error('Failed to check edit permission (non-critical):', error);
+                            const editBtn = mobileOverlay.querySelector('.edit-event-btn');
+                            if (editBtn) {
                                 editBtn.style.display = 'none';
                             }
                         }
@@ -2476,16 +2522,25 @@
                         
                         // Re-check edit permission
                         if (window.EditMode) {
-                            const canEdit = await window.EditMode.checkCanEdit(posterId);
-                            const editBtn = expansionContent.querySelector('.edit-event-btn');
-                            if (editBtn) {
-                                if (canEdit) {
-                                    editBtn.style.display = 'block';
-                                    editBtn.onclick = (e) => {
-                                        e.stopPropagation();
-                                        window.EditMode.enterEditMode(posterId, eventData);
-                                    };
-                                } else {
+                            try {
+                                const canEdit = await window.EditMode.checkCanEdit(posterId);
+                                const editBtn = expansionContent.querySelector('.edit-event-btn');
+                                if (editBtn) {
+                                    if (canEdit) {
+                                        editBtn.style.display = 'block';
+                                        editBtn.onclick = (e) => {
+                                            e.stopPropagation();
+                                            window.EditMode.enterEditMode(posterId, eventData);
+                                        };
+                                    } else {
+                                        editBtn.style.display = 'none';
+                                    }
+                                }
+                            } catch (error) {
+                                // EditMode failures are non-critical - log but don't break refresh
+                                console.error('Failed to check edit permission (non-critical):', error);
+                                const editBtn = expansionContent.querySelector('.edit-event-btn');
+                                if (editBtn) {
                                     editBtn.style.display = 'none';
                                 }
                             }
