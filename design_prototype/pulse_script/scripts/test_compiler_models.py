@@ -7,7 +7,7 @@ Purpose:
     to compare output quality, token usage, and costs.
 
 Usage:
-    python scripts/prototypes/test_compiler_models.py
+    python design_prototype/pulse_script/scripts/test_compiler_models.py
 """
 
 import asyncio
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 # Add project root to path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from dotenv import load_dotenv
 import requests
@@ -56,8 +56,8 @@ class ModelResult:
 
 
 def load_prompt() -> str:
-    """Load the compiler prompt from the docs folder."""
-    prompt_path = Path(__file__).parent.parent.parent / "docs" / "compiler_agent_prompt.md"
+    """Load the compiler prompt from the prompts folder."""
+    prompt_path = Path(__file__).parent.parent / "prompts" / "compiler_agent_prompt.md"
     with open(prompt_path, "r") as f:
         return f.read()
 

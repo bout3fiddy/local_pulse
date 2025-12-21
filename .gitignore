@@ -144,6 +144,7 @@ docs/
 
 node_modules/
 design_prototype/*
+!design_prototype/pulse_script
 
 # Playwright
 test-results/
