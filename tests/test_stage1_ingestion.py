@@ -86,13 +86,21 @@ def test_processing_result_accepted():
 
 @pytest.fixture
 def mock_db_pool():
-    """Create a mock database pool."""
+    """Create a mock database pool with proper async connection."""
     pool = MagicMock()
     conn = MagicMock()
+    
+    # Make all database methods async
+    conn.fetchval = AsyncMock()
+    conn.fetch = AsyncMock()
+    conn.execute = AsyncMock()
+    
+    # Create async context manager for acquire()
     acquire = AsyncMock()
-    acquire.__aenter__.return_value = conn
-    acquire.__aexit__.return_value = None
-    pool.acquire.return_value = acquire
+    acquire.__aenter__ = AsyncMock(return_value=conn)
+    acquire.__aexit__ = AsyncMock(return_value=None)
+    pool.acquire = MagicMock(return_value=acquire)
+    
     return pool
 
 
@@ -116,13 +124,17 @@ def sample_image_path(tmp_path):
     return str(image_path)
 
 
+@pytest.fixture
+def mock_embedding():
+    """Create a normalized mock embedding."""
+    embedding = np.random.rand(2048).astype(np.float32)
+    return embedding / np.linalg.norm(embedding)
+
+
 @pytest.mark.asyncio
-async def test_process_image_duplicate_detection(mock_db_pool, mock_config, sample_image_path):
+async def test_process_image_duplicate_detection(mock_db_pool, mock_config, sample_image_path, mock_embedding):
     """Test that duplicate detection works and returns existing_event_url."""
     # Mock SSCD extractor
-    mock_embedding = np.random.rand(2048).astype(np.float32)
-    mock_embedding = mock_embedding / np.linalg.norm(mock_embedding)
-    
     with patch('apps.ingestion.core.combined_processor.SSCDExtractor') as MockSSCD:
         mock_extractor = MagicMock()
         mock_extractor.extract_embedding.return_value = MagicMock(
@@ -131,8 +143,11 @@ async def test_process_image_duplicate_detection(mock_db_pool, mock_config, samp
         )
         MockSSCD.return_value = mock_extractor
         
-        # Mock database to return a duplicate
+        # Get the connection from the pool
         conn = await mock_db_pool.acquire().__aenter__()
+        # Mock pgvector schema lookup (first call in _find_similar)
+        conn.fetchval = AsyncMock(return_value='extensions')
+        # Mock duplicate found
         conn.fetch = AsyncMock(return_value=[
             {
                 'poster_id': '123e4567-e89b-12d3-a456-426614174000',
@@ -140,34 +155,33 @@ async def test_process_image_duplicate_detection(mock_db_pool, mock_config, samp
             }
         ])
         
-        # Mock storage backend
-        with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
-            mock_backend = MagicMock()
-            mock_backend.store_file.return_value = "storage/posters/test.jpg"
-            mock_storage.return_value = mock_backend
-            
-            processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
-            
-            # Mock _get_poster_event_url
-            processor._get_poster_event_url = AsyncMock(
-                return_value="https://www.localpulse.nl/event/123e4567-e89b-12d3-a456-426614174000/"
-            )
-            
-            result = await processor.process_image(sample_image_path)
-            
-            assert result.accepted is False
-            assert result.is_duplicate is True
-            assert result.existing_event_url is not None
-            assert result.sscd_similarity >= 0.90
+        # Mock pgvector registration
+        with patch('apps.ingestion.core.combined_processor.register_vector', new_callable=AsyncMock) as mock_register:
+            # Mock storage backend
+            with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
+                mock_backend = MagicMock()
+                mock_backend.store_file.return_value = "storage/posters/test.jpg"
+                mock_storage.return_value = mock_backend
+                
+                processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+                
+                # Mock _get_poster_event_url
+                processor._get_poster_event_url = AsyncMock(
+                    return_value="https://www.localpulse.nl/event/123e4567-e89b-12d3-a456-426614174000/"
+                )
+                
+                result = await processor.process_image(sample_image_path)
+                
+                assert result.accepted is False
+                assert result.is_duplicate is True
+                assert result.existing_event_url is not None
+                assert result.sscd_similarity >= 0.90
 
 
 @pytest.mark.asyncio
-async def test_process_image_accepts_unique_poster(mock_db_pool, mock_config, sample_image_path):
+async def test_process_image_accepts_unique_poster(mock_db_pool, mock_config, sample_image_path, mock_embedding):
     """Test that unique posters are accepted and stored."""
     # Mock SSCD extractor
-    mock_embedding = np.random.rand(2048).astype(np.float32)
-    mock_embedding = mock_embedding / np.linalg.norm(mock_embedding)
-    
     with patch('apps.ingestion.core.combined_processor.SSCDExtractor') as MockSSCD:
         mock_extractor = MagicMock()
         mock_extractor.extract_embedding.return_value = MagicMock(
@@ -180,41 +194,43 @@ async def test_process_image_accepts_unique_poster(mock_db_pool, mock_config, sa
         with patch('apps.ingestion.core.combined_processor.decode_qr_with_qreader') as mock_qr:
             mock_qr.return_value = "https://venue.nl/qr"
             
-            # Mock database - no duplicates found, then insert new poster
+            # Get the connection from the pool
             conn = await mock_db_pool.acquire().__aenter__()
-            conn.fetch = AsyncMock(return_value=[])  # No duplicates
-            conn.fetchval = AsyncMock(return_value=None)  # No existing poster
-            conn.execute = AsyncMock()
+            # Mock pgvector schema lookup (called twice: once in _find_similar, once in _store_to_database)
+            # Then mock no existing poster, then mock INSERT returning poster_id
+            conn.fetchval = AsyncMock(side_effect=['extensions', None, 'extensions', 'new-poster-id-123'])
+            # No duplicates found
+            conn.fetch = AsyncMock(return_value=[])
             
-            # Mock storage backend
-            with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
-                mock_backend = MagicMock()
-                mock_backend.store_file.return_value = "storage/posters/test.jpg"
-                mock_storage.return_value = mock_backend
-                
-                # Mock Pub/Sub trigger
-                with patch.object(CombinedProcessor, '_trigger_enrichment_pubsub', new_callable=AsyncMock):
-                    processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+            # Mock pgvector registration
+            with patch('apps.ingestion.core.combined_processor.register_vector', new_callable=AsyncMock) as mock_register:
+                # Mock storage backend
+                with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
+                    mock_backend = MagicMock()
+                    mock_backend.store_file.return_value = "storage/posters/test.jpg"
+                    mock_storage.return_value = mock_backend
                     
-                    metadata = {
-                        'user_provided_urls': ['https://venue.nl/event'],
-                        'location_hint': 'Utrecht, Netherlands'
-                    }
-                    
-                    result = await processor.process_image(sample_image_path, metadata=metadata)
-                    
-                    assert result.accepted is True
-                    assert result.poster_id is not None
-                    assert result.qr_url == "https://venue.nl/qr"
+                    # Mock Pub/Sub trigger
+                    with patch.object(CombinedProcessor, '_trigger_enrichment_pubsub', new_callable=AsyncMock):
+                        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+                        
+                        metadata = {
+                            'user_provided_urls': ['https://venue.nl/event'],
+                            'location_hint': 'Utrecht, Netherlands',
+                            'uploaded_by': 'test@example.com'
+                        }
+                        
+                        result = await processor.process_image(sample_image_path, metadata=metadata)
+                        
+                        assert result.accepted is True
+                        assert result.poster_id is not None
+                        assert result.qr_url == "https://venue.nl/qr"
 
 
 @pytest.mark.asyncio
-async def test_process_image_with_metadata(mock_db_pool, mock_config, sample_image_path):
+async def test_process_image_with_metadata(mock_db_pool, mock_config, sample_image_path, mock_embedding):
     """Test that metadata is properly passed and stored."""
     # Mock SSCD extractor
-    mock_embedding = np.random.rand(2048).astype(np.float32)
-    mock_embedding = mock_embedding / np.linalg.norm(mock_embedding)
-    
     with patch('apps.ingestion.core.combined_processor.SSCDExtractor') as MockSSCD:
         mock_extractor = MagicMock()
         mock_extractor.extract_embedding.return_value = MagicMock(
@@ -227,51 +243,64 @@ async def test_process_image_with_metadata(mock_db_pool, mock_config, sample_ima
         with patch('apps.ingestion.core.combined_processor.decode_qr_with_qreader') as mock_qr:
             mock_qr.return_value = None
             
-            # Mock database
+            # Get the connection from the pool
             conn = await mock_db_pool.acquire().__aenter__()
+            # Mock pgvector schema lookup (called twice: once in _find_similar, once in _store_to_database)
+            # Then mock INSERT returning poster_id
+            conn.fetchval = AsyncMock(side_effect=['extensions', None, 'extensions', 'new-poster-id-456'])
             conn.fetch = AsyncMock(return_value=[])
-            conn.fetchval = AsyncMock(return_value=None)
             conn.execute = AsyncMock()
             
-            # Mock storage backend
-            with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
-                mock_backend = MagicMock()
-                mock_backend.store_file.return_value = "storage/posters/test.jpg"
-                mock_storage.return_value = mock_backend
-                
-                # Mock Pub/Sub trigger
-                with patch.object(CombinedProcessor, '_trigger_enrichment_pubsub', new_callable=AsyncMock):
-                    processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+            # Mock pgvector registration
+            with patch('apps.ingestion.core.combined_processor.register_vector', new_callable=AsyncMock):
+                # Mock storage backend
+                with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
+                    mock_backend = MagicMock()
+                    mock_backend.store_file.return_value = "storage/posters/test.jpg"
+                    mock_storage.return_value = mock_backend
                     
-                    metadata = {
-                        'user_provided_urls': ['https://venue.nl/event'],
-                        'location_hint': 'Utrecht',
-                        'extra_context': 'Free entry',
-                        'ticketing_url': 'https://tickets.nl/event'
-                    }
-                    
-                    result = await processor.process_image(sample_image_path, metadata=metadata)
-                    
-                    # Verify metadata was passed to _store_to_database
-                    # (We can't easily verify the DB call, but we can verify the result)
-                    assert result.accepted is True
+                    # Mock Pub/Sub trigger
+                    with patch.object(CombinedProcessor, '_trigger_enrichment_pubsub', new_callable=AsyncMock):
+                        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+                        
+                        metadata = {
+                            'user_provided_urls': ['https://venue.nl/event'],
+                            'location_hint': 'Utrecht',
+                            'extra_context': 'Free entry',
+                            'ticketing_url': 'https://tickets.nl/event',
+                            'uploaded_by': 'test@example.com'
+                        }
+                        
+                        result = await processor.process_image(sample_image_path, metadata=metadata)
+                        
+                        # Verify metadata was passed to _store_to_database
+                        assert result.accepted is True
+                        assert result.poster_id is not None
+
+
+@pytest.mark.asyncio
+async def test_process_image_invalid_path(mock_db_pool, mock_config):
+    """Test that invalid image path is handled gracefully."""
+    processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+    
+    result = await processor.process_image("/nonexistent/path/to/image.jpg")
+    
+    assert result.accepted is False
+    assert "not found" in result.rejection_reason.lower()
 
 
 # ========== QR Decoder Tests ==========
 
-def test_qr_decoder_no_llm_fallback():
+@pytest.mark.asyncio
+async def test_qr_decoder_no_llm_fallback():
     """Test that QR decoder only uses QReader (no LLM fallback)."""
-    # This test verifies that decode_qr_code doesn't call LLM
-    # In Stage 1, we only use decode_qr_with_qreader directly
-    # The decode_qr_code function is kept for compatibility but only uses QReader
-    
     with patch('apps.ingestion.extractors.qr_decoder.decode_qr_with_qreader') as mock_qreader:
         mock_qreader.return_value = None
         
         from apps.ingestion.extractors.qr_decoder import decode_qr_code
         
-        # Should only call QReader, not LLM
-        result = decode_qr_code("test.jpg", _api_key="dummy")
+        # decode_qr_code is async, must await
+        result = await decode_qr_code("test.jpg", _api_key="dummy")
         
         # Verify QReader was called
         mock_qreader.assert_called_once_with("test.jpg")
@@ -280,14 +309,16 @@ def test_qr_decoder_no_llm_fallback():
         assert result is None
 
 
-def test_qr_decoder_success():
+@pytest.mark.asyncio
+async def test_qr_decoder_success():
     """Test QR decoder returns URL when QReader succeeds."""
     with patch('apps.ingestion.extractors.qr_decoder.decode_qr_with_qreader') as mock_qreader:
         mock_qreader.return_value = "https://venue.nl/qr"
         
         from apps.ingestion.extractors.qr_decoder import decode_qr_code
         
-        result = decode_qr_code("test.jpg")
+        # decode_qr_code is async, must await
+        result = await decode_qr_code("test.jpg")
         
         assert result == "https://venue.nl/qr"
         mock_qreader.assert_called_once_with("test.jpg")
