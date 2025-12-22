@@ -12,7 +12,7 @@ IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 echo "Building and deploying Ingestion API..."
 
 # Build and push image
-docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deployment/Dockerfile.ingestion . --push
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . --push
 
 echo "🚀 Deploying to Cloud Run..."
 echo "   Secrets will be fetched from Secret Manager"

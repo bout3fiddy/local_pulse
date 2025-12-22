@@ -14,7 +14,7 @@ echo "🚀 Building and deploying frontend..."
 # Build and push image for Cloud Run (linux/amd64)
 docker buildx build --platform linux/amd64 \
   -t ${IMAGE_NAME} \
-  -f deployment/Dockerfile.frontend . \
+  -f deploy/Dockerfile.frontend . \
   --push
 
 echo "🚀 Deploying to Cloud Run..."
