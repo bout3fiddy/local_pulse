@@ -170,7 +170,6 @@ class EnrichmentConsolidator:
         entity_name: str,
         entity_type: str,
         entity_confidence: float,
-        _entity_insights: str,  # Unused parameter kept for API compatibility
         vision_context: Dict[str, Any],
         raw_enrichment_results: Dict[str, Any],
         poster_text: str = "",
@@ -185,8 +184,6 @@ class EnrichmentConsolidator:
         @type entity_type: str
         @param entity_confidence: Entity detection confidence
         @type entity_confidence: float
-        @param _entity_insights: Entity insights from vision (unused, kept for API compatibility)
-        @type _entity_insights: str
         @param vision_context: Full vision analysis context
         @type vision_context: Dict[str, Any]
         @param raw_enrichment_results: Raw results from providers
@@ -797,7 +794,6 @@ CRITICAL:
                 entity_name=entity.get('name', ''),
                 entity_type=entity.get('entity_type', ''),
                 entity_confidence=entity.get('confidence', 0.9),
-                _entity_insights=entity.get('insights', ''),
                 vision_context=vision_context,
                 raw_enrichment_results=entity.get('raw_enrichment_results', {}),
                 poster_text=poster_text,
