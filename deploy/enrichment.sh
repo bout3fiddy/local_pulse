@@ -17,7 +17,7 @@ echo ""
 echo "📦 Step 1: Building Docker image..."
 echo "   Platform: linux/amd64"
 echo "   Image: ${IMAGE_NAME}"
-docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.enrichment . --push
+docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.enrichment . --push --provenance=false
 
 echo ""
 echo "🚀 Step 2: Deploying to Cloud Run..."
