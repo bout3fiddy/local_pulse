@@ -30,10 +30,11 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
     @return: Decoded URL or None
     @rtype: Optional[str]
     """
-    from qreader import QReader
-    import cv2
-    
     try:
+        # Import inside try block to catch ImportError (e.g., missing libGL.so.1 in Docker)
+        from qreader import QReader
+        import cv2
+        
         # Load image
         image = cv2.imread(image_path)
         if image is None:
@@ -52,6 +53,12 @@ def decode_qr_with_qreader(image_path: str) -> Optional[str]:
         logger.debug("QReader found no QR codes")
         return None
         
+    except ImportError as e:
+        # SAFE TO CONTINUE: QR detection libraries may not be available (e.g., missing libGL.so.1 in headless Docker).
+        # This is non-fatal - posters can be ingested without QR codes.
+        logger.warning(f"QReader/cv2 import failed (missing system libraries): {e}")
+        logger.info("   QR detection skipped - poster will be ingested without QR URL")
+        return None
     except Exception as e:
         # SAFE TO CONTINUE: QR detection failures are non-fatal - posters can be ingested without QR codes.
         # QReader may fail due to image quality, format issues, or missing QR codes, which is acceptable.

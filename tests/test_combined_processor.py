@@ -85,6 +85,13 @@ def sample_image_path(tmp_path):
     return str(image_path)
 
 
+@pytest.fixture
+def mock_embedding():
+    """Create a normalized mock embedding."""
+    embedding = np.random.rand(2048).astype(np.float32)
+    return embedding / np.linalg.norm(embedding)
+
+
 @pytest.mark.asyncio
 async def test_store_to_database_embedding_type(mock_db_pool, mock_config, sample_image_path):
     """Test that embedding is passed as list to database, not string."""
@@ -231,6 +238,48 @@ async def test_invalid_image_path_handling(mock_db_pool, mock_config):
     
     assert result.accepted is False
     assert "not found" in result.rejection_reason.lower()
+
+
+@pytest.mark.asyncio
+async def test_qr_decoder_import_error_does_not_crash_pipeline(mock_db_pool, mock_config, sample_image_path, mock_embedding):
+    """Test that ImportError in QR decoder doesn't crash the pipeline."""
+    # Mock SSCD extractor
+    with patch('apps.ingestion.core.combined_processor.SSCDExtractor') as MockSSCD:
+        mock_extractor = MagicMock()
+        mock_extractor.extract_embedding.return_value = MagicMock(
+            embedding=mock_embedding,
+            processing_time=0.1
+        )
+        MockSSCD.return_value = mock_extractor
+        
+        # Mock QR decoder imports to raise ImportError (simulating missing libGL.so.1)
+        # This simulates what happens when cv2 import fails in Docker
+        original_import = __import__
+        def mock_import(name, *args, **kwargs):
+            if name == 'cv2' or name == 'qreader':
+                raise ImportError("libGL.so.1: cannot open shared object file: No such file or directory")
+            return original_import(name, *args, **kwargs)
+        
+        with patch('builtins.__import__', side_effect=mock_import):
+            conn = await mock_db_pool.acquire().__aenter__()
+            conn.fetchval = AsyncMock(side_effect=['extensions', None, 'extensions', 'test-poster-id'])
+            conn.fetch = AsyncMock(return_value=[])
+            
+            with patch('apps.ingestion.core.combined_processor.register_vector', new_callable=AsyncMock):
+                with patch('apps.ingestion.core.combined_processor.get_storage_backend') as mock_storage:
+                    mock_backend = MagicMock()
+                    mock_backend.store_file.return_value = "storage/posters/test.jpg"
+                    mock_storage.return_value = mock_backend
+                    
+                    with patch.object(CombinedProcessor, '_trigger_enrichment_pubsub', new_callable=AsyncMock):
+                        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+                        
+                        result = await processor.process_image(sample_image_path, metadata={'uploaded_by': 'test@example.com'})
+                        
+                        # Pipeline should succeed even though QR decoding failed
+                        assert result.accepted is True
+                        assert result.poster_id is not None
+                        assert result.qr_url is None  # QR decoding failed
 
 
 @pytest.mark.asyncio

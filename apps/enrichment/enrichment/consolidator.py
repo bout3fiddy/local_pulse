@@ -797,7 +797,7 @@ CRITICAL:
                 entity_name=entity.get('name', ''),
                 entity_type=entity.get('entity_type', ''),
                 entity_confidence=entity.get('confidence', 0.9),
-                entity_insights=entity.get('insights', ''),
+                _entity_insights=entity.get('insights', ''),
                 vision_context=vision_context,
                 raw_enrichment_results=entity.get('raw_enrichment_results', {}),
                 poster_text=poster_text,
