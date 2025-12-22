@@ -9,56 +9,56 @@ Functions:
     - normalize_pricing: Removes null values and normalizes pricing objects
 """
 
-from typing import Any, Dict
+from typing import Any
 
 
-def normalize_pricing(pricing: Any) -> Dict[str, Any]:
+def normalize_pricing(pricing: Any) -> dict[str, Any]:
     """
     Normalize pricing data to a clean dict, removing null values.
-    
+
     Rules:
     - If free is True, return {"free": True}
     - If amount is set (not None), return {"amount": ..., "currency": ...}
     - If min/max are both set (not None), return {"min": ..., "max": ..., "currency": ...}
     - Include details if present and non-empty
     - Remove all keys with None/null values
-    
+
     @param pricing: Pricing data in various formats (dict, string, list, None)
     @type pricing: Any
     @return: Normalized pricing dictionary with null values removed
     @rtype: Dict[str, Any]
-    
+
     @raise ValueError: If pricing is an invalid type that cannot be normalized
-    
+
     Examples:
         >>> normalize_pricing({"free": True})
         {"free": True}
-        
+
         >>> normalize_pricing({"amount": 10, "currency": "€", "min": None, "max": None})
         {"amount": 10, "currency": "€"}
-        
+
         >>> normalize_pricing({"min": 5, "max": 10, "currency": "€", "amount": None})
         {"min": 5, "max": 10, "currency": "€"}
-        
+
         >>> normalize_pricing({"details": "Donation based", "min": None, "max": None})
         {"details": "Donation based"}
-        
+
         >>> normalize_pricing("Free entry")
         {"details": "Free entry"}
-        
+
         >>> normalize_pricing(None)
         {}
     """
     # Handle None
     if pricing is None:
         return {}
-    
+
     # Handle string pricing
     if isinstance(pricing, str):
         if pricing.strip():
             return {"details": pricing.strip()}
         return {}
-    
+
     # Handle list pricing (convert to details)
     if isinstance(pricing, list):
         if pricing:
@@ -66,11 +66,11 @@ def normalize_pricing(pricing: Any) -> Dict[str, Any]:
             if details_str:
                 return {"details": details_str}
         return {}
-    
+
     # Handle dict pricing
     if isinstance(pricing, dict):
         normalized = {}
-        
+
         # If free is True, return just free flag
         if pricing.get("free") is True:
             normalized["free"] = True
@@ -78,14 +78,14 @@ def normalize_pricing(pricing: Any) -> Dict[str, Any]:
             if pricing.get("currency"):
                 normalized["currency"] = pricing["currency"]
             return normalized
-        
+
         # Check for amount (not None)
         amount = pricing.get("amount")
         if amount is not None:
             normalized["amount"] = amount
             if pricing.get("currency"):
                 normalized["currency"] = pricing["currency"]
-        
+
         # Check for min/max (both must be not None)
         min_price = pricing.get("min")
         max_price = pricing.get("max")
@@ -94,13 +94,13 @@ def normalize_pricing(pricing: Any) -> Dict[str, Any]:
             normalized["max"] = max_price
             if pricing.get("currency"):
                 normalized["currency"] = pricing["currency"]
-        
+
         # Include details if present and non-empty
         details = pricing.get("details")
         if details and isinstance(details, str) and details.strip():
             normalized["details"] = details.strip()
-        
+
         return normalized
-    
+
     # Invalid type - return empty dict
     return {}

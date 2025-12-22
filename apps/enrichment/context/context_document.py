@@ -25,7 +25,7 @@ Structure:
 
 Usage:
     from apps.enrichment.context.context_document import ContextDocumentBuilder
-    
+
     builder = ContextDocumentBuilder()
     context_doc = builder.build(
         poster_text="...",
@@ -41,7 +41,14 @@ Performance Notes:
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
+
+from apps.shared.constants import (
+    CONTENT_PREVIEW_LENGTH_100,
+    CONTENT_PREVIEW_LENGTH_200,
+    MIN_DESCRIPTION_LENGTH,
+    MIN_SUBSTANTIAL_CONTENT_LENGTH,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +56,7 @@ logger = logging.getLogger(__name__)
 class ContextDocumentBuilder:
     """
     Builds comprehensive Context Documents for posters.
-    
+
     The Context Document is the single source of truth that combines:
     - Vision analysis (what we see)
     - Website scraping (external context)
@@ -57,25 +64,25 @@ class ContextDocumentBuilder:
     - Extracted entities
     - Event details
     """
-    
+
     def build(
         self,
         poster_text: str = "",
-        vision_result: Optional[Dict[str, Any]] = None,
-        vision_context: Optional[Dict[str, Any]] = None,
-        events: Optional[List[Dict[str, Any]]] = None,
-        entities: Optional[List[Dict[str, Any]]] = None,
+        vision_result: Optional[dict[str, Any]] = None,  # noqa: ARG002
+        vision_context: Optional[dict[str, Any]] = None,
+        events: Optional[list[dict[str, Any]]] = None,
+        entities: Optional[list[dict[str, Any]]] = None,
         scraped_content: str = "",
-        user_provided_urls: Optional[List[str]] = None,
+        user_provided_urls: Optional[list[str]] = None,
         location_hint: Optional[str] = None,
         extra_context: Optional[str] = None,
-        enriched_entities: Optional[List[Dict[str, Any]]] = None,
+        enriched_entities: Optional[list[dict[str, Any]]] = None,
         website_url: Optional[str] = None,
-        event_page_content: str = ""
+        event_page_content: str = "",
     ) -> str:
         """
         Build a comprehensive Context Document.
-        
+
         @param poster_text: OCR text from the poster
         @type poster_text: str
         @param vision_result: Full vision analysis result
@@ -104,29 +111,27 @@ class ContextDocumentBuilder:
         @rtype: str
         """
         sections = []
-        
+
         # Section 1: EVENT SUMMARY (including pricing, time, website)
         event_summary = self._build_event_summary(
-            events=events or [],
-            vision_context=vision_context or {},
-            website_url=website_url
+            events=events or [], vision_context=vision_context or {}, website_url=website_url
         )
         if event_summary:
             sections.append(f"## EVENT SUMMARY\n{event_summary}")
-        
+
         # Section 2: POSTER TEXT (OCR)
         if poster_text and poster_text.strip():
             sections.append(f"## POSTER TEXT\n{poster_text.strip()}")
-        
+
         # Section 3: USER-PROVIDED CONTEXT
         user_context = self._build_user_context(
             user_provided_urls=user_provided_urls,
             location_hint=location_hint,
-            extra_context=extra_context
+            extra_context=extra_context,
         )
         if user_context:
             sections.append(f"## USER-PROVIDED CONTEXT\n{user_context}")
-        
+
         # Section 4: EXTERNAL CONTEXT (scraped websites)
         # Preserve EXTERNAL CONTEXT from original context doc if it exists
         if scraped_content and scraped_content.strip():
@@ -154,40 +159,41 @@ class ContextDocumentBuilder:
             else:
                 # Raw scraped content - use as-is
                 sections.append(f"## EXTERNAL CONTEXT (from websites)\n{content}")
-        
+
         # Section 4b: EVENT PAGE CONTENT (from event-specific URL)
         if event_page_content and event_page_content.strip():
             sections.append(f"## EVENT PAGE DETAILS\n{event_page_content.strip()}")
-        
+
         # Section 5: ENTITIES
         entity_section = self._build_entity_section(
-            entities=entities or [],
-            enriched_entities=enriched_entities
+            entities=entities or [], enriched_entities=enriched_entities
         )
         if entity_section:
             sections.append(f"## ENTITIES\n{entity_section}")
-        
+
         # Section 6: NOTABLE CLUES
         notable_clues = self._build_notable_clues(vision_context or {})
         if notable_clues:
             sections.append(f"## NOTABLE CLUES\n{notable_clues}")
-        
+
         # Combine all sections
         context_doc = "\n\n".join(sections)
-        
-        logger.debug(f"Built Context Document: {len(context_doc)} characters, {len(sections)} sections")
-        
+
+        logger.debug(
+            f"Built Context Document: {len(context_doc)} characters, {len(sections)} sections"
+        )
+
         return context_doc
-    
+
     def _build_event_summary(
         self,
-        events: List[Dict[str, Any]],
-        vision_context: Dict[str, Any],
-        website_url: Optional[str] = None
+        events: list[dict[str, Any]],
+        vision_context: dict[str, Any],
+        website_url: Optional[str] = None,
     ) -> str:
         """
         Build event summary section.
-        
+
         @param events: List of extracted events
         @type events: List[Dict[str, Any]]
         @param vision_context: Vision context
@@ -198,91 +204,95 @@ class ContextDocumentBuilder:
         @rtype: str
         """
         parts = []
-        
+
         # Event type and theme
-        event_type = vision_context.get('event_type', '')
-        overall_theme = vision_context.get('overall_theme', '')
-        
+        event_type = vision_context.get("event_type", "")
+        overall_theme = vision_context.get("overall_theme", "")
+
         if overall_theme:
             parts.append(f"Theme: {overall_theme}")
         if event_type:
             parts.append(f"Event Type: {event_type}")
-        
+
         # Atmosphere
-        atmosphere_tags = vision_context.get('atmosphere_tags', [])
+        atmosphere_tags = vision_context.get("atmosphere_tags", [])
         if atmosphere_tags:
             parts.append(f"Atmosphere: {', '.join(atmosphere_tags)}")
-        
+
         # Genre hints (for music events)
-        genre_hints = vision_context.get('genre_hints', [])
+        genre_hints = vision_context.get("genre_hints", [])
         if genre_hints:
             parts.append(f"Genre: {', '.join(genre_hints)}")
-        
+
         # Primary event details
         if events:
             event = events[0]
-            title = event.get('title', '')
+            title = event.get("title", "")
             if title:
                 parts.append(f"Title: {title}")
-            
+
             # Date/time
-            event_datetime = event.get('event_datetime')
-            schedule = event.get('schedule', [])
+            event_datetime = event.get("event_datetime")
+            schedule = event.get("schedule", [])
             if event_datetime:
                 parts.append(f"Date/Time: {event_datetime}")
             if schedule:
                 parts.append(f"Schedule: {', '.join(schedule)}")
-            
+
             # Time info (doors, start time, etc.)
-            time_info = event.get('time_info', [])
+            time_info = event.get("time_info", [])
             if time_info:
                 parts.append(f"Time Details: {', '.join(time_info)}")
-            
+
             # Location
-            location = event.get('location', '')
+            location = event.get("location", "")
             if location:
                 parts.append(f"Location: {location}")
-            
+
             # Pricing
-            pricing = event.get('pricing', {})
+            pricing = event.get("pricing", {})
             if pricing and isinstance(pricing, dict):
                 pricing_str = self._format_pricing(pricing)
                 if pricing_str:
                     parts.append(f"Pricing: {pricing_str}")
-            
+
             # Website URL
             if website_url:
                 parts.append(f"Website: {website_url}")
-            
+
             # Description (full, not truncated)
-            description = event.get('description', '')
-            if description and len(description) > 10:
+            description = event.get("description", "")
+            if description and len(description) > MIN_DESCRIPTION_LENGTH:
                 parts.append(f"Description: {description}")
-        
+
         return "\n".join(parts)
-    
-    def _format_pricing(self, pricing: Dict[str, Any]) -> str:
+
+    def _format_pricing(self, pricing: dict[str, Any]) -> str:
         """
         Format pricing dict into readable string.
-        
+
         @param pricing: Pricing dictionary
         @type pricing: Dict[str, Any]
         @return: Formatted pricing string
         @rtype: str
         """
-        if pricing.get('free'):
+        if pricing.get("free"):
             return "Free"
-        
+
         parts = []
-        currency_code = pricing.get('currency', 'EUR')
-        
+        currency_code = pricing.get("currency", "EUR")
+
         # Normalize currency display
-        currency_symbol = '€' if currency_code and currency_code.upper() in ['EUR', 'EURO'] else (currency_code or '')
-        
-        min_price = pricing.get('min')
-        max_price = pricing.get('max')
-        amount = pricing.get('amount')
-        
+        currency_symbol = (
+            "€"
+            if currency_code and currency_code.upper() in ["EUR", "EURO"]
+            else (currency_code or "")
+        )
+
+        min_price = pricing.get("min")
+        max_price = pricing.get("max")
+        amount = pricing.get("amount")
+
         # Always show the price range/amount first
         if min_price is not None and max_price is not None:
             parts.append(f"{currency_symbol}{min_price} - {currency_symbol}{max_price}")
@@ -292,34 +302,34 @@ class ContextDocumentBuilder:
             parts.append(f"From {currency_symbol}{min_price}")
         elif max_price is not None:
             parts.append(f"Up to {currency_symbol}{max_price}")
-        
+
         # Add details after the price range/amount
-        details = pricing.get('details', '')
-        if details and 'not visible' not in details.lower():
+        details = pricing.get("details", "")
+        if details and "not visible" not in details.lower():
             if parts:
                 parts.append(f"({details})")
             else:
                 parts.append(details)
-        
+
         # Always return price range/amount even if no details
         return " ".join(parts) if parts else ""
-    
+
     def _build_user_context(
         self,
-        user_provided_urls: Optional[List[str]],
+        user_provided_urls: Optional[list[str]],
         location_hint: Optional[str],
-        extra_context: Optional[str]
+        extra_context: Optional[str],
     ) -> str:
         """
         Build user-provided context section.
-        
+
         @param user_provided_urls: List of URLs from user
         @param location_hint: Location hint from user
         @param extra_context: Extra context from user
         @return: User context text
         """
         parts = []
-        
+
         if user_provided_urls:
             if len(user_provided_urls) == 1:
                 parts.append(f"URL: {user_provided_urls[0]}")
@@ -331,124 +341,135 @@ class ContextDocumentBuilder:
             parts.append(f"Location hint: {location_hint}")
         if extra_context:
             parts.append(f"Additional context: {extra_context}")
-        
+
         return "\n".join(parts)
-    
+
     def _build_entity_section(
         self,
-        entities: List[Dict[str, Any]],
-        enriched_entities: Optional[List[Dict[str, Any]]] = None
+        entities: list[dict[str, Any]],
+        enriched_entities: Optional[list[dict[str, Any]]] = None,
     ) -> str:
         """
         Build entities section.
-        
+
         Uses enriched entities if available, otherwise raw entities.
-        
+
         @param entities: Raw entities from vision
         @param enriched_entities: Enriched entities (if available)
         @return: Entity section text
         """
         # Prefer enriched entities if available
         entity_list = enriched_entities if enriched_entities else entities
-        
+
         if not entity_list:
             return ""
-        
+
         parts = []
         for entity in entity_list:
-            name = entity.get('name', 'Unknown')
-            entity_type = entity.get('entity_type', 'unknown')
-            confidence = entity.get('confidence', 0)
-            
+            name = entity.get("name", "Unknown")
+            entity_type = entity.get("entity_type", "unknown")
+            confidence = entity.get("confidence", 0)
+
             # Format: "- Name (type, confidence%)"
             line = f"- {name} ({entity_type}"
             if confidence > 0:
                 line += f", {int(confidence * 100)}% confidence"
             line += ")"
-            
+
             # Add brief description if available
-            description = entity.get('description') or entity.get('biography', '')
+            description = entity.get("description") or entity.get("biography", "")
             if description:
-                MAX_DESCRIPTION_CHARS = 2_000  # Increased from 150 - descriptions are valuable context
+                max_description_chars = (
+                    2_000  # Increased from 150 - descriptions are valuable context
+                )
                 brief = (
-                    description[:MAX_DESCRIPTION_CHARS] + "..." 
-                    if len(description) > MAX_DESCRIPTION_CHARS 
+                    description[:max_description_chars] + "..."
+                    if len(description) > max_description_chars
                     else description
                 )
                 line += f"\n  {brief}"
-            
+
             # Add social media links to context doc text
-            social_media = entity.get('social_media', {})
+            social_media = entity.get("social_media", {})
             if social_media and isinstance(social_media, dict):
                 sm_links = []
                 for platform, data in social_media.items():
-                    if isinstance(data, dict) and data.get('url'):
+                    if isinstance(data, dict) and data.get("url"):
                         sm_links.append(f"{platform}: {data['url']}")
-                    elif isinstance(data, str) and data.startswith('http'):
+                    elif isinstance(data, str) and data.startswith("http"):
                         # Handle case where social_media is just URL string
                         sm_links.append(f"{platform}: {data}")
                 if sm_links:
                     line += f"\n  Social Media: {', '.join(sm_links)}"
-            
+
             # For venues: Add Google Places data to context doc text
             entity_type_lower = entity_type.lower()
-            if 'venue' in entity_type_lower:
-                google_places = entity.get('google_places', {})
+            if "venue" in entity_type_lower:
+                google_places = entity.get("google_places", {})
                 if isinstance(google_places, dict):
                     # Add website
-                    website = google_places.get('website') or google_places.get('websiteUri')
+                    website = google_places.get("website") or google_places.get("websiteUri")
                     if website:
                         line += f"\n  Website: {website}"
-                    
+
                     # Add address
-                    address = google_places.get('address') or google_places.get('formattedAddress')
+                    address = google_places.get("address") or google_places.get("formattedAddress")
                     if address:
                         line += f"\n  Address: {address}"
-                    
+
                     # Add phone
-                    phone = google_places.get('phone') or google_places.get('internationalPhoneNumber')
+                    phone = google_places.get("phone") or google_places.get(
+                        "internationalPhoneNumber"
+                    )
                     if phone:
                         line += f"\n  Phone: {phone}"
-                    
+
                     # Add rating
-                    rating = google_places.get('rating')
-                    user_count = google_places.get('user_rating_count') or google_places.get('userRatingCount')
+                    rating = google_places.get("rating")
+                    user_count = google_places.get("user_rating_count") or google_places.get(
+                        "userRatingCount"
+                    )
                     if rating and user_count:
                         line += f"\n  Rating: {rating}/5 ({user_count} reviews)"
-            
+
             # For musical performers: Add Spotify URL if available
-            if 'musical' in entity_type_lower or 'performer' in entity_type_lower or 'dj' in entity_type_lower or 'band' in entity_type_lower:
-                spotify = entity.get('spotify', {})
+            if (
+                "musical" in entity_type_lower
+                or "performer" in entity_type_lower
+                or "dj" in entity_type_lower
+                or "band" in entity_type_lower
+            ):
+                spotify = entity.get("spotify", {})
                 if isinstance(spotify, dict):
-                    spotify_url = spotify.get('artist_url') or spotify.get('url')
+                    spotify_url = spotify.get("artist_url") or spotify.get("url")
                     if spotify_url:
                         line += f"\n  Spotify: {spotify_url}"
-            
+
             parts.append(line)
-        
+
         return "\n".join(parts)
-    
-    def _build_notable_clues(self, vision_context: Dict[str, Any]) -> str:
+
+    def _build_notable_clues(self, vision_context: dict[str, Any]) -> str:
         """
         Build notable clues section.
-        
+
         @param vision_context: Vision context
         @return: Notable clues text
         """
-        notable_clues = vision_context.get('notable_clues', [])
-        
+        notable_clues = vision_context.get("notable_clues", [])
+
         if not notable_clues:
             return ""
-        
+
         return "\n".join(f"- {clue}" for clue in notable_clues)
-    
+
     def _extract_raw_content_from_context_doc(self, context_doc: str) -> str:
         """
         Extract raw external content from an existing context document.
-        
+
         Looks for the EXTERNAL CONTEXT section and extracts just the raw
         scraped content (e.g., "FROM USER URL:..." or "FROM QR CODE:...").
-        
+
         @param context_doc: Existing context document
         @type context_doc: str
         @return: Raw external content or empty string
@@ -457,58 +478,60 @@ class ContextDocumentBuilder:
         # Look for EXTERNAL CONTEXT section
         marker = "## EXTERNAL CONTEXT"
         start_idx = context_doc.find(marker)
-        
+
         if start_idx == -1:
             return ""
-        
+
         # Find the content after the section header
         content_start = context_doc.find("\n", start_idx)
         if content_start == -1:
             return ""
         content_start += 1
-        
+
         # Find the next section (## ...)
         next_section = context_doc.find("\n## ", content_start)
         if next_section == -1:
             raw_content = context_doc[content_start:].strip()
         else:
             raw_content = context_doc[content_start:next_section].strip()
-        
+
         # Return the raw content if it looks like scraped content
         # Check for common patterns: "FROM USER URL", "FROM QR CODE", or content with URLs
-        if (raw_content.startswith("FROM ") or 
-            "URL:" in raw_content[:100] or 
-            "http" in raw_content[:200] or
-            len(raw_content) > 100):  # If it's substantial content, likely scraped
+        if (
+            raw_content.startswith("FROM ")
+            or "URL:" in raw_content[:CONTENT_PREVIEW_LENGTH_100]
+            or "http" in raw_content[:CONTENT_PREVIEW_LENGTH_200]
+            or len(raw_content) > MIN_SUBSTANTIAL_CONTENT_LENGTH
+        ):  # If it's substantial content, likely scraped
             return raw_content
-        
+
         return ""
-    
+
     def update_with_enrichment(
         self,
         existing_context_doc: str,
-        enriched_entities: List[Dict[str, Any]],
-        additional_scraped_content: str = ""
+        enriched_entities: list[dict[str, Any]],
+        additional_scraped_content: str = "",
     ) -> str:
         """
         Update an existing Context Document with enrichment results.
-        
+
         Called after Stage 3 enrichment to add enriched entity information
         and any additional scraped content (e.g., from event-specific pages).
-        
+
         @param existing_context_doc: Current context document
         @param enriched_entities: Entities after enrichment
         @param additional_scraped_content: Additional scraped content
         @return: Updated context document
         """
         sections = existing_context_doc.split("\n\n## ")
-        
+
         # Update or add ENTITIES section
         entity_section = self._build_entity_section([], enriched_entities)
-        
+
         updated_sections = []
         entities_updated = False
-        
+
         for section in sections:
             if section.startswith("ENTITIES\n") or section.startswith("## ENTITIES\n"):
                 # Replace existing entities section
@@ -516,14 +539,16 @@ class ContextDocumentBuilder:
                 entities_updated = True
             else:
                 updated_sections.append(section)
-        
+
         if not entities_updated and entity_section:
             updated_sections.append(f"ENTITIES\n{entity_section}")
-        
+
         # Add additional scraped content if provided
         if additional_scraped_content:
-            updated_sections.append(f"ADDITIONAL CONTEXT (from event page)\n{additional_scraped_content}")
-        
+            updated_sections.append(
+                f"ADDITIONAL CONTEXT (from event page)\n{additional_scraped_content}"
+            )
+
         # Reconstruct document
         result = updated_sections[0]
         for section in updated_sections[1:]:
@@ -531,27 +556,27 @@ class ContextDocumentBuilder:
                 result += f"\n\n## {section}"
             else:
                 result += f"\n\n{section}"
-        
+
         return result
 
 
 def build_context_document(
     poster_text: str = "",
-    vision_result: Optional[Dict[str, Any]] = None,
-    vision_context: Optional[Dict[str, Any]] = None,
-    events: Optional[List[Dict[str, Any]]] = None,
-    entities: Optional[List[Dict[str, Any]]] = None,
+    vision_result: Optional[dict[str, Any]] = None,
+    vision_context: Optional[dict[str, Any]] = None,
+    events: Optional[list[dict[str, Any]]] = None,
+    entities: Optional[list[dict[str, Any]]] = None,
     scraped_content: str = "",
-    user_provided_urls: Optional[List[str]] = None,
+    user_provided_urls: Optional[list[str]] = None,
     location_hint: Optional[str] = None,
     extra_context: Optional[str] = None,
-    enriched_entities: Optional[List[Dict[str, Any]]] = None,
+    enriched_entities: Optional[list[dict[str, Any]]] = None,
     website_url: Optional[str] = None,
-    event_page_content: str = ""
+    event_page_content: str = "",
 ) -> str:
     """
     Convenience function to build a Context Document.
-    
+
     See ContextDocumentBuilder.build() for parameter documentation.
     """
     builder = ContextDocumentBuilder()
@@ -567,5 +592,5 @@ def build_context_document(
         extra_context=extra_context,
         enriched_entities=enriched_entities,
         website_url=website_url,
-        event_page_content=event_page_content
+        event_page_content=event_page_content,
     )

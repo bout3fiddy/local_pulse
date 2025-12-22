@@ -4,7 +4,7 @@ Enrichment Consolidator - Strategy-Driven Result Filtering and Consolidation
 Purpose:
     Uses YAML strategies and LLM to consolidate enrichment results from multiple providers.
     Adapts consolidation logic based on event type (music, activism, art, etc.).
-    
+
 Key Features:
     - Event-type-aware consolidation
     - Pluggable YAML strategies per event type
@@ -12,7 +12,7 @@ Key Features:
     - Multi-source data consolidation
     - Quality scoring and filtering
     - Coherent description generation
-    
+
 Design:
     Loads YAML strategies to get event-type-specific consolidation prompts,
     then uses LLM to analyze raw enrichment results and extract relevant data.
@@ -20,9 +20,10 @@ Design:
 
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.shared.constants import CODE_BLOCK_MIN_LINES
 
 logger = logging.getLogger(__name__)
 
@@ -134,8 +135,8 @@ Good Case - Entity "xyz" with actual correct data:
             "rejection_reason": "why data was rejected (if not relevant)",
             "domain_match": "music|venue|activism|art|wrong_domain"
         }}
-        
-        CRITICAL: 
+
+        CRITICAL:
         - In filtered_data, include the ACTUAL URLs, Spotify links, social media profiles, and venue details from the raw enrichment
         - Extract these directly from the Spotify/Web Search/Google Places results provided above
         - Validate Spotify artist names match entity names strictly - if name doesn't match, exclude Spotify from filtered_data
@@ -151,33 +152,33 @@ Good Case - Entity "xyz" with actual correct data:
 class EnrichmentConsolidator:
     """
     Strategy-driven enrichment consolidator.
-    
+
     Filters and consolidates enrichment results using event-type-specific strategies.
     """
-    
+
     def __init__(self, openrouter_client: Optional[OpenRouterClient] = None):
         """
         Initialize enrichment consolidator.
-        
+
         @param openrouter_client: OpenRouter client for LLM calls
         @type openrouter_client: Optional[OpenRouterClient]
         """
         self.llm = openrouter_client or OpenRouterClient()
         logger.info("Enrichment consolidator initialized")
-    
+
     def consolidate_enrichment(
         self,
         entity_name: str,
         entity_type: str,
         entity_confidence: float,
-        vision_context: Dict[str, Any],
-        raw_enrichment_results: Dict[str, Any],
+        vision_context: dict[str, Any],
+        raw_enrichment_results: dict[str, Any],
         poster_text: str = "",
-        context_document: str = ""
-    ) -> Dict[str, Any]:
+        context_document: str = "",
+    ) -> dict[str, Any]:
         """
         Use strategy-specific prompts and LLM to consolidate and filter enrichment results.
-        
+
         @param entity_name: Entity name
         @type entity_name: str
         @param entity_type: Entity type
@@ -196,30 +197,29 @@ class EnrichmentConsolidator:
         @rtype: Dict[str, Any]
         """
         # Get event type for context
-        event_type = vision_context.get('event_type', 'general')
+        event_type = vision_context.get("event_type", "general")
         logger.info(
-            f"Consolidating {entity_name} ({entity_type}) "
-            f"for event type '{event_type}'"
+            f"Consolidating {entity_name} ({entity_type}) " f"for event type '{event_type}'"
         )
-        
+
         # Use generic consolidation prompt
         base_prompt = CONSOLIDATION_PROMPT
-        
+
         # Extract context elements
-        overall_theme = vision_context.get('overall_theme', '')
-        atmosphere = ', '.join(vision_context.get('atmosphere_tags', []))
-        genre_hints = ', '.join(vision_context.get('genre_hints', []))
-        movement_tags = ', '.join(vision_context.get('movement_tags', []))
-        art_style_tags = ', '.join(vision_context.get('art_style_tags', []))
-        
+        overall_theme = vision_context.get("overall_theme", "")
+        atmosphere = ", ".join(vision_context.get("atmosphere_tags", []))
+        genre_hints = ", ".join(vision_context.get("genre_hints", []))
+        movement_tags = ", ".join(vision_context.get("movement_tags", []))
+        art_style_tags = ", ".join(vision_context.get("art_style_tags", []))
+
         # Serialize enrichment data for prompt (no truncation - trust large context windows)
         def serialize_json_data(data: Any) -> str:
             """
             Serialize JSON data for prompt inclusion.
-            
+
             No truncation applied - Gemini models have 1M+ token context windows.
             Full enrichment data is needed for accurate consolidation.
-            
+
             @param data: Data to serialize
             @type data: Any
             @return: JSON string representation
@@ -228,38 +228,42 @@ class EnrichmentConsolidator:
             if not data:
                 return "No data found"
             return json.dumps(data, indent=2)
-        
-        spotify_data = serialize_json_data(raw_enrichment_results.get('spotify'))
-        web_search_data = serialize_json_data(raw_enrichment_results.get('web_search') or raw_enrichment_results.get('exa') or raw_enrichment_results.get('google_cse'))
-        google_places_data = serialize_json_data(raw_enrichment_results.get('google_places'))
-        
+
+        spotify_data = serialize_json_data(raw_enrichment_results.get("spotify"))
+        web_search_data = serialize_json_data(
+            raw_enrichment_results.get("web_search")
+            or raw_enrichment_results.get("exa")
+            or raw_enrichment_results.get("google_cse")
+        )
+        google_places_data = serialize_json_data(raw_enrichment_results.get("google_places"))
+
         # Truncate poster_text and context_document only if extremely large
         # Most OCR text is <10K chars, most context docs are <50K chars
-        MAX_POSTER_TEXT_CHARS = 10_000
-        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
-        
+        max_poster_text_chars = 10_000
+        max_context_document_chars = 50_000
+
         truncated_poster = (
-            poster_text[:MAX_POSTER_TEXT_CHARS] 
-            if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS 
-            else (poster_text or '')
+            poster_text[:max_poster_text_chars]
+            if poster_text and len(poster_text) > max_poster_text_chars
+            else (poster_text or "")
         )
         truncated_context = (
-            context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
-            if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
-            else (context_document or '')
+            context_document[:max_context_document_chars]
+            if context_document and len(context_document) > max_context_document_chars
+            else (context_document or "")
         )
-        
-        if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS:
+
+        if poster_text and len(poster_text) > max_poster_text_chars:
             logger.info(
-                f"Poster text truncated: {len(poster_text):,} chars -> {MAX_POSTER_TEXT_CHARS:,} chars "
+                f"Poster text truncated: {len(poster_text):,} chars -> {max_poster_text_chars:,} chars "
                 f"(entity: {entity_name})"
             )
-        if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS:
+        if context_document and len(context_document) > max_context_document_chars:
             logger.info(
-                f"Context document truncated: {len(context_document):,} chars -> {MAX_CONTEXT_DOCUMENT_CHARS:,} chars "
+                f"Context document truncated: {len(context_document):,} chars -> {max_context_document_chars:,} chars "
                 f"(entity: {entity_name})"
             )
-        
+
         # Build full prompt with strategy-specific base + context data
         prompt = f"""{base_prompt}
 
@@ -325,35 +329,35 @@ Return JSON with:
     "domain_match": "music|venue|activism|art|wrong_domain"
 }}
 """
-        
+
         # Safeguard: Warn if prompt is extremely large (should rarely happen)
-        MAX_PROMPT_CHARS = 500_000  # ~125K tokens, well under 1M token limit
+        max_prompt_chars = 500_000  # ~125K tokens, well under 1M token limit
         prompt_length = len(prompt)
-        if prompt_length > MAX_PROMPT_CHARS:
+        if prompt_length > max_prompt_chars:
             logger.warning(
-                f"Prompt exceeds {MAX_PROMPT_CHARS:,} chars ({prompt_length:,} chars, "
+                f"Prompt exceeds {max_prompt_chars:,} chars ({prompt_length:,} chars, "
                 f"~{prompt_length // 4:,} tokens) for entity {entity_name}. "
                 f"This is still within model limits but may impact cost."
             )
-        
+
         try:
-            logger.info(f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)")
-            
+            logger.info(
+                f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)"
+            )
+
             # Call LLM
             response = self.llm.generate_text(
                 prompt,
                 max_tokens=2048,
-                temperature=0.2  # Low temperature for factual consolidation
+                temperature=0.2,  # Low temperature for factual consolidation
             )
-            
+
             # Parse response
             consolidated = self._parse_consolidation_response(
-                response,
-                entity_name,
-                raw_enrichment_results
+                response, entity_name, raw_enrichment_results
             )
-            
-            if consolidated.get('is_relevant'):
+
+            if consolidated.get("is_relevant"):
                 logger.info(
                     f"✅ Accepted enrichment for {entity_name}: "
                     f"{consolidated.get('domain_match')} (confidence={consolidated.get('confidence', 0):.2f})"
@@ -363,45 +367,42 @@ Return JSON with:
                     f"❌ Rejected enrichment for {entity_name}: "
                     f"{consolidated.get('rejection_reason', 'Unknown reason')}"
                 )
-            
+
             return consolidated
-            
+
         except Exception as e:
             logger.error(f"Consolidation failed for {entity_name}: {e}")
             # Return rejection on error
             return self._error_fallback(entity_name, raw_enrichment_results, str(e))
-    
-    def _infer_event_type(self, vision_context: Dict[str, Any]) -> str:
+
+    def _infer_event_type(self, vision_context: dict[str, Any]) -> str:
         """
         Infer event type from vision context.
-        
+
         @param vision_context: Vision analysis context
         @type vision_context: Dict[str, Any]
         @return: Event type
         @rtype: str
         """
-        theme = vision_context.get('overall_theme', '').lower()
-        
-        if any(word in theme for word in ['music', 'concert', 'festival']):
-            return 'music'
-        elif any(word in theme for word in ['activism', 'protest', 'demonstration']):
-            return 'activism'
-        elif any(word in theme for word in ['art', 'illustration', 'exhibition']):
-            return 'art'
-        elif any(word in theme for word in ['workshop', 'class', 'seminar']):
-            return 'educational'
+        theme = vision_context.get("overall_theme", "").lower()
+
+        if any(word in theme for word in ["music", "concert", "festival"]):
+            return "music"
+        elif any(word in theme for word in ["activism", "protest", "demonstration"]):
+            return "activism"
+        elif any(word in theme for word in ["art", "illustration", "exhibition"]):
+            return "art"
+        elif any(word in theme for word in ["workshop", "class", "seminar"]):
+            return "educational"
         else:
-            return 'general'
-    
+            return "general"
+
     def _parse_consolidation_response(
-        self,
-        response: str,
-        entity_name: str,
-        raw_results: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        self, response: str, entity_name: str, raw_results: dict[str, Any]
+    ) -> dict[str, Any]:
         """
         Parse LLM consolidation response.
-        
+
         @param response: Raw LLM response
         @type response: str
         @param entity_name: Entity name (for fallback)
@@ -413,44 +414,45 @@ Return JSON with:
         """
         # Clean response
         cleaned = response.strip()
-        
+
         # Remove markdown code fences
         if cleaned.startswith("```"):
-            lines = cleaned.split('\n')
-            cleaned = '\n'.join(lines[1:-1]) if len(lines) > 2 else cleaned
-        
+            lines = cleaned.split("\n")
+            cleaned = "\n".join(lines[1:-1]) if len(lines) > CODE_BLOCK_MIN_LINES else cleaned
+
         try:
             # Extract JSON
             import re
-            json_match = re.search(r'\{.*\}', cleaned, re.DOTALL)
+
+            json_match = re.search(r"\{.*\}", cleaned, re.DOTALL)
             if json_match:
                 consolidated = json.loads(json_match.group())
                 return consolidated
             else:
                 logger.warning(f"No JSON found in consolidation response for {entity_name}")
                 return self._error_fallback(entity_name, raw_results, "No JSON in response")
-                
+
         except json.JSONDecodeError as e:
             logger.warning(f"Failed to parse consolidation JSON for {entity_name}: {e}")
             return self._error_fallback(entity_name, raw_results, f"JSON parse error: {e}")
-    
+
     def consolidate_and_screen_batch(
         self,
-        entities: List[Dict[str, Any]],
-        vision_context: Dict[str, Any],
-        events: List[Dict[str, Any]],
+        entities: list[dict[str, Any]],
+        vision_context: dict[str, Any],
+        events: list[dict[str, Any]],
         poster_text: str,
-        context_document: str
-    ) -> List[Dict[str, Any]]:
+        context_document: str,
+    ) -> list[dict[str, Any]]:
         """
         Consolidate and screen ALL entities in a single LLM call.
-        
+
         For each entity:
         - Validates enrichment data is relevant
         - Validates Spotify artist name matches entity name
         - Filters out irrelevant entities (albums, songs, etc.)
         - Returns consolidated description and filtered data
-        
+
         @param entities: List of entities with raw enrichment data
         @type entities: List[Dict[str, Any]]
         @param vision_context: Vision analysis context
@@ -466,66 +468,88 @@ Return JSON with:
         """
         if not entities:
             return []
-        
+
         # Get event type for context
-        event_type = vision_context.get('event_type', 'general')
+        event_type = vision_context.get("event_type", "general")
         logger.info(
-            f"Batch consolidating {len(entities)} entities "
-            f"for event type '{event_type}'"
+            f"Batch consolidating {len(entities)} entities " f"for event type '{event_type}'"
         )
-        
+
         # Extract context elements
-        overall_theme = vision_context.get('overall_theme', '')
-        atmosphere = ', '.join(vision_context.get('atmosphere_tags', []))
-        genre_hints = ', '.join(vision_context.get('genre_hints', []))
-        movement_tags = ', '.join(vision_context.get('movement_tags', []))
-        art_style_tags = ', '.join(vision_context.get('art_style_tags', []))
-        
+        overall_theme = vision_context.get("overall_theme", "")
+        atmosphere = ", ".join(vision_context.get("atmosphere_tags", []))
+        genre_hints = ", ".join(vision_context.get("genre_hints", []))
+        movement_tags = ", ".join(vision_context.get("movement_tags", []))
+        art_style_tags = ", ".join(vision_context.get("art_style_tags", []))
+
         # Build entity summaries for batch processing
         entity_summaries = []
         for i, entity in enumerate(entities):
-            entity_name = entity.get('name', '')
-            entity_type = entity.get('entity_type', '')
-            raw_results = entity.get('raw_enrichment_results', {})
-            
+            entity_name = entity.get("name", "")
+            entity_type = entity.get("entity_type", "")
+            raw_results = entity.get("raw_enrichment_results", {})
+
             # Serialize enrichment data
-            spotify_data = json.dumps(raw_results.get('spotify'), indent=2) if raw_results.get('spotify') else "No data found"
-            web_search_data = json.dumps(raw_results.get('web_search') or raw_results.get('exa') or raw_results.get('google_cse'), indent=2) if (raw_results.get('web_search') or raw_results.get('exa') or raw_results.get('google_cse')) else "No data found"
-            google_places_data = json.dumps(raw_results.get('google_places'), indent=2) if raw_results.get('google_places') else "No data found"
-            
-            entity_summaries.append({
-                'index': i,
-                'name': entity_name,
-                'type': entity_type,
-                'confidence': entity.get('confidence', 0.9),
-                'insights': entity.get('insights', ''),
-                'spotify_data': spotify_data,
-                'web_search_data': web_search_data,
-                'google_places_data': google_places_data
-            })
-        
+            spotify_data = (
+                json.dumps(raw_results.get("spotify"), indent=2)
+                if raw_results.get("spotify")
+                else "No data found"
+            )
+            web_search_data = (
+                json.dumps(
+                    raw_results.get("web_search")
+                    or raw_results.get("exa")
+                    or raw_results.get("google_cse"),
+                    indent=2,
+                )
+                if (
+                    raw_results.get("web_search")
+                    or raw_results.get("exa")
+                    or raw_results.get("google_cse")
+                )
+                else "No data found"
+            )
+            google_places_data = (
+                json.dumps(raw_results.get("google_places"), indent=2)
+                if raw_results.get("google_places")
+                else "No data found"
+            )
+
+            entity_summaries.append(
+                {
+                    "index": i,
+                    "name": entity_name,
+                    "type": entity_type,
+                    "confidence": entity.get("confidence", 0.9),
+                    "insights": entity.get("insights", ""),
+                    "spotify_data": spotify_data,
+                    "web_search_data": web_search_data,
+                    "google_places_data": google_places_data,
+                }
+            )
+
         # Truncate poster_text and context_document if extremely large
-        MAX_POSTER_TEXT_CHARS = 10_000
-        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
-        
+        max_poster_text_chars = 10_000
+        max_context_document_chars = 50_000
+
         truncated_poster = (
-            poster_text[:MAX_POSTER_TEXT_CHARS] 
-            if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS 
-            else (poster_text or '')
+            poster_text[:max_poster_text_chars]
+            if poster_text and len(poster_text) > max_poster_text_chars
+            else (poster_text or "")
         )
         truncated_context = (
-            context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
-            if context_document and len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
-            else (context_document or '')
+            context_document[:max_context_document_chars]
+            if context_document and len(context_document) > max_context_document_chars
+            else (context_document or "")
         )
-        
+
         # Build batch prompt
-        event_title = events[0].get('title', '') if events else ''
-        event_desc = events[0].get('description', '') if events else ''
-        event_location = events[0].get('location', '') if events else ''
-        
+        event_title = events[0].get("title", "") if events else ""
+        event_desc = events[0].get("description", "") if events else ""
+        event_location = events[0].get("location", "") if events else ""
+
         entities_json = json.dumps(entity_summaries, indent=2)
-        
+
         prompt = f"""You are consolidating and screening enrichment data for MULTIPLE entities from an event poster in a SINGLE batch operation.
 
 EVENT CONTEXT:
@@ -654,7 +678,7 @@ Return JSON array with one object per entity:
   ...
 ]
 
-CRITICAL: 
+CRITICAL:
 - Return ONLY entities that pass validation (is_relevant: true)
 - Validate Spotify artist names match entity names strictly - if name doesn't match, exclude Spotify from filtered_data
 - If Spotify artist name doesn't match entity name, set filtered_data.spotify to null/empty (don't include it)
@@ -666,54 +690,51 @@ CRITICAL:
 - Be strict about relevance - better to reject questionable data than show wrong information
 - IMPORTANT: An entity can be relevant (is_relevant=true) even if Spotify data is rejected - only exclude Spotify, not the whole entity
 """
-        
+
         try:
-            logger.info(f"Batch consolidating {len(entities)} entities (prompt: {len(prompt):,} chars)")
-            
+            logger.info(
+                f"Batch consolidating {len(entities)} entities (prompt: {len(prompt):,} chars)"
+            )
+
             # Call LLM
             response = self.llm.generate_text(
                 prompt,
                 max_tokens=4096,  # Larger for batch processing
-                temperature=0.2  # Low temperature for factual consolidation
+                temperature=0.2,  # Low temperature for factual consolidation
             )
-            
+
             # Parse response
             consolidated_entities = self._parse_batch_response(
-                response,
-                entities,
-                vision_context,
-                poster_text,
-                context_document
+                response, entities, vision_context, poster_text, context_document
             )
-            
+
             # Filter to only relevant entities
             relevant_entities = [
-                entity for entity in consolidated_entities 
-                if entity.get('is_relevant', False)
+                entity for entity in consolidated_entities if entity.get("is_relevant", False)
             ]
-            
+
             logger.info(
                 f"✅ Batch consolidation complete: {len(relevant_entities)}/{len(entities)} entities passed screening"
             )
-            
+
             return relevant_entities
-            
+
         except Exception as e:
             logger.error(f"Batch consolidation failed: {e}", exc_info=True)
             # Fallback to individual consolidation
             return self._batch_fallback(entities, vision_context, poster_text, context_document)
-    
+
     def _parse_batch_response(
         self,
         response: str,
-        original_entities: List[Dict[str, Any]],
-        vision_context: Dict[str, Any],
+        original_entities: list[dict[str, Any]],
+        vision_context: dict[str, Any],
         poster_text: str,
-        context_document: str
-    ) -> List[Dict[str, Any]]:
+        context_document: str,
+    ) -> list[dict[str, Any]]:
         """
         Parse LLM batch consolidation response.
-        
+
         @param response: Raw LLM response
         @type response: str
         @param original_entities: Original entities list (for fallback)
@@ -729,53 +750,55 @@ CRITICAL:
         """
         # Clean response
         cleaned = response.strip()
-        
+
         # Remove markdown code fences
         if cleaned.startswith("```"):
-            lines = cleaned.split('\n')
-            cleaned = '\n'.join(lines[1:-1]) if len(lines) > 2 else cleaned
-        
+            lines = cleaned.split("\n")
+            cleaned = "\n".join(lines[1:-1]) if len(lines) > CODE_BLOCK_MIN_LINES else cleaned
+
         try:
             # Extract JSON array
             import re
-            json_match = re.search(r'\[.*\]', cleaned, re.DOTALL)
+
+            json_match = re.search(r"\[.*\]", cleaned, re.DOTALL)
             if json_match:
                 consolidated_list = json.loads(json_match.group())
-                
+
                 # Map back to original entities by index
                 result = []
                 for consolidated in consolidated_list:
-                    index = consolidated.get('index')
+                    index = consolidated.get("index")
                     if index is not None and 0 <= index < len(original_entities):
                         # Merge consolidated data with original entity
                         original = original_entities[index]
-                        merged = {
-                            **original,
-                            **consolidated
-                        }
+                        merged = {**original, **consolidated}
                         result.append(merged)
                     else:
                         logger.warning(f"Invalid index {index} in batch consolidation response")
-                
+
                 return result
             else:
                 logger.warning("No JSON array found in batch consolidation response")
-                return self._batch_fallback(original_entities, vision_context, poster_text, context_document)
-                
+                return self._batch_fallback(
+                    original_entities, vision_context, poster_text, context_document
+                )
+
         except json.JSONDecodeError as e:
             logger.warning(f"Failed to parse batch consolidation JSON: {e}")
-            return self._batch_fallback(original_entities, vision_context, poster_text, context_document)
-    
+            return self._batch_fallback(
+                original_entities, vision_context, poster_text, context_document
+            )
+
     def _batch_fallback(
         self,
-        entities: List[Dict[str, Any]],
-        vision_context: Dict[str, Any],
+        entities: list[dict[str, Any]],
+        vision_context: dict[str, Any],
         poster_text: str,
-        context_document: str
-    ) -> List[Dict[str, Any]]:
+        context_document: str,
+    ) -> list[dict[str, Any]]:
         """
         Fallback to individual consolidation when batch fails.
-        
+
         @param entities: Entities to consolidate
         @type entities: List[Dict[str, Any]]
         @param vision_context: Vision context
@@ -791,28 +814,25 @@ CRITICAL:
         results = []
         for entity in entities:
             consolidated = self.consolidate_enrichment(
-                entity_name=entity.get('name', ''),
-                entity_type=entity.get('entity_type', ''),
-                entity_confidence=entity.get('confidence', 0.9),
+                entity_name=entity.get("name", ""),
+                entity_type=entity.get("entity_type", ""),
+                entity_confidence=entity.get("confidence", 0.9),
                 vision_context=vision_context,
-                raw_enrichment_results=entity.get('raw_enrichment_results', {}),
+                raw_enrichment_results=entity.get("raw_enrichment_results", {}),
                 poster_text=poster_text,
-                context_document=context_document
+                context_document=context_document,
             )
-            if consolidated.get('is_relevant', False):
+            if consolidated.get("is_relevant", False):
                 merged = {**entity, **consolidated}
                 results.append(merged)
         return results
-    
+
     def _error_fallback(
-        self,
-        entity_name: str,
-        raw_results: Dict[str, Any],
-        error_msg: str
-    ) -> Dict[str, Any]:
+        self, _entity_name: str, _raw_results: dict[str, Any], error_msg: str
+    ) -> dict[str, Any]:
         """
         Generate fallback result when consolidation fails.
-        
+
         @param entity_name: Entity name
         @type entity_name: str
         @param raw_results: Raw enrichment results
@@ -829,6 +849,5 @@ CRITICAL:
             "key_facts": [],
             "filtered_data": {},
             "rejection_reason": f"Consolidation failed: {error_msg}",
-            "domain_match": "error"
+            "domain_match": "error",
         }
-

@@ -22,7 +22,7 @@ import logging
 import os
 from typing import Optional
 
-from .base import WebSearchExtractor, SearchResult, SearchResponse, EntityEnrichmentResult
+from .base import EntityEnrichmentResult, SearchResponse, SearchResult, WebSearchExtractor
 from .google_places_extractor import GooglePlacesExtractor
 from .spotify_extractor import SpotifyExtractor
 
@@ -38,6 +38,7 @@ def _get_exa_class():
     if _exa_extractor_class is None:
         try:
             from .exa_extractor import ExaExtractor
+
             _exa_extractor_class = ExaExtractor
         except ImportError:
             logger.warning("ExaExtractor not available - exa-py not installed")
@@ -51,34 +52,34 @@ def get_web_search_extractor(
 ) -> WebSearchExtractor:
     """
     Factory function to get configured web search extractor.
-    
+
     Provider selection priority:
     1. Explicit provider parameter
     2. WEB_SEARCH_PROVIDER environment variable
     3. Default to "exa"
-    
+
     @param provider: "exa" (optional, uses env var if not set)
     @param exa_api_key: Exa API key (optional, uses env var if not set)
     @return: Configured WebSearchExtractor instance
     @raises ValueError: If Exa provider is unavailable
-    
+
     Usage:
         # Use default provider (exa) or env var
         extractor = get_web_search_extractor()
-        
+
         # Pass credentials
         extractor = get_web_search_extractor(exa_api_key="...")
     """
     # Determine provider
     selected_provider = provider or os.getenv("WEB_SEARCH_PROVIDER", "exa").lower()
-    
+
     logger.info(f"Initializing web search extractor: provider={selected_provider}")
-    
+
     if selected_provider == "exa":
-        ExaExtractor = _get_exa_class()
-        if ExaExtractor:
+        exa_extractor = _get_exa_class()
+        if exa_extractor:
             try:
-                extractor = ExaExtractor(api_key=exa_api_key)
+                extractor = exa_extractor(api_key=exa_api_key)
                 if extractor.is_available:
                     logger.info("Using ExaExtractor as search provider")
                     return extractor
@@ -89,19 +90,19 @@ def get_web_search_extractor(
                 raise ValueError(f"Exa search provider unavailable: {e}") from e
         else:
             raise ValueError("ExaExtractor not available - exa-py package not installed")
-    
+
     raise ValueError(f"Unknown search provider: {selected_provider}. Only 'exa' is supported.")
 
 
 __all__ = [
     # Base classes
-    'WebSearchExtractor',
-    'SearchResult',
-    'SearchResponse',
-    'EntityEnrichmentResult',
+    "WebSearchExtractor",
+    "SearchResult",
+    "SearchResponse",
+    "EntityEnrichmentResult",
     # Factory
-    'get_web_search_extractor',
+    "get_web_search_extractor",
     # Extractors
-    'GooglePlacesExtractor',
-    'SpotifyExtractor',
+    "GooglePlacesExtractor",
+    "SpotifyExtractor",
 ]

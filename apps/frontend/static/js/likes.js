@@ -33,7 +33,6 @@
         // Click handlers already setup at module load - no need to setup again
         
         isInitialized = true;
-        console.log('[Likes] System initialized');
     }
     
     /**
@@ -50,7 +49,6 @@
                 
                 // Update UI for liked events
                 updateAllLikeButtons();
-                console.log(`[Likes] Loaded ${userLikes.size} liked events`);
             }
         } catch (error) {
             console.error('[Likes] Failed to load user likes:', error);
@@ -74,7 +72,6 @@
             const likeButton = e.target.closest('.like-button, .like-button-overlay');
             if (!likeButton) return;
             
-            console.log('[Likes] Heart button clicked');
             e.preventDefault();
             e.stopImmediatePropagation(); // Stop other document handlers (event-expander.js)
             
@@ -116,7 +113,7 @@
     /**
      * Toggle like status for a poster.
      */
-    async function toggleLike(posterId, button) {
+    async function toggleLike(posterId, _button) {
         const wasLiked = userLikes.has(posterId);
         
         // If unliking, temporarily add a class to prevent hover state
@@ -177,8 +174,6 @@
             
             // Sync all like buttons for this poster (both overlay and inline)
             updateAllLikeButtons();
-            
-            console.log(`[Likes] ${data.liked ? 'Liked' : 'Unliked'} event ${posterId}`);
             
         } catch (error) {
             // On error (network failure, timeout, etc.), revert optimistic update

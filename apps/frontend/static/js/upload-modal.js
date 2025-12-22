@@ -57,15 +57,15 @@
     const btnGoogleAuth = document.getElementById('btn-google-auth');
     
     // Progress elements
-    const progressFill = document.getElementById('upload-progress-fill');
-    const progressText = document.getElementById('upload-progress-text');
+    const _progressFill = document.getElementById('upload-progress-fill');
+    const _progressText = document.getElementById('upload-progress-text');
     
     // Success elements
-    const successUrl = document.getElementById('upload-success-url');
+    const _successUrl = document.getElementById('upload-success-url');
     const btnCloseSuccess = document.getElementById('btn-upload-close-success');
     
     // Error elements
-    const errorMessage = document.getElementById('upload-error-message');
+    const _errorMessage = document.getElementById('upload-error-message');
     const btnRetry = document.getElementById('btn-upload-retry');
     const btnCloseError = document.getElementById('btn-upload-close-error');
     
@@ -77,7 +77,6 @@
         
         // Wait for Auth module to be available
         if (!window.Auth) {
-            console.warn('Auth module not loaded yet, waiting...');
             setTimeout(initializeAuth, 100);
             return;
         }
@@ -85,12 +84,10 @@
         try {
             await window.Auth.init();
             authInitialized = true;
-            console.log(`🔐 Auth initialized: ${window.Auth.getProvider()}`);
             
             // Listen for auth state changes
             window.Auth.onAuthStateChanged(function(user) {
                 currentUser = user;
-                console.log('Auth state changed:', user ? user.email : 'not signed in');
                 
                 // If modal is open, update the displayed step
                 if (modal && modal.classList.contains('modal-open')) {
@@ -122,7 +119,6 @@
             
             await window.Auth.signInWithGoogle();
             currentUser = window.Auth.getCurrentUser();
-            console.log('Signed in:', currentUser?.email);
             
             // Move to upload step (Supabase OAuth redirects back after authentication)
             if (currentUser) {
@@ -159,7 +155,6 @@
         try {
             await window.Auth.signOut();
             currentUser = null;
-            console.log('Signed out');
         } catch (error) {
             console.error('Sign out error:', error);
         }
@@ -246,7 +241,7 @@
         const urlRows = urlsContainer.querySelectorAll('.upload-url-row');
         const removeButtons = urlsContainer.querySelectorAll('.btn-remove-url');
         
-        removeButtons.forEach((btn, index) => {
+        removeButtons.forEach((btn, _index) => {
             btn.style.display = urlRows.length > 1 ? 'block' : 'none';
         });
     }
@@ -264,23 +259,21 @@
                     const dataUrl = e.target.result;
                     // Check size - localStorage has ~5-10MB limit, so limit to 4MB
                     if (dataUrl.length > 4 * 1024 * 1024) {
-                        console.warn('Image too large to cache, skipping localStorage');
                         return;
                     }
                     localStorage.setItem('upload_cached_image', dataUrl);
                     localStorage.setItem('upload_cached_filename', file.name);
                     localStorage.setItem('upload_cached_filetype', file.type);
-                    console.log('✅ Cached image:', file.name);
                 } catch (e) {
-                    console.warn('Failed to save cached image:', e);
+                    // Failed to save cached image
                 }
             };
             reader.onerror = function() {
-                console.warn('Failed to read file for caching');
+                // Failed to read file for caching
             };
             reader.readAsDataURL(file);
         } catch (e) {
-            console.warn('Failed to cache image:', e);
+            // Failed to cache image
         }
     }
     
@@ -292,9 +285,8 @@
             localStorage.removeItem('upload_cached_image');
             localStorage.removeItem('upload_cached_filename');
             localStorage.removeItem('upload_cached_filetype');
-            console.log('🗑️ Cleared cached image');
         } catch (e) {
-            console.warn('Failed to clear cached image:', e);
+            // Failed to clear cached image
         }
     }
     
@@ -327,10 +319,8 @@
                 lastModified: Date.now()
             });
             
-            console.log('✅ Restored cached image:', cachedFilename);
             return file;
         } catch (e) {
-            console.warn('Failed to restore cached image:', e);
             // Clear corrupted cache
             clearCachedImage();
             return null;
@@ -353,7 +343,6 @@
             localStorage.setItem('upload_context', context);
         } catch (e) {
             // localStorage might not be available, ignore
-            console.warn('Failed to save form inputs:', e);
         }
     }
     
@@ -407,7 +396,6 @@
             }
         } catch (e) {
             // localStorage might not be available or corrupted, ignore
-            console.warn('Failed to restore form inputs:', e);
         }
     }
     
@@ -571,10 +559,9 @@
                             minContainerWidth: 100,
                             minContainerHeight: 100,
                             ready: function() {
-                                console.log('Cropper is ready');
+                                // Cropper is ready
                             }
                         });
-                        console.log('Cropper initialized successfully');
                     } catch (err) {
                         console.error('Failed to initialize cropper:', err);
                     }
@@ -601,8 +588,8 @@
     /**
      * Get cropped image as blob.
      */
-    function getCroppedBlob() {
-        return new Promise((resolve, reject) => {
+    function _getCroppedBlob() {
+        return new Promise((resolve, _reject) => {
             if (!cropper) {
                 // No cropper, use original file
                 resolve(selectedFile);
@@ -747,7 +734,6 @@
                 }
             } catch (e) {
                 // If cropper fails, use original file
-                console.warn('Cropper failed, using original file:', e);
                 croppedBlob = fileToProcess;
             }
         } else {

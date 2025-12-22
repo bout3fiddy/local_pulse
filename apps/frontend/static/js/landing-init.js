@@ -50,7 +50,6 @@
         const heroTitle = document.querySelector('.hero-title.hover-effect');
         if (heroTitle) {
             heroTitle.style.cursor = 'pointer';
-            console.log('✅ Hero title ready for glitch effect');
         }
     });
     
@@ -69,10 +68,7 @@
         today.setHours(0, 0, 0, 0);
         
         const posterCards = document.querySelectorAll('.poster-card');
-        let pastEventCount = 0;
-        
-        console.log(`🔍 Checking ${posterCards.length} poster cards for past events...`);
-        console.log(`📅 Today: ${today.toISOString().split('T')[0]}`);
+        let _pastEventCount = 0;
         
         posterCards.forEach(card => {
             const eventDateStr = card.dataset.eventDate;
@@ -87,14 +83,12 @@
             const eventDate = new Date(eventDateStr + 'T00:00:00');
             
             if (eventDate < today) {
-                pastEventCount++;
-                console.log(`⏰ Past event found: ${eventDateStr} < ${today.toISOString().split('T')[0]}`);
+                _pastEventCount++;
                 
                 // Add class to wrapper for grayscale effect
                 const wrapper = card.closest('.poster-card-wrapper');
                 if (wrapper) {
                     wrapper.classList.add('is-past-event');
-                    console.log(`✅ Added is-past-event class to wrapper`);
                 }
                 
                 // Create and add the "PAST EVENT" badge
@@ -104,18 +98,9 @@
                     tape.className = 'poster-past-event-tape';
                     tape.innerHTML = '<span class="past-event-text">PAST EVENT</span>';
                     imageContainer.appendChild(tape);
-                    console.log(`🏷️ Added PAST EVENT badge to image container`);
-                } else if (imageContainer) {
-                    console.log(`⚠️ Badge already exists or imageContainer not found`);
                 }
             }
         });
-        
-        if (pastEventCount > 0) {
-            console.log(`🕰️  Marked ${pastEventCount} past event${pastEventCount !== 1 ? 's' : ''}`);
-        } else {
-            console.log(`ℹ️ No past events found`);
-        }
     }
     
     // Run on page load
@@ -197,8 +182,8 @@
     const calendarPrev = document.getElementById('calendar-prev');
     const calendarNext = document.getElementById('calendar-next');
     const selectedDateDisplay = document.getElementById('selected-date-display');
-    const calendarSelectMonth = document.getElementById('calendar-select-month');
-    const cityTypeahead = document.querySelector('.filter-typeahead');
+    const _calendarSelectMonth = document.getElementById('calendar-select-month');
+    const _cityTypeahead = document.querySelector('.filter-typeahead');
     
     let calendarViewDate = new Date();
     const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
@@ -220,7 +205,7 @@
     }
     
     function formatDateStr(dateStr) {
-        const [year, month, day] = dateStr.split('-').map(Number);
+        const [_year, month, day] = dateStr.split('-').map(Number);
         return `${shortMonthNames[month - 1]} ${day}`;
     }
     
@@ -573,7 +558,7 @@
         checkDirty();
     }
     
-    function selectMonth(year, month) {
+    function _selectMonth(year, month) {
         const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
         activeFilters.date_month = monthStr;
         activeFilters.date_bucket = null;
@@ -600,7 +585,7 @@
         checkDirty();
     }
     
-    function clearDateSelection() {
+    function _clearDateSelection() {
         activeFilters.date_month = null;
         activeFilters.dates = [];
         updateDateDisplay();
@@ -1137,7 +1122,7 @@
     /**
      * Toggle a filter value.
      */
-    function toggleFilter(filterType, filterValue, isMultiSelect = false) {
+    function toggleFilter(filterType, filterValue, _isMultiSelect = false) {
         // Handle boolean filters (is_recurring, is_multi_day)
         if (filterType === 'is_recurring') {
             const boolValue = filterValue === 'true';
@@ -1341,7 +1326,7 @@
         }
     }
 
-    function removeCity(city) {
+    function _removeCity(city) {
         const normalized = city.toLowerCase().trim();
         activeFilters.city = activeFilters.city.filter(c => c !== normalized);
         renderCityTags();
@@ -1406,10 +1391,10 @@
         const recurringTag = document.querySelector('.filter-tag-recurring');
         const multiDayTag = document.querySelector('.filter-tag-multi-day');
         
-        const hasSelectedCities = activeFilters.city && activeFilters.city.length > 0;
-        const hasTypeSelected = activeFilters.event_type && activeFilters.event_type.length > 0;
-        const hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
-        const hasDateSelection = !!activeFilters.date_month || activeFilters.dates.length > 0;
+        const _hasSelectedCities = activeFilters.city && activeFilters.city.length > 0;
+        const _hasTypeSelected = activeFilters.event_type && activeFilters.event_type.length > 0;
+        const _hasDateSelected = activeFilters.date_bucket !== null || activeFilters.date_month !== null || activeFilters.dates.length > 0;
+        const _hasDateSelection = !!activeFilters.date_month || activeFilters.dates.length > 0;
         
         // Always hide "in" text
         if (cityText) {

@@ -18,7 +18,9 @@
     
     // Debug toggle - set to true to enable console logging
     const DEBUG = false;
+    // eslint-disable-next-line no-console
     const log = (...args) => DEBUG && console.log(...args);
+    // eslint-disable-next-line no-console
     const warn = (...args) => DEBUG && console.warn(...args);
     // Always log errors, regardless of DEBUG flag
     
@@ -59,7 +61,7 @@
     };
     
     // Track active prefetch operations
-    let activeBatchPrefetch = null;  // Promise for current batch request
+    let _activeBatchPrefetch = null;  // Promise for current batch request
     let hoverPrefetchTimeout = null;
     
     function initCssVars() {
@@ -126,7 +128,7 @@
      * @rtype: boolean
      * @return: True if narrow viewport
      */
-    function isNarrowViewport() {
+    function _isNarrowViewport() {
         return window.innerWidth <= 768;
     }
     
@@ -566,7 +568,7 @@
         
         // Calculate the visual edges of the content area
         const containerRightEdge = wallRect.right - paddingRight - borderRight;
-        const containerLeftEdge = wallRect.left + paddingLeft + borderLeft;
+        const _containerLeftEdge = wallRect.left + paddingLeft + borderLeft;
         
         // Check if the wrapper's right side is within a small threshold of the container's right edge
         // We use a small threshold to account for sub-pixel rendering differences
@@ -1672,7 +1674,7 @@
      * @param data: Event data object from API
      */
     function populateExpansionContent(container, data) {
-        const { event, venue, performers, vision_context, poster_url } = data;
+        const { event, venue, performers, vision_context, poster_url: _poster_url } = data;
         
         // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
@@ -2073,7 +2075,7 @@
                 if (link && content) {
                     // Get computed styles
                     const linkStyles = window.getComputedStyle(link);
-                    const containerStyles = window.getComputedStyle(containerEl);
+                    const _containerStyles = window.getComputedStyle(containerEl);
                     const valueContainer = containerEl.closest('.expanded-info-value');
                     
                     // Create a temporary span to measure the actual width needed
@@ -2173,7 +2175,7 @@
      * @rtype: string
      * @return: Formatted entity type
      */
-    function formatEntityType(entityType) {
+    function _formatEntityType(entityType) {
         if (!entityType) return '';
         return entityType.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
     }

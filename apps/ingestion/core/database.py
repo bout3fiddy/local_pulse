@@ -36,15 +36,16 @@ logger = logging.getLogger(__name__)
 def _get_secret_from_gcp(secret_name: str) -> Optional[str]:
     """
     Fetch secret from Google Cloud Secret Manager.
-    
+
     @type secret_name: str
     @param secret_name: Name of the secret
-    
+
     @rtype: Optional[str]
     @return: Secret value or None
     """
     try:
         from google.cloud import secretmanager
+
         client = secretmanager.SecretManagerServiceClient()
         project_id = os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or "localpulse-469114"
         name = f"projects/{project_id}/secrets/{secret_name}/versions/latest"
@@ -58,14 +59,14 @@ def _get_secret_from_gcp(secret_name: str) -> Optional[str]:
 def _get_database_url() -> str:
     """
     Get Supabase database URL from env or Secret Manager.
-    
+
     @rtype: str
     @return: PostgreSQL connection string
     @raises ValueError: If not found
     """
-    url = os.getenv('SUPABASE_DATABASE_URL')
+    url = os.getenv("SUPABASE_DATABASE_URL")
     if not url:
-        url = _get_secret_from_gcp('SUPABASE_DATABASE_URL')
+        url = _get_secret_from_gcp("SUPABASE_DATABASE_URL")
     if not url:
         raise ValueError(
             "SUPABASE_DATABASE_URL not found. "
@@ -87,9 +88,9 @@ class DatabaseManager:
         self.pool_min = 1
         self.pool_max = 10
         self.statement_timeout_ms = 10000
-        
+
         # Detect Supabase pooler (uses pgbouncer which doesn't support prepared statements)
-        self.is_supabase = 'supabase' in self.database_url or 'pooler' in self.database_url
+        self.is_supabase = "supabase" in self.database_url or "pooler" in self.database_url
 
         logger.info(f"DatabaseManager initialized with URL: {self._mask_url(self.database_url)}")
         if self.is_supabase:
@@ -97,11 +98,11 @@ class DatabaseManager:
 
     def _mask_url(self, url: str) -> str:
         """Mask password in database URL for logging."""
-        if '://' in url and '@' in url:
-            protocol, rest = url.split('://', 1)
-            if ':' in rest.split('@')[0]:
-                user_pass, host_db = rest.split('@', 1)
-                user = user_pass.split(':')[0]
+        if "://" in url and "@" in url:
+            protocol, rest = url.split("://", 1)
+            if ":" in rest.split("@")[0]:
+                user_pass, host_db = rest.split("@", 1)
+                user = user_pass.split(":")[0]
                 return f"{protocol}://{user}:***@{host_db}"
         return url
 
@@ -113,25 +114,23 @@ class DatabaseManager:
 
         try:
             logger.info("Initializing database connection pool...")
-            
+
             pool_kwargs = {
-                'min_size': self.pool_min,
-                'max_size': self.pool_max,
-                'command_timeout': self.statement_timeout_ms / 1000,
-                'server_settings': {
-                    'application_name': 'local_pulse_ingestion'
-                }
+                "min_size": self.pool_min,
+                "max_size": self.pool_max,
+                "command_timeout": self.statement_timeout_ms / 1000,
+                "server_settings": {"application_name": "local_pulse_ingestion"},
             }
-            
+
             # Disable statement cache for pgbouncer compatibility (Supabase)
             if self.is_supabase:
-                pool_kwargs['statement_cache_size'] = 0
-            
+                pool_kwargs["statement_cache_size"] = 0
+
             self.pool = await asyncpg.create_pool(self.database_url, **pool_kwargs)
 
             # Test connection
             async with self.pool.acquire() as conn:
-                version = await conn.fetchval('SELECT version()')
+                version = await conn.fetchval("SELECT version()")
                 logger.info(f"Database connection successful: {version.split()[0:2]}")
 
             logger.info(f"Database pool initialized: {self.pool_min}-{self.pool_max} connections")

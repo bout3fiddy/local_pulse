@@ -110,7 +110,7 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
         cost = self.tracker.calculate_firecrawl_cost("scrape", 1, True, 1, True)
         # Should be rounded to 6 decimal places when formatted
         formatted_cost = f"{cost:.6f}"
-        self.assertEqual(len(formatted_cost.split('.')[-1]), 6)
+        self.assertEqual(len(formatted_cost.split(".")[-1]), 6)
 
     def test_integration_with_cost_tracking(self):
         """Test integration with cost tracking system."""
@@ -122,28 +122,22 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
 
         # Track the call
         self.tracker.track_api_call(
-            provider=APIProvider.FIRECRAWL,
-            cost=cost,
-            success=True,
-            duration_ms=1000
+            provider=APIProvider.FIRECRAWL, cost=cost, success=True, duration_ms=1000
         )
 
         # Verify tracking was called correctly
         self.tracker.track_api_call.assert_called_once_with(
-            provider=APIProvider.FIRECRAWL,
-            cost=cost,
-            success=True,
-            duration_ms=1000
+            provider=APIProvider.FIRECRAWL, cost=cost, success=True, duration_ms=1000
         )
 
 
 class TestCostTrackerContext(unittest.TestCase):
     """Test cost tracker context tracking functionality."""
-    
+
     def setUp(self):
         """Set up test fixtures."""
         self.tracker = CostTracker()
-    
+
     def test_track_api_call_with_context(self):
         """Test tracking API call with poster context."""
         self.tracker.track_api_call(
@@ -152,23 +146,21 @@ class TestCostTrackerContext(unittest.TestCase):
             metadata={"model": "test-model", "input_tokens": 100, "output_tokens": 50},
             poster_id="test-poster-123",
             run_id="test-run-456",
-            stage="pre_enrichment"
+            stage="pre_enrichment",
         )
-        
+
         calls, totals = self.tracker.snapshot_by_context(
-            poster_id="test-poster-123",
-            run_id="test-run-456",
-            stage="pre_enrichment"
+            poster_id="test-poster-123", run_id="test-run-456", stage="pre_enrichment"
         )
-        
+
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].poster_id, "test-poster-123")
         self.assertEqual(calls[0].run_id, "test-run-456")
         self.assertEqual(calls[0].stage, "pre_enrichment")
-        self.assertEqual(totals['total_cost'], 0.001)
-        self.assertEqual(totals['tokens_input_total'], 100)
-        self.assertEqual(totals['tokens_output_total'], 50)
-    
+        self.assertEqual(totals["total_cost"], 0.001)
+        self.assertEqual(totals["tokens_input_total"], 100)
+        self.assertEqual(totals["tokens_output_total"], 50)
+
     def test_snapshot_by_poster_id(self):
         """Test snapshot filtering by poster_id only."""
         # Track calls for different posters
@@ -177,72 +169,70 @@ class TestCostTrackerContext(unittest.TestCase):
             cost=0.001,
             poster_id="poster-1",
             run_id="run-1",
-            stage="pre_enrichment"
+            stage="pre_enrichment",
         )
         self.tracker.track_api_call(
             provider=APIProvider.GOOGLE_CSE,
             cost=0.002,
             poster_id="poster-2",
             run_id="run-2",
-            stage="deep_enrichment"
+            stage="deep_enrichment",
         )
-        
+
         calls, totals = self.tracker.snapshot_by_context(poster_id="poster-1")
-        
+
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].poster_id, "poster-1")
-        self.assertEqual(totals['total_cost'], 0.001)
-    
+        self.assertEqual(totals["total_cost"], 0.001)
+
     def test_snapshot_by_stage(self):
         """Test snapshot filtering by stage."""
         self.tracker.track_api_call(
             provider=APIProvider.OPENROUTER,
             cost=0.001,
             poster_id="poster-1",
-            stage="pre_enrichment"
+            stage="pre_enrichment",
         )
         self.tracker.track_api_call(
             provider=APIProvider.GOOGLE_CSE,
             cost=0.002,
             poster_id="poster-1",
-            stage="deep_enrichment"
+            stage="deep_enrichment",
         )
-        
+
         calls, totals = self.tracker.snapshot_by_context(stage="pre_enrichment")
-        
+
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].stage, "pre_enrichment")
-        self.assertEqual(totals['total_cost'], 0.001)
-    
+        self.assertEqual(totals["total_cost"], 0.001)
+
     def test_snapshot_empty_context(self):
         """Test snapshot with no matching context."""
         self.tracker.track_api_call(
-            provider=APIProvider.OPENROUTER,
-            cost=0.001,
-            poster_id="poster-1"
+            provider=APIProvider.OPENROUTER, cost=0.001, poster_id="poster-1"
         )
-        
+
         calls, totals = self.tracker.snapshot_by_context(poster_id="poster-999")
-        
+
         self.assertEqual(len(calls), 0)
-        self.assertEqual(totals['total_cost'], 0.0)
+        self.assertEqual(totals["total_cost"], 0.0)
 
 
 class TestCostTrackerDatabaseFlush(unittest.TestCase):
     """Test cost tracker database flush functionality."""
-    
+
     def setUp(self):
         """Set up test fixtures."""
         self.tracker = CostTracker()
-    
+
     def test_flush_to_db_structure(self):
         """Test that flush_to_db creates correct data structure."""
         import uuid
-        
+
         poster_id = str(uuid.uuid4())
         run_id = str(uuid.uuid4())
         stage = "pre_enrichment"
-        
+
         # Track some API calls
         self.tracker.track_api_call(
             provider=APIProvider.OPENROUTER,
@@ -250,7 +240,7 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
             metadata={"model": "test-model", "input_tokens": 100, "output_tokens": 50},
             poster_id=poster_id,
             run_id=run_id,
-            stage=stage
+            stage=stage,
         )
         self.tracker.track_api_call(
             provider=APIProvider.GOOGLE_CSE,
@@ -258,26 +248,26 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
             metadata={"queries": 1},
             poster_id=poster_id,
             run_id=run_id,
-            stage=stage
+            stage=stage,
         )
-        
+
         # Mock database connection
-        from unittest.mock import AsyncMock, MagicMock
-        
+        from unittest.mock import AsyncMock
+
         mock_conn = AsyncMock()
         mock_conn.execute = AsyncMock()
-        
+
         # Test flush (would need actual DB for full test)
         # This test verifies the method exists and can be called
         import asyncio
-        
+
         async def test_flush():
             await self.tracker.flush_to_db(poster_id, run_id, stage, mock_conn)
             # Verify execute was called (for insert and upsert)
             self.assertGreaterEqual(mock_conn.execute.call_count, 1)
-        
+
         asyncio.run(test_flush())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

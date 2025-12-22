@@ -20,7 +20,7 @@ Source:
 """
 
 from datetime import datetime
-from typing import List, Optional
+
 from apps.shared.entity_types import EntityType
 
 
@@ -29,14 +29,14 @@ def build_vision_prompt(
     location_hint: str = "",
     extra_context: str = "",
     current_date: str = "",
-    existing_event_types: List[str] = None
+    existing_event_types: list[str] = None,
 ) -> str:
     """
     Build vision analysis prompt with optional Context Doc enhancement.
-    
+
     Reuses proven prompt from combined_processor.py (commit a41e6bb).
     Enhanced with Context Doc injection for Stage 2 Pre-Enrichment.
-    
+
     @param context_doc: Synthesized website content from scraping
     @type context_doc: str
     @param location_hint: User-provided location hint
@@ -55,24 +55,24 @@ def build_vision_prompt(
         EntityType.VISUAL_ARTIST.value,
         EntityType.VENUE.value,
         EntityType.ORGANIZATION.value,
-        EntityType.EVENT.value
+        EntityType.EVENT.value,
     ]
     entity_types_list = ", ".join(valid_types)
-    
+
     # Get current date if not provided
     if not current_date:
-        current_date = datetime.now().strftime('%A, %B %d, %Y')
-    
+        current_date = datetime.now().strftime("%A, %B %d, %Y")
+
     # Prepare existing event types for prompt injection
     if existing_event_types is None:
         existing_event_types = []
-    
+
     # Default types if none exist yet
     if not existing_event_types:
         existing_types_str = "music, art, activism, educational, general"
     else:
         existing_types_str = ", ".join(sorted(existing_event_types))
-    
+
     # Context injection section (NEW for Stage 2)
     context_parts = []
     if context_doc:
@@ -81,7 +81,7 @@ def build_vision_prompt(
         context_parts.append(f"LOCATION HINT: {location_hint}")
     if extra_context:
         context_parts.append(f"EXTRA INFO: {extra_context}")
-    
+
     context_section = ""
     if context_parts:
         context_section = f"""
@@ -89,7 +89,7 @@ ADDITIONAL CONTEXT (use to improve accuracy):
 {chr(10).join(context_parts)}
 
 """
-    
+
     return f"""
 You are an expert poster analyst combining computer vision, OCR, and entity reasoning.
 {context_section}
@@ -286,12 +286,12 @@ This must work for any location, language, or culture - be completely agnostic.
    - Combine with location_hint for disambiguation
    - If URL domain matches an Instagram handle mentioned in text, it's DEFINITELY the venue
 
-6. CRITICAL HIERARCHY RULE: Venue names that appear DIRECTLY UNDER or ADJACENT TO the main event title 
+6. CRITICAL HIERARCHY RULE: Venue names that appear DIRECTLY UNDER or ADJACENT TO the main event title
    take precedence over ANY venue mentioned in body text
    - Pattern: "EVENT NAME / VENUE NAME" or "EVENT NAME\nVENUE NAME"
    - Example: "TAALCAFE\nDE SERING" -> venue is "De Sering", NOT anything mentioned later
    - The venue positioned immediately after the event title is ALWAYS the primary venue
-   
+
 7. IGNORE secondary venue mentions in phrases like:
    - "get food/dinner/drinks at X" - X is NOT the event venue
    - "sponsored by X" - X is NOT the venue
@@ -341,7 +341,7 @@ For "entity_type": Classify each entity using EXACTLY one of these types:
   * "venue" - Physical locations (clubs, theaters, galleries, pubs, cultural centers)
   * "organization" - NGOs, collectives, activist groups, sponsors, funders
   * "event" - Event series, festivals, recurring event brands (NOT album names, song titles, or individual event instances)
-  
+
 CRITICAL: Do NOT extract these as "event" entities:
 - The event TITLE itself (e.g., if poster is for "Taalcafe", don't extract "Taalcafe" as entity)
 - Generic activity names (e.g., "Dutch Practice", "Language Exchange", "Open Mic")
@@ -379,25 +379,25 @@ For "movement_tags": Only populate for ACTIVISM events (environmental, social ju
 For "art_style_tags": Only populate for ART events (illustration, contemporary, abstract, etc.)
 
 For "search_query" (per entity): Create SMART, context-aware search queries:
-  
+
   CRITICAL LOCATION RULES:
   * Extract city from poster text (addresses, venue names, "in [City]", etc.)
   * For VENUES and ORGANIZATIONS: ALWAYS add city if found (e.g., "Berghain Berlin")
   * For PEOPLE (artists, musicians): Add city ONLY if they're explicitly local or it helps disambiguation
   * If no city found, use location_hint if provided
-  
+
   QUERY STRATEGY BY ENTITY TYPE:
   * Venues/Organizations: "{{name}} {{city}}" (e.g., "Berghain Berlin", "Fabric London")
   * People with common names: "{{name}} {{type}} {{city}}" (e.g., "John Smith musician Berlin")
   * People with unique names: Just "{{name}}" (e.g., "Amelie Lens", "Nina Kraviz")
   * Ambiguous names: "{{name}} {{type}}" (e.g., "ORTEGA musician")
-  
+
   EXAMPLES:
   * "Berghain Berlin" → finds nightclub, not generic results
   * "Amelie Lens" → unique name, no extra words needed
   * "Warehouse Project Manchester" → venue needs city
   * "John Smith illustrator London" → common name needs disambiguation
-  
+
   Keep queries SHORT (2-4 words). More keywords = worse results.
 
 CRITICAL: DO NOT extract these as entities (metadata only):

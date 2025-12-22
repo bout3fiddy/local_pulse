@@ -57,6 +57,7 @@ from apps.enrichment.utils.cost_calculator import (
     CostCalculationError,
     get_global_cost_tracker,
 )
+from apps.shared.constants import HTTP_OK
 
 # Load environment variables
 load_dotenv()
@@ -72,16 +73,19 @@ DEFAULT_MAX_TOKENS = 2048
 
 class OpenRouterError(Exception):
     """Base exception for OpenRouter API related errors."""
+
     pass
 
 
 class OpenRouterConfigurationError(OpenRouterError):
     """Raised when OpenRouter API configuration is invalid."""
+
     pass
 
 
 class OpenRouterAPIError(OpenRouterError):
     """Raised when OpenRouter API request fails."""
+
     pass
 
 
@@ -97,7 +101,7 @@ class OpenRouterClient:
         self,
         api_key: Optional[str] = None,
         model: Optional[str] = None,
-        timeout: float = DEFAULT_TIMEOUT_SECONDS
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
     ):
         """
         Initialize OpenRouter client with API configuration.
@@ -140,7 +144,7 @@ class OpenRouterClient:
         temperature: float = 0.7,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
     ) -> str:
         """
         Generate text response using OpenRouter API.
@@ -167,14 +171,13 @@ class OpenRouterClient:
 
         try:
             response = self.session.post(
-                OPENROUTER_BASE_URL,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout
+                OPENROUTER_BASE_URL, headers=headers, json=payload, timeout=self.timeout
             )
 
-            if response.status_code != 200:
-                error_msg = f"API request failed with status {response.status_code}: {response.text}"
+            if response.status_code != HTTP_OK:
+                error_msg = (
+                    f"API request failed with status {response.status_code}: {response.text}"
+                )
                 logger.error(error_msg)
                 raise OpenRouterAPIError(error_msg)
 
@@ -182,10 +185,10 @@ class OpenRouterClient:
             generated_text = self._parse_response(data)
 
             # Extract actual usage data from OpenRouter response
-            usage_data = data.get('usage', {})
-            actual_input_tokens = usage_data.get('prompt_tokens', 0)
-            actual_output_tokens = usage_data.get('completion_tokens', 0)
-            actual_cost = usage_data.get('total_cost', 0.0)  # OpenRouter provides actual cost
+            usage_data = data.get("usage", {})
+            actual_input_tokens = usage_data.get("prompt_tokens", 0)
+            actual_output_tokens = usage_data.get("completion_tokens", 0)
+            actual_cost = usage_data.get("total_cost", 0.0)  # OpenRouter provides actual cost
 
             # Calculate and track cost using actual data
             try:
@@ -199,7 +202,7 @@ class OpenRouterClient:
                         model=self.model,
                         input_tokens=actual_input_tokens,
                         output_tokens=actual_output_tokens,
-                        images=0
+                        images=0,
                     )
                     logger.info(f"Calculated cost: ${cost:.6f}")
 
@@ -214,13 +217,13 @@ class OpenRouterClient:
                         "max_tokens": max_tokens,
                         "temperature": temperature,
                         "actual_cost": actual_cost,
-                        "generation_id": data.get('id', 'unknown'),
-                        "operation": "generate_text"
+                        "generation_id": data.get("id", "unknown"),
+                        "operation": "generate_text",
                     },
                     success=True,
                     poster_id=poster_id,
                     run_id=run_id,
-                    stage=stage
+                    stage=stage,
                 )
 
                 logger.info(
@@ -237,17 +240,17 @@ class OpenRouterClient:
         except requests.exceptions.Timeout:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query[:30]}..."
             logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg)
+            raise OpenRouterAPIError(error_msg) from None
 
         except requests.exceptions.RequestException as e:
             error_msg = f"API request failed for query '{query[:30]}...': {e}"
             logger.error(error_msg)
-            raise OpenRouterAPIError(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
 
         except Exception as e:
             error_msg = f"Unexpected error generating text for query '{query[:30]}...': {e}"
             logger.exception(error_msg)
-            raise OpenRouterAPIError(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
 
     def _build_request_headers(self) -> dict[str, str]:
         """
@@ -260,14 +263,11 @@ class OpenRouterClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
             "HTTP-Referer": "https://github.com/local-pulse/local-pulse",
-            "X-Title": "Local Pulse Event Analysis"
+            "X-Title": "Local Pulse Event Analysis",
         }
 
     def _build_request_payload(
-        self,
-        query: str,
-        max_tokens: int,
-        temperature: float
+        self, query: str, max_tokens: int, temperature: float
     ) -> dict[str, Any]:
         """
         Build request payload for OpenRouter API.
@@ -280,18 +280,13 @@ class OpenRouterClient:
         """
         return {
             "model": self.model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": query
-                }
-            ],
+            "messages": [{"role": "user", "content": query}],
             "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": False,
             "usage": {
                 "include": True  # Enable usage accounting for accurate cost tracking
-            }
+            },
         }
 
     def _parse_response(self, response_data: dict[str, Any]) -> str:

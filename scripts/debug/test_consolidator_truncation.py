@@ -14,7 +14,11 @@ sys.path.insert(0, str(project_root))
 # Simulate data sizes
 context_document = "A" * 4881  # Real example size
 poster_text = "B" * 500  # Small poster text
-spotify_data = {"genres": ["rock", "punk"], "followers": 12345, "top_tracks": [{"name": f"Track {i}"} for i in range(20)]}
+spotify_data = {
+    "genres": ["rock", "punk"],
+    "followers": 12345,
+    "top_tracks": [{"name": f"Track {i}"} for i in range(20)],
+}
 google_cse_data = {"results": [{"title": f"Result {i}", "snippet": "A" * 200} for i in range(50)]}
 google_places_data = {"name": "Venue", "address": "Street 123", "rating": 4.5}
 
@@ -27,12 +31,13 @@ OLD_SPOTIFY = 3000
 OLD_GOOGLE_CSE = 8000
 OLD_GOOGLE_PLACES = 3000
 
-# New limits  
+# New limits
 NEW_POSTER_TEXT = 10_000
 NEW_CONTEXT_DOC = 50_000
 NEW_SPOTIFY = None  # No limit
 NEW_GOOGLE_CSE = None  # No limit
 NEW_GOOGLE_PLACES = None  # No limit
+
 
 def truncate(text, limit):
     if limit is None:
@@ -40,6 +45,7 @@ def truncate(text, limit):
     if len(text) <= limit:
         return text, 0
     return text[:limit], len(text) - limit
+
 
 print("=" * 80)
 print("CONSOLIDATOR TRUNCATION COMPARISON")
@@ -106,9 +112,11 @@ print("TOTAL PROMPT SIZE ESTIMATE")
 print("=" * 80)
 print(f"Old approach: ~{old_total:,} chars (~{old_total//4:,} tokens)")
 print(f"New approach: ~{new_total:,} chars (~{new_total//4:,} tokens)")
-print(f"Increase: {new_total - old_total:,} chars ({((new_total - old_total) / old_total * 100):.1f}%)")
+print(
+    f"Increase: {new_total - old_total:,} chars ({((new_total - old_total) / old_total * 100):.1f}%)"
+)
 print()
-print(f"Cost impact (Gemini Flash Lite @ $0.10/M tokens):")
+print("Cost impact (Gemini Flash Lite @ $0.10/M tokens):")
 print(f"  Old: ~${old_total//4 * 0.10 / 1_000_000:.6f}")
 print(f"  New: ~${new_total//4 * 0.10 / 1_000_000:.6f}")
 print(f"  Increase: ~${(new_total - old_total)//4 * 0.10 / 1_000_000:.6f} per consolidation")
@@ -117,6 +125,10 @@ print("=" * 80)
 print("KEY FINDING")
 print("=" * 80)
 print(f"With a {len(context_document):,} char context document:")
-print(f"  - Old approach would send only {len(old_cd):,} chars ({100-old_cd_lost/len(context_document)*100:.1f}% of data)")
-print(f"  - New approach sends {len(new_cd):,} chars ({100-new_cd_lost/len(context_document)*100:.1f}% of data)")
+print(
+    f"  - Old approach would send only {len(old_cd):,} chars ({100-old_cd_lost/len(context_document)*100:.1f}% of data)"
+)
+print(
+    f"  - New approach sends {len(new_cd):,} chars ({100-new_cd_lost/len(context_document)*100:.1f}% of data)"
+)
 print(f"  - {old_cd_lost:,} chars of valuable context are now available to the LLM")

@@ -21,21 +21,12 @@ Design Decisions:
     - Rich logging for monitoring and debugging
 """
 
-import asyncio
-import json
 import logging
-import os
 import sys
-import tempfile
-import time
-from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
 import asyncpg
 from dotenv import load_dotenv
-
-from apps.enrichment.config import load_config
 
 # Load environment variables
 load_dotenv()
@@ -43,10 +34,8 @@ load_dotenv()
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(sys.stdout)
-    ]
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 
 logger = logging.getLogger(__name__)
@@ -55,58 +44,55 @@ logger = logging.getLogger(__name__)
 class EnrichmentWorker:
     """
     Background worker for poster enrichment.
-    
+
     Polls database for pending posters and runs enrichment pipeline.
     """
-    
+
     def __init__(self, config):
         """
         Initialize enrichment worker.
-        
+
         @param config: WorkerConfig instance
         """
         self.config = config
         self.db_pool: Optional[asyncpg.Pool] = None
         self.stats = {
-            'total_processed': 0,
-            'successful': 0,
-            'failed': 0,
-            'total_processing_time': 0.0
+            "total_processed": 0,
+            "successful": 0,
+            "failed": 0,
+            "total_processing_time": 0.0,
         }
-        
+
         logger.info("🔧 Enrichment worker initialized")
         logger.info(f"   Polling interval: {config.polling_interval}s")
         logger.info(f"   Batch size: {config.batch_size}")
         logger.info(f"   Storage dir: {config.storage_dir}")
-    
+
     async def initialize(self):
         """Initialize database connection and enrichment pipeline."""
         # Initialize database pool
         logger.info("📊 Connecting to database...")
         self.db_pool = await asyncpg.create_pool(
-            self.config.database_url,
-            min_size=1,
-            max_size=5,
-            command_timeout=60
+            self.config.database_url, min_size=1, max_size=5, command_timeout=60
         )
-        
+
         # Test connection
         async with self.db_pool.acquire() as conn:
-            version = await conn.fetchval('SELECT version()')
+            version = await conn.fetchval("SELECT version()")
             logger.info(f"✅ Database connected: {version.split()[0:2]}")
-        
+
         logger.info("✅ Enrichment worker ready")
-    
+
     async def shutdown(self):
         """Cleanup resources."""
         if self.db_pool:
             await self.db_pool.close()
             logger.info("✅ Database connection closed")
-    
+
     async def fetch_pending_posters(self) -> list[dict]:
         """
         Fetch pending posters from database using SKIP LOCKED.
-        
+
         @return: List of poster records
         """
         query = """
@@ -117,29 +103,31 @@ class EnrichmentWorker:
             LIMIT $1
             FOR UPDATE SKIP LOCKED
         """
-        
-        async with self.db_pool.acquire() as conn:
-            async with conn.transaction():
-                rows = await conn.fetch(query, self.config.batch_size)
-                return [dict(row) for row in rows]
-    
+
+        async with self.db_pool.acquire() as conn, conn.transaction():
+            rows = await conn.fetch(query, self.config.batch_size)
+            return [dict(row) for row in rows]
+
     async def mark_failed(self, poster_id: str, error_message: str):
         """
         Mark poster as failed in database.
-        
+
         @param poster_id: Poster UUID
         @param error_message: Error description
         """
         try:
             async with self.db_pool.acquire() as conn:
-                await conn.execute("""
+                await conn.execute(
+                    """
                     UPDATE posters
                     SET status = 'failed', failed_reason = $2
                     WHERE poster_id = $1
-                """, poster_id, error_message[:500])  # Limit error message length
-            
+                """,
+                    poster_id,
+                    error_message[:500],
+                )  # Limit error message length
+
             logger.info(f"⚠️  Marked poster_id={poster_id} as failed")
-            
+
         except Exception as e:
             logger.error(f"❌ Failed to mark poster as failed: {e}")
-
