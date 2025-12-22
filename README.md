@@ -318,10 +318,10 @@ python scripts/validate_setup.py
 
 ```bash
 # Setup secrets (one-time)
-bash deployment/setup_telegram_secrets.sh
+bash deploy/setup_telegram_secrets.sh
 
 # Build and deploy
-bash deployment/deploy_telegram.sh
+bash deploy/deploy_telegram.sh
 ```
 
 Service URL: `https://telegram-bot-adwymjh2pa-ew.a.run.app`
@@ -349,7 +349,7 @@ The ingestion API handles poster deduplication and storage. It also triggers the
 
 ```bash
 # Build and deploy
-bash deployment/deploy_ingestion.sh
+bash deploy/ingestion.sh
 ```
 
 This configures:
@@ -413,10 +413,24 @@ Service URL: `https://ingestion-api-940133235587.europe-west1.run.app`
 
 ```bash
 # Build and deploy
-bash deployment/deploy_enrichment.sh
+bash deploy/enrichment.sh
 ```
 
 Service URL: `https://enrichment-worker-940133235587.europe-west1.run.app`
+
+### Deploy All Services (Parallel)
+
+Deploy all services (ingestion, frontend, enrichment) in parallel:
+
+```bash
+bash deploy/all.sh
+```
+
+This script:
+- Runs all three deployments concurrently
+- Captures logs for each service in `deploy/logs/`
+- Provides a summary of success/failure for each service
+- Exits with error code if any deployment fails
 
 ### Security
 
@@ -589,7 +603,7 @@ local_pulse/
 │       ├── scrapers/      # Extraction and enrichment
 │       ├── enrichment/    # Provider integrations
 │       └── extractors/    # Entity extraction
-├── deployment/            # Docker and deployment scripts
+├── deploy/            # Docker and deployment scripts
 │   ├── Dockerfile.telegram      # Telegram bot container
 │   ├── deploy_telegram.sh       # Telegram bot deployment
 │   └── setup_telegram_secrets.sh # Secret Manager setup
