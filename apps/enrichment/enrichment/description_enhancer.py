@@ -9,13 +9,13 @@ Purpose:
     - Poster text (OCR)
     - Website content (if QR code was detected)
     - Original vision description
-    
+
     Generates 2-3 paragraph descriptions that help visitors understand:
     - Event format and type
     - Key performers/artists/organizers with context
     - Venue details and atmosphere
     - Expected vibe and what attendees can expect
-    
+
 Design:
     - Defensive: Gracefully handles missing enrichment data
     - Opportunistic: Uses whatever enriched context exists
@@ -24,7 +24,7 @@ Design:
 
 import logging
 import os
-from typing import Dict, List, Any, Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -32,46 +32,46 @@ logger = logging.getLogger(__name__)
 class EventDescriptionEnhancer:
     """
     Synthesizes rich event descriptions from all available enriched context.
-    
+
     Uses LLM to combine:
     - Original vision description
     - Enriched entity data (performers, venues)
     - Vision context (genre, atmosphere, style)
     - Poster text
     - Website content (if available)
-    
+
     Produces 2-3 paragraph descriptions suitable for website display.
     """
-    
+
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         """
         Initialize description enhancer.
-        
+
         @param api_key: OpenRouter API key (defaults to env var)
         @type api_key: Optional[str]
         @param model: Model name (defaults to env var or gemini-2.0-flash-lite)
         @type model: Optional[str]
         """
-        self.api_key = api_key or os.getenv('OPENROUTER_API_KEY')
-        self.model = model or os.getenv('MULTIMODAL_MODEL', 'google/gemini-2.0-flash-lite')
-        
+        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
+        self.model = model or os.getenv("MULTIMODAL_MODEL", "google/gemini-2.0-flash-lite")
+
         if not self.api_key:
             logger.error("❌ OPENROUTER_API_KEY not set - description enhancement will fail")
             raise ValueError("OPENROUTER_API_KEY required for description enhancement")
-        
+
         logger.info(f"✅ Description enhancer initialized with model: {self.model}")
-    
+
     def enhance_description(
         self,
-        event: Dict[str, Any],
-        enriched_entities: List[Dict[str, Any]],
-        vision_context: Dict[str, Any],
+        event: dict[str, Any],
+        enriched_entities: list[dict[str, Any]],
+        vision_context: dict[str, Any],
         poster_text: str,
-        context_document: str = ""
+        context_document: str = "",
     ) -> str:
         """
         Synthesize rich event description from all available context.
-        
+
         @param event: Event data from vision analysis (includes basic description)
         @type event: Dict[str, Any]
         @param enriched_entities: List of enriched entities with full descriptions
@@ -85,17 +85,17 @@ class EventDescriptionEnhancer:
         @return: Enhanced event description (2-3 paragraphs)
         @rtype: str
         """
-        original_description = event.get('description', '')
-        event_title = event.get('title', 'Untitled Event')
-        
+        original_description = event.get("description", "")
+        event_title = event.get("title", "Untitled Event")
+
         logger.info(f"🎨 Enhancing description for: {event_title}")
         logger.info(f"   Original length: {len(original_description)} chars")
         logger.info(f"   Enriched entities: {len(enriched_entities)}")
         logger.info(f"   Context document: {len(context_document)} chars")
-        
+
         # Build context from enriched entities
         enriched_context = self._build_enriched_context(enriched_entities)
-        
+
         # Build comprehensive synthesis prompt
         prompt = self._build_synthesis_prompt(
             event_title=event_title,
@@ -103,20 +103,20 @@ class EventDescriptionEnhancer:
             enriched_context=enriched_context,
             vision_context=vision_context,
             poster_text=poster_text,
-            context_document=context_document
+            context_document=context_document,
         )
-        
+
         # Generate enhanced description with LLM
         enhanced_description = self._generate_with_llm(prompt)
-        
+
         logger.info(f"   ✅ Enhanced length: {len(enhanced_description)} chars")
-        
+
         return enhanced_description
-    
-    def _build_enriched_context(self, enriched_entities: List[Dict[str, Any]]) -> Dict[str, Any]:
+
+    def _build_enriched_context(self, enriched_entities: list[dict[str, Any]]) -> dict[str, Any]:
         """
         Extract relevant enriched data from entities for description synthesis.
-        
+
         @param enriched_entities: List of enriched entities
         @type enriched_entities: List[Dict[str, Any]]
         @return: Structured enriched context
@@ -125,62 +125,63 @@ class EventDescriptionEnhancer:
         performers = []
         venues = []
         others = []
-        
+
         for entity in enriched_entities:
             # Only include relevant entities (skip rejected ones)
-            if not entity.get('is_relevant', False):
+            if not entity.get("is_relevant", False):
                 continue
-            
-            entity_type = entity.get('entity_type', '').lower()
-            name = entity.get('name', '')
-            description = entity.get('description', '')
-            
+
+            entity_type = entity.get("entity_type", "").lower()
+            name = entity.get("name", "")
+            description = entity.get("description", "")
+
             # Build entity context
-            entity_info = {
-                'name': name,
-                'description': description
-            }
-            
+            entity_info = {"name": name, "description": description}
+
             # Add Spotify data if available
-            spotify = entity.get('spotify', {})
-            if spotify and spotify.get('genres'):
-                entity_info['genres'] = spotify['genres']
-                entity_info['popularity'] = spotify.get('popularity', 0)
-            
+            spotify = entity.get("spotify", {})
+            if spotify and spotify.get("genres"):
+                entity_info["genres"] = spotify["genres"]
+                entity_info["popularity"] = spotify.get("popularity", 0)
+
             # Add Google Places data if available
-            google_places = entity.get('google_places', {})
+            google_places = entity.get("google_places", {})
             if google_places:
-                entity_info['address'] = google_places.get('formatted_address', '')
-                entity_info['rating'] = google_places.get('rating')
-                entity_info['place_types'] = google_places.get('types', [])
-            
+                entity_info["address"] = google_places.get("formatted_address", "")
+                entity_info["rating"] = google_places.get("rating")
+                entity_info["place_types"] = google_places.get("types", [])
+
             # Categorize entity
-            if entity_type == 'venue':
+            if entity_type == "venue":
                 venues.append(entity_info)
-            elif 'musician' in entity_type.lower() or 'band' in entity_type.lower() or 'dj' in entity_type.lower():
+            elif (
+                "musician" in entity_type.lower()
+                or "band" in entity_type.lower()
+                or "dj" in entity_type.lower()
+            ):
                 performers.append(entity_info)
             else:
                 others.append(entity_info)
-        
+
         return {
-            'performers': performers,
-            'venues': venues,
-            'others': others,
-            'has_enrichment': len(performers) > 0 or len(venues) > 0
+            "performers": performers,
+            "venues": venues,
+            "others": others,
+            "has_enrichment": len(performers) > 0 or len(venues) > 0,
         }
-    
+
     def _build_synthesis_prompt(
         self,
         event_title: str,
         original_description: str,
-        enriched_context: Dict[str, Any],
-        vision_context: Dict[str, Any],
+        enriched_context: dict[str, Any],
+        vision_context: dict[str, Any],
         poster_text: str,
-        context_document: str
+        context_document: str,
     ) -> str:
         """
         Build comprehensive prompt for LLM description synthesis.
-        
+
         @param event_title: Event title
         @type event_title: str
         @param original_description: Original vision description
@@ -198,76 +199,76 @@ class EventDescriptionEnhancer:
         """
         # Build sections based on available data
         sections = []
-        
+
         sections.append(f"EVENT TITLE: {event_title}")
-        
+
         if original_description:
             sections.append(f"\nORIGINAL DESCRIPTION:\n{original_description}")
-        
+
         # Enriched performers section
-        if enriched_context['performers']:
+        if enriched_context["performers"]:
             performer_details = []
-            for p in enriched_context['performers']:
+            for p in enriched_context["performers"]:
                 details = [f"- {p['name']}"]
-                if p.get('description'):
+                if p.get("description"):
                     details.append(f"  {p['description']}")
-                if p.get('genres'):
+                if p.get("genres"):
                     details.append(f"  Genres: {', '.join(p['genres'][:3])}")
-                performer_details.append('\n'.join(details))
-            
-            sections.append(f"\nENRICHED PERFORMERS:\n" + '\n'.join(performer_details))
-        
+                performer_details.append("\n".join(details))
+
+            sections.append("\nENRICHED PERFORMERS:\n" + "\n".join(performer_details))
+
         # Enriched venues section
-        if enriched_context['venues']:
+        if enriched_context["venues"]:
             venue_details = []
-            for v in enriched_context['venues']:
+            for v in enriched_context["venues"]:
                 details = [f"- {v['name']}"]
-                if v.get('description'):
+                if v.get("description"):
                     details.append(f"  {v['description']}")
-                if v.get('address'):
+                if v.get("address"):
                     details.append(f"  Address: {v['address']}")
-                if v.get('rating'):
+                if v.get("rating"):
                     details.append(f"  Rating: {v['rating']}★")
-                venue_details.append('\n'.join(details))
-            
-            sections.append(f"\nENRICHED VENUES:\n" + '\n'.join(venue_details))
-        
+                venue_details.append("\n".join(details))
+
+            sections.append("\nENRICHED VENUES:\n" + "\n".join(venue_details))
+
         # Vision context section
-        event_type = vision_context.get('event_type', 'general')
-        genre_hints = vision_context.get('genre_hints', [])
-        atmosphere_tags = vision_context.get('atmosphere_tags', [])
-        
+        event_type = vision_context.get("event_type", "general")
+        genre_hints = vision_context.get("genre_hints", [])
+        atmosphere_tags = vision_context.get("atmosphere_tags", [])
+
         context_parts = [f"Event Type: {event_type}"]
         if genre_hints:
             context_parts.append(f"Genres: {', '.join(genre_hints)}")
         if atmosphere_tags:
             context_parts.append(f"Atmosphere: {', '.join(atmosphere_tags)}")
-        
-        sections.append(f"\nVISION CONTEXT:\n" + '\n'.join(context_parts))
-        
+
+        sections.append("\nVISION CONTEXT:\n" + "\n".join(context_parts))
+
         # Poster text (truncated only if extremely large)
-        MAX_POSTER_TEXT_CHARS = 10_000
+        max_poster_text_chars = 10_000
         if poster_text:
             truncated_text = (
-                poster_text[:MAX_POSTER_TEXT_CHARS] 
-                if len(poster_text) > MAX_POSTER_TEXT_CHARS 
+                poster_text[:max_poster_text_chars]
+                if len(poster_text) > max_poster_text_chars
                 else poster_text
             )
             sections.append(f"\nPOSTER TEXT:\n{truncated_text}")
-        
+
         # Context document (if available, truncated only if extremely large)
-        MAX_CONTEXT_DOCUMENT_CHARS = 50_000
+        max_context_document_chars = 50_000
         if context_document:
             truncated_context = (
-                context_document[:MAX_CONTEXT_DOCUMENT_CHARS] 
-                if len(context_document) > MAX_CONTEXT_DOCUMENT_CHARS 
+                context_document[:max_context_document_chars]
+                if len(context_document) > max_context_document_chars
                 else context_document
             )
             sections.append(f"\nCONTEXT DOCUMENT:\n{truncated_context}")
-        
+
         # Build final prompt
-        context_block = '\n'.join(sections)
-        
+        context_block = "\n".join(sections)
+
         prompt = f"""Synthesize factual information about this EVENT into a clear, concise description focused on the event itself.
 
 {context_block}
@@ -317,13 +318,13 @@ ENTITY MENTIONS:
 - Do NOT expand on entity details - readers can see full entity information in the entity sections
 
 Return ONLY the description, no JSON, no preamble."""
-        
+
         return prompt
-    
+
     def _generate_with_llm(self, prompt: str) -> str:
         """
         Generate enhanced description using LLM.
-        
+
         @param prompt: Synthesis prompt
         @type prompt: str
         @return: Generated description
@@ -331,21 +332,13 @@ Return ONLY the description, no JSON, no preamble."""
         """
         try:
             from apps.enrichment.core.openrouter import OpenRouterClient
-            
-            client = OpenRouterClient(
-                api_key=self.api_key,
-                model=self.model
-            )
-            
-            description = client.generate_text(
-                prompt,
-                max_tokens=800,
-                temperature=0.4
-            )
-            
+
+            client = OpenRouterClient(api_key=self.api_key, model=self.model)
+
+            description = client.generate_text(prompt, max_tokens=800, temperature=0.4)
+
             return description.strip()
-            
+
         except Exception as e:
             logger.error(f"❌ LLM generation failed: {e}", exc_info=True)
             raise
-

@@ -77,6 +77,7 @@ from apps.enrichment.utils.rich_utils import (
     progress_context,
     setup_rich_logging,
 )
+from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
 
 # Load environment variables
 load_dotenv()
@@ -87,7 +88,7 @@ logger = logging.getLogger(__name__)
 # Constants
 DEFAULT_MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB - OpenRouter limit
 DEFAULT_RESIZE_MAX_DIMENSION = 2048  # Max width/height for resizing
-SUPPORTED_FORMATS = {'JPEG', 'PNG', 'GIF', 'BMP', 'TIFF', 'WEBP'}
+SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF", "BMP", "TIFF", "WEBP"}
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
 # OCR-optimized prompt for poster text extraction
@@ -110,16 +111,19 @@ Extract only the core poster content, nothing else.
 
 class ImageIngestionError(Exception):
     """Base exception for image ingestion related errors."""
+
     pass
 
 
 class ImageLoadError(ImageIngestionError):
     """Raised when image loading fails."""
+
     pass
 
 
 class ImageProcessingError(ImageIngestionError):
     """Raised when image processing fails."""
+
     pass
 
 
@@ -136,7 +140,7 @@ class ImageIngestor:
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        max_image_size: int = DEFAULT_MAX_IMAGE_SIZE
+        max_image_size: int = DEFAULT_MAX_IMAGE_SIZE,
     ):
         """
         Initialize image ingestor with multimodal capabilities.
@@ -151,11 +155,7 @@ class ImageIngestor:
         @type max_image_size: int
         @raises: OpenRouterConfigurationError if configuration is invalid
         """
-        self.openrouter_client = OpenRouterClient(
-            api_key=api_key,
-            model=model,
-            timeout=timeout
-        )
+        self.openrouter_client = OpenRouterClient(api_key=api_key, model=model, timeout=timeout)
         self.max_image_size = max_image_size
         self.timeout = timeout
 
@@ -167,11 +167,12 @@ class ImageIngestor:
         custom_prompt: Optional[str] = None,
         max_tokens: int = 2048,
         temperature: float = 0.1,
+        *,
         display_progress: bool = False,
         return_structured: bool = False,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
@@ -224,21 +225,27 @@ class ImageIngestor:
             if display_progress:
                 with progress_context("🤖 Extracting text with AI model...") as (progress, task):
                     extracted_text = self._extract_text_with_multimodal(
-                        base64_image, prompt, max_tokens, temperature,
+                        base64_image,
+                        prompt,
+                        max_tokens,
+                        temperature,
                         return_structured=return_structured,
                         poster_id=poster_id,
                         run_id=run_id,
-                        stage=stage
+                        stage=stage,
                     )
                     if progress and task:
                         progress.update(task, description="✅ Text extraction complete")
             else:
                 extracted_text = self._extract_text_with_multimodal(
-                    base64_image, prompt, max_tokens, temperature,
+                    base64_image,
+                    prompt,
+                    max_tokens,
+                    temperature,
                     return_structured=return_structured,
                     poster_id=poster_id,
                     run_id=run_id,
-                    stage=stage
+                    stage=stage,
                 )
 
             # Display results if requested
@@ -269,7 +276,7 @@ class ImageIngestor:
             "Format": image.format or "Unknown",
             "Mode": image.mode,
             "Size": f"{image.size[0]} × {image.size[1]} pixels",
-            "File Size": file_size
+            "File Size": file_size,
         }
 
         print_key_value_pairs(image_info, "📊 Image Information")
@@ -313,8 +320,8 @@ class ImageIngestor:
             response.raise_for_status()
 
             # Check content type
-            content_type = response.headers.get('content-type', '').lower()
-            if not content_type.startswith('image/'):
+            content_type = response.headers.get("content-type", "").lower()
+            if not content_type.startswith("image/"):
                 logger.warning(f"Unexpected content type: {content_type}")
 
             # Load image from response content
@@ -360,38 +367,42 @@ class ImageIngestor:
         """
         try:
             # Convert to RGB if necessary (for JPEG compatibility)
-            if image.mode in ('RGBA', 'LA', 'P'):
+            if image.mode in ("RGBA", "LA", "P"):
                 # Create white background for transparency
-                background = Image.new('RGB', image.size, (255, 255, 255))
-                if image.mode == 'P':
-                    image = image.convert('RGBA')
-                background.paste(image, mask=image.split()[-1] if image.mode == 'RGBA' else None)
+                background = Image.new("RGB", image.size, (255, 255, 255))
+                if image.mode == "P":
+                    image = image.convert("RGBA")
+                background.paste(image, mask=image.split()[-1] if image.mode == "RGBA" else None)
                 image = background
-            elif image.mode != 'RGB':
-                image = image.convert('RGB')
+            elif image.mode != "RGB":
+                image = image.convert("RGB")
 
             # Resize if too large
             image = self._resize_if_needed(image)
 
             # Save to bytes buffer
             buffer = io.BytesIO()
-            image.save(buffer, format='JPEG', quality=85, optimize=True)
+            image.save(buffer, format="JPEG", quality=85, optimize=True)
             buffer.seek(0)
 
             # Check size limit
             image_bytes = buffer.getvalue()
             if len(image_bytes) > self.max_image_size:
-                logger.warning(f"Image size {len(image_bytes)} exceeds limit {self.max_image_size}, compressing further")
+                logger.warning(
+                    f"Image size {len(image_bytes)} exceeds limit {self.max_image_size}, compressing further"
+                )
                 # Try lower quality
                 buffer = io.BytesIO()
-                image.save(buffer, format='JPEG', quality=60, optimize=True)
+                image.save(buffer, format="JPEG", quality=60, optimize=True)
                 image_bytes = buffer.getvalue()
 
                 if len(image_bytes) > self.max_image_size:
-                    raise ImageProcessingError(f"Image too large even after compression: {len(image_bytes)} bytes")
+                    raise ImageProcessingError(
+                        f"Image too large even after compression: {len(image_bytes)} bytes"
+                    )
 
             # Encode to base64
-            base64_string = base64.b64encode(image_bytes).decode('utf-8')
+            base64_string = base64.b64encode(image_bytes).decode("utf-8")
             logger.info(f"Successfully encoded image to base64: {len(base64_string)} characters")
             return base64_string
 
@@ -425,10 +436,11 @@ class ImageIngestor:
         prompt: str,
         max_tokens: int,
         temperature: float,
+        *,
         return_structured: bool = False,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
-        stage: Optional[str] = None
+        stage: Optional[str] = None,
     ) -> str:
         """
         Extract text using multimodal model with image input.
@@ -444,14 +456,13 @@ class ImageIngestor:
         @raises: OpenRouterAPIError if API call fails
         """
         import time
+
         from apps.enrichment.utils.cost_calculator import APIProvider, get_global_cost_tracker
-        
+
         start_time = time.time()
         try:
             # Build multimodal payload
-            payload = self._build_multimodal_payload(
-                base64_image, prompt, max_tokens, temperature
-            )
+            payload = self._build_multimodal_payload(base64_image, prompt, max_tokens, temperature)
 
             # Make API request
             headers = self.openrouter_client._build_request_headers()
@@ -462,24 +473,24 @@ class ImageIngestor:
                 "https://openrouter.ai/api/v1/chat/completions",
                 headers=headers,
                 json=payload,
-                timeout=self.openrouter_client.timeout
+                timeout=self.openrouter_client.timeout,
             )
 
-            if response.status_code != 200:
+            if response.status_code != HTTP_OK:
                 error_msg = f"Multimodal API request failed with status {response.status_code}: {response.text}"
                 logger.error(error_msg)
                 raise OpenRouterAPIError(error_msg)
 
             data = response.json()
             extracted_text = self.openrouter_client._parse_response(data)
-            
+
             # Extract usage data and track cost
-            usage_data = data.get('usage', {})
-            actual_input_tokens = usage_data.get('prompt_tokens', 0)
-            actual_output_tokens = usage_data.get('completion_tokens', 0)
-            actual_cost = usage_data.get('total_cost', 0.0)
+            usage_data = data.get("usage", {})
+            actual_input_tokens = usage_data.get("prompt_tokens", 0)
+            actual_output_tokens = usage_data.get("completion_tokens", 0)
+            actual_cost = usage_data.get("total_cost", 0.0)
             duration_ms = (time.time() - start_time) * 1000
-            
+
             cost_tracker = get_global_cost_tracker()
             if actual_cost > 0:
                 cost = actual_cost
@@ -488,9 +499,9 @@ class ImageIngestor:
                     model=self.openrouter_client.model,
                     input_tokens=actual_input_tokens,
                     output_tokens=actual_output_tokens,
-                    images=1  # One image in multimodal call
+                    images=1,  # One image in multimodal call
                 )
-            
+
             cost_tracker.track_api_call(
                 provider=APIProvider.OPENROUTER,
                 cost=cost,
@@ -501,17 +512,17 @@ class ImageIngestor:
                     "max_tokens": max_tokens,
                     "temperature": temperature,
                     "actual_cost": actual_cost,
-                    "generation_id": data.get('id', 'unknown'),
+                    "generation_id": data.get("id", "unknown"),
                     "operation": "multimodal_vision",
-                    "images": 1
+                    "images": 1,
                 },
                 duration_ms=duration_ms,
                 success=True,
                 poster_id=poster_id,
                 run_id=run_id,
-                stage=stage
+                stage=stage,
             )
-            
+
             if return_structured:
                 return data
 
@@ -526,25 +537,21 @@ class ImageIngestor:
                 metadata={
                     "model": self.openrouter_client.model,
                     "operation": "multimodal_vision",
-                    "images": 1
+                    "images": 1,
                 },
                 duration_ms=duration_ms,
                 success=False,
                 error_message=str(e),
                 poster_id=poster_id,
                 run_id=run_id,
-                stage=stage
+                stage=stage,
             )
             error_msg = f"Failed to extract text with multimodal model: {e}"
             logger.exception(error_msg)
             raise OpenRouterAPIError(error_msg) from e
 
     def _build_multimodal_payload(
-        self,
-        base64_image: str,
-        prompt: str,
-        max_tokens: int,
-        temperature: float
+        self, base64_image: str, prompt: str, max_tokens: int, temperature: float
     ) -> dict[str, Any]:
         """
         Build multimodal API payload with image and text.
@@ -561,30 +568,23 @@ class ImageIngestor:
                 {
                     "role": "user",
                     "content": [
-                        {
-                            "type": "text",
-                            "text": prompt
-                        },
+                        {"type": "text", "text": prompt},
                         {
                             "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/jpeg;base64,{base64_image}"
-                            }
-                        }
-                    ]
+                            "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
+                        },
+                    ],
                 }
             ],
             "max_tokens": max_tokens,
             "temperature": temperature,
-            "stream": False
+            "stream": False,
         }
 
 
 # Convenience function for simple usage
 def extract_text_from_image(
-    image_source: str,
-    custom_prompt: Optional[str] = None,
-    model: Optional[str] = None
+    image_source: str, custom_prompt: Optional[str] = None, model: Optional[str] = None
 ) -> str:
     """
     Convenience function for simple image OCR.
@@ -610,7 +610,7 @@ def main():
     # Setup Rich logging for CLI
     setup_rich_logging()
 
-    if len(sys.argv) < 2:
+    if len(sys.argv) < MIN_ARGS_WITH_OPTION:
         print_panel(
             "[cyan]Usage:[/cyan] python -m de_onderbuik.ingest_image <image_url_or_path> [custom_prompt]\n\n"
             "[yellow]Examples:[/yellow]\n"
@@ -618,16 +618,18 @@ def main():
             "  python -m de_onderbuik.ingest_image https://example.com/image.png\n"
             "  python -m de_onderbuik.ingest_image poster.jpg 'Extract event details only'",
             title="🖼️ Image OCR Tool",
-            style="blue"
+            style="blue",
         )
         sys.exit(1)
 
     image_source = sys.argv[1]
-    custom_prompt = sys.argv[2] if len(sys.argv) > 2 else None
+    custom_prompt = sys.argv[MIN_ARGS_WITH_OPTION] if len(sys.argv) > MIN_ARGS_WITH_OPTION else None
 
     try:
         # Display welcome header
-        print_panel("🤖 [bold]Image OCR Text Extraction Tool[/bold]", style="bold magenta", fit=True)
+        print_panel(
+            "🤖 [bold]Image OCR Text Extraction Tool[/bold]", style="bold magenta", fit=True
+        )
 
         # Process the image with progress display
         ingestor = ImageIngestor()

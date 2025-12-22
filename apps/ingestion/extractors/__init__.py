@@ -8,5 +8,4 @@ Components:
 
 from .qr_decoder import decode_qr_code
 
-__all__ = ['decode_qr_code']
-
+__all__ = ["decode_qr_code"]

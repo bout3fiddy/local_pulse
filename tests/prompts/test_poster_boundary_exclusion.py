@@ -36,11 +36,7 @@ class TestPosterBoundaryExclusion:
         extractor = Extractor()
 
         # Run complete pipeline
-        result = extractor.extract_and_enrich(
-            test_image,
-            max_entities=5,
-            display_progress=False
-        )
+        result = extractor.extract_and_enrich(test_image, max_entities=5, display_progress=False)
 
         # External content that should NOT appear in results
         external_terms = [
@@ -49,37 +45,41 @@ class TestPosterBoundaryExclusion:
             "palastine fundraiser",
             "fundraiser",
             "teatro",
-            "kabul"
+            "kabul",
         ]
 
         result_lower = result.lower()
 
         # Verify external content is excluded
-        found_external_terms = [
-            term for term in external_terms
-            if term in result_lower
-        ]
+        found_external_terms = [term for term in external_terms if term in result_lower]
 
-        assert len(found_external_terms) == 0, \
-            f"External content found in results: {found_external_terms}. " \
+        assert len(found_external_terms) == 0, (
+            f"External content found in results: {found_external_terms}. "
             f"These should be excluded from poster analysis."
+        )
 
         # Verify that we still get meaningful poster content
         assert len(result) > 100, "Should extract meaningful poster content"
 
         # Verify we have some event-related content
         event_indicators = [
-            "event", "poster", "festival", "music",
-            "date", "time", "venue", "location"
+            "event",
+            "poster",
+            "festival",
+            "music",
+            "date",
+            "time",
+            "venue",
+            "location",
         ]
 
         found_indicators = [
-            indicator for indicator in event_indicators
-            if indicator in result_lower
+            indicator for indicator in event_indicators if indicator in result_lower
         ]
 
-        assert len(found_indicators) > 0, \
-            "Should contain some event-related content from the poster"
+        assert (
+            len(found_indicators) > 0
+        ), "Should contain some event-related content from the poster"
 
     def test_vision_context_excludes_external_references(self):
         """Test that vision analysis context doesn't reference external content."""
@@ -88,29 +88,18 @@ class TestPosterBoundaryExclusion:
         test_image = "images/6ED769E0-13AC-4886-A597-6F79995BD05E.JPG"
         extractor = Extractor()
 
-        combined = extractor._combined_vision_ocr(
-            test_image,
-            display_progress=False
-        )
+        combined = extractor._combined_vision_ocr(test_image, display_progress=False)
 
         context_lower = json.dumps(combined.vision_context).lower()
 
         # External terms that should not appear in vision context
-        external_terms = [
-            "teatro kabul",
-            "a gogo",
-            "palastine fundraiser",
-            "teatro",
-            "kabul"
-        ]
+        external_terms = ["teatro kabul", "a gogo", "palastine fundraiser", "teatro", "kabul"]
 
-        found_terms = [
-            term for term in external_terms
-            if term in context_lower
-        ]
+        found_terms = [term for term in external_terms if term in context_lower]
 
-        assert len(found_terms) == 0, \
-            f"Vision context should not reference external content: {found_terms}"
+        assert (
+            len(found_terms) == 0
+        ), f"Vision context should not reference external content: {found_terms}"
 
     def test_ocr_excludes_external_text(self):
         """Test that OCR extraction excludes external text."""
@@ -120,27 +109,15 @@ class TestPosterBoundaryExclusion:
         extractor = Extractor()
 
         # Get OCR result with context awareness
-        combined = extractor._combined_vision_ocr(
-            test_image,
-            display_progress=False
-        )
+        combined = extractor._combined_vision_ocr(test_image, display_progress=False)
 
         ocr_result = combined.poster_text
 
         ocr_lower = ocr_result.lower()
 
         # External terms that should not appear in OCR
-        external_terms = [
-            "teatro kabul",
-            "a gogo",
-            "palastine fundraiser",
-            "fundraiser"
-        ]
+        external_terms = ["teatro kabul", "a gogo", "palastine fundraiser", "fundraiser"]
 
-        found_terms = [
-            term for term in external_terms
-            if term in ocr_lower
-        ]
+        found_terms = [term for term in external_terms if term in ocr_lower]
 
-        assert len(found_terms) == 0, \
-            f"OCR should not extract external text: {found_terms}"
+        assert len(found_terms) == 0, f"OCR should not extract external text: {found_terms}"

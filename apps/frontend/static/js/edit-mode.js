@@ -50,7 +50,7 @@
         } catch (e) {
             // If URL parsing fails, try simple regex-based approach for display
             // but log warning for debugging
-            console.warn('URL validation failed, using fallback:', trimmed, e);
+            // URL validation failed, using fallback
             
             // Fallback: simple strip of protocol and trailing slash
             return trimmed.replace(/^https?:\/\//i, '').replace(/\/$/, '');
@@ -765,7 +765,7 @@
      * @rtype: HTMLElement
      * @return: Tag chip element
      */
-    function createTagChip(text, container) {
+    function createTagChip(text, _container) {
         const chip = document.createElement('span');
         chip.className = 'edit-tag-chip';
         chip.innerHTML = `${escapeHtml(text)} <button type="button" class="remove-tag">×</button>`;
@@ -1008,7 +1008,6 @@
     async function initializeVenueAutocomplete(input) {
         // Ensure input is in the DOM
         if (!input.isConnected) {
-            console.warn('Venue input not in DOM, cannot initialize autocomplete');
             return;
         }
         
@@ -1021,11 +1020,8 @@
             attempts++;
         }
         
-        // If still not visible after retries, log warning but continue
+        // If still not visible after retries, continue anyway
         // (element might be in a collapsible section that will be expanded later)
-        if (input.offsetParent === null) {
-            console.warn('Venue input not visible after retries, attempting to initialize autocomplete anyway');
-        }
         
         // Wait for Google Places API to load
         const apiAvailable = await waitForGooglePlacesAPI();
@@ -1049,7 +1045,6 @@
                     input.dataset.placeId = place.place_id;
                     input.dataset.placeName = place.name || '';
                     input.dataset.placeAddress = place.formatted_address || '';
-                    console.log('Place selected:', place.name, place.formatted_address);
                     
                     // Clear any error message on successful selection
                     clearVenueAutocompleteError(input);
@@ -1058,7 +1053,6 @@
             
             // Clear any error message on successful initialization
             clearVenueAutocompleteError(input);
-            console.log('✅ Google Places Autocomplete initialized for venue input');
         } catch (error) {
             console.error('❌ Error initializing Google Places Autocomplete:', error);
             showVenueAutocompleteError(input, 'Failed to initialize venue autocomplete. You can still type the venue name manually.');
@@ -1619,7 +1613,7 @@
      * @type container: HTMLElement
      * @param container: Container element
      */
-    function transformToDisplayMode(container) {
+    function _transformToDisplayMode(container) {
         // Hide edit inputs, show display elements
         container.querySelectorAll('.edit-input').forEach(input => {
             input.style.display = 'none';
@@ -1881,7 +1875,7 @@
         
         // Filter out unchanged/empty values
         const payload = Object.fromEntries(
-            Object.entries(updates).filter(([k, v]) => {
+            Object.entries(updates).filter(([_k, v]) => {
                 if (v === null || v === undefined || v === '') return false;
                 if (Array.isArray(v) && v.length === 0) return false;
                 return true;

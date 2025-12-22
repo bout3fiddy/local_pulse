@@ -25,22 +25,23 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from dotenv import load_dotenv
 
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.base import (
-    WebSearchExtractor,
-    SearchResult,
-    SearchResponse,
     EntityEnrichmentResult,
+    SearchResponse,
+    SearchResult,
+    WebSearchExtractor,
 )
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
     CostCalculationError,
     get_global_cost_tracker,
 )
+from apps.shared.constants import EXA_NEURAL_RESULTS_THRESHOLD
 
 # Load environment variables
 load_dotenv()
@@ -54,26 +55,28 @@ DEFAULT_MAX_RESULTS = 2  # Cost-optimized: reduced from 10 to limit content extr
 
 class ExaAPIError(Exception):
     """Base exception for Exa API related errors."""
+
     pass
 
 
 class ExaConfigurationError(ExaAPIError):
     """Raised when Exa API configuration is invalid."""
+
     pass
 
 
 class ExaExtractor(WebSearchExtractor):
     """
     Exa.ai search client for semantic web search and content extraction.
-    
+
     Primary search provider with neural/semantic search capabilities.
     Implements WebSearchExtractor interface for interchangeability with Google CSE.
     """
-    
+
     def __init__(self, api_key: Optional[str] = None):
         """
         Initialize Exa extractor.
-        
+
         @param api_key: Exa API key (defaults to EXA_API_KEY env var)
         @type api_key: Optional[str]
         @raises ExaConfigurationError: If API key not provided
@@ -81,21 +84,20 @@ class ExaExtractor(WebSearchExtractor):
         self.api_key = api_key or os.getenv("EXA_API_KEY")
         self._client = None
         self._available = False
-        
+
         if not self.api_key:
-            logger.warning(
-                "Exa API key not configured. Set EXA_API_KEY environment variable."
-            )
+            logger.warning("Exa API key not configured. Set EXA_API_KEY environment variable.")
             return
-        
+
         try:
             from exa_py import Exa
+
             self._client = Exa(self.api_key)
             self._available = True
-            
+
             # Initialize cost tracking
             self.cost_tracker = get_global_cost_tracker()
-            
+
             # Initialize OpenRouter for Gemini synthesis
             try:
                 self.openrouter_client = OpenRouterClient(
@@ -107,43 +109,44 @@ class ExaExtractor(WebSearchExtractor):
                 self.openrouter_client = None
                 self.ai_synthesis_available = False
                 logger.warning(f"Gemini synthesis not available: {e}")
-            
+
             logger.info("Exa search client initialized successfully")
-            
+
         except ImportError:
             logger.error("exa-py package not installed. Run: pip install exa-py")
-            raise ExaConfigurationError("exa-py package not installed")
+            raise ExaConfigurationError("exa-py package not installed") from None
         except Exception as e:
             logger.exception(f"Failed to initialize Exa client: {e}")
             raise ExaConfigurationError(f"Failed to initialize Exa: {e}") from e
-    
+
     @property
     def provider_name(self) -> str:
         """Return provider identifier."""
         return "exa"
-    
+
     @property
     def is_available(self) -> bool:
         """Check if provider is properly configured."""
         return self._available and self._client is not None
-    
+
     def search(
         self,
         query: str,
         num_results: int = DEFAULT_MAX_RESULTS,
-        location_hint: Optional[str] = None,
+        location_hint: Optional[str] = None,  # noqa: ARG002
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
+        *,
         include_text: bool = True,
         include_summary: bool = False,
         search_type: str = "auto",
         category: Optional[str] = None,
-        **kwargs
+        **kwargs,  # noqa: ARG002
     ) -> SearchResponse:
         """
         Execute Exa search with optional content extraction.
-        
+
         @param query: Search query string
         @param num_results: Number of results (max 100 for neural)
         @param location_hint: Location for user context
@@ -159,49 +162,55 @@ class ExaExtractor(WebSearchExtractor):
         """
         if not self.is_available:
             raise ExaAPIError("Exa client not available")
-        
+
         if not query or not query.strip():
             raise ExaAPIError("Query cannot be empty")
-        
+
         logger.info(
             f"Executing Exa search: query='{query[:50]}...', "
             f"num_results={num_results}, type={search_type}"
         )
-        
+
         try:
             start_time = time.time()
-            
+
             # Build search parameters
             search_params = {
                 "query": query,
                 "num_results": min(num_results, 100),  # Exa max is 100
                 "type": search_type,
             }
-            
+
             # Add category filter if provided
             if category:
                 search_params["category"] = category
-            
+
             # Note: Exa Python SDK doesn't support userLocation parameter
             # Location context can be included in the query string if needed
-            
+
             # Execute search with content extraction if needed
             if include_text or include_summary:
                 # Use search_and_contents for text/summary extraction
                 result = self._client.search_and_contents(
                     **search_params,
                     text=include_text,
-                    summary={"query": f"Summarize this page about {query}"} if include_summary else None,
+                    summary={"query": f"Summarize this page about {query}"}
+                    if include_summary
+                    else None,
                 )
             else:
                 # Use basic search without content extraction
                 result = self._client.search(**search_params)
-            
+
             response_time = time.time() - start_time
-            
+
             # Determine resolved search type
-            resolved_type = getattr(result, 'resolved_search_type', search_type) if hasattr(result, 'resolved_search_type') else search_type
-            
+            resolved_type = (
+                getattr(result, "resolved_search_type", search_type)
+                if hasattr(result, "resolved_search_type")
+                else search_type
+            )
+
             # Calculate cost
             cost = self._calculate_search_cost(
                 search_type=resolved_type,
@@ -209,7 +218,7 @@ class ExaExtractor(WebSearchExtractor):
                 include_text=include_text,
                 include_summary=include_summary,
             )
-            
+
             # Track cost
             self.cost_tracker.track_api_call(
                 provider=APIProvider.EXA,
@@ -229,29 +238,31 @@ class ExaExtractor(WebSearchExtractor):
                 run_id=run_id,
                 stage=stage,
             )
-            
+
             # Convert to standardized format
             standardized_results = []
             if result.results:
                 for r in result.results:
                     # Extract text - Exa returns text as attribute
-                    text_content = getattr(r, 'text', '') or ''
-                    summary_content = getattr(r, 'summary', '') or ''
-                    
-                    standardized_results.append(SearchResult(
-                        url=r.url,
-                        title=r.title or "",
-                        snippet=text_content[:500] if text_content else "",
-                        published_date=getattr(r, 'published_date', None),
-                        author=getattr(r, 'author', None),
-                        domain=self._extract_domain(r.url),
-                        score=getattr(r, 'score', None),
-                        full_text=text_content if text_content else None,
-                        summary=summary_content if summary_content else None,
-                    ))
-            
+                    text_content = getattr(r, "text", "") or ""
+                    summary_content = getattr(r, "summary", "") or ""
+
+                    standardized_results.append(
+                        SearchResult(
+                            url=r.url,
+                            title=r.title or "",
+                            snippet=text_content[:500] if text_content else "",
+                            published_date=getattr(r, "published_date", None),
+                            author=getattr(r, "author", None),
+                            domain=self._extract_domain(r.url),
+                            score=getattr(r, "score", None),
+                            full_text=text_content if text_content else None,
+                            summary=summary_content if summary_content else None,
+                        )
+                    )
+
             logger.info(f"Exa search completed: {len(standardized_results)} results, ${cost:.6f}")
-            
+
             return SearchResponse(
                 query=query,
                 provider=self.provider_name,
@@ -259,13 +270,15 @@ class ExaExtractor(WebSearchExtractor):
                 total_results=len(standardized_results),
                 response_time=response_time,
                 cost=cost,
-                raw_response={"results": [r.__dict__ for r in result.results]} if result.results else {},
+                raw_response={"results": [r.__dict__ for r in result.results]}
+                if result.results
+                else {},
             )
-            
+
         except Exception as e:
             logger.exception(f"Exa search failed: {e}")
             raise ExaAPIError(f"Exa search failed: {e}") from e
-    
+
     def search_with_ai_synthesis(
         self,
         query: str,
@@ -277,13 +290,13 @@ class ExaExtractor(WebSearchExtractor):
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
-        **kwargs
+        **kwargs,  # noqa: ARG002
     ) -> EntityEnrichmentResult:
         """
         Search and synthesize results into entity enrichment format.
-        
+
         Uses Exa's full text extraction + Gemini for synthesis.
-        
+
         @param query: Search query string
         @param entity_name: Name of entity being enriched
         @param entity_type: Type of entity
@@ -297,19 +310,19 @@ class ExaExtractor(WebSearchExtractor):
         """
         if not self.is_available:
             raise ExaAPIError("Exa client not available")
-        
+
         if not self.ai_synthesis_available:
             raise ExaAPIError("AI synthesis not available - OpenRouter not configured")
-        
+
         logger.info(f"Exa AI-enhanced search for: {entity_name} ({entity_type})")
-        
+
         # Build context-enriched query for better disambiguation
         if search_context:
             enriched_query = f"{query}. {search_context}"
             logger.info(f"Using context-enriched query: {enriched_query[:80]}...")
         else:
             enriched_query = query
-        
+
         # Search with full text extraction
         search_response = self.search(
             query=enriched_query,  # Use enriched query
@@ -322,7 +335,7 @@ class ExaExtractor(WebSearchExtractor):
             include_summary=False,  # We'll use Gemini instead
             search_type="auto",
         )
-        
+
         # Extract text snippets for synthesis
         snippets = []
         urls = []
@@ -331,10 +344,10 @@ class ExaExtractor(WebSearchExtractor):
             if text:
                 snippets.append(text[:2000])  # Limit per-result text
                 urls.append(r.url)
-        
+
         if not snippets:
             raise ExaAPIError(f"No content found for entity {entity_name}")
-        
+
         # Synthesize with Gemini (reuse Google CSE's synthesis logic)
         ai_response = self._synthesize_with_gemini(
             entity_name=entity_name,
@@ -347,18 +360,18 @@ class ExaExtractor(WebSearchExtractor):
             run_id=run_id,
             stage=stage,
         )
-        
+
         # Build response
         entity_analysis = ai_response.get("entity_analysis", {})
         search_quality = ai_response.get("search_quality", {})
-        
+
         # Extract social media (combine LLM + URL extraction)
         social_media = self._extract_social_media(
             entity_analysis.get("social_media", {}),
             search_response.results,
             entity_name,
         )
-        
+
         return EntityEnrichmentResult(
             query=query,
             entity_name=entity_name,
@@ -398,11 +411,12 @@ class ExaExtractor(WebSearchExtractor):
                 "total_cost": search_response.cost + 0.0001,
             },
         )
-    
+
     def _calculate_search_cost(
         self,
         search_type: str,
         num_results: int,
+        *,
         include_text: bool,
         include_summary: bool,
     ) -> float:
@@ -418,44 +432,43 @@ class ExaExtractor(WebSearchExtractor):
         except CostCalculationError:
             # Fallback calculation if cost tracker doesn't have method yet
             cost = 0.0
-            
+
             # Search cost
             if search_type == "keyword":
                 cost += 0.0025  # $2.50/1000
-            else:  # neural or auto
-                if num_results <= 25:
-                    cost += 0.005  # $5/1000
-                else:
-                    cost += 0.025  # $25/1000
-            
+            elif num_results <= EXA_NEURAL_RESULTS_THRESHOLD:
+                cost += 0.005  # $5/1000
+            else:
+                cost += 0.025  # $25/1000
+
             # Content costs (per page)
             if include_text:
                 cost += num_results * 0.001  # $1/1000 pages
             if include_summary:
                 cost += num_results * 0.001  # $1/1000 pages
-            
+
             return cost
-    
+
     def _synthesize_with_gemini(
         self,
         entity_name: str,
-        entity_type: str,
-        snippets: List[str],
-        urls: List[str],
-        query: str,
+        entity_type: str,  # noqa: ARG002
+        snippets: list[str],
+        urls: list[str],  # noqa: ARG002
+        query: str,  # noqa: ARG002
         location_hint: Optional[str],
         poster_id: Optional[str],
         run_id: Optional[str],
         stage: Optional[str],
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Synthesize search results using Gemini.
-        
+
         Uses the same prompt as GoogleCustomSearchExtractor for consistency.
         """
         # Combine snippets into context
         context = "\n\n".join([f"Source {i+1}: {s}" for i, s in enumerate(snippets)])
-        
+
         # Use same prompt as Google CSE (copy from google_custom_search_extractor.py lines 588-702)
         prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.
 
@@ -500,7 +513,7 @@ Search Results:
         "confidence_level": "low/medium/high"
     }}
 }}"""
-        
+
         ai_content = self.openrouter_client.generate_text(
             query=prompt,
             temperature=0.3,
@@ -508,33 +521,33 @@ Search Results:
             run_id=run_id,
             stage=stage,
         )
-        
+
         # Parse JSON response
         cleaned = ai_content.strip()
         if cleaned.startswith("```"):
             cleaned = cleaned.split("\n", 1)[1].rsplit("```", 1)[0]
-        
+
         try:
             return json.loads(cleaned)
         except json.JSONDecodeError as e:
             logger.error(f"Gemini JSON parsing failed: {cleaned[:200]}...")
             raise ExaAPIError(f"JSON parsing failed: {e}") from e
-    
+
     def _extract_social_media(
         self,
-        llm_social: Dict[str, str],
-        results: List[SearchResult],
-        entity_name: str,
-    ) -> Dict[str, Any]:
+        llm_social: dict[str, str],
+        results: list[SearchResult],
+        entity_name: str,  # noqa: ARG002
+    ) -> dict[str, Any]:
         """Extract social media URLs from LLM output and search results."""
         social = {}
-        
+
         # Prefer LLM-extracted URLs
-        for platform in ['instagram', 'tiktok', 'youtube', 'facebook', 'website']:
+        for platform in ["instagram", "tiktok", "youtube", "facebook", "website"]:
             llm_val = llm_social.get(platform, "")
             if llm_val and llm_val.startswith("http"):
                 social[platform] = llm_val
-        
+
         # Fall back to URL extraction from results
         for r in results:
             url = r.url.lower()
@@ -546,19 +559,20 @@ Search Results:
                 social["youtube"] = r.url
             elif "facebook.com" in url and "facebook" not in social:
                 social["facebook"] = r.url
-        
+
         return social
-    
+
     def _extract_domain(self, url: str) -> str:
         """Extract domain from URL."""
         try:
             from urllib.parse import urlparse
+
             return urlparse(url).netloc
         except Exception:
             return ""
-    
+
     def _get_timestamp(self) -> str:
         """Get current ISO timestamp."""
         from datetime import datetime
-        return datetime.now().isoformat()
 
+        return datetime.now().isoformat()

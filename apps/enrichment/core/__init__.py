@@ -19,6 +19,4 @@ Usage:
 
 from .openrouter import OpenRouterClient
 
-__all__ = [
-    'OpenRouterClient'
-]
+__all__ = ["OpenRouterClient"]

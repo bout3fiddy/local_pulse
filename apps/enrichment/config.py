@@ -4,7 +4,7 @@ Enrichment Worker Configuration
 Purpose:
     Manages environment variables and configuration for the enrichment worker.
     Validates required API keys and provides sensible defaults.
-    
+
     Uses automatic secret detection:
     - Cloud Run: Fetches from Google Secret Manager
     - Local: Loads from .env file
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 class WorkerConfig:
     """
     Configuration for enrichment worker.
-    
+
     @param database_url: PostgreSQL connection string
     @param polling_interval: Seconds between database polls
     @param batch_size: Number of posters to process per batch
@@ -36,15 +36,16 @@ class WorkerConfig:
     @param google_kg_api_key: Google Knowledge Graph API key
     @param tavily_api_key: Tavily search API key
     """
+
     database_url: str
     polling_interval: int = 60
     batch_size: int = 40
     storage_dir: str = "/app/storage/posters"
-    
+
     # Required API keys
     openrouter_api_key: Optional[str] = None
     multimodal_model: str = "google/gemini-2.0-flash-lite"
-    
+
     # Optional enrichment API keys
     google_places_api_key: Optional[str] = None
     spotify_client_id: Optional[str] = None
@@ -53,63 +54,62 @@ class WorkerConfig:
     tavily_api_key: Optional[str] = None
     exa_api_key: Optional[str] = None
     web_search_provider: str = "exa"
-    
+
     def __post_init__(self):
         """Validate required configuration."""
         if not self.database_url:
             raise ValueError("DATABASE_URL is required")
-        
+
         if not self.openrouter_api_key:
             logger.warning("OPENROUTER_API_KEY not set - enrichment will fail")
-    
+
     def get_enabled_providers(self) -> list[str]:
         """
         Get list of enabled enrichment providers based on available API keys.
-        
+
         @return: List of provider names
         """
         providers = []
-        
+
         if self.spotify_client_id and self.spotify_client_secret:
             providers.append("spotify")
-        
+
         if self.google_places_api_key:
             providers.append("google_places")
-        
+
         if self.google_kg_api_key:
             providers.append("google_kg")
-        
+
         if self.tavily_api_key:
             providers.append("tavily")
-        
+
         if self.exa_api_key:
             providers.append("exa")
-        
+
         return providers
 
 
 def load_config() -> WorkerConfig:
     """
     Load configuration using automatic secret detection.
-    
+
     Secrets are fetched from:
     - Google Secret Manager (if running in Cloud Run)
     - .env file (if running locally)
-    
+
     @return: WorkerConfig instance
     @raises ValueError: If required environment variables are missing
     """
     import os
-    
+
     # Load all secrets using automatic detection
     secrets = load_all_secrets()
-    
+
     config = WorkerConfig(
         database_url=secrets.get("DATABASE_URL", ""),
         polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
         batch_size=int(secrets.get("BATCH_SIZE", "40")),
         storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
-        
         # API keys from Secret Manager or .env
         openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
         multimodal_model=secrets.get("MULTIMODAL_MODEL") or "google/gemini-2.0-flash-lite",
@@ -121,12 +121,15 @@ def load_config() -> WorkerConfig:
         exa_api_key=secrets.get("EXA_API_KEY"),
         web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "exa"),
     )
-    
-    enabled_providers = config.get_enabled_providers()
-    logger.info(f"✅ Worker configured with {len(enabled_providers)} providers: {', '.join(enabled_providers)}")
-    
-    if not enabled_providers:
-        logger.warning("⚠️  No enrichment providers configured - only basic vision analysis will run")
-    
-    return config
 
+    enabled_providers = config.get_enabled_providers()
+    logger.info(
+        f"✅ Worker configured with {len(enabled_providers)} providers: {', '.join(enabled_providers)}"
+    )
+
+    if not enabled_providers:
+        logger.warning(
+            "⚠️  No enrichment providers configured - only basic vision analysis will run"
+        )
+
+    return config

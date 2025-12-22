@@ -9,9 +9,15 @@ import json
 import logging
 import re
 import unicodedata
-from datetime import datetime, time, timezone
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, TypedDict
+from collections.abc import Iterable, Sequence
+from datetime import datetime, timezone
+from typing import Any, TypedDict
 
+from apps.shared.constants import (
+    MAX_POSTAL_CODE_LENGTH,
+    MIN_CANDIDATE_LENGTH,
+    MIN_COUNTRY_CODE_LENGTH,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,178 +25,264 @@ logger = logging.getLogger(__name__)
 def create_slug(text: str, max_length: int = 50) -> str:
     """
     Create URL-friendly slug from text.
-    
+
     Converts text to lowercase, removes special characters, replaces spaces with hyphens.
     Handles Unicode characters by normalizing them.
-    
+
     @type text: str
     @param text: Text to convert to slug
-    
+
     @type max_length: int
     @param max_length: Maximum length of slug (default: 50)
-    
+
     @rtype: str
     @return: URL-friendly slug
     """
     if not text:
         return ""
-    
+
     # Normalize Unicode characters (e.g., é -> e)
-    text = unicodedata.normalize('NFKD', text)
-    
+    text = unicodedata.normalize("NFKD", text)
+
     # Convert to lowercase and remove non-ASCII characters
-    text = text.encode('ascii', 'ignore').decode('ascii').lower()
-    
+    text = text.encode("ascii", "ignore").decode("ascii").lower()
+
     # Replace spaces and underscores with hyphens
-    text = re.sub(r'[\s_]+', '-', text)
-    
+    text = re.sub(r"[\s_]+", "-", text)
+
     # Remove all non-alphanumeric characters except hyphens
-    text = re.sub(r'[^a-z0-9\-]', '', text)
-    
+    text = re.sub(r"[^a-z0-9\-]", "", text)
+
     # Replace multiple hyphens with single hyphen
-    text = re.sub(r'-+', '-', text)
-    
+    text = re.sub(r"-+", "-", text)
+
     # Remove leading/trailing hyphens
-    text = text.strip('-')
-    
+    text = text.strip("-")
+
     # Truncate to max_length
     if len(text) > max_length:
-        text = text[:max_length].rstrip('-')
-    
+        text = text[:max_length].rstrip("-")
+
     return text
 
 
-def extract_city_from_google_places(google_places: Optional[Dict[str, Any]]) -> Optional[str]:
+def extract_city_from_google_places(google_places: dict[str, Any] | None) -> str | None:
     """
     Extract city name from Google Places data.
-    
+
     Uses multiple strategies to find the city:
     1. addressComponents (new API format)
     2. address_components (old format)
     3. Parse from formatted address
-    
+
     @type google_places: Optional[Dict[str, Any]]
     @param google_places: Google Places data dictionary
-    
+
     @rtype: Optional[str]
     @return: City name or None if not found
     """
     if not google_places or not isinstance(google_places, dict):
         return None
-    
+
     venue_city = None
-    
+
     # Strategy 1: Try addressComponents (New API format)
-    address_components = google_places.get('addressComponents', [])
+    address_components = google_places.get("addressComponents", [])
     if address_components:
         for component in address_components:
-            types = component.get('types', [])
-            if 'locality' in types:
-                venue_city = component.get('longText') or component.get('longName') or component.get('long_name')
+            types = component.get("types", [])
+            if "locality" in types:
+                venue_city = (
+                    component.get("longText")
+                    or component.get("longName")
+                    or component.get("long_name")
+                )
                 break
-    
+
     # Strategy 2: Try address_components (old format)
     if not venue_city:
-        address_components_old = google_places.get('address_components', [])
+        address_components_old = google_places.get("address_components", [])
         if address_components_old:
             for component in address_components_old:
-                types = component.get('types', [])
-                if 'locality' in types:
-                    venue_city = component.get('longText') or component.get('long_name')
+                types = component.get("types", [])
+                if "locality" in types:
+                    venue_city = component.get("longText") or component.get("long_name")
                     break
-    
+
     # Strategy 3: Parse from formatted address (extract city part)
     if not venue_city:
-        address = google_places.get('address', '') or google_places.get('formattedAddress', '') or google_places.get('formatted_address', '')
+        address = (
+            google_places.get("address", "")
+            or google_places.get("formattedAddress", "")
+            or google_places.get("formatted_address", "")
+        )
         if address:
-            parts = [p.strip() for p in address.split(',')]
+            parts = [p.strip() for p in address.split(",")]
             # Typical formats:
             # "Street Address, Postal Code City, Country" (e.g., "Vredenburgkade 11, 3511 WC Utrecht")
             # "Street Address, City, Postal Code, Country"
             # "Street Address, City, Country"
-            for i, part in enumerate(parts[1:], start=1):
+            for _i, part in enumerate(parts[1:], start=1):
                 words = part.split()
                 if not words:
                     continue
-                
+
                 # Check if this part starts with a postal code (digits or digits+letters)
                 # If so, extract city name that comes after the postal code
                 first_word = words[0]
-                if first_word.isdigit() or (len(first_word) <= 6 and any(c.isdigit() for c in first_word)):
+                if first_word.isdigit() or (
+                    len(first_word) <= MAX_POSTAL_CODE_LENGTH
+                    and any(c.isdigit() for c in first_word)
+                ):
                     # This part contains postal code - extract city from remaining words
                     city_words = []
                     for word in words[1:]:  # Skip postal code part
                         # Skip country codes (short uppercase)
-                        if len(word) <= 3 and word.isupper() and word.isalpha():
+                        if (
+                            len(word) <= MIN_COUNTRY_CODE_LENGTH
+                            and word.isupper()
+                            and word.isalpha()
+                        ):
                             continue
                         # Skip country names
-                        if word.lower() in ['nl', 'nederland', 'netherlands']:
+                        if word.lower() in ["nl", "nederland", "netherlands"]:
                             continue
                         city_words.append(word)
                     if city_words:
-                        venue_city = ' '.join(city_words)
+                        venue_city = " ".join(city_words)
                         break
                     continue
-                
+
                 # If it's a known country name, skip
-                if first_word.lower() in ['nl', 'nederland', 'netherlands', 'the']:
+                if first_word.lower() in ["nl", "nederland", "netherlands", "the"]:
                     continue
-                
+
                 # This looks like a city part - extract it
                 city_words = []
                 for word in words:
                     # Skip postal codes (all digits or digits+letters)
-                    if word.isdigit() or (len(word) <= 6 and any(c.isdigit() for c in word)):
+                    if word.isdigit() or (
+                        len(word) <= MAX_POSTAL_CODE_LENGTH and any(c.isdigit() for c in word)
+                    ):
                         continue
                     # Skip country codes (short uppercase)
-                    if len(word) <= 3 and word.isupper() and word.isalpha():
+                    if len(word) <= MIN_COUNTRY_CODE_LENGTH and word.isupper() and word.isalpha():
                         continue
                     # Skip country names
-                    if word.lower() in ['nl', 'nederland', 'netherlands']:
+                    if word.lower() in ["nl", "nederland", "netherlands"]:
                         continue
                     city_words.append(word)
                 if city_words:
-                    venue_city = ' '.join(city_words)
+                    venue_city = " ".join(city_words)
                     break
-    
+
     return venue_city
 
+
 MONTH_KEYWORDS = {
-    "jan", "january", "januari",
-    "feb", "february", "februari",
-    "mar", "march", "mrt", "maart",
-    "apr", "april",
-    "may", "mei",
-    "jun", "june", "juni",
-    "jul", "july", "juli",
-    "aug", "august", "augustus",
-    "sep", "sept", "september",
-    "oct", "okt", "october", "oktober",
-    "nov", "november",
-    "dec", "december",
+    "jan",
+    "january",
+    "januari",
+    "feb",
+    "february",
+    "februari",
+    "mar",
+    "march",
+    "mrt",
+    "maart",
+    "apr",
+    "april",
+    "may",
+    "mei",
+    "jun",
+    "june",
+    "juni",
+    "jul",
+    "july",
+    "juli",
+    "aug",
+    "august",
+    "augustus",
+    "sep",
+    "sept",
+    "september",
+    "oct",
+    "okt",
+    "october",
+    "oktober",
+    "nov",
+    "november",
+    "dec",
+    "december",
 }
 
 MONTH_TRANSLATION = {
-    "jan": "Jan", "januari": "Jan", "january": "Jan",
-    "feb": "Feb", "februari": "Feb", "february": "Feb",
-    "mar": "Mar", "mrt": "Mar", "maart": "Mar", "march": "Mar",
-    "apr": "Apr", "april": "Apr",
-    "may": "May", "mei": "May",
-    "jun": "Jun", "juni": "Jun", "june": "Jun",
-    "jul": "Jul", "juli": "Jul", "july": "Jul",
-    "aug": "Aug", "augustus": "Aug", "august": "Aug",
-    "sep": "Sep", "sept": "Sep", "september": "Sep",
-    "oct": "Oct", "okt": "Oct", "oktober": "Oct", "october": "Oct",
-    "nov": "Nov", "november": "Nov",
-    "dec": "Dec", "december": "Dec",
+    "jan": "Jan",
+    "januari": "Jan",
+    "january": "Jan",
+    "feb": "Feb",
+    "februari": "Feb",
+    "february": "Feb",
+    "mar": "Mar",
+    "mrt": "Mar",
+    "maart": "Mar",
+    "march": "Mar",
+    "apr": "Apr",
+    "april": "Apr",
+    "may": "May",
+    "mei": "May",
+    "jun": "Jun",
+    "juni": "Jun",
+    "june": "Jun",
+    "jul": "Jul",
+    "juli": "Jul",
+    "july": "Jul",
+    "aug": "Aug",
+    "augustus": "Aug",
+    "august": "Aug",
+    "sep": "Sep",
+    "sept": "Sep",
+    "september": "Sep",
+    "oct": "Oct",
+    "okt": "Oct",
+    "oktober": "Oct",
+    "october": "Oct",
+    "nov": "Nov",
+    "november": "Nov",
+    "dec": "Dec",
+    "december": "Dec",
 }
 
 # Dutch and English day names to strip from date strings
 DAY_NAMES = {
-    "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag",
-    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-    "ma", "di", "wo", "do", "vr", "za", "zo",
-    "mon", "tue", "wed", "thu", "fri", "sat", "sun",
+    "maandag",
+    "dinsdag",
+    "woensdag",
+    "donderdag",
+    "vrijdag",
+    "zaterdag",
+    "zondag",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "ma",
+    "di",
+    "wo",
+    "do",
+    "vr",
+    "za",
+    "zo",
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun",
 }
 
 TIME_RANGE_REGEX = re.compile(r"(\d{1,2}[:.]\d{2}(?:\s*(?:[-–—]|to)\s*\d{1,2}[:.]\d{2})?)")
@@ -204,36 +296,38 @@ def _normalize_month_names(text: str) -> str:
         key = match.group(0).lower()
         return MONTH_TRANSLATION.get(key, match.group(0).title())
 
-    pattern = re.compile(r"\b(" + "|".join(re.escape(key) for key in MONTH_TRANSLATION.keys()) + r")\b", re.IGNORECASE)
+    pattern = re.compile(
+        r"\b(" + "|".join(re.escape(key) for key in MONTH_TRANSLATION) + r")\b", re.IGNORECASE
+    )
     return pattern.sub(_replace, text)
 
 
-def _format_date_label(dt: datetime) -> Tuple[str, str]:
+def _format_date_label(dt: datetime) -> tuple[str, str]:
     """
     Format datetime into date label and full date string.
-    
+
     @type dt: datetime
     @param dt: Datetime to format
-    
+
     @rtype: Tuple[str, str]
     @return: Tuple of (date_label, date_full)
     """
     # Format for timeline display - use DD.MM.YYYY format
     date_label = dt.strftime("%d.%m.%Y")
-    
+
     # Full date for panel display
     date_full = dt.strftime("%B %d, %Y")
-    
+
     return date_label, date_full
 
 
 def _format_time_label(dt: datetime) -> str:
     """
     Format datetime into time label.
-    
+
     @type dt: datetime
     @param dt: Datetime to format
-    
+
     @rtype: str
     @return: Formatted time string
     """
@@ -247,7 +341,7 @@ class TimelineSchedule(TypedDict):
     time_label: str
     date_full: str
     sort_key: datetime
-    parsed_datetime: Optional[datetime]
+    parsed_datetime: datetime | None
 
 
 class TimelineSocialLink(TypedDict):
@@ -262,24 +356,24 @@ class TimelinePerformer(TypedDict, total=False):
 
     name: str
     entity_type: str
-    description: Optional[str]
-    social_links: List[TimelineSocialLink]
-    spotify_url: Optional[str]
-    spotify_embed_url: Optional[str]
-    genres: List[str]
+    description: str | None
+    social_links: list[TimelineSocialLink]
+    spotify_url: str | None
+    spotify_embed_url: str | None
+    genres: list[str]
 
 
 class TimelineVenue(TypedDict, total=False):
     """Venue information."""
 
     name: str
-    address: Optional[str]
-    phone: Optional[str]
-    website: Optional[str]
-    rating: Optional[float]
-    rating_count: Optional[int]
-    description: Optional[str]
-    google_map_url: Optional[str]
+    address: str | None
+    phone: str | None
+    website: str | None
+    rating: float | None
+    rating_count: int | None
+    description: str | None
+    google_map_url: str | None
 
 
 class TimelinePanelData(TypedDict, total=False):
@@ -294,15 +388,15 @@ class TimelinePanelData(TypedDict, total=False):
     price: str
     type_code: str
     type_label: str
-    poster_url: Optional[str]
-    poster_text: Optional[str]
-    overall_theme: Optional[str]
-    atmosphere_tags: List[str]
-    genre_tags: List[str]
-    audience_tags: List[str]
-    schedule_lines: List[str]
-    performers: List[TimelinePerformer]
-    venue: Optional[TimelineVenue]
+    poster_url: str | None
+    poster_text: str | None
+    overall_theme: str | None
+    atmosphere_tags: list[str]
+    genre_tags: list[str]
+    audience_tags: list[str]
+    schedule_lines: list[str]
+    performers: list[TimelinePerformer]
+    venue: TimelineVenue | None
     event_id: str
     detail_url: str
 
@@ -347,7 +441,7 @@ def _iter_schedule_entries(payload: Any) -> Iterable[Any]:
     yield payload
 
 
-def _pick_schedule_entry(schedule: Optional[Iterable[Any]]) -> Optional[Any]:
+def _pick_schedule_entry(schedule: Iterable[Any] | None) -> Any | None:
     """Return the first non-empty schedule entry if it exists."""
 
     if schedule is None:
@@ -360,11 +454,13 @@ def _pick_schedule_entry(schedule: Optional[Iterable[Any]]) -> Optional[Any]:
     return None
 
 
-def _maybe_parse_datetime(value: Any, fallback_year: Optional[int] = None) -> Optional[datetime]:
+def _maybe_parse_datetime(value: Any, fallback_year: int | None = None) -> datetime | None:
     """Attempt to parse different datetime representations."""
 
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return (
+            value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        )
 
     if isinstance(value, (int, float)):
         try:
@@ -453,14 +549,18 @@ def _maybe_parse_datetime(value: Any, fallback_year: Optional[int] = None) -> Op
     for pattern in time_only_patterns:
         try:
             parsed_time = datetime.strptime(text, pattern).time()
-            return datetime.combine(datetime.now(timezone.utc).date(), parsed_time, tzinfo=timezone.utc)
+            return datetime.combine(
+                datetime.now(timezone.utc).date(), parsed_time, tzinfo=timezone.utc
+            )
         except ValueError:
             continue
 
     return None
 
 
-def _extract_datetime_from_mapping(data: Dict[str, Any], fallback_year: Optional[int] = None) -> Optional[datetime]:
+def _extract_datetime_from_mapping(
+    data: dict[str, Any], fallback_year: int | None = None
+) -> datetime | None:
     """Extract datetime from known keys within a mapping."""
 
     candidate_keys = (
@@ -500,7 +600,7 @@ def _extract_datetime_from_mapping(data: Dict[str, Any], fallback_year: Optional
     return None
 
 
-def _extract_display_strings(entry: Any) -> Tuple[Optional[str], Optional[str]]:
+def _extract_display_strings(entry: Any) -> tuple[str | None, str | None]:
     """Derive human-readable date and time strings from a schedule entry."""
 
     if isinstance(entry, dict):
@@ -551,13 +651,15 @@ def _extract_display_strings(entry: Any) -> Tuple[Optional[str], Optional[str]]:
     return None, None
 
 
-def _find_earliest_datetime(schedule: Optional[Iterable[Any]], fallback_year: Optional[int]) -> Optional[datetime]:
+def _find_earliest_datetime(
+    schedule: Iterable[Any] | None, fallback_year: int | None
+) -> datetime | None:
     """Iterate over schedule entries to determine the earliest event datetime."""
 
-    earliest: Optional[datetime] = None
+    earliest: datetime | None = None
 
     for entry in _iter_schedule_entries(schedule):
-        dt: Optional[datetime] = None
+        dt: datetime | None = None
         if isinstance(entry, dict):
             dt = _extract_datetime_from_mapping(entry, fallback_year=fallback_year)
         elif isinstance(entry, str):
@@ -565,7 +667,8 @@ def _find_earliest_datetime(schedule: Optional[Iterable[Any]], fallback_year: Op
             if candidate is None:
                 # Try to parse common formats like "NOV 20", "Juli 20", "May 16"
                 import re
-                month_day_match = re.search(r'(\w+)\s+(\d+)', entry)
+
+                month_day_match = re.search(r"(\w+)\s+(\d+)", entry)
                 if month_day_match:
                     month_str, day_str = month_day_match.groups()
                     try:
@@ -573,6 +676,7 @@ def _find_earliest_datetime(schedule: Optional[Iterable[Any]], fallback_year: Op
                         month_normalized = _normalize_month_names(month_str)
                         # Create a date with fallback year
                         from datetime import date
+
                         month_num = datetime.strptime(month_normalized, "%b").month
                         day_num = int(day_str)
                         temp_date = date(fallback_year, month_num, day_num)
@@ -580,7 +684,7 @@ def _find_earliest_datetime(schedule: Optional[Iterable[Any]], fallback_year: Op
                         candidate = candidate.replace(tzinfo=timezone.utc)
                     except (ValueError, TypeError):
                         pass
-                
+
                 if candidate is None:
                     date_part, time_part = _extract_display_strings(entry)
                     if date_part:
@@ -596,29 +700,28 @@ def _find_earliest_datetime(schedule: Optional[Iterable[Any]], fallback_year: Op
 
 
 def derive_schedule(
-    schedule: Optional[Iterable[Any]], 
-    event_datetime: Optional[datetime] = None
+    schedule: Iterable[Any] | None, event_datetime: datetime | None = None
 ) -> TimelineSchedule:
     """
     Build schedule labels for the timeline.
-    
+
     SIMPLIFIED (MAK-27): Now uses structured event_datetime from database instead of parsing.
-    
+
     @type schedule: Optional[Iterable[Any]]
     @param schedule: Event schedule entries from database (for display only)
-    
+
     @type event_datetime: Optional[datetime]
     @param event_datetime: Structured event datetime from database (MAK-27)
-    
+
     @rtype: TimelineSchedule
     @return: Structured schedule metadata
     """
-    
+
     # MAK-27: Use structured event_datetime if available (99% of cases)
     if event_datetime:
         date_label, date_full = _format_date_label(event_datetime)
         time_label = _format_time_label(event_datetime)
-        
+
         return {
             "date_label": date_label,
             "time_label": time_label,
@@ -626,14 +729,14 @@ def derive_schedule(
             "sort_key": event_datetime,
             "parsed_datetime": event_datetime,
         }
-    
+
     # Fallback: Legacy parsing for old data without event_datetime
     selected = _pick_schedule_entry(schedule)
-    parsed: Optional[datetime] = None
-    
+    parsed: datetime | None = None
+
     if isinstance(selected, str):
         parsed = _maybe_parse_datetime(selected, fallback_year=datetime.now(timezone.utc).year)
-    
+
     if parsed:
         date_label, date_full = _format_date_label(parsed)
         time_label = _format_time_label(parsed)
@@ -644,9 +747,9 @@ def derive_schedule(
         date_full = "Date to be announced"
         time_label = ""
         sort_key = datetime.min.replace(tzinfo=timezone.utc)
-        
+
         logger.warning(f"No event_datetime available and failed to parse schedule: {schedule}")
-    
+
     return {
         "date_label": date_label,
         "time_label": time_label,
@@ -656,7 +759,7 @@ def derive_schedule(
     }
 
 
-def _normalise_phrase(text: Optional[str]) -> Optional[str]:
+def _normalise_phrase(text: str | None) -> str | None:
     """Normalise descriptive strings by trimming whitespace."""
 
     if not text:
@@ -665,7 +768,7 @@ def _normalise_phrase(text: Optional[str]) -> Optional[str]:
     return cleaned or None
 
 
-def _build_social_links(data: Optional[Dict[str, Any]]) -> List[TimelineSocialLink]:
+def _build_social_links(data: dict[str, Any] | None) -> list[TimelineSocialLink]:
     """Convert raw social media dict into label/url pairs."""
 
     if not isinstance(data, dict):
@@ -679,35 +782,31 @@ def _build_social_links(data: Optional[Dict[str, Any]]) -> List[TimelineSocialLi
         "spotify": "SPOTIFY",
     }
 
-    links: List[TimelineSocialLink] = []
+    links: list[TimelineSocialLink] = []
     for key, label in mapping.items():
         value = data.get(key)
-        if isinstance(value, dict):
-            url = value.get("url") or value.get("href")
-        else:
-            url = value
+        url = value.get("url") or value.get("href") if isinstance(value, dict) else value
         if url:
             links.append({"label": label, "url": str(url)})
 
     return links
 
 
-def _build_performer(payload: Dict[str, Any]) -> TimelinePerformer:
+def _build_performer(payload: dict[str, Any]) -> TimelinePerformer:
     """Construct performer information for the panel."""
 
     social_links = _build_social_links(payload.get("social_media"))
     spotify = payload.get("spotify") or {}
     spotify_url = None
     spotify_embed = None
-    genres: List[str] = []
+    genres: list[str] = []
 
     if isinstance(spotify, dict):
         spotify_url = spotify.get("url")
         # Only generate embed URL if there are top_tracks
         top_tracks = spotify.get("top_tracks", [])
-        if isinstance(top_tracks, list) and len(top_tracks) > 0:
-            if spotify_url:
-                spotify_embed = spotify_url.replace("open.spotify.com", "open.spotify.com/embed")
+        if isinstance(top_tracks, list) and len(top_tracks) > 0 and spotify_url:
+            spotify_embed = spotify_url.replace("open.spotify.com", "open.spotify.com/embed")
         raw_genres = spotify.get("genres") or []
         if isinstance(raw_genres, list):
             genres = [str(item) for item in raw_genres if item]
@@ -723,7 +822,7 @@ def _build_performer(payload: Dict[str, Any]) -> TimelinePerformer:
     }
 
 
-def _build_venue(payload: Optional[Dict[str, Any]]) -> Optional[TimelineVenue]:
+def _build_venue(payload: dict[str, Any] | None) -> TimelineVenue | None:
     """Construct venue information for the panel."""
 
     if not isinstance(payload, dict):
@@ -753,7 +852,7 @@ def _build_venue(payload: Optional[Dict[str, Any]]) -> Optional[TimelineVenue]:
     }
 
 
-def _split_tags(value: Optional[str]) -> List[str]:
+def _split_tags(value: str | None) -> list[str]:
     """Split poster descriptors into highlightable tags."""
 
     if not value:
@@ -769,10 +868,10 @@ def _split_tags(value: Optional[str]) -> List[str]:
     return [token.strip() for token in fallback.split() if token.strip()]
 
 
-def _normalise_schedule(schedule: Any) -> List[str]:
+def _normalise_schedule(schedule: Any) -> list[str]:
     """Normalise schedule list for display."""
 
-    lines: List[str] = []
+    lines: list[str] = []
     if isinstance(schedule, list):
         for item in schedule:
             if item:
@@ -789,16 +888,16 @@ def _normalise_schedule(schedule: Any) -> List[str]:
     return lines
 
 
-def derive_type_fields(target_audience: Optional[str], overall_theme: Optional[str]) -> Tuple[str, str]:
+def derive_type_fields(target_audience: str | None, overall_theme: str | None) -> tuple[str, str]:
     """
     Produce the type code and label for the departure board.
-    
+
     @type target_audience: Optional[str]
     @param target_audience: Poster target audience text
-    
+
     @type overall_theme: Optional[str]
     @param overall_theme: Poster theme used as fallback
-    
+
     @rtype: Tuple[str, str]
     @return: Tuple of (type_code, type_label)
     """
@@ -808,7 +907,7 @@ def derive_type_fields(target_audience: Optional[str], overall_theme: Optional[s
     tokens = [token for token in source.replace("/", " ").replace(",", " ").split() if token]
     if tokens:
         candidate = "".join(token[0] for token in tokens[:3]).upper()
-        if len(candidate) < 3:
+        if len(candidate) < MIN_CANDIDATE_LENGTH:
             candidate = tokens[0][:3].upper().ljust(3, "X")
     else:
         candidate = "GEN"
@@ -821,10 +920,10 @@ def derive_type_fields(target_audience: Optional[str], overall_theme: Optional[s
 def format_price(pricing: Any) -> str:
     """
     Render pricing JSON into a human-friendly string.
-    
+
     @type pricing: Any
     @param pricing: Raw pricing payload from database
-    
+
     @rtype: str
     @return: Display string representing the price
     """
@@ -848,29 +947,33 @@ def format_price(pricing: Any) -> str:
     return str(pricing)
 
 
-def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = None) -> Tuple[TimelineRow, TimelinePanelData]:
+def build_timeline_event(
+    raw_event: dict[str, Any], now: datetime | None = None
+) -> tuple[TimelineRow, TimelinePanelData]:
     """
     Convert a raw database event into table row and panel payloads.
-    
+
     UPDATED (MAK-27): Now uses event_datetime and tag arrays from database.
-    
+
     @type raw_event: Dict[str, Any]
     @param raw_event: Event dictionary returned by `Database.get_timeline_events`
-    
+
     @type now: Optional[datetime]
     @param now: Reference time for deterministic tests
-    
+
     @rtype: Tuple[TimelineRow, TimelinePanelData]
     @return: Row and panel representations sharing identifiers
     """
 
-    reference_now = now or datetime.now(timezone.utc)
-    
+    _reference_now = now or datetime.now(timezone.utc)
+
     # MAK-27: Use structured event_datetime from database
     event_datetime = raw_event.get("event_datetime")
     schedule = derive_schedule(raw_event.get("schedule"), event_datetime=event_datetime)
-    
-    type_code, type_label = derive_type_fields(raw_event.get("target_audience"), raw_event.get("overall_theme"))
+
+    type_code, type_label = derive_type_fields(
+        raw_event.get("target_audience"), raw_event.get("overall_theme")
+    )
 
     title = _normalise_phrase(raw_event.get("title")) or "Untitled Event"
     location = _normalise_phrase(raw_event.get("location")) or "Location TBA"
@@ -879,9 +982,9 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
     if not description:
         description = _normalise_phrase(raw_event.get("atmosphere")) or "Details to be announced."
 
-    performer_payloads: List[TimelinePerformer] = []
-    venue_payload: Optional[TimelineVenue] = None
-    venue_city: Optional[str] = None
+    performer_payloads: list[TimelinePerformer] = []
+    venue_payload: TimelineVenue | None = None
+    venue_city: str | None = None
 
     entities_raw = raw_event.get("entities")
     if isinstance(entities_raw, list):
@@ -901,18 +1004,20 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
         raw_performers = raw_event.get("performers")
         if isinstance(raw_performers, list):
             for name in raw_performers:
-                performer_payloads.append({
-                    "name": str(name),
-                    "entity_type": "Performer",
-                    "social_links": [],
-                    "genres": [],
-                })
+                performer_payloads.append(
+                    {
+                        "name": str(name),
+                        "entity_type": "Performer",
+                        "social_links": [],
+                        "genres": [],
+                    }
+                )
 
     earliest_dt = schedule.get("parsed_datetime")
     sort_key = earliest_dt or schedule["sort_key"]
 
     # Generate URL - prefer slug format when venue city is available
-    poster_id = raw_event.get('poster_id')
+    poster_id = raw_event.get("poster_id")
     if venue_city and title:
         city_slug = create_slug(venue_city)
         event_slug = create_slug(title)
@@ -930,11 +1035,11 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
         "url": event_url,
         "sort_key": sort_key,
     }
-    
+
     # MAK-27: Use tag arrays from database instead of splitting text
     atmosphere_tags = raw_event.get("atmosphere_tags") or []
     audience_tags = raw_event.get("audience_tags") or []
-    
+
     # Backward compatibility: if no tag arrays, split legacy text fields
     if not atmosphere_tags:
         atmosphere_tags = _split_tags(raw_event.get("atmosphere"))
@@ -942,7 +1047,7 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
         audience_tags = _split_tags(raw_event.get("target_audience"))
 
     seen_genres: set[str] = set()
-    genre_tags: List[str] = []
+    genre_tags: list[str] = []
     for performer in performer_payloads:
         for genre in performer.get("genres", []):
             normalised = genre.strip()
@@ -980,16 +1085,16 @@ def build_timeline_event(raw_event: Dict[str, Any], now: Optional[datetime] = No
     return row, panel
 
 
-def choose_default_event(rows: Sequence[TimelineRow], now: Optional[datetime] = None) -> Optional[str]:
+def choose_default_event(rows: Sequence[TimelineRow], now: datetime | None = None) -> str | None:
     """
     Select the identifier for the default hover panel entry.
-    
+
     @type rows: Sequence[TimelineRow]
     @param rows: Timeline rows containing sort keys (sorted newest to oldest)
-    
+
     @type now: Optional[datetime]
     @param now: Reference time for deterministic tests
-    
+
     @rtype: Optional[str]
     @return: Event identifier or None if the sequence is empty
     """
@@ -1006,4 +1111,3 @@ def choose_default_event(rows: Sequence[TimelineRow], now: Optional[datetime] = 
 
     # If no upcoming events, return the most recent past event (first in list)
     return rows[0]["id"]
-

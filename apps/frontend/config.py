@@ -1,15 +1,16 @@
 """Frontend configuration."""
 
-import os
 import logging
+import os
 from typing import Optional
 
 # Load .env file BEFORE any os.getenv() calls
 from dotenv import load_dotenv
+
 load_dotenv()
 
-from pydantic_settings import BaseSettings
-from google.cloud import secretmanager
+from google.cloud import secretmanager  # noqa: E402
+from pydantic_settings import BaseSettings  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -19,13 +20,13 @@ PROJECT_ID = "localpulse-469114"
 def get_secret_from_gcp(secret_name: str, project_id: str = PROJECT_ID) -> Optional[str]:
     """
     Fetch secret from Google Cloud Secret Manager.
-    
+
     @type secret_name: str
     @param secret_name: Name of the secret in Secret Manager
-    
+
     @type project_id: str
     @param project_id: GCP project ID
-    
+
     @rtype: Optional[str]
     @return: Secret value or None if not found
     """
@@ -44,7 +45,7 @@ def get_secret_from_gcp(secret_name: str, project_id: str = PROJECT_ID) -> Optio
 def get_supabase_url() -> Optional[str]:
     """
     Get Supabase URL (from env or Secret Manager).
-    
+
     @rtype: Optional[str]
     @return: Supabase project URL
     """
@@ -57,7 +58,7 @@ def get_supabase_url() -> Optional[str]:
 def get_supabase_anon_key() -> Optional[str]:
     """
     Get Supabase publishable/anon key for frontend (from env or Secret Manager).
-    
+
     @rtype: Optional[str]
     @return: Supabase anon key
     """
@@ -70,7 +71,7 @@ def get_supabase_anon_key() -> Optional[str]:
 def get_supabase_secret_key() -> Optional[str]:
     """
     Get Supabase service role key for backend (from env or Secret Manager).
-    
+
     @rtype: Optional[str]
     @return: Supabase secret key
     """
@@ -83,7 +84,7 @@ def get_supabase_secret_key() -> Optional[str]:
 def get_supabase_database_url() -> Optional[str]:
     """
     Get Supabase database URL (from env or Secret Manager).
-    
+
     @rtype: Optional[str]
     @return: PostgreSQL connection string for Supabase
     """
@@ -96,29 +97,29 @@ def get_supabase_database_url() -> Optional[str]:
 class Settings(BaseSettings):
     """
     Application settings.
-    
+
     @type database_url: str
     @ivar database_url: PostgreSQL connection string (Supabase)
-    
+
     @type gcs_bucket: str
     @ivar gcs_bucket: Google Cloud Storage bucket name for posters
     """
-    
+
     # Database configuration (Supabase)
     database_url: Optional[str] = None
-    
+
     # Google Cloud Storage
     gcs_bucket: str = "localpulse-posters"
-    
+
     # Application
     app_name: str = "Local Pulse"
     site_url: str = os.getenv("SITE_URL", "https://www.localpulse.nl")
     ingestion_api_url: str = os.getenv(
         "INGESTION_API_URL",
-        "https://ingestion-api-940133235587.europe-west1.run.app"  # Production default
+        "https://ingestion-api-940133235587.europe-west1.run.app",  # Production default
     )
     debug: bool = os.getenv("DEBUG", "false").lower() == "true"
-    
+
     class Config:
         env_file = ".env"
         case_sensitive = False
@@ -128,7 +129,7 @@ class Settings(BaseSettings):
 def get_google_places_api_key() -> Optional[str]:
     """
     Get Google Places API key (from env or Secret Manager).
-    
+
     @rtype: Optional[str]
     @return: Google Places API key
     """
@@ -143,33 +144,35 @@ def get_google_places_api_key() -> Optional[str]:
 def get_settings() -> Settings:
     """
     Get application settings with Supabase database URL.
-    
+
     Database URL is loaded from environment variable or GCP Secret Manager.
-    
+
     @rtype: Settings
     @return: Application settings instance
     """
     settings = Settings()
-    
+
     # Get Supabase database URL (env first, then Secret Manager)
     settings.database_url = get_supabase_database_url()
-    
+
     # FORCE LOCAL OVERRIDE for ingestion API
     if os.getenv("LOCAL_MODE") == "true":
         settings.ingestion_api_url = os.getenv("INGESTION_API_URL", "http://localhost:8001")
-        logger.info(f"🏠 LOCAL_MODE detected! Forcing ingestion API URL to: {settings.ingestion_api_url}")
-    
+        logger.info(
+            f"🏠 LOCAL_MODE detected! Forcing ingestion API URL to: {settings.ingestion_api_url}"
+        )
+
     if not settings.database_url:
         raise ValueError(
             "SUPABASE_DATABASE_URL not found. "
             "Set it in .env (local) or GCP Secret Manager (production)."
         )
-    
+
     # Log connection info (masked)
-    if '@' in settings.database_url:
-        host_part = settings.database_url.split('@')[1].split('/')[0]
+    if "@" in settings.database_url:
+        host_part = settings.database_url.split("@")[1].split("/")[0]
         logger.info(f"✅ Database: Supabase ({host_part})")
     else:
         logger.info("✅ Database: Supabase")
-    
+
     return settings

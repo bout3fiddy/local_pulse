@@ -17,13 +17,24 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from apps.enrichment.extractors.google_places_extractor import (
     APIKeyMissingError,
     APIRequestError,
     GooglePlacesExtractor,
     display_places_rich,
+)
+from tests.constants import (
+    API_MAX_RESULTS,
+    DEFAULT_PAGE_SIZE,
+    EXPECTED_RESULT_COUNT_2,
+    EXPECTED_RESULT_COUNT_20,
+    GOOGLE_PLACES_TIMEOUT,
+    TEST_LATITUDE,
+    TEST_LONGITUDE,
+    TEST_RATING,
+    TEST_RATING_COUNT,
 )
 
 
@@ -58,41 +69,37 @@ def sample_places_response():
                 "internationalPhoneNumber": "+1 415-394-7601",
                 "nationalPhoneNumber": "(415) 394-7601",
                 "googleMapsUri": "https://maps.google.com/?cid=12345",
-                "location": {
-                    "latitude": 37.7956,
-                    "longitude": -122.3936
-                },
+                "location": {"latitude": 37.7956, "longitude": -122.3936},
                 "plusCode": {
                     "globalCode": "849VQWVM+R2",
-                    "compoundCode": "QWVM+R2 San Francisco, CA, USA"
+                    "compoundCode": "QWVM+R2 San Francisco, CA, USA",
                 },
                 "currentOpeningHours": {
                     "openNow": True,
                     "periods": [
                         {
                             "open": {"day": 0, "hour": 6, "minute": 0},
-                            "close": {"day": 0, "hour": 20, "minute": 0}
+                            "close": {"day": 0, "hour": 20, "minute": 0},
                         }
-                    ]
+                    ],
                 },
                 "priceLevel": "PRICE_LEVEL_MODERATE",
-                "editorialSummary": {"text": "Specialty coffee roaster with artisanal brewing methods"},
+                "editorialSummary": {
+                    "text": "Specialty coffee roaster with artisanal brewing methods"
+                },
                 "photos": [
                     {"name": "photo1", "widthPx": 400, "heightPx": 300},
-                    {"name": "photo2", "widthPx": 400, "heightPx": 300}
+                    {"name": "photo2", "widthPx": 400, "heightPx": 300},
                 ],
                 "reviews": [
                     {"text": "Great coffee!", "rating": 5},
-                    {"text": "Nice atmosphere", "rating": 4}
+                    {"text": "Nice atmosphere", "rating": 4},
                 ],
-                "paymentOptions": {
-                    "acceptsCreditCards": True,
-                    "acceptsNfc": True
-                },
+                "paymentOptions": {"acceptsCreditCards": True, "acceptsNfc": True},
                 "accessibilityOptions": {
                     "wheelchairAccessibleEntrance": True,
-                    "wheelchairAccessibleParking": False
-                }
+                    "wheelchairAccessibleParking": False,
+                },
             },
             {
                 "id": "ChIJN1t_tDeuEmsRUsoyG83frY5",
@@ -106,11 +113,8 @@ def sample_places_response():
                 "businessStatus": "OPERATIONAL",
                 "websiteUri": "https://ritualcoffee.com",
                 "internationalPhoneNumber": "+1 415-641-1024",
-                "location": {
-                    "latitude": 37.7567,
-                    "longitude": -122.4211
-                }
-            }
+                "location": {"latitude": 37.7567, "longitude": -122.4211},
+            },
         ]
     }
 
@@ -122,7 +126,7 @@ class TestGooglePlacesExtractorInit:
         """Test initialization with API key parameter."""
         extractor = GooglePlacesExtractor(api_key=mock_api_key)
         assert extractor.api_key == mock_api_key
-        assert extractor.timeout == 15.0  # Default timeout
+        assert extractor.timeout == GOOGLE_PLACES_TIMEOUT  # Default timeout
 
     def test_init_with_custom_timeout(self, mock_api_key):
         """Test initialization with custom timeout."""
@@ -130,11 +134,11 @@ class TestGooglePlacesExtractorInit:
         extractor = GooglePlacesExtractor(api_key=mock_api_key, timeout=custom_timeout)
         assert extractor.timeout == custom_timeout
 
-    @patch.dict(os.environ, {'GOOGLE_PLACES_API_KEY': 'env_api_key_123'})
+    @patch.dict(os.environ, {"GOOGLE_PLACES_API_KEY": "env_api_key_123"})
     def test_init_with_env_var_api_key(self):
         """Test initialization using environment variable API key."""
         extractor = GooglePlacesExtractor()
-        assert extractor.api_key == 'env_api_key_123'
+        assert extractor.api_key == "env_api_key_123"
 
     @patch.dict(os.environ, {}, clear=True)
     def test_init_missing_api_key_raises_error(self):
@@ -146,15 +150,17 @@ class TestGooglePlacesExtractorInit:
 
     def test_init_creates_session(self, extractor_with_mock_key):
         """Test that initialization creates requests session."""
-        assert hasattr(extractor_with_mock_key, 'session')
+        assert hasattr(extractor_with_mock_key, "session")
         assert extractor_with_mock_key.session is not None
 
 
 class TestSearchPlaces:
     """Test search_places method functionality."""
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
-    def test_search_places_success(self, mock_post, extractor_with_mock_key, sample_places_response):
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
+    def test_search_places_success(
+        self, mock_post, extractor_with_mock_key, sample_places_response
+    ):
         """Test successful place search."""
         # Arrange
         mock_response = Mock()
@@ -166,13 +172,13 @@ class TestSearchPlaces:
         result = extractor_with_mock_key.search_places("coffee shops in San Francisco")
 
         # Assert
-        assert len(result) == 2
+        assert len(result) == EXPECTED_RESULT_COUNT_2
         assert result[0]["name"] == "Blue Bottle Coffee"
         assert result[0]["address"] == "1 Ferry Building, San Francisco, CA 94111, USA"
-        assert result[0]["rating"] == 4.2
-        assert result[0]["user_rating_count"] == 1205
-        assert result[0]["location"]["latitude"] == 37.7956
-        assert result[0]["location"]["longitude"] == -122.3936
+        assert result[0]["rating"] == TEST_RATING
+        assert result[0]["user_rating_count"] == TEST_RATING_COUNT
+        assert result[0]["location"]["latitude"] == TEST_LATITUDE
+        assert result[0]["location"]["longitude"] == TEST_LONGITUDE
         assert "cafe" in result[0]["types"]
 
         # Test new comprehensive fields
@@ -183,10 +189,13 @@ class TestSearchPlaces:
         assert result[0]["google_maps_uri"] == "https://maps.google.com/?cid=12345"
         assert result[0]["primary_type"] == "cafe"
         assert result[0]["short_address"] == "1 Ferry Building"
-        assert result[0]["editorial_summary"] == "Specialty coffee roaster with artisanal brewing methods"
+        assert (
+            result[0]["editorial_summary"]
+            == "Specialty coffee roaster with artisanal brewing methods"
+        )
         assert result[0]["price_level"] == "PRICE_LEVEL_MODERATE"
-        assert len(result[0]["photos"]) == 2
-        assert len(result[0]["reviews"]) == 2
+        assert len(result[0]["photos"]) == EXPECTED_RESULT_COUNT_2
+        assert len(result[0]["reviews"]) == EXPECTED_RESULT_COUNT_2
         assert result[0]["payment_options"]["acceptsCreditCards"]
         assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"]
 
@@ -198,7 +207,7 @@ class TestSearchPlaces:
         result = extractor_with_mock_key.search_places("   ")
         assert result == []
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_api_error_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that API errors raise APIRequestError."""
         # Arrange
@@ -214,7 +223,7 @@ class TestSearchPlaces:
         assert "API request failed with status 400" in str(exc_info.value)
         assert "Bad Request: Invalid query" in str(exc_info.value)
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_timeout_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that request timeout raises APIRequestError."""
         # Arrange
@@ -226,7 +235,7 @@ class TestSearchPlaces:
 
         assert "API request timeout" in str(exc_info.value)
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_network_error_raises_exception(self, mock_post, extractor_with_mock_key):
         """Test that network errors raise APIRequestError."""
         # Arrange
@@ -239,7 +248,7 @@ class TestSearchPlaces:
         assert "API request failed for query" in str(exc_info.value)
         assert "Network unreachable" in str(exc_info.value)
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_with_custom_parameters(self, mock_post, extractor_with_mock_key):
         """Test search with custom parameters."""
         # Arrange
@@ -253,7 +262,7 @@ class TestSearchPlaces:
             "restaurants",
             max_results=10,
             field_mask="places.displayName,places.rating",
-            include_only_open=True
+            include_only_open=True,
         )
 
         # Assert
@@ -261,17 +270,19 @@ class TestSearchPlaces:
         call_args = mock_post.call_args
 
         # Check headers
-        headers = call_args[1]['headers']
-        assert headers['X-Goog-FieldMask'] == "places.displayName,places.rating"
+        headers = call_args[1]["headers"]
+        assert headers["X-Goog-FieldMask"] == "places.displayName,places.rating"
 
         # Check payload
-        payload = call_args[1]['json']
-        assert payload['textQuery'] == "restaurants"
-        assert payload['maxResultCount'] == 10
-        assert payload['openNow'] is True
+        payload = call_args[1]["json"]
+        assert payload["textQuery"] == "restaurants"
+        assert payload["maxResultCount"] == DEFAULT_PAGE_SIZE
+        assert payload["openNow"] is True
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
-    def test_search_places_max_results_capped_at_api_limit(self, mock_post, extractor_with_mock_key):
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
+    def test_search_places_max_results_capped_at_api_limit(
+        self, mock_post, extractor_with_mock_key
+    ):
         """Test that max_results is capped at API maximum."""
         # Arrange
         mock_response = Mock()
@@ -283,8 +294,8 @@ class TestSearchPlaces:
         extractor_with_mock_key.search_places("restaurants", max_results=50)
 
         # Assert
-        payload = mock_post.call_args[1]['json']
-        assert payload['maxResultCount'] == 20  # API maximum
+        payload = mock_post.call_args[1]["json"]
+        assert payload["maxResultCount"] == API_MAX_RESULTS  # API maximum
 
 
 class TestResponseParsing:
@@ -294,16 +305,16 @@ class TestResponseParsing:
         """Test parsing response with complete place data."""
         result = extractor_with_mock_key._parse_response(sample_places_response)
 
-        assert len(result) == 2
+        assert len(result) == EXPECTED_RESULT_COUNT_2
         place = result[0]
         assert place["name"] == "Blue Bottle Coffee"
         assert place["address"] == "1 Ferry Building, San Francisco, CA 94111, USA"
-        assert place["rating"] == 4.2
-        assert place["user_rating_count"] == 1205
+        assert place["rating"] == TEST_RATING
+        assert place["user_rating_count"] == TEST_RATING_COUNT
         assert place["types"] == ["cafe", "food", "point_of_interest"]
         assert place["business_status"] == "OPERATIONAL"
-        assert place["location"]["latitude"] == 37.7956
-        assert place["location"]["longitude"] == -122.3936
+        assert place["location"]["latitude"] == TEST_LATITUDE
+        assert place["location"]["longitude"] == TEST_LONGITUDE
 
     def test_parse_response_missing_optional_fields(self, extractor_with_mock_key):
         """Test parsing response with missing optional fields."""
@@ -311,7 +322,7 @@ class TestResponseParsing:
             "places": [
                 {
                     "displayName": {"text": "Simple Cafe"},
-                    "formattedAddress": "123 Main St, City, State"
+                    "formattedAddress": "123 Main St, City, State",
                     # Missing rating, userRatingCount, types, etc.
                 }
             ]
@@ -342,22 +353,19 @@ class TestResponseParsing:
         """Test that malformed place data is handled gracefully."""
         response_data = {
             "places": [
-                {
-                    "displayName": {"text": "Good Cafe"},
-                    "formattedAddress": "123 Good St"
-                },
+                {"displayName": {"text": "Good Cafe"}, "formattedAddress": "123 Good St"},
                 {
                     # Malformed data - missing displayName structure
                     "formattedAddress": "456 Bad St"
                 },
                 {
                     "displayName": {"text": "Another Good Cafe"},
-                    "formattedAddress": "789 Another St"
-                }
+                    "formattedAddress": "789 Another St",
+                },
             ]
         }
 
-        with patch('apps.de_onderbuik.extractors.google_places_extractor.logger'):
+        with patch("apps.de_onderbuik.extractors.google_places_extractor.logger"):
             result = extractor_with_mock_key._parse_response(response_data)
 
         # Should process all entries, with empty name for malformed data
@@ -380,37 +388,22 @@ class TestHelperMethods:
         expected_headers = {
             "Content-Type": "application/json",
             "X-Goog-Api-Key": mock_api_key,
-            "X-Goog-FieldMask": field_mask
+            "X-Goog-FieldMask": field_mask,
         }
         assert headers == expected_headers
 
     def test_build_request_payload_basic(self, extractor_with_mock_key):
         """Test basic request payload construction."""
-        payload = extractor_with_mock_key._build_request_payload(
-            "coffee shops",
-            10,
-            False
-        )
+        payload = extractor_with_mock_key._build_request_payload("coffee shops", 10, False)
 
-        expected_payload = {
-            "textQuery": "coffee shops",
-            "maxResultCount": 10
-        }
+        expected_payload = {"textQuery": "coffee shops", "maxResultCount": 10}
         assert payload == expected_payload
 
     def test_build_request_payload_with_open_now(self, extractor_with_mock_key):
         """Test request payload with openNow filter."""
-        payload = extractor_with_mock_key._build_request_payload(
-            "restaurants",
-            15,
-            True
-        )
+        payload = extractor_with_mock_key._build_request_payload("restaurants", 15, True)
 
-        expected_payload = {
-            "textQuery": "restaurants",
-            "maxResultCount": 15,
-            "openNow": True
-        }
+        expected_payload = {"textQuery": "restaurants", "maxResultCount": 15, "openNow": True}
         assert payload == expected_payload
 
     def test_build_request_payload_max_results_capped(self, extractor_with_mock_key):
@@ -418,18 +411,18 @@ class TestHelperMethods:
         payload = extractor_with_mock_key._build_request_payload(
             "places",
             100,  # Above API limit
-            False
+            False,
         )
 
-        assert payload["maxResultCount"] == 20  # API maximum
+        assert payload["maxResultCount"] == API_MAX_RESULTS  # API maximum
 
 
 class TestRichDisplayFunctionality:
     """Test Rich display functionality."""
 
-    @patch('apps.de_onderbuik.utils.rich_utils.print_panel')
-    @patch('apps.de_onderbuik.utils.rich_utils.get_console')
-    def test_display_places_rich_with_places(self, mock_get_console, mock_print_panel):
+    @patch("apps.de_onderbuik.utils.rich_utils.print_panel")
+    @patch("apps.de_onderbuik.utils.rich_utils.get_console")
+    def test_display_places_rich_with_places(self, mock_get_console, _mock_print_panel):
         """Test Rich display with places data."""
         mock_get_console.return_value = None  # Force fallback path
 
@@ -452,11 +445,11 @@ class TestRichDisplayFunctionality:
                 "photos": [{"name": "photo1"}],
                 "reviews": [{"text": "Great!", "rating": 5}],
                 "accessibility_options": {"wheelchairAccessibleEntrance": True},
-                "payment_options": {"acceptsCreditCards": True, "acceptsNfc": True}
+                "payment_options": {"acceptsCreditCards": True, "acceptsNfc": True},
             }
         ]
 
-        with patch('builtins.print') as mock_print:
+        with patch("builtins.print") as mock_print:
             display_places_rich(places, "test query")
 
             # Assert fallback prints were used
@@ -465,13 +458,13 @@ class TestRichDisplayFunctionality:
             assert any("Found 1 places" in text for text in printed_texts)
             assert any("Test Place" in text for text in printed_texts)
 
-    @patch('apps.de_onderbuik.utils.rich_utils.print_panel')
-    @patch('apps.de_onderbuik.utils.rich_utils.get_console')
-    def test_display_places_rich_empty_results(self, mock_get_console, mock_print_panel):
+    @patch("apps.de_onderbuik.utils.rich_utils.print_panel")
+    @patch("apps.de_onderbuik.utils.rich_utils.get_console")
+    def test_display_places_rich_empty_results(self, mock_get_console, _mock_print_panel):
         """Test Rich display with empty results."""
         mock_get_console.return_value = None  # Force fallback path
 
-        with patch('builtins.print') as mock_print:
+        with patch("builtins.print") as mock_print:
             display_places_rich([], "empty query")
 
             mock_print.assert_called()
@@ -482,7 +475,7 @@ class TestRichDisplayFunctionality:
 class TestPerformanceAndEdgeCases:
     """Test performance boundaries and edge cases."""
 
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_large_response_handling(self, mock_post, extractor_with_mock_key):
         """Test handling of large API responses."""
         # Create response with maximum number of places
@@ -495,7 +488,7 @@ class TestPerformanceAndEdgeCases:
                     "userRatingCount": i * 10,
                     "types": ["establishment"],
                     "businessStatus": "OPERATIONAL",
-                    "location": {"latitude": 37.7 + i/1000, "longitude": -122.4 + i/1000}
+                    "location": {"latitude": 37.7 + i / 1000, "longitude": -122.4 + i / 1000},
                 }
                 for i in range(20)  # API maximum
             ]
@@ -510,21 +503,23 @@ class TestPerformanceAndEdgeCases:
         result = extractor_with_mock_key.search_places("test query")
 
         # Assert
-        assert len(result) == 20
+        assert len(result) == EXPECTED_RESULT_COUNT_20
         assert all(place["name"].startswith("Place") for place in result)
 
-    @pytest.mark.parametrize("query_length,expected_success", [
-        ("a", True),  # Very short query
-        ("a" * 100, True),  # Long query
-        ("coffee shops in San Francisco with outdoor seating and wifi", True),  # Descriptive query
-    ])
-    @patch('apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post')
+    @pytest.mark.parametrize(
+        "query_length,expected_success",
+        [
+            ("a", True),  # Very short query
+            ("a" * 100, True),  # Long query
+            (
+                "coffee shops in San Francisco with outdoor seating and wifi",
+                True,
+            ),  # Descriptive query
+        ],
+    )
+    @patch("apps.de_onderbuik.extractors.google_places_extractor.requests.Session.post")
     def test_search_places_various_query_lengths(
-        self,
-        mock_post,
-        extractor_with_mock_key,
-        query_length,
-        expected_success
+        self, mock_post, extractor_with_mock_key, query_length, expected_success
     ):
         """Test search with various query lengths."""
         mock_response = Mock()
@@ -544,46 +539,54 @@ def test_main_function_with_valid_query():
     """Test main function CLI interface with valid query."""
     test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py", "test coffee shop"]
 
-    with patch.object(sys, 'argv', test_args):
-        with patch('apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
-            mock_extractor = Mock()
-            mock_extractor.search_places.return_value = [
-                {
-                    "name": "Test Coffee Shop",
-                    "address": "123 Test St",
-                    "rating": 4.5,
-                    "user_rating_count": 100,
-                    "types": ["cafe", "food"],
-                    "business_status": "OPERATIONAL",
-                    "location": {"latitude": 37.7749, "longitude": -122.4194},
-                    "website": "https://testcoffeeshop.com"
-                }
-            ]
-            mock_extractor_class.return_value = mock_extractor
+    with (
+        patch.object(sys, "argv", test_args),
+        patch(
+            "apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor"
+        ) as mock_extractor_class,
+    ):
+        mock_extractor = Mock()
+        mock_extractor.search_places.return_value = [
+            {
+                "name": "Test Coffee Shop",
+                "address": "123 Test St",
+                "rating": 4.5,
+                "user_rating_count": 100,
+                "types": ["cafe", "food"],
+                "business_status": "OPERATIONAL",
+                "location": {"latitude": 37.7749, "longitude": -122.4194},
+                "website": "https://testcoffeeshop.com",
+            }
+        ]
+        mock_extractor_class.return_value = mock_extractor
 
-            with (
-                patch('apps.de_onderbuik.utils.rich_utils.print_panel') as mock_print_panel,
-                patch('apps.de_onderbuik.utils.rich_utils.get_console') as mock_get_console,
-            ):
-                mock_console = Mock()
-                mock_get_console.return_value = mock_console
+        with (
+            patch("apps.de_onderbuik.utils.rich_utils.print_panel") as mock_print_panel,
+            patch("apps.de_onderbuik.utils.rich_utils.get_console") as mock_get_console,
+        ):
+            mock_console = Mock()
+            mock_get_console.return_value = mock_console
 
-                from apps.enrichment.extractors.google_places_extractor import main
-                main()
+            from apps.enrichment.extractors.google_places_extractor import main
 
-                # Verify rich components used for output
-                assert mock_print_panel.call_count >= 2
-                assert mock_get_console.call_count >= 1
-                assert mock_console.print.call_count >= 1
+            main()
+
+            # Verify rich components used for output
+            assert mock_print_panel.call_count >= 2
+            assert mock_get_console.call_count >= 1
+            assert mock_console.print.call_count >= 1
 
 
 def test_main_function_with_invalid_args():
     """Test main function with invalid arguments."""
-    test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py"]  # Missing query argument
+    test_args = [
+        "apps/de_onderbuik/extractors/google_places_extractor.py"
+    ]  # Missing query argument
 
-    with patch.object(sys, 'argv', test_args):
+    with patch.object(sys, "argv", test_args):
         with pytest.raises(SystemExit) as exc_info:
             from apps.de_onderbuik.extractors.google_places_extractor import main
+
             main()
 
         assert exc_info.value.code == 1
@@ -593,15 +596,20 @@ def test_main_function_with_api_error():
     """Test main function handling API errors."""
     test_args = ["apps/de_onderbuik/extractors/google_places_extractor.py", "test query"]
 
-    with patch.object(sys, 'argv', test_args):
-        with patch('apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor') as mock_extractor_class:
-            mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
+    with (
+        patch.object(sys, "argv", test_args),
+        patch(
+            "apps.de_onderbuik.extractors.google_places_extractor.GooglePlacesExtractor"
+        ) as mock_extractor_class,
+    ):
+        mock_extractor_class.side_effect = APIKeyMissingError("API key missing")
 
-            with pytest.raises(SystemExit) as exc_info, patch('builtins.print'):
-                from apps.enrichment.extractors.google_places_extractor import main
-                main()
+        with pytest.raises(SystemExit) as exc_info, patch("builtins.print"):
+            from apps.enrichment.extractors.google_places_extractor import main
 
-            assert exc_info.value.code == 1
+            main()
+
+        assert exc_info.value.code == 1
 
 
 if __name__ == "__main__":

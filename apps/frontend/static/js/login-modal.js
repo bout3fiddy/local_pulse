@@ -168,7 +168,8 @@
                 //     showEmailForm();
                 //     break;
                 default:
-                    console.warn(`[LoginModal] Provider ${provider} not yet implemented`);
+                    // Provider not yet implemented
+                    break;
             }
         } catch (error) {
             console.error('[LoginModal] Login failed:', error);

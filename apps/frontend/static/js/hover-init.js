@@ -81,7 +81,6 @@ const init = () => {
       });
     });
 
-    console.log('✅ Hover animations initialized');
   } catch (error) {
     console.error('❌ Error initializing hover animations:', error);
   }

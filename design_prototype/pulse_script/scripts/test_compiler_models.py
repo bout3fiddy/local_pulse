@@ -15,16 +15,16 @@ import json
 import os
 import sys
 import time
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
-from dotenv import load_dotenv
-import requests
 import asyncpg
+import requests
+from dotenv import load_dotenv
 
 load_dotenv()
 
@@ -58,21 +58,24 @@ class ModelResult:
 def load_prompt() -> str:
     """Load the compiler prompt from the prompts folder."""
     prompt_path = Path(__file__).parent.parent / "prompts" / "compiler_agent_prompt.md"
-    with open(prompt_path, "r") as f:
+    with open(prompt_path) as f:
         return f.read()
 
 
 async def get_context_document(poster_id: str) -> Optional[str]:
     """Fetch context document from local database."""
-    db_url = os.getenv('DATABASE_URL_LOCAL') or os.getenv('DATABASE_URL')
+    db_url = os.getenv("DATABASE_URL_LOCAL") or os.getenv("DATABASE_URL")
     conn = await asyncpg.connect(db_url)
     try:
-        row = await conn.fetchrow("""
-            SELECT context_document 
-            FROM vision_analysis 
+        row = await conn.fetchrow(
+            """
+            SELECT context_document
+            FROM vision_analysis
             WHERE poster_id = $1
-        """, poster_id)
-        return row['context_document'] if row else None
+        """,
+            poster_id,
+        )
+        return row["context_document"] if row else None
     finally:
         await conn.close()
 
@@ -87,39 +90,28 @@ def call_openrouter(model_id: str, system_prompt: str, user_message: str) -> dic
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "HTTP-Referer": "https://github.com/local-pulse/local-pulse",
-        "X-Title": "Pulse Script Compiler Test"
+        "X-Title": "Pulse Script Compiler Test",
     }
 
     payload = {
         "model": model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message}
+            {"role": "user", "content": user_message},
         ],
         "max_tokens": 4096,
         "temperature": 0.3,
     }
 
     start_time = time.time()
-    response = requests.post(
-        OPENROUTER_BASE_URL,
-        headers=headers,
-        json=payload,
-        timeout=120
-    )
+    response = requests.post(OPENROUTER_BASE_URL, headers=headers, json=payload, timeout=120)
     latency = time.time() - start_time
 
     if response.status_code != 200:
-        return {
-            "error": f"Status {response.status_code}: {response.text}",
-            "latency": latency
-        }
+        return {"error": f"Status {response.status_code}: {response.text}", "latency": latency}
 
     data = response.json()
-    return {
-        "data": data,
-        "latency": latency
-    }
+    return {"data": data, "latency": latency}
 
 
 def test_model(model_config: dict, system_prompt: str, context_doc: str) -> ModelResult:
@@ -132,44 +124,44 @@ def test_model(model_config: dict, system_prompt: str, context_doc: str) -> Mode
 
 {context_doc}"""
 
-    result = call_openrouter(model_config['id'], system_prompt, user_message)
+    result = call_openrouter(model_config["id"], system_prompt, user_message)
 
     if "error" in result:
         return ModelResult(
-            model_id=model_config['id'],
-            model_name=model_config['name'],
+            model_id=model_config["id"],
+            model_name=model_config["name"],
             output="",
             input_tokens=0,
             output_tokens=0,
             input_cost=0,
             output_cost=0,
             total_cost=0,
-            latency_seconds=result['latency'],
-            error=result['error']
+            latency_seconds=result["latency"],
+            error=result["error"],
         )
 
-    data = result['data']
-    usage = data.get('usage', {})
-    input_tokens = usage.get('prompt_tokens', 0)
-    output_tokens = usage.get('completion_tokens', 0)
+    data = result["data"]
+    usage = data.get("usage", {})
+    input_tokens = usage.get("prompt_tokens", 0)
+    output_tokens = usage.get("completion_tokens", 0)
 
     # Calculate costs
-    input_cost = (input_tokens / 1_000_000) * model_config['input_cost']
-    output_cost = (output_tokens / 1_000_000) * model_config['output_cost']
+    input_cost = (input_tokens / 1_000_000) * model_config["input_cost"]
+    output_cost = (output_tokens / 1_000_000) * model_config["output_cost"]
     total_cost = input_cost + output_cost
 
-    output_text = data['choices'][0]['message']['content'] if data.get('choices') else ""
+    output_text = data["choices"][0]["message"]["content"] if data.get("choices") else ""
 
     return ModelResult(
-        model_id=model_config['id'],
-        model_name=model_config['name'],
+        model_id=model_config["id"],
+        model_name=model_config["name"],
         output=output_text,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         input_cost=input_cost,
         output_cost=output_cost,
         total_cost=total_cost,
-        latency_seconds=result['latency']
+        latency_seconds=result["latency"],
     )
 
 
@@ -179,7 +171,7 @@ def print_result(result: ModelResult):
         print(f"\n❌ ERROR: {result.error}")
         return
 
-    print(f"\n📊 Stats:")
+    print("\n📊 Stats:")
     print(f"   Input tokens:  {result.input_tokens:,}")
     print(f"   Output tokens: {result.output_tokens:,}")
     print(f"   Input cost:    ${result.input_cost:.6f}")
@@ -200,12 +192,16 @@ def print_comparison_table(results: list[ModelResult]):
     print(f"{'='*80}")
 
     # Header
-    print(f"\n{'Model':<30} {'In Tok':>10} {'Out Tok':>10} {'Cost':>12} {'Latency':>10} {'Status':>10}")
+    print(
+        f"\n{'Model':<30} {'In Tok':>10} {'Out Tok':>10} {'Cost':>12} {'Latency':>10} {'Status':>10}"
+    )
     print("-" * 82)
 
     for r in results:
         status = "✅ OK" if not r.error else "❌ FAIL"
-        print(f"{r.model_name:<30} {r.input_tokens:>10,} {r.output_tokens:>10,} ${r.total_cost:>10.6f} {r.latency_seconds:>9.2f}s {status:>10}")
+        print(
+            f"{r.model_name:<30} {r.input_tokens:>10,} {r.output_tokens:>10,} ${r.total_cost:>10.6f} {r.latency_seconds:>9.2f}s {status:>10}"
+        )
 
     # Totals
     total_cost = sum(r.total_cost for r in results if not r.error)
@@ -247,18 +243,20 @@ async def main():
             print_result(result)
         except Exception as e:
             print(f"\n❌ Exception testing {model_config['name']}: {e}")
-            results.append(ModelResult(
-                model_id=model_config['id'],
-                model_name=model_config['name'],
-                output="",
-                input_tokens=0,
-                output_tokens=0,
-                input_cost=0,
-                output_cost=0,
-                total_cost=0,
-                latency_seconds=0,
-                error=str(e)
-            ))
+            results.append(
+                ModelResult(
+                    model_id=model_config["id"],
+                    model_name=model_config["name"],
+                    output="",
+                    input_tokens=0,
+                    output_tokens=0,
+                    input_cost=0,
+                    output_cost=0,
+                    total_cost=0,
+                    latency_seconds=0,
+                    error=str(e),
+                )
+            )
 
     # Print comparison
     print_comparison_table(results)
@@ -266,16 +264,23 @@ async def main():
     # Save full outputs to file
     output_path = Path(__file__).parent / "compiler_test_results.json"
     with open(output_path, "w") as f:
-        json.dump([{
-            "model_id": r.model_id,
-            "model_name": r.model_name,
-            "input_tokens": r.input_tokens,
-            "output_tokens": r.output_tokens,
-            "total_cost": r.total_cost,
-            "latency_seconds": r.latency_seconds,
-            "output": r.output,
-            "error": r.error
-        } for r in results], f, indent=2)
+        json.dump(
+            [
+                {
+                    "model_id": r.model_id,
+                    "model_name": r.model_name,
+                    "input_tokens": r.input_tokens,
+                    "output_tokens": r.output_tokens,
+                    "total_cost": r.total_cost,
+                    "latency_seconds": r.latency_seconds,
+                    "output": r.output,
+                    "error": r.error,
+                }
+                for r in results
+            ],
+            f,
+            indent=2,
+        )
 
     print(f"\n💾 Full results saved to: {output_path}")
 

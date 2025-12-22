@@ -13,8 +13,8 @@ from apps.frontend.repositories.event_repository import EventRepository
 from apps.frontend.repositories.performer_repository import PerformerRepository
 
 __all__ = [
-    'PartialUpdateBuilder',
-    'UpdateField',
-    'EventRepository',
-    'PerformerRepository',
+    "PartialUpdateBuilder",
+    "UpdateField",
+    "EventRepository",
+    "PerformerRepository",
 ]

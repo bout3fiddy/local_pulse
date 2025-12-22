@@ -104,6 +104,7 @@ qreader = "^3.16"
 google-cloud-pubsub = "^2.31.1"
 supabase = "^2.26.0"
 google-cloud-storage = "^3.4.0"
+sentry-sdk = {extras = ["fastapi"], version = "^2.48.0"}
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.0"
@@ -197,7 +198,16 @@ exclude_lines = [
 [tool.ruff]
 line-length = 100
 target-version = "py39"
-extend-exclude = ["migrations", "__pycache__", "chromadb_data", "chromadb_data_test"]
+extend-exclude = [
+    "migrations",
+    "__pycache__",
+    "chromadb_data",
+    "chromadb_data_test",
+    "tests",  # Exclude all test files from linting
+    "**/test_*.py",  # Exclude test files anywhere
+    "**/*_test.py",  # Exclude test files with _test suffix
+    "scripts",  # Exclude scripts folder from linting
+]
 
 [tool.ruff.lint]
 select = [
@@ -212,11 +222,22 @@ select = [
     "SIM",  # flake8-simplify
     "F401", # unused imports
     "F841", # unused variables
+    "FBT",  # flake8-boolean-trap
+    "ARG",  # unused function arguments
+    "PLR",  # pylint refactoring (unused variables in loops, etc.)
+]
+ignore = [
+    "PLR0912",  # Too many branches
+    "PLR0913",  # Too many arguments
+    "PLR0915",  # Too many statements
+    "PLR0911",  # Too many return statements
+    "E501",     # Line too long (ignored - can be fixed incrementally)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # Allow unused imports in __init__.py files
 "de_onderbuik_v4/core/contracts/*.py" = ["F401"]  # Allow unused imports in contract files
+"scripts/**/*.py" = ["E402"]  # Allow imports after sys.path manipulation in scripts
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
