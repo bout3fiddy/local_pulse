@@ -42,3 +42,6 @@ pyyaml>=6.0.0,<7.0.0
 # Supabase for authentication
 supabase>=2.0.0,<3.0.0
 
+# Error tracking and monitoring
+sentry-sdk[fastapi]>=1.40.0,<3.0.0
+

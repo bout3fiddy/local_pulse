@@ -15,7 +15,7 @@ echo "🚀 Building and deploying frontend..."
 docker buildx build --platform linux/amd64 \
   -t ${IMAGE_NAME} \
   -f deploy/Dockerfile.frontend . \
-  --push
+  --push --provenance=false
 
 echo "🚀 Deploying to Cloud Run..."
 

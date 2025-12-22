@@ -29,3 +29,6 @@ supabase>=2.26.0,<3.0.0
 # HTTP client (needed by GooglePlacesExtractor in edit routes)
 requests>=2.31.0,<3.0.0
 
+# Error tracking and monitoring
+sentry-sdk[fastapi]>=1.40.0,<3.0.0
+
