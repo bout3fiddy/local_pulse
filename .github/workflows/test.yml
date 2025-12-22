@@ -83,10 +83,10 @@ jobs:
       - name: Test imports
         run: |
           poetry run python -c "
-          import local_pulse
+          import apps
           print('✅ Module imports successfully')
-          from local_pulse.services.query_parser import parse_conversational_query
-          print('✅ Services import successfully')
+          from apps.shared import image_ingestor
+          print('✅ Shared modules import successfully')
           "
 
       - name: Run tests

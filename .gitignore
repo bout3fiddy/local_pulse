@@ -64,6 +64,8 @@ outputs/
 *.json
 !example/*.json
 !greptile.json
+!package.json
+!package-lock.json
 batch_results.json
 temp_*
 tmp_*
