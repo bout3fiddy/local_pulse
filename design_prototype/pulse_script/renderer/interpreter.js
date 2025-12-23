@@ -95,26 +95,21 @@ const PulseInterpreter = {
      * @param {string} text - Text containing entity references or links
      * @param {Object} options - Processing options
      * @param {boolean} options.entityAsLink - Render entities as yellow bold links instead of chips
-     * @returns {string} Text with entity chips/links and links rendered
+     * @returns {string} Text with entity links and links rendered
      */
     processEntities(text, options = {}) {
         const { entityAsLink = false } = options;
         
-        // First process entity references
+        // First process entity references - ALL entities become simple anchor links
         let result = text.replace(this.ENTITY_PATTERN, (match, name, type) => {
             const escapedName = this.escapeHtml(name);
             const escapedType = this.escapeHtml(type);
             
-            // In lineup/paragraph context, render as yellow bold link
-            if (entityAsLink) {
-                return `<span class="entity-link" data-entity-type="${escapedType}" data-entity-name="${escapedName}">${escapedName}</span>`;
-            }
+            // Create anchor ID from entity name (lowercase, hyphenated)
+            const anchorId = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
             
-            if (type === 'venue') {
-                return `<span class="expanded-venue-inline" data-entity-type="${escapedType}" data-entity-name="${escapedName}">🏛 ${escapedName.toUpperCase()}</span>`;
-            }
-            
-            return `<span class="entity-chip" data-entity-type="${escapedType}" data-entity-name="${escapedName}">${escapedName}</span>`;
+            // All entities render as simple inline anchor links (cyan, bold)
+            return `<a href="#entity-${anchorId}" class="entity-ref" data-entity-type="${escapedType}" data-entity-name="${escapedName}">${escapedName}</a>`;
         });
         
         // Then process any remaining markdown links that weren't converted
@@ -310,9 +305,12 @@ const PulseInterpreter = {
                 return `<div class="url-marquee"><a href="${self.escapeHtml(trimmed)}" target="_blank">${self.escapeHtml(trimmed)}</a></div>`;
             }
 
-            // Process entities in regular paragraphs
-            const processed = self.processEntities(text);
-            // Add --long class for paragraphs over 200 chars (justify text)
+            // Parse inline tokens (emphasis, strong, links, etc.) then process entities
+            // This ensures *text* becomes <em>text</em> before entity processing
+            const parsedInline = this.parser.parseInline(tokens);
+            const processed = self.processEntities(parsedInline);
+            
+            // Add --long class for paragraphs over 200 chars
             const longClass = text.length > 200 ? ' expanded-event-description--long' : '';
             return `<div class="expanded-event-description${longClass}">${processed}</div>`;
         };
@@ -497,13 +495,11 @@ const PulseInterpreter = {
          * Detect CTAs and entity references
          */
         renderer.link = function({ href, title, text }) {
-            // Check for entity reference
+            // Check for entity reference - render as simple anchor link
             if (href.startsWith('@')) {
                 const entityType = href.substring(1);
-                if (entityType === 'venue') {
-                    return `<span class="expanded-venue-inline" data-entity-type="${self.escapeHtml(entityType)}" data-entity-name="${self.escapeHtml(text)}">🏛 ${self.escapeHtml(text.toUpperCase())}</span>`;
-                }
-                return `<span class="entity-chip" data-entity-type="${self.escapeHtml(entityType)}" data-entity-name="${self.escapeHtml(text)}">${self.escapeHtml(text)}</span>`;
+                const anchorId = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                return `<a href="#entity-${self.escapeHtml(anchorId)}" class="entity-ref" data-entity-type="${self.escapeHtml(entityType)}" data-entity-name="${self.escapeHtml(text)}">${self.escapeHtml(text)}</a>`;
             }
 
             // Check for Spotify link - render as embed instead of icon
@@ -819,11 +815,14 @@ const PulseInterpreter = {
                 const enhancedContent = this.injectInlineGenreTags(entity.content);
                 const origin = this.extractOrigin(entity.content);
                 
-                html += '<div class="expanded-entity-card">';
-                
                 // Render title with origin inline
                 const nameMatch = entity.content.match(/^#\s*(.+)$/m);
                 const entityName = nameMatch ? nameMatch[1].trim() : entity.name;
+                
+                // Create anchor ID for linking
+                const anchorId = entityName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                
+                html += `<div class="expanded-entity-card" id="entity-${this.escapeHtml(anchorId)}">`;
                 
                 html += `<div class="expanded-entity-title-row">`;
                 html += `<h2 class="expanded-event-title">◆ ${this.escapeHtml(entityName.toUpperCase())}</h2>`;
