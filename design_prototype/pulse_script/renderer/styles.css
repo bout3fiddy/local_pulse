@@ -252,9 +252,17 @@ body {
     hyphens: auto;
 }
 
-/* Justify only for longer paragraphs (4+ lines / ~300 chars) */
+/* Long paragraphs - left-aligned is better for web readability
+   Justify creates ugly rivers with:
+   - Narrow columns (<700px)
+   - Monospace fonts  
+   - Inline elements (tags, links)
+   
+   Reference: https://practicaltypography.com/justified-text.html */
 .expanded-event-description--long {
-    text-align: justify;
+    text-align: left;
+    hyphens: auto;
+    -webkit-hyphens: auto;
 }
 
 /* Bio/Quote variants */
@@ -582,20 +590,21 @@ body {
     overflow-wrap: break-word;
 }
 
-/* Inline genre tags within artist description */
-.expanded-genre-inline {
-    display: inline;
+/* Inline genre tags within artist description - see main definition below */
+.expanded-genre-tag.expanded-genre-inline {
+    display: inline-block; /* Prevents justify from affecting internal spacing */
     padding: 0.2em 0.5em;
     margin-right: 0.4em;
     border-radius: 0;
     font-size: var(--font-size-sm);
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: normal;
     vertical-align: baseline;
     line-height: inherit;
     white-space: nowrap;
     border-width: 1px;
     border-style: solid;
+    word-spacing: normal; /* Reset any inherited word-spacing */
 }
 
 /* Rotating colors for inline genre tags */
@@ -1108,19 +1117,22 @@ a:hover {
 
 /* ============================================================================
    INLINE GENRE TAGS - Colorful rotating palette
+   Use inline-block to prevent justify from stretching word spacing inside tags
    ============================================================================ */
 .expanded-genre-inline {
-    display: inline;
+    display: inline-block; /* Prevents justify from affecting internal spacing */
     padding: 0.2em 0.5em;
     margin-right: 0.4em;
     border-radius: 0;
     font-family: var(--font-mono);
     font-size: var(--font-size-sm);
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: normal;
     vertical-align: baseline;
     border: 1px solid;
     text-transform: lowercase;
+    word-spacing: normal; /* Reset any inherited word-spacing */
+    white-space: nowrap; /* Keep tag text together */
 }
 
 /* Rotating color palette for inline genre tags */
@@ -1344,27 +1356,21 @@ a:hover {
 }
 
 /* ============================================================================
-   ENTITY CHIPS (Clickable inline entity references)
+   ENTITY REFERENCES (Simple inline anchor links to entity cards)
+   Clean, inline links that don't disrupt text flow
    ============================================================================ */
-.entity-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.2em 0.6em;
-    background: rgba(149, 230, 203, 0.1);
-    border: 1px solid var(--accent-cyan);
+.entity-ref {
     color: var(--accent-cyan);
-    font-size: 0.9em;
-    font-weight: 600;
-    border-radius: 0;
-    cursor: pointer;
-    transition: var(--transition-base);
+    font-weight: 700;
     text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+    /* Inline element - flows naturally with text */
 }
 
-.entity-chip:hover {
-    background: var(--accent-cyan);
-    color: var(--bg-primary);
-    transform: translateY(-1px);
+.entity-ref:hover {
+    color: var(--accent-green);
+    text-decoration: underline;
 }
 
 /* ============================================================================
@@ -1434,8 +1440,41 @@ a:hover {
     font-weight: 700;
 }
 
-.expanded-content-inner em {
-    font-style: italic;
+/* ============================================================================
+   EMPHASIS WORDS - Bold + Rotating Color Palette
+   Uses production design system accent colors for visual variety
+   Applied to all em tags within the render target (main content + entity cards)
+   ============================================================================ */
+#render-target em {
+    font-style: normal !important; /* Override default italic */
+    font-weight: 700;
+    /* Default color - cyan */
+    color: var(--accent-cyan);
+}
+
+/* Rotating colors for emphasis words - matches production design system */
+#render-target em:nth-of-type(6n+1) {
+    color: var(--accent-cyan); /* #95e6cb */
+}
+
+#render-target em:nth-of-type(6n+2) {
+    color: var(--accent-purple); /* #d4bfff */
+}
+
+#render-target em:nth-of-type(6n+3) {
+    color: var(--accent-green); /* #8bd49c */
+}
+
+#render-target em:nth-of-type(6n+4) {
+    color: var(--accent-yellow); /* #ffcb6b */
+}
+
+#render-target em:nth-of-type(6n+5) {
+    color: var(--accent-blue); /* #59c2ff */
+}
+
+#render-target em:nth-of-type(6n) {
+    color: var(--accent-red); /* #f07178 */
 }
 
 /* ============================================================================

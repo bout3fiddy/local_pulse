@@ -3,7 +3,7 @@
 Select a poster from the database by context document length.
 
 Purpose:
-    Queries the database for top 5 posters ranked by context_document length,
+    Queries the database for top 20 posters ranked by context_document length,
     displays them to the user, and returns the selected poster's context document.
     Alternatively, if a poster_id is provided as an argument, it directly fetches
     that poster's context document without showing the selection menu.
@@ -12,7 +12,7 @@ Usage:
     python select_poster.py [poster_id]
     
     If poster_id is provided, it directly fetches that poster's context document.
-    If no poster_id is provided, it shows the top 5 posters for selection.
+    If no poster_id is provided, it shows the top 20 posters for selection.
 """
 
 import asyncio
@@ -147,7 +147,8 @@ async def main():
             eprint(f"✅ Found context document ({len(context_doc):,} characters)")
             sys.stderr.flush()
             
-            # Output context document to stdout (for file redirection)
+            # Output poster_id on first line, then context document (for file redirection)
+            print(f"POSTER_ID:{poster_id_arg}")
             print(context_doc, end="")
             sys.stdout.flush()
             return
@@ -155,19 +156,19 @@ async def main():
             eprint(f"❌ Error fetching context document: {e}")
             sys.exit(1)
     
-    # Interactive mode: show top 5 and let user select
+    # Interactive mode: show top 20 and let user select
     eprint("=" * 80)
     eprint("SELECT POSTER BY CONTEXT DOCUMENT LENGTH")
     eprint("=" * 80)
     eprint()
 
-    # Get top 5 posters
-    eprint("📋 Fetching top 5 posters by context document length...")
+    # Get top 20 posters
+    eprint("📋 Fetching top 20 posters by context document length...")
     sys.stderr.flush()
     try:
         eprint("   Connecting to database...")
         sys.stderr.flush()
-        posters = await get_top_posters_by_context_length(limit=5)
+        posters = await get_top_posters_by_context_length(limit=20)
         eprint(f"   ✅ Found {len(posters)} posters")
         sys.stderr.flush()
     except Exception as e:
@@ -181,16 +182,16 @@ async def main():
 
     # Display posters
     eprint()
-    eprint("Top 5 posters:")
+    eprint(f"Top {len(posters)} posters:")
     eprint("-" * 80)
     for i, poster in enumerate(posters, 1):
-        eprint(f"{i}. Poster ID: {poster['poster_id']} ({poster['context_length']:,} chars)")
+        eprint(f"{i:2d}. Poster ID: {poster['poster_id']} ({poster['context_length']:,} chars)")
 
     # Get user selection
     eprint("-" * 80)
     while True:
         try:
-            choice = input("Select a poster (1-5): ").strip()
+            choice = input(f"Select a poster (1-{len(posters)}): ").strip()
             choice_num = int(choice)
             if 1 <= choice_num <= len(posters):
                 selected_poster = posters[choice_num - 1]
@@ -213,7 +214,8 @@ async def main():
         eprint(f"❌ No context document found for poster {selected_poster['poster_id']}")
         sys.exit(1)
 
-    # Output context document to stdout (for file redirection)
+    # Output poster_id on first line, then context document (for file redirection)
+    print(f"POSTER_ID:{selected_poster['poster_id']}")
     print(context_doc, end="")
     sys.stdout.flush()
 
