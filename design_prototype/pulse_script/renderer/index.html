@@ -3,21 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pulse Script - Poster Card Prototype</title>
+    <title>Pulse Markdown - Event Card Prototype</title>
     <link rel="stylesheet" href="styles.css">
-    <link href="https://fonts.cdnfonts.com/css/berkeley-mono" rel="stylesheet">
+    <!-- Berkeley Mono font loaded via @font-face in styles.css -->
 </head>
 <body>
     <div id="render-target"></div>
 
+    <!-- Dependencies -->
+    <script src="vendor/marked.min.js"></script>
+    
+    <!-- Pulse Markdown System -->
     <script src="sample-data.js"></script>
-    <script src="parser.js"></script>
     <script src="primitives.js"></script>
+    <script src="interpreter.js"></script>
     <script src="renderer.js"></script>
     
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            PulseRenderer.mount(SAMPLE_PULSE_SCRIPT, '#render-target');
+            PulseRenderer.mount(SAMPLE_MARKDOWN, '#render-target');
         });
     </script>
 </body>

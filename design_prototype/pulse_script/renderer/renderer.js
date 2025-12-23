@@ -1,213 +1,111 @@
 /**
- * Pulse Script Renderer - Card Edition
+ * PulseRenderer
+ * 
+ * Orchestrates the rendering of Markdown documents into the Pulse aesthetic.
+ * Uses PulseInterpreter to enhance standard Markdown with rich components.
+ * 
+ * This is the main entry point for rendering event documents.
+ * 
+ * @module PulseRenderer
  */
 
 const PulseRenderer = {
-    render(script) {
-        const parsed = PulseParser.parse(script);
-        PulsePrimitives.setEntityDocs(parsed.entities);
-        
-        let html = '<div class="pulse-card">';
-        
-        // Single Column Content Stream
-        html += this.renderDocument(parsed.event);
-        
-        html += '</div>'; // end card
-        
-        return html;
-    },
-
-    renderDocument(blocks) {
-        let html = '';
-        let i = 0;
-
-        while (i < blocks.length) {
-            const block = blocks[i];
-
-            // Grouping: Title followed by Subtitle and ALL Tags
-            if (block.type === 'text' && block.modifier === 'title') {
-                let groupHtml = '<div class="pulse-header-group">';
-                groupHtml += this.renderBlock(block);
-                
-                let j = i + 1;
-                let tagsFound = false;
-                
-                // Collect subsequent Subtitle and all Tags into this same div
-                while (j < blocks.length) {
-                    const next = blocks[j];
-                    if (next.type === 'text' && next.modifier === 'subtitle') {
-                        groupHtml += this.renderBlock(next);
-                        j++;
-                    } else if (next.type === 'tag') {
-                        // Group multiple tags if they appear together
-                        if (!tagsFound) {
-                            groupHtml += '<div class="pulse-tags">';
-                            tagsFound = true;
-                        }
-                        const category = next.category || 'generic';
-                        next.values.forEach(v => {
-                            groupHtml += `<span class="pulse-tag pulse-tag--${category}">${PulsePrimitives.escapeHtml(v)}</span>`;
-                        });
-                        j++;
-                    } else {
-                        break;
-                    }
-                }
-                
-                if (tagsFound) {
-                    groupHtml += '</div>';
-                }
-                
-                groupHtml += '</div>';
-                html += groupHtml;
-                i = j;
-                continue;
-            }
-
-            // Fallback for Subtitle grouping if no title preceded it
-            if (block.type === 'text' && block.modifier === 'subtitle') {
-                let groupHtml = '<div class="pulse-header-group">';
-                groupHtml += this.renderBlock(block);
-                
-                let j = i + 1;
-                let tagsFound = false;
-                while (j < blocks.length && blocks[j].type === 'tag') {
-                    if (!tagsFound) {
-                        groupHtml += '<div class="pulse-tags">';
-                        tagsFound = true;
-                    }
-                    const tb = blocks[j];
-                    const category = tb.category || 'generic';
-                    tb.values.forEach(v => {
-                        groupHtml += `<span class="pulse-tag pulse-tag--${category}">${PulsePrimitives.escapeHtml(v)}</span>`;
-                    });
-                    j++;
-                }
-                if (tagsFound) groupHtml += '</div>';
-                groupHtml += '</div>';
-                html += groupHtml;
-                i = j;
-                continue;
-            }
-
-            html += this.renderBlock(block);
-            i++;
+    /**
+     * Render a Markdown document to HTML.
+     * Handles both simple Markdown and documents with entity sections.
+     * 
+     * @param {string} markdown - Raw Markdown text
+     * @returns {string} HTML string matching Pulse production layout
+     */
+    render(markdown) {
+        if (!markdown) {
+            return '<div class="expanded-content-inner"><div class="expanded-event-description">No content</div></div>';
         }
-        return html;
+
+        // Use the interpreter to render the full document
+        return PulseInterpreter.renderDocument(markdown);
     },
 
-    renderBlock(block) {
-        if (!block) return '';
-        switch (block.type) {
-            case 'text': return PulsePrimitives.text(block);
-            case 'tag': return PulsePrimitives.tag(block);
-            case 'value': return PulsePrimitives.value(block);
-            case 'time': return PulsePrimitives.time(block);
-            case 'link': return PulsePrimitives.link(block);
-            case 'media': return PulsePrimitives.media(block);
-            case 'entity': return PulsePrimitives.entity(block);
-            case 'venue': return PulsePrimitives.venue(block);
-            case 'block': return PulsePrimitives.block(block, (child) => this.renderBlock(child));
-            default: return '';
+    /**
+     * Render just the main content without entity cards.
+     * Useful for previews or compact views.
+     * 
+     * @param {string} markdown - Raw Markdown text
+     * @returns {string} HTML string
+     */
+    renderMain(markdown) {
+        if (!markdown) {
+            return '<div class="expanded-event-description">No content</div>';
         }
+
+        const { main } = PulseInterpreter.parseDocument(markdown);
+        return `<div class="expanded-content-inner">${PulseInterpreter.render(main)}</div>`;
     },
 
-    renderEntityDocument(entity) {
-        let html = '<div class="pulse-entity-doc">';
-        html += this.renderDocument(entity.doc);
-        html += '</div>';
-        return html;
+    /**
+     * Mount the renderer to a DOM element.
+     * Renders the Markdown and inserts into the target container.
+     * 
+     * @param {string} markdown - Raw Markdown text
+     * @param {string|Element} container - Container element or CSS selector
+     */
+    mount(markdown, container) {
+        const el = typeof container === 'string' 
+            ? document.querySelector(container) 
+            : container;
+        
+        if (!el) {
+            return;
+        }
+        
+        el.innerHTML = this.render(markdown);
+        
+        // Set up entity chip click handlers
+        this.setupEntityHandlers(el);
     },
 
-    mount(script, container) {
-        const el = typeof container === 'string' ? document.querySelector(container) : container;
-        if (!el) return;
-        el.innerHTML = this.render(script);
-        this.attachEventHandlers(el);
-    },
-
-    attachEventHandlers(container) {
-        container.querySelectorAll('.pulse-entity').forEach(chip => {
+    /**
+     * Set up click handlers for entity chips.
+     * When clicked, entities could open a modal or navigate.
+     * 
+     * @param {Element} container - Container element with entity chips
+     */
+    setupEntityHandlers(container) {
+        const chips = container.querySelectorAll('.entity-chip, .expanded-venue-inline');
+        
+        chips.forEach(chip => {
+            chip.style.cursor = 'pointer';
             chip.addEventListener('click', (e) => {
-                const name = chip.textContent.trim();
-                this.showEntityCard(name);
+                const entityType = chip.dataset.entityType;
+                const entityName = chip.dataset.entityName;
+                
+                // Scroll to entity card if it exists
+                const entityCards = container.querySelectorAll('.expanded-entity-card');
+                for (const card of entityCards) {
+                    const title = card.querySelector('.expanded-event-title');
+                    if (title && title.textContent.trim().toUpperCase() === entityName.toUpperCase()) {
+                        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        card.style.boxShadow = '0 0 20px var(--accent-cyan)';
+                        setTimeout(() => {
+                            card.style.boxShadow = '';
+                        }, 2000);
+                        return;
+                    }
+                }
+                
+                // Dispatch custom event for external handling
+                const event = new CustomEvent('pulse:entity-click', {
+                    detail: { type: entityType, name: entityName },
+                    bubbles: true
+                });
+                chip.dispatchEvent(event);
             });
         });
-    },
-
-    showEntityCard(name) {
-        const entityData = PulsePrimitives.entityDocs[name.toLowerCase()];
-        if (!entityData) return;
-
-        // Create card if not exists
-        let card = document.querySelector('.pulse-entity-card');
-        if (!card) {
-            card = document.createElement('div');
-            card.className = 'pulse-entity-card';
-            document.body.appendChild(card);
-        }
-
-        // Special rendering for Entity Card: Group Title, Tags, and Links
-        const doc = entityData.doc;
-        const title = doc.find(b => b.type === 'text' && b.modifier === 'title');
-        const tags = doc.filter(b => b.type === 'tag');
-        const links = doc.find(b => b.type === 'block' && b.blockType === 'links');
-        const bio = doc.find(b => b.type === 'text' && b.modifier === 'bio');
-        const media = doc.find(b => b.type === 'media');
-        
-        // Everything else
-        const others = doc.filter(b => 
-            b !== title && 
-            !tags.includes(b) && 
-            b !== links && 
-            b !== bio && 
-            b !== media &&
-            b.blockType !== 'highlights' // Filter out highlights/slop
-        );
-
-        let groupHtml = '<div class="pulse-header-group">';
-        if (title) groupHtml += PulsePrimitives.text(title);
-        
-        groupHtml += '<div class="meta-row">';
-        if (tags.length > 0) {
-            groupHtml += '<div class="pulse-tags">';
-            tags.forEach(t => {
-                const cat = t.category || 'generic';
-                t.values.forEach(v => {
-                    groupHtml += `<span class="pulse-tag pulse-tag--${cat}">${PulsePrimitives.escapeHtml(v)}</span>`;
-                });
-            });
-            groupHtml += '</div>';
-        }
-        
-        if (links && links.children.length > 0) {
-            groupHtml += '<div class="pulse-block pulse-block--links">';
-            links.children.forEach(link => {
-                groupHtml += PulsePrimitives.link(link, true); // True for compact mode
-            });
-            groupHtml += '</div>';
-        }
-        groupHtml += '</div>'; // end meta-row
-        groupHtml += '</div>'; // end header-group
-
-        card.innerHTML = `
-            <button class="pulse-entity-card-close" onclick="this.parentElement.classList.remove('is-active')">CLOSE [ESC]</button>
-            ${groupHtml}
-            ${bio ? PulsePrimitives.text(bio) : ''}
-            ${media ? PulsePrimitives.media(media) : ''}
-            ${this.renderDocument(others)}
-        `;
-        card.classList.add('is-active');
-
-        // Close on ESC
-        const escHandler = (e) => {
-            if (e.key === 'Escape') {
-                card.classList.remove('is-active');
-                document.removeEventListener('keydown', escHandler);
-            }
-        };
-        document.addEventListener('keydown', escHandler);
     }
 };
 
-if (typeof module !== 'undefined' && module.exports) { module.exports = PulseRenderer; }
+// Export for module systems
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = PulseRenderer;
+}
+window.PulseRenderer = PulseRenderer;
