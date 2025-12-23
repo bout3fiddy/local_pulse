@@ -11,10 +11,30 @@ RESULTS_FILE="$SCRIPTS_DIR/compiler_test_results.json"
 echo "🔄 Refreshing Pulse Script sample data..."
 echo ""
 
-# Run the compiler test script
-echo "📝 Running compiler test..."
+# Step 1: Select poster from database and save context document to temp file
+echo "📋 Selecting poster from database..."
 cd "$SCRIPTS_DIR"
-python3 test_compiler_models.py
+CONTEXT_TEMP_FILE=$(mktemp)
+# Run with unbuffered Python output
+# Prompts go to stderr (visible to user), context document goes to stdout (file)
+python3 -u select_poster.py > "$CONTEXT_TEMP_FILE"
+SELECT_EXIT_CODE=$?
+
+if [ $SELECT_EXIT_CODE -ne 0 ] || [ ! -s "$CONTEXT_TEMP_FILE" ]; then
+    echo "❌ Error: Failed to select poster or get context document"
+    rm -f "$CONTEXT_TEMP_FILE"
+    exit 1
+fi
+
+CONTEXT_LENGTH=$(wc -c < "$CONTEXT_TEMP_FILE" | tr -d ' ')
+echo ""
+echo "📝 Compiling Pulse Script from context document..."
+echo "   Context document length: $CONTEXT_LENGTH characters"
+echo ""
+
+# Step 2: Run the compiler with the selected context document (pass temp file path)
+python3 test_compiler_models.py "$CONTEXT_TEMP_FILE"
+rm -f "$CONTEXT_TEMP_FILE"
 
 # Check if results file exists
 if [ ! -f "$RESULTS_FILE" ]; then
