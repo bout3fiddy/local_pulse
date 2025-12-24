@@ -73,6 +73,12 @@ class UpdatePosterRequest(BaseModel):
     art_styles: Optional[list[str]] = None
 
 
+class UpdatePulseScriptRequest(BaseModel):
+    """Request model for updating Pulse Script."""
+
+    compiled_pulse_script: str
+
+
 @router.get("/api/poster/{poster_id}/can-edit")
 async def can_edit_poster(poster_id: str, user_email: str = Depends(verify_auth_token)):
     """
@@ -610,3 +616,59 @@ async def replace_poster_image(
     except Exception as e:
         logger.error(f"Error replacing image: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to replace image: {str(e)}") from e
+
+
+@router.put("/api/events/{poster_id}/pulse-script")
+async def update_pulse_script(
+    poster_id: str,
+    request: UpdatePulseScriptRequest,
+    user_email: str = Depends(verify_auth_token),
+):
+    """
+    Update the Pulse Script for a poster.
+
+    @type poster_id: str
+    @param poster_id: UUID of the poster
+
+    @type request: UpdatePulseScriptRequest
+    @param request: Request containing new Pulse Script
+
+    @type user_email: str
+    @param user_email: User email from auth token
+
+    @rtype: JSONResponse
+    @return: Success status
+    """
+    try:
+        # Verify ownership
+        can_edit = await db.verify_poster_ownership(poster_id, user_email)
+        if not can_edit:
+            raise HTTPException(
+                status_code=403, detail="You do not have permission to edit this poster"
+            )
+
+        async with db.pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE posters
+                SET compiled_pulse_script = $1,
+                    last_edited_by = $2,
+                    last_edited_at = NOW(),
+                    updated_at = NOW()
+                WHERE poster_id = $3
+                """,
+                request.compiled_pulse_script,
+                user_email,
+                poster_id,
+            )
+
+        logger.info(f"✅ Updated Pulse Script for poster {poster_id} by {user_email}")
+        return JSONResponse(content={"status": "success", "poster_id": poster_id})
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating Pulse Script: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail=f"Failed to update Pulse Script: {str(e)}"
+        ) from e

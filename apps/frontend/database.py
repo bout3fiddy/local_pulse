@@ -596,7 +596,7 @@ class Database:
                 LEFT JOIN entities ven ON p.poster_id = ven.poster_id
                     AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
                     AND (ven.confidence IS NULL OR ven.confidence >= $1)
-                WHERE p.status = 'enriched'
+                WHERE p.status IN ('enriched', 'compiled')
                     AND (v.is_safe IS NULL OR v.is_safe = true)
             """,
                 CONFIDENCE_THRESHOLD,
@@ -780,7 +780,7 @@ class Database:
                         FROM posters p
                         JOIN events e ON p.poster_id = e.poster_id
                         LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                        WHERE p.status = 'enriched'
+                        WHERE p.status IN ('enriched', 'compiled')
                             AND (v.is_safe IS NULL OR v.is_safe = true)
                         ORDER BY
                             p.poster_id,
@@ -1066,6 +1066,7 @@ class Database:
                     p.website_url, p.website_source,
                     p.user_provided_urls, p.ticketing_url,
                     p.enriched_at, p.uploaded_by,
+                    p.compiled_pulse_script,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
                     e.location, e.performers,
@@ -1082,7 +1083,7 @@ class Database:
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.poster_id = $1
-                    AND p.status = 'enriched'
+                    AND p.status IN ('enriched', 'compiled')
                     AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY e.event_datetime NULLS LAST, e.event_id
                 LIMIT 1
@@ -1187,6 +1188,7 @@ class Database:
             ticketing_url=event_row.get("ticketing_url"),
             enriched_at=event_row.get("enriched_at"),
             uploaded_by=event_row.get("uploaded_by"),
+            compiled_pulse_script=event_row.get("compiled_pulse_script"),
         )
 
         # Parse pricing
@@ -1429,6 +1431,7 @@ class Database:
                     p.website_url, p.website_source,
                     p.user_provided_urls, p.ticketing_url,
                     p.enriched_at, p.uploaded_by,
+                    p.compiled_pulse_script,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
                     e.location, e.performers, e.pricing,
@@ -1445,7 +1448,7 @@ class Database:
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.poster_id = ANY($1)
-                    AND p.status = 'enriched'
+                    AND p.status IN ('enriched', 'compiled')
                     AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY p.poster_id, e.event_datetime NULLS LAST, e.event_id
             """,
@@ -1553,6 +1556,7 @@ class Database:
                     p.website_url, p.website_source,
                     p.user_provided_urls, p.ticketing_url,
                     p.enriched_at,
+                    p.compiled_pulse_script,
                     e.event_id, e.title, e.description,
                     e.schedule, e.event_datetime, e.event_datetimes,
                     e.location, e.performers,
@@ -1570,7 +1574,7 @@ class Database:
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.status = 'enriched'
+                WHERE p.status IN ('enriched', 'compiled')
                 AND e.title IS NOT NULL
                 ORDER BY
                     CASE WHEN e.event_datetime IS NOT NULL

@@ -276,6 +276,7 @@ class Poster(BaseModel):
     vision_completed_at: Optional[datetime] = None
     enriched_at: Optional[datetime] = None
     uploaded_by: Optional[str] = None
+    compiled_pulse_script: Optional[str] = None
 
 
 class EventDetail(BaseModel):

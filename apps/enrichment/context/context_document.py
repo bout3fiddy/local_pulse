@@ -22,6 +22,8 @@ Structure:
     3. EXTERNAL CONTEXT - LLM-synthesized content from scraped URLs
     4. ENTITIES - List of identified entities with their types
     5. NOTABLE CLUES - Important details found on the poster
+    6. SPOTIFY - Enrichment data from Spotify API (added in Stage 2)
+    7. GOOGLE_PLACES - Enrichment data from Google Places API (added in Stage 2)
 
 Usage:
     from apps.enrichment.context.context_document import ContextDocumentBuilder
@@ -33,6 +35,14 @@ Usage:
         scraped_content="...",
         enriched_entities=[...]
     )
+
+    # After enrichment, append external data:
+    from apps.enrichment.context.context_document import (
+        append_spotify_section,
+        append_google_places_section,
+    )
+    context_doc = append_spotify_section(context_doc, "Artist Name", spotify_data)
+    context_doc = append_google_places_section(context_doc, "Venue Name", places_data)
 
 Performance Notes:
     - Building: < 10ms (string operations only)
@@ -594,3 +604,236 @@ def build_context_document(
         website_url=website_url,
         event_page_content=event_page_content,
     )
+
+
+# =============================================================================
+# ENRICHMENT SECTION FORMATTERS
+# =============================================================================
+# These functions append external enrichment data to an existing context document.
+# Called during Stage 2 (Entity Enrichment) after Spotify/Google Places lookups.
+# =============================================================================
+
+
+def append_spotify_section(
+    context_doc: str,
+    entity_name: str,
+    spotify_data: dict[str, Any],
+) -> str:
+    """
+    Append Spotify enrichment data as a structured section to context document.
+
+    Creates a clearly marked section with artist URL, embed URL, genres,
+    top tracks, and popularity metrics that the LLM compiler can use.
+
+    @param context_doc: Existing context document to append to
+    @type context_doc: str
+    @param entity_name: Name of the artist/entity this data belongs to
+    @type entity_name: str
+    @param spotify_data: Spotify API response data from SpotifyExtractor
+    @type spotify_data: Dict[str, Any]
+    @return: Context document with Spotify section appended
+    @rtype: str
+
+    Example spotify_data structure (from SpotifyExtractor.get_artist_details):
+        {
+            "id": "abc123",
+            "name": "Artist Name",
+            "external_urls": {"spotify": "https://open.spotify.com/artist/..."},
+            "embed_urls": {"spotify_embed": "https://open.spotify.com/embed/artist/..."},
+            "genres": ["jazz", "soul"],
+            "followers": {"total": 50000},
+            "popularity": 65,
+            "top_tracks": {"tracks": [{"name": "Track 1", ...}, ...]},
+            "albums": {"items": [{"name": "Album 1", ...}, ...]}
+        }
+    """
+    if not spotify_data:
+        logger.debug(f"No Spotify data to append for entity: {entity_name}")
+        return context_doc
+
+    # Extract key fields with safe defaults
+    external_urls = spotify_data.get("external_urls", {})
+    embed_urls = spotify_data.get("embed_urls", {})
+    spotify_url = external_urls.get("spotify", "")
+    embed_url = embed_urls.get("spotify_embed", "")
+
+    # If no embed URL but we have the main URL, construct it
+    if not embed_url and spotify_url:
+        embed_url = spotify_url.replace("open.spotify.com/", "open.spotify.com/embed/")
+
+    genres = spotify_data.get("genres", [])
+    followers = spotify_data.get("followers", {})
+    if isinstance(followers, dict):
+        follower_count = followers.get("total", 0)
+    else:
+        follower_count = followers if isinstance(followers, int) else 0
+
+    popularity = spotify_data.get("popularity", 0)
+
+    # Extract top tracks
+    top_tracks_data = spotify_data.get("top_tracks", {})
+    if isinstance(top_tracks_data, dict):
+        tracks = top_tracks_data.get("tracks", [])
+    elif isinstance(top_tracks_data, list):
+        tracks = top_tracks_data
+    else:
+        tracks = []
+
+    # Format top tracks (limit to 5)
+    track_lines = []
+    for track in tracks[:5]:
+        track_name = track.get("name", "Unknown")
+        track_popularity = track.get("popularity", 0)
+        album_info = track.get("album", {})
+        album_name = album_info.get("name", "") if isinstance(album_info, dict) else ""
+
+        if album_name:
+            track_lines.append(
+                f"  - {track_name} (from *{album_name}*, popularity: {track_popularity})"
+            )
+        else:
+            track_lines.append(f"  - {track_name} (popularity: {track_popularity})")
+
+    tracks_text = "\n".join(track_lines) if track_lines else "  (no top tracks available)"
+
+    # Build the section
+    section_parts = [
+        f"\n\n=== SPOTIFY: {entity_name} ===",
+    ]
+
+    if spotify_url:
+        section_parts.append(f"Artist URL: {spotify_url}")
+    if embed_url:
+        section_parts.append(f"Embed URL: {embed_url}")
+    if genres:
+        section_parts.append(f"Genres: {', '.join(genres)}")
+
+    section_parts.append(f"Top Tracks:\n{tracks_text}")
+
+    if follower_count > 0:
+        section_parts.append(f"Followers: {follower_count:,}")
+    if popularity > 0:
+        section_parts.append(f"Popularity: {popularity}/100")
+
+    section = "\n".join(section_parts)
+
+    logger.debug(f"Appended Spotify section for {entity_name}: {len(section)} chars")
+    return context_doc + section
+
+
+def append_google_places_section(
+    context_doc: str,
+    venue_name: str,
+    places_data: dict[str, Any],
+) -> str:
+    """
+    Append Google Places enrichment data as a structured section to context document.
+
+    Creates a clearly marked section with venue address, website, phone,
+    rating, and Google Maps link that the LLM compiler can use.
+
+    @param context_doc: Existing context document to append to
+    @type context_doc: str
+    @param venue_name: Name of the venue this data belongs to
+    @type venue_name: str
+    @param places_data: Google Places API response data from GooglePlacesExtractor
+    @type places_data: Dict[str, Any]
+    @return: Context document with Google Places section appended
+    @rtype: str
+
+    Example places_data structure (from GooglePlacesExtractor.search_places):
+        {
+            "id": "ChIJ...",
+            "name": "Venue Name",
+            "address": "123 Main St, City, Country",
+            "website": "https://venue.com",
+            "phone_international": "+31 20 123 4567",
+            "rating": 4.5,
+            "user_rating_count": 250,
+            "google_maps_uri": "https://maps.google.com/?cid=...",
+            "editorial_summary": "A popular music venue...",
+            "types": ["night_club", "bar", "establishment"]
+        }
+    """
+    if not places_data:
+        logger.debug(f"No Google Places data to append for venue: {venue_name}")
+        return context_doc
+
+    # Extract key fields with safe defaults
+    address = places_data.get("address", "") or places_data.get("formattedAddress", "")
+    website = places_data.get("website", "") or places_data.get("websiteUri", "")
+    phone = places_data.get("phone_international", "") or places_data.get(
+        "internationalPhoneNumber", ""
+    )
+    rating = places_data.get("rating", 0)
+    review_count = places_data.get("user_rating_count", 0) or places_data.get("userRatingCount", 0)
+    google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get("googleMapsUri", "")
+    editorial_summary = places_data.get("editorial_summary", "")
+    venue_types = places_data.get("types", [])
+
+    # Build the section
+    section_parts = [
+        f"\n\n=== GOOGLE_PLACES: {venue_name} ===",
+    ]
+
+    if address:
+        section_parts.append(f"Address: {address}")
+    if website:
+        section_parts.append(f"Website: {website}")
+    if phone:
+        section_parts.append(f"Phone: {phone}")
+    if rating > 0:
+        if review_count > 0:
+            section_parts.append(f"Rating: {rating}/5 ({review_count} reviews)")
+        else:
+            section_parts.append(f"Rating: {rating}/5")
+    if google_maps_uri:
+        section_parts.append(f"Google Maps: {google_maps_uri}")
+    if editorial_summary:
+        section_parts.append(f"Description: {editorial_summary}")
+    if venue_types:
+        # Format types nicely (replace underscores, title case)
+        formatted_types = [t.replace("_", " ").title() for t in venue_types[:5]]
+        section_parts.append(f"Type: {', '.join(formatted_types)}")
+
+    section = "\n".join(section_parts)
+
+    logger.debug(f"Appended Google Places section for {venue_name}: {len(section)} chars")
+    return context_doc + section
+
+
+def append_enrichment_sections(
+    context_doc: str,
+    enrichments: list[dict[str, Any]],
+) -> str:
+    """
+    Append multiple enrichment sections to a context document.
+
+    Convenience function for batch appending enrichment data from various sources.
+
+    @param context_doc: Existing context document to append to
+    @type context_doc: str
+    @param enrichments: List of enrichment dictionaries with 'type', 'name', and 'data'
+    @type enrichments: List[Dict[str, Any]]
+    @return: Context document with all enrichment sections appended
+    @rtype: str
+
+    Example enrichments:
+        [
+            {"type": "spotify", "name": "Artist Name", "data": {...}},
+            {"type": "google_places", "name": "Venue Name", "data": {...}},
+        ]
+    """
+    for enrichment in enrichments:
+        enrichment_type = enrichment.get("type", "").lower()
+        entity_name = enrichment.get("name", "Unknown")
+        data = enrichment.get("data", {})
+
+        if enrichment_type == "spotify":
+            context_doc = append_spotify_section(context_doc, entity_name, data)
+        elif enrichment_type == "google_places":
+            context_doc = append_google_places_section(context_doc, entity_name, data)
+        else:
+            logger.warning(f"Unknown enrichment type: {enrichment_type} for {entity_name}")
+
+    return context_doc

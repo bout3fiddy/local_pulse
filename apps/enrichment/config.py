@@ -52,8 +52,10 @@ class WorkerConfig:
     spotify_client_secret: Optional[str] = None
     google_kg_api_key: Optional[str] = None
     tavily_api_key: Optional[str] = None
-    exa_api_key: Optional[str] = None
-    web_search_provider: str = "exa"
+    # DEPRECATED: Exa/web search removed for cost optimization
+    # Enrichment now uses only Spotify + Google Places
+    exa_api_key: Optional[str] = None  # Kept for backwards compatibility
+    web_search_provider: str = "none"  # Changed from "exa" - web search disabled
 
     def __post_init__(self):
         """Validate required configuration."""
@@ -66,6 +68,9 @@ class WorkerConfig:
     def get_enabled_providers(self) -> list[str]:
         """
         Get list of enabled enrichment providers based on available API keys.
+
+        Note: Exa/web search has been removed for cost optimization.
+        Only Spotify and Google Places are supported now.
 
         @return: List of provider names
         """
@@ -80,11 +85,9 @@ class WorkerConfig:
         if self.google_kg_api_key:
             providers.append("google_kg")
 
-        if self.tavily_api_key:
-            providers.append("tavily")
-
-        if self.exa_api_key:
-            providers.append("exa")
+        # NOTE: Exa/Tavily web search removed for cost optimization
+        # if self.exa_api_key:
+        #     providers.append("exa")
 
         return providers
 
