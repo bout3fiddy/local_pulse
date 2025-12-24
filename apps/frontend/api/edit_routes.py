@@ -672,3 +672,67 @@ async def update_pulse_script(
         raise HTTPException(
             status_code=500, detail=f"Failed to update Pulse Script: {str(e)}"
         ) from e
+
+
+@router.get("/api/spotify/search")
+async def search_spotify_artists(query: str, limit: int = 10):
+    """
+    Search for artists on Spotify.
+
+    @type query: str
+    @param query: Artist name to search for
+
+    @type limit: int
+    @param limit: Maximum number of results (default: 10, max: 20)
+
+    @rtype: JSONResponse
+    @return: List of matching artists with metadata
+    """
+    try:
+        from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+
+        if not query or not query.strip():
+            raise HTTPException(status_code=400, detail="Query parameter is required")
+
+        # Limit maximum results
+        limit = min(limit, 20)
+
+        # Initialize Spotify extractor
+        extractor = SpotifyExtractor()
+
+        # Search for artists
+        artists = extractor.search_artists(query.strip(), limit=limit)
+
+        if not artists:
+            return JSONResponse(content={"artists": []})
+
+        # Format results for frontend
+        results = []
+        for artist in artists:
+            # Get artist images
+            images = artist.get("images", [])
+            image_url = images[0]["url"] if images else None
+
+            # Get genres
+            genres = artist.get("genres", [])
+
+            results.append(
+                {
+                    "id": artist.get("id"),
+                    "name": artist.get("name"),
+                    "url": artist.get("external_urls", {}).get("spotify"),
+                    "image_url": image_url,
+                    "followers": artist.get("followers", {}).get("total", 0),
+                    "popularity": artist.get("popularity", 0),
+                    "genres": genres[:3],  # Limit to 3 genres for display
+                }
+            )
+
+        return JSONResponse(content={"artists": results})
+
+    except ImportError as e:
+        logger.error("SpotifyExtractor not available")
+        raise HTTPException(status_code=503, detail="Spotify search service not available") from e
+    except Exception as e:
+        logger.error(f"Error searching Spotify: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to search Spotify: {str(e)}") from e

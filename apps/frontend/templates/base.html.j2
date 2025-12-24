@@ -23,7 +23,8 @@
     <!-- Expanded Poster Card - Modular CSS (order matters) -->
     <link rel="stylesheet" href="/static/css/expanded-poster/base.css?v=1">
     <link rel="stylesheet" href="/static/css/expanded-poster/pulse-render.css?v=1">
-    <link rel="stylesheet" href="/static/css/expanded-poster/edit-mode.css?v=1">
+    <!-- Edit mode CSS (DEPRECATED - legacy inline editing styles) -->
+    <!-- <link rel="stylesheet" href="/static/css/expanded-poster/edit-mode.css?v=1"> -->
     <!-- Cropper.js for image cropping -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <!-- GSAP for animations -->
@@ -187,9 +188,13 @@
     <script src="/static/js/pulse-script/primitives.js"></script>
     <script src="/static/js/pulse-script/interpreter.js"></script>
     <script src="/static/js/pulse-script/renderer.js"></script>
-    
+
+    <!-- Utilities (URL helpers, autocomplete widgets) -->
+    <script src="/static/js/utils/url-utils.js"></script>
+    <script src="/static/js/utils/autocomplete.js"></script>
+
     <!-- Pulse Script Editor (split-view markdown editor) -->
-    <script src="/static/js/pulse-editor.js"></script>
+    <script src="/static/js/expanded-poster/pulse-editor.js"></script>
     
     <!-- Server Configuration (JSON data, not executable) -->
     <script type="application/json" id="app-config">
@@ -217,10 +222,10 @@
     
     <!-- Likes system (heart button) -->
     <script src="/static/js/likes.js"></script>
-    
-    <!-- Edit mode functionality -->
-    <script src="/static/js/edit-mode.js"></script>
-    
+
+    <!-- Edit mode functionality (DEPRECATED - replaced by Pulse Script Editor) -->
+    <!-- <script src="/static/js/edit-mode.js"></script> -->
+
     <script src="/static/js/upload-modal.js"></script>
 </body>
 </html>
