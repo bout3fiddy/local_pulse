@@ -6,12 +6,15 @@ This script:
 1) Gets all poster IDs from the database
 2) Clears enrichment data for each poster
 3) Runs Stage 2 (pre-enrichment) and Stage 3 (deep enrichment)
-4) Shows progress and summary statistics
+4) Compiles Pulse Scripts for each poster
+5) Shows progress and summary statistics
 
 Usage:
-    python scripts/rerun_all_enrichment.py
-    python scripts/rerun_all_enrichment.py --limit 10  # Only process first 10 posters
-    python scripts/rerun_all_enrichment.py --status enriched  # Only re-enrich already enriched posters
+    python scripts/batch/rerun_all_enrichment.py
+    python scripts/batch/rerun_all_enrichment.py --limit 10  # Only process first 10 posters
+    python scripts/batch/rerun_all_enrichment.py --status enriched  # Only re-enrich already enriched posters
+    python scripts/batch/rerun_all_enrichment.py --compile-only  # Skip enrichment, just compile
+    python scripts/batch/rerun_all_enrichment.py --skip-compile  # Skip Pulse Script compilation
 """
 
 import argparse
@@ -20,7 +23,10 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from apps.enrichment.compiler import PulseScriptCompiler
 
 # Add project root to path
 project_root = Path(__file__).parent.parent.parent
@@ -29,9 +35,7 @@ sys.path.insert(0, str(project_root))
 # Set LOCAL_MODE before importing
 os.environ["LOCAL_MODE"] = "true"
 
-from apps.enrichment.config import load_config
-from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+# Import database first - other imports done lazily after pool creation
 from apps.ingestion.core.database import get_database_pool
 
 logging.basicConfig(
@@ -40,7 +44,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-async def clear_enrichment_data(poster_id: str, db_pool):
+async def clear_enrichment_data(poster_id: str, db_pool: Any) -> None:
     """
     Clear entities, events, vision_analysis, and cost metrics for the poster.
 
@@ -73,7 +77,7 @@ async def clear_enrichment_data(poster_id: str, db_pool):
 
 
 async def get_all_poster_ids(
-    db_pool, status_filter: Optional[str] = None, limit: Optional[int] = None
+    db_pool: Any, status_filter: Optional[str] = None, limit: Optional[int] = None
 ) -> list[str]:
     """
     Get all poster IDs from database.
@@ -89,7 +93,7 @@ async def get_all_poster_ids(
     """
     async with db_pool.acquire() as conn:
         query = "SELECT poster_id FROM posters"
-        params = []
+        params: list[Any] = []
 
         if status_filter:
             query += " WHERE status = $1"
@@ -106,7 +110,11 @@ async def get_all_poster_ids(
 
 
 async def rerun_enrichment_for_poster(
-    poster_id: str, db_pool, enrichment_config
+    poster_id: str,
+    db_pool: Any,
+    enrichment_config: Any,
+    compiler: Optional["PulseScriptCompiler"] = None,
+    compile_only: bool = False,
 ) -> tuple[bool, Optional[str]]:
     """
     Rerun enrichment for a single poster.
@@ -117,26 +125,41 @@ async def rerun_enrichment_for_poster(
     @type db_pool: asyncpg.Pool
     @param enrichment_config: Enrichment configuration
     @type enrichment_config: WorkerConfig
+    @param compiler: Optional PulseScriptCompiler instance
+    @type compiler: Optional[PulseScriptCompiler]
+    @param compile_only: If True, skip enrichment and only compile
+    @type compile_only: bool
     @return: Tuple of (success, error_message)
     @rtype: tuple[bool, Optional[str]]
     """
     try:
-        # Clear existing enrichment data
-        await clear_enrichment_data(poster_id, db_pool)
+        if not compile_only:
+            # Clear existing enrichment data
+            await clear_enrichment_data(poster_id, db_pool)
 
-        # Run Stage 2 (Pre-Enrichment)
-        pre_enricher = PreEnrichmentProcessor(db_pool, enrichment_config)
-        pre_result = await pre_enricher.process(poster_id)
+            # Run Stage 2 (Pre-Enrichment) - lazy import
+            from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+            pre_enricher = PreEnrichmentProcessor(db_pool, enrichment_config)
+            pre_result = await pre_enricher.process(poster_id)
 
-        if not pre_result.success:
-            return False, f"Stage 2 failed: {pre_result.error}"
+            if not pre_result.success:
+                return False, f"Stage 2 failed: {pre_result.error}"
 
-        # Run Stage 3 (Deep Enrichment)
-        deep_enricher = DeepEnrichmentProcessor(db_pool, enrichment_config)
-        deep_result = await deep_enricher.process(poster_id)
+            # Run Stage 3 (Deep Enrichment) - lazy import
+            from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+            deep_enricher = DeepEnrichmentProcessor(db_pool, enrichment_config)
+            deep_result = await deep_enricher.process(poster_id)
 
-        if not deep_result.success:
-            return False, f"Stage 3 failed: {deep_result.error}"
+            if not deep_result.success:
+                return False, f"Stage 3 failed: {deep_result.error}"
+
+        # Run Stage 4: Compile Pulse Script
+        if compiler:
+            logger.info("🧠 Compiling Pulse Script...")
+            compile_result = await compiler.compile(poster_id, force=True)
+            if not compile_result.success:
+                return False, f"Pulse Script compilation failed: {compile_result.error}"
+            logger.info(f"✅ Pulse Script compiled ({compile_result.processing_time:.2f}s)")
 
         return True, None
 
@@ -145,17 +168,19 @@ async def rerun_enrichment_for_poster(
         return False, str(e)
 
 
-def main():
+def main() -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser(
         description="Rerun enrichment for all posters in the database",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python scripts/rerun_all_enrichment.py
-  python scripts/rerun_all_enrichment.py --limit 10
-  python scripts/rerun_all_enrichment.py --status enriched
-  python scripts/rerun_all_enrichment.py --status enriched --limit 5
+  python scripts/batch/rerun_all_enrichment.py
+  python scripts/batch/rerun_all_enrichment.py --limit 10
+  python scripts/batch/rerun_all_enrichment.py --status enriched
+  python scripts/batch/rerun_all_enrichment.py --status enriched --limit 5
+  python scripts/batch/rerun_all_enrichment.py --compile-only
+  python scripts/batch/rerun_all_enrichment.py --skip-compile
         """,
     )
 
@@ -173,11 +198,27 @@ Examples:
         help="Show what would be processed without actually running enrichment",
     )
 
+    parser.add_argument(
+        "--compile-only",
+        action="store_true",
+        help="Skip enrichment, only compile Pulse Scripts",
+    )
+
+    parser.add_argument(
+        "--skip-compile",
+        action="store_true",
+        help="Skip Pulse Script compilation (only run enrichment)",
+    )
+
     args = parser.parse_args()
 
-    async def runner():
+    async def runner() -> int:
         db_pool = await get_database_pool()
         try:
+            # Lazy imports after pool creation to avoid pgbouncer issues
+            from apps.enrichment.compiler import PulseScriptCompiler
+            from apps.enrichment.config import load_config
+
             # Get all poster IDs
             logger.info("📋 Fetching poster IDs from database...")
             poster_ids = await get_all_poster_ids(
@@ -199,16 +240,26 @@ Examples:
             # Load enrichment config once
             enrichment_config = load_config()
 
+            # Initialize compiler unless skipping
+            compiler: Optional[PulseScriptCompiler] = None
+            if not args.skip_compile:
+                compiler = PulseScriptCompiler(db_pool, enrichment_config)
+
             # Process each poster
             logger.info("")
             logger.info("=" * 80)
-            logger.info("STARTING BATCH RE-ENRICHMENT")
+            if args.compile_only:
+                logger.info("STARTING BATCH PULSE SCRIPT COMPILATION")
+            elif args.skip_compile:
+                logger.info("STARTING BATCH RE-ENRICHMENT (NO COMPILATION)")
+            else:
+                logger.info("STARTING BATCH RE-ENRICHMENT + COMPILATION")
             logger.info("=" * 80)
             logger.info("")
 
             success_count = 0
             failure_count = 0
-            errors = []
+            errors: list[tuple[str, Optional[str]]] = []
 
             for i, poster_id in enumerate(poster_ids, 1):
                 logger.info("")
@@ -217,12 +268,16 @@ Examples:
                 logger.info("-" * 80)
 
                 success, error = await rerun_enrichment_for_poster(
-                    poster_id, db_pool, enrichment_config
+                    poster_id,
+                    db_pool,
+                    enrichment_config,
+                    compiler=compiler,
+                    compile_only=args.compile_only,
                 )
 
                 if success:
                     success_count += 1
-                    logger.info(f"✅ Poster {poster_id} re-enriched successfully")
+                    logger.info(f"✅ Poster {poster_id} processed successfully")
                 else:
                     failure_count += 1
                     errors.append((poster_id, error))
@@ -231,7 +286,7 @@ Examples:
             # Summary
             logger.info("")
             logger.info("=" * 80)
-            logger.info("BATCH RE-ENRICHMENT COMPLETE")
+            logger.info("BATCH PROCESSING COMPLETE")
             logger.info("=" * 80)
             logger.info(f"✅ Successfully processed: {success_count}/{len(poster_ids)}")
             logger.info(f"❌ Failed: {failure_count}/{len(poster_ids)}")
@@ -253,5 +308,4 @@ Examples:
 
 
 if __name__ == "__main__":
-    exit_code = asyncio.run(main())
-    sys.exit(exit_code)
+    main()

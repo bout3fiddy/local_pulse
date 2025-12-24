@@ -74,3 +74,4 @@ if __name__ == "__main__":
 
     for pattern in patterns:
         asyncio.run(find_events(pattern))
+

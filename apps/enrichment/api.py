@@ -76,12 +76,15 @@ class DeepEnrichRequest(BaseModel):
 
 
 @app.post("/pre-enrich")
+@app.post("/enrich/vision")  # New semantic alias - Stage 2: Vision + Context Doc
 async def pre_enrich_posters(request: PreEnrichRequest | None = None):
     """
     Process pending posters for pre-enrichment (Stage 2).
 
     Builds Context Doc from websites, runs vision analysis, resolves venue.
     Produces Preview Card data (NO entity descriptions - that's Stage 3).
+
+    Alias: POST /enrich/vision
     """
     if request is None:
         request = PreEnrichRequest()
@@ -170,11 +173,17 @@ async def pre_enrich_posters(request: PreEnrichRequest | None = None):
 
 
 @app.post("/deep-enrich")
+@app.post(
+    "/enrich/compile"
+)  # New semantic alias - Stage 3: External enrichment + Pulse Script compilation
 async def deep_enrich_posters(request: DeepEnrichRequest | None = None):
     """
     Process posters for deep enrichment (Stage 3).
 
-    Enriches Top 5 entities with caching, Spotify, and Google CSE.
+    Enriches entities with Spotify and Google Places data,
+    then compiles the Pulse Script from the context document.
+
+    Alias: POST /enrich/compile
     """
     if request is None:
         request = DeepEnrichRequest()
@@ -602,11 +611,11 @@ async def root():
     """Root endpoint."""
     return {
         "service": "Enrichment Worker API",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "triggers": ["pubsub_push", "manual_process_api"],
         "endpoints": {
-            "pre-enrich": "POST /pre-enrich (Stage 2 pre-enrichment)",
-            "deep-enrich": "POST /deep-enrich (Stage 3 deep enrichment)",
+            "pre-enrich": "POST /pre-enrich (Stage 2: Vision + Context Doc) [alias: /enrich/vision]",
+            "deep-enrich": "POST /deep-enrich (Stage 3: External enrichment + Pulse Script) [alias: /enrich/compile]",
             "pubsub-push": "POST /pubsub-push (auto-triggered by Pub/Sub)",
             "process": "POST /process (manual batch trigger - Stage 3 legacy)",
             "health": "GET /health",

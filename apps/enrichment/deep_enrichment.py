@@ -1,29 +1,29 @@
 """
-Deep Enrichment Processor - Stage 3 of the 3-Stage Pipeline
+Deep Enrichment Processor - Stage 2 of the 3-Stage Pipeline (Entity Enrichment)
 
 Purpose:
     Enriches the Top 5 entities (ranked by vision's importance_score) with:
     - Entity cache lookup (enrich once, never more)
     - Spotify enrichment (for musical entities)
-    - Google Custom Search with geolocation (gl parameter)
-    - Filler text filtering (LLM-as-judge approach)
+    - Quality filtering (LLM-as-judge approach)
 
-    This is the "20% polish" stage that adds Spotify embeds, artist bios,
-    and social links to the frontend-ready data from Stage 2.
+    This stage adds Spotify embeds and artist metadata to entities.
+    The enrichment data is APPENDED to the context_document for the
+    LLM compiler (Stage 3) to use.
 
 Architecture:
     1. Load vision data (entities with importance_score)
-    2. Filter out venues (handled by Google Places in Stage 2)
+    2. Filter out venues (handled by Google Places in Stage 1)
     3. Sort by importance_score, take top 5
     4. For each entity: check cache → enrich if miss → store to cache
-    5. Filter filler text using LLM-as-judge
+    5. Append enrichment data to context_document
     6. Store enriched entities to database
 
 Design Decisions:
-    - No hardcoded location lists (LLM extracts country code)
-    - No hardcoded filler phrases (LLM-as-judge evaluates quality)
     - Aggressive caching (30-day freshness, hit tracking)
     - Top 5 only (vision already ranked by importance)
+    - Context document is updated with enrichment sections for compiler
+    - No external web search (removed Exa - cost savings, signal-to-noise)
 """
 
 import json
@@ -38,9 +38,9 @@ from typing import Any, Optional
 import asyncpg
 
 from apps.enrichment.config import WorkerConfig
+from apps.enrichment.context import append_spotify_section
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
-from apps.enrichment.extractors import WebSearchExtractor, get_web_search_extractor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
@@ -112,24 +112,11 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"Spotify not available: {e}")
 
-        self.web_search_extractor: Optional[WebSearchExtractor] = None
-        try:
-            self.web_search_extractor = get_web_search_extractor(
-                provider=config.web_search_provider,
-                exa_api_key=config.exa_api_key,
-            )
-        except Exception as e:
-            logger.warning(f"Web search not available: {e}")
-
         # Initialize consolidator for filtering and consolidating enrichment results
         self.consolidator = EnrichmentConsolidator(openrouter_client=self.openrouter_client)
 
-        logger.info("🚀 Deep Enrichment Processor initialized")
+        logger.info("🚀 Entity Enrichment Processor initialized")
         logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
-        if self.web_search_extractor:
-            logger.info(f"   Web Search: ✅ ({self.web_search_extractor.provider_name})")
-        else:
-            logger.info("   Web Search: ❌")
         logger.info("   Consolidator: ✅")
 
     async def process(self, poster_id: str, *, force: bool = False) -> DeepEnrichmentResult:
@@ -541,6 +528,29 @@ class DeepEnrichmentProcessor:
                     events_to_store, enriched_event_type_entities
                 )
             await self._store_events_from_vision(poster_id, events_to_store)
+
+            # Step 4c: Append enrichment data to context_document
+            logger.info("📝 Step 4c: Updating context_document with enrichment sections...")
+            updated_context_doc = context_document
+            enrichments_added = 0
+
+            for entity in enriched_entities:
+                spotify_data = entity.get("spotify", {})
+                if spotify_data and spotify_data.get("url"):
+                    updated_context_doc = append_spotify_section(
+                        updated_context_doc,
+                        entity["name"],
+                        spotify_data,
+                    )
+                    enrichments_added += 1
+
+            if enrichments_added > 0:
+                await self._update_context_document(poster_id, updated_context_doc)
+                logger.info(
+                    f"✅ Context document updated with {enrichments_added} enrichment section(s)"
+                )
+            else:
+                logger.info("   No enrichment sections to add to context document")
 
             # Step 5: Update poster status
             await self._update_poster_status(poster_id, "enriched")
@@ -973,26 +983,25 @@ class DeepEnrichmentProcessor:
         self,
         entity: dict[str, Any],
         region: str,  # noqa: ARG002
-        location_hint: Optional[str] = None,
+        location_hint: Optional[str] = None,  # noqa: ARG002
         user_provided_urls: Optional[list[str]] = None,  # noqa: ARG002
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
-        search_context: str = "",
+        search_context: str = "",  # noqa: ARG002
     ) -> dict[str, Any]:
         """
-        Run enrichment providers (Spotify + Google CSE).
+        Run enrichment providers (Spotify only - web search removed for cost savings).
 
         @param entity: Entity to enrich
         @type entity: Dict[str, Any]
-        @param region: Region code for geolocation
+        @param region: Region code for geolocation (unused, kept for API compatibility)
         @type region: str
         @return: Enriched data dict
         @rtype: Dict[str, Any]
         """
         entity_name = entity["name"]
         entity_type = entity["entity_type"]
-        search_query = entity.get("search_query", entity_name)
 
         enriched = {"description": "", "spotify": {}, "social_media": {}, "google_places": {}}
 
@@ -1083,48 +1092,6 @@ class DeepEnrichmentProcessor:
                                 )
             except Exception as e:
                 logger.warning(f"     ⚠️  Spotify search failed: {e}")
-
-        # Web search for all entities (with geolocation)
-        # Note: User-provided URLs are scraped in pre-enrichment and their content
-        # informs the search_context from vision analysis. We don't use includeDomains
-        # because: (1) it restricts Exa to ONLY those domains, missing other sources,
-        # and (2) URL string matching is unreliable (e.g., worldofjazz.nl/399136 doesn't
-        # contain "Joost Kesselaar" even though the page is about him).
-        if self.web_search_extractor:
-            try:
-                search_results = self.web_search_extractor.search_with_ai_synthesis(
-                    query=search_query,
-                    entity_name=entity_name,
-                    entity_type=entity_type,
-                    num_results=10,
-                    location_hint=location_hint,  # Pass location_hint for gl parameter extraction
-                    search_context=search_context,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-
-                # Extract description and social media from search results
-                entity_data = search_results.entity
-                enriched["description"] = entity_data.get("description", "")
-                enriched["social_media"] = entity_data.get("social_media", {})
-
-                raw_items = (
-                    search_results.raw_search_results.get("items", [])
-                    if isinstance(search_results.raw_search_results, dict)
-                    else []
-                )
-                logger.info(
-                    f"     🔍 Web Search ({search_results.provider}): {len(raw_items)} results"
-                )
-            except Exception as e:
-                logger.warning(f"     ⚠️  Web search failed: {e}")
-
-        # Note: We don't try to match user-provided URLs to entities here because
-        # URL string matching is unreliable (e.g., worldofjazz.nl/399136 is about
-        # "Joost Kesselaar" but the URL doesn't contain his name). The scraped content
-        # from these URLs is already in the context_document and informs search_context.
-        # Exa's semantic search + AI synthesis will find and attribute relevant info.
 
         return enriched
 
@@ -1516,3 +1483,30 @@ Respond with ONLY "USEFUL" or "FILLER"."""
             await conn.execute(query, status, poster_id)
 
         logger.info(f"✅ Poster status updated to: {status}")
+
+    async def _update_context_document(self, poster_id: str, context_document: str) -> None:
+        """
+        Update context_document in vision_analysis table with enrichment sections.
+
+        This updates the context document to include Spotify and other enrichment
+        data that will be used by the LLM compiler in Stage 3.
+
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param context_document: Updated context document with enrichment sections
+        @type context_document: str
+        """
+        query = """
+            UPDATE vision_analysis
+            SET context_document = $1,
+                updated_at = NOW()
+            WHERE poster_id = $2
+        """
+
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, context_document, poster_id)
+
+        logger.debug(
+            f"Context document updated for poster_id={poster_id} "
+            f"({len(context_document)} chars)"
+        )

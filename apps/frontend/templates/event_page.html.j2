@@ -552,10 +552,22 @@
         <div></div>
     </div>
 
-    {% if performers %}
+    {% if poster.compiled_pulse_script %}
+    <div class="separator"></div>
+    
+    <!-- Pulse Script Rendered Content -->
+    <section id="pulse-script-section">
+        <div id="pulse-script-container" class="pulse-script-rendered"></div>
+    </section>
+    
+    <!-- Pulse Script data for client-side rendering -->
+    <script type="application/json" id="pulse-script-data">
+    {{ poster.compiled_pulse_script | tojson }}
+    </script>
+    {% elif performers %}
     <div class="separator"></div>
 
-    <!-- Performers Section -->
+    <!-- Performers Section (Fallback when no Pulse Script) -->
     <section>
         <h2 class="section-header">PERFORMING ARTISTS</h2>
         
@@ -796,4 +808,26 @@
 
 <!-- Event page initialization -->
 <script src="/static/js/event-page.js"></script>
+
+<!-- Initialize Pulse Script renderer if data is available -->
+<script>
+(function() {
+    const pulseScriptDataEl = document.getElementById('pulse-script-data');
+    const pulseScriptContainer = document.getElementById('pulse-script-container');
+    
+    if (pulseScriptDataEl && pulseScriptContainer && window.PulseRenderer) {
+        try {
+            const pulseScript = JSON.parse(pulseScriptDataEl.textContent);
+            if (pulseScript) {
+                const renderedHtml = window.PulseRenderer.render(pulseScript);
+                if (renderedHtml) {
+                    pulseScriptContainer.innerHTML = renderedHtml;
+                }
+            }
+        } catch (e) {
+            // Silently fail - fallback content will be shown
+        }
+    }
+})();
+</script>
 {% endblock %}

@@ -19,10 +19,12 @@ const PulseRenderer = {
      */
     render(markdown) {
         if (!markdown) {
-            return '<div class="expanded-content-inner"><div class="expanded-event-description">No content</div></div>';
+            return '<div class="expanded-event-description">No content</div>';
         }
 
         // Use the interpreter to render the full document
+        // Note: Returns raw content without wrapper - caller should wrap in 
+        // expanded-content-inner with pulse-script-rendered class
         return PulseInterpreter.renderDocument(markdown);
     },
 
@@ -45,6 +47,7 @@ const PulseRenderer = {
     /**
      * Mount the renderer to a DOM element.
      * Renders the Markdown and inserts into the target container.
+     * Includes the wrapper div for standalone use.
      * 
      * @param {string} markdown - Raw Markdown text
      * @param {string|Element} container - Container element or CSS selector
@@ -58,7 +61,9 @@ const PulseRenderer = {
             return;
         }
         
-        el.innerHTML = this.render(markdown);
+        // When mounting directly, wrap in the proper container with pulse-script-rendered class
+        const content = this.render(markdown);
+        el.innerHTML = `<div class="expanded-content-inner pulse-script-rendered">${content}</div>`;
         
         // Set up entity chip click handlers
         this.setupEntityHandlers(el);
@@ -71,19 +76,36 @@ const PulseRenderer = {
      * @param {Element} container - Container element with entity chips
      */
     setupEntityHandlers(container) {
-        const chips = container.querySelectorAll('.entity-chip, .expanded-venue-inline');
+        const chips = container.querySelectorAll('.entity-ref, .expanded-venue-inline');
         
         chips.forEach(chip => {
             chip.style.cursor = 'pointer';
             chip.addEventListener('click', (e) => {
+                e.preventDefault();
+                
                 const entityType = chip.dataset.entityType;
                 const entityName = chip.dataset.entityName;
                 
-                // Scroll to entity card if it exists
+                // Try to scroll to entity card via anchor link first
+                const href = chip.getAttribute('href');
+                if (href && href.startsWith('#')) {
+                    const targetId = href.substring(1);
+                    const targetCard = document.getElementById(targetId);
+                    if (targetCard) {
+                        targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        targetCard.style.boxShadow = '0 0 20px var(--accent-cyan)';
+                        setTimeout(() => {
+                            targetCard.style.boxShadow = '';
+                        }, 2000);
+                        return;
+                    }
+                }
+                
+                // Fallback: search for entity card by title text
                 const entityCards = container.querySelectorAll('.expanded-entity-card');
                 for (const card of entityCards) {
                     const title = card.querySelector('.expanded-event-title');
-                    if (title && title.textContent.trim().toUpperCase() === entityName.toUpperCase()) {
+                    if (title && title.textContent.trim().toUpperCase().includes(entityName.toUpperCase())) {
                         card.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         card.style.boxShadow = '0 0 20px var(--accent-cyan)';
                         setTimeout(() => {
@@ -109,3 +131,4 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = PulseRenderer;
 }
 window.PulseRenderer = PulseRenderer;
+

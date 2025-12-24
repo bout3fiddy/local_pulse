@@ -1374,8 +1374,47 @@
      * @param data: Event data object from API
      */
     function populateMobileBackContent(overlay, data) {
-        const { event, venue, performers, vision_context, poster_id } = data;
+        const { event, venue, performers, vision_context, poster_id, poster } = data;
         
+        // Check if we have a compiled Pulse Script to render
+        if (poster?.compiled_pulse_script && window.PulseRenderer) {
+            const pulseScriptHtml = window.PulseRenderer.render(poster.compiled_pulse_script);
+            if (pulseScriptHtml) {
+                // Build mobile overlay with close button and proper content structure
+                let html = '<button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>';
+                html += '<div class="mobile-overlay-content expanded-content-inner pulse-script-rendered">';
+                
+                // Share button container (positioned by CSS flex order)
+                html += '<div class="expanded-share-container">';
+                html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(poster_id)}" style="display: none;">`;
+                html += '<span>EDIT</span>';
+                html += '</button>';
+                html += `<button class="btn btn--secondary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
+                html += '<span class="expanded-share-btn-icon">📤</span>';
+                html += '<span>SHARE</span>';
+                html += '</button>';
+                html += '</div>';
+                
+                // Pulse Script content
+                html += pulseScriptHtml;
+                
+                html += '</div>';
+                
+                overlay.innerHTML = sanitizeHtmlContent(html);
+                
+                // Add close button handler
+                const closeBtn = overlay.querySelector('.mobile-overlay-close');
+                if (closeBtn) {
+                    closeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        collapseCard(poster_id);
+                    });
+                }
+                return;
+            }
+        }
+        
+        // Fallback: Manual HTML construction (legacy path when no Pulse Script available)
         // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();
@@ -1674,8 +1713,45 @@
      * @param data: Event data object from API
      */
     function populateExpansionContent(container, data) {
-        const { event, venue, performers, vision_context, poster_url: _poster_url } = data;
+        const { event, venue, performers, vision_context, poster_url: _poster_url, poster } = data;
         
+        // Check if we have a compiled Pulse Script to render
+        if (poster?.compiled_pulse_script && window.PulseRenderer) {
+            const pulseScriptHtml = window.PulseRenderer.render(poster.compiled_pulse_script);
+            if (pulseScriptHtml) {
+                // Build the complete expanded content with proper structure
+                // All elements must be direct children for CSS flex ordering to work:
+                // - .expanded-tag-header (order: -3) - Tags first
+                // - .expanded-event-title (order: -2) - Title second
+                // - .expanded-share-container (order: -1) - Share button third
+                // - everything else (order: 0) - Content below
+                let html = '<div class="expanded-content-inner pulse-script-rendered">';
+                
+                // Share button container (will be positioned by CSS flex order)
+                html += '<div class="expanded-share-container">';
+                html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(data.poster_id)}" style="display: none;">`;
+                html += '<span>EDIT</span>';
+                html += '</button>';
+                html += `<button class="btn btn--secondary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
+                html += '<span class="expanded-share-btn-icon">📤</span>';
+                html += '<span>SHARE</span>';
+                html += '</button>';
+                html += '</div>';
+                
+                // Pulse Script content (tags, title, description, entities)
+                html += pulseScriptHtml;
+                
+                html += '</div>';
+                
+                const sanitizedHtml = sanitizeHtmlContent(html);
+                if (sanitizedHtml && sanitizedHtml.trim().length > 0) {
+                    container.innerHTML = sanitizedHtml;
+                }
+                return;
+            }
+        }
+        
+        // Fallback: Manual HTML construction (legacy path when no Pulse Script available)
         // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();

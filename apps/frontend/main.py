@@ -980,6 +980,10 @@ async def get_event_json(poster_id: str):
 
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
+            "poster": {
+                "poster_id": str(event_detail.poster.poster_id),
+                "compiled_pulse_script": event_detail.poster.compiled_pulse_script,
+            },
             "event": {
                 "title": event_detail.event.title,
                 "description": event_detail.event.description,
@@ -1112,6 +1116,10 @@ async def get_events_batch(request: BatchEventsRequest):
 
             result[poster_id] = {
                 "poster_id": poster_id,
+                "poster": {
+                    "poster_id": poster_id,
+                    "compiled_pulse_script": event_detail.poster.compiled_pulse_script,
+                },
                 "event": {
                     "title": event_detail.event.title,
                     "description": event_detail.event.description,

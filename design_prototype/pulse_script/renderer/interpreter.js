@@ -782,28 +782,10 @@ const PulseInterpreter = {
     renderDocument(markdown) {
         const { main, entities } = this.parseDocument(markdown);
 
-        let html = '<div class="expanded-content-inner">';
-        
-        // X close button at top (same level as tags)
-        html += `
-            <button class="expanded-btn--close" aria-label="Close">
-                <span>✕</span>
-            </button>
-        `;
-        
-        // Share button (positioned after title via CSS)
-        html += `
-            <div class="expanded-share-container">
-                <button class="expanded-btn expanded-btn--secondary expanded-share-btn">
-                    <span>📤</span>
-                    <span>SHARE</span>
-                </button>
-            </div>
-        `;
-        
-        html += this.render(main);
-
-        html += '</div>';
+        // Note: Close button and share container are NOT included here.
+        // The containing code (event-expander.js) should add UI controls
+        // with proper data attributes for functionality.
+        let html = this.render(main);
 
         // Render entity cards - skip venues (already in Event Details)
         entities.forEach(entity => {
@@ -839,6 +821,15 @@ const PulseInterpreter = {
         });
 
         return html;
+    },
+
+    /**
+     * Slugify a string for use as an anchor ID
+     * @param {string} text - Text to slugify
+     * @returns {string} Slugified text
+     */
+    slugify(text) {
+        return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     }
 };
 
