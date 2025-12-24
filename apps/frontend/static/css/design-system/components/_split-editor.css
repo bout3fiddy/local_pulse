@@ -1,0 +1,374 @@
+/**
+ * Split Editor Component
+ *
+ * A full-screen split-view editor with:
+ * - Left pane: Source editor (markdown/code textarea)
+ * - Right pane: Live preview
+ * - Responsive: Desktop = split view, Mobile = toggle between edit/preview
+ *
+ * Usage:
+ *   <div class="split-editor">
+ *     <div class="split-editor__header">...</div>
+ *     <div class="split-editor__content">
+ *       <div class="split-editor__pane split-editor__pane--source">
+ *         <textarea class="split-editor__textarea"></textarea>
+ *       </div>
+ *       <div class="split-editor__pane split-editor__pane--preview">
+ *         <div class="split-editor__preview-content"></div>
+ *       </div>
+ *     </div>
+ *   </div>
+ */
+
+/* === BASE SPLIT EDITOR MODAL === */
+
+.split-editor-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 99999; /* Above everything else */
+    display: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--transition-slow), visibility var(--transition-slow);
+}
+
+.split-editor-modal.is-visible {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Overlay background */
+.split-editor-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.95);
+    backdrop-filter: blur(4px);
+}
+
+/* === EDITOR CONTAINER === */
+
+.split-editor {
+    position: relative;
+    width: 95%;
+    height: 95%;
+    max-width: 1800px;
+    max-height: 95vh;
+    background: var(--bg-secondary);
+    border: 2px solid var(--accent-cyan);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    z-index: 1;
+}
+
+/* === HEADER === */
+
+.split-editor__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-4) var(--space-6);
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+.split-editor__title {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin: 0;
+}
+
+.split-editor__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* === MOBILE TOGGLE BUTTONS === */
+
+.split-editor__toggle {
+    display: none;
+    gap: var(--space-2);
+}
+
+.split-editor__toggle-btn {
+    padding: var(--space-2) var(--space-4);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: var(--transition-base);
+}
+
+.split-editor__toggle-btn:hover {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.split-editor__toggle-btn--active {
+    background: var(--accent-cyan);
+    border-color: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* === CONTENT AREA === */
+
+.split-editor__content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    min-height: 0; /* Critical for flex child to respect parent height */
+}
+
+/* === PANES === */
+
+.split-editor__pane {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-primary);
+}
+
+.split-editor__pane--source {
+    border-right: 1px solid var(--border-color);
+}
+
+/* === PANE HEADERS === */
+
+.split-editor__pane-header {
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-color);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    flex-shrink: 0;
+}
+
+/* === TEXTAREA (Source Editor) === */
+
+.split-editor__textarea {
+    flex: 1;
+    width: 100%;
+    padding: var(--space-6);
+    background: var(--bg-primary);
+    border: none;
+    color: var(--fg-primary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+    line-height: 1.6;
+    resize: none;
+    overflow-y: auto;
+}
+
+.split-editor__textarea:focus {
+    outline: none;
+    background: var(--bg-secondary);
+}
+
+.split-editor__textarea::placeholder {
+    color: var(--fg-tertiary);
+    font-style: italic;
+}
+
+/* === PREVIEW PANE === */
+
+.split-editor__preview-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-6);
+    background: var(--bg-secondary);
+}
+
+/* Empty preview placeholder */
+.split-editor__preview-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--fg-tertiary);
+    font-style: italic;
+}
+
+/* === DIVIDER === */
+
+.split-editor__divider {
+    width: 1px;
+    background: var(--border-color);
+    cursor: col-resize;
+    flex-shrink: 0;
+    transition: var(--transition-base);
+}
+
+.split-editor__divider:hover {
+    background: var(--accent-cyan);
+    width: 2px;
+}
+
+/* === SCROLLBAR STYLING === */
+
+.split-editor__textarea::-webkit-scrollbar,
+.split-editor__preview-content::-webkit-scrollbar {
+    width: 8px;
+}
+
+.split-editor__textarea::-webkit-scrollbar-track,
+.split-editor__preview-content::-webkit-scrollbar-track {
+    background: var(--bg-tertiary);
+}
+
+.split-editor__textarea::-webkit-scrollbar-thumb,
+.split-editor__preview-content::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.split-editor__textarea::-webkit-scrollbar-thumb:hover,
+.split-editor__preview-content::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-cyan);
+}
+
+/* === RESPONSIVE: MOBILE/TABLET === */
+
+@media (max-width: 768px) {
+    .split-editor {
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
+        border: none;
+    }
+
+    .split-editor__header {
+        flex-direction: column;
+        gap: var(--space-3);
+        align-items: stretch;
+    }
+
+    .split-editor__title {
+        font-size: var(--font-size-lg);
+        text-align: center;
+    }
+
+    .split-editor__actions {
+        justify-content: center;
+    }
+
+    /* Show toggle buttons on mobile */
+    .split-editor__toggle {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+    }
+
+    /* Hide divider on mobile */
+    .split-editor__divider {
+        display: none;
+    }
+
+    /* Single pane view - only show active pane */
+    .split-editor__content {
+        flex-direction: column;
+    }
+
+    .split-editor__pane {
+        display: none;
+    }
+
+    .split-editor__pane--active {
+        display: flex;
+    }
+
+    .split-editor__pane--source {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    /* Adjust padding for mobile */
+    .split-editor__textarea,
+    .split-editor__preview-content {
+        padding: var(--space-4);
+    }
+}
+
+/* === ANIMATION STATES === */
+
+.split-editor-modal {
+    animation: fadeIn var(--transition-slow) ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* === KEYBOARD SHORTCUT HINTS === */
+
+.split-editor__shortcuts {
+    position: absolute;
+    bottom: var(--space-4);
+    right: var(--space-4);
+    padding: var(--space-3);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    color: var(--fg-tertiary);
+    opacity: 0.7;
+    transition: var(--transition-base);
+}
+
+.split-editor__shortcuts:hover {
+    opacity: 1;
+}
+
+.split-editor__shortcut {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
+}
+
+.split-editor__shortcut:last-child {
+    margin-bottom: 0;
+}
+
+.split-editor__shortcut-key {
+    padding: var(--space-1) var(--space-2);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    color: var(--accent-cyan);
+}
+
+.split-editor__shortcut-desc {
+    color: var(--fg-secondary);
+}

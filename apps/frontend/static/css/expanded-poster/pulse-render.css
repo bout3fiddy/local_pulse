@@ -399,9 +399,9 @@
 .pulse-script-rendered .expanded-venue-section {
     margin-top: var(--space-6);
     margin-bottom: var(--space-6);
-    /* Align with .expanded-content-inner padding */
-    margin-left: var(--space-6);
-    margin-right: var(--space-6);
+    /* No left/right margin - container already has padding */
+    margin-left: 0;
+    margin-right: 0;
     padding: var(--space-5);
     background: var(--bg-tertiary);
     border: 2px solid var(--accent-cyan);
@@ -856,16 +856,16 @@
 .pulse-script-rendered .expanded-entity-card {
     margin-top: var(--space-5);
     margin-bottom: var(--comp-gap, var(--space-4));
-    /* Align with .expanded-content-inner padding */
-    margin-left: var(--space-6);
-    margin-right: var(--space-6);
+    /* No left/right margin - container already has padding */
+    margin-left: 0;
+    margin-right: 0;
     padding: var(--space-6);
-    
+
     /* Dark theme - matching production */
     background: var(--bg-tertiary);
     border: 1px solid var(--border-color);
     border-radius: 0;
-    
+
     position: relative;
     overflow: hidden;
     transition: var(--transition-base);
