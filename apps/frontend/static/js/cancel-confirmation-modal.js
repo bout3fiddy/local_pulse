@@ -112,12 +112,12 @@
         const confirmBtn = modalElement.querySelector('.cancel-confirm-btn');
         confirmBtn.addEventListener('click', handleConfirm);
         
-        // Escape key
+        // Escape key - confirm cancellation (discard changes)
         const escapeHandler = (e) => {
             if (e.key === 'Escape' && modalElement.classList.contains('is-visible')) {
                 e.preventDefault();
                 e.stopPropagation();
-                handleCancel();
+                handleConfirm();
             }
         };
         document.addEventListener('keydown', escapeHandler);
