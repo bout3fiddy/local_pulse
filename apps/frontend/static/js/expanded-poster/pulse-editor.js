@@ -24,6 +24,11 @@
     let debounceTimeout = null;
     let _currentView = 'source'; // 'source' or 'preview' for mobile toggle (tracked for future use)
 
+    // @venue feature state
+    let cursorTracker = null;
+    let venueAutocomplete = null;
+    let isEditingVenue = false; // Flag to prevent re-render while venue input is focused
+
     /**
      * Detect if viewport is mobile (for initial view state).
      * @returns {boolean} True if mobile viewport
@@ -137,9 +142,23 @@
 
         // Live preview on input (debounced)
         textarea.addEventListener('input', () => {
+            // @venue pattern detection (show autocomplete dropdown)
+            if (cursorTracker && venueAutocomplete) {
+                const pattern = cursorTracker.detectPattern();
+                if (pattern && pattern.matched && !venueAutocomplete.visible()) {
+                    // Show autocomplete dropdown at cursor
+                    venueAutocomplete.show(pattern);
+                } else if (!pattern && venueAutocomplete.visible()) {
+                    // Hide autocomplete if pattern no longer matches
+                    venueAutocomplete.hide();
+                }
+            }
+
+            // Debounced preview update
             clearTimeout(debounceTimeout);
             debounceTimeout = setTimeout(() => {
                 updatePreview(textarea.value);
+                makeEntityCardsEditable(); // Always make venue cards editable after preview update
             }, DEBOUNCE_DELAY);
         });
 
@@ -174,6 +193,27 @@
                 panes.forEach(pane => pane.classList.add('split-editor__pane--active'));
             }
         });
+
+        // Initialize @venue feature components
+        if (window.CursorTracker && window.VenueAutocomplete) {
+            cursorTracker = new window.CursorTracker(textarea);
+            venueAutocomplete = new window.VenueAutocomplete(textarea, cursorTracker, (pattern) => {
+                // On completion: insert template and show editable entity card
+                const template = '[Venue Name](@venue), Address';
+                cursorTracker.insertText(template, pattern.start, pattern.end);
+
+                // Mobile: auto-toggle to preview to see the entity card
+                if (isMobileViewport()) {
+                    toggleView('preview');
+                }
+
+                // Trigger preview update to render the entity card
+                setTimeout(() => {
+                    updatePreview(textarea.value);
+                    makeEntityCardsEditable();
+                }, 100);
+            });
+        }
     }
 
     /**
@@ -216,6 +256,10 @@
      * @param {string} pulseScript - The Pulse Script markdown content
      */
     function updatePreview(pulseScript) {
+        if (isEditingVenue) {
+            return;
+        }
+
         const modal = getEditorModal();
         const previewContent = modal.querySelector('.split-editor__preview-content');
 
@@ -237,6 +281,214 @@
             }
         } else {
             previewContent.innerHTML = '<p style="color: var(--accent-red);">PulseRenderer not available</p>';
+        }
+    }
+
+    /**
+     * Make venue entities in preview editable for placeholder values.
+     * Detects inline venue chips with "Venue Name" placeholder and transforms to editable section.
+     */
+    function makeEntityCardsEditable() {
+        const modal = getEditorModal();
+        const previewContent = modal.querySelector('.split-editor__preview-content');
+        const textarea = modal.querySelector('.split-editor__textarea');
+
+        let venueChips = previewContent.querySelectorAll('.expanded-venue-inline[data-entity-type="venue"]');
+
+        if (venueChips.length === 0) {
+            venueChips = previewContent.querySelectorAll('.expanded-venue-inline');
+        }
+
+        venueChips.forEach((chip) => {
+            const nameText = chip.textContent.trim();
+
+            if (nameText.includes('VENUE NAME') || nameText.includes('Venue Name')) {
+                transformToEditableVenue(chip, textarea);
+            }
+        });
+    }
+
+    /**
+     * Transform inline venue chip into editable venue section with Google Places search.
+     * @param {HTMLElement} chip - The inline venue chip
+     * @param {HTMLTextAreaElement} textarea - The textarea to update
+     */
+    function transformToEditableVenue(chip, textarea) {
+        isEditingVenue = true;
+
+        const venueSection = document.createElement('div');
+        venueSection.className = 'expanded-venue-section editable-venue';
+        venueSection.innerHTML = `
+            <span class="expanded-section-header">[ VENUE ]</span>
+            <div class="expanded-venue-info">
+                <input type="text"
+                       class="venue-edit-input"
+                       placeholder="Search for venue..."
+                       value="">
+            </div>
+        `;
+
+        chip.replaceWith(venueSection);
+
+        const venueInput = venueSection.querySelector('.venue-edit-input');
+        if (venueInput) {
+            venueInput.addEventListener('focus', () => {
+                isEditingVenue = true;
+            });
+
+            venueInput.addEventListener('blur', () => {
+                setTimeout(() => {
+                    if (document.activeElement !== venueInput) {
+                        isEditingVenue = false;
+                    }
+                }, 200);
+            });
+
+            requestAnimationFrame(() => {
+                if (venueInput.isConnected) {
+                    initializeVenueAutocomplete(venueInput, textarea);
+                    venueInput.focus();
+                } else {
+                    isEditingVenue = false;
+                }
+            });
+        } else {
+            isEditingVenue = false;
+        }
+    }
+
+    /**
+     * Initialize Google Places Autocomplete on venue input (production config).
+     * @param {HTMLInputElement} input - Input element
+     * @param {HTMLTextAreaElement} textarea - The textarea to update
+     */
+    async function initializeVenueAutocomplete(input, textarea) {
+        if (!input.isConnected) {
+            return;
+        }
+
+        let attempts = 0;
+        const maxAttempts = 10;
+        while (input.offsetParent === null && attempts < maxAttempts) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            attempts++;
+        }
+
+        const apiAvailable = await waitForGooglePlacesAPI();
+
+        if (!apiAvailable) {
+            showVenueError(input, 'Venue autocomplete unavailable. You can still type manually.');
+            return;
+        }
+
+        try {
+            const autocomplete = new window.google.maps.places.Autocomplete(input, {
+                types: ['establishment'],
+                componentRestrictions: { country: 'nl' },
+                fields: ['place_id', 'name', 'formatted_address', 'geometry']
+            });
+
+            autocomplete.addListener('place_changed', () => {
+                const place = autocomplete.getPlace();
+
+                if (place && place.place_id) {
+                    const venueName = place.name || 'Venue';
+                    const venueAddress = place.formatted_address || 'Address';
+
+                    input.dataset.placeId = place.place_id;
+                    input.dataset.placeName = venueName;
+                    input.dataset.placeAddress = venueAddress;
+
+                    isEditingVenue = false;
+                    updateMarkdownVenue(textarea, venueName, venueAddress);
+                }
+            });
+
+            input.focus();
+        } catch (error) {
+            showVenueError(input, 'Failed to initialize autocomplete.');
+        }
+    }
+
+    /**
+     * Wait for Google Places API to load with retry logic.
+     * @param {number} maxAttempts - Maximum retry attempts
+     * @param {number} initialDelay - Initial delay in ms
+     * @param {number} maxDelay - Maximum delay in ms
+     * @returns {Promise<boolean>} True if API available
+     */
+    async function waitForGooglePlacesAPI(maxAttempts = 10, initialDelay = 100, maxDelay = 1000) {
+        return new Promise((resolve) => {
+            let attempts = 0;
+            let currentDelay = initialDelay;
+
+            const checkAPI = () => {
+                attempts++;
+
+                if (window.google && window.google.maps && window.google.maps.places) {
+                    resolve(true);
+                    return;
+                }
+
+                if (attempts >= maxAttempts) {
+                    resolve(false);
+                    return;
+                }
+
+                // Exponential backoff with max cap
+                currentDelay = Math.min(currentDelay * 1.5, maxDelay);
+                setTimeout(checkAPI, currentDelay);
+            };
+
+            checkAPI();
+        });
+    }
+
+    /**
+     * Show error message for venue autocomplete.
+     * @param {HTMLInputElement} input - Input element
+     * @param {string} message - Error message
+     */
+    function showVenueError(input, message) {
+        const errorEl = document.createElement('div');
+        errorEl.className = 'venue-autocomplete-error';
+        errorEl.style.cssText = `
+            font-size: 0.85em;
+            color: var(--accent-yellow);
+            margin-top: 0.5em;
+            padding: 0.5em;
+            background: rgba(255, 215, 0, 0.1);
+            border-left: 2px solid var(--accent-yellow);
+        `;
+        errorEl.textContent = `⚠️ ${message}`;
+
+        const container = input.parentElement;
+        if (container) {
+            container.appendChild(errorEl);
+        }
+    }
+
+    /**
+     * Update markdown source with venue data.
+     * Finds [Venue Name](@venue), Address and replaces it.
+     * @param {HTMLTextAreaElement} textarea - The textarea
+     * @param {string} venueName - The venue name
+     * @param {string} venueAddress - The venue address
+     */
+    function updateMarkdownVenue(textarea, venueName, venueAddress) {
+        const currentValue = textarea.value;
+
+        // Find the pattern [Venue Name](@venue), Address or similar placeholders
+        const pattern = /\[(Venue Name|enter name)\]\(@venue\),?\s*(Address|enter address)?/gi;
+
+        const newValue = currentValue.replace(pattern, `[${venueName}](@venue), ${venueAddress}`);
+
+        if (newValue !== currentValue) {
+            textarea.value = newValue;
+
+            // Trigger input event to update preview
+            const inputEvent = new Event('input', { bubbles: true });
+            textarea.dispatchEvent(inputEvent);
         }
     }
 
@@ -287,6 +539,15 @@
         const modal = getEditorModal();
         modal.classList.remove('is-visible');
         document.body.classList.remove('pulse-editor-open');
+
+        // Cleanup @venue autocomplete if visible
+        if (venueAutocomplete && venueAutocomplete.visible()) {
+            venueAutocomplete.hide();
+        }
+
+        // Reset venue editing flag
+        isEditingVenue = false;
+
         currentPosterId = null;
         originalPulseScript = null;
         _currentView = 'source';
@@ -435,7 +696,6 @@
             const data = await response.json();
             return data.can_edit === true;
         } catch (error) {
-            console.error('Error checking edit permission:', error);
             return false;
         }
     }
