@@ -9,7 +9,6 @@ import logging
 from typing import Any, Optional
 
 import asyncpg
-from google.cloud import storage
 
 from apps.frontend.config import get_settings
 from apps.frontend.models import (
@@ -448,15 +447,11 @@ class Database:
 
     @type pool: Optional[asyncpg.Pool]
     @ivar pool: Connection pool to PostgreSQL
-
-    @type gcs_client: storage.Client
-    @ivar gcs_client: Google Cloud Storage client for signed URLs
     """
 
     def __init__(self):
         """Initialize database connection."""
         self.pool: Optional[asyncpg.Pool] = None
-        self.gcs_client: Optional[storage.Client] = None
 
     async def connect(self):
         """
@@ -485,10 +480,6 @@ class Database:
 
             self.pool = await asyncpg.create_pool(settings.database_url, **pool_kwargs)
             logger.info("✅ Connected to PostgreSQL database")
-
-            # Initialize GCS client
-            self.gcs_client = storage.Client()
-            logger.info(f"✅ Initialized GCS client for bucket: {settings.gcs_bucket}")
 
         except Exception as e:
             logger.error(f"❌ Failed to connect to database: {e}")
@@ -535,13 +526,12 @@ class Database:
 
         return None
 
-    def get_signed_url(self, file_path: str) -> str:
+    def get_poster_url(self, file_path: str) -> str:
         """
         Generate URL for poster image.
 
-        Handles multiple storage backends:
+        Handles storage backends:
         - Supabase Storage URLs (https://xxx.supabase.co/...) - pass through
-        - GCS paths (gs://) - convert to public URL
         - Local filesystem paths - serve via mounted static files
 
         @type file_path: str
@@ -557,11 +547,6 @@ class Database:
             # Supabase Storage URLs - already public, pass through
             if file_path.startswith("https://") or file_path.startswith("http://"):
                 return file_path
-
-            # GCS path - convert to public URL
-            if file_path.startswith("gs://"):
-                blob_path = file_path.replace(f"gs://{settings.gcs_bucket}/", "")
-                return f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
 
             # Local path - serve via mounted static files
             # Extract filename from path like "storage/posters/accepted/file.jpg"
@@ -802,7 +787,7 @@ class Database:
 
             events = []
             for row in rows:
-                poster_url = self.get_signed_url(row["file_path"])
+                poster_url = self.get_poster_url(row["file_path"])
 
                 # Parse vision_context (asyncpg returns JSONB as dict)
                 vision_context = None
@@ -1393,7 +1378,7 @@ class Database:
                 performers.append(performer)
 
         # Generate signed URL
-        poster_url = self.get_signed_url(event_row["file_path"])
+        poster_url = self.get_poster_url(event_row["file_path"])
 
         return EventDetail(
             poster=poster,

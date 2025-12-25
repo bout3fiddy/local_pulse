@@ -23,7 +23,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --region ${REGION} \
   --allow-unauthenticated \
-  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,SITE_URL=https://localpulse.nl" \
+  --set-env-vars="SITE_URL=https://localpulse.nl" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_PUBLISHABLE_KEY=SUPABASE_PUBLISHABLE_KEY:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest" \
   --memory 512Mi \
   --cpu 1 \

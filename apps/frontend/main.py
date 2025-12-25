@@ -593,7 +593,6 @@ async def startup_event():
     """
     logger.info(f"🚀 Starting {settings.app_name}...")
     logger.info(f"📊 Database: {settings.database_url}")
-    logger.info(f"☁️  GCS Bucket: {settings.gcs_bucket}")
 
     try:
         await db.connect()
