@@ -78,6 +78,7 @@ from apps.enrichment.utils.rich_utils import (
     setup_rich_logging,
 )
 from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
+from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 # Load environment variables
 load_dotenv()
@@ -307,16 +308,75 @@ class ImageIngestor:
 
     def _load_image_from_url(self, url: str) -> Image.Image:
         """
-        Load image from URL.
+        Load image from URL with SSRF protection.
+
+        Security: This method validates URLs before fetching to prevent SSRF attacks.
+        It blocks private/loopback/link-local IPs, cloud metadata endpoints,
+        and validates each redirect hop.
 
         @param url: Image URL
         @return: PIL Image object
-        @raises: ImageLoadError if download fails
+        @raises: ImageLoadError if download fails or URL is blocked
         """
         logger.info(f"Loading image from URL: {url[:100]}...")
 
         try:
-            response = requests.get(url, timeout=self.timeout, stream=True)
+            # SSRF Protection: Validate URL before making any request
+            # This blocks private IPs, cloud metadata endpoints, and non-HTTP(S) schemes
+            validate_url_safe(url)
+        except URLValidationError as e:
+            logger.warning(f"SSRF protection blocked URL: {url[:100]} - {e}")
+            raise ImageLoadError(f"URL not allowed: {e}") from e
+
+        try:
+            # Disable automatic redirects to prevent SSRF via redirect chains
+            # Each redirect must be explicitly validated
+            response = requests.get(
+                url,
+                timeout=self.timeout,
+                stream=True,
+                allow_redirects=False,
+            )
+
+            # Handle redirects manually with validation
+            redirect_count = 0
+            max_redirects = 3
+
+            while response.is_redirect or response.is_permanent_redirect:
+                redirect_count += 1
+                if redirect_count > max_redirects:
+                    raise ImageLoadError(
+                        f"Too many redirects (max {max_redirects}). Possible redirect loop."
+                    )
+
+                redirect_url = response.headers.get("Location")
+                if not redirect_url:
+                    raise ImageLoadError("Redirect response missing Location header")
+
+                # Handle relative redirects
+                if redirect_url.startswith("/"):
+                    from urllib.parse import urlparse
+
+                    parsed = urlparse(url)
+                    redirect_url = f"{parsed.scheme}://{parsed.netloc}{redirect_url}"
+
+                # Validate redirect target before following
+                try:
+                    validate_url_safe(redirect_url)
+                except URLValidationError as e:
+                    logger.warning(f"SSRF protection blocked redirect to: {redirect_url[:100]}")
+                    raise ImageLoadError(f"Redirect URL not allowed: {e}") from e
+
+                logger.info(
+                    f"Following redirect {redirect_count}/{max_redirects}: {redirect_url[:100]}"
+                )
+                response = requests.get(
+                    redirect_url,
+                    timeout=self.timeout,
+                    stream=True,
+                    allow_redirects=False,
+                )
+
             response.raise_for_status()
 
             # Check content type
@@ -331,6 +391,8 @@ class ImageIngestor:
 
         except requests.exceptions.RequestException as e:
             raise ImageLoadError(f"Failed to download image from URL: {e}") from e
+        except ImageLoadError:
+            raise
         except Exception as e:
             raise ImageLoadError(f"Failed to process downloaded image: {e}") from e
 
