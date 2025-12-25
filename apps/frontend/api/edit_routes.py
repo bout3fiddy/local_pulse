@@ -11,7 +11,6 @@ import json
 import logging
 import os
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Optional, Union
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -25,6 +24,7 @@ from apps.frontend.database import db
 from apps.frontend.repositories import EventRepository, PerformerRepository
 from apps.frontend.repositories.base import NOT_PROVIDED
 from apps.frontend.validators import ValidationError, validate_datetime, validate_door_time
+from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -540,28 +540,17 @@ async def replace_poster_image(
                 status_code=403, detail="You do not have permission to edit this poster"
             )
 
-        # Validate file type
-        if not file.content_type or not file.content_type.startswith("image/"):
-            raise HTTPException(
-                status_code=400, detail=f"Invalid file type: {file.content_type}. Must be image."
-            )
-
-        # Read file content
-        content = await file.read()
+        # Validate image upload (filename sanitization, extension allowlist, content verification)
+        try:
+            suffix, content = await validate_image_upload(file)
+        except ImageValidationError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
 
         # Store new image (reuse storage backend from ingestion)
         import hashlib
         import tempfile
 
         from apps.ingestion.core.storage import get_storage_backend
-
-        # Handle case where filename might be None (malformed multipart request)
-        if file.filename is None:
-            raise HTTPException(
-                status_code=400,
-                detail="Missing filename in upload. Please ensure the file has a valid filename.",
-            )
-        suffix = Path(file.filename).suffix or ".jpg"
 
         # Create temp file with context manager to ensure cleanup
         temp_file_path = None

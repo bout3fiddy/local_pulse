@@ -7,9 +7,11 @@ Purpose:
 """
 
 import logging
+import os
+import secrets
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from apps.enrichment.config import load_config
@@ -22,6 +24,33 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+
+
+async def verify_admin_secret(
+    x_admin_secret: str = Header(..., alias="X-Admin-Secret"),
+) -> bool:
+    """
+    Verify admin secret for protected endpoints.
+
+    Requires X-Admin-Secret header matching ADMIN_SECRET env var.
+    Uses constant-time comparison to prevent timing attacks.
+
+    @param x_admin_secret: Admin secret from request header
+    @return: True if valid
+    @raises HTTPException: 401 if invalid, 503 if not configured
+    """
+    expected = os.getenv("ADMIN_SECRET")
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin endpoints not configured. Set ADMIN_SECRET environment variable.",
+        )
+
+    if not secrets.compare_digest(x_admin_secret, expected):
+        raise HTTPException(status_code=401, detail="Invalid admin credentials")
+
+    return True
+
 
 # Initialize Sentry for error tracking and performance monitoring
 init_sentry(service_name="enrichment-worker")
@@ -355,9 +384,14 @@ async def health():
 
 
 @app.post("/admin/update-statuses")
-async def update_statuses():
+async def update_statuses(
+    *,
+    _admin_verified: bool = Depends(verify_admin_secret),  # noqa: ARG001
+):
     """
     Admin endpoint to update all non-enriched posters to pending_enrichment status.
+
+    Requires X-Admin-Secret header for authentication.
     """
     if _worker is None:
         raise HTTPException(status_code=503, detail="Worker not initialized")
@@ -387,10 +421,15 @@ async def update_statuses():
 
 
 @app.get("/admin/posters/{poster_id}/costs")
-async def get_poster_costs(poster_id: str):
+async def get_poster_costs(
+    poster_id: str,
+    *,
+    _admin_verified: bool = Depends(verify_admin_secret),  # noqa: ARG001
+):
     """
     Admin endpoint to retrieve cost breakdown for a specific poster.
 
+    Requires X-Admin-Secret header for authentication.
     Returns aggregated costs and detailed API call metrics.
     """
     if _worker is None:
