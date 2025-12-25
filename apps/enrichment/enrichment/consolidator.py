@@ -198,9 +198,7 @@ class EnrichmentConsolidator:
         """
         # Get event type for context
         event_type = vision_context.get("event_type", "general")
-        logger.info(
-            f"Consolidating {entity_name} ({entity_type}) " f"for event type '{event_type}'"
-        )
+        logger.info(f"Consolidating {entity_name} ({entity_type}) for event type '{event_type}'")
 
         # Use generic consolidation prompt
         base_prompt = CONSOLIDATION_PROMPT
@@ -276,10 +274,10 @@ POSTER CONTEXT:
 - Art Style Tags: {art_style_tags}
 
 POSTER TEXT (OCR):
-{truncated_poster if truncated_poster else 'N/A'}
+{truncated_poster if truncated_poster else "N/A"}
 
 CONTEXT DOCUMENT (scraped from user-provided URL):
-{truncated_context if truncated_context else 'N/A'}
+{truncated_context if truncated_context else "N/A"}
 
 ENTITY:
 - Name: {entity_name}
@@ -471,9 +469,7 @@ Return JSON with:
 
         # Get event type for context
         event_type = vision_context.get("event_type", "general")
-        logger.info(
-            f"Batch consolidating {len(entities)} entities " f"for event type '{event_type}'"
-        )
+        logger.info(f"Batch consolidating {len(entities)} entities for event type '{event_type}'")
 
         # Extract context elements
         overall_theme = vision_context.get("overall_theme", "")
@@ -564,10 +560,10 @@ EVENT CONTEXT:
 - Art Style Tags: {art_style_tags}
 
 POSTER TEXT (OCR):
-{truncated_poster if truncated_poster else 'N/A'}
+{truncated_poster if truncated_poster else "N/A"}
 
 CONTEXT DOCUMENT (scraped from user-provided URL):
-{truncated_context if truncated_context else 'N/A'}
+{truncated_context if truncated_context else "N/A"}
 
 IMPORTANT: The CONTEXT DOCUMENT above contains authoritative information scraped from URLs provided by the user. This may include artist bios, venue details, and event information that is MORE RELIABLE than web search results for niche/local entities.
 

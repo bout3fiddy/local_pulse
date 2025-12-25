@@ -61,7 +61,7 @@ echo "   echo -n '${SERVICE_URL}' | gcloud secrets create MODEL_SERVICE_URL --da
 echo "   OR to update existing:"
 echo "   echo -n '${SERVICE_URL}' | gcloud secrets versions add MODEL_SERVICE_URL --data-file=- --project=${PROJECT_ID}"
 
-# Cleanup
-echo "Cleaning up local Docker images..."
+# Cleanup local Docker resources to reclaim disk space
+echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -f
+docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling

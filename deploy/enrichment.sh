@@ -56,8 +56,8 @@ echo "📊 Trigger re-enrichment:"
 echo "   ./scripts/trigger_reenrichment.sh"
 echo ""
 
-# Cleanup: Remove local images since they're already in GCR
-echo "🧹 Cleaning up local Docker images..."
+# Cleanup local Docker resources to reclaim disk space
+echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -f
+docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling
 
