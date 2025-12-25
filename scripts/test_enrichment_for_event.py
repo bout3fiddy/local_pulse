@@ -42,6 +42,7 @@ except ImportError:
     storage = None
 
 from apps.enrichment.config import load_config
+from apps.shared.path_utils import validate_path_component
 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
 from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
 from apps.ingestion.core.database import get_database_pool
@@ -122,6 +123,11 @@ def download_image_from_gcs(file_path: str, local_path: Path) -> bool:
         logger.error(
             "❌ google-cloud-storage not installed. Install with: pip install google-cloud-storage"
         )
+        return False
+
+    # SECURITY: Validate file_path from database to prevent path traversal
+    if not validate_path_component(file_path):
+        logger.error(f"❌ Invalid file_path from database (potential path traversal): {file_path}")
         return False
 
     try:
