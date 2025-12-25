@@ -1,6 +1,6 @@
 #!/bin/bash
 # Deploy Ingestion API to Cloud Run
-# Uses Supabase for database and authentication
+# Lightweight service - ML processing moved to model_service
 
 set -e
 
@@ -10,12 +10,12 @@ REGION="europe-west1"
 IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Ingestion API..."
+echo "   Model Service URL will be loaded from Secret Manager"
 
 # Build and push image
 docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . --push --provenance=false
 
-echo "🚀 Deploying to Cloud Run..."
-echo "   Secrets will be fetched from Secret Manager"
+echo "Deploying to Cloud Run..."
 
 # Deploy to Cloud Run
 gcloud run deploy ${SERVICE_NAME} \
@@ -23,20 +23,22 @@ gcloud run deploy ${SERVICE_NAME} \
   --platform managed \
   --region ${REGION} \
   --allow-unauthenticated \
-  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,UPLOAD_ALLOWED_EMAILS=UPLOAD_ALLOWED_EMAILS:latest" \
-  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,GCP_PROJECT_ID=localpulse-469114,ENRICHMENT_TOPIC=poster-enrichment,SSCD_THRESHOLD=0.90" \
-  --memory 2Gi \
-  --cpu 2 \
+  --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,UPLOAD_ALLOWED_EMAILS=UPLOAD_ALLOWED_EMAILS:latest,MODEL_SERVICE_URL=MODEL_SERVICE_URL:latest" \
+  --set-env-vars="SUPABASE_STORAGE_BUCKET=posters,GCP_PROJECT_ID=localpulse-469114,ENRICHMENT_TOPIC=poster-enrichment,SIMILARITY_THRESHOLD=0.90" \
+  --memory 512Mi \
+  --cpu 1 \
   --timeout 300 \
-  --min-instances 1 \
+  --min-instances 0 \
   --max-instances 10 \
   --cpu-boost \
   --project=${PROJECT_ID}
 
-echo "✅ Ingestion API deployed with Supabase!"
-echo "   Database credentials loaded from Secret Manager"
+echo "Ingestion API deployed!"
+echo "   Memory reduced: 2Gi -> 512Mi (no torch)"
+echo "   ML processing via: MODEL_SERVICE_URL (from Secret Manager)"
+echo "   Storage: Supabase Storage (bucket: posters)"
 
-# Cleanup: Remove local images since they're already in GCR
-echo "🧹 Cleaning up local Docker images..."
+# Cleanup
+echo "Cleaning up local Docker images..."
 docker image prune -af --filter "label!=keep"
 docker builder prune -f

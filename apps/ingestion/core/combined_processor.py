@@ -2,29 +2,26 @@
 Stage 1 Ingestion Processor - Fast Lane
 
 Purpose:
-    Stage 1 of the 3-stage pipeline: SSCD deduplication, QR decode, and storage.
+    Stage 1 of the 3-stage pipeline: embedding extraction via model service,
+    duplicate check, QR decode, and storage.
     No vision analysis, no LLM fallback for QR.
 
 Architecture:
-    1. SSCD embedding extraction (FIRST STEP)
-    2. Duplicate check using cosine similarity
-    3. QR code detection (QReader only, NO LLM fallback)
-    4. Store poster with metadata and status='pending_pre_enrichment'
-    5. Trigger pre-enrichment via Pub/Sub (or skip in LOCAL_MODE)
+    1. Call Model Service for embedding extraction + similarity search
+    2. If duplicate: return existing poster info (NOT rejection)
+    3. If unique: store file to Supabase Storage, decode QR, persist to DB
+    4. Trigger pre-enrichment via Pub/Sub (or skip in LOCAL_MODE)
 
-Critical Changes from Previous Version:
-    - Removed vision analysis (moved to Stage 2 pre-enrichment)
-    - Removed LLM QR fallback (QReader only)
-    - SSCD deduplication is now the FIRST step
-    - New user input fields: user_provided_url, location_hint, extra_context, ticketing_url
-    - Status set to 'pending_pre_enrichment' instead of 'pending_enrichment'
+Key Changes (v2.0):
+    - Moved heavy ML (MobileNetV3) to separate model_service
+    - Uses Supabase Storage instead of GCS
+    - Duplicates return existing poster URL (success) instead of rejection
+    - 960-dim embeddings (fits Supabase pgvector limit)
 """
 
 import hashlib
-import json
 import logging
 import os
-import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -32,12 +29,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 import asyncpg
+import httpx
 import numpy as np
 from pgvector.asyncpg import register_vector
 
 from apps.ingestion.core.storage import get_storage_backend
-from apps.ingestion.extractors.qr_decoder import decode_qr_with_qreader
-from apps.ingestion.extractors.sscd_extractor import SSCDExtractor
+from apps.ingestion.extractors.qr_decoder import decode_qr_code
 
 logger = logging.getLogger(__name__)
 
@@ -66,40 +63,40 @@ class ProcessingResult:
     """
     Result container for Stage 1 processing pipeline.
 
-    @param accepted: Whether poster was accepted
-    @param poster_id: UUID if created
-    @param rejection_reason: Why rejected if not accepted
+    @param accepted: Whether poster was accepted (True for both new AND duplicate)
+    @param poster_id: UUID of poster (new or existing)
+    @param poster_url: Public URL to poster image
     @param is_duplicate: Whether duplicate detected
-    @param duplicate_poster_id: ID of existing duplicate
-    @param existing_event_url: URL to existing duplicate event (NEW)
-    @param sscd_similarity: Similarity score if duplicate
+    @param duplicate_similarity: Similarity score if duplicate
+    @param existing_event_url: URL to existing event page
     @param processing_time: Total processing time
     @param qr_url: Detected QR URL if present
     @param event_title: Event title (None in Stage 1, populated in Stage 2)
     @param venue_name: Venue name (None in Stage 1, populated in Stage 2)
     @param vision_completed: Whether vision analysis completed (always False in Stage 1)
+    @param message: Human-readable status message
     """
 
     accepted: bool
     poster_id: Optional[str] = None
-    rejection_reason: Optional[str] = None
+    poster_url: Optional[str] = None
     is_duplicate: bool = False
-    duplicate_poster_id: Optional[str] = None
+    duplicate_similarity: Optional[float] = None
     existing_event_url: Optional[str] = None
-    sscd_similarity: Optional[float] = None
     processing_time: float = 0.0
     qr_url: Optional[str] = None
-    event_title: Optional[str] = None  # Populated in Stage 2 pre-enrichment
-    venue_name: Optional[str] = None  # Populated in Stage 2 pre-enrichment
-    vision_completed: bool = False  # Stage 1 doesn't do vision, always False
+    event_title: Optional[str] = None
+    venue_name: Optional[str] = None
+    vision_completed: bool = False
+    message: str = ""
 
 
 class CombinedProcessor:
     """
     Stage 1 ingestion processor.
 
-    Simplified pipeline: SSCD dedupe → QR decode → store.
-    No vision analysis, no LLM fallback.
+    Simplified pipeline: Model Service call → QR decode → store.
+    Heavy ML processing is delegated to the model_service.
     """
 
     def __init__(self, db_pool: asyncpg.Pool, config):
@@ -111,27 +108,29 @@ class CombinedProcessor:
         """
         self.db_pool = db_pool
         self.config = config
-
-        # Initialize deduplication component
-        self.sscd_extractor = SSCDExtractor(model_name="resnet50")
         self.storage_backend = get_storage_backend()
+
+        # Model service URL (required in production, optional in LOCAL_MODE)
+        self.model_service_url = os.getenv("MODEL_SERVICE_URL", "")
 
         # Statistics
         self.stats = {
             "total_processed": 0,
             "accepted": 0,
-            "rejected_duplicate": 0,
+            "duplicates_found": 0,
             "qr_detected": 0,
         }
 
-        logger.info("🚀 Stage 1 processor initialized")
-        logger.info(f"   Deduplication: SSCD ResNet50 (threshold: {config.similarity_threshold})")
-        logger.info("   QR: QReader only (no LLM fallback)")
-        storage_type = (
-            "Local filesystem"
-            if os.getenv("LOCAL_MODE") == "true"
-            else ("GCS" if os.getenv("GCS_BUCKET_NAME") else "Local filesystem")
-        )
+        logger.info("Stage 1 processor initialized")
+        logger.info(f"   Model Service: {self.model_service_url or 'NOT CONFIGURED'}")
+        logger.info(f"   Similarity threshold: {config.similarity_threshold}")
+        logger.info("   QR: Via model service (QReader)")
+
+        storage_type = "Local filesystem"
+        if os.getenv("SUPABASE_STORAGE_BUCKET"):
+            storage_type = "Supabase Storage"
+        elif os.getenv("GCS_BUCKET_NAME"):
+            storage_type = "GCS"
         logger.info(f"   Storage: {storage_type}")
 
     async def process_image(
@@ -141,16 +140,16 @@ class CombinedProcessor:
         Process new poster image through Stage 1 pipeline.
 
         Pipeline:
-        1. Extract SSCD embedding
-        2. Check for duplicates
+        1. Call Model Service for embedding + similarity search
+        2. If duplicate: return existing poster info
         3. If unique: store file, decode QR, persist to DB
-        4. Trigger pre-enrichment (or skip in LOCAL_MODE)
+        4. Trigger pre-enrichment
 
         @param image_path: Path to poster image file
         @param metadata: Optional dict with user_provided_url, location_hint, etc.
         @return: ProcessingResult with pipeline status
         """
-        logger.info(f"📸 Processing image: {image_path}")
+        logger.info(f"Processing image: {image_path}")
         start_time = time.time()
 
         # Parse metadata
@@ -163,174 +162,177 @@ class CombinedProcessor:
             uploaded_by=uploaded_by_value,
         )
 
-        # Log uploaded_by for debugging
         if uploaded_by_value:
-            logger.info(f"👤 Uploaded by: {uploaded_by_value}")
-        else:
-            logger.warning("⚠️  No uploaded_by email provided in metadata")
+            logger.info(f"Uploaded by: {uploaded_by_value}")
 
         # Validate image exists
         if not Path(image_path).exists():
-            logger.error(f"❌ Image not found: {image_path}")
+            logger.error(f"Image not found: {image_path}")
             return ProcessingResult(
                 accepted=False,
-                rejection_reason=f"Image file not found: {image_path}",
+                message=f"Image file not found: {image_path}",
                 processing_time=time.time() - start_time,
             )
 
         try:
-            # Step 1: Extract SSCD embedding (FIRST STEP)
-            logger.info("🎨 Step 1: Extracting SSCD embedding...")
-            embedding_result = self.sscd_extractor.extract_embedding(image_path)
-            logger.info(f"✅ Embedding extracted ({embedding_result.processing_time:.3f}s)")
+            # Step 1: Call Model Service for embedding + similarity search
+            logger.info("Step 1: Calling model service for embedding...")
+            model_result = await self._call_model_service(image_path)
 
-            # Step 2: Check for duplicates
-            logger.info("🔍 Step 2: Checking for duplicates...")
-            similar_poster = await self._find_similar(embedding_result.embedding)
-
-            if similar_poster:
-                duplicate_id, similarity = similar_poster
-                logger.info(
-                    f"🔄 Duplicate detected: poster_id={duplicate_id}, similarity={similarity:.3f}"
-                )
-
-                # Get existing event URL for duplicate
-                existing_url = await self._get_poster_event_url(duplicate_id)
-
-                self.stats["rejected_duplicate"] += 1
-                self.stats["total_processed"] += 1
-
+            if model_result is None:
                 return ProcessingResult(
                     accepted=False,
-                    is_duplicate=True,
-                    duplicate_poster_id=duplicate_id,
-                    existing_event_url=existing_url,
-                    sscd_similarity=similarity,
-                    rejection_reason=f"Duplicate poster (similarity: {similarity:.1%})",
+                    message="Model service unavailable",
                     processing_time=time.time() - start_time,
                 )
 
-            # Step 3: Store poster file
-            logger.info("💾 Step 3: Storing poster...")
-            embedding_hash = hashlib.md5(embedding_result.embedding.tobytes()).hexdigest()[:8]
-            stored_path = self._store_poster(image_path, embedding_hash)
-            logger.info(f"✅ Stored: {stored_path}")
+            embedding = np.array(model_result["embedding"], dtype=np.float32)
+            similar_posters = model_result.get("similar_posters", [])
+            logger.info(f"Embedding extracted ({model_result['processing_time']:.3f}s)")
 
-            # Step 4: QR code detection (QReader only, NO LLM fallback)
-            logger.info("🔍 Step 4: Detecting QR codes...")
-            qr_url = decode_qr_with_qreader(image_path)
+            # Step 2: Check for duplicates
+            if similar_posters:
+                # Duplicate found - return existing poster info (NOT rejection)
+                best_match = similar_posters[0]
+                poster_id = best_match["poster_id"]
+                similarity = best_match["similarity"]
+
+                logger.info(f"Duplicate found: poster_id={poster_id}, similarity={similarity:.3f}")
+
+                # Get existing poster's public URL and event URL
+                existing_poster_url = await self._get_poster_public_url(poster_id)
+                existing_event_url = self._get_event_url(poster_id)
+
+                self.stats["duplicates_found"] += 1
+                self.stats["total_processed"] += 1
+
+                return ProcessingResult(
+                    accepted=True,  # NOT a rejection - we found the poster
+                    poster_id=poster_id,
+                    poster_url=existing_poster_url,
+                    is_duplicate=True,
+                    duplicate_similarity=similarity,
+                    existing_event_url=existing_event_url,
+                    processing_time=time.time() - start_time,
+                    message=f"Duplicate detected (similarity: {similarity:.1%})",
+                )
+
+            # Step 3: Store poster file
+            logger.info("Step 2: Storing poster...")
+            embedding_hash = hashlib.md5(embedding.tobytes()).hexdigest()[:8]
+            stored_path = self._store_poster(image_path, embedding_hash)
+            logger.info(f"Stored: {stored_path}")
+
+            # Step 4: QR code detection (via model service)
+            logger.info("Step 3: Detecting QR codes...")
+            qr_url = await decode_qr_code(image_path, self.model_service_url)
             if qr_url:
-                logger.info(f"✅ QR detected: {qr_url}")
+                logger.info(f"QR detected: {qr_url}")
                 self.stats["qr_detected"] += 1
             else:
-                logger.info("ℹ️  No QR code found")
+                logger.info("No QR code found")
 
-            # Step 5: Store to database with status='pending_pre_enrichment'
-            logger.info("💾 Step 5: Storing to database...")
+            # Step 5: Store to database
+            logger.info("Step 4: Storing to database...")
             poster_id = await self._store_to_database(
                 stored_path=stored_path,
-                embedding=embedding_result.embedding,
+                embedding=embedding,
                 qr_url=qr_url,
                 metadata=ingestion_metadata,
                 processing_time=time.time() - start_time,
             )
-            logger.info(f"✅ Database stored: poster_id={poster_id}")
+            logger.info(f"Database stored: poster_id={poster_id}")
 
             self.stats["accepted"] += 1
             self.stats["total_processed"] += 1
 
-            # Step 6: Trigger pre-enrichment via Pub/Sub (or skip in LOCAL_MODE)
+            # Step 6: Trigger enrichment
             await self._trigger_enrichment_pubsub(poster_id)
+
+            # Get public URL for the stored poster
+            poster_url = stored_path  # Already a public URL if using Supabase Storage
 
             return ProcessingResult(
                 accepted=True,
                 poster_id=poster_id,
+                poster_url=poster_url,
+                is_duplicate=False,
                 processing_time=time.time() - start_time,
                 qr_url=qr_url,
+                message="Poster uploaded successfully",
             )
 
         except Exception as e:
-            logger.error(f"❌ Pipeline failed: {e}", exc_info=True)
+            logger.error(f"Pipeline failed: {e}", exc_info=True)
             self.stats["total_processed"] += 1
             return ProcessingResult(
                 accepted=False,
-                rejection_reason=f"Pipeline error: {str(e)}",
+                message=f"Pipeline error: {str(e)}",
                 processing_time=time.time() - start_time,
             )
 
-    async def _find_similar(self, embedding: np.ndarray) -> Optional[tuple[str, float]]:
+    async def _call_model_service(self, image_path: str) -> Optional[dict]:
         """
-        Find similar poster in database using cosine similarity.
+        Call the model service to extract embedding and find similar posters.
 
-        @param embedding: Query embedding (2048-dim normalized)
-        @return: Tuple of (poster_id, similarity) if similar found
+        MODEL_SERVICE_URL is required - set it to http://localhost:8082 for local development.
+
+        @param image_path: Path to image file
+        @return: Dict with embedding, similar_posters, processing_time
         """
-        query = """
-            SELECT poster_id, sscd_embedding
-            FROM posters
-            WHERE sscd_embedding IS NOT NULL
-        """
-
-        async with self.db_pool.acquire() as conn:
-            # Register pgvector type adapter for this connection - required for vector deserialization
-            try:
-                # Find which schema the vector type is in (Supabase often uses 'extensions')
-                vector_schema = await conn.fetchval("""
-                    SELECT n.nspname
-                    FROM pg_type t
-                    JOIN pg_namespace n ON n.oid = t.typnamespace
-                    WHERE t.typname = 'vector'
-                    LIMIT 1
-                """)
-
-                if vector_schema:
-                    await register_vector(conn, schema=vector_schema)
-                else:
-                    await register_vector(conn)
-            except Exception as reg_error:
-                logger.error(
-                    f"Failed to register pgvector adapter in _find_similar: {reg_error}",
-                    exc_info=True,
-                )
-                raise RuntimeError(
-                    f"Failed to register pgvector adapter - cannot query embeddings: {reg_error}"
-                ) from reg_error
-
-            rows = await conn.fetch(query)
-
-        if not rows:
+        if not self.model_service_url:
+            logger.error(
+                "MODEL_SERVICE_URL not configured. "
+                "For local development, start model service on port 8082 and set MODEL_SERVICE_URL=http://localhost:8082"
+            )
             return None
 
-        best_match = None
-        best_similarity = 0.0
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                with open(image_path, "rb") as f:
+                    files = {"file": ("poster.jpg", f, "image/jpeg")}
+                    response = await client.post(
+                        f"{self.model_service_url}/embed",
+                        files=files,
+                    )
+                response.raise_for_status()
+                return response.json()
+        except httpx.RequestError as e:
+            logger.error(f"Model service request failed: {e}")
+            return None
+        except httpx.HTTPStatusError as e:
+            logger.error(f"Model service returned error: {e.response.status_code}")
+            return None
 
-        for row in rows:
-            poster_id = str(row["poster_id"])
-
-            # Handle both list and string representations of embeddings
-            embedding_data = row["sscd_embedding"]
-            if isinstance(embedding_data, str):
-                # Parse JSON string to list
-                embedding_data = json.loads(embedding_data)
-            stored_embedding = np.array(embedding_data, dtype=np.float32)
-
-            similarity = float(np.dot(embedding, stored_embedding))
-
-            if similarity > best_similarity:
-                best_similarity = similarity
-                best_match = poster_id
-
-        if best_similarity >= self.config.similarity_threshold:
-            return best_match, best_similarity
-
-        return None
-
-    async def _get_poster_event_url(self, poster_id: str) -> Optional[str]:
+    async def _get_poster_public_url(self, poster_id: str) -> Optional[str]:
         """
-        Get event URL for an existing poster.
+        Get public URL for an existing poster's image.
 
         @param poster_id: UUID of poster
-        @return: Event URL or None
+        @return: Public URL to poster image
+        """
+        async with self.db_pool.acquire() as conn:
+            file_path = await conn.fetchval(
+                "SELECT file_path FROM posters WHERE poster_id = $1",
+                poster_id,
+            )
+
+        if not file_path:
+            return None
+
+        # If it's already a URL, return as-is
+        if file_path.startswith("http"):
+            return file_path
+
+        # Otherwise, use storage backend to get public URL
+        return self.storage_backend.get_public_url(file_path)
+
+    def _get_event_url(self, poster_id: str) -> str:
+        """
+        Get event page URL for a poster.
+
+        @param poster_id: UUID of poster
+        @return: Event page URL
         """
         site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
         return f"{site_url}/event/{poster_id}/"
@@ -341,12 +343,11 @@ class CombinedProcessor:
 
         @param image_path: Path to poster image
         @param embedding_hash: Hash for filename
-        @return: Stored path/URI
+        @return: Stored path/URL
         """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         file_extension = Path(image_path).suffix
         filename = f"{timestamp}_{embedding_hash}{file_extension}"
-        # destination_key should be relative to storage_dir base (not include storage_dir prefix)
         destination_key = f"accepted/{filename}"
 
         return self.storage_backend.store_file(str(image_path), destination_key)
@@ -362,8 +363,8 @@ class CombinedProcessor:
         """
         Store poster to database with Stage 1 metadata.
 
-        @param stored_path: Path to stored poster
-        @param embedding: SSCD embedding
+        @param stored_path: Path/URL to stored poster
+        @param embedding: MobileNet embedding (960-dim)
         @param qr_url: QR URL if detected
         @param metadata: User-provided metadata
         @param processing_time: Total processing time
@@ -371,58 +372,43 @@ class CombinedProcessor:
         """
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
+        embedding_bytes = embedding.tobytes()
+        text_hash = hashlib.md5(embedding_bytes).hexdigest()
 
         async with self.db_pool.acquire() as conn:
-            # Register pgvector type adapter for this connection - CRITICAL for vector inserts
-            try:
-                # Find which schema the vector type is in (Supabase often uses 'extensions')
-                vector_schema = await conn.fetchval("""
-                    SELECT n.nspname
-                    FROM pg_type t
-                    JOIN pg_namespace n ON n.oid = t.typnamespace
-                    WHERE t.typname = 'vector'
-                    LIMIT 1
-                """)
-
-                if vector_schema:
-                    await register_vector(conn, schema=vector_schema)
-                else:
-                    await register_vector(conn)
-            except Exception as reg_error:
-                logger.error(f"Failed to register pgvector adapter: {reg_error}", exc_info=True)
-                raise RuntimeError(
-                    f"Failed to register pgvector adapter - cannot insert embeddings: {reg_error}"
-                ) from reg_error
+            await self._register_vector(conn)
 
             # Check if poster with this text_hash already exists
-            embedding_bytes = embedding.tobytes()
-            text_hash = hashlib.md5(embedding_bytes).hexdigest()
             existing_poster_id = await conn.fetchval(
                 "SELECT poster_id FROM posters WHERE text_hash = $1", text_hash
             )
 
             if existing_poster_id:
                 logger.warning(
-                    f"⚠️  Poster with text_hash already exists (poster_id={existing_poster_id}), updating..."
+                    f"Poster with text_hash exists (poster_id={existing_poster_id}), updating..."
                 )
                 poster_id = existing_poster_id
 
-                # Update existing poster with new metadata
-                logger.info(f"📝 Updating existing poster with uploaded_by={metadata.uploaded_by}")
                 await conn.execute(
                     """
                     UPDATE posters SET
                         file_path = $1,
-                        user_provided_urls = $2,
-                        location_hint = $3,
-                        extra_context = $4,
-                        ticketing_url = $5,
-                        status = $6,
-                        uploaded_by = COALESCE($7, uploaded_by),
+                        embedding_mobilenet = $2,
+                        embedding_model = $3,
+                        embedding_extracted_at = $4,
+                        user_provided_urls = $5,
+                        location_hint = $6,
+                        extra_context = $7,
+                        ticketing_url = $8,
+                        status = $9,
+                        uploaded_by = COALESCE($10, uploaded_by),
                         updated_at = NOW()
-                    WHERE poster_id = $8
-                """,
+                    WHERE poster_id = $11
+                    """,
                     stored_path,
+                    embedding_list,
+                    "mobilenet_v3_large",
+                    datetime.now(),
                     metadata.user_provided_urls,
                     metadata.location_hint,
                     metadata.extra_context,
@@ -431,29 +417,12 @@ class CombinedProcessor:
                     metadata.uploaded_by,
                     poster_id,
                 )
-
-                # Verify uploaded_by was updated correctly
-                if metadata.uploaded_by:
-                    stored_uploaded_by = await conn.fetchval(
-                        "SELECT uploaded_by FROM posters WHERE poster_id = $1", poster_id
-                    )
-                    if stored_uploaded_by != metadata.uploaded_by:
-                        logger.error(
-                            f"❌ uploaded_by mismatch after UPDATE! Expected '{metadata.uploaded_by}', "
-                            f"but stored '{stored_uploaded_by}'"
-                        )
-                    else:
-                        logger.info(
-                            f"✅ Verified uploaded_by updated correctly: {stored_uploaded_by}"
-                        )
             else:
-                # Insert new poster record
-                logger.info(f"📝 Inserting new poster with uploaded_by={metadata.uploaded_by}")
                 poster_query = """
                     INSERT INTO posters (
                         text_hash, file_path, processing_date, total_processing_time,
                         vision_model, enrichment_providers, status,
-                        sscd_embedding, embedding_model, embedding_extracted_at,
+                        embedding_mobilenet, embedding_model, embedding_extracted_at,
                         user_provided_urls, location_hint, extra_context, ticketing_url,
                         region, website_url, uploaded_by
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
@@ -466,59 +435,56 @@ class CombinedProcessor:
                     stored_path,
                     datetime.now(),
                     time_interval,
-                    "pending",  # vision_model - placeholder, will be set in Stage 2
+                    "pending",
                     [],
-                    "pending_pre_enrichment",  # NEW status
-                    embedding_list,  # Store as list - pgvector column type requires list/array
-                    "resnet50",
+                    "pending_pre_enrichment",
+                    embedding_list,
+                    "mobilenet_v3_large",
                     datetime.now(),
                     metadata.user_provided_urls,
                     metadata.location_hint,
                     metadata.extra_context,
                     metadata.ticketing_url,
-                    "NL",  # Default region
-                    qr_url,  # Store QR URL in website_url field
-                    metadata.uploaded_by,  # Store uploader email
+                    "NL",
+                    qr_url,
+                    metadata.uploaded_by,
                 )
 
-                # Verify uploaded_by was stored correctly
-                if metadata.uploaded_by:
-                    stored_uploaded_by = await conn.fetchval(
-                        "SELECT uploaded_by FROM posters WHERE poster_id = $1", poster_id
-                    )
-                    if stored_uploaded_by != metadata.uploaded_by:
-                        logger.error(
-                            f"❌ uploaded_by mismatch! Expected '{metadata.uploaded_by}', "
-                            f"but stored '{stored_uploaded_by}'"
-                        )
-                    else:
-                        logger.info(
-                            f"✅ Verified uploaded_by stored correctly: {stored_uploaded_by}"
-                        )
-
-        logger.info(
-            f"💾 Created/updated poster_id={poster_id} with status='pending_pre_enrichment'"
-        )
+        logger.info(f"Created/updated poster_id={poster_id}")
         return str(poster_id)
+
+    async def _register_vector(self, conn: asyncpg.Connection):
+        """Register pgvector type adapter for connection."""
+        try:
+            vector_schema = await conn.fetchval("""
+                SELECT n.nspname
+                FROM pg_type t
+                JOIN pg_namespace n ON n.oid = t.typnamespace
+                WHERE t.typname = 'vector'
+                LIMIT 1
+            """)
+
+            if vector_schema:
+                await register_vector(conn, schema=vector_schema)
+            else:
+                await register_vector(conn)
+        except Exception as e:
+            logger.error(f"Failed to register pgvector adapter: {e}")
+            raise
 
     async def _trigger_enrichment_pubsub(self, poster_id: str):
         """
         Trigger pre-enrichment via Cloud Pub/Sub.
 
         In LOCAL_MODE, calls pre-enrichment synchronously.
-
-        @param poster_id: UUID of poster to enrich
         """
         if os.getenv("LOCAL_MODE") == "true":
-            logger.info(
-                f"🏠 LOCAL_MODE: Triggering full enrichment pipeline synchronously for poster {poster_id}"
-            )
+            logger.info(f"LOCAL_MODE: Triggering enrichment for poster {poster_id}")
             try:
                 from apps.enrichment.config import load_config
                 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
                 from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
 
-                # Get database pool (reuse the one from CombinedProcessor)
                 enrichment_config = load_config()
 
                 # Stage 2: Pre-enrichment
@@ -526,9 +492,7 @@ class CombinedProcessor:
                 pre_result = await pre_processor.process(poster_id)
 
                 if pre_result.success:
-                    logger.info(
-                        f"✅ Pre-enrichment completed for {poster_id} ({pre_result.processing_time:.2f}s)"
-                    )
+                    logger.info(f"Pre-enrichment completed ({pre_result.processing_time:.2f}s)")
 
                     # Stage 3: Deep enrichment
                     try:
@@ -537,22 +501,14 @@ class CombinedProcessor:
 
                         if deep_result.success:
                             logger.info(
-                                f"✅ Deep enrichment completed for {poster_id} ({deep_result.processing_time:.2f}s, {deep_result.entities_enriched} entities)"
+                                f"Deep enrichment completed ({deep_result.processing_time:.2f}s)"
                             )
-                        else:
-                            logger.warning(
-                                f"⚠️  Deep enrichment failed for {poster_id}: {deep_result.error}"
-                            )
-                            logger.info("   Poster is still enriched (Stage 2 complete)")
                     except Exception as e:
-                        logger.warning(f"⚠️  Deep enrichment error for {poster_id}: {e}")
-                        logger.info("   Poster is still enriched (Stage 2 complete)")
+                        logger.warning(f"Deep enrichment error: {e}")
                 else:
-                    logger.warning(f"⚠️  Pre-enrichment failed for {poster_id}: {pre_result.error}")
+                    logger.warning(f"Pre-enrichment failed: {pre_result.error}")
             except Exception as e:
-                logger.error(f"❌ Failed to trigger enrichment in LOCAL_MODE: {e}", exc_info=True)
-                logger.info(f"   Poster {poster_id} stored with status='pending_pre_enrichment'")
-                logger.info("   You can manually trigger enrichment later")
+                logger.error(f"Failed to trigger enrichment in LOCAL_MODE: {e}")
             return
 
         try:
@@ -564,48 +520,13 @@ class CombinedProcessor:
             publisher = pubsub_v1.PublisherClient()
             topic_path = publisher.topic_path(project_id, topic_name)
 
-            # Publish message with poster_id as attribute
-            future = publisher.publish(
-                topic_path,
-                b"",  # Empty data payload
-                poster_id=poster_id,  # Metadata attribute
-            )
-
-            # Wait for publish to complete (usually <10ms)
+            future = publisher.publish(topic_path, b"", poster_id=poster_id)
             message_id = future.result(timeout=2.0)
 
-            logger.info(f"✅ Published to Pub/Sub: poster_id={poster_id}, message_id={message_id}")
+            logger.info(f"Published to Pub/Sub: message_id={message_id}")
 
         except Exception as e:
-            logger.warning(f"⚠️  Pub/Sub trigger failed: {e}")
-            logger.info(f"   Poster {poster_id} stored with status='pending_pre_enrichment'")
-            logger.info("   Will be picked up by polling backup or manual trigger")
-
-    async def _get_local_path(self, file_path: str) -> str:
-        """
-        Get local path to file, downloading from GCS if needed.
-
-        @param file_path: Local or GCS path
-        @return: Local file path
-        """
-        if file_path.startswith("gs://"):
-            from google.cloud import storage
-
-            logger.info(f"Downloading from GCS: {file_path}")
-
-            bucket_name = file_path.split("/")[2]
-            blob_path = "/".join(file_path.split("/")[3:])
-
-            client = storage.Client()
-            bucket = client.bucket(bucket_name)
-            blob = bucket.blob(blob_path)
-
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp_file:
-                blob.download_to_filename(temp_file.name)
-                temp_file_path = temp_file.name
-            return temp_file_path
-        else:
-            return file_path
+            logger.warning(f"Pub/Sub trigger failed: {e}")
 
     def get_stats(self) -> dict:
         """Get processing statistics."""

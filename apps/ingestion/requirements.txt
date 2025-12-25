@@ -1,5 +1,5 @@
 # Ingestion Service Dependencies
-# Combined detection, vision analysis, and deduplication
+# Lightweight service - ML processing moved to model_service
 
 # Core Python packages
 numpy>=1.24.3,<2.0.0
@@ -11,7 +11,7 @@ fastapi>=0.110.0
 uvicorn[standard]>=0.23.2,<1.0.0
 python-multipart>=0.0.6
 
-# HTTP clients
+# HTTP clients (httpx for calling model service)
 requests>=2.31.0,<3.0.0
 aiohttp>=3.9.0,<4.0.0
 httpx>=0.27.0,<1.0.0
@@ -22,26 +22,18 @@ lxml>=5.0.0,<6.0.0
 asyncpg>=0.30.0,<1.0.0
 pgvector>=0.4.1
 
-# Google Cloud services
-google-cloud-storage>=2.10.0,<3.0.0
-google-cloud-secret-manager>=2.18.0
+# Google Cloud services (for Pub/Sub only - storage moved to Supabase)
 google-cloud-pubsub>=2.18.0
 
-# Machine Learning - SSCD embeddings for duplicate detection (ResNet50)
-torch==2.6.0
-torchvision==0.21.0
-scipy==1.13.1
-
-# QR Code detection (QReader + dependencies)
-qreader>=3.16
-opencv-python-headless>=4.8.1,<5.0.0
-
-# YAML for strategy loading (needed by enrichment scrapers)
+# YAML for strategy loading
 pyyaml>=6.0.0,<7.0.0
 
-# Supabase for authentication
+# Supabase (authentication + storage)
 supabase>=2.0.0,<3.0.0
 
 # Error tracking and monitoring
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
+# Note: torch/torchvision REMOVED - ML processing moved to model_service
+# Note: qreader/opencv REMOVED - QR detection moved to model_service
+# Note: google-cloud-storage REMOVED - using Supabase Storage instead

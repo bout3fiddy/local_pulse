@@ -171,26 +171,26 @@ async def upload_poster(
                         f"✅ Enrichment completed for {result.poster_id} (waited {waited:.1f}s)"
                     )
 
-        # Build event URL if accepted
-        if result.accepted and result.poster_id:
+        # Build event URL
+        if result.poster_id:
             site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
             event_url = f"{site_url}/event/{result.poster_id}/"
 
-        # Build response
+        # Build response - duplicates are now success=True
         response = UploadResponse(
-            success=result.accepted,  # Frontend expects 'success' field
+            success=result.accepted,
             accepted=result.accepted,
             poster_id=result.poster_id,
+            poster_url=result.poster_url,
             event_url=event_url,
-            existing_event_url=result.existing_event_url,  # NEW: URL to duplicate if found
+            existing_event_url=result.existing_event_url,
             event_title=event_title,
             venue_name=venue_name,
-            rejection_reason=result.rejection_reason,
             is_duplicate=result.is_duplicate,
-            duplicate_poster_id=result.duplicate_poster_id,
-            sscd_similarity=result.sscd_similarity,
+            duplicate_similarity=result.duplicate_similarity,
             processing_time=processing_time,
             vision_completed=result.vision_completed,
+            message=result.message,
         )
 
         logger.info(

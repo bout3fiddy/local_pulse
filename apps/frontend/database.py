@@ -535,38 +535,43 @@ class Database:
 
         return None
 
-    def get_signed_url(self, gcs_path: str) -> str:
+    def get_signed_url(self, file_path: str) -> str:
         """
         Generate URL for poster image.
 
-        Handles both GCS paths (gs://) and local filesystem paths.
-        For GCS: Returns public URL (bucket is publicly readable).
-        For local: Returns path relative to mounted static files.
+        Handles multiple storage backends:
+        - Supabase Storage URLs (https://xxx.supabase.co/...) - pass through
+        - GCS paths (gs://) - convert to public URL
+        - Local filesystem paths - serve via mounted static files
 
-        @type gcs_path: str
-        @param gcs_path: GCS path (gs://bucket/path/to/file.jpg) or local path
+        @type file_path: str
+        @param file_path: Storage path or URL
 
         @rtype: str
         @return: Public URL or static file path
         """
         try:
-            if not gcs_path:
+            if not file_path:
                 return ""
 
-            if gcs_path.startswith("gs://"):
-                # GCS path - public URL
-                blob_path = gcs_path.replace(f"gs://{settings.gcs_bucket}/", "")
-                return f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
-            else:
-                # Local path - serve via mounted static files
-                # Extract filename from path like "storage/posters/accepted/file.jpg"
-                from pathlib import Path
+            # Supabase Storage URLs - already public, pass through
+            if file_path.startswith("https://") or file_path.startswith("http://"):
+                return file_path
 
-                filename = Path(gcs_path).name
-                return f"/static/posters/{filename}"
+            # GCS path - convert to public URL
+            if file_path.startswith("gs://"):
+                blob_path = file_path.replace(f"gs://{settings.gcs_bucket}/", "")
+                return f"https://storage.googleapis.com/{settings.gcs_bucket}/{blob_path}"
+
+            # Local path - serve via mounted static files
+            # Extract filename from path like "storage/posters/accepted/file.jpg"
+            from pathlib import Path
+
+            filename = Path(file_path).name
+            return f"/static/posters/{filename}"
 
         except Exception as e:
-            logger.error(f"Failed to generate URL for {gcs_path}: {e}")
+            logger.error(f"Failed to generate URL for {file_path}: {e}")
             return ""
 
     async def get_filter_options(self) -> FilterOptions:
