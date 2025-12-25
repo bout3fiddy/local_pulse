@@ -65,6 +65,29 @@ def _get_pubsub_service_account() -> str:
     )
 
 
+def _get_pubsub_audience() -> str:
+    """
+    Get the expected audience for Pub/Sub OIDC token verification.
+
+    The audience must match the Cloud Run service URL that Pub/Sub is configured to push to.
+    This prevents token replay attacks where tokens issued for other services could be
+    used to invoke this endpoint.
+
+    @return: Expected audience (Cloud Run service URL)
+    @rtype: str
+    @raises HTTPException: 503 if audience is not configured
+    """
+    audience = os.getenv("PUBSUB_AUDIENCE")
+    if not audience:
+        # In production, this MUST be configured. Fail securely.
+        raise HTTPException(
+            status_code=503,
+            detail="PUBSUB_AUDIENCE environment variable not configured. "
+            "Set it to the Cloud Run service URL for secure OIDC verification.",
+        )
+    return audience
+
+
 async def verify_admin_secret(
     x_admin_secret: str = Header(..., alias="X-Admin-Secret"),
 ) -> bool:
@@ -99,11 +122,15 @@ async def verify_pubsub_token(
     Verify Pub/Sub push subscription OIDC JWT token.
 
     Validates the JWT token sent by Google Pub/Sub push subscriptions.
-    Verifies the token signature, issuer, and service account email.
+    Verifies the token signature, audience, issuer, and service account email.
+
+    Security: This function enforces strict audience validation to prevent token
+    replay attacks (CWE-287/CWE-345). Tokens issued for other services cannot be
+    used to invoke this endpoint.
 
     @param authorization: Authorization header containing Bearer token
     @return: True if valid
-    @raises HTTPException: 401 if invalid or missing
+    @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
     """
     if not authorization.startswith("Bearer "):
         logger.warning("Invalid Pub/Sub authorization format")
@@ -115,12 +142,14 @@ async def verify_pubsub_token(
         import google.auth.transport.requests
         from google.oauth2 import id_token
 
-        # Verify the token
-        request = google.auth.transport.requests.Request()
+        # Get expected audience (Cloud Run service URL) - fails securely if not configured
+        expected_audience = _get_pubsub_audience()
 
-        # The audience should be the Cloud Run service URL
-        # We don't enforce audience here since it may vary by deployment
-        claims = id_token.verify_oauth2_token(token, request)
+        # Verify the token with strict audience validation
+        # This prevents token replay attacks where tokens issued for other services
+        # (with the same service account) could be used to invoke this endpoint
+        request = google.auth.transport.requests.Request()
+        claims = id_token.verify_oauth2_token(token, request, audience=expected_audience)
 
         # Verify issuer is Google
         issuer = claims.get("iss", "")
@@ -136,6 +165,11 @@ async def verify_pubsub_token(
                 f"Unexpected Pub/Sub service account: {email} (expected {expected_email})"
             )
             raise HTTPException(status_code=403, detail="Unauthorized service account")
+
+        # Optionally verify email is verified (defense in depth)
+        if not claims.get("email_verified", False):
+            logger.warning(f"Pub/Sub token email not verified: {email}")
+            raise HTTPException(status_code=403, detail="Email not verified")
 
         logger.debug(f"Pub/Sub token verified for: {email}")
         return True
