@@ -546,7 +546,7 @@ class PreEnrichmentProcessor:
                 if not url or not url.strip():
                     continue
                 url = url.strip()
-                logger.info(f"   Scraping user URL [{i+1}/{len(user_urls)}]: {url}")
+                logger.info(f"   Scraping user URL [{i + 1}/{len(user_urls)}]: {url}")
                 try:
                     content = await scrape_and_synthesize_website(
                         url=url,
@@ -1027,7 +1027,7 @@ class PreEnrichmentProcessor:
             "entity_type": "venue",
             "confidence": 0.7,  # Lower confidence than vision-extracted
             "importance_score": 0.5,  # Medium importance for fallback
-            "insights": f'Extracted from {"Instagram handle" if matched_venue or venue_handles else "URL domain"} via fallback logic',
+            "insights": f"Extracted from {'Instagram handle' if matched_venue or venue_handles else 'URL domain'} via fallback logic",
             "search_query": final_venue_name,
         }
 

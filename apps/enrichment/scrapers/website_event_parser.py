@@ -262,12 +262,17 @@ def _build_extraction_prompt(
 CRITICAL: The poster text is the PRIMARY source of information. Extract dates, times, location, pricing, and other event details directly from the poster text below.
 
 POSTER TEXT:
-{poster_text[:POSTER_TEXT_TRUNCATION_LIMIT] if len(poster_text) > POSTER_TEXT_TRUNCATION_LIMIT else poster_text}
+{
+            poster_text[:POSTER_TEXT_TRUNCATION_LIMIT]
+            if len(poster_text) > POSTER_TEXT_TRUNCATION_LIMIT
+            else poster_text
+        }
 
-POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+POSTER THEME: {vision_context.get("overall_theme", "Unknown")}
 
-{f'''USER-PROVIDED URLs:
-{chr(10).join([f"{i+1}. {url}" for i, url in enumerate(user_provided_urls)])}
+{
+            f'''USER-PROVIDED URLs:
+{chr(10).join([f"{i + 1}. {url}" for i, url in enumerate(user_provided_urls)])}
 
 ADDITIONAL TASK:
 Identify which URL (if any) is the event-specific page URL for THIS event.
@@ -275,12 +280,17 @@ An event-specific page is the page that contains details about THIS specific eve
 NOT event-specific: homepage (/), social media pages, general info pages.
 Return "event_page_url": "URL" or "event_page_url": null in the JSON output.
 
-''' if user_provided_urls and len(user_provided_urls) > 0 else ''}DATE/TIME PARSING RULES:
+'''
+            if user_provided_urls and len(user_provided_urls) > 0
+            else ""
+        }DATE/TIME PARSING RULES:
 - Support multiple languages: Detect and parse dates in the language used on the poster/website
 - If only date is available (no time), use 00:00:00 for event_datetime
 - Use appropriate timezone based on location context (e.g., +01:00 for CET, +02:00 for CEST, +00:00 for UTC, etc.)
 - **CRITICAL YEAR DETECTION**: If year is not specified:
-  1. Current date is {datetime.now().strftime('%Y-%m-%d')} (today is {datetime.now().strftime('%A, %B %d, %Y')})
+  1. Current date is {datetime.now().strftime("%Y-%m-%d")} (today is {
+            datetime.now().strftime("%A, %B %d, %Y")
+        })
   2. If poster includes a day name (e.g., "ZATERDAG 13 DECEMBER", "Saturday 13 December"), you MUST validate the day of week matches:
      - Check if the date in the CURRENT year matches the stated day of week
      - If it matches → use current year
@@ -348,15 +358,20 @@ CRITICAL: Return ONLY the raw JSON object. NO markdown code blocks, NO explanati
     return f"""Extract structured event information from the following website content.
 
 POSTER TEXT:
-{poster_text[:POSTER_TEXT_TRUNCATION_LIMIT] if len(poster_text) > POSTER_TEXT_TRUNCATION_LIMIT else poster_text}
+{
+        poster_text[:POSTER_TEXT_TRUNCATION_LIMIT]
+        if len(poster_text) > POSTER_TEXT_TRUNCATION_LIMIT
+        else poster_text
+    }
 
-POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+POSTER THEME: {vision_context.get("overall_theme", "Unknown")}
 
 CONTEXT DOCUMENT:
 {context_document}
 
-{f'''USER-PROVIDED URLs:
-{chr(10).join([f"{i+1}. {url}" for i, url in enumerate(user_provided_urls)])}
+{
+        f'''USER-PROVIDED URLs:
+{chr(10).join([f"{i + 1}. {url}" for i, url in enumerate(user_provided_urls)])}
 
 ADDITIONAL TASK:
 Identify which URL (if any) is the event-specific page URL for THIS event.
@@ -364,7 +379,10 @@ An event-specific page is the page that contains details about THIS specific eve
 NOT event-specific: homepage (/), social media pages, general info pages.
 Return "event_page_url": "URL" or "event_page_url": null in the JSON output.
 
-''' if user_provided_urls and len(user_provided_urls) > 0 else ''}YOUR TASK:
+'''
+        if user_provided_urls and len(user_provided_urls) > 0
+        else ""
+    }YOUR TASK:
 Extract and structure the event information into JSON format.
 
 REQUIRED FIELDS:
@@ -399,7 +417,9 @@ DATE/TIME PARSING RULES (for multilingual content):
 - If only date is available (no time), use 00:00:00 for event_datetime
 - Use appropriate timezone based on location context (e.g., +01:00 for CET, +02:00 for CEST, +00:00 for UTC, -05:00 for EST, etc.)
 - **CRITICAL YEAR DETECTION**: If year is not specified:
-  1. Current date is {datetime.now().strftime('%Y-%m-%d')} (today is {datetime.now().strftime('%A, %B %d, %Y')})
+  1. Current date is {datetime.now().strftime("%Y-%m-%d")} (today is {
+        datetime.now().strftime("%A, %B %d, %Y")
+    })
   2. If poster includes a day name (e.g., "ZATERDAG 13 DECEMBER", "Saturday 13 December"), you MUST validate the day of week matches:
      - Check if the date in the CURRENT year matches the stated day of week
      - If it matches → use current year

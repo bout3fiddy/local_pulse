@@ -467,7 +467,7 @@ class ExaExtractor(WebSearchExtractor):
         Uses the same prompt as GoogleCustomSearchExtractor for consistency.
         """
         # Combine snippets into context
-        context = "\n\n".join([f"Source {i+1}: {s}" for i, s in enumerate(snippets)])
+        context = "\n\n".join([f"Source {i + 1}: {s}" for i, s in enumerate(snippets)])
 
         # Use same prompt as Google CSE (copy from google_custom_search_extractor.py lines 588-702)
         prompt = f"""CRITICAL: You must respond with ONLY valid JSON. No explanations, no markdown, no extra text.

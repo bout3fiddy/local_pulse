@@ -1507,6 +1507,5 @@ Respond with ONLY "USEFUL" or "FILLER"."""
             await conn.execute(query, context_document, poster_id)
 
         logger.debug(
-            f"Context document updated for poster_id={poster_id} "
-            f"({len(context_document)} chars)"
+            f"Context document updated for poster_id={poster_id} ({len(context_document)} chars)"
         )

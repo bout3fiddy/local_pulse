@@ -38,7 +38,7 @@ echo "   Memory reduced: 2Gi -> 512Mi (no torch)"
 echo "   ML processing via: MODEL_SERVICE_URL (from Secret Manager)"
 echo "   Storage: Supabase Storage (bucket: posters)"
 
-# Cleanup
-echo "Cleaning up local Docker images..."
+# Cleanup local Docker resources to reclaim disk space
+echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -f
+docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling

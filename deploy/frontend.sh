@@ -34,6 +34,7 @@ gcloud run deploy ${SERVICE_NAME} \
 
 echo "✅ Frontend deployed with Supabase (min-instances=1)"
 
-# Cleanup local images
+# Cleanup local Docker resources to reclaim disk space
+echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -f
+docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling
