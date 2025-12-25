@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Replace poster image in GCS and trigger re-enrichment.
+Replace poster image in GCS and trigger re-enrichment via Pub/Sub.
 
 Usage:
     python scripts/replace_image_and_reenrich.py <poster_id> <local_image_path>
@@ -14,12 +14,12 @@ import sys
 from pathlib import Path
 
 import asyncpg
-import requests
 from google.cloud import secretmanager, storage
+from google.cloud.pubsub_v1 import PublisherClient
 
 PROJECT_ID = "localpulse-469114"
 GCS_BUCKET = "localpulse-posters"
-ENRICHMENT_URL = "https://enrichment-worker-adwymjh2pa-ew.a.run.app"
+ENRICHMENT_TOPIC = "poster-enrichment"
 
 
 def get_database_url() -> str:
@@ -77,6 +77,16 @@ def parse_database_url(db_url: str) -> dict:
             "port": int(port),
             "database": database,
         }
+
+
+def trigger_enrichment_via_pubsub(poster_id: str) -> str:
+    """Publish message to Pub/Sub to trigger enrichment pipeline."""
+    publisher = PublisherClient()
+    topic_path = publisher.topic_path(PROJECT_ID, ENRICHMENT_TOPIC)
+
+    future = publisher.publish(topic_path, b"", poster_id=poster_id)
+    message_id = future.result(timeout=10.0)
+    return message_id
 
 
 async def replace_image_and_reenrich(poster_id: str, local_image_path: str):
@@ -143,8 +153,8 @@ async def replace_image_and_reenrich(poster_id: str, local_image_path: str):
             UPDATE posters
             SET file_path = $1,
                 status = 'pending_pre_enrichment',
-                vision_status = 'pending_vision',
-                vision_completed_at = NULL,
+                compiled_pulse_script = NULL,
+                compiled_at = NULL,
                 enriched_at = NULL
             WHERE poster_id = $2
         """,
@@ -160,42 +170,16 @@ async def replace_image_and_reenrich(poster_id: str, local_image_path: str):
         await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
         print("   ✅ Cleared vision_analysis, entities, and events")
 
-        # Trigger Stage 2: Pre-enrichment
-        print("\n🚀 Step 6: Triggering Stage 2 (pre-enrichment)...")
-        response = requests.post(
-            f"{ENRICHMENT_URL}/pre-enrich", json={"poster_id": poster_id}, timeout=300
-        )
-        response.raise_for_status()
-        result = response.json()
+        # Trigger enrichment via Pub/Sub
+        print("\n🚀 Step 6: Triggering enrichment via Pub/Sub...")
+        message_id = trigger_enrichment_via_pubsub(poster_id)
+        print(f"   ✅ Published to Pub/Sub: message_id={message_id}")
+        print("   Pipeline will run Stages 2-4 automatically")
 
-        if result.get("status") == "success":
-            print("   ✅ Pre-enrichment completed")
-            if "processing_time" in result:
-                print(f"   ⏱️  Processing time: {result['processing_time']:.2f}s")
-        else:
-            print(f"   ❌ Pre-enrichment failed: {result}")
-            return
-
-        # Trigger Stage 3: Deep enrichment
-        print("\n🚀 Step 7: Triggering Stage 3 (deep-enrichment)...")
-        response = requests.post(
-            f"{ENRICHMENT_URL}/deep-enrich", json={"poster_id": poster_id}, timeout=300
-        )
-        response.raise_for_status()
-        result = response.json()
-
-        if result.get("status") == "success":
-            print("   ✅ Deep-enrichment completed")
-            if "entities_enriched" in result:
-                print(f"   📊 Entities enriched: {result['entities_enriched']}")
-            if "processing_time" in result:
-                print(f"   ⏱️  Processing time: {result['processing_time']:.2f}s")
-        else:
-            print(f"   ❌ Deep-enrichment failed: {result}")
-            return
-
-        print(f"\n✅ Complete! Poster {poster_id} has been re-enriched.")
+        print(f"\n✅ Complete! Poster {poster_id} re-enrichment triggered.")
         print(f"   View at: https://www.localpulse.nl/#{poster_id}")
+        print("\n💡 Note: Enrichment runs asynchronously. Check logs for progress:")
+        print(f"   gcloud logs tail --service=enrichment-worker --region=europe-west1 --project={PROJECT_ID}")
 
     finally:
         await conn.close()
