@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """
-Simple script to compile remaining posters that don't have Pulse Script yet.
+Compile remaining posters that don't have Pulse Script yet.
+
+Usage:
+    poetry run python scripts/batch/compile_remaining.py          # Uses staging DB
+    poetry run python scripts/batch/compile_remaining.py --prod   # Uses production DB
 """
+import argparse
 import asyncio
 import sys
 from pathlib import Path
@@ -14,10 +19,26 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os
-os.environ['LOCAL_MODE'] = 'true'
 
 
-async def main() -> None:
+def setup_environment(use_prod: bool) -> None:
+    """Configure environment for staging or production database."""
+    os.environ['LOCAL_MODE'] = 'true'
+    
+    if use_prod:
+        # Use production database URL (SUPABASE_DATABASE_URL_PROD)
+        prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
+        if not prod_url:
+            print("❌ SUPABASE_DATABASE_URL_PROD not found in environment")
+            print("   Add it to your .env file to use --prod flag")
+            sys.exit(1)
+        os.environ['SUPABASE_DATABASE_URL'] = prod_url
+        print("🔴 Using PRODUCTION database")
+    else:
+        print("🟡 Using STAGING database")
+
+
+async def main(use_prod: bool = False) -> None:
     # Lazy imports after env setup
     from apps.ingestion.core.database import get_database_pool
     from apps.enrichment.compiler import PulseScriptCompiler
@@ -70,5 +91,10 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Compile remaining posters to PulseScript")
+    parser.add_argument("--prod", action="store_true", help="Use production database")
+    args = parser.parse_args()
+    
+    setup_environment(args.prod)
+    asyncio.run(main(args.prod))
 
