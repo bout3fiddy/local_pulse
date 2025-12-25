@@ -100,16 +100,10 @@ class Settings(BaseSettings):
 
     @type database_url: str
     @ivar database_url: PostgreSQL connection string (Supabase)
-
-    @type gcs_bucket: str
-    @ivar gcs_bucket: Google Cloud Storage bucket name for posters
     """
 
     # Database configuration (Supabase)
     database_url: Optional[str] = None
-
-    # Google Cloud Storage
-    gcs_bucket: str = "localpulse-posters"
 
     # Application
     app_name: str = "Local Pulse"
