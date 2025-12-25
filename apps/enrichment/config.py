@@ -122,7 +122,7 @@ def load_config() -> WorkerConfig:
         google_kg_api_key=secrets.get("GOOGLE_KG_API_KEY"),
         tavily_api_key=secrets.get("TAVILY_API_KEY"),
         exa_api_key=secrets.get("EXA_API_KEY"),
-        web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "exa"),
+        web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "none"),
     )
 
     enabled_providers = config.get_enabled_providers()

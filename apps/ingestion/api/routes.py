@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import tempfile
-from pathlib import Path
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -25,6 +24,7 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
+from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
 logger = logging.getLogger(__name__)
 
@@ -58,11 +58,11 @@ async def upload_poster(
     """
     logger.info(f"📥 Received upload from {user_email}: {file.filename}")
 
-    # Validate file type
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code=400, detail=f"Invalid file type: {file.content_type}. Must be image."
-        )
+    # Validate image upload (filename sanitization, extension allowlist, content verification)
+    try:
+        suffix, file_content = await validate_image_upload(file)
+    except ImageValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
     # Parse URLs from JSON string
     urls_list = None
@@ -89,12 +89,10 @@ async def upload_poster(
 
     temp_file_path = None
     try:
-        # Create temp file with original extension
-        suffix = Path(file.filename).suffix or ".jpg"
+        # Create temp file with validated extension (suffix and file_content from validate_image_upload)
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp") as temp_file:
-            # Write uploaded file
-            content = await file.read()
-            temp_file.write(content)
+            # Write validated file content
+            temp_file.write(file_content)
             temp_file_path = temp_file.name
 
         logger.info(f"💾 Saved to temp file: {temp_file_path}")

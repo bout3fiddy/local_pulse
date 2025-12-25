@@ -212,6 +212,9 @@ class PulseScriptCompiler:
         """
         Clean LLM output by removing code fences and extra whitespace.
 
+        Only removes code fences if BOTH opening and closing fences are present.
+        This prevents corrupting valid markdown that legitimately ends with a code block.
+
         @param output: Raw LLM output
         @type output: str
         @return: Cleaned Pulse Script
@@ -219,15 +222,14 @@ class PulseScriptCompiler:
         """
         output = output.strip()
 
-        # Remove code fences if present
-        if output.startswith("```"):
-            # Find the end of the first line (language tag)
+        # Only remove code fences if BOTH opening and closing are present
+        # This prevents corrupting valid markdown that legitimately ends with a code block
+        if output.startswith("```") and output.endswith("```"):
+            # Find the end of the first line (language tag like ```markdown)
             first_newline = output.find("\n")
             if first_newline > 0:
-                output = output[first_newline + 1 :]
-
-        if output.endswith("```"):
-            output = output[:-3]
+                # Remove opening fence (including language tag) and closing fence
+                output = output[first_newline + 1 : -3]
 
         return output.strip()
 

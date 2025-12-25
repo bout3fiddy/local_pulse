@@ -59,6 +59,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from apps.shared.constants import MIN_PATH_PART_LENGTH
+from apps.shared.url_validator import URLValidationError, safe_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -97,18 +98,17 @@ async def scrape_and_synthesize_website(
 
         logger.info(f"🌐 Scraping website: {url}")
 
-        # Try scraping the URL with redirects
+        # Try scraping the URL with SSRF protection
         try:
-            response = requests.get(
-                url,
-                timeout=10,
-                allow_redirects=True,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-                },
-            )
+            # Use safe_fetch for SSRF protection (validates URL, blocks private IPs, handles redirects safely)
+            response = safe_fetch(url, timeout=10, max_redirects=3)
             response.raise_for_status()
             logger.info(f"✅ Website loaded (final URL: {response.url})")
+
+        except URLValidationError as e:
+            # URL blocked by SSRF protection
+            logger.warning(f"⚠️  URL blocked by security policy: {url} - {e}")
+            return ""
 
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             # URL shortener or dead link - try to infer actual domain
@@ -169,7 +169,6 @@ def _try_fallback_urls(url: str, poster_text: str):
     @type poster_text: str
     @return: Response object or None if all attempts fail
     """
-    import requests
 
     parsed = urlparse(url)
     path_parts = parsed.path.strip("/").split("/")
@@ -191,17 +190,14 @@ def _try_fallback_urls(url: str, poster_text: str):
         logger.info(f"🔄 Trying fallback URL: {fallback_url}")
 
         try:
-            response = requests.get(
-                fallback_url,
-                timeout=10,
-                allow_redirects=True,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-                },
-            )
+            # Use safe_fetch for SSRF protection
+            response = safe_fetch(fallback_url, timeout=10, max_redirects=3)
             response.raise_for_status()
             logger.info(f"✅ Fallback successful: {response.url}")
             return response
+        except URLValidationError as e:
+            logger.debug(f"Fallback URL blocked by security policy: {fallback_url} - {e}")
+            continue
         except Exception:
             continue
 
@@ -278,7 +274,7 @@ async def _synthesize_with_llm(
 POSTER CONTEXT:
 {poster_text}
 
-POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+POSTER THEME: {vision_context.get("overall_theme", "Unknown")}
 
 WEBSITE CONTENT:
 {page_text}

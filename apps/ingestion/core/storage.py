@@ -49,10 +49,24 @@ class LocalStorageBackend:
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
     def store_file(self, source_path: str, destination_key: str) -> str:
-        """Copy file to local storage."""
+        """
+        Copy file to local storage.
+
+        Validates destination_key to prevent path traversal attacks (CWE-22).
+        """
         import shutil
 
-        dest_path = self.base_dir / destination_key
+        # Validate destination_key to prevent path traversal
+        if ".." in destination_key or destination_key.startswith("/"):
+            raise ValueError("Invalid destination key: path traversal not allowed")
+
+        dest_path = (self.base_dir / destination_key).resolve()
+
+        # Ensure resolved path is still within base_dir
+        base_resolved = self.base_dir.resolve()
+        if not str(dest_path).startswith(str(base_resolved)):
+            raise ValueError("Invalid destination key: path escapes base directory")
+
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_path, dest_path)
         return str(dest_path)
@@ -79,10 +93,25 @@ class GCSStorageBackend:
         logger.info(f"GCS Storage initialized: gs://{bucket_name}")
 
     def store_file(self, source_path: str, destination_key: str) -> str:
-        """Upload file to GCS bucket."""
-        blob = self.bucket.blob(destination_key)
+        """
+        Upload file to GCS bucket.
+
+        Validates destination_key to prevent path traversal attacks (CWE-22).
+        """
+        # Validate destination_key to prevent path traversal
+        if ".." in destination_key or destination_key.startswith("/"):
+            raise ValueError("Invalid destination key: path traversal not allowed")
+
+        # Normalize path to remove any redundant components
+        normalized_key = os.path.normpath(destination_key).lstrip("/")
+
+        # Double-check after normalization
+        if ".." in normalized_key:
+            raise ValueError("Invalid destination key: path traversal detected after normalization")
+
+        blob = self.bucket.blob(normalized_key)
         blob.upload_from_filename(source_path)
-        gcs_uri = f"gs://{self.bucket_name}/{destination_key}"
+        gcs_uri = f"gs://{self.bucket_name}/{normalized_key}"
         logger.info(f"Uploaded to GCS: {gcs_uri}")
         return gcs_uri
 
