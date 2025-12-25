@@ -88,7 +88,6 @@ jobs:
 
       - name: Run tests
         run: |
-          poetry run python -m pytest tests/unit/test_core_simple.py \
-            tests/unit/services/test_query_parser_functional.py \
-            tests/unit/services/test_conversational_responses_functional.py \
-            --tb=short --disable-warnings -q
+          poetry run python -m pytest tests/ \
+            --tb=short --disable-warnings -q \
+            --ignore=tests/visual/
