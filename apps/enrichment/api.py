@@ -26,30 +26,125 @@ logging.basicConfig(
 )
 
 
+def _get_admin_secret() -> str | None:
+    """
+    Get admin secret from environment or Secret Manager.
+
+    Checks ADMIN_SECRET env var first, falls back to Secret Manager.
+
+    @return: The admin secret, or None if not configured
+    @rtype: str | None
+    """
+    secret = os.getenv("ADMIN_SECRET")
+    if secret:
+        return secret
+
+    # Try Secret Manager
+    try:
+        from google.cloud import secretmanager
+
+        client = secretmanager.SecretManagerServiceClient()
+        project_id = os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or "localpulse-469114"
+        secret_name = f"projects/{project_id}/secrets/ADMIN_SECRET/versions/latest"
+        response = client.access_secret_version(request={"name": secret_name})
+        return response.payload.data.decode("UTF-8")
+    except Exception as e:
+        logger.warning(f"Could not load ADMIN_SECRET from Secret Manager: {e}")
+        return None
+
+
+def _get_pubsub_service_account() -> str:
+    """
+    Get the expected Pub/Sub service account email for OIDC verification.
+
+    @return: Service account email that Pub/Sub uses for OIDC tokens
+    @rtype: str
+    """
+    return os.getenv(
+        "PUBSUB_SERVICE_ACCOUNT_EMAIL", "940133235587-compute@developer.gserviceaccount.com"
+    )
+
+
 async def verify_admin_secret(
     x_admin_secret: str = Header(..., alias="X-Admin-Secret"),
 ) -> bool:
     """
     Verify admin secret for protected endpoints.
 
-    Requires X-Admin-Secret header matching ADMIN_SECRET env var.
+    Requires X-Admin-Secret header matching ADMIN_SECRET env var or Secret Manager.
     Uses constant-time comparison to prevent timing attacks.
 
     @param x_admin_secret: Admin secret from request header
     @return: True if valid
     @raises HTTPException: 401 if invalid, 503 if not configured
     """
-    expected = os.getenv("ADMIN_SECRET")
+    expected = _get_admin_secret()
     if not expected:
         raise HTTPException(
             status_code=503,
-            detail="Admin endpoints not configured. Set ADMIN_SECRET environment variable.",
+            detail="Admin endpoints not configured. Set ADMIN_SECRET environment variable or Secret Manager.",
         )
 
     if not secrets.compare_digest(x_admin_secret, expected):
+        logger.warning("Invalid admin secret attempt")
         raise HTTPException(status_code=401, detail="Invalid admin credentials")
 
     return True
+
+
+async def verify_pubsub_token(
+    authorization: str = Header(..., alias="Authorization"),
+) -> bool:
+    """
+    Verify Pub/Sub push subscription OIDC JWT token.
+
+    Validates the JWT token sent by Google Pub/Sub push subscriptions.
+    Verifies the token signature, issuer, and service account email.
+
+    @param authorization: Authorization header containing Bearer token
+    @return: True if valid
+    @raises HTTPException: 401 if invalid or missing
+    """
+    if not authorization.startswith("Bearer "):
+        logger.warning("Invalid Pub/Sub authorization format")
+        raise HTTPException(status_code=401, detail="Invalid authorization format")
+
+    token = authorization[7:]  # Remove "Bearer " prefix
+
+    try:
+        import google.auth.transport.requests
+        from google.oauth2 import id_token
+
+        # Verify the token
+        request = google.auth.transport.requests.Request()
+
+        # The audience should be the Cloud Run service URL
+        # We don't enforce audience here since it may vary by deployment
+        claims = id_token.verify_oauth2_token(token, request)
+
+        # Verify issuer is Google
+        issuer = claims.get("iss", "")
+        if issuer not in ("accounts.google.com", "https://accounts.google.com"):
+            logger.warning(f"Invalid Pub/Sub token issuer: {issuer}")
+            raise HTTPException(status_code=403, detail="Invalid token issuer")
+
+        # Verify service account email matches expected
+        email = claims.get("email", "")
+        expected_email = _get_pubsub_service_account()
+        if email != expected_email:
+            logger.warning(
+                f"Unexpected Pub/Sub service account: {email} (expected {expected_email})"
+            )
+            raise HTTPException(status_code=403, detail="Unauthorized service account")
+
+        logger.debug(f"Pub/Sub token verified for: {email}")
+        return True
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Pub/Sub token verification failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from e
 
 
 # Initialize Sentry for error tracking and performance monitoring
@@ -106,9 +201,15 @@ class DeepEnrichRequest(BaseModel):
 
 @app.post("/pre-enrich")
 @app.post("/enrich/vision")  # New semantic alias - Stage 2: Vision + Context Doc
-async def pre_enrich_posters(request: PreEnrichRequest | None = None):
+async def pre_enrich_posters(
+    request: PreEnrichRequest | None = None,
+    *,
+    _admin_verified: bool = Depends(verify_admin_secret),  # noqa: ARG001
+):
     """
     Process pending posters for pre-enrichment (Stage 2).
+
+    Requires X-Admin-Secret header for authentication.
 
     Builds Context Doc from websites, runs vision analysis, resolves venue.
     Produces Preview Card data (NO entity descriptions - that's Stage 3).
@@ -205,9 +306,15 @@ async def pre_enrich_posters(request: PreEnrichRequest | None = None):
 @app.post(
     "/enrich/compile"
 )  # New semantic alias - Stage 3: External enrichment + Pulse Script compilation
-async def deep_enrich_posters(request: DeepEnrichRequest | None = None):
+async def deep_enrich_posters(
+    request: DeepEnrichRequest | None = None,
+    *,
+    _admin_verified: bool = Depends(verify_admin_secret),  # noqa: ARG001
+):
     """
     Process posters for deep enrichment (Stage 3).
+
+    Requires X-Admin-Secret header for authentication.
 
     Enriches entities with Spotify and Google Places data,
     then compiles the Pulse Script from the context document.
@@ -319,9 +426,15 @@ async def deep_enrich_posters(request: DeepEnrichRequest | None = None):
 
 
 @app.post("/process")
-async def process_posters(request: ProcessRequest | None = None):
+async def process_posters(
+    request: ProcessRequest | None = None,
+    *,
+    _admin_verified: bool = Depends(verify_admin_secret),  # noqa: ARG001
+):
     """
     Process pending posters for enrichment (Stage 3).
+
+    Requires X-Admin-Secret header for authentication.
 
     NEW: Uses pre-computed vision data from vision_analysis table.
     Can be triggered by Cloud Tasks with specific poster_id,
@@ -565,9 +678,15 @@ async def get_poster_costs(
 
 
 @app.post("/pubsub-push")
-async def pubsub_push_handler(request: Request):
+async def pubsub_push_handler(
+    request: Request,
+    *,
+    _token_verified: bool = Depends(verify_pubsub_token),  # noqa: ARG001
+):
     """
     Handle Pub/Sub push subscription messages.
+
+    Requires X-Pubsub-Token header for authentication.
 
     Triggers the 3-stage enrichment pipeline:
     - Stage 2: Pre-enrichment (vision analysis, venue resolution)

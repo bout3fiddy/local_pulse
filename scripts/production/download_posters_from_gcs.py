@@ -22,6 +22,7 @@ from pathlib import Path
 
 from google.cloud import storage
 
+from apps.shared.path_utils import safe_path
 
 GCS_BUCKET = os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
 LOCAL_STORAGE_DIR = os.getenv("POSTER_STORAGE_DIR", "storage/posters")
@@ -83,7 +84,14 @@ def download_all_posters() -> None:
         if blob_name.startswith(f"{GCS_BUCKET}/"):
             blob_name = blob_name[len(f"{GCS_BUCKET}/"):]
 
-        local_path = local_base / blob_name
+        # SECURITY: Validate path to prevent path traversal attacks (CWE-22)
+        try:
+            local_path = safe_path(local_base, blob_name)
+        except ValueError as e:
+            print(f"  ⚠️  Skipping unsafe blob name: {blob_name} ({e})")
+            errors += 1
+            continue
+
         local_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Skip if file already exists
