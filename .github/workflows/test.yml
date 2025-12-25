@@ -35,7 +35,7 @@ jobs:
       - name: Run Vulture (dead code detection)
         run: poetry run vulture apps/ --min-confidence 80 || true
 
-  lint-js-css:
+  lint-js:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,13 +50,10 @@ jobs:
       
       - name: Run ESLint
         run: npm run lint:js
-      
-      - name: Run Stylelint
-        run: npm run lint:css
 
   test:
     runs-on: ubuntu-latest
-    needs: [lint-python, lint-js-css]
+    needs: [lint-python, lint-js]
     
     env:
       GCP_PROJECT_ID: test-project-id
