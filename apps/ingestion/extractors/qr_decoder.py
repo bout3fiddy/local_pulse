@@ -20,6 +20,30 @@ import httpx
 logger = logging.getLogger(__name__)
 
 
+def _get_identity_token(audience: str) -> Optional[str]:
+    """
+    Get Google Cloud identity token for service-to-service authentication.
+
+    @param audience: Target service URL (the model service URL)
+    @return: Identity token or None if not in Cloud Run
+    """
+    try:
+        import google.auth.transport.requests
+        from google.auth import default
+        from google.oauth2 import id_token
+
+        # Get credentials and create token
+        credentials, _ = default()
+        request = google.auth.transport.requests.Request()
+
+        # Fetch ID token for the target audience
+        token = id_token.fetch_id_token(request, audience)
+        return token
+    except Exception as e:
+        logger.debug(f"Could not get identity token (expected in local dev): {e}")
+        return None
+
+
 async def decode_qr_code(
     image_path: str,
     model_service_url: Optional[str] = None,
@@ -43,10 +67,16 @@ async def decode_qr_code(
     logger.info("🔍 Calling model service for QR decode...")
 
     try:
+        # Get identity token for authenticated Cloud Run service
+        headers = {}
+        token = _get_identity_token(url)
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
         async with httpx.AsyncClient(timeout=30.0) as client:
             with open(image_path, "rb") as f:
                 files = {"file": ("poster.jpg", f, "image/jpeg")}
-                response = await client.post(f"{url}/decode-qr", files=files)
+                response = await client.post(f"{url}/decode-qr", files=files, headers=headers)
 
             response.raise_for_status()
             data = response.json()
