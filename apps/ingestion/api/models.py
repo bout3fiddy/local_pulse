@@ -129,31 +129,31 @@ class UploadResponse(BaseModel):
     """
     Response model for combined detection+vision upload endpoint.
 
-    @param success: Alias for accepted (for frontend compatibility)
-    @param accepted: Whether poster was accepted
-    @param poster_id: Database ID (if accepted)
-    @param event_url: URL to view the event (if accepted)
+    @param success: Whether the request was successful (True for both new posters AND duplicates)
+    @param accepted: Whether poster was accepted (True for both new AND duplicate)
+    @param poster_id: Database ID of poster (new or existing if duplicate)
+    @param poster_url: Public URL to the poster image
+    @param event_url: URL to view the event page
     @param existing_event_url: URL to existing event (if duplicate detected)
     @param event_title: Event title extracted from vision (for display)
     @param venue_name: Venue name extracted from vision (may include city)
-    @param rejection_reason: Reason for rejection (if rejected)
     @param is_duplicate: Whether duplicate detected
-    @param duplicate_poster_id: ID of existing duplicate
-    @param sscd_similarity: Similarity score if duplicate
+    @param duplicate_similarity: Similarity score if duplicate (renamed from sscd_similarity)
     @param processing_time: Total processing time in seconds
     @param vision_completed: Whether vision analysis succeeded
+    @param message: Human-readable status message
     """
 
-    success: bool = False  # Alias for accepted, set in endpoint
-    accepted: bool
+    success: bool = True
+    accepted: bool = True
     poster_id: Optional[str] = None
+    poster_url: Optional[str] = None
     event_url: Optional[str] = None
-    existing_event_url: Optional[str] = None  # NEW: URL to existing duplicate event
+    existing_event_url: Optional[str] = None
     event_title: Optional[str] = None
     venue_name: Optional[str] = None
-    rejection_reason: Optional[str] = None
     is_duplicate: bool = False
-    duplicate_poster_id: Optional[str] = None
-    sscd_similarity: Optional[float] = None
-    processing_time: float
+    duplicate_similarity: Optional[float] = None
+    processing_time: float = 0.0
     vision_completed: bool = False
+    message: str = ""
