@@ -36,6 +36,7 @@ from apps.shared.constants import (
     MIN_CITY_NAME_LENGTH,
     MIN_TEXT_LENGTH_FOR_DATE,
 )
+from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.sentry_config import init_sentry
 
 
@@ -977,11 +978,17 @@ async def get_event_json(poster_id: str):
                 dt.isoformat() for dt in event_detail.event.event_datetimes if dt
             ]
 
+        # Sanitize compiled_pulse_script on output for defense-in-depth (CWE-79)
+        sanitized_pulse_script = sanitize_pulse_script(
+            event_detail.poster.compiled_pulse_script,
+            log_context=f"GET /api/events/{poster_id}",
+        )
+
         response_data = {
             "poster_id": str(event_detail.poster.poster_id),
             "poster": {
                 "poster_id": str(event_detail.poster.poster_id),
-                "compiled_pulse_script": event_detail.poster.compiled_pulse_script,
+                "compiled_pulse_script": sanitized_pulse_script,
             },
             "event": {
                 "title": event_detail.event.title,
@@ -1113,11 +1120,17 @@ async def get_events_batch(request: BatchEventsRequest):
                     dt.isoformat() for dt in event_detail.event.event_datetimes if dt
                 ]
 
+            # Sanitize compiled_pulse_script on output for defense-in-depth (CWE-79)
+            sanitized_pulse_script = sanitize_pulse_script(
+                event_detail.poster.compiled_pulse_script,
+                log_context=f"POST /api/events/batch poster_id={poster_id}",
+            )
+
             result[poster_id] = {
                 "poster_id": poster_id,
                 "poster": {
                     "poster_id": poster_id,
-                    "compiled_pulse_script": event_detail.poster.compiled_pulse_script,
+                    "compiled_pulse_script": sanitized_pulse_script,
                 },
                 "event": {
                     "title": event_detail.event.title,

@@ -24,6 +24,7 @@ from apps.frontend.database import db
 from apps.frontend.repositories import EventRepository, PerformerRepository
 from apps.frontend.repositories.base import NOT_PROVIDED
 from apps.frontend.validators import ValidationError, validate_datetime, validate_door_time
+from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
 logger = logging.getLogger(__name__)
@@ -616,6 +617,8 @@ async def update_pulse_script(
     """
     Update the Pulse Script for a poster.
 
+    Sanitizes input to prevent stored XSS attacks.
+
     @type poster_id: str
     @param poster_id: UUID of the poster
 
@@ -636,6 +639,12 @@ async def update_pulse_script(
                 status_code=403, detail="You do not have permission to edit this poster"
             )
 
+        # Sanitize input to prevent stored XSS (CWE-79)
+        sanitized_script = sanitize_pulse_script(
+            request.compiled_pulse_script,
+            log_context=f"poster_id={poster_id}, user={user_email}",
+        )
+
         async with db.pool.acquire() as conn:
             await conn.execute(
                 """
@@ -646,7 +655,7 @@ async def update_pulse_script(
                     updated_at = NOW()
                 WHERE poster_id = $3
                 """,
-                request.compiled_pulse_script,
+                sanitized_script,
                 user_email,
                 poster_id,
             )
