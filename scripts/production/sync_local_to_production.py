@@ -20,10 +20,11 @@ from pathlib import Path
 
 import asyncpg
 from google.cloud import secretmanager, storage
+from google.cloud.pubsub_v1 import PublisherClient
 
 PROJECT_ID = "localpulse-469114"
 GCS_BUCKET = "localpulse-posters"
-ENRICHMENT_URL = "https://enrichment-worker-adwymjh2pa-ew.a.run.app"
+ENRICHMENT_TOPIC = "poster-enrichment"
 
 
 def get_cloud_database_url() -> str:
@@ -287,15 +288,22 @@ async def sync_posters(*, dry_run: bool = False):
         print(f"   📦 Total: {len(local_posters)}")
 
         if not dry_run and inserted > 0:
-            print(f"\n🚀 Triggering enrichment for {inserted} new posters...")
-            import requests
+            print(f"\n🚀 Triggering enrichment for {inserted} new posters via Pub/Sub...")
+            publisher = PublisherClient()
+            topic_path = publisher.topic_path(PROJECT_ID, ENRICHMENT_TOPIC)
 
-            response = requests.post(f"{ENRICHMENT_URL}/pre-enrich", timeout=30)
-            if response.status_code == 200:
-                result = response.json()
-                print(f"   ✅ Triggered: {result.get('processed', 0)} posters processed")
-            else:
-                print(f"   ⚠️  Trigger failed: {response.status_code}")
+            # Publish message for each new poster
+            triggered = 0
+            for poster in local_posters[:inserted]:
+                poster_id = str(poster["poster_id"])
+                try:
+                    future = publisher.publish(topic_path, b"", poster_id=poster_id)
+                    future.result(timeout=5.0)
+                    triggered += 1
+                except Exception as e:
+                    print(f"   ⚠️  Failed to trigger {poster_id}: {e}")
+
+            print(f"   ✅ Triggered enrichment for {triggered} posters")
 
     except Exception as e:
         print(f"\n❌ Error: {e}", file=sys.stderr)
