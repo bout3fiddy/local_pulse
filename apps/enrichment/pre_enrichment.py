@@ -1076,74 +1076,21 @@ class PreEnrichmentProcessor:
         try:
             results = self.places_extractor.search_places(
                 query,
-                max_results=5,  # Get more results to find better match
+                max_results=1,  # Just get the top result - trust Google's matching
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
             )
             if results and len(results) > 0:
-                venue_name_lower = venue_entity["name"].lower().strip()
-                # Normalize: remove articles for comparison
-                venue_name_normalized = self._normalize_venue_name(venue_name_lower)
-
-                # PASS 1: Look for EXACT match first
-                for place in results:
-                    place_name = self._get_place_name(place).lower().strip()
-                    place_name_normalized = self._normalize_venue_name(place_name)
-
-                    if venue_name_normalized == place_name_normalized:
-                        logger.info(f"✅ Exact venue match: '{venue_name_lower}' == '{place_name}'")
-                        return self._build_venue_result(place, venue_entity)
-
-                # PASS 2: Look for CONTAINS match (venue name in place name or vice versa)
-                # Accept if Google Places result words are a subset of venue name words
-                # This handles cases like "Kapitaal" matching "Kapitaal Paardenveld"
-                for place in results:
-                    place_name = self._get_place_name(place).lower().strip()
-                    place_name_normalized = self._normalize_venue_name(place_name)
-
-                    # Check if one contains the other
-                    if (
-                        venue_name_normalized in place_name_normalized
-                        or place_name_normalized in venue_name_normalized
-                    ):
-                        # Check if place words are a subset of venue words
-                        # This handles "Kapitaal" matching "Kapitaal Paardenveld"
-                        venue_words = set(venue_name_normalized.split())
-                        place_words = set(place_name_normalized.split())
-
-                        if place_words.issubset(venue_words):
-                            # Google returned a venue that is a subset of what vision extracted
-                            # e.g., "Kapitaal" is a subset of "Kapitaal Paardenveld"
-                            logger.info(
-                                f"✅ Contains match (subset): '{venue_name_lower}' ~ '{place_name}' (place words are subset of venue words)"
-                            )
-                            return self._build_venue_result(place, venue_entity)
-                        else:
-                            # Fallback: Check if main words match exactly (for backward compatibility)
-                            venue_main_word = self._get_main_word(venue_name_normalized)
-                            place_main_word = self._get_main_word(place_name_normalized)
-
-                            if venue_main_word == place_main_word:
-                                logger.info(
-                                    f"✅ Contains match (main word): '{venue_name_lower}' ~ '{place_name}'"
-                                )
-                                return self._build_venue_result(place, venue_entity)
-                            else:
-                                # Similar but different - SKIP this result
-                                logger.warning(
-                                    f"⚠️  Rejecting similar-but-different: "
-                                    f"'{venue_main_word}' ≠ '{place_main_word}' "
-                                    f"(searching for '{venue_name_lower}', got '{place_name}')"
-                                )
-                                continue
-
-                # PASS 3: No good match found - log warning and return None
-                logger.warning(
-                    f"⚠️  No exact or valid match found for venue '{venue_entity['name']}'. "
-                    f"Results were: {[self._get_place_name(p) for p in results[:3]]}"
+                # Trust Google Places to return the right venue
+                # The search query already includes venue name + location context
+                # Google's matching is sophisticated - no need to second-guess it
+                place = results[0]
+                place_name = self._get_place_name(place)
+                logger.info(
+                    f"✅ Venue resolved via Google Places: '{venue_entity['name']}' → '{place_name}'"
                 )
-                return None
+                return self._build_venue_result(place, venue_entity)
         except Exception as e:
             # SAFE TO CONTINUE: Venue resolution is optional - pre-enrichment can succeed
             # without venue data. Vision analysis and context doc are sufficient for preview card.
@@ -1476,24 +1423,13 @@ class PreEnrichmentProcessor:
             )
 
             if venue_data:
-                # Validate result
-                is_valid = await self._validate_venue_result(
-                    venue_entity, venue_data, poster_text, location_hint
-                )
-
-                if is_valid:
-                    logger.info(f"   ✅ Venue '{venue_name}' resolved and validated successfully")
-                    return venue_data
-                else:
-                    failure_reasons.append(
-                        f"'{venue_name}' resolved but failed validation (name mismatch or location mismatch)"
-                    )
-                    logger.warning(
-                        f"   ⚠️  Venue '{venue_name}' resolved but failed validation, trying next candidate"
-                    )
+                # Trust Google Places result - no need to validate
+                # Google's matching is sophisticated and the query includes location context
+                logger.info(f"   ✅ Venue '{venue_name}' resolved successfully")
+                return venue_data
             else:
                 failure_reasons.append(
-                    f"'{venue_name}' resolution failed (no results from Google Places/Exa)"
+                    f"'{venue_name}' resolution failed (no results from Google Places)"
                 )
                 logger.warning(
                     f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate"
