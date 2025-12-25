@@ -75,9 +75,10 @@ class TestNormalizePricing:
         pricing = {"min": 5, "max": None, "currency": "€"}
         result = normalize_pricing(pricing)
         # Should not include min/max if one is null
+        # Currency alone without pricing info is not included
         assert "min" not in result
         assert "max" not in result
-        assert result.get("currency") == "€"
+        assert result == {}
 
     def test_details_only(self):
         """Test details-only pricing."""
@@ -201,10 +202,12 @@ class TestNormalizePricing:
             "details": "Donation based meal and workshops",
         }
         result = normalize_pricing(pricing)
-        assert result == {"details": "Donation based meal and workshops", "currency": "€"}
+        # Currency is not included when there's only details (no price amount)
+        assert result == {"details": "Donation based meal and workshops"}
         assert "min" not in result
         assert "max" not in result
         assert "free" not in result
+        assert "currency" not in result
 
     def test_zero_amount(self):
         """Test zero amount (should be preserved)."""

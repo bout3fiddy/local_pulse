@@ -50,25 +50,27 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
 
     def test_calculate_firecrawl_scrape_cost_basic(self):
         """Test basic scrape cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, False, 0, False)
+        cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
         expected_cost = 0.005  # $0.005 per scrape
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_with_pdf(self):
         """Test scrape cost calculation with PDF parsing."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, True, 5, False)
+        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, has_pdf=True, pdf_pages=5)
         expected_cost = 0.005 + (0.001 * 5)  # Base + PDF pages
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_stealth_mode(self):
         """Test scrape cost calculation with stealth mode."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, False, 0, True)
+        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, stealth_mode=True)
         expected_cost = 0.005 * 4  # 4x cost for stealth mode
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_combined(self):
         """Test scrape cost calculation with multiple factors."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 2, True, 3, True)
+        cost = self.tracker.calculate_firecrawl_cost(
+            "scrape", 2, has_pdf=True, pdf_pages=3, stealth_mode=True
+        )
         # Cost calculation: (base_cost * pages + pdf_page_cost * pdf_pages) * stealth_multiplier
         base_cost = (0.005 * 2) + (0.001 * 3)  # Base + PDF
         expected_cost = base_cost * 4  # Then multiplied by stealth
@@ -76,38 +78,40 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
 
     def test_calculate_firecrawl_search_cost(self):
         """Test search cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("search", 5, False, 0, False)
+        cost = self.tracker.calculate_firecrawl_cost("search", 5)
         expected_cost = 0.001 * 5  # $0.001 per search result
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_search_cost_stealth(self):
         """Test search cost calculation with stealth mode."""
-        cost = self.tracker.calculate_firecrawl_cost("search", 3, False, 0, True)
+        cost = self.tracker.calculate_firecrawl_cost("search", 3, stealth_mode=True)
         expected_cost = (0.001 * 3) * 4  # Base + stealth multiplier
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_extract_cost(self):
         """Test extract cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("extract", 1, False, 0, False)
+        cost = self.tracker.calculate_firecrawl_cost("extract", 1)
         expected_cost = 0.000002 * 1000  # Rough estimate for typical extract
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_unknown_operation(self):
         """Test handling of unknown operation types."""
-        cost = self.tracker.calculate_firecrawl_cost("unknown", 1, False, 0, False)
+        cost = self.tracker.calculate_firecrawl_cost("unknown", 1)
         expected_cost = 0.005  # Default fallback cost
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_failed_call_cost(self):
         """Test cost calculation for failed calls (10% of normal cost)."""
-        base_cost = self.tracker.calculate_firecrawl_cost("scrape", 1, False, 0, False)
+        base_cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
         failed_cost = base_cost * 0.1
         # This would be calculated in the scraper for failed calls
         self.assertAlmostEqual(failed_cost, 0.0005, places=6)
 
     def test_cost_calculation_precision(self):
         """Test that cost calculations maintain proper precision."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, True, 1, True)
+        cost = self.tracker.calculate_firecrawl_cost(
+            "scrape", 1, has_pdf=True, pdf_pages=1, stealth_mode=True
+        )
         # Should be rounded to 6 decimal places when formatted
         formatted_cost = f"{cost:.6f}"
         self.assertEqual(len(formatted_cost.split(".")[-1]), 6)
@@ -118,7 +122,7 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
         self.tracker.track_api_call = Mock()
 
         # Calculate cost
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, False, 0, False)
+        cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
 
         # Track the call
         self.tracker.track_api_call(

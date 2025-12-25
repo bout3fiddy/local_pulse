@@ -72,14 +72,18 @@ class TestDateBucketFiltering:
         assert result == "today"
 
     def test_this_week_includes_full_week(self):
-        """Test that this_week includes Monday through Sunday."""
+        """Test that this_week includes Monday through Sunday (excluding today)."""
         amsterdam_tz = ZoneInfo("Europe/Amsterdam")
         # Monday, Dec 8, 2025
         monday = datetime(2025, 12, 8, 12, 0, tzinfo=amsterdam_tz)
 
-        # Monday should be in this_week
+        # Monday (same day as today) should return "today", not "this_week"
         monday_event = datetime(2025, 12, 8, 20, 0, tzinfo=amsterdam_tz)
-        assert compute_date_bucket_backend(monday_event, monday) == "this_week"
+        assert compute_date_bucket_backend(monday_event, monday) == "today"
+
+        # Tuesday should be in this_week (not today)
+        tuesday_event = datetime(2025, 12, 9, 20, 0, tzinfo=amsterdam_tz)
+        assert compute_date_bucket_backend(tuesday_event, monday) == "this_week"
 
         # Sunday should also be in this_week
         sunday_event = datetime(2025, 12, 14, 20, 0, tzinfo=amsterdam_tz)
