@@ -189,39 +189,3 @@ async def validate_image_upload(file: UploadFile) -> tuple[str, bytes]:
     logger.info(f"Image upload validated: {safe_name} ({len(content)} bytes, {ext})")
 
     return ext, content
-
-
-def validate_image_bytes(content: bytes, filename: Optional[str] = None) -> str:
-    """
-    Validate image content when you already have the bytes.
-
-    Useful when content is already read and you need to validate it.
-
-    @param content: Image content as bytes
-    @param filename: Optional filename for extension validation
-    @return: Detected/validated extension
-    @raises ImageValidationError: If validation fails
-    """
-    # Verify content first
-    verify_image_content(content)
-
-    # If filename provided, validate its extension
-    if filename:
-        safe_name = sanitize_filename(filename)
-        return validate_extension(safe_name)
-
-    # Try to detect format from content
-    try:
-        img = Image.open(io.BytesIO(content))
-        format_to_ext = {
-            "JPEG": ".jpg",
-            "PNG": ".png",
-            "GIF": ".gif",
-            "WEBP": ".webp",
-        }
-        img_format = img.format or "JPEG"
-        ext = format_to_ext.get(img_format, ".jpg")
-        return ext
-    except Exception:
-        # Default to .jpg if detection fails (content already verified above)
-        return ".jpg"

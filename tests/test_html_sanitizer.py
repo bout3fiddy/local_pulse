@@ -11,7 +11,6 @@ import pytest
 
 from apps.shared.html_sanitizer import (
     is_content_suspicious,
-    sanitize_for_attribute,
     sanitize_pulse_script,
 )
 
@@ -188,28 +187,6 @@ class TestEdgeCases:
         assert "<script>" not in result
         # Note: alert(1) text may remain after stripping script tags - this is acceptable
         # as the dangerous <script> tags are removed
-
-
-class TestAttributeSanitization:
-    """Tests for attribute value sanitization."""
-
-    @pytest.mark.parametrize(
-        "value,expected_safe",
-        [
-            ('"><script>alert(1)</script>', True),
-            ("' onclick='alert(1)'", True),
-            ("javascript:alert(1)", True),
-            ("normal value", True),
-            ("<b>bold</b>", True),
-        ],
-    )
-    def test_attribute_sanitization(self, value: str, expected_safe: bool):
-        """Test that attribute values are safely sanitized."""
-        result = sanitize_for_attribute(value)
-        # Should not contain unescaped script tags
-        assert "<script>" not in result
-        # onclick with equals sign inside quotes is safe as text
-        # The key is no executable script tags
 
 
 class TestURLSchemes:

@@ -183,22 +183,3 @@ def sanitize_pulse_script(content: Optional[str], log_context: str = "") -> Opti
         )
 
     return sanitized
-
-
-def sanitize_for_attribute(value: str) -> str:
-    """
-    Sanitize a value for safe use in HTML attributes.
-
-    Uses HTML entity encoding to prevent attribute injection.
-
-    @type value: str
-    @param value: Value to sanitize
-
-    @rtype: str
-    @return: Safe value for HTML attributes
-    """
-    if not value:
-        return ""
-
-    # Use bleach's escape function for attribute values
-    return bleach.clean(value, tags=[], strip=True)

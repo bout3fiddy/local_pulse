@@ -10,33 +10,6 @@ from typing import Any, Optional
 from pydantic import BaseModel
 
 
-class SocialMedia(BaseModel):
-    """
-    Social media links.
-
-    @type website: Optional[Dict[str, Any]]
-    @ivar website: Website link with URL
-
-    @type instagram: Optional[Dict[str, Any]]
-    @ivar instagram: Instagram profile link
-
-    @type facebook: Optional[Dict[str, Any]]
-    @ivar facebook: Facebook page link
-
-    @type spotify: Optional[Dict[str, Any]]
-    @ivar spotify: Spotify profile link
-
-    @type youtube: Optional[Dict[str, Any]]
-    @ivar youtube: YouTube channel link
-    """
-
-    website: Optional[dict[str, Any]] = None
-    instagram: Optional[dict[str, Any]] = None
-    facebook: Optional[dict[str, Any]] = None
-    spotify: Optional[dict[str, Any]] = None
-    youtube: Optional[dict[str, Any]] = None
-
-
 class Entity(BaseModel):
     """
     Entity (performer or venue) with enrichment data.

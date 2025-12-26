@@ -14,7 +14,7 @@ Design Principles:
     - Comprehensive logging
 
 Usage:
-    from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
+    from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
 """
 
 __all__ = []

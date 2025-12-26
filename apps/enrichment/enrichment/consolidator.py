@@ -372,28 +372,6 @@ Return JSON with:
             # Return rejection on error
             return self._error_fallback(entity_name, raw_enrichment_results, str(e))
 
-    def _infer_event_type(self, vision_context: dict[str, Any]) -> str:
-        """
-        Infer event type from vision context.
-
-        @param vision_context: Vision analysis context
-        @type vision_context: Dict[str, Any]
-        @return: Event type
-        @rtype: str
-        """
-        theme = vision_context.get("overall_theme", "").lower()
-
-        if any(word in theme for word in ["music", "concert", "festival"]):
-            return "music"
-        elif any(word in theme for word in ["activism", "protest", "demonstration"]):
-            return "activism"
-        elif any(word in theme for word in ["art", "illustration", "exhibition"]):
-            return "art"
-        elif any(word in theme for word in ["workshop", "class", "seminar"]):
-            return "educational"
-        else:
-            return "general"
-
     def _parse_consolidation_response(
         self, response: str, entity_name: str, raw_results: dict[str, Any]
     ) -> dict[str, Any]:

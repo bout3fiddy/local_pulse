@@ -288,20 +288,20 @@ const PulseInterpreter = {
         renderer.paragraph = function({ tokens, text }) {
             const trimmed = text.trim();
             
-            // Check for standalone embed URL (Spotify, YouTube)
-            const embed = self.detectEmbed(trimmed);
-            if (embed) {
-                if (embed.type === 'spotify') {
-                    return self.renderSpotifyEmbed(embed.url);
-                }
-                if (embed.type === 'youtube') {
-                    return self.renderYouTubeEmbed(embed.url);
-                }
-            }
-            
-            // Check for bare URL (not in markdown link format) - render as URL marquee
+            // Only render embeds/marquee when paragraph is ONLY a bare URL (no other content)
+            // Mixed content like "[Bandcamp](url) https://spotify.com" must fall through
+            // to normal parsing where each link is handled separately by renderer.link
             const bareUrlPattern = /^https?:\/\/[^\s]+$/;
             if (bareUrlPattern.test(trimmed)) {
+                const embed = self.detectEmbed(trimmed);
+                if (embed) {
+                    if (embed.type === 'spotify') {
+                        return self.renderSpotifyEmbed(trimmed);
+                    }
+                    if (embed.type === 'youtube') {
+                        return self.renderYouTubeEmbed(trimmed);
+                    }
+                }
                 return `<div class="url-marquee"><a href="${self.escapeHtml(trimmed)}" target="_blank">${self.escapeHtml(trimmed)}</a></div>`;
             }
 

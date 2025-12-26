@@ -140,6 +140,7 @@ def load_all_secrets() -> dict[str, Optional[str]]:
     secrets = {
         "DATABASE_URL": database_url,  # Keep as DATABASE_URL for backward compatibility
         "OPENROUTER_API_KEY": get_secret("OPENROUTER_API_KEY"),
+        "TEXT_MODEL": get_secret("TEXT_MODEL"),
         "MULTIMODAL_MODEL": get_secret("MULTIMODAL_MODEL"),
         "GOOGLE_PLACES_API_KEY": get_secret("GOOGLE_PLACES_API_KEY"),
         "GOOGLE_CSE_API_KEY": get_secret("GOOGLE_CSE_API_KEY"),
