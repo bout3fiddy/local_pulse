@@ -136,8 +136,11 @@ GOOGLE_KG_API_KEY=your_google_kg_key
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
 
-# Vision Model
-MULTIMODAL_MODEL=google/gemini-2.5-flash-lite-preview-09-2025
+# AI Models
+# Multimodal/vision model for poster analysis
+MULTIMODAL_MODEL=google/gemini-2.5-flash-lite-preview-06-17
+# Text model for synthesis and compilation
+TEXT_MODEL=google/gemini-3-flash-preview
 
 # ==============================================================================
 # STORAGE
@@ -445,7 +448,8 @@ All sensitive credentials are stored in Google Secret Manager:
 - `GOOGLE_KG_API_KEY`: Google Knowledge Graph API key
 - `SPOTIFY_CLIENT_ID`: Spotify client ID
 - `SPOTIFY_CLIENT_SECRET`: Spotify client secret
-- `MULTIMODAL_MODEL`: Vision model identifier
+- `TEXT_MODEL`: Text model for synthesis and compilation
+- `MULTIMODAL_MODEL`: Vision model for poster analysis
 
 Services automatically fetch secrets on startup using Google Secret Manager.
 

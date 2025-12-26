@@ -506,13 +506,17 @@ class CombinedProcessor:
 
     async def _trigger_enrichment_pubsub(self, poster_id: str):
         """
-        Trigger pre-enrichment via Cloud Pub/Sub.
+        Trigger enrichment pipeline.
 
-        In LOCAL_MODE, calls pre-enrichment synchronously.
+        Runs synchronously when not in Cloud Run (no ENRICHMENT_TOPIC set).
+        Uses Pub/Sub when ENRICHMENT_TOPIC is configured.
         """
-        if os.getenv("LOCAL_MODE") == "true":
-            logger.info(f"LOCAL_MODE: Triggering enrichment for poster {poster_id}")
+        use_pubsub = os.getenv("ENRICHMENT_TOPIC") and os.getenv("GCP_PROJECT_ID")
+
+        if not use_pubsub:
+            logger.info(f"Running enrichment pipeline for poster {poster_id}")
             try:
+                from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler
                 from apps.enrichment.config import load_config
                 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
                 from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
@@ -535,12 +539,30 @@ class CombinedProcessor:
                             logger.info(
                                 f"Deep enrichment completed ({deep_result.processing_time:.2f}s)"
                             )
+
+                            # Stage 4: Pulse compilation (generates search_blob)
+                            try:
+                                compiler = PulseScriptCompiler(self.db_pool, enrichment_config)
+                                compile_result = await compiler.compile(poster_id)
+                                if compile_result.success:
+                                    logger.info(
+                                        f"Pulse compilation completed ({compile_result.processing_time:.2f}s)"
+                                    )
+                                else:
+                                    logger.warning(
+                                        f"Pulse compilation failed: {compile_result.error}"
+                                    )
+                            except Exception as e:
+                                logger.warning(f"Pulse compilation error: {e}")
+
+                            # Print cost summary
+                            await self._log_cost_summary(poster_id)
                     except Exception as e:
                         logger.warning(f"Deep enrichment error: {e}")
                 else:
                     logger.warning(f"Pre-enrichment failed: {pre_result.error}")
             except Exception as e:
-                logger.error(f"Failed to trigger enrichment in LOCAL_MODE: {e}")
+                logger.error(f"Failed to run enrichment pipeline: {e}")
             return
 
         try:
@@ -563,3 +585,203 @@ class CombinedProcessor:
     def get_stats(self) -> dict:
         """Get processing statistics."""
         return self.stats.copy()
+
+    async def _log_cost_summary(self, poster_id: str) -> None:
+        """
+        Log a detailed cost breakdown table for a poster's enrichment run.
+
+        Queries api_call_metrics table and formats a comprehensive summary showing:
+        - Provider breakdown with call counts
+        - Model breakdown for LLM calls with token usage
+        - Cost per provider (Google Places shown as $0.00* for free tier)
+
+        @param poster_id: UUID of the poster to summarize costs for
+        """
+        free_tier_providers = {"google_places", "spotify"}
+
+        try:
+            async with self.db_pool.acquire() as conn:
+                # Query all API calls for this poster
+                rows = await conn.fetch(
+                    """
+                    SELECT
+                        provider,
+                        model,
+                        operation,
+                        tokens_input,
+                        tokens_output,
+                        cost_usd,
+                        stage
+                    FROM api_call_metrics
+                    WHERE poster_id = $1
+                    ORDER BY created_at
+                    """,
+                    poster_id,
+                )
+
+            if not rows:
+                logger.info(f"💰 No cost data found for poster {poster_id[:8]}")
+                return
+
+            # Aggregate by provider
+            provider_stats: dict[str, dict] = {}
+            model_stats: dict[str, dict] = {}
+            total_cost_actual = 0.0  # What we actually pay (excludes free tier)
+            total_cost_potential = 0.0  # What it would cost at paid rates
+            total_calls = 0
+            total_input_tokens = 0
+            total_output_tokens = 0
+
+            for row in rows:
+                provider = row["provider"] or "unknown"
+                model = row["model"]
+                tokens_in = row["tokens_input"] or 0
+                tokens_out = row["tokens_output"] or 0
+                cost = float(row["cost_usd"] or 0)
+
+                # Aggregate by provider
+                if provider not in provider_stats:
+                    provider_stats[provider] = {
+                        "calls": 0,
+                        "cost": 0.0,
+                        "tokens_in": 0,
+                        "tokens_out": 0,
+                    }
+                provider_stats[provider]["calls"] += 1
+                provider_stats[provider]["cost"] += cost
+                provider_stats[provider]["tokens_in"] += tokens_in
+                provider_stats[provider]["tokens_out"] += tokens_out
+
+                # Aggregate by model (for LLM providers)
+                if model:
+                    if model not in model_stats:
+                        model_stats[model] = {
+                            "calls": 0,
+                            "cost": 0.0,
+                            "tokens_in": 0,
+                            "tokens_out": 0,
+                        }
+                    model_stats[model]["calls"] += 1
+                    model_stats[model]["cost"] += cost
+                    model_stats[model]["tokens_in"] += tokens_in
+                    model_stats[model]["tokens_out"] += tokens_out
+
+                # Track both actual and potential costs
+                total_cost_potential += cost
+                if provider not in free_tier_providers:
+                    total_cost_actual += cost
+                total_calls += 1
+                total_input_tokens += tokens_in
+                total_output_tokens += tokens_out
+
+            # Build the table
+            lines = [
+                "",
+                "╔════════════════════════════════════════════════════════════════════════════════════════════╗",
+                f"║                              COST SUMMARY: {poster_id[:8]}                                      ║",
+                "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
+            ]
+
+            # Model breakdown first (this is where the real detail is)
+            if model_stats:
+                lines.append(
+                    "║  MODEL BREAKDOWN (LLM Calls)                                                           ║"
+                )
+                lines.append(
+                    "╠════════════════════════════════════════╤═══════╤════════════╤════════════╤════════════╣"
+                )
+                lines.append(
+                    "║ Model                                  │ Calls │  Input Tok │ Output Tok │       Cost ║"
+                )
+                lines.append(
+                    "╠════════════════════════════════════════╪═══════╪════════════╪════════════╪════════════╣"
+                )
+
+                for model, stats in sorted(
+                    model_stats.items(), key=lambda x: x[1]["cost"], reverse=True
+                ):
+                    calls = stats["calls"]
+                    tokens_in = stats["tokens_in"]
+                    tokens_out = stats["tokens_out"]
+                    cost = stats["cost"]
+
+                    model_col_width = 38
+                    model_display = (
+                        model[-model_col_width:] if len(model) > model_col_width else model
+                    )
+
+                    lines.append(
+                        f"║ {model_display:<{model_col_width}} │ {calls:>5} │ {tokens_in:>10,} │ {tokens_out:>10,} │ ${cost:>9.4f} ║"
+                    )
+
+                lines.append(
+                    "╠════════════════════════════════════════╧═══════╧════════════╧════════════╧════════════╣"
+                )
+
+            # Provider summary
+            lines.append(
+                "║  PROVIDER SUMMARY                                                                      ║"
+            )
+            lines.append(
+                "╠══════════════════════════╤═══════╤════════════╤════════════╤════════════════════════════╣"
+            )
+            lines.append(
+                "║ Provider                 │ Calls │  Input Tok │ Output Tok │ Cost                       ║"
+            )
+            lines.append(
+                "╠══════════════════════════╪═══════╪════════════╪════════════╪════════════════════════════╣"
+            )
+
+            # Sort providers by cost (descending)
+            sorted_providers = sorted(
+                provider_stats.items(), key=lambda x: x[1]["cost"], reverse=True
+            )
+
+            for provider, stats in sorted_providers:
+                calls = stats["calls"]
+                tokens_in = stats["tokens_in"]
+                tokens_out = stats["tokens_out"]
+                cost = stats["cost"]
+
+                # Format tokens (show - if no tokens)
+                tok_in_str = f"{tokens_in:,}" if tokens_in > 0 else "-"
+                tok_out_str = f"{tokens_out:,}" if tokens_out > 0 else "-"
+
+                if provider in free_tier_providers:
+                    if cost > 0:
+                        cost_str = f"$0.00* (w/o free: ${cost:.4f})"
+                    else:
+                        cost_str = "$0.00*  (free tier)"
+                else:
+                    cost_str = f"${cost:.6f}"
+
+                lines.append(
+                    f"║ {provider:<24} │ {calls:>5} │ {tok_in_str:>10} │ {tok_out_str:>10} │ {cost_str:<26} ║"
+                )
+
+            # Footer with totals
+            lines.append(
+                "╠══════════════════════════╧═══════╧════════════╧════════════╧════════════════════════════╣"
+            )
+            total_line = f"TOTAL: {total_calls} calls │ {total_input_tokens:,} input │ {total_output_tokens:,} output │ ${total_cost_actual:.6f}"
+            lines.append(f"║ {total_line:<88} ║")
+            # Show potential cost if there's a difference (free tier providers have tracked costs)
+            if total_cost_potential > total_cost_actual:
+                potential_line = f"(without free tier: ${total_cost_potential:.6f})"
+                lines.append(f"║ {potential_line:<88} ║")
+            lines.append(
+                "╠════════════════════════════════════════════════════════════════════════════════════════════╣"
+            )
+            lines.append(
+                "║ * Free at current volume - would cost more at scale (see 'w/o free' for paid rates)      ║"
+            )
+            lines.append(
+                "╚════════════════════════════════════════════════════════════════════════════════════════════╝"
+            )
+
+            # Log each line
+            for line in lines:
+                logger.info(line)
+
+        except Exception as e:
+            logger.warning(f"Failed to log cost summary: {e}")

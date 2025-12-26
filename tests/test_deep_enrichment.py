@@ -285,48 +285,29 @@ class TestFillerTextFilter:
 
         assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is True
 
-    def test_is_useful_content_with_social_media(self, mock_db_pool, mock_config):
-        """Test that entities with social media are useful."""
+    def test_is_useful_content_without_spotify_is_rejected(self, mock_db_pool, mock_config):
+        """Entities without Spotify URL are rejected (social_media alone is not enough)."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
         enriched_data = {"social_media": {"website": "https://example.com"}, "description": ""}
 
-        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is True
+        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
 
     def test_is_useful_content_rejects_empty(self, mock_db_pool, mock_config):
-        """Test that entities with no data are rejected."""
+        """Entities with no Spotify data are rejected."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
         enriched_data = {"description": "", "spotify": {}, "social_media": {}}
 
         assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
 
-    @pytest.mark.asyncio
-    async def test_is_useful_content_uses_llm_judge(self, mock_db_pool, mock_config):
-        """Test that LLM-as-judge is used for description evaluation."""
+    def test_is_useful_content_rejects_spotify_without_url(self, mock_db_pool, mock_config):
+        """Entities with Spotify dict but no URL are rejected."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        # Mock LLM response - needs to be long enough to pass MIN_CONTEXT_DOCUMENT_LENGTH
-        long_description = (
-            "This is a real artist with albums and tours. They have released multiple "
-            "studio albums and performed at major festivals worldwide. Their music spans "
-            "multiple genres including jazz, electronic, and world music."
-        )
+        enriched_data = {"spotify": {"name": "Artist"}, "description": "Some description"}
 
-        # Mock LLM response
-        with patch.object(processor.openrouter_client, "generate_text") as mock_llm:
-            mock_llm.return_value = "USEFUL"
-
-            enriched_data = {
-                "description": long_description,
-                "spotify": {},
-                "social_media": {},
-            }
-
-            result = processor._is_useful_content(enriched_data, "Test", "musical_performer")
-
-            assert result is True
-            assert mock_llm.called
+        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
 
 
 class TestDeepEnrichmentIntegration:
@@ -339,11 +320,9 @@ class TestDeepEnrichmentIntegration:
         """Test full deep enrichment pipeline."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        # Create mock row class that supports both __getitem__ and dict() conversion
         class MockRow(dict):
             pass
 
-        # Mock all database calls
         async def mock_fetchrow(query, *args):
             if "vision_analysis" in query:
                 return MockRow({
@@ -360,13 +339,12 @@ class TestDeepEnrichmentIntegration:
                     "user_provided_urls": sample_poster_metadata.get("user_provided_urls"),
                 })
             elif "entity_cache" in query:
-                return None  # Cache miss
+                return None
             return None
 
         mock_db_pool._mock_conn.fetchrow = AsyncMock(side_effect=mock_fetchrow)
         mock_db_pool._mock_conn.execute = AsyncMock()
 
-        # Mock enrichment providers
         with patch.object(
             processor, "_run_enrichment_providers", new_callable=AsyncMock
         ) as mock_enrich:
@@ -377,28 +355,12 @@ class TestDeepEnrichmentIntegration:
                 "google_places": {},
             }
 
-            # Mock filler check and consolidator
             with patch.object(processor, "_is_useful_content", return_value=True):
-                with patch.object(
-                    processor.consolidator, "consolidate_and_screen_batch"
-                ) as mock_consolidate:
-                    # Return entities as passed (not filtered)
-                    mock_consolidate.return_value = [
-                        {
-                            "name": "Headliner Band",
-                            "entity_type": "musical_performer",
-                            "description": "Test description",
-                            "spotify": {"url": "https://spotify.com/artist/123"},
-                            "passed_screening": True,
-                        }
-                    ]
+                result = await processor.process("test-poster-id")
 
-                    result = await processor.process("test-poster-id")
-
-                    assert result.success is True
-                    # With mocked consolidator returning 1 entity, we expect 1 enriched
-                    assert result.entities_enriched >= 0  # May be 0 if other filters apply
-                    assert result.cache_misses >= 0
+                assert result.success is True
+                assert result.entities_enriched >= 0
+                assert result.cache_misses >= 0
 
     @pytest.mark.asyncio
     async def test_process_no_vision_data(self, mock_db_pool, mock_config):
@@ -445,3 +407,148 @@ class TestDeepEnrichmentIntegration:
 
         assert result.success is True
         assert result.entities_enriched == 0
+
+
+class TestKnownUrlsPassthrough:
+    """Test known_urls.spotify passthrough - skip API calls when user provides URL."""
+
+    @pytest.mark.asyncio
+    async def test_skips_spotify_api_when_known_url_provided(self, mock_db_pool, mock_config):
+        """When entity has known_urls.spotify, Spotify API should not be called."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            entity = {
+                "name": "STRANDED",
+                "entity_type": "musical_performer",
+                "known_urls": {
+                    "spotify": "https://open.spotify.com/artist/0u70yEmZECVD04feDc6WHc"
+                },
+            }
+
+            result = await processor._run_enrichment_providers(
+                entity, region="utrecht", poster_id="test-poster"
+            )
+
+            mock_spotify.search_artists.assert_not_called()
+            mock_spotify.get_artist_details.assert_not_called()
+            assert result["spotify"]["url"] == "https://open.spotify.com/artist/0u70yEmZECVD04feDc6WHc"
+            assert result["spotify"]["source"] == "user_provided"
+
+    @pytest.mark.asyncio
+    async def test_calls_spotify_api_when_no_known_url(self, mock_db_pool, mock_config):
+        """When entity has no known_urls.spotify, Spotify API should be called."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            mock_spotify.search_artists.return_value = [
+                {"id": "abc123", "name": "STRANDED", "uri": "spotify:artist:abc123", "genres": []}
+            ]
+            mock_spotify.get_artist_details.return_value = {
+                "followers": {"total": 1000},
+                "popularity": 50,
+                "top_tracks": {"tracks": []},
+                "albums": {"items": []},
+            }
+            mock_spotify.is_spotify_profile_valid.return_value = True
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            entity = {
+                "name": "STRANDED",
+                "entity_type": "musical_performer",
+            }
+
+            result = await processor._run_enrichment_providers(
+                entity, region="utrecht", poster_id="test-poster"
+            )
+
+            mock_spotify.search_artists.assert_called_once()
+            mock_spotify.get_artist_details.assert_called_once()
+            assert "url" in result["spotify"]
+            assert result["spotify"].get("source") != "user_provided"
+
+    @pytest.mark.asyncio
+    async def test_calls_api_when_known_urls_spotify_is_empty_string(self, mock_db_pool, mock_config):
+        """When known_urls.spotify is empty string, Spotify API should be called."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            mock_spotify.search_artists.return_value = [
+                {"id": "abc123", "name": "Artist", "uri": "spotify:artist:abc123", "genres": []}
+            ]
+            mock_spotify.get_artist_details.return_value = {
+                "followers": {"total": 1000},
+                "popularity": 50,
+                "top_tracks": {"tracks": []},
+                "albums": {"items": []},
+            }
+            mock_spotify.is_spotify_profile_valid.return_value = True
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            entity = {
+                "name": "Artist",
+                "entity_type": "musical_performer",
+                "known_urls": {"spotify": "", "bandcamp": "https://artist.bandcamp.com"},
+            }
+
+            await processor._run_enrichment_providers(
+                entity, region="global", poster_id="test-poster"
+            )
+
+            mock_spotify.search_artists.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_calls_api_when_known_urls_spotify_is_none(self, mock_db_pool, mock_config):
+        """When known_urls.spotify is None, Spotify API should be called."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            mock_spotify.search_artists.return_value = [
+                {"id": "abc123", "name": "Artist", "uri": "spotify:artist:abc123", "genres": []}
+            ]
+            mock_spotify.get_artist_details.return_value = {
+                "followers": {"total": 1000},
+                "popularity": 50,
+                "top_tracks": {"tracks": []},
+                "albums": {"items": []},
+            }
+            mock_spotify.is_spotify_profile_valid.return_value = True
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            entity = {
+                "name": "Artist",
+                "entity_type": "musical_performer",
+                "known_urls": {"spotify": None},
+            }
+
+            await processor._run_enrichment_providers(
+                entity, region="global", poster_id="test-poster"
+            )
+
+            mock_spotify.search_artists.assert_called_once()
