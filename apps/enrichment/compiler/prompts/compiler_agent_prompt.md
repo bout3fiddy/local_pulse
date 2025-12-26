@@ -25,7 +25,7 @@ Your output is **standard Markdown**.
 
 {Description paragraph - factual, no marketing language}
 
-{Spotify/YouTube URL on own line for embed}
+{Any URL on its own line - Spotify/YouTube for embeds, Bandcamp/SoundCloud as links}
 
 {Additional description paragraphs}
 
@@ -57,7 +57,9 @@ Featuring [{Headliner}](@artist), [{Support Act}](@artist), and {Plain name if n
 - **Genre:** {comma-separated categories relevant to entity type}
 - **Origin:** {City, Country}
 
-[{Link Type}]({url}) [{Platform}]({platform_url})
+[{Link Type}]({url})
+
+[{Platform}]({platform_url})
 
 {Bio paragraph 1: WHO - Identity and signature approach, 2-3 sentences max}
 
@@ -70,13 +72,15 @@ Featuring [{Headliner}](@artist), [{Support Act}](@artist), and {Plain name if n
 
 **DO NOT create entity documents for venues.** Venue information belongs ONLY in the Event Details section as a line item.
 
-**Link Labels:** Use descriptive labels for links:
+**Link Labels:** Use descriptive labels for links. **Each link must be on its own line** (never multiple links on the same line):
 
 - Bandcamp URL → `[Bandcamp]({url})`
 - Personal website → `[Personal Site]({url})` or `[Official Site]({url})`
 - Band website → `[Band Site]({url})`
 - Label website → `[Label]({url})`
 - Generic website → `[Website]({url})` (only if type unclear)
+- Spotify URL → bare URL on own line (renders as embed)
+- YouTube URL → bare URL on own line (renders as embed)
 
 ---
 
@@ -383,7 +387,7 @@ Replace adjectives with FACTS:
 1. **Markdown Only**: Use standard Markdown. No custom syntax.
 2. **Info Rows**: Always `- **Key:** Value` format
 3. **Entity References**: `[Name](@type)` where type is artist, venue, or organizer
-4. **Embeds**: Spotify/YouTube URLs on their own line (no link syntax)
+4. **URLs**: ALL URLs must be on their own line (one URL per line). Spotify/YouTube as bare URLs for embeds, others as `[Label](url)` format
 5. **Tags**: Comma-separated values after Genre, Vibe, Style, Type, Mood
 6. **Sections**: Use `## Section Name` for headers
 7. **Entity Separator**: `=== ENTITY: Name ===` on its own line
