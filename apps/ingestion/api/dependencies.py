@@ -160,19 +160,23 @@ def _get_allowed_emails() -> list[str]:
         logger.warning("⚠️  UPLOAD_ALLOWED_EMAILS not configured - uploads disabled")
         return []
 
+    # Try JSON array first, then fall back to comma-separated
     try:
         emails = json.loads(emails_json)
         if isinstance(emails, list):
-            normalized = [email.lower().strip() for email in emails if email]
-            logger.info(f"✅ Loaded {len(normalized)} allowed email(s)")
-            return normalized
+            return [email.lower().strip() for email in emails if email]
         else:
-            # SAFE TO CONTINUE: Fail-secure - invalid format means deny all uploads
-            logger.error("❌ UPLOAD_ALLOWED_EMAILS must be a JSON array")
+            logger.error("❌ UPLOAD_ALLOWED_EMAILS must be a JSON array or comma-separated list")
             return []
-    except json.JSONDecodeError as e:
-        # SAFE TO CONTINUE: Fail-secure - malformed JSON means deny all uploads
-        logger.error(f"❌ Failed to parse UPLOAD_ALLOWED_EMAILS: {e}")
+    except json.JSONDecodeError:
+        # Not valid JSON - try comma-separated format
+        # Strip brackets in case user wrote [email1,email2] without quotes
+        cleaned = emails_json.strip().strip("[]")
+        if "," in cleaned or "@" in cleaned:
+            emails = [e.strip().lower() for e in cleaned.split(",") if e.strip() and "@" in e]
+            if emails:
+                return emails
+        logger.error("❌ Failed to parse UPLOAD_ALLOWED_EMAILS")
         return []
 
 
@@ -224,11 +228,9 @@ async def verify_upload_token(
             raise HTTPException(status_code=401, detail="Token missing email claim")
 
         email = email.lower().strip()
-        logger.info(f"✅ Verified Supabase token for: {email}")
 
         # In LOCAL_MODE, bypass email whitelist
         if os.getenv("LOCAL_MODE") == "true":
-            logger.info(f"✅ User authorized (LOCAL_MODE bypass): {email}")
             return email
 
         # Check email whitelist
@@ -241,12 +243,11 @@ async def verify_upload_token(
             )
 
         if email not in allowed_emails:
-            logger.warning(f"❌ Email not in whitelist: {email}")
+            logger.warning("❌ Upload denied: email not in whitelist")
             raise HTTPException(
                 status_code=403, detail="Your email is not authorized to upload posters."
             )
 
-        logger.info(f"✅ User authorized: {email}")
         return email
 
     except HTTPException:

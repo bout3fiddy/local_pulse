@@ -39,16 +39,15 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.context import append_spotify_section
-from apps.enrichment.core.openrouter import OpenRouterClient
-from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.pre_enrichment import normalize_event_date_to_next_occurrence
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 from apps.shared.constants import (
-    MIN_CONTEXT_DOCUMENT_LENGTH,
     MIN_MEANINGFUL_DESCRIPTION_LENGTH,
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
+    SPOTIFY_ID_MAX_LENGTH,
+    SPOTIFY_ID_MIN_LENGTH,
 )
 from apps.shared.entity_types import EntityType
 
@@ -97,11 +96,6 @@ class DeepEnrichmentProcessor:
         self.db_pool = db_pool
         self.config = config
 
-        # Initialize LLM client for filler detection
-        self.openrouter_client = OpenRouterClient(
-            api_key=config.openrouter_api_key, model=config.multimodal_model
-        )
-
         # Initialize extractors (may be None if not configured)
         self.spotify_extractor = None
         if config.spotify_client_id and config.spotify_client_secret:
@@ -112,12 +106,8 @@ class DeepEnrichmentProcessor:
             except Exception as e:
                 logger.warning(f"Spotify not available: {e}")
 
-        # Initialize consolidator for filtering and consolidating enrichment results
-        self.consolidator = EnrichmentConsolidator(openrouter_client=self.openrouter_client)
-
         logger.info("🚀 Entity Enrichment Processor initialized")
         logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
-        logger.info("   Consolidator: ✅")
 
     async def process(self, poster_id: str, *, force: bool = False) -> DeepEnrichmentResult:
         """
@@ -265,269 +255,24 @@ class DeepEnrichmentProcessor:
 
                 enriched_entities.append(enriched_entity)
 
-            # Step 3b: Enrich event-type entities separately (for description merging, not storage)
-            enriched_event_type_entities = []
-            if event_type_entities:
-                logger.info(
-                    f"   Enriching {len(event_type_entities)} event-type entities "
-                    f"for description merging"
-                )
-                for entity in event_type_entities:
-                    entity_name = entity["name"]
-                    entity_type = entity["entity_type"]
+            # NOTE: Event-type entity enrichment removed - the results were never used
+            # because the code that merged descriptions into events (lines 299-306) is disabled.
+            # See: DEPRECATED comment below about events table writes.
 
-                    logger.info(f"   Processing event-type entity: {entity_name}")
-
-                    # Enrich with cache check (unless force mode)
-                    enriched_data = await self._enrich_with_cache(
-                        entity,
-                        region,
-                        location_hint,
-                        user_provided_urls=user_provided_urls,
-                        poster_id=poster_id,
-                        run_id=run_id,
-                        stage=stage,
-                        force=force,
-                        search_context=search_context,
-                    )
-
-                    # Store enriched event-type entity
-                    # (for merging, not for storage as regular entity)
-                    enriched_event_type_entity = {
-                        "name": entity_name,
-                        "entity_type": entity_type,
-                        "description": enriched_data.get("description", ""),
-                    }
-                    enriched_event_type_entities.append(enriched_event_type_entity)
-
-            # Step 3c: Consolidate enriched entities using context_document
-            logger.info(
-                f"   🔄 Step 3c: Consolidating {len(enriched_entities)} "
-                f"enriched entities with context_document"
-            )
-            poster_text = vision_data.get("poster_text", "")
+            # Get context document for Spotify section appending
             context_document = vision_data.get("context_document", "")
 
-            logger.info(f"      Context document length: {len(context_document)} chars")
-            logger.info(f"      Poster text length: {len(poster_text)} chars")
-
-            # Prepare entities for consolidation (need raw enrichment results)
-            # We need to store raw enrichment results during enrichment to pass to consolidation
-            entities_for_consolidation = []
-            for enriched_entity in enriched_entities:
-                # Find original entity to get raw enrichment results
-                original_entity = next(
-                    (e for e in top_entities if e["name"] == enriched_entity["name"]), None
-                )
-                if original_entity:
-                    # Get raw enrichment data - we need to store this during enrichment
-                    # For now, reconstruct from enriched_entity
-                    entity_for_consolidation = {
-                        "name": enriched_entity["name"],
-                        "entity_type": enriched_entity["entity_type"],
-                        "confidence": enriched_entity.get("confidence", 0.9),
-                        "insights": original_entity.get("insights", ""),
-                        "raw_enrichment_results": {
-                            "spotify": enriched_entity.get("spotify", {}),
-                            # Include both synthesized description AND social_media URLs
-                            # The consolidator uses this for web_search_data to generate entity bios
-                            "exa": {
-                                "description": enriched_entity.get("description", ""),
-                                "social_media": enriched_entity.get("social_media", {}),
-                            },
-                            "google_places": enriched_entity.get("google_places", {}),
-                        },
-                    }
-                    entities_for_consolidation.append(entity_for_consolidation)
-                    logger.info(f"      Prepared {enriched_entity['name']} for consolidation")
-
-            if entities_for_consolidation:
-                logger.info(
-                    f"      Consolidating {len(entities_for_consolidation)} entities "
-                    f"with batch consolidation"
-                )
-                consolidated_entities = self.consolidator.consolidate_and_screen_batch(
-                    entities=entities_for_consolidation,
-                    vision_context=vision_context,
-                    events=events,
-                    poster_text=poster_text,
-                    context_document=context_document,
-                )
-                logger.info(
-                    f"      ✅ Consolidation complete: {len(consolidated_entities)} entities passed"
-                )
-
-                # Build set of entity names that passed screening for efficient lookup
-                passed_entity_names = {
-                    consolidated.get("name") for consolidated in consolidated_entities
-                }
-
-                # Update enriched_entities with consolidated descriptions
-                for consolidated in consolidated_entities:
-                    # Find matching enriched entity
-                    for i, enriched in enumerate(enriched_entities):
-                        if enriched["name"] == consolidated.get("name"):
-                            # Update description from consolidation (event-agnostic bio)
-                            if consolidated.get("consolidated_description"):
-                                enriched_entities[i]["description"] = consolidated[
-                                    "consolidated_description"
-                                ]
-                                logger.info(
-                                    f"      📝 Updated description for {enriched['name']}: "
-                                    f"{consolidated['consolidated_description'][:100]}..."
-                                )
-
-                            # Update event_role from consolidation (event-specific role)
-                            if consolidated.get("event_role"):
-                                enriched_entities[i]["event_role"] = consolidated["event_role"]
-                                logger.info(
-                                    f"      🎭 Updated event_role for {enriched['name']}: "
-                                    f"{consolidated['event_role']}"
-                                )
-                            elif "event_role" in consolidated:
-                                # Explicitly set to None if consolidation returned
-                                # null/empty event_role
-                                enriched_entities[i]["event_role"] = None
-                            # Update filtered data (only if consolidation returned
-                            # meaningful data)
-                            if consolidated.get("filtered_data"):
-                                filtered = consolidated["filtered_data"]
-                                # Only update Spotify if consolidation returned
-                                # valid data with a URL
-                                # Consolidation may set spotify to null/empty if
-                                # name doesn't match - preserve original in that case
-                                spotify_from_consolidation = filtered.get("spotify")
-                                if spotify_from_consolidation and isinstance(
-                                    spotify_from_consolidation, dict
-                                ):
-                                    # Check if consolidation returned meaningful
-                                    # Spotify data (has url or uri field)
-                                    if spotify_from_consolidation.get(
-                                        "url"
-                                    ) or spotify_from_consolidation.get("uri"):
-                                        # Preserve web URL format - if consolidation
-                                        # returned URI in url field, fix it
-                                        original_spotify = enriched.get("spotify", {})
-                                        consolidated_spotify = spotify_from_consolidation.copy()
-
-                                        # Ensure URL is web format, not URI format
-                                        url = consolidated_spotify.get("url", "")
-                                        if url and url.startswith("spotify:"):
-                                            # Consolidation returned URI in url field -
-                                            # extract artist ID and convert to web URL
-                                            if ":" in url:
-                                                artist_id = url.split(":")[-1]
-                                                consolidated_spotify["url"] = (
-                                                    f"https://open.spotify.com/artist/{artist_id}"
-                                                )
-                                                logger.debug(
-                                                    f"      🔧 Fixed Spotify URL format for {enriched['name']} (URI → web URL)"
-                                                )
-                                            else:
-                                                # Fallback: use original web URL if available
-                                                original_url = original_spotify.get("url")
-                                                if (
-                                                    original_url
-                                                    and isinstance(original_url, str)
-                                                    and original_url.startswith("https://")
-                                                ):
-                                                    consolidated_spotify["url"] = original_url
-
-                                        # Preserve URI field if original had it
-                                        original_uri = original_spotify.get("uri")
-                                        if original_uri and not consolidated_spotify.get("uri"):
-                                            consolidated_spotify["uri"] = original_uri
-
-                                        # Preserve top_tracks and albums from original if consolidation didn't include them or returned empty
-                                        # Check if consolidation has meaningful top_tracks (non-empty list)
-                                        consolidated_tracks = consolidated_spotify.get(
-                                            "top_tracks", []
-                                        )
-                                        original_tracks = original_spotify.get("top_tracks", [])
-                                        if (
-                                            (
-                                                not consolidated_tracks
-                                                or (
-                                                    isinstance(consolidated_tracks, list)
-                                                    and len(consolidated_tracks) == 0
-                                                )
-                                            )
-                                            and original_tracks
-                                            and isinstance(original_tracks, list)
-                                            and len(original_tracks) > 0
-                                        ):
-                                            consolidated_spotify["top_tracks"] = original_tracks
-                                            logger.debug(
-                                                f"      🔧 Preserved top_tracks for {enriched['name']} ({len(original_tracks)} tracks)"
-                                            )
-
-                                        consolidated_albums = consolidated_spotify.get("albums", [])
-                                        original_albums = original_spotify.get("albums", [])
-                                        if (
-                                            (
-                                                not consolidated_albums
-                                                or (
-                                                    isinstance(consolidated_albums, list)
-                                                    and len(consolidated_albums) == 0
-                                                )
-                                            )
-                                            and original_albums
-                                            and isinstance(original_albums, list)
-                                            and len(original_albums) > 0
-                                        ):
-                                            consolidated_spotify["albums"] = original_albums
-                                            logger.debug(
-                                                f"      🔧 Preserved albums for {enriched['name']} ({len(original_albums)} albums)"
-                                            )
-
-                                        # Preserve other fields that might be missing
-                                        for key in ["name", "followers", "popularity"]:
-                                            if (
-                                                key not in consolidated_spotify
-                                                and key in original_spotify
-                                            ):
-                                                consolidated_spotify[key] = original_spotify[key]
-
-                                        enriched_entities[i]["spotify"] = consolidated_spotify
-                                        logger.info(
-                                            f"      🎵 Updated Spotify data for {enriched['name']}"
-                                        )
-                                    else:
-                                        # Consolidation returned empty Spotify dict - preserve original
-                                        logger.debug(
-                                            f"      ⚠️  Consolidation returned empty Spotify for {enriched['name']}, preserving original"
-                                        )
-                                # If consolidation didn't include spotify at all, preserve original (don't overwrite)
-                                if filtered.get("social_media"):
-                                    enriched_entities[i]["social_media"] = filtered["social_media"]
-                            break
-
-                # Filter enriched_entities to only include entities that passed screening
-                # This ensures entities that failed consolidation (wrong domain, wrong Spotify match, etc.) are not stored
-                original_count = len(enriched_entities)
-                enriched_entities = [
-                    enriched
-                    for enriched in enriched_entities
-                    if enriched["name"] in passed_entity_names
-                ]
-                filtered_count = original_count - len(enriched_entities)
-                if filtered_count > 0:
-                    logger.info(
-                        f"      🚫 Filtered out {filtered_count} entities that failed screening (wrong domain, wrong Spotify match, etc.)"
-                    )
-            else:
-                logger.warning("      ⚠️  No entities prepared for consolidation")
-
-            # Step 4: Store enriched entities to database (only entities that passed screening)
+            # Step 4: Store enriched entities to database
             await self._store_enriched_entities(poster_id, enriched_entities)
 
+            # DEPRECATED: Events table writes disabled - using search_blob on posters table instead
             # Step 4b: Merge event-type entity descriptions into events, then store
-            events_to_store = vision_data.get("events", [])
-            if enriched_event_type_entities:
-                events_to_store = self._merge_event_descriptions(
-                    events_to_store, enriched_event_type_entities
-                )
-            await self._store_events_from_vision(poster_id, events_to_store)
+            # events_to_store = vision_data.get("events", [])
+            # if enriched_event_type_entities:
+            #     events_to_store = self._merge_event_descriptions(
+            #         events_to_store, enriched_event_type_entities
+            #     )
+            # await self._store_events_from_vision(poster_id, events_to_store)
 
             # Step 4c: Append enrichment data to context_document
             logger.info("📝 Step 4c: Updating context_document with enrichment sections...")
@@ -979,6 +724,43 @@ class DeepEnrichmentProcessor:
                 query, normalized_name, entity_type, region, json.dumps(data), "v3_deep_enrichment"
             )
 
+    def _is_valid_spotify_artist_url(self, url: str) -> bool:
+        """
+        Validate that a URL is a properly formatted Spotify artist URL.
+
+        Valid format: https://open.spotify.com/artist/[22-char-base62-id]
+        Example: https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb
+
+        Invalid examples:
+        - https://open.spotify.com/artist/stranded (slug, not ID)
+        - https://open.spotify.com/artist/ (missing ID)
+        - https://spotify.com/artist/... (wrong domain)
+
+        @param url: URL to validate
+        @type url: str
+        @return: True if URL is a valid Spotify artist URL
+        @rtype: bool
+        """
+        if not url:
+            return False
+
+        # Must start with correct prefix
+        prefix = "https://open.spotify.com/artist/"
+        if not url.startswith(prefix):
+            return False
+
+        # Extract artist ID portion
+        artist_id = url[len(prefix) :].split("?")[0].split("/")[0]
+
+        if (
+            not artist_id
+            or len(artist_id) < SPOTIFY_ID_MIN_LENGTH
+            or len(artist_id) > SPOTIFY_ID_MAX_LENGTH
+        ):
+            return False
+
+        return artist_id.isalnum()
+
     async def _run_enrichment_providers(
         self,
         entity: dict[str, Any],
@@ -1008,6 +790,21 @@ class DeepEnrichmentProcessor:
         # Spotify for musical entities
         normalized_type = EntityType.normalize(entity_type)
         if normalized_type.is_musical and self.spotify_extractor:
+            # Check if user provided a known Spotify URL - skip API calls if so
+            known_spotify_url = entity.get("known_urls", {}).get("spotify")
+            if known_spotify_url:
+                # Validate the URL is a proper Spotify artist URL (not a hallucinated slug)
+                if self._is_valid_spotify_artist_url(known_spotify_url):
+                    enriched["spotify"] = {"url": known_spotify_url, "source": "user_provided"}
+                    logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
+                    return enriched
+                else:
+                    logger.warning(
+                        f"     ⚠️  Invalid Spotify URL rejected (LLM hallucination?): "
+                        f"{known_spotify_url} - falling back to API search"
+                    )
+                    # Don't return - fall through to API search
+
             try:
                 artists = self.spotify_extractor.search_artists(
                     entity_name, limit=5, poster_id=poster_id, run_id=run_id, stage=stage
@@ -1098,80 +895,30 @@ class DeepEnrichmentProcessor:
     def _is_useful_content(
         self,
         enriched_data: dict[str, Any],
-        entity_name: str,
-        entity_type: str,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        entity_name: str,  # noqa: ARG002
+        entity_type: str,  # noqa: ARG002
+        poster_id: Optional[str] = None,  # noqa: ARG002
+        run_id: Optional[str] = None,  # noqa: ARG002
+        stage: Optional[str] = None,  # noqa: ARG002
     ) -> bool:
         """
-        Check if enriched content is useful (not filler) using LLM-as-judge.
+        Check if enriched content is useful based on having concrete data.
 
-        Uses structural heuristics first, then LLM evaluation if needed.
+        With consolidation removed, we only check for Spotify data.
+        Entities with valid Spotify profiles are useful; others are filtered out.
 
         @param enriched_data: Enriched entity data
         @type enriched_data: Dict[str, Any]
-        @param entity_name: Entity name
+        @param entity_name: Entity name (unused, kept for API compatibility)
         @type entity_name: str
-        @param entity_type: Entity type
+        @param entity_type: Entity type (unused, kept for API compatibility)
         @type entity_type: str
         @return: True if content is useful
         @rtype: bool
         """
-        # Structural heuristics: must have at least one useful data point
+        # Only Spotify enrichment remains - check if we have valid Spotify data
         has_spotify = bool(enriched_data.get("spotify", {}).get("url"))
-        has_social = bool(enriched_data.get("social_media", {}).get("website"))
-        description = enriched_data.get("description", "").strip()
-        has_description = len(description) > MIN_CONTEXT_DOCUMENT_LENGTH
-
-        # If has concrete data (Spotify, social media), it's useful
-        if has_spotify or has_social:
-            return True
-
-        # If no description, not useful
-        if not has_description:
-            return False
-
-        # Use LLM-as-judge to evaluate description quality
-        try:
-            prompt = f"""Evaluate if this entity description is useful or just filler text.
-
-Entity: {entity_name} ({entity_type})
-Description: {description[:500]}
-
-A useful description contains:
-- Specific facts (dates, locations, genres, notable work)
-- Concrete information about who/what the entity is
-- Actionable details (where to find them, what they do)
-- External validation (awards, media mentions, follower counts)
-
-Filler/Low-value descriptions include:
-- Vague statements ("might be", "appears to be", "could not be found")
-- Meta-commentary about the search process
-- Generic placeholders ("no specific information", "unable to determine")
-- Descriptions that just restate the entity name
-- Information that would be obvious from the event poster itself
-
-CRITICAL: If the description just describes what "{entity_name}" literally means
-(e.g., "Taalcafe is a language cafe event") without external context, it's FILLER.
-
-Respond with ONLY "USEFUL" or "FILLER"."""
-
-            response = self.openrouter_client.generate_text(
-                query=prompt,
-                temperature=0.0,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            is_useful = response.strip().upper().startswith("USEFUL")
-            return is_useful
-
-        except Exception as e:
-            logger.warning(f"LLM filler detection failed: {e}, defaulting to structural check")
-            # Fallback: if description exists and is long enough, assume useful
-            return has_description
+        return has_spotify
 
     async def _store_enriched_entities(
         self, poster_id: str, enriched_entities: list[dict[str, Any]]

@@ -14,7 +14,7 @@ Critical Components:
 
 Navigation Guide:
     1. Start with OpenRouterClient.generate_text() for main functionality
-    2. Configuration loaded from .env file (OPENROUTER_API_KEY, MULTIMODAL_MODEL required)
+    2. Configuration loaded from .env file (OPENROUTER_API_KEY, TEXT_MODEL required)
     3. Error handling covers API failures, configuration issues, and network problems
     4. Response structure returns generated text string directly
 
@@ -96,6 +96,11 @@ class OpenRouterClient:
     generated text responses with proper error handling.
     """
 
+    # Type annotations - guaranteed non-None after __init__ (raises if missing)
+    api_key: str
+    model: str
+    timeout: float
+
     def __init__(
         self,
         api_key: Optional[str] = None,
@@ -107,27 +112,30 @@ class OpenRouterClient:
 
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @type api_key: Optional[str]
-        @param model: Model name (defaults to MULTIMODAL_MODEL env var)
+        @param model: Model name (defaults to TEXT_MODEL env var)
         @type model: Optional[str]
         @param timeout: Request timeout in seconds
         @type timeout: float
         @raises: OpenRouterConfigurationError if API key or model is not provided
         """
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        self.model = model or os.getenv("MULTIMODAL_MODEL")
-        self.timeout = timeout
+        resolved_api_key = api_key or os.getenv("OPENROUTER_API_KEY")
+        resolved_model = model or os.getenv("TEXT_MODEL")
 
-        if not self.api_key:
+        if not resolved_api_key:
             raise OpenRouterConfigurationError(
                 "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable "
                 "or pass api_key parameter."
             )
 
-        if not self.model:
+        if not resolved_model:
             raise OpenRouterConfigurationError(
-                "Model name is required. Set MULTIMODAL_MODEL environment variable "
+                "Model name is required. Set TEXT_MODEL environment variable "
                 "or pass model parameter."
             )
+
+        self.api_key = resolved_api_key
+        self.model = resolved_model
+        self.timeout = timeout
 
         self.session = requests.Session()
 

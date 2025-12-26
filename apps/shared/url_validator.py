@@ -283,19 +283,3 @@ def safe_fetch(
 
         # Not a redirect - return the response
         return response
-
-
-def is_url_safe(url: str) -> bool:
-    """
-    Check if URL is safe without raising exception.
-
-    Convenience function for cases where you just want a boolean check.
-
-    @param url: URL to check
-    @return: True if safe, False if blocked
-    """
-    try:
-        validate_url_safe(url)
-        return True
-    except URLValidationError:
-        return False

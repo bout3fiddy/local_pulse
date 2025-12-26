@@ -142,7 +142,13 @@ Focus STRICTLY on the main poster content and produce a rich, structured JSON ob
       "confidence": float,
       "importance_score": float,  # 0.0-1.0: Visual prominence on poster (NEW for Stage 3)
       "insights": str,
-      "search_query": str
+      "search_query": str,
+      "known_urls": {{  # URLs from ADDITIONAL CONTEXT - extract if present
+        "spotify": str,    # Spotify artist URL (null if not found)
+        "bandcamp": str,   # Bandcamp URL (null if not found)
+        "instagram": str,  # Instagram URL (null if not found)
+        "website": str     # Website URL (null if not found)
+      }}
     }}
   ],
   "website": {{
@@ -399,6 +405,24 @@ For "search_query" (per entity): Create SMART, context-aware search queries:
   * "John Smith illustrator London" → common name needs disambiguation
 
   Keep queries SHORT (2-4 words). More keywords = worse results.
+
+KNOWN URLS EXTRACTION (known_urls field):
+Extract URLs from ADDITIONAL CONTEXT (EXTRA INFO section) and associate with entities.
+
+CRITICAL RULES:
+- ONLY extract URLs that are EXPLICITLY written verbatim in the text
+- NEVER construct, fabricate, or infer URLs from entity names
+- If no URL is explicitly present, use null or empty string
+
+Valid URL patterns to extract:
+- Spotify: must be a complete URL as written in the text
+- Bandcamp: must be a complete URL as written in the text
+- Instagram: complete URL or @handle as written in the text
+- Website: complete URL as written in the text
+
+Match extracted URLs to entities by proximity in the source text.
+
+If a URL is not explicitly present in EXTRA INFO, leave the field null or empty.
 
 CRITICAL: DO NOT extract these as entities (metadata only):
 - Dates, times, schedules

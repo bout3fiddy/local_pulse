@@ -652,10 +652,12 @@ def append_spotify_section(
         return context_doc
 
     # Extract key fields with safe defaults
+    # Support both Spotify API response structure (external_urls.spotify)
+    # and enriched entity structure (direct url key)
     external_urls = spotify_data.get("external_urls", {})
     embed_urls = spotify_data.get("embed_urls", {})
-    spotify_url = external_urls.get("spotify", "")
-    embed_url = embed_urls.get("spotify_embed", "")
+    spotify_url = external_urls.get("spotify", "") or spotify_data.get("url", "")
+    embed_url = embed_urls.get("spotify_embed", "") or spotify_data.get("embed_url", "")
 
     # If no embed URL but we have the main URL, construct it
     if not embed_url and spotify_url:

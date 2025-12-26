@@ -54,19 +54,16 @@ Performance Notes:
 import json
 import logging
 import threading
-import time
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
 
 from apps.shared.constants import (
-    EXA_NEURAL_RESULTS_THRESHOLD,
     GOOGLE_PLACES_TIER_1M,
     GOOGLE_PLACES_TIER_5M,
     GOOGLE_PLACES_TIER_100K,
     GOOGLE_PLACES_TIER_500K,
-    TUPLE_MIN_LENGTH,
 )
 
 # Configure logging
@@ -114,96 +111,6 @@ OPENROUTER_PRICING = {
         "output_price_per_million": 3.0,
         "image_price_per_thousand": 2.0,
         "context_limit": 128_000,
-    },
-}
-
-# Tavily Pricing (per credit) - Updated with correct pricing
-TAVILY_PRICING = {
-    "researcher_plan": {
-        "credits_per_month": 1000,
-        "monthly_cost": 0.0,  # Free plan but credits have value
-        "cost_per_credit": 0.008,  # Use pay-as-you-go rate as baseline value
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-    "project_plan": {
-        "credits_per_month": 4000,
-        "monthly_cost": 30.0,
-        "cost_per_credit": 0.0075,
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-    "bootstrap_plan": {
-        "credits_per_month": 15000,
-        "monthly_cost": 100.0,
-        "cost_per_credit": 0.0067,
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-    "startup_plan": {
-        "credits_per_month": 38000,
-        "monthly_cost": 220.0,
-        "cost_per_credit": 0.0058,
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-    "growth_plan": {
-        "credits_per_month": 100000,
-        "monthly_cost": 500.0,
-        "cost_per_credit": 0.005,
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-    "pay_as_you_go": {
-        "credits_per_month": 0,  # No monthly limit
-        "monthly_cost": 0.0,
-        "cost_per_credit": 0.008,
-        "search_basic_credits": 1,
-        "search_advanced_credits": 2,
-        "extract_basic_credits_per_5_urls": 1,
-        "extract_advanced_credits_per_5_urls": 2,
-        "map_credits_per_10_pages": 1,
-        "map_with_instructions_credits_per_10_pages": 2,
-    },
-}
-
-# Google Knowledge Graph Pricing - Updated with official pricing
-GOOGLE_KG_PRICING = {
-    "free_quota_per_day": 100_000,  # 100k read calls per day at no charge
-    "cost_per_call": 0.0,  # Actually free within daily quota (100k calls/day)
-    "quota_exceeded_cost_per_call": 0.005,  # Estimated cost if quota exceeded (not officially documented)
-}
-
-# Google Custom Search API Pricing - Official pricing from developers.google.com
-GOOGLE_CSE_PRICING = {
-    "free_tier": {
-        "queries_per_day": 100,  # 100 search queries per day for free
-        "cost_per_query": 0.0,
-    },
-    "paid_tier": {
-        "cost_per_1000_queries": 5.0,  # $5 per 1000 queries after free tier
-        "cost_per_query": 0.005,  # $0.005 per query
-        "max_queries_per_day": 10_000,  # Up to 10k queries per day maximum
     },
 }
 
@@ -266,19 +173,6 @@ SPOTIFY_PRICING = {
     "default_cost_per_request": 0.0,
 }
 
-# Exa.ai Pricing - Official pricing from exa.ai/pricing
-EXA_PRICING = {
-    "neural_search": {
-        "1_to_25_results": 0.005,  # $5/1000 requests
-        "26_to_100_results": 0.025,  # $25/1000 requests
-    },
-    "keyword_search": 0.0025,  # $2.50/1000 requests
-    "content_text_per_page": 0.001,  # $1/1000 pages
-    "content_highlight_per_page": 0.001,  # $1/1000 pages
-    "content_summary_per_page": 0.001,  # $1/1000 pages
-    "answer_per_request": 0.005,  # $5/1000 answers
-}
-
 
 @dataclass
 class APICall:
@@ -295,22 +189,6 @@ class APICall:
     poster_id: Optional[str] = None
     run_id: Optional[str] = None
     stage: Optional[str] = None
-
-
-@dataclass
-class CostSummary:
-    """Summary of costs across all providers."""
-
-    total_cost: float
-    costs_by_provider: dict[APIProvider, float]
-    call_count: int
-    calls_by_provider: dict[APIProvider, int]
-    time_period: timedelta
-    last_updated: datetime
-    # New: Model-level breakdown for detailed analysis
-    costs_by_model: dict[str, float] = field(default_factory=dict)
-    calls_by_model: dict[str, int] = field(default_factory=dict)
-    tokens_by_model: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 class CostCalculationError(Exception):
@@ -455,144 +333,6 @@ class CostTracker:
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate OpenRouter cost: {e}") from e
 
-    def calculate_tavily_cost(
-        self,
-        operation: str,
-        search_depth: str = "basic",
-        url_count: int = 0,
-        page_count: int = 0,
-        *,
-        has_instructions: bool = False,
-        plan: str = "researcher_plan",
-    ) -> float:
-        """
-        Calculate cost for Tavily API call.
-
-        @param operation: Type of operation ("search", "extract", "crawl", "map")
-        @param search_depth: Search depth ("basic" or "advanced")
-        @param url_count: Number of URLs for extract operations
-        @param page_count: Number of pages for map/crawl operations
-        @param has_instructions: Whether instructions were provided
-        @param plan: Tavily plan ("researcher_plan", "project_plan")
-        @return: Cost in USD
-        """
-        try:
-            pricing = TAVILY_PRICING.get(plan, TAVILY_PRICING["researcher_plan"])
-            cost_per_credit = pricing["cost_per_credit"]
-            credits_used = 0
-
-            if operation == "search":
-                if search_depth == "advanced":
-                    credits_used = pricing["search_advanced_credits"]
-                else:
-                    credits_used = pricing["search_basic_credits"]
-
-            elif operation == "extract":
-                # Every 5 successful URL extractions cost credits
-                credit_blocks = max(1, (url_count + 4) // 5)  # Round up
-                if search_depth == "advanced":
-                    credits_used = credit_blocks * pricing["extract_advanced_credits_per_5_urls"]
-                else:
-                    credits_used = credit_blocks * pricing["extract_basic_credits_per_5_urls"]
-
-            elif operation in ["map", "crawl"]:
-                # Every 10 pages cost credits
-                credit_blocks = max(1, (page_count + 9) // 10)  # Round up
-                if has_instructions:
-                    credits_used = (
-                        credit_blocks * pricing["map_with_instructions_credits_per_10_pages"]
-                    )
-                else:
-                    credits_used = credit_blocks * pricing["map_credits_per_10_pages"]
-
-                # For crawl, add extraction cost
-                if operation == "crawl":
-                    extract_blocks = max(1, (page_count + 4) // 5)
-                    if search_depth == "advanced":
-                        credits_used += (
-                            extract_blocks * pricing["extract_advanced_credits_per_5_urls"]
-                        )
-                    else:
-                        credits_used += extract_blocks * pricing["extract_basic_credits_per_5_urls"]
-
-            total_cost = credits_used * cost_per_credit
-
-            logger.debug(
-                f"Tavily cost calculated: {operation}({search_depth}), "
-                f"urls={url_count}, pages={page_count}, "
-                f"credits={credits_used}, cost=${total_cost:.6f}"
-            )
-
-            return total_cost
-
-        except Exception as e:
-            raise CostCalculationError(f"Failed to calculate Tavily cost: {e}") from e
-
-    def calculate_google_kg_cost(self, queries: int = 1) -> float:
-        """
-        Calculate cost for Google Knowledge Graph API calls.
-
-        NOTE: For realistic cost estimates, we assume queries exceed the free quota and use
-        the paid rate. This provides more accurate cost projections for production usage.
-
-        @param queries: Number of queries made
-        @return: Cost in USD
-        """
-        # For realistic cost estimates, assume we exceed free quota and charge paid rate
-        cost = queries * GOOGLE_KG_PRICING["quota_exceeded_cost_per_call"]
-
-        logger.debug(
-            f"Google KG cost calculated: {queries} queries, "
-            f"cost=${cost:.6f} (paid tier rate, ignoring free quota)"
-        )
-        return cost
-
-    def calculate_google_cse_cost(self, queries: int = 1, daily_usage: int = 0) -> float:
-        """
-        Calculate cost for Google Custom Search API calls using official pricing.
-
-        NOTE: For realistic cost estimates, we assume all queries are charged at paid tier rates,
-        ignoring free tier quotas. This provides more accurate cost projections for production usage.
-
-        Based on official pricing from developers.google.com/custom-search/v1/overview:
-        - Paid tier: $5 per 1000 queries ($0.005 per query)
-        - Up to 10k queries per day maximum
-
-        @param queries: Number of queries to make
-        @type queries: int
-        @param daily_usage: Current daily usage (for limit checking only, not for free tier calculation)
-        @type daily_usage: int
-        @return: Cost in USD
-        @rtype: float
-        @raises: CostCalculationError if exceeding daily limits
-        """
-        try:
-            if queries <= 0:
-                return 0.0
-
-            # Check daily limits
-            total_daily_queries = daily_usage + queries
-            max_daily = GOOGLE_CSE_PRICING["paid_tier"]["max_queries_per_day"]
-
-            if total_daily_queries > max_daily:
-                raise CostCalculationError(
-                    f"Google Custom Search daily limit exceeded: {total_daily_queries} > {max_daily}"
-                )
-
-            # Always charge paid tier rate for realistic cost estimates
-            cost_per_query = GOOGLE_CSE_PRICING["paid_tier"]["cost_per_query"]
-            total_cost = queries * cost_per_query
-
-            logger.debug(
-                f"Google CSE cost calculated: {queries} queries, "
-                f"cost=${total_cost:.6f} (paid tier rate, ignoring free quota)"
-            )
-
-            return total_cost
-
-        except Exception as e:
-            raise CostCalculationError(f"Failed to calculate Google Custom Search cost: {e}") from e
-
     def calculate_google_places_cost(
         self, operation: str = "text_search", requests: int = 1, monthly_usage: int = 0
     ) -> float:
@@ -700,87 +440,6 @@ class CostTracker:
         except Exception as e:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
-    def calculate_exa_cost(
-        self,
-        search_type: str = "neural",
-        num_results: int = 10,
-        *,
-        include_text: bool = False,
-        include_highlight: bool = False,
-        include_summary: bool = False,
-        is_answer: bool = False,
-    ) -> float:
-        """
-        Calculate cost for Exa.ai API call.
-
-        @param search_type: "neural", "keyword", or "auto" (treated as neural)
-        @param num_results: Number of results returned
-        @param include_text: Whether full text was extracted
-        @param include_highlight: Whether highlights were extracted
-        @param include_summary: Whether summaries were generated
-        @param is_answer: Whether this was an Answer API call
-        @return: Cost in USD
-        """
-        try:
-            cost = 0.0
-
-            # Answer API is separate pricing
-            if is_answer:
-                return EXA_PRICING["answer_per_request"]
-
-            # Search cost
-            if search_type == "keyword":
-                cost += EXA_PRICING["keyword_search"]
-            elif num_results <= EXA_NEURAL_RESULTS_THRESHOLD:
-                cost += EXA_PRICING["neural_search"]["1_to_25_results"]
-            else:
-                cost += EXA_PRICING["neural_search"]["26_to_100_results"]
-
-            # Content costs (per page)
-            if include_text:
-                cost += num_results * EXA_PRICING["content_text_per_page"]
-            if include_highlight:
-                cost += num_results * EXA_PRICING["content_highlight_per_page"]
-            if include_summary:
-                cost += num_results * EXA_PRICING["content_summary_per_page"]
-
-            logger.debug(
-                f"Exa cost calculated: type={search_type}, "
-                f"results={num_results}, text={include_text}, "
-                f"summary={include_summary}, cost=${cost:.6f}"
-            )
-
-            return cost
-
-        except Exception as e:
-            raise CostCalculationError(f"Failed to calculate Exa cost: {e}") from e
-
-    def calculate_wikipedia_cost(self, operation: str = "search", requests: int = 1) -> float:
-        """
-        Calculate cost for Wikipedia MediaWiki API calls.
-
-        Wikipedia's MediaWiki API is completely free to use with reasonable usage.
-        No API key required, no rate limits for normal usage.
-
-        @param operation: Type of operation ("search", "extract_content", "entity_info", "geosearch")
-        @param requests: Number of requests made
-        @return: Cost in USD (always $0.00 for free API)
-        @raises: CostCalculationError for calculation failures
-        """
-        try:
-            # Wikipedia MediaWiki API is completely free
-            total_cost = 0.00
-
-            logger.debug(
-                f"Wikipedia cost calculation: {operation}, "
-                f"requests={requests}, cost=${total_cost:.6f} (free API)"
-            )
-
-            return total_cost
-
-        except Exception as e:
-            raise CostCalculationError(f"Failed to calculate Wikipedia cost: {e}") from e
-
     def track_api_call(
         self,
         provider: APIProvider,
@@ -838,85 +497,6 @@ class CostTracker:
                 f"cost=${cost:.6f}, success={success}, "
                 f"duration={duration_ms:.1f}ms"
             )
-
-    def get_session_total_cost(self) -> float:
-        """Get total cost for current session."""
-        with self._lock:
-            return sum(self._session_costs.values())
-
-    def get_cost_summary(self, time_window: Optional[timedelta] = None) -> CostSummary:
-        """
-        Get comprehensive cost summary.
-
-        @param time_window: Time window to analyze (None for entire session)
-        @return: Cost summary with breakdown by provider and model
-        """
-        with self._lock:
-            cutoff_time = None
-            if time_window:
-                cutoff_time = datetime.now() - time_window
-
-            # Filter calls by time window
-            relevant_calls = self._api_calls
-            if cutoff_time:
-                relevant_calls = [call for call in self._api_calls if call.timestamp >= cutoff_time]
-
-            # Calculate totals
-            total_cost = sum(call.cost for call in relevant_calls)
-            costs_by_provider = dict.fromkeys(APIProvider, 0.0)
-            calls_by_provider = dict.fromkeys(APIProvider, 0)
-
-            # New: Model-level tracking
-            costs_by_model = {}
-            calls_by_model = {}
-            tokens_by_model = {}
-
-            for call in relevant_calls:
-                costs_by_provider[call.provider] += call.cost
-                calls_by_provider[call.provider] += 1
-
-                # Track model-level data for OpenRouter calls
-                if call.provider == APIProvider.OPENROUTER and "model" in call.metadata:
-                    model = call.metadata["model"]
-                    costs_by_model[model] = costs_by_model.get(model, 0.0) + call.cost
-                    calls_by_model[model] = calls_by_model.get(model, 0) + 1
-
-                    # Track token usage
-                    if model not in tokens_by_model:
-                        tokens_by_model[model] = {"input": 0, "output": 0}
-                    tokens_by_model[model]["input"] += call.metadata.get("input_tokens", 0)
-                    tokens_by_model[model]["output"] += call.metadata.get("output_tokens", 0)
-
-            return CostSummary(
-                total_cost=total_cost,
-                costs_by_provider=costs_by_provider,
-                call_count=len(relevant_calls),
-                calls_by_provider=calls_by_provider,
-                time_period=time_window or (datetime.now() - self._start_time),
-                last_updated=datetime.now(),
-                costs_by_model=costs_by_model,
-                calls_by_model=calls_by_model,
-                tokens_by_model=tokens_by_model,
-            )
-
-    def get_detailed_costs(self, limit: int = 50) -> list[APICall]:
-        """
-        Get detailed cost breakdown of recent API calls.
-
-        @param limit: Maximum number of calls to return
-        @return: List of recent API calls with full details
-        """
-        with self._lock:
-            return self._api_calls[-limit:] if self._api_calls else []
-
-    def reset_session(self) -> None:
-        """Reset all session tracking data."""
-        with self._lock:
-            self._api_calls.clear()
-            self._session_costs = dict.fromkeys(APIProvider, 0.0)
-            self._session_calls = dict.fromkeys(APIProvider, 0)
-            self._start_time = datetime.now()
-            logger.info("Cost tracking session reset")
 
     def snapshot_by_context(
         self,
@@ -1142,103 +722,3 @@ def get_global_cost_tracker() -> CostTracker:
                 _global_cost_tracker = CostTracker()
 
     return _global_cost_tracker
-
-
-def format_cost_summary(summary: CostSummary) -> str:
-    """
-    Format cost summary for display with model-level breakdown.
-
-    @param summary: Cost summary to format
-    @return: Formatted cost summary string with detailed model breakdown
-    """
-    lines = [
-        "=== COST SUMMARY ===",
-        f"Total Cost: ${summary.total_cost:.6f}",
-        f"Total Calls: {summary.call_count}",
-        f"Time Period: {summary.time_period}",
-        f"Last Updated: {summary.last_updated.isoformat()}",
-        "",
-    ]
-
-    # Provider-level summary
-    lines.append("Costs by Provider:")
-    for provider, cost in summary.costs_by_provider.items():
-        calls = summary.calls_by_provider[provider]
-        if calls > 0:
-            avg_cost = cost / calls
-            lines.append(
-                f"  {provider.value}: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)"
-            )
-
-    # Model-level breakdown for OpenRouter
-    if summary.costs_by_model:
-        lines.append("")
-        lines.append("OpenRouter Model Breakdown:")
-        for model, cost in summary.costs_by_model.items():
-            calls = summary.calls_by_model.get(model, 0)
-            tokens = summary.tokens_by_model.get(model, {"input": 0, "output": 0})
-
-            if calls > 0:
-                avg_cost = cost / calls
-                total_tokens = tokens["input"] + tokens["output"]
-                cost_per_1k_tokens = (cost / total_tokens * 1000) if total_tokens > 0 else 0
-
-                lines.append(f"  {model}:")
-                lines.append(f"    Cost: ${cost:.6f} ({calls} calls, avg ${avg_cost:.6f}/call)")
-                lines.append(
-                    f"    Tokens: {tokens['input']:,} input + {tokens['output']:,} output = {total_tokens:,} total"
-                )
-                lines.append(f"    Efficiency: ${cost_per_1k_tokens:.6f} per 1K tokens")
-
-    return "\n".join(lines)
-
-
-# Decorator for automatic cost tracking
-def track_api_cost(provider: APIProvider):
-    """
-    Decorator to automatically track API costs.
-
-    Usage:
-        @track_api_cost(APIProvider.OPENROUTER)
-        def make_openrouter_call(self, ...):
-            # Your API call logic
-            cost = self.cost_tracker.calculate_openrouter_cost(...)
-            return result, cost
-    """
-
-    def decorator(func):
-        def wrapper(*args, **kwargs):
-            start_time = time.time()
-            success = True
-            error_message = None
-            cost = 0.0
-
-            try:
-                result = func(*args, **kwargs)
-
-                # Extract cost from result if it's a tuple
-                if isinstance(result, tuple) and len(result) >= TUPLE_MIN_LENGTH:
-                    actual_result, cost = result[0], result[1]
-                    result = actual_result
-
-                return result
-
-            except Exception as e:
-                success = False
-                error_message = str(e)
-                raise
-
-            finally:
-                duration_ms = (time.time() - start_time) * 1000
-                tracker = get_global_cost_tracker()
-                tracker.track_api_call(
-                    provider=provider,
-                    cost=cost,
-                    duration_ms=duration_ms,
-                    success=success,
-                    error_message=error_message,
-                )
-
-        return wrapper
-
-    return decorator

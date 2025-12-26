@@ -29,7 +29,8 @@ class WorkerConfig:
     @param batch_size: Number of posters to process per batch
     @param storage_dir: Base directory for poster storage
     @param openrouter_api_key: OpenRouter API key for LLM calls
-    @param multimodal_model: Vision model identifier
+    @param text_model: Text model for synthesis and compilation (REQUIRED via TEXT_MODEL env var)
+    @param multimodal_model: Vision model identifier (REQUIRED via MULTIMODAL_MODEL env var)
     @param google_places_api_key: Google Places API key
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
@@ -41,9 +42,10 @@ class WorkerConfig:
     batch_size: int = 40
     storage_dir: str = "/app/storage/posters"
 
-    # Required API keys
+    # Required API keys and models (must be set via environment variables)
     openrouter_api_key: Optional[str] = None
-    multimodal_model: str = "google/gemini-2.0-flash-lite"
+    text_model: Optional[str] = None
+    multimodal_model: Optional[str] = None
 
     # Optional enrichment API keys
     google_places_api_key: Optional[str] = None
@@ -58,6 +60,12 @@ class WorkerConfig:
 
         if not self.openrouter_api_key:
             logger.warning("OPENROUTER_API_KEY not set - enrichment will fail")
+
+        if not self.text_model:
+            logger.warning("TEXT_MODEL not set - text synthesis and compilation will fail")
+
+        if not self.multimodal_model:
+            logger.warning("MULTIMODAL_MODEL not set - vision analysis will fail")
 
     def get_enabled_providers(self) -> list[str]:
         """
@@ -103,9 +111,10 @@ def load_config() -> WorkerConfig:
         polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
         batch_size=int(secrets.get("BATCH_SIZE", "40")),
         storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
-        # API keys from Secret Manager or .env
+        # API keys and models from Secret Manager or .env (no hardcoded defaults)
         openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
-        multimodal_model=secrets.get("MULTIMODAL_MODEL") or "google/gemini-2.0-flash-lite",
+        text_model=secrets.get("TEXT_MODEL"),
+        multimodal_model=secrets.get("MULTIMODAL_MODEL"),
         google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
         spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),

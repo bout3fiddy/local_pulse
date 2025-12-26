@@ -99,25 +99,3 @@ def get_supabase_client():
     logger.info(f"✅ Supabase client initialized: {url}")
 
     return _supabase_client
-
-
-def get_supabase_anon_client():
-    """
-    Get Supabase client with anon/public key (for frontend-like operations).
-
-    This client respects RLS policies.
-
-    @rtype: supabase.Client
-    @return: Supabase client with anon key
-    """
-    url = get_supabase_url()
-
-    key = os.getenv("SUPABASE_PUBLISHABLE_KEY")
-    if not key:
-        key = _get_secret_from_gcp("SUPABASE_PUBLISHABLE_KEY")
-    if not key:
-        raise ValueError("SUPABASE_PUBLISHABLE_KEY not found")
-
-    from supabase import create_client
-
-    return create_client(url, key)
