@@ -648,27 +648,53 @@ async def update_pulse_script(
         )
 
         # Re-extract search_blob from the updated Pulse Script
-        # This ensures filtering/search data stays in sync with the pulse script
+        # Only update search_blob if extraction produced a valid title
+        # This prevents overwriting valid search data with null values when
+        # the edited content can't be parsed (matching pulse_compiler.py behavior)
         search_blob = extract_search_blob(sanitized_script)
+        has_valid_search_blob = bool(search_blob and search_blob.get("title"))
 
         async with db.pool.acquire() as conn:
-            await conn.execute(
-                """
-                UPDATE posters
-                SET compiled_pulse_script = $1,
-                    search_blob = $2::jsonb,
-                    last_edited_by = $3,
-                    last_edited_at = NOW(),
-                    updated_at = NOW()
-                WHERE poster_id = $4
-                """,
-                sanitized_script,
-                json.dumps(search_blob),
-                user_email,
-                poster_id,
-            )
+            if has_valid_search_blob:
+                # Update both pulse script and search_blob
+                await conn.execute(
+                    """
+                    UPDATE posters
+                    SET compiled_pulse_script = $1,
+                        search_blob = $2::jsonb,
+                        last_edited_by = $3,
+                        last_edited_at = NOW(),
+                        updated_at = NOW()
+                    WHERE poster_id = $4
+                    """,
+                    sanitized_script,
+                    json.dumps(search_blob),
+                    user_email,
+                    poster_id,
+                )
+                logger.info(
+                    f"✅ Updated Pulse Script + search_blob for poster {poster_id} by {user_email}"
+                )
+            else:
+                # Update only pulse script, preserve existing search_blob
+                await conn.execute(
+                    """
+                    UPDATE posters
+                    SET compiled_pulse_script = $1,
+                        last_edited_by = $2,
+                        last_edited_at = NOW(),
+                        updated_at = NOW()
+                    WHERE poster_id = $3
+                    """,
+                    sanitized_script,
+                    user_email,
+                    poster_id,
+                )
+                logger.warning(
+                    f"⚠️  Updated Pulse Script for poster {poster_id} by {user_email}, "
+                    "but preserved existing search_blob (extraction failed to find title)"
+                )
 
-        logger.info(f"✅ Updated Pulse Script + search_blob for poster {poster_id} by {user_email}")
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 
     except HTTPException:
