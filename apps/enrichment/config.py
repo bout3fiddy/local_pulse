@@ -62,7 +62,7 @@ class WorkerConfig:
             logger.warning("OPENROUTER_API_KEY not set - enrichment will fail")
 
         if not self.text_model:
-            logger.warning("TEXT_MODEL not set - LLM calls will fail")
+            logger.warning("TEXT_MODEL not set - text synthesis and compilation will fail")
 
         if not self.multimodal_model:
             logger.warning("MULTIMODAL_MODEL not set - vision analysis will fail")

@@ -14,7 +14,7 @@ Critical Components:
 
 Navigation Guide:
     1. Start with OpenRouterClient.generate_text() for main functionality
-    2. Configuration loaded from .env file (OPENROUTER_API_KEY, MULTIMODAL_MODEL required)
+    2. Configuration loaded from .env file (OPENROUTER_API_KEY, TEXT_MODEL required)
     3. Error handling covers API failures, configuration issues, and network problems
     4. Response structure returns generated text string directly
 
@@ -107,14 +107,14 @@ class OpenRouterClient:
 
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @type api_key: Optional[str]
-        @param model: Model name (defaults to MULTIMODAL_MODEL env var)
+        @param model: Model name (defaults to TEXT_MODEL env var)
         @type model: Optional[str]
         @param timeout: Request timeout in seconds
         @type timeout: float
         @raises: OpenRouterConfigurationError if API key or model is not provided
         """
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        self.model = model or os.getenv("MULTIMODAL_MODEL")
+        self.model = model or os.getenv("TEXT_MODEL")
         self.timeout = timeout
 
         if not self.api_key:
@@ -125,7 +125,7 @@ class OpenRouterClient:
 
         if not self.model:
             raise OpenRouterConfigurationError(
-                "Model name is required. Set MULTIMODAL_MODEL environment variable "
+                "Model name is required. Set TEXT_MODEL environment variable "
                 "or pass model parameter."
             )
 
