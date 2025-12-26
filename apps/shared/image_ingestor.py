@@ -155,7 +155,12 @@ class ImageIngestor:
         @type max_image_size: int
         @raises: OpenRouterConfigurationError if configuration is invalid
         """
-        self.openrouter_client = OpenRouterClient(api_key=api_key, model=model, timeout=timeout)
+        # ImageIngestor requires a multimodal model for vision tasks
+        # Fall back to MULTIMODAL_MODEL env var, not TEXT_MODEL
+        effective_model = model or os.getenv("MULTIMODAL_MODEL")
+        self.openrouter_client = OpenRouterClient(
+            api_key=api_key, model=effective_model, timeout=timeout
+        )
         self.max_image_size = max_image_size
         self.timeout = timeout
 
