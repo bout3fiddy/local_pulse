@@ -75,9 +75,8 @@ from apps.enrichment.utils.rich_utils import (
     print_panel,
     print_warning,
     progress_context,
-    setup_rich_logging,
 )
-from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
+from apps.shared.constants import HTTP_OK
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 # Load environment variables
@@ -644,69 +643,3 @@ class ImageIngestor:
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         return payload
-
-
-# Convenience function for simple usage
-def extract_text_from_image(
-    image_source: str, custom_prompt: Optional[str] = None, model: Optional[str] = None
-) -> str:
-    """
-    Convenience function for simple image OCR.
-
-    @param image_source: Image URL or file path
-    @type image_source: str
-    @param custom_prompt: Custom OCR prompt
-    @type custom_prompt: Optional[str]
-    @param model: Model override
-    @type model: Optional[str]
-    @return: Extracted text content
-    @rtype: str
-    @raises: ImageIngestionError if processing fails
-    """
-    ingestor = ImageIngestor(model=model)
-    return ingestor.ingest_and_extract(image_source, custom_prompt)
-
-
-def main():
-    """Main CLI function for image ingestion tool."""
-    import sys
-
-    # Setup Rich logging for CLI
-    setup_rich_logging()
-
-    if len(sys.argv) < MIN_ARGS_WITH_OPTION:
-        print_panel(
-            "[cyan]Usage:[/cyan] python -m de_onderbuik.ingest_image <image_url_or_path> [custom_prompt]\n\n"
-            "[yellow]Examples:[/yellow]\n"
-            "  python -m de_onderbuik.ingest_image poster.jpg\n"
-            "  python -m de_onderbuik.ingest_image https://example.com/image.png\n"
-            "  python -m de_onderbuik.ingest_image poster.jpg 'Extract event details only'",
-            title="🖼️ Image OCR Tool",
-            style="blue",
-        )
-        sys.exit(1)
-
-    image_source = sys.argv[1]
-    custom_prompt = sys.argv[MIN_ARGS_WITH_OPTION] if len(sys.argv) > MIN_ARGS_WITH_OPTION else None
-
-    try:
-        # Display welcome header
-        print_panel(
-            "🤖 [bold]Image OCR Text Extraction Tool[/bold]", style="bold magenta", fit=True
-        )
-
-        # Process the image with progress display
-        ingestor = ImageIngestor()
-        ingestor.ingest_and_extract(image_source, custom_prompt, display_progress=True)
-
-    except KeyboardInterrupt:
-        print_warning("Operation cancelled by user")
-        sys.exit(1)
-    except Exception as e:
-        print_error(f"Fatal Error: {str(e)}")
-        sys.exit(1)
-
-
-# CLI interface for direct usage
-if __name__ == "__main__":
-    main()

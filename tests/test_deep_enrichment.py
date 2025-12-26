@@ -552,3 +552,55 @@ class TestKnownUrlsPassthrough:
             )
 
             mock_spotify.search_artists.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_calls_api_when_known_url_is_invalid_slug(self, mock_db_pool, mock_config):
+        """When known_urls.spotify is an invalid URL (slug instead of ID), Spotify API should be called."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            mock_spotify.search_artists.return_value = [
+                {
+                    "id": "4Z8W4fKeB5YxbusRsdQVPb",
+                    "name": "STRANDED",
+                    "uri": "spotify:artist:4Z8W4fKeB5YxbusRsdQVPb",
+                    "genres": [],
+                }
+            ]
+            mock_spotify.get_artist_details.return_value = {
+                "followers": {"total": 1000},
+                "popularity": 50,
+                "top_tracks": {"tracks": []},
+                "albums": {"items": []},
+            }
+            mock_spotify.is_spotify_profile_valid.return_value = True
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            # This simulates an LLM-hallucinated URL with slug instead of valid Spotify ID
+            entity = {
+                "name": "STRANDED",
+                "entity_type": "musical_performer",
+                "known_urls": {
+                    "spotify": "https://open.spotify.com/artist/stranded"
+                },  # Invalid: slug, not ID
+            }
+
+            result = await processor._run_enrichment_providers(
+                entity, region="global", poster_id="test-poster"
+            )
+
+            # Should fall through to API search because URL is invalid
+            mock_spotify.search_artists.assert_called_once()
+            mock_spotify.get_artist_details.assert_called_once()
+            # Result should have valid Spotify URL from API, not the invalid user-provided one
+            assert (
+                result["spotify"]["url"]
+                == "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"
+            )
+            assert result["spotify"].get("source") != "user_provided"

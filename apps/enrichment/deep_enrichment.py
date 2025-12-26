@@ -753,6 +753,45 @@ class DeepEnrichmentProcessor:
                 query, normalized_name, entity_type, region, json.dumps(data), "v3_deep_enrichment"
             )
 
+    def _is_valid_spotify_artist_url(self, url: str) -> bool:
+        """
+        Validate that a URL is a properly formatted Spotify artist URL.
+
+        Valid format: https://open.spotify.com/artist/[22-char-base62-id]
+        Example: https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb
+
+        Invalid examples:
+        - https://open.spotify.com/artist/stranded (slug, not ID)
+        - https://open.spotify.com/artist/ (missing ID)
+        - https://spotify.com/artist/... (wrong domain)
+
+        @param url: URL to validate
+        @type url: str
+        @return: True if URL is a valid Spotify artist URL
+        @rtype: bool
+        """
+        if not url:
+            return False
+
+        # Must start with correct prefix
+        prefix = "https://open.spotify.com/artist/"
+        if not url.startswith(prefix):
+            return False
+
+        # Extract artist ID portion
+        artist_id = url[len(prefix) :].split("?")[0].split("/")[0]
+
+        # Spotify artist IDs are 22-character base62 strings (alphanumeric only)
+        # Be slightly flexible: accept 20-24 chars to handle edge cases
+        if not artist_id or len(artist_id) < 20 or len(artist_id) > 24:
+            return False
+
+        # Must be alphanumeric (base62)
+        if not artist_id.isalnum():
+            return False
+
+        return True
+
     async def _run_enrichment_providers(
         self,
         entity: dict[str, Any],
@@ -785,9 +824,17 @@ class DeepEnrichmentProcessor:
             # Check if user provided a known Spotify URL - skip API calls if so
             known_spotify_url = entity.get("known_urls", {}).get("spotify")
             if known_spotify_url:
-                enriched["spotify"] = {"url": known_spotify_url, "source": "user_provided"}
-                logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
-                return enriched
+                # Validate the URL is a proper Spotify artist URL (not a hallucinated slug)
+                if self._is_valid_spotify_artist_url(known_spotify_url):
+                    enriched["spotify"] = {"url": known_spotify_url, "source": "user_provided"}
+                    logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
+                    return enriched
+                else:
+                    logger.warning(
+                        f"     ⚠️  Invalid Spotify URL rejected (LLM hallucination?): "
+                        f"{known_spotify_url} - falling back to API search"
+                    )
+                    # Don't return - fall through to API search
 
             try:
                 artists = self.spotify_extractor.search_artists(

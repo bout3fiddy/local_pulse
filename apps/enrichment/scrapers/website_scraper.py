@@ -19,8 +19,7 @@ Critical Features:
     - Comprehensive error handling with graceful degradation
 
 Navigation:
-    - scrape_and_synthesize_websites(): Main entry point (batched, preferred)
-    - scrape_and_synthesize_website(): Legacy single-URL entry point
+    - scrape_and_synthesize_websites(): Main entry point (batched)
     - _try_fallback_urls(): URL shortener recovery logic
     - _extract_and_clean_html(): HTML parsing and cleaning
     - _synthesize_batch_with_llm(): Batched LLM synthesis (multiple URLs → one call)
@@ -56,103 +55,12 @@ Performance Notes:
 """
 
 import logging
-from typing import Any
 from urllib.parse import urlparse
 
 from apps.shared.constants import MIN_PATH_PART_LENGTH
 from apps.shared.url_validator import URLValidationError, safe_fetch
 
 logger = logging.getLogger(__name__)
-
-
-async def scrape_and_synthesize_website(
-    url: str,
-    poster_text: str,
-    vision_context: dict[str, Any],
-    api_key: str,
-    model: str,
-    poster_id: str = None,
-    run_id: str = None,
-    stage: str = None,
-) -> str:
-    """
-    Scrape website and synthesize content into event context.
-
-    Handles URL shorteners and dead links intelligently by inferring
-    actual domains from poster text and URL patterns.
-
-    @param url: Website URL to scrape
-    @type url: str
-    @param poster_text: Poster text for context (used for domain hints)
-    @type poster_text: str
-    @param vision_context: Vision analysis context
-    @type vision_context: Dict[str, Any]
-    @param api_key: OpenRouter API key for LLM synthesis
-    @type api_key: str
-    @param model: Vision model for synthesis
-    @type model: str
-    @return: Synthesized event context (2-3 paragraphs) or empty string on failure
-    @rtype: str
-    """
-    try:
-        import requests
-
-        logger.info(f"🌐 Scraping website: {url}")
-
-        # Try scraping the URL with SSRF protection
-        try:
-            # Use safe_fetch for SSRF protection (validates URL, blocks private IPs, handles redirects safely)
-            response = safe_fetch(url, timeout=10, max_redirects=3)
-            response.raise_for_status()
-            logger.info(f"✅ Website loaded (final URL: {response.url})")
-
-        except URLValidationError as e:
-            # URL blocked by SSRF protection
-            logger.warning(f"⚠️  URL blocked by security policy: {url} - {e}")
-            return ""
-
-        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
-            # URL shortener or dead link - try to infer actual domain
-            logger.warning(f"⚠️  Original URL failed: {e}")
-
-            # Try fallback URLs based on domain hints
-            response = _try_fallback_urls(url, poster_text)
-
-            if response is None:
-                logger.error(f"❌ All fallback attempts failed for {url}")
-                return ""
-
-        # Extract and clean HTML
-        page_text = _extract_and_clean_html(response.content)
-
-        if not page_text:
-            logger.warning(f"⚠️  No text content extracted from {url}")
-            return ""
-
-        logger.info(f"📄 Scraped {len(page_text)} characters from website")
-
-        # Synthesize with LLM
-        synthesized = await _synthesize_with_llm(
-            page_text=page_text,
-            poster_text=poster_text,
-            vision_context=vision_context,
-            api_key=api_key,
-            model=model,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-
-        logger.info(f"✅ Synthesized {len(synthesized)} characters from website content")
-
-        return synthesized.strip()
-
-    except requests.exceptions.RequestException as e:
-        logger.warning(f"Failed to scrape website {url}: {e}")
-        return ""
-    except Exception as e:
-        logger.error(f"Website scraping/synthesis failed: {e}")
-        return ""
 
 
 def _try_fallback_urls(url: str, poster_text: str):
@@ -236,74 +144,6 @@ def _extract_and_clean_html(html_content: bytes) -> str:
     page_text = page_text[:3000]
 
     return page_text
-
-
-async def _synthesize_with_llm(
-    page_text: str,
-    poster_text: str,
-    vision_context: dict[str, Any],
-    api_key: str,
-    model: str,
-    poster_id: str = None,
-    run_id: str = None,
-    stage: str = None,
-) -> str:
-    """
-    Synthesize scraped website content using LLM.
-
-    Creates context-aware 2-3 paragraph summary that enriches event understanding.
-
-    @param page_text: Cleaned website text
-    @type page_text: str
-    @param poster_text: Poster text for context
-    @type poster_text: str
-    @param vision_context: Vision analysis context
-    @type vision_context: Dict[str, Any]
-    @param api_key: OpenRouter API key
-    @type api_key: str
-    @param model: Model identifier
-    @type model: str
-    @return: Synthesized event context
-    @rtype: str
-    """
-    from apps.enrichment.core.openrouter import OpenRouterClient
-
-    openrouter = OpenRouterClient(api_key=api_key, model=model)
-
-    synthesis_prompt = f"""You are synthesizing website content into event context.
-
-POSTER CONTEXT:
-{poster_text}
-
-POSTER THEME: {vision_context.get("overall_theme", "Unknown")}
-
-WEBSITE CONTENT:
-{page_text}
-
-YOUR TASK:
-Extract and synthesize event-relevant information from the website that adds value beyond what's on the poster.
-
-Focus on:
-- Event background and purpose
-- Organizer information and mission
-- Additional context about performers/participants
-- Important details not visible on poster
-- Practical information for attendees
-
-Create a concise 2-3 paragraph summary that enriches understanding of this event.
-Write in clear, informative prose suitable for event descriptions.
-
-Return ONLY the synthesized text, no JSON, no explanations."""
-
-    synthesized = openrouter.generate_text(
-        synthesis_prompt,
-        temperature=0.3,
-        poster_id=poster_id,
-        run_id=run_id,
-        stage=stage,
-    )
-
-    return synthesized.strip()
 
 
 async def scrape_and_synthesize_websites(
