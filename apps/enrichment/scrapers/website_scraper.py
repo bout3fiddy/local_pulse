@@ -296,7 +296,6 @@ Return ONLY the synthesized text, no JSON, no explanations."""
 
     synthesized = openrouter.generate_text(
         synthesis_prompt,
-        max_tokens=500,
         temperature=0.3,
         poster_id=poster_id,
         run_id=run_id,

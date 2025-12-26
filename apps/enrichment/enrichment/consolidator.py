@@ -346,8 +346,7 @@ Return JSON with:
             # Call LLM
             response = self.llm.generate_text(
                 prompt,
-                max_tokens=2048,
-                temperature=0.2,  # Low temperature for factual consolidation
+                temperature=0.2,
             )
 
             # Parse response
@@ -695,8 +694,7 @@ CRITICAL:
             # Call LLM
             response = self.llm.generate_text(
                 prompt,
-                max_tokens=4096,  # Larger for batch processing
-                temperature=0.2,  # Low temperature for factual consolidation
+                temperature=0.2,
             )
 
             # Parse response

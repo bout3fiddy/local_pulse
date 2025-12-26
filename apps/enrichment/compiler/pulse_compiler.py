@@ -33,8 +33,7 @@ logger = logging.getLogger(__name__)
 
 # Compiler model - Gemini 3 Flash provides best quality for this task
 COMPILER_MODEL = "google/gemini-3-flash-preview"
-COMPILER_MAX_TOKENS = 8192
-COMPILER_TEMPERATURE = 0.3  # Lower temperature for more consistent output
+COMPILER_TEMPERATURE = 0.3
 
 # Load prompt from file
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
@@ -163,7 +162,6 @@ class PulseScriptCompiler:
             logger.info("   Calling LLM compiler...")
             pulse_script = self.openrouter_client.generate_text(
                 query=full_prompt,
-                max_tokens=COMPILER_MAX_TOKENS,
                 temperature=COMPILER_TEMPERATURE,
                 poster_id=tracking_poster_id,
                 run_id=run_id,

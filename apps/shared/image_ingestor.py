@@ -166,7 +166,7 @@ class ImageIngestor:
         self,
         image_source: str,
         custom_prompt: Optional[str] = None,
-        max_tokens: int = 2048,
+        max_tokens: Optional[int] = None,
         temperature: float = 0.1,
         *,
         display_progress: bool = False,
@@ -182,8 +182,8 @@ class ImageIngestor:
         @type image_source: str
         @param custom_prompt: Custom OCR prompt (defaults to optimized poster prompt)
         @type custom_prompt: Optional[str]
-        @param max_tokens: Maximum tokens to generate
-        @type max_tokens: int
+        @param max_tokens: Maximum tokens to generate (None = no limit)
+        @type max_tokens: Optional[int]
         @param temperature: Sampling temperature (low for OCR accuracy)
         @type temperature: float
         @param display_progress: Whether to show progress indicators
@@ -496,7 +496,7 @@ class ImageIngestor:
         self,
         base64_image: str,
         prompt: str,
-        max_tokens: int,
+        max_tokens: Optional[int],
         temperature: float,
         *,
         return_structured: bool = False,
@@ -509,7 +509,7 @@ class ImageIngestor:
 
         @param base64_image: Base64 encoded image
         @param prompt: OCR prompt
-        @param max_tokens: Maximum tokens to generate
+        @param max_tokens: Maximum tokens to generate (None = no limit)
         @param temperature: Sampling temperature
         @param poster_id: Optional poster ID for cost tracking
         @param run_id: Optional run ID for cost tracking
@@ -613,18 +613,18 @@ class ImageIngestor:
             raise OpenRouterAPIError(error_msg) from e
 
     def _build_multimodal_payload(
-        self, base64_image: str, prompt: str, max_tokens: int, temperature: float
+        self, base64_image: str, prompt: str, max_tokens: Optional[int], temperature: float
     ) -> dict[str, Any]:
         """
         Build multimodal API payload with image and text.
 
         @param base64_image: Base64 encoded image
         @param prompt: Text prompt
-        @param max_tokens: Maximum tokens
+        @param max_tokens: Maximum tokens (None = no limit)
         @param temperature: Sampling temperature
         @return: API payload dictionary
         """
-        return {
+        payload: dict[str, Any] = {
             "model": self.openrouter_client.model,
             "messages": [
                 {
@@ -638,10 +638,12 @@ class ImageIngestor:
                     ],
                 }
             ],
-            "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": False,
         }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        return payload
 
 
 # Convenience function for simple usage

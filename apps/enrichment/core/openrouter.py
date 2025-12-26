@@ -68,7 +68,6 @@ logger = logging.getLogger(__name__)
 # Constants
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_TIMEOUT_SECONDS = 30.0
-DEFAULT_MAX_TOKENS = 2048
 
 
 class OpenRouterError(Exception):
@@ -140,7 +139,7 @@ class OpenRouterClient:
     def generate_text(
         self,
         query: str,
-        max_tokens: int = DEFAULT_MAX_TOKENS,
+        max_tokens: Optional[int] = None,
         temperature: float = 0.7,
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
@@ -151,8 +150,8 @@ class OpenRouterClient:
 
         @param query: Input text query for generation
         @type query: str
-        @param max_tokens: Maximum tokens to generate
-        @type max_tokens: int
+        @param max_tokens: Maximum tokens to generate (None = no limit, use model default)
+        @type max_tokens: Optional[int]
         @param temperature: Sampling temperature (0.0 to 1.0)
         @type temperature: float
         @return: Generated text response
@@ -267,27 +266,27 @@ class OpenRouterClient:
         }
 
     def _build_request_payload(
-        self, query: str, max_tokens: int, temperature: float
+        self, query: str, max_tokens: Optional[int], temperature: float
     ) -> dict[str, Any]:
         """
         Build request payload for OpenRouter API.
 
         @param query: Input text query
-        @param max_tokens: Maximum tokens to generate
+        @param max_tokens: Maximum tokens to generate (None = no limit)
         @param temperature: Sampling temperature
         @return: Request payload dictionary
         @rtype: Dict[str, Any]
         """
-        return {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "user", "content": query}],
-            "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": False,
-            "usage": {
-                "include": True  # Enable usage accounting for accurate cost tracking
-            },
+            "usage": {"include": True},
         }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        return payload
 
     def _parse_response(self, response_data: dict[str, Any]) -> str:
         """

@@ -10,8 +10,9 @@ This script:
 5) Prints cost breakdown (poster_costs + recent api_call_metrics)
 
 Usage:
-    python scripts/rerun_enrichment.py --poster-id <uuid>
-    python scripts/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
+    python scripts/cli/rerun_enrichment.py --poster-id <uuid>              # Uses staging DB
+    python scripts/cli/rerun_enrichment.py --poster-id <uuid> --prod       # Uses production DB
+    python scripts/cli/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
 """
 
 import argparse
@@ -26,15 +27,24 @@ from typing import Any, Optional
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-# Set LOCAL_MODE before importing
-os.environ["LOCAL_MODE"] = "true"
+from dotenv import load_dotenv
+load_dotenv()
 
-from apps.enrichment.config import load_config  # noqa: E402
-from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor  # noqa: E402
-from apps.enrichment.pre_enrichment import PreEnrichmentProcessor  # noqa: E402
-from apps.ingestion.api.dependencies import CombinedConfig  # noqa: E402
-from apps.ingestion.core.combined_processor import CombinedProcessor  # noqa: E402
-from apps.ingestion.core.database import get_database_pool  # noqa: E402
+
+def setup_environment(use_prod: bool) -> None:
+    """Configure environment for staging or production database."""
+    os.environ['LOCAL_MODE'] = 'true'
+    
+    if use_prod:
+        prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
+        if not prod_url:
+            print("❌ SUPABASE_DATABASE_URL_PROD not found in environment")
+            print("   Add it to your .env file to use --prod flag")
+            sys.exit(1)
+        os.environ['SUPABASE_DATABASE_URL'] = prod_url
+        print("🔴 Using PRODUCTION database")
+    else:
+        print("🟡 Using STAGING database")
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -209,6 +219,9 @@ async def rerun_enrichment(poster_id: str, db_pool):
         logger.info("  - Venue resolution (Google Places)")
         logger.info("")
 
+        from apps.enrichment.config import load_config
+        from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+        
         enrichment_config = load_config()
         pre_enricher = PreEnrichmentProcessor(db_pool, enrichment_config)
 
@@ -234,7 +247,8 @@ async def rerun_enrichment(poster_id: str, db_pool):
         logger.info("  - Context document building")
         logger.info("")
 
-        enricher = DeepEnrichmentProcessor(db_pool, load_config())
+        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+        enricher = DeepEnrichmentProcessor(db_pool, enrichment_config)
         deep_result = await enricher.process(poster_id)
 
         if not deep_result.success:
@@ -330,6 +344,9 @@ async def ingest_if_needed(file_path: str, db_pool) -> tuple[str, bool]:
         raise FileNotFoundError(f"Image not found: {image_path}")
 
     logger.info(f"📥 Ingesting image: {image_path}")
+    from apps.ingestion.api.dependencies import CombinedConfig
+    from apps.ingestion.core.combined_processor import CombinedProcessor
+    
     config = CombinedConfig()
     processor = CombinedProcessor(db_pool=db_pool, config=config)
     result = await processor.process_image(str(image_path), metadata={})
@@ -340,22 +357,22 @@ async def ingest_if_needed(file_path: str, db_pool) -> tuple[str, bool]:
     return result.poster_id, True
 
 
-def main():
-    """CLI entry point."""
+def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Rerun enrichment for a specific poster (by poster_id or file path)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python scripts/rerun_enrichment.py --poster-id 2aa51a07-837b-48d3-b778-67904d958ed7
-  python scripts/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
+  python scripts/cli/rerun_enrichment.py --poster-id <uuid>
+  python scripts/cli/rerun_enrichment.py --poster-id <uuid> --prod
+  python scripts/cli/rerun_enrichment.py --file-path images/new_images/cropped_img_8578.png
         """,
     )
 
+    parser.add_argument("--prod", action="store_true", help="Use production database")
     parser.add_argument(
         "--poster-id", dest="poster_id", type=str, help="Poster UUID to rerun enrichment for"
     )
-
     parser.add_argument(
         "--file-path",
         dest="file_path",
@@ -363,10 +380,20 @@ Examples:
         help="Local file path (ingests if poster not found)",
     )
 
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def main():
+    args = get_args()
 
     if not args.poster_id and not args.file_path:
-        parser.error("Provide --poster-id or --file-path")
+        print("Error: Provide --poster-id or --file-path")
+        sys.exit(1)
+    
+    setup_environment(args.prod)
+    
+    # Lazy import after environment setup
+    from apps.ingestion.core.database import get_database_pool
 
     async def runner():
         db_pool = await get_database_pool()

@@ -149,8 +149,7 @@ async def parse_website_for_event_data(
 
         response = openrouter.generate_text(
             prompt,
-            max_tokens=500,  # Increased to prevent truncation
-            temperature=0.1,  # Lower temp for more deterministic JSON
+            temperature=0.1,
         )
 
         # Parse JSON response

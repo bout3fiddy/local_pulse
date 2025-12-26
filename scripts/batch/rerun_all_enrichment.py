@@ -10,8 +10,9 @@ This script:
 5) Shows progress and summary statistics
 
 Usage:
-    python scripts/batch/rerun_all_enrichment.py
-    python scripts/batch/rerun_all_enrichment.py --limit 10  # Only process first 10 posters
+    python scripts/batch/rerun_all_enrichment.py              # Uses staging DB
+    python scripts/batch/rerun_all_enrichment.py --prod       # Uses production DB
+    python scripts/batch/rerun_all_enrichment.py --limit 10   # Only process first 10 posters
     python scripts/batch/rerun_all_enrichment.py --status enriched  # Only re-enrich already enriched posters
     python scripts/batch/rerun_all_enrichment.py --compile-only  # Skip enrichment, just compile
     python scripts/batch/rerun_all_enrichment.py --skip-compile  # Skip Pulse Script compilation
@@ -32,11 +33,71 @@ if TYPE_CHECKING:
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-# Set LOCAL_MODE before importing
-os.environ["LOCAL_MODE"] = "true"
+from dotenv import load_dotenv
+load_dotenv()
 
-# Import database first - other imports done lazily after pool creation
-from apps.ingestion.core.database import get_database_pool
+
+def setup_environment(use_prod: bool) -> None:
+    """Configure environment for staging or production database."""
+    os.environ['LOCAL_MODE'] = 'true'
+    
+    if use_prod:
+        prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
+        if not prod_url:
+            print("❌ SUPABASE_DATABASE_URL_PROD not found in environment")
+            print("   Add it to your .env file to use --prod flag")
+            sys.exit(1)
+        os.environ['SUPABASE_DATABASE_URL'] = prod_url
+        print("🔴 Using PRODUCTION database")
+    else:
+        print("🟡 Using STAGING database")
+
+
+def get_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Rerun enrichment for all posters in the database",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python scripts/batch/rerun_all_enrichment.py
+  python scripts/batch/rerun_all_enrichment.py --prod
+  python scripts/batch/rerun_all_enrichment.py --limit 10
+  python scripts/batch/rerun_all_enrichment.py --status enriched
+  python scripts/batch/rerun_all_enrichment.py --status enriched --limit 5
+  python scripts/batch/rerun_all_enrichment.py --compile-only
+  python scripts/batch/rerun_all_enrichment.py --skip-compile
+        """,
+    )
+
+    parser.add_argument("--prod", action="store_true", help="Use production database")
+    
+    parser.add_argument(
+        "--status",
+        type=str,
+        help='Filter by poster status (e.g., "enriched", "pending_pre_enrichment")',
+    )
+
+    parser.add_argument("--limit", type=int, help="Limit number of posters to process")
+
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be processed without actually running enrichment",
+    )
+
+    parser.add_argument(
+        "--compile-only",
+        action="store_true",
+        help="Skip enrichment, only compile Pulse Scripts",
+    )
+
+    parser.add_argument(
+        "--skip-compile",
+        action="store_true",
+        help="Skip Pulse Script compilation (only run enrichment)",
+    )
+
+    return parser.parse_args()
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -169,48 +230,11 @@ async def rerun_enrichment_for_poster(
 
 
 def main() -> None:
-    """Main entry point."""
-    parser = argparse.ArgumentParser(
-        description="Rerun enrichment for all posters in the database",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  python scripts/batch/rerun_all_enrichment.py
-  python scripts/batch/rerun_all_enrichment.py --limit 10
-  python scripts/batch/rerun_all_enrichment.py --status enriched
-  python scripts/batch/rerun_all_enrichment.py --status enriched --limit 5
-  python scripts/batch/rerun_all_enrichment.py --compile-only
-  python scripts/batch/rerun_all_enrichment.py --skip-compile
-        """,
-    )
-
-    parser.add_argument(
-        "--status",
-        type=str,
-        help='Filter by poster status (e.g., "enriched", "pending_pre_enrichment")',
-    )
-
-    parser.add_argument("--limit", type=int, help="Limit number of posters to process")
-
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show what would be processed without actually running enrichment",
-    )
-
-    parser.add_argument(
-        "--compile-only",
-        action="store_true",
-        help="Skip enrichment, only compile Pulse Scripts",
-    )
-
-    parser.add_argument(
-        "--skip-compile",
-        action="store_true",
-        help="Skip Pulse Script compilation (only run enrichment)",
-    )
-
-    args = parser.parse_args()
+    args = get_args()
+    setup_environment(args.prod)
+    
+    # Lazy import after environment setup
+    from apps.ingestion.core.database import get_database_pool
 
     async def runner() -> int:
         db_pool = await get_database_pool()

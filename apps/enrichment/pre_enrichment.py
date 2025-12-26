@@ -655,7 +655,6 @@ class PreEnrichmentProcessor:
             response = self.image_ingestor.ingest_and_extract(
                 image_path,
                 custom_prompt=prompt,
-                max_tokens=4096,
                 temperature=0.1,
                 display_progress=False,
                 poster_id=poster_id,

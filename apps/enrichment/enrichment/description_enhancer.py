@@ -335,7 +335,7 @@ Return ONLY the description, no JSON, no preamble."""
 
             client = OpenRouterClient(api_key=self.api_key, model=self.model)
 
-            description = client.generate_text(prompt, max_tokens=800, temperature=0.4)
+            description = client.generate_text(prompt, temperature=0.4)
 
             return description.strip()
 

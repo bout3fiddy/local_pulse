@@ -1160,7 +1160,6 @@ Respond with ONLY "USEFUL" or "FILLER"."""
             response = self.openrouter_client.generate_text(
                 query=prompt,
                 temperature=0.0,
-                max_tokens=10,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
