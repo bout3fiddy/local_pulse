@@ -3,14 +3,25 @@ Context Document Module
 
 Provides tools for building and maintaining Context Documents -
 the single source of truth for poster/event information.
+
+Enrichment Section Formatters:
+    - append_spotify_section: Append Spotify artist data to context document
+    - append_google_places_section: Append Google Places venue data to context document
+    - append_enrichment_sections: Batch append multiple enrichment sources
 """
 
 from apps.enrichment.context.context_document import (
     ContextDocumentBuilder,
-    build_context_document
+    append_enrichment_sections,
+    append_google_places_section,
+    append_spotify_section,
+    build_context_document,
 )
 
 __all__ = [
-    'ContextDocumentBuilder',
-    'build_context_document'
+    "ContextDocumentBuilder",
+    "build_context_document",
+    "append_spotify_section",
+    "append_google_places_section",
+    "append_enrichment_sections",
 ]

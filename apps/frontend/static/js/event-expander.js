@@ -18,7 +18,9 @@
     
     // Debug toggle - set to true to enable console logging
     const DEBUG = false;
+    // eslint-disable-next-line no-console
     const log = (...args) => DEBUG && console.log(...args);
+    // eslint-disable-next-line no-console
     const warn = (...args) => DEBUG && console.warn(...args);
     // Always log errors, regardless of DEBUG flag
     
@@ -59,7 +61,7 @@
     };
     
     // Track active prefetch operations
-    let activeBatchPrefetch = null;  // Promise for current batch request
+    let _activeBatchPrefetch = null;  // Promise for current batch request
     let hoverPrefetchTimeout = null;
     
     function initCssVars() {
@@ -126,7 +128,7 @@
      * @rtype: boolean
      * @return: True if narrow viewport
      */
-    function isNarrowViewport() {
+    function _isNarrowViewport() {
         return window.innerWidth <= 768;
     }
     
@@ -566,7 +568,7 @@
         
         // Calculate the visual edges of the content area
         const containerRightEdge = wallRect.right - paddingRight - borderRight;
-        const containerLeftEdge = wallRect.left + paddingLeft + borderLeft;
+        const _containerLeftEdge = wallRect.left + paddingLeft + borderLeft;
         
         // Check if the wrapper's right side is within a small threshold of the container's right edge
         // We use a small threshold to account for sub-pixel rendering differences
@@ -768,16 +770,25 @@
                 
                 // Check if user can edit and show edit button
                 if (window.EditMode) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = overlay.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
+                    try {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = overlay.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    } catch (error) {
+                        // EditMode failures are non-critical - log but don't break expansion
+                        console.error('Failed to check edit permission (non-critical):', error);
+                        const editBtn = overlay.querySelector('.edit-event-btn');
+                        if (editBtn) {
                             editBtn.style.display = 'none';
                         }
                     }
@@ -791,16 +802,25 @@
                         
                         // Check if user can edit and show edit button
                         if (window.EditMode) {
-                            const canEdit = await window.EditMode.checkCanEdit(posterId);
-                            const editBtn = overlay.querySelector('.edit-event-btn');
-                            if (editBtn) {
-                                if (canEdit) {
-                                    editBtn.style.display = 'block';
-                                    editBtn.onclick = (e) => {
-                                        e.stopPropagation();
-                                        window.EditMode.enterEditMode(posterId, eventData);
-                                    };
-                                } else {
+                            try {
+                                const canEdit = await window.EditMode.checkCanEdit(posterId);
+                                const editBtn = overlay.querySelector('.edit-event-btn');
+                                if (editBtn) {
+                                    if (canEdit) {
+                                        editBtn.style.display = 'block';
+                                        editBtn.onclick = (e) => {
+                                            e.stopPropagation();
+                                            window.EditMode.enterEditMode(posterId, eventData);
+                                        };
+                                    } else {
+                                        editBtn.style.display = 'none';
+                                    }
+                                }
+                            } catch (error) {
+                                // EditMode failures are non-critical - log but don't break expansion
+                                console.error('Failed to check edit permission (non-critical):', error);
+                                const editBtn = overlay.querySelector('.edit-event-btn');
+                                if (editBtn) {
                                     editBtn.style.display = 'none';
                                 }
                             }
@@ -910,16 +930,25 @@
                 
                 // Check if user can edit and show edit button (async, after expansion)
                 if (window.EditMode && eventData) {
-                    const canEdit = await window.EditMode.checkCanEdit(posterId);
-                    const editBtn = expansionContent.querySelector('.edit-event-btn');
-                    if (editBtn) {
-                        if (canEdit) {
-                            editBtn.style.display = 'block';
-                            editBtn.onclick = (e) => {
-                                e.stopPropagation();
-                                window.EditMode.enterEditMode(posterId, eventData);
-                            };
-                        } else {
+                    try {
+                        const canEdit = await window.EditMode.checkCanEdit(posterId);
+                        const editBtn = expansionContent.querySelector('.edit-event-btn');
+                        if (editBtn) {
+                            if (canEdit) {
+                                editBtn.style.display = 'block';
+                                editBtn.onclick = (e) => {
+                                    e.stopPropagation();
+                                    window.EditMode.enterEditMode(posterId, eventData);
+                                };
+                            } else {
+                                editBtn.style.display = 'none';
+                            }
+                        }
+                    } catch (error) {
+                        // EditMode failures are non-critical - log but don't break expansion
+                        console.error('Failed to check edit permission (non-critical):', error);
+                        const editBtn = expansionContent.querySelector('.edit-event-btn');
+                        if (editBtn) {
                             editBtn.style.display = 'none';
                         }
                     }
@@ -1345,8 +1374,47 @@
      * @param data: Event data object from API
      */
     function populateMobileBackContent(overlay, data) {
-        const { event, venue, performers, vision_context, poster_id } = data;
+        const { event, venue, performers, vision_context, poster_id, poster } = data;
         
+        // Check if we have a compiled Pulse Script to render
+        if (poster?.compiled_pulse_script && window.PulseRenderer) {
+            const pulseScriptHtml = window.PulseRenderer.render(poster.compiled_pulse_script);
+            if (pulseScriptHtml) {
+                // Build mobile overlay with close button and proper content structure
+                let html = '<button class="btn btn--close mobile-overlay-close" aria-label="Close">✕</button>';
+                html += '<div class="mobile-overlay-content expanded-content-inner pulse-script-rendered">';
+                
+                // Share button container (positioned by CSS flex order)
+                html += '<div class="expanded-share-container">';
+                html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(poster_id)}" style="display: none;">`;
+                html += '<span>EDIT</span>';
+                html += '</button>';
+                html += `<button class="btn btn--secondary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(poster_id)}">`;
+                html += '<span class="expanded-share-btn-icon">📤</span>';
+                html += '<span>SHARE</span>';
+                html += '</button>';
+                html += '</div>';
+                
+                // Pulse Script content
+                html += pulseScriptHtml;
+                
+                html += '</div>';
+                
+                overlay.innerHTML = sanitizeHtmlContent(html);
+                
+                // Add close button handler
+                const closeBtn = overlay.querySelector('.mobile-overlay-close');
+                if (closeBtn) {
+                    closeBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        collapseCard(poster_id);
+                    });
+                }
+                return;
+            }
+        }
+        
+        // Fallback: Manual HTML construction (legacy path when no Pulse Script available)
         // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();
@@ -1382,10 +1450,15 @@
         html += '<div class="expanded-info-table expanded-info-table--mobile" style="margin-bottom: 1em; width: 100%; max-width: 100%; box-sizing: border-box;">';
         
         // DATE - only render if data exists
-        // Show all dates for multi-day events
+        // Show range for more than 2 dates, otherwise show all dates
         let dateValue = '';
-        if (event.event_datetimes && event.event_datetimes.length > 1) {
-            // Multiple dates - format all of them
+        if (event.event_datetimes && event.event_datetimes.length > 2) {
+            // More than 2 dates: show range
+            const firstDate = new Date(event.event_datetimes[0]);
+            const lastDate = new Date(event.event_datetimes[event.event_datetimes.length - 1]);
+            dateValue = `${formatDate(firstDate)} - ${formatDate(lastDate)}`;
+        } else if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Exactly 2 dates: show both
             dateValue = event.event_datetimes.map(dt => {
                 const date = new Date(dt);
                 return formatDate(date);
@@ -1640,8 +1713,45 @@
      * @param data: Event data object from API
      */
     function populateExpansionContent(container, data) {
-        const { event, venue, performers, vision_context, poster_url } = data;
+        const { event, venue, performers, vision_context, poster_url: _poster_url, poster } = data;
         
+        // Check if we have a compiled Pulse Script to render
+        if (poster?.compiled_pulse_script && window.PulseRenderer) {
+            const pulseScriptHtml = window.PulseRenderer.render(poster.compiled_pulse_script);
+            if (pulseScriptHtml) {
+                // Build the complete expanded content with proper structure
+                // All elements must be direct children for CSS flex ordering to work:
+                // - .expanded-tag-header (order: -3) - Tags first
+                // - .expanded-event-title (order: -2) - Title second
+                // - .expanded-share-container (order: -1) - Share button third
+                // - everything else (order: 0) - Content below
+                let html = '<div class="expanded-content-inner pulse-script-rendered">';
+                
+                // Share button container (will be positioned by CSS flex order)
+                html += '<div class="expanded-share-container">';
+                html += `<button class="btn btn--secondary edit-event-btn" data-poster-id="${escapeHtmlAttr(data.poster_id)}" style="display: none;">`;
+                html += '<span>EDIT</span>';
+                html += '</button>';
+                html += `<button class="btn btn--secondary expanded-share-btn" data-action="share" data-poster-id="${escapeHtmlAttr(data.poster_id)}">`;
+                html += '<span class="expanded-share-btn-icon">📤</span>';
+                html += '<span>SHARE</span>';
+                html += '</button>';
+                html += '</div>';
+                
+                // Pulse Script content (tags, title, description, entities)
+                html += pulseScriptHtml;
+                
+                html += '</div>';
+                
+                const sanitizedHtml = sanitizeHtmlContent(html);
+                if (sanitizedHtml && sanitizedHtml.trim().length > 0) {
+                    container.innerHTML = sanitizedHtml;
+                }
+                return;
+            }
+        }
+        
+        // Fallback: Manual HTML construction (legacy path when no Pulse Script available)
         // Filter out Organization, Venue, and Event entities
         const artists = (performers || []).filter(p => {
             const entityType = (p.entity_type || '').toLowerCase();
@@ -1679,10 +1789,15 @@
         html += '<span class="expanded-section-header">[ EVENT INFORMATION ]</span>';
         
         // DATE - only render if data exists
-        // Show all dates for multi-day events
+        // Show range for more than 2 dates, otherwise show all dates
         let dateValue = '';
-        if (event.event_datetimes && event.event_datetimes.length > 1) {
-            // Multiple dates - format all of them
+        if (event.event_datetimes && event.event_datetimes.length > 2) {
+            // More than 2 dates: show range
+            const firstDate = new Date(event.event_datetimes[0]);
+            const lastDate = new Date(event.event_datetimes[event.event_datetimes.length - 1]);
+            dateValue = `${formatDate(firstDate)} - ${formatDate(lastDate)}`;
+        } else if (event.event_datetimes && event.event_datetimes.length > 1) {
+            // Exactly 2 dates: show both
             dateValue = event.event_datetimes.map(dt => {
                 const date = new Date(dt);
                 return formatDate(date);
@@ -2036,7 +2151,7 @@
                 if (link && content) {
                     // Get computed styles
                     const linkStyles = window.getComputedStyle(link);
-                    const containerStyles = window.getComputedStyle(containerEl);
+                    const _containerStyles = window.getComputedStyle(containerEl);
                     const valueContainer = containerEl.closest('.expanded-info-value');
                     
                     // Create a temporary span to measure the actual width needed
@@ -2136,7 +2251,7 @@
      * @rtype: string
      * @return: Formatted entity type
      */
-    function formatEntityType(entityType) {
+    function _formatEntityType(entityType) {
         if (!entityType) return '';
         return entityType.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
     }
@@ -2448,16 +2563,25 @@
                     
                     // Re-check edit permission
                     if (window.EditMode) {
-                        const canEdit = await window.EditMode.checkCanEdit(posterId);
-                        const editBtn = mobileOverlay.querySelector('.edit-event-btn');
-                        if (editBtn) {
-                            if (canEdit) {
-                                editBtn.style.display = 'block';
-                                editBtn.onclick = (e) => {
-                                    e.stopPropagation();
-                                    window.EditMode.enterEditMode(posterId, eventData);
-                                };
-                            } else {
+                        try {
+                            const canEdit = await window.EditMode.checkCanEdit(posterId);
+                            const editBtn = mobileOverlay.querySelector('.edit-event-btn');
+                            if (editBtn) {
+                                if (canEdit) {
+                                    editBtn.style.display = 'block';
+                                    editBtn.onclick = (e) => {
+                                        e.stopPropagation();
+                                        window.EditMode.enterEditMode(posterId, eventData);
+                                    };
+                                } else {
+                                    editBtn.style.display = 'none';
+                                }
+                            }
+                        } catch (error) {
+                            // EditMode failures are non-critical - log but don't break refresh
+                            console.error('Failed to check edit permission (non-critical):', error);
+                            const editBtn = mobileOverlay.querySelector('.edit-event-btn');
+                            if (editBtn) {
                                 editBtn.style.display = 'none';
                             }
                         }
@@ -2476,16 +2600,25 @@
                         
                         // Re-check edit permission
                         if (window.EditMode) {
-                            const canEdit = await window.EditMode.checkCanEdit(posterId);
-                            const editBtn = expansionContent.querySelector('.edit-event-btn');
-                            if (editBtn) {
-                                if (canEdit) {
-                                    editBtn.style.display = 'block';
-                                    editBtn.onclick = (e) => {
-                                        e.stopPropagation();
-                                        window.EditMode.enterEditMode(posterId, eventData);
-                                    };
-                                } else {
+                            try {
+                                const canEdit = await window.EditMode.checkCanEdit(posterId);
+                                const editBtn = expansionContent.querySelector('.edit-event-btn');
+                                if (editBtn) {
+                                    if (canEdit) {
+                                        editBtn.style.display = 'block';
+                                        editBtn.onclick = (e) => {
+                                            e.stopPropagation();
+                                            window.EditMode.enterEditMode(posterId, eventData);
+                                        };
+                                    } else {
+                                        editBtn.style.display = 'none';
+                                    }
+                                }
+                            } catch (error) {
+                                // EditMode failures are non-critical - log but don't break refresh
+                                console.error('Failed to check edit permission (non-critical):', error);
+                                const editBtn = expansionContent.querySelector('.edit-event-btn');
+                                if (editBtn) {
                                     editBtn.style.display = 'none';
                                 }
                             }

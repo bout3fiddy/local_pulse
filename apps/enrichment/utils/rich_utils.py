@@ -37,6 +37,8 @@ import logging
 from contextlib import contextmanager
 from typing import Any, Optional
 
+from apps.shared.constants import BYTES_IN_KB
+
 try:
     from rich import box
     from rich.console import Console
@@ -44,6 +46,7 @@ try:
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn
     from rich.table import Table
+
     RICH_AVAILABLE = True
 except ImportError:
     RICH_AVAILABLE = False
@@ -51,12 +54,14 @@ except ImportError:
 # Global console instance
 _console = None
 
-def get_console() -> 'Console':
+
+def get_console() -> "Console":
     """Get or create the global Rich console instance."""
     global _console
     if _console is None and RICH_AVAILABLE:
         _console = Console(width=None)  # No width limit to prevent truncation
     return _console
+
 
 def setup_rich_logging(level: int = logging.WARNING) -> None:
     """
@@ -71,15 +76,15 @@ def setup_rich_logging(level: int = logging.WARNING) -> None:
             level=level,
             format="%(message)s",
             datefmt="[%X]",
-            handlers=[RichHandler(console=console, rich_tracebacks=True)]
+            handlers=[RichHandler(console=console, rich_tracebacks=True)],
         )
     else:
         logging.basicConfig(
-            level=level,
-            format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+            level=level, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
         )
 
-def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = False) -> None:
+
+def print_panel(content: str, title: str = "", style: str = "blue", *, fit: bool = False) -> None:
     """
     Print content in a Rich panel or fallback to simple print.
 
@@ -101,7 +106,10 @@ def print_panel(content: str, title: str = "", style: str = "blue", fit: bool = 
         if title:
             print("=" * (len(title) + 8))
 
-def print_table(data: list[dict[str, Any]], headers: Optional[list[str]] = None, title: str = "") -> None:
+
+def print_table(
+    data: list[dict[str, Any]], headers: Optional[list[str]] = None, title: str = ""
+) -> None:
     """
     Print data in a Rich table or fallback to simple formatting.
 
@@ -142,6 +150,7 @@ def print_table(data: list[dict[str, Any]], headers: Optional[list[str]] = None,
         for row in data:
             print(" | ".join(str(row.get(col, "")) for col in columns))
 
+
 def print_success(message: str) -> None:
     """Print success message with appropriate formatting."""
     if RICH_AVAILABLE:
@@ -149,6 +158,7 @@ def print_success(message: str) -> None:
         console.print(f"✅ [green]{message}[/green]")
     else:
         print(f"✅ {message}")
+
 
 def print_error(message: str) -> None:
     """Print error message with appropriate formatting."""
@@ -158,6 +168,7 @@ def print_error(message: str) -> None:
     else:
         print(f"❌ {message}")
 
+
 def print_warning(message: str) -> None:
     """Print warning message with appropriate formatting."""
     if RICH_AVAILABLE:
@@ -166,6 +177,7 @@ def print_warning(message: str) -> None:
     else:
         print(f"⚠️ {message}")
 
+
 def print_info(message: str) -> None:
     """Print info message with appropriate formatting."""
     if RICH_AVAILABLE:
@@ -173,6 +185,7 @@ def print_info(message: str) -> None:
         console.print(f"ℹ️ [blue]{message}[/blue]")
     else:
         print(f"ℹ️ {message}")
+
 
 @contextmanager
 def progress_context(description: str = "Processing..."):
@@ -184,15 +197,14 @@ def progress_context(description: str = "Processing..."):
     if RICH_AVAILABLE:
         console = get_console()
         with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            console=console
+            SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console
         ) as progress:
             task = progress.add_task(description, total=None)
             yield progress, task
     else:
         print(f"{description}")
         yield None, None
+
 
 def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
     """
@@ -222,7 +234,8 @@ def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
         for key, value in data.items():
             print(f"{key}: {value}")
 
-def print_list_items(items: list[str], title: str = "", numbered: bool = False) -> None:
+
+def print_list_items(items: list[str], title: str = "", *, numbered: bool = False) -> None:
     """
     Print list items with formatting.
 
@@ -242,6 +255,7 @@ def print_list_items(items: list[str], title: str = "", numbered: bool = False) 
         else:
             print(f"{prefix}{item}")
 
+
 def format_file_size(size_bytes: int) -> str:
     """
     Format file size in human-readable format.
@@ -249,14 +263,15 @@ def format_file_size(size_bytes: int) -> str:
     @param size_bytes: Size in bytes
     @return: Formatted size string
     """
-    if size_bytes < 1024:
+    if size_bytes < BYTES_IN_KB:
         return f"{size_bytes} B"
-    elif size_bytes < 1024 * 1024:
+    elif size_bytes < BYTES_IN_KB * BYTES_IN_KB:
         return f"{size_bytes / 1024:.1f} KB"
     else:
-        return f"{size_bytes / (1024 * 1024):.1f} MB"
+        return f"{size_bytes / (BYTES_IN_KB * BYTES_IN_KB):.1f} MB"
 
-def print_extraction_summary(text: str, source: str) -> None:
+
+def print_extraction_summary(text: str, _source: str) -> None:
     """
     Print text extraction summary.
 
@@ -270,7 +285,7 @@ def print_extraction_summary(text: str, source: str) -> None:
     summary_data = {
         "Characters": f"{char_count:,}",
         "Words": f"{word_count:,}",
-        "Lines": f"{line_count:,}"
+        "Lines": f"{line_count:,}",
     }
 
     print_key_value_pairs(summary_data, "✅ Extraction Complete")
@@ -279,6 +294,7 @@ def print_extraction_summary(text: str, source: str) -> None:
         print_panel(text, title="📝 Extracted Text", style="white")
     else:
         print_warning("No text was extracted from the source")
+
 
 def is_rich_available() -> bool:
     """Check if Rich is available for use."""

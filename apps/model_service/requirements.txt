@@ -1,0 +1,27 @@
+# Model Service Dependencies
+# Heavy ML processing with MobileNetV3 Large + QR Detection
+
+# Core Python packages
+numpy>=1.24.3,<2.0.0
+pillow>=10.0.0,<11.0.0
+python-dotenv>=1.0.0,<2.0.0
+
+# FastAPI and web server
+fastapi>=0.110.0
+uvicorn[standard]>=0.23.2,<1.0.0
+python-multipart>=0.0.6
+
+# Machine Learning - MobileNetV3 Large for embeddings
+torch==2.6.0
+torchvision==0.21.0
+
+# QR Code detection (QReader uses YOLOv8 + pyzbar)
+qreader>=3.16
+opencv-python-headless>=4.8.1,<5.0.0
+
+# Database (PostgreSQL async driver + pgvector)
+asyncpg>=0.30.0,<1.0.0
+pgvector>=0.4.1
+
+# Error tracking and monitoring
+sentry-sdk[fastapi]>=1.40.0,<3.0.0

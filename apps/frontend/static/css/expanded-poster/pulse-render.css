@@ -1,0 +1,1137 @@
+/**
+ * PulseScript Content Rendering Styles
+ * 
+ * This file handles ALL content styling for expanded poster cards:
+ * - Event titles, descriptions, subtitles
+ * - Tags (genre, vibe, event-type)
+ * - Entity cards (artists, venues, organizers)
+ * - Info tables
+ * - Social links and buttons
+ * - Spotify embeds
+ * - Emphasis words with rotating colors
+ * 
+ * Adapted from: design_prototype/pulse_script/renderer/styles.css
+ * Uses production design tokens from: design-system/tokens/_variables.css
+ */
+
+/* ============================================================================
+   EXPANDED CONTENT INNER (Main Document Container)
+   This is the primary wrapper for Pulse Script rendered content
+   ============================================================================ */
+.expanded-content-inner.pulse-script-rendered {
+    padding: 0;
+    padding-top: var(--space-5);
+    /* Match entity card inner padding for alignment */
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: visible;
+    
+    /* Flexbox for reordering elements */
+    display: flex;
+    flex-direction: column;
+    
+    /* No special styling - main content flows directly */
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    
+    /* Reset font size - prevent inheritance from parent containers */
+    font-size: 16px;
+}
+
+/* CSS Order layout (negative = earlier, positive = later):
+   -3: tag headers
+   -2: title  
+   -1: share button
+    0: everything else (descriptions, etc.) */
+
+/* X Close button at top-right (same level as tags) */
+.expanded-content-inner.pulse-script-rendered > .expanded-btn--close {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+    z-index: 10;
+}
+
+/* Reorder: Tag headers appear first */
+.expanded-content-inner.pulse-script-rendered > .expanded-tag-header {
+    order: -3;
+}
+
+/* Title appears after tags */
+.expanded-content-inner.pulse-script-rendered > .expanded-event-title,
+.expanded-content-inner.pulse-script-rendered > h1,
+.expanded-content-inner.pulse-script-rendered > h2.expanded-event-title {
+    order: -2;
+}
+
+/* Share button positioned AFTER title, BEFORE description */
+.expanded-content-inner.pulse-script-rendered > .expanded-share-container {
+    order: -1;
+    display: flex;
+    justify-content: flex-start; /* Left-aligned */
+    margin-bottom: var(--space-4);
+}
+
+/* Subtitle after share (if present) */
+.expanded-content-inner.pulse-script-rendered > .expanded-event-subtitle {
+    order: 0;
+}
+
+/* ============================================================================
+   EVENT TITLE
+   ============================================================================ */
+.pulse-script-rendered .expanded-event-title {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-4xl);
+    font-weight: 700;
+    color: var(--accent-yellow);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.4em 0;
+    line-height: 1.2;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* Subtitle - positioned below title */
+.pulse-script-rendered .expanded-event-subtitle {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    color: var(--accent-cyan);
+    margin: 0 0 var(--comp-gap, var(--space-4)) 0;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-align: left;
+}
+
+/* ============================================================================
+   EVENT DESCRIPTION (Text Blocks)
+   ============================================================================ */
+.pulse-script-rendered .expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.8;
+    margin-bottom: var(--comp-gap, var(--space-4));
+    margin-top: 0;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    text-align: left;
+    hyphens: auto;
+}
+
+/* Long paragraphs - left-aligned is better for web readability */
+.pulse-script-rendered .expanded-event-description--long {
+    text-align: left;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+}
+
+/* Bio/Quote variants */
+.pulse-script-rendered .expanded-event-description--bio {
+    font-style: normal;
+    font-size: 0.95em;
+    padding-left: 0;
+    border-left: none;
+    color: var(--fg-secondary);
+    margin-bottom: var(--comp-gap, var(--space-4));
+}
+
+.pulse-script-rendered .expanded-event-description--quote {
+    font-style: italic;
+    padding: var(--space-4);
+    background: var(--bg-tertiary);
+    border-left: 3px solid var(--accent-green);
+    margin: var(--comp-gap, var(--space-4)) 0;
+}
+
+/* Default paragraph styling */
+.expanded-content-inner.pulse-script-rendered p {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.8;
+    margin-bottom: var(--comp-gap, var(--space-4));
+}
+
+.expanded-content-inner.pulse-script-rendered ul,
+.expanded-content-inner.pulse-script-rendered ol {
+    color: var(--fg-secondary);
+    padding-left: 1.5em;
+    margin-bottom: var(--comp-gap, var(--space-4));
+}
+
+.expanded-content-inner.pulse-script-rendered li {
+    margin-bottom: 0.5em;
+    line-height: 1.6;
+}
+
+.expanded-content-inner.pulse-script-rendered strong {
+    color: var(--fg-primary);
+    font-weight: 700;
+}
+
+/* ============================================================================
+   SECTION HEADER
+   ============================================================================ */
+.pulse-script-rendered .expanded-section-header {
+    color: var(--accent-cyan);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1em;
+    display: block;
+    text-align: left;
+}
+
+/* ============================================================================
+   INFO TABLE (Event Information)
+   ============================================================================ */
+.pulse-script-rendered .expanded-info-table {
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0;
+    margin-bottom: calc(var(--comp-gap, var(--space-4)) / 2);
+    overflow: hidden;
+}
+
+.pulse-script-rendered .expanded-info-row {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 1.5em;
+    padding: 1em 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.pulse-script-rendered .expanded-info-row--no-label {
+    display: flex;
+    grid-template-columns: none;
+    padding: 0.1em 0;
+    border-bottom: none;
+}
+
+.pulse-script-rendered .expanded-info-row--no-label .expanded-info-value {
+    gap: 0.8em;
+}
+
+.pulse-script-rendered .expanded-info-row:last-child {
+    border-bottom: none;
+}
+
+.pulse-script-rendered .expanded-info-label {
+    color: var(--accent-green);
+    font-weight: 700;
+    font-size: var(--font-size-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    min-width: 60px;
+}
+
+.pulse-script-rendered .expanded-info-value {
+    color: var(--fg-primary);
+    font-size: var(--font-size-base);
+}
+
+/* Number highlights in info values (times, prices, dates) */
+.pulse-script-rendered .expanded-number-highlight {
+    color: var(--accent-yellow);
+    font-weight: 700;
+}
+
+/* Link in info row - cyan clickable */
+.pulse-script-rendered .expanded-info-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    word-break: break-all;
+    transition: var(--transition-base);
+}
+
+.pulse-script-rendered .expanded-info-link:hover {
+    color: var(--fg-primary);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   TAGS - Clean minimal style
+   ============================================================================ */
+.pulse-script-rendered .expanded-tag-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8em;
+    padding: 0.25em 0;
+    margin-bottom: 0.5em;
+}
+
+.pulse-script-rendered .expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 0;
+    white-space: nowrap;
+    transition: var(--transition-base);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    cursor: pointer;
+}
+
+.pulse-script-rendered .expanded-tag:hover {
+    background: var(--bg-primary);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+/* Event type tags - colorful (color set via --tag-color) */
+.pulse-script-rendered .expanded-tag--event-type {
+    font-weight: 800;
+    color: var(--tag-color, var(--accent-cyan));
+    border-color: var(--tag-color, var(--accent-cyan));
+}
+
+.pulse-script-rendered .expanded-tag--event-type:hover {
+    background: var(--tag-color, var(--accent-cyan));
+    color: white !important;
+    border-color: var(--tag-color, var(--accent-cyan));
+}
+
+/* Genre tags - cyan accent */
+.pulse-script-rendered .expanded-tag--genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.pulse-script-rendered .expanded-tag--genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Vibe tags - purple accent */
+.pulse-script-rendered .expanded-tag--vibe {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.pulse-script-rendered .expanded-tag--vibe:hover {
+    background: var(--accent-purple);
+    color: white;
+}
+
+/* ============================================================================
+   TAG HEADER - Clean minimal tags
+   ============================================================================ */
+.pulse-script-rendered .expanded-tag-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--space-2);
+}
+
+/* Hide the label - just show tags */
+.pulse-script-rendered .expanded-tag-header-label {
+    display: none;
+}
+
+/* Main page tags - clean simple style from production */
+.pulse-script-rendered .expanded-tag-header .expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 0;
+    white-space: nowrap;
+    transition: var(--transition-base);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Genre tags - cyan accent */
+.pulse-script-rendered .expanded-tag-header .expanded-tag--genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.pulse-script-rendered .expanded-tag-header .expanded-tag--genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(149, 230, 203, 0.4);
+}
+
+/* Vibe tags - purple accent */
+.pulse-script-rendered .expanded-tag-header .expanded-tag--vibe {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.pulse-script-rendered .expanded-tag-header .expanded-tag--vibe:hover {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(212, 191, 255, 0.4);
+}
+
+/* Divider after all tag headers */
+.expanded-content-inner.pulse-script-rendered > .expanded-tag-header:last-of-type {
+    margin-bottom: var(--space-4);
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* ============================================================================
+   VENUE SECTION
+   ============================================================================ */
+.pulse-script-rendered .expanded-venue-section {
+    margin-top: var(--space-6);
+    margin-bottom: var(--space-6);
+    /* No left/right margin - container already has padding */
+    margin-left: 0;
+    margin-right: 0;
+    padding: var(--space-5);
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 0;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    overflow: hidden;
+}
+
+/* Inline venue card - rendered inside Event Details table */
+.pulse-script-rendered .expanded-venue-section--inline {
+    margin: var(--space-4) 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding: var(--space-4);
+}
+
+.pulse-script-rendered .expanded-venue-name {
+    font-family: var(--font-mono);
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+}
+
+.pulse-script-rendered .expanded-venue-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: var(--space-3);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-cyan);
+    margin-top: 0.25em;
+    text-align: left;
+}
+
+.pulse-script-rendered .expanded-venue-name-inline {
+    font-family: var(--font-mono);
+    font-size: 1.1em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    text-align: left;
+    letter-spacing: 0.05em;
+}
+
+.pulse-script-rendered .expanded-venue-description {
+    color: var(--fg-secondary);
+    font-size: var(--font-size-base);
+    line-height: 1.6;
+    margin: 1em 0;
+    padding: 0.75em;
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 3px solid var(--accent-green);
+    border-radius: 0;
+}
+
+.pulse-script-rendered .expanded-venue-info {
+    margin-top: 1em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.pulse-script-rendered .expanded-venue-info-item {
+    color: var(--fg-primary);
+    font-size: 0.95em;
+    line-height: 1.6;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.pulse-script-rendered .expanded-venue-info-item a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
+.pulse-script-rendered .expanded-venue-info-item a:hover {
+    text-decoration: underline;
+}
+
+.pulse-script-rendered .expanded-venue-address-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: 500;
+    transition: var(--transition-base);
+    border: 2px solid var(--accent-cyan);
+    padding: 0.3em 0.6em;
+    display: inline-block;
+    background: var(--bg-primary);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2), 0 0 10px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+}
+
+.pulse-script-rendered .expanded-venue-address-link:hover {
+    background: var(--accent-cyan);
+    color: white;
+    border-color: var(--accent-cyan);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 50%, transparent);
+}
+
+.pulse-script-rendered .expanded-venue-url-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+}
+
+.pulse-script-rendered .expanded-venue-url-link:hover {
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   ARTISTS SECTION
+   ============================================================================ */
+.pulse-script-rendered .expanded-artists-section {
+    margin-top: 0;
+    padding-top: var(--comp-gap, var(--space-4));
+    border-top: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.pulse-script-rendered .expanded-artists-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+.pulse-script-rendered .expanded-artist-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: 1.25em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    transition: var(--transition-base);
+    margin-bottom: var(--comp-gap, var(--space-4));
+    overflow: hidden;
+}
+
+.pulse-script-rendered .expanded-artist-item:hover {
+    border-color: var(--accent-cyan);
+}
+
+.pulse-script-rendered .expanded-artist-name {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.25em;
+}
+
+.pulse-script-rendered .expanded-artist-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.7;
+    margin-top: 0.5em;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* ============================================================================
+   INLINE GENRE TAGS - Colorful rotating palette
+   ============================================================================ */
+.pulse-script-rendered .expanded-genre-inline {
+    display: inline-block;
+    padding: 0.2em 0.5em;
+    margin-right: 0.4em;
+    border-radius: 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    letter-spacing: normal;
+    vertical-align: baseline;
+    border: 1px solid;
+    text-transform: lowercase;
+    word-spacing: normal;
+    white-space: nowrap;
+}
+
+/* Rotating color palette for inline genre tags */
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n+1) {
+    background: color-mix(in srgb, var(--accent-cyan) 15%, transparent);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n+2) {
+    background: color-mix(in srgb, var(--accent-purple) 15%, transparent);
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n+3) {
+    background: color-mix(in srgb, var(--accent-green) 15%, transparent);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n+4) {
+    background: color-mix(in srgb, var(--accent-yellow) 15%, transparent);
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+}
+
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n+5) {
+    background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.pulse-script-rendered .expanded-genre-inline:nth-of-type(6n) {
+    background: color-mix(in srgb, var(--accent-red) 15%, transparent);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+/* ============================================================================
+   SOCIAL LINKS
+   ============================================================================ */
+.pulse-script-rendered .expanded-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8em;
+    margin-top: 0;
+    margin-bottom: var(--comp-gap, var(--space-4));
+}
+
+.pulse-script-rendered .expanded-social-icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--accent-green);
+    text-decoration: none;
+    border-radius: 0;
+    transition: var(--transition-base);
+    font-size: 1.2rem;
+}
+
+.pulse-script-rendered .expanded-social-icon-link:hover {
+    background: var(--accent-green);
+    border-color: var(--accent-green);
+    color: var(--bg-primary);
+    transform: translateY(-2px);
+}
+
+.pulse-script-rendered .social-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pulse-script-rendered .expanded-social-link {
+    display: inline-block;
+    padding: 0.3em 0.7em;
+    background: transparent;
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    text-decoration: none;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    transition: var(--transition-base);
+}
+
+.pulse-script-rendered .expanded-social-link:hover {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+}
+
+/* ============================================================================
+   SPOTIFY EMBED
+   ============================================================================ */
+.pulse-script-rendered .expanded-spotify-embed {
+    margin-top: 1em;
+    margin-bottom: 1.5em;
+    width: 100%;
+    max-width: 100%;
+}
+
+.pulse-script-rendered .expanded-spotify-embed iframe {
+    width: 100%;
+    height: 352px;
+    min-height: 352px;
+    border: none;
+    border-radius: 12px;
+    background: var(--bg-tertiary);
+}
+
+/* ============================================================================
+   MEDIA EMBEDS (YouTube, etc.)
+   ============================================================================ */
+.pulse-script-rendered .expanded-media-embed {
+    margin: var(--space-4) 0;
+    width: 100%;
+    max-width: 100%;
+}
+
+.pulse-script-rendered .expanded-media-embed iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: none;
+    border-radius: 0;
+    background: var(--bg-tertiary);
+}
+
+/* ============================================================================
+   BUTTONS (Tactile Braun-style physical buttons)
+   ============================================================================ */
+.pulse-script-rendered .expanded-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    padding: 0.6em 1.2em;
+    
+    /* Physical button gradient */
+    background: linear-gradient(145deg, #2a2a2e, #1f1f22);
+    border: none;
+    border-radius: 0;
+    
+    color: #e4e4e7;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    cursor: pointer;
+    
+    /* 3D button depth */
+    box-shadow: 
+        2px 2px 4px rgba(0, 0, 0, 0.4),
+        -1px -1px 2px rgba(255, 255, 255, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    
+    transition: all 0.12s ease;
+}
+
+.pulse-script-rendered .expanded-btn:hover {
+    background: linear-gradient(145deg, #333336, #28282b);
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 
+        3px 3px 6px rgba(0, 0, 0, 0.5),
+        -1px -1px 2px rgba(255, 255, 255, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    text-decoration: none;
+}
+
+.pulse-script-rendered .expanded-btn:active {
+    transform: translateY(1px);
+    box-shadow: 
+        inset 2px 2px 4px rgba(0, 0, 0, 0.4),
+        inset -1px -1px 2px rgba(255, 255, 255, 0.03);
+}
+
+/* Primary Action - Braun Orange */
+.pulse-script-rendered .expanded-btn--primary {
+    background: linear-gradient(145deg, #f97316, #ea580c);
+    color: #fff;
+    box-shadow: 
+        2px 2px 4px rgba(0, 0, 0, 0.4),
+        0 0 12px rgba(249, 115, 22, 0.25);
+}
+
+.pulse-script-rendered .expanded-btn--primary:hover {
+    background: linear-gradient(145deg, #fb923c, #f97316);
+    color: #fff;
+    box-shadow: 
+        3px 3px 6px rgba(0, 0, 0, 0.5),
+        0 0 16px rgba(249, 115, 22, 0.35);
+}
+
+/* Share Button */
+.pulse-script-rendered .expanded-share-btn {
+    font-size: 0.75em;
+    padding: 6px 12px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+}
+
+.pulse-script-rendered .expanded-share-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--fg-secondary);
+}
+
+/* Close Button */
+.pulse-script-rendered .expanded-btn--close {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    cursor: pointer;
+    transition: var(--transition-base);
+    font-size: 1em;
+}
+
+.pulse-script-rendered .expanded-btn--close:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    transform: rotate(90deg);
+}
+
+/* ============================================================================
+   STATUS BADGES
+   ============================================================================ */
+.pulse-script-rendered .event-status-badge {
+    display: inline-block;
+    padding: 0.2em 0.5em;
+    font-size: 0.5em;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    vertical-align: middle;
+    margin-left: 0.5em;
+    border-radius: 0;
+}
+
+.pulse-script-rendered .event-status-badge.cancelled {
+    background: var(--accent-red);
+    color: white;
+}
+
+.pulse-script-rendered .event-status-badge.sold-out {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.pulse-script-rendered .event-status-badge.postponed {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+/* ============================================================================
+   ENTITY CARD (Dieter Rams / Braun Aesthetic)
+   ============================================================================ */
+.pulse-script-rendered .expanded-entity-card {
+    margin-top: var(--space-5);
+    margin-bottom: var(--comp-gap, var(--space-4));
+    /* No left/right margin - container already has padding */
+    margin-left: 0;
+    margin-right: 0;
+    padding: var(--space-6);
+
+    /* Dark theme - matching production */
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+
+    position: relative;
+    overflow: hidden;
+    transition: var(--transition-base);
+}
+
+.pulse-script-rendered .expanded-entity-card:hover {
+    border-color: var(--accent-cyan);
+}
+
+/* Entity Title Row - Name + Location inline */
+.pulse-script-rendered .expanded-entity-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.pulse-script-rendered .expanded-entity-card .expanded-event-title {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0;
+}
+
+.pulse-script-rendered .expanded-entity-location {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--fg-muted, var(--fg-tertiary));
+    font-weight: 400;
+}
+
+.pulse-script-rendered .expanded-entity-card .expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.7;
+}
+
+.pulse-script-rendered .expanded-entity-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1em;
+    margin-bottom: var(--space-4);
+}
+
+.pulse-script-rendered .expanded-entity-name {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.pulse-script-rendered .expanded-entity-type {
+    font-size: var(--font-size-xs);
+    color: var(--fg-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+/* ============================================================================
+   INLINE ENTITY LINKS (Yellow bold text links in content)
+   ============================================================================ */
+.pulse-script-rendered .entity-link {
+    color: var(--accent-yellow);
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.pulse-script-rendered .entity-link:hover {
+    color: var(--accent-cyan);
+}
+
+/* ============================================================================
+   ENTITY REFERENCES (Simple inline anchor links to entity cards)
+   ============================================================================ */
+.pulse-script-rendered .entity-ref {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.pulse-script-rendered .entity-ref:hover {
+    color: var(--accent-green);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   DIVIDER (Horizontal Rule)
+   ============================================================================ */
+.pulse-script-rendered .expanded-divider {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: var(--comp-gap, var(--space-4)) 0;
+}
+
+/* ============================================================================
+   LINKS
+   ============================================================================ */
+.pulse-script-rendered a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    transition: var(--transition-fast);
+}
+
+.pulse-script-rendered a:hover {
+    color: var(--accent-green);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   EMPHASIS WORDS - Bold + Rotating Color Palette
+   Applied to all em tags within pulse-script-rendered content
+   ============================================================================ */
+.pulse-script-rendered em {
+    font-style: normal !important;
+    font-weight: 700;
+    color: var(--accent-cyan);
+}
+
+/* Rotating colors for emphasis words - matches production design system */
+.pulse-script-rendered em:nth-of-type(6n+1) {
+    color: var(--accent-cyan);
+}
+
+.pulse-script-rendered em:nth-of-type(6n+2) {
+    color: var(--accent-purple);
+}
+
+.pulse-script-rendered em:nth-of-type(6n+3) {
+    color: var(--accent-green);
+}
+
+.pulse-script-rendered em:nth-of-type(6n+4) {
+    color: var(--accent-yellow);
+}
+
+.pulse-script-rendered em:nth-of-type(6n+5) {
+    color: var(--accent-blue);
+}
+
+.pulse-script-rendered em:nth-of-type(6n) {
+    color: var(--accent-red);
+}
+
+/* ============================================================================
+   LOADING STATE
+   ============================================================================ */
+.pulse-script-rendered .expanded-loading {
+    padding: 3em 2em;
+    text-align: center;
+    color: var(--fg-tertiary);
+}
+
+.pulse-script-rendered .expanded-loading-spinner {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border-color);
+    border-top-color: var(--accent-cyan);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 1em;
+}
+
+.pulse-script-rendered .expanded-loading-text {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+    color: var(--fg-tertiary);
+}
+
+/* ============================================================================
+   ERROR STATE
+   ============================================================================ */
+.pulse-script-rendered .expanded-error {
+    padding: 2em;
+    text-align: center;
+    color: var(--accent-red);
+    border: 2px solid var(--accent-red);
+    background: rgba(239, 68, 68, 0.1);
+    margin: 1em;
+}
+
+.pulse-script-rendered .expanded-error-message {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+    margin-bottom: 1em;
+}
+
+/* ============================================================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================================================ */
+@media (max-width: 768px) {
+    .expanded-content-inner.pulse-script-rendered {
+        padding: var(--space-4);
+    }
+    
+    .pulse-script-rendered .expanded-event-title {
+        font-size: var(--font-size-3xl);
+    }
+    
+    .pulse-script-rendered .expanded-info-row {
+        grid-template-columns: 80px minmax(0, 1fr);
+        gap: var(--space-3);
+    }
+    
+    .pulse-script-rendered .expanded-venue-section {
+        padding: var(--space-4);
+        margin-left: var(--space-4);
+        margin-right: var(--space-4);
+    }
+    
+    .pulse-script-rendered .expanded-artist-item {
+        padding: var(--space-3);
+    }
+    
+    .pulse-script-rendered .expanded-entity-card {
+        margin-left: var(--space-4);
+        margin-right: var(--space-4);
+        padding: var(--space-4);
+    }
+}
+
+/* Mobile overlay specific responsive */
+@media (max-width: 768px) {
+    /* Mobile-specific info row - use modifier class instead of !important */
+    .pulse-script-rendered .expanded-info-row--mobile {
+        grid-template-columns: 60px minmax(0, 1fr);
+        gap: var(--space-3);
+        padding: var(--space-3) 0;
+        width: 100%;
+        max-width: 100%;
+    }
+    
+    .is-mobile-device .mobile-event-overlay .pulse-script-rendered .expanded-info-label {
+        min-width: 0 !important;
+        font-size: 0.7em !important;
+        flex-shrink: 0;
+    }
+    
+    .is-mobile-device .mobile-event-overlay .pulse-script-rendered .expanded-info-value {
+        min-width: 0;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        max-width: 100%;
+    }
+    
+    /* Share button styling for mobile */
+    .is-mobile-device .mobile-event-overlay .pulse-script-rendered .expanded-share-container {
+        width: 100%;
+        display: flex;
+        gap: 0.5em;
+        justify-content: flex-end;
+    }
+    
+    .is-mobile-device .mobile-event-overlay .pulse-script-rendered .expanded-share-btn {
+        min-width: 140px;
+        max-width: 200px;
+    }
+}
+
