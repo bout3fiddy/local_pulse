@@ -153,6 +153,7 @@ async def scrape_and_synthesize_websites(
     poster_id: str = None,
     run_id: str = None,
     stage: str = None,
+    poster_text: str = None,
 ) -> str:
     """
     Scrape multiple websites and synthesize ALL content in a SINGLE LLM call.
@@ -172,6 +173,8 @@ async def scrape_and_synthesize_websites(
     @type run_id: str
     @param stage: Pipeline stage for cost tracking
     @type stage: str
+    @param poster_text: Poster text for URL shortener fallback (used to match domain hints)
+    @type poster_text: str
     @return: Synthesized event context from all URLs combined
     @rtype: str
     """
@@ -221,7 +224,7 @@ async def scrape_and_synthesize_websites(
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
                 logger.warning(f"   ⚠️  Failed to fetch {url}: {e}")
                 # Try fallback for potential URL shorteners
-                response = _try_fallback_urls(url, "")
+                response = _try_fallback_urls(url, poster_text or "")
                 if response:
                     page_text = _extract_and_clean_html(response.content)
                     if page_text:

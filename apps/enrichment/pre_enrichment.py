@@ -282,6 +282,7 @@ class PreEnrichmentProcessor:
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
+                poster_text=metadata.get("extra_context"),
             )
             logger.info(f"✅ Scraped content: {len(scraped_content)} characters")
 
@@ -522,6 +523,7 @@ class PreEnrichmentProcessor:
         poster_id: Optional[str] = None,
         run_id: Optional[str] = None,
         stage: Optional[str] = None,
+        poster_text: Optional[str] = None,
     ) -> str:
         """
         Scrape and synthesize website content from available URLs.
@@ -533,6 +535,8 @@ class PreEnrichmentProcessor:
         @type user_urls: Optional[List[str]]
         @param qr_url: QR-detected website URL
         @type qr_url: Optional[str]
+        @param poster_text: Poster context text for URL shortener fallback
+        @type poster_text: Optional[str]
         @return: Synthesized website content
         @rtype: str
         """
@@ -561,6 +565,7 @@ class PreEnrichmentProcessor:
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
+                poster_text=poster_text,
             )
 
             if content:
