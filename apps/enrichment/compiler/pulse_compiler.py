@@ -168,16 +168,17 @@ class PulseScriptCompiler:
                 stage="compile",
             )
 
+            # Clean up output (remove any code fences if present)
+            # Must clean BEFORE checking for empty - LLM may return only code fences
+            pulse_script = self._clean_output(pulse_script) if pulse_script else ""
+
             if not pulse_script or not pulse_script.strip():
                 return CompilationResult(
                     success=False,
                     poster_id=poster_id,
-                    error="LLM returned empty response",
+                    error="LLM returned empty response (or only code fences)",
                     processing_time=time.time() - start_time,
                 )
-
-            # Clean up output (remove any code fences if present)
-            pulse_script = self._clean_output(pulse_script)
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 

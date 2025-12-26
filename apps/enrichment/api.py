@@ -51,12 +51,22 @@ def _get_pubsub_service_account() -> str:
     """
     Get the expected Pub/Sub service account email for OIDC verification.
 
+    The service account must be configured for each GCP project to prevent
+    authorization failures with confusing 403 errors.
+
     @return: Service account email that Pub/Sub uses for OIDC tokens
     @rtype: str
+    @raises HTTPException: 503 if service account is not configured
     """
-    return os.getenv(
-        "PUBSUB_SERVICE_ACCOUNT_EMAIL", "940133235587-compute@developer.gserviceaccount.com"
-    )
+    service_account = os.getenv("PUBSUB_SERVICE_ACCOUNT_EMAIL")
+    if not service_account:
+        # In production, this MUST be configured. Fail securely with clear message.
+        raise HTTPException(
+            status_code=503,
+            detail="PUBSUB_SERVICE_ACCOUNT_EMAIL environment variable not configured. "
+            "Set it to the Pub/Sub push subscription service account email for secure OIDC verification.",
+        )
+    return service_account
 
 
 def _get_pubsub_audience() -> str:
@@ -245,6 +255,8 @@ async def pubsub_push_handler(
         if not pre_result.success:
             logger.error(f"❌ Stage 2 failed for {poster_id}: {pre_result.error}")
             _worker.stats["failed"] += 1
+            # Mark poster as failed in database so it's visible and won't be stuck
+            await _worker.mark_failed(poster_id, f"Stage 2 (vision_analysis): {pre_result.error}")
             return {
                 "status": "failed",
                 "poster_id": poster_id,
@@ -262,7 +274,11 @@ async def pubsub_push_handler(
 
         if not deep_result.success:
             logger.warning(f"⚠️  Stage 3 failed for {poster_id}: {deep_result.error}")
-            # Still return partial success - poster has Stage 2 data
+            _worker.stats["failed"] += 1
+            # Mark as failed - poster has Stage 2 data but enrichment incomplete
+            await _worker.mark_failed(
+                poster_id, f"Stage 3 (entity_enrichment): {deep_result.error}"
+            )
             return {
                 "status": "partial",
                 "poster_id": poster_id,
@@ -280,7 +296,9 @@ async def pubsub_push_handler(
 
         if not compile_result.success:
             logger.warning(f"⚠️  Stage 4 failed for {poster_id}: {compile_result.error}")
-            # Still return partial success - poster has enriched data but no compiled script
+            _worker.stats["failed"] += 1
+            # Mark as failed - poster has enriched data but compilation incomplete
+            await _worker.mark_failed(poster_id, f"Stage 4 (compilation): {compile_result.error}")
             return {
                 "status": "partial",
                 "poster_id": poster_id,
