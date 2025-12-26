@@ -34,7 +34,6 @@ class WorkerConfig:
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
     @param google_kg_api_key: Google Knowledge Graph API key
-    @param tavily_api_key: Tavily search API key
     """
 
     database_url: str
@@ -51,11 +50,6 @@ class WorkerConfig:
     spotify_client_id: Optional[str] = None
     spotify_client_secret: Optional[str] = None
     google_kg_api_key: Optional[str] = None
-    tavily_api_key: Optional[str] = None
-    # DEPRECATED: Exa/web search removed for cost optimization
-    # Enrichment now uses only Spotify + Google Places
-    exa_api_key: Optional[str] = None  # Kept for backwards compatibility
-    web_search_provider: str = "none"  # Changed from "exa" - web search disabled
 
     def __post_init__(self):
         """Validate required configuration."""
@@ -84,10 +78,6 @@ class WorkerConfig:
 
         if self.google_kg_api_key:
             providers.append("google_kg")
-
-        # NOTE: Exa/Tavily web search removed for cost optimization
-        # if self.exa_api_key:
-        #     providers.append("exa")
 
         return providers
 
@@ -120,9 +110,6 @@ def load_config() -> WorkerConfig:
         spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
         google_kg_api_key=secrets.get("GOOGLE_KG_API_KEY"),
-        tavily_api_key=secrets.get("TAVILY_API_KEY"),
-        exa_api_key=secrets.get("EXA_API_KEY"),
-        web_search_provider=os.getenv("WEB_SEARCH_PROVIDER", "none"),
     )
 
     enabled_providers = config.get_enabled_providers()

@@ -9,8 +9,6 @@ with a user-friendly message on invalid input.
 import logging
 from datetime import datetime
 from datetime import time as dt_time
-from typing import Optional
-from urllib.parse import urlparse
 
 from apps.shared.constants import MAX_HOURS, MAX_MINUTES, TIME_PARTS_COUNT
 
@@ -135,66 +133,4 @@ def validate_datetime(value: str) -> datetime:
             f"Invalid datetime format: '{value}'. Expected ISO format (e.g., '2024-01-15T19:30:00Z'). "
             f"Error: {str(e)}",
             field="event_datetime",
-        ) from e
-
-
-def validate_url(value: str, field_name: str = "url", *, allow_empty: bool = True) -> Optional[str]:
-    """
-    Validate and normalize a URL.
-
-    @type value: str
-    @param value: URL string to validate
-
-    @type field_name: str
-    @param field_name: Name of the field for error messages (default: 'url')
-
-    @type allow_empty: bool
-    @param allow_empty: Whether empty strings are allowed (default: True)
-
-    @rtype: Optional[str]
-    @return: Normalized URL with protocol, or None if empty and allowed
-
-    @raise ValidationError: If URL format is invalid
-
-    @example:
-        >>> validate_url('example.com')
-        'https://example.com'
-        >>> validate_url('https://example.com/path')
-        'https://example.com/path'
-    """
-    if not value or not value.strip():
-        if allow_empty:
-            return None
-        raise ValidationError(f"{field_name} cannot be empty", field=field_name)
-
-    url = value.strip()
-
-    # Add protocol if missing
-    if not url.startswith(("http://", "https://")):
-        url = f"https://{url}"
-
-    # Validate URL structure
-    try:
-        parsed = urlparse(url)
-        if not parsed.netloc:
-            raise ValidationError(
-                f"Invalid {field_name} format: '{value}'. URL must have a valid domain.",
-                field=field_name,
-            )
-
-        # Basic domain validation
-        if "." not in parsed.netloc and parsed.netloc != "localhost":
-            raise ValidationError(
-                f"Invalid {field_name} format: '{value}'. Domain '{parsed.netloc}' appears invalid.",
-                field=field_name,
-            )
-
-        logger.debug(f"Validated URL: {value} -> {url}")
-        return url
-
-    except Exception as e:
-        if isinstance(e, ValidationError):
-            raise
-        raise ValidationError(
-            f"Invalid {field_name} format: '{value}'. Error: {str(e)}", field=field_name
         ) from e

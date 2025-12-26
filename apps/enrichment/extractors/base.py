@@ -3,12 +3,12 @@ Web Search Extractor Base Class - Abstract Interface for Search Providers
 
 Purpose:
     Defines the abstract interface for web search extractors.
-    Both ExaExtractor and GoogleCustomSearchExtractor implement this interface.
+    NOTE: Web search functionality has been removed for cost optimization.
+    This module is kept for potential future use.
 
 Design:
     - Abstract methods define the required contract
     - Dataclasses define standardized response formats
-    - Factory function selects provider based on configuration
 """
 
 from abc import ABC, abstractmethod
@@ -92,14 +92,8 @@ class WebSearchExtractor(ABC):
     """
     Abstract base class for web search extractors.
 
-    Implementations:
-        - ExaExtractor: Primary provider using Exa.ai
-        - GoogleCustomSearchExtractor: Fallback using Google CSE
-
-    Usage:
-        extractor = get_web_search_extractor()  # Returns configured provider
-        results = extractor.search("query")
-        enriched = extractor.search_with_ai_synthesis("query", "Entity Name", "Artist")
+    NOTE: Web search functionality has been removed for cost optimization.
+    This class is kept as an interface definition for potential future use.
     """
 
     @property
