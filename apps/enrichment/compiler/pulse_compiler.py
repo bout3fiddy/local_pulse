@@ -214,6 +214,11 @@ class PulseScriptCompiler:
         Only removes code fences if BOTH opening and closing fences are present.
         This prevents corrupting valid markdown that legitimately ends with a code block.
 
+        Handles edge cases where LLM returns only code fences without content:
+        - "```" -> ""
+        - "```markdown```" -> ""
+        - "```\n```" -> ""
+
         @param output: Raw LLM output
         @type output: str
         @return: Cleaned Pulse Script
@@ -226,9 +231,9 @@ class PulseScriptCompiler:
         if output.startswith("```") and output.endswith("```"):
             # Find the end of the first line (language tag like ```markdown)
             first_newline = output.find("\n")
-            if first_newline > 0:
-                # Remove opening fence (including language tag) and closing fence
-                output = output[first_newline + 1 : -3]
+            # Remove opening fence (including language tag) and closing fence if newline found
+            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
+            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
 
         return output.strip()
 

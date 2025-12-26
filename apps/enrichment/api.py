@@ -31,6 +31,7 @@ Endpoints:
 
 import logging
 import os
+import secrets
 from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -139,9 +140,10 @@ async def verify_pubsub_token(
             raise HTTPException(status_code=403, detail="Invalid token issuer")
 
         # Verify service account email matches expected
+        # Use constant-time comparison to prevent timing attacks (security best practice)
         email = claims.get("email", "")
         expected_email = _get_pubsub_service_account()
-        if email != expected_email:
+        if not secrets.compare_digest(email, expected_email):
             logger.warning(
                 f"Unexpected Pub/Sub service account: {email} (expected {expected_email})"
             )
