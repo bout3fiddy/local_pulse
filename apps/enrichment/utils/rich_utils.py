@@ -35,7 +35,7 @@ Dependencies:
 
 import logging
 from contextlib import contextmanager
-from typing import Any, Optional
+from typing import Any
 
 from apps.shared.constants import BYTES_IN_KB
 
@@ -107,50 +107,6 @@ def print_panel(content: str, title: str = "", style: str = "blue", *, fit: bool
             print("=" * (len(title) + 8))
 
 
-def print_table(
-    data: list[dict[str, Any]], headers: Optional[list[str]] = None, title: str = ""
-) -> None:
-    """
-    Print data in a Rich table or fallback to simple formatting.
-
-    @param data: List of dictionaries to display
-    @param headers: Optional headers list
-    @param title: Table title
-    """
-    if not data:
-        print("No data to display")
-        return
-
-    if RICH_AVAILABLE:
-        console = get_console()
-        table = Table(title=title, show_header=True, header_style="bold magenta")
-
-        # Use provided headers or extract from first row
-        columns = headers or (list(data[0].keys()) if data else [])
-
-        for column in columns:
-            table.add_column(column, style="cyan")
-
-        for row in data:
-            table.add_row(*[str(row.get(col, "")) for col in columns])
-
-        console.print(table)
-    else:
-        if title:
-            print(f"\n{title}")
-            print("-" * len(title))
-
-        columns = headers or (list(data[0].keys()) if data else [])
-
-        # Print headers
-        print(" | ".join(columns))
-        print("-" * (len(" | ".join(columns))))
-
-        # Print rows
-        for row in data:
-            print(" | ".join(str(row.get(col, "")) for col in columns))
-
-
 def print_success(message: str) -> None:
     """Print success message with appropriate formatting."""
     if RICH_AVAILABLE:
@@ -176,15 +132,6 @@ def print_warning(message: str) -> None:
         console.print(f"⚠️ [yellow]{message}[/yellow]")
     else:
         print(f"⚠️ {message}")
-
-
-def print_info(message: str) -> None:
-    """Print info message with appropriate formatting."""
-    if RICH_AVAILABLE:
-        console = get_console()
-        console.print(f"ℹ️ [blue]{message}[/blue]")
-    else:
-        print(f"ℹ️ {message}")
 
 
 @contextmanager
@@ -235,27 +182,6 @@ def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
             print(f"{key}: {value}")
 
 
-def print_list_items(items: list[str], title: str = "", *, numbered: bool = False) -> None:
-    """
-    Print list items with formatting.
-
-    @param items: List of items to display
-    @param title: Optional title
-    @param numbered: Whether to number the items
-    """
-    if title:
-        print_panel(title, style="blue")
-
-    for i, item in enumerate(items, 1):
-        prefix = f"{i}. " if numbered else "• "
-
-        if RICH_AVAILABLE:
-            console = get_console()
-            console.print(f"{prefix}{item}")
-        else:
-            print(f"{prefix}{item}")
-
-
 def format_file_size(size_bytes: int) -> str:
     """
     Format file size in human-readable format.
@@ -294,8 +220,3 @@ def print_extraction_summary(text: str, _source: str) -> None:
         print_panel(text, title="📝 Extracted Text", style="white")
     else:
         print_warning("No text was extracted from the source")
-
-
-def is_rich_available() -> bool:
-    """Check if Rich is available for use."""
-    return RICH_AVAILABLE

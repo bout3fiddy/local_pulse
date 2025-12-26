@@ -45,7 +45,7 @@ class WorkerConfig:
     # Required API keys
     openrouter_api_key: Optional[str] = None
     text_model: str = "google/gemini-3-flash-preview"
-    multimodal_model: str = "google/gemini-2.5-flash-lite-preview-06-17"
+    multimodal_model: str = "google/gemini-3-flash-preview"
 
     # Optional enrichment API keys
     google_places_api_key: Optional[str] = None
@@ -108,8 +108,7 @@ def load_config() -> WorkerConfig:
         # API keys from Secret Manager or .env
         openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
         text_model=secrets.get("TEXT_MODEL") or "google/gemini-3-flash-preview",
-        multimodal_model=secrets.get("MULTIMODAL_MODEL")
-        or "google/gemini-2.5-flash-lite-preview-06-17",
+        multimodal_model=secrets.get("MULTIMODAL_MODEL") or "google/gemini-3-flash-preview",
         google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
         spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),

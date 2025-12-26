@@ -20,7 +20,7 @@ Usage:
     from apps.enrichment.utils import CostTracker, print_panel
 """
 
-from .cost_calculator import CostTracker, format_cost_summary, get_global_cost_tracker
+from .cost_calculator import CostTracker, get_global_cost_tracker
 from .pricing_utils import normalize_pricing
 from .rich_utils import (
     print_error,
@@ -35,7 +35,6 @@ __all__ = [
     # Cost tracking
     "CostTracker",
     "get_global_cost_tracker",
-    "format_cost_summary",
     # Pricing utilities
     "normalize_pricing",
     # Rich UI utilities

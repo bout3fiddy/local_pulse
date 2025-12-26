@@ -409,24 +409,20 @@ For "search_query" (per entity): Create SMART, context-aware search queries:
 KNOWN URLS EXTRACTION (known_urls field):
 Extract URLs from ADDITIONAL CONTEXT (EXTRA INFO section) and associate with entities.
 
-When EXTRA INFO contains structured entity information with URLs, extract them:
-- Look for patterns like "Spotify: https://open.spotify.com/artist/..."
-- Look for patterns like "Bandcamp: https://....bandcamp.com"
-- Look for patterns like "Instagram: https://instagram.com/..." or "@handle"
-- Look for patterns like "Website: https://..."
+CRITICAL RULES:
+- ONLY extract URLs that are EXPLICITLY written verbatim in the text
+- NEVER construct, fabricate, or infer URLs from entity names
+- If no URL is explicitly present, use null or empty string
 
-Match URLs to entities by name proximity in the context:
-- If context shows "1. STRANDED\nSpotify: https://..." → associate URL with entity "STRANDED"
-- If context shows "Artist Name\nBandcamp: https://..." → associate URL with that entity
+Valid URL patterns to extract:
+- Spotify: must be a complete URL as written in the text
+- Bandcamp: must be a complete URL as written in the text
+- Instagram: complete URL or @handle as written in the text
+- Website: complete URL as written in the text
 
-For each entity, populate known_urls with any URLs found in EXTRA INFO:
-- spotify: Full Spotify artist URL (e.g., "https://open.spotify.com/artist/0u70yEmZECVD04feDc6WHc")
-- bandcamp: Full Bandcamp URL
-- instagram: Full Instagram URL or just the handle prefixed with @
-- website: Artist/entity website URL
+Match extracted URLs to entities by proximity in the source text.
 
-If no URL found for a field, use null or empty string.
-IMPORTANT: Only extract URLs from ADDITIONAL CONTEXT, not from the poster image itself.
+If a URL is not explicitly present in EXTRA INFO, leave the field null or empty.
 
 CRITICAL: DO NOT extract these as entities (metadata only):
 - Dates, times, schedules
