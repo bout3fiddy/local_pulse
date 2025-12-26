@@ -96,6 +96,11 @@ class OpenRouterClient:
     generated text responses with proper error handling.
     """
 
+    # Type annotations - guaranteed non-None after __init__ (raises if missing)
+    api_key: str
+    model: str
+    timeout: float
+
     def __init__(
         self,
         api_key: Optional[str] = None,
@@ -113,21 +118,24 @@ class OpenRouterClient:
         @type timeout: float
         @raises: OpenRouterConfigurationError if API key or model is not provided
         """
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
-        self.model = model or os.getenv("TEXT_MODEL")
-        self.timeout = timeout
+        resolved_api_key = api_key or os.getenv("OPENROUTER_API_KEY")
+        resolved_model = model or os.getenv("TEXT_MODEL")
 
-        if not self.api_key:
+        if not resolved_api_key:
             raise OpenRouterConfigurationError(
                 "OpenRouter API key is required. Set OPENROUTER_API_KEY environment variable "
                 "or pass api_key parameter."
             )
 
-        if not self.model:
+        if not resolved_model:
             raise OpenRouterConfigurationError(
                 "Model name is required. Set TEXT_MODEL environment variable "
                 "or pass model parameter."
             )
+
+        self.api_key = resolved_api_key
+        self.model = resolved_model
+        self.timeout = timeout
 
         self.session = requests.Session()
 
