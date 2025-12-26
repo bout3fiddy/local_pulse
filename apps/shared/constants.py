@@ -26,6 +26,12 @@ SPOTIFY_OBSCURE_POPULARITY = 10
 SPOTIFY_MAX_RELATED_ARTISTS = 5
 SPOTIFY_MAX_SEARCH_LIMIT = 50
 
+# Spotify ID Validation
+# Spotify artist IDs are 22-character base62 strings (alphanumeric only)
+# Allow slight flexibility (20-24 chars) to handle edge cases
+SPOTIFY_ID_MIN_LENGTH = 20
+SPOTIFY_ID_MAX_LENGTH = 24
+
 # Slug/ID Parsing
 HEX_ID_LENGTH = 8
 SLUG_MIN_PARTS_WITH_COUNTER = 3
