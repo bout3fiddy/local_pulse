@@ -93,7 +93,7 @@ def _get_pubsub_audience() -> str:
 
 
 async def verify_pubsub_token(
-    authorization: str = Header(..., alias="Authorization"),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> bool:
     """
     Verify Pub/Sub push subscription OIDC JWT token.
@@ -109,6 +109,10 @@ async def verify_pubsub_token(
     @return: True if valid
     @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
     """
+    if not authorization:
+        logger.warning("Missing Pub/Sub Authorization header")
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+
     if not authorization.startswith("Bearer "):
         logger.warning("Invalid Pub/Sub authorization format")
         raise HTTPException(status_code=401, detail="Invalid authorization format")
