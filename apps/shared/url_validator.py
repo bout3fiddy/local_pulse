@@ -1,0 +1,301 @@
+"""
+URL Validator - SSRF Protection Module
+
+Purpose:
+    Provides centralized URL validation to prevent Server-Side Request Forgery (SSRF)
+    attacks. All server-side HTTP requests to user-influenced URLs should use the
+    safe_fetch() function or validate URLs with validate_url_safe() before making requests.
+
+Security Features:
+    - Scheme allowlist (http/https only)
+    - DNS resolution to get actual IPs before connecting
+    - Blocks private/loopback/link-local IP ranges
+    - Blocks cloud metadata endpoints (AWS, GCP, Azure, Alibaba)
+    - Disables automatic redirects, validates each redirect hop
+    - Configurable redirect limit (default: 3)
+
+Usage:
+    from apps.shared.url_validator import safe_fetch, validate_url_safe, URLValidationError
+
+    # Option 1: Use safe_fetch for complete protection
+    try:
+        response = safe_fetch(url, timeout=10, max_redirects=3)
+    except URLValidationError as e:
+        logger.warning(f"URL blocked: {e}")
+
+    # Option 2: Validate URL before using your own HTTP client
+    try:
+        safe_url = validate_url_safe(url)
+        # Now safe to use with requests.get(safe_url, allow_redirects=False)
+    except URLValidationError as e:
+        logger.warning(f"URL blocked: {e}")
+
+Future Enhancement:
+    For production hardening, consider network-level isolation:
+    - Run scraping in separate Cloud Run service on isolated VPC
+    - Configure egress firewall rules to block private IPs at network level
+    - Use Cloud NAT with restricted egress
+"""
+
+import ipaddress
+import logging
+import socket
+from typing import Optional
+from urllib.parse import urlparse
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+# Blocked IP networks (RFC 1918 private, loopback, link-local, cloud metadata)
+BLOCKED_IP_NETWORKS = [
+    # IPv4 Private Networks (RFC 1918)
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    # IPv4 Loopback
+    ipaddress.ip_network("127.0.0.0/8"),
+    # IPv4 Link-Local (includes cloud metadata range)
+    ipaddress.ip_network("169.254.0.0/16"),
+    # IPv4 Carrier-Grade NAT
+    ipaddress.ip_network("100.64.0.0/10"),
+    # IPv6 Loopback
+    ipaddress.ip_network("::1/128"),
+    # IPv6 Link-Local
+    ipaddress.ip_network("fe80::/10"),
+    # IPv6 Unique Local Address (ULA)
+    ipaddress.ip_network("fc00::/7"),
+    # IPv4-mapped IPv6
+    ipaddress.ip_network("::ffff:0:0/96"),
+]
+
+# Specific blocked hostnames (cloud metadata endpoints)
+BLOCKED_HOSTNAMES = {
+    # AWS EC2 metadata
+    "169.254.169.254",
+    # AWS ECS metadata
+    "169.254.170.2",
+    # GCP metadata
+    "metadata.google.internal",
+    "metadata.goog",
+    # Azure metadata
+    # Alibaba Cloud metadata
+    "100.100.100.200",
+    # Kubernetes
+    "kubernetes.default",
+    "kubernetes.default.svc",
+}
+
+# Allowed URL schemes
+ALLOWED_SCHEMES = {"http", "https"}
+
+# Default settings
+DEFAULT_TIMEOUT = 10
+DEFAULT_MAX_REDIRECTS = 3
+DEFAULT_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+
+
+class URLValidationError(Exception):
+    """
+    Raised when URL validation fails.
+
+    Contains a user-safe error message that doesn't leak internal network details.
+    """
+
+    pass
+
+
+def _is_ip_blocked(ip_str: str) -> bool:
+    """
+    Check if an IP address is in a blocked range.
+
+    @param ip_str: IP address as string
+    @return: True if blocked, False if safe
+    """
+    try:
+        ip = ipaddress.ip_address(ip_str)
+        return any(ip in network for network in BLOCKED_IP_NETWORKS)
+    except ValueError:
+        # Invalid IP format - treat as blocked for safety
+        return True
+
+
+def _resolve_hostname(hostname: str) -> list:
+    """
+    Resolve hostname to IP addresses.
+
+    @param hostname: Hostname to resolve
+    @return: List of resolved IP addresses
+    @raises URLValidationError: If resolution fails
+    """
+    try:
+        # Get all address info (IPv4 and IPv6)
+        addr_info = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        ips = list({info[4][0] for info in addr_info})
+        return ips
+    except socket.gaierror as e:
+        raise URLValidationError(f"Failed to resolve hostname: {hostname}") from e
+
+
+def validate_url_safe(url: str) -> str:
+    """
+    Validate that a URL is safe for server-side requests.
+
+    Performs comprehensive validation:
+    1. Validates URL scheme (http/https only)
+    2. Checks hostname against blocklist
+    3. Resolves DNS and validates all resolved IPs
+    4. Blocks private, loopback, and metadata IP ranges
+
+    @param url: URL to validate
+    @return: The validated URL (unchanged if safe)
+    @raises URLValidationError: If URL is unsafe for server-side requests
+    """
+    if not url or not isinstance(url, str):
+        raise URLValidationError("URL must be a non-empty string")
+
+    url = url.strip()
+
+    # Parse URL
+    try:
+        parsed = urlparse(url)
+    except Exception as e:
+        raise URLValidationError("Invalid URL format") from e
+
+    # Validate scheme
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES:
+        raise URLValidationError(
+            f"URL scheme '{parsed.scheme}' not allowed. Only http/https permitted."
+        )
+
+    # Validate hostname exists
+    hostname = parsed.hostname
+    if not hostname:
+        raise URLValidationError("URL must have a valid hostname")
+
+    # Check hostname against blocklist
+    hostname_lower = hostname.lower()
+    if hostname_lower in BLOCKED_HOSTNAMES:
+        logger.warning(f"Blocked hostname in URL: {hostname}")
+        raise URLValidationError("URL hostname is not allowed")
+
+    # Check if hostname is already an IP address
+    try:
+        ip = ipaddress.ip_address(hostname)
+        if _is_ip_blocked(str(ip)):
+            logger.warning(f"Blocked IP address in URL: {hostname}")
+            raise URLValidationError("URL points to a restricted IP address")
+        return url
+    except ValueError:
+        # Not an IP address, it's a hostname - resolve it
+        pass
+
+    # Resolve hostname and validate all IPs
+    try:
+        resolved_ips = _resolve_hostname(hostname)
+    except URLValidationError:
+        raise
+
+    if not resolved_ips:
+        raise URLValidationError(f"Could not resolve hostname: {hostname}")
+
+    # Check all resolved IPs
+    for ip in resolved_ips:
+        if _is_ip_blocked(ip):
+            logger.warning(f"Hostname {hostname} resolves to blocked IP: {ip}")
+            raise URLValidationError("URL resolves to a restricted IP address")
+
+    logger.debug(f"URL validated as safe: {url[:100]}")
+    return url
+
+
+def safe_fetch(
+    url: str,
+    *,
+    timeout: int = DEFAULT_TIMEOUT,
+    max_redirects: int = DEFAULT_MAX_REDIRECTS,
+    headers: Optional[dict] = None,
+) -> requests.Response:
+    """
+    Fetch URL with comprehensive SSRF protection.
+
+    Features:
+    - Validates URL before request
+    - Disables automatic redirects
+    - Manually follows redirects up to max_redirects
+    - Re-validates URL after each redirect
+    - Uses timeout for all requests
+
+    @param url: URL to fetch
+    @param timeout: Request timeout in seconds (default: 10)
+    @param max_redirects: Maximum redirect hops to follow (default: 3)
+    @param headers: Optional additional headers
+    @return: Final Response object
+    @raises URLValidationError: If URL is unsafe
+    @raises requests.RequestException: If request fails
+    """
+    # Build headers
+    request_headers = {"User-Agent": DEFAULT_USER_AGENT}
+    if headers:
+        request_headers.update(headers)
+
+    current_url = url
+    redirect_count = 0
+
+    while True:
+        # Validate current URL
+        validate_url_safe(current_url)
+
+        logger.debug(f"Fetching URL (redirect {redirect_count}): {current_url[:100]}")
+
+        # Make request with redirects disabled
+        response = requests.get(
+            current_url,
+            timeout=timeout,
+            allow_redirects=False,
+            headers=request_headers,
+        )
+
+        # Check for redirect
+        if response.is_redirect or response.is_permanent_redirect:
+            redirect_count += 1
+
+            if redirect_count > max_redirects:
+                raise URLValidationError(
+                    f"Too many redirects (max {max_redirects}). Possible redirect loop."
+                )
+
+            # Get redirect location
+            redirect_url = response.headers.get("Location")
+            if not redirect_url:
+                raise URLValidationError("Redirect response missing Location header")
+
+            # Handle relative redirects
+            if redirect_url.startswith("/"):
+                parsed = urlparse(current_url)
+                redirect_url = f"{parsed.scheme}://{parsed.netloc}{redirect_url}"
+
+            logger.info(
+                f"Following redirect {redirect_count}/{max_redirects}: {redirect_url[:100]}"
+            )
+            current_url = redirect_url
+            continue
+
+        # Not a redirect - return the response
+        return response
+
+
+def is_url_safe(url: str) -> bool:
+    """
+    Check if URL is safe without raising exception.
+
+    Convenience function for cases where you just want a boolean check.
+
+    @param url: URL to check
+    @return: True if safe, False if blocked
+    """
+    try:
+        validate_url_safe(url)
+        return True
+    except URLValidationError:
+        return False

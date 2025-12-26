@@ -4,11 +4,11 @@ Sophisticated Website Scraper - QR URL and Entity Website Scraping
 Purpose:
     Advanced website scraping with URL shortener handling, dead link recovery,
     and LLM-based content synthesis for event context enrichment.
-    
+
     Used by:
     - detection_vision_worker: Scrape QR-detected websites
     - enrichment providers: Scrape entity-specific websites
-    
+
 Critical Features:
     - URL shortener fallback (qr.link/e/Vogelfrei → vogelfrei.nl/com/org)
     - Domain hint extraction from poster text
@@ -16,28 +16,28 @@ Critical Features:
     - LLM synthesis (2-3 paragraph event summary)
     - 3000 char scrape limit for LLM efficiency
     - Comprehensive error handling with graceful degradation
-    
+
 Navigation:
     - scrape_and_synthesize_website(): Main entry point
     - _try_fallback_urls(): URL shortener recovery logic
     - _extract_and_clean_html(): HTML parsing and cleaning
     - _synthesize_with_llm(): Context-aware LLM synthesis
-    
+
 Design Decisions:
     - Async function for integration with async workers
     - Handles URL shorteners intelligently using poster context
     - Defensive error handling (returns empty string on failure)
     - LLM synthesis creates value-added event context (not raw HTML)
     - 500 token limit, temperature 0.3 for factual synthesis
-    
+
 Dependencies:
     - requests: HTTP client
     - beautifulsoup4: HTML parsing
     - apps.enrichment.core.openrouter: LLM synthesis
-    
+
 Example Usage:
     from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
-    
+
     content = await scrape_and_synthesize_website(
         url="https://qr.link/e/Vogelfrei",
         poster_text="VOGELFREI UTRECHT",
@@ -55,8 +55,11 @@ Performance Notes:
 """
 
 import logging
-from typing import Any, Dict
+from typing import Any
 from urllib.parse import urlparse
+
+from apps.shared.constants import MIN_PATH_PART_LENGTH
+from apps.shared.url_validator import URLValidationError, safe_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -64,19 +67,19 @@ logger = logging.getLogger(__name__)
 async def scrape_and_synthesize_website(
     url: str,
     poster_text: str,
-    vision_context: Dict[str, Any],
+    vision_context: dict[str, Any],
     api_key: str,
     model: str,
     poster_id: str = None,
     run_id: str = None,
-    stage: str = None
+    stage: str = None,
 ) -> str:
     """
     Scrape website and synthesize content into event context.
-    
+
     Handles URL shorteners and dead links intelligently by inferring
     actual domains from poster text and URL patterns.
-    
+
     @param url: Website URL to scrape
     @type url: str
     @param poster_text: Poster text for context (used for domain hints)
@@ -92,41 +95,41 @@ async def scrape_and_synthesize_website(
     """
     try:
         import requests
-        from bs4 import BeautifulSoup
-        
+
         logger.info(f"🌐 Scraping website: {url}")
-        
-        # Try scraping the URL with redirects
+
+        # Try scraping the URL with SSRF protection
         try:
-            response = requests.get(
-                url,
-                timeout=10,
-                allow_redirects=True,
-                headers={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'}
-            )
+            # Use safe_fetch for SSRF protection (validates URL, blocks private IPs, handles redirects safely)
+            response = safe_fetch(url, timeout=10, max_redirects=3)
             response.raise_for_status()
             logger.info(f"✅ Website loaded (final URL: {response.url})")
-            
+
+        except URLValidationError as e:
+            # URL blocked by SSRF protection
+            logger.warning(f"⚠️  URL blocked by security policy: {url} - {e}")
+            return ""
+
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             # URL shortener or dead link - try to infer actual domain
             logger.warning(f"⚠️  Original URL failed: {e}")
-            
+
             # Try fallback URLs based on domain hints
             response = _try_fallback_urls(url, poster_text)
-            
+
             if response is None:
                 logger.error(f"❌ All fallback attempts failed for {url}")
                 return ""
-        
+
         # Extract and clean HTML
         page_text = _extract_and_clean_html(response.content)
-        
+
         if not page_text:
             logger.warning(f"⚠️  No text content extracted from {url}")
             return ""
-        
+
         logger.info(f"📄 Scraped {len(page_text)} characters from website")
-        
+
         # Synthesize with LLM
         synthesized = await _synthesize_with_llm(
             page_text=page_text,
@@ -136,13 +139,13 @@ async def scrape_and_synthesize_website(
             model=model,
             poster_id=poster_id,
             run_id=run_id,
-            stage=stage
+            stage=stage,
         )
-        
+
         logger.info(f"✅ Synthesized {len(synthesized)} characters from website content")
-        
+
         return synthesized.strip()
-        
+
     except requests.exceptions.RequestException as e:
         logger.warning(f"Failed to scrape website {url}: {e}")
         return ""
@@ -154,103 +157,101 @@ async def scrape_and_synthesize_website(
 def _try_fallback_urls(url: str, poster_text: str):
     """
     Try fallback URLs when original fails (URL shorteners, dead links).
-    
+
     Extracts domain hints from URL path and poster text, then tries
     common TLDs (.nl, .com, .org).
-    
+
     Example: qr.link/e/Vogelfrei + poster has "VOGELFREI" → try vogelfrei.nl
-    
+
     @param url: Original URL that failed
     @type url: str
     @param poster_text: Poster text for domain hints
     @type poster_text: str
     @return: Response object or None if all attempts fail
     """
-    import requests
-    
+
     parsed = urlparse(url)
-    path_parts = parsed.path.strip('/').split('/')
-    
+    path_parts = parsed.path.strip("/").split("/")
+
     # Look for domain hints in path (e.g., qr.link/e/Vogelfrei → vogelfrei)
     domain_hint = None
     for part in path_parts:
-        if len(part) > 3 and part.lower() in poster_text.lower():
+        if len(part) > MIN_PATH_PART_LENGTH and part.lower() in poster_text.lower():
             domain_hint = part.lower()
             break
-    
+
     if not domain_hint:
-        logger.debug(f"No domain hint found in URL path for fallback")
+        logger.debug("No domain hint found in URL path for fallback")
         return None
-    
+
     # Try common TLDs (global TLDs first, then country-specific)
-    for tld in ['.com', '.org', '.net', '.io', '.co']:
-        fallback_url = f'https://www.{domain_hint}{tld}'
+    for tld in [".com", ".org", ".net", ".io", ".co"]:
+        fallback_url = f"https://www.{domain_hint}{tld}"
         logger.info(f"🔄 Trying fallback URL: {fallback_url}")
-        
+
         try:
-            response = requests.get(
-                fallback_url,
-                timeout=10,
-                allow_redirects=True,
-                headers={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'}
-            )
+            # Use safe_fetch for SSRF protection
+            response = safe_fetch(fallback_url, timeout=10, max_redirects=3)
             response.raise_for_status()
             logger.info(f"✅ Fallback successful: {response.url}")
             return response
+        except URLValidationError as e:
+            logger.debug(f"Fallback URL blocked by security policy: {fallback_url} - {e}")
+            continue
         except Exception:
             continue
-    
+
     return None
 
 
 def _extract_and_clean_html(html_content: bytes) -> str:
     """
     Parse HTML and extract clean text content.
-    
+
     Removes navigation, scripts, styles, and other non-content elements.
     Limits to 3000 chars for efficient LLM processing.
-    
+
     @param html_content: Raw HTML bytes
     @type html_content: bytes
     @return: Cleaned text content
     @rtype: str
     """
     from bs4 import BeautifulSoup
-    
+
     # Parse HTML
-    soup = BeautifulSoup(html_content, 'html.parser')
-    
+    soup = BeautifulSoup(html_content, "html.parser")
+
     # Remove script, style, nav, footer, header elements
-    for element in soup(['script', 'style', 'nav', 'footer', 'header']):
+    for element in soup(["script", "style", "nav", "footer", "header"]):
         element.decompose()
-    
+
     # Extract text content
-    page_text = soup.get_text(separator=' ', strip=True)
-    
+    page_text = soup.get_text(separator=" ", strip=True)
+
     # Clean up whitespace
-    page_text = ' '.join(page_text.split())
-    
+    page_text = " ".join(page_text.split())
+
     # Limit to first 3000 chars for LLM processing
     page_text = page_text[:3000]
-    
+
     return page_text
 
 
 async def _synthesize_with_llm(
     page_text: str,
     poster_text: str,
-    vision_context: Dict[str, Any],
+    vision_context: dict[str, Any],
     api_key: str,
     model: str,
     poster_id: str = None,
     run_id: str = None,
-    stage: str = None
+    stage: str = None,
 ) -> str:
     """
     Synthesize scraped website content using LLM.
-    
+
     Creates context-aware 2-3 paragraph summary that enriches event understanding.
-    
+
     @param page_text: Cleaned website text
     @type page_text: str
     @param poster_text: Poster text for context
@@ -265,18 +266,15 @@ async def _synthesize_with_llm(
     @rtype: str
     """
     from apps.enrichment.core.openrouter import OpenRouterClient
-    
-    openrouter = OpenRouterClient(
-        api_key=api_key,
-        model=model
-    )
-    
+
+    openrouter = OpenRouterClient(api_key=api_key, model=model)
+
     synthesis_prompt = f"""You are synthesizing website content into event context.
 
 POSTER CONTEXT:
 {poster_text}
 
-POSTER THEME: {vision_context.get('overall_theme', 'Unknown')}
+POSTER THEME: {vision_context.get("overall_theme", "Unknown")}
 
 WEBSITE CONTENT:
 {page_text}
@@ -298,12 +296,10 @@ Return ONLY the synthesized text, no JSON, no explanations."""
 
     synthesized = openrouter.generate_text(
         synthesis_prompt,
-        max_tokens=500,
         temperature=0.3,
         poster_id=poster_id,
         run_id=run_id,
-        stage=stage
+        stage=stage,
     )
-    
-    return synthesized.strip()
 
+    return synthesized.strip()

@@ -1,0 +1,1509 @@
+/**
+ * PulseScript Renderer Styles
+ * 
+ * This CSS mirrors the production styles from Local Pulse's expanded-poster.css
+ * and design-system tokens. The goal is to preview PulseScript documents
+ * exactly as they would appear in production.
+ * 
+ * Design Tokens: apps/frontend/static/css/design-system/tokens/_variables.css
+ * Production CSS: apps/frontend/static/css/expanded-poster.css
+ */
+
+/* ============================================================================
+   FONT FACE DECLARATIONS - Berkeley Mono
+   ============================================================================ */
+@font-face {
+    font-family: 'Berkeley Mono';
+    src: url('fonts/250901L8NX359W8L/TX-02-4J26KV9W/BerkeleyMono-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Berkeley Mono';
+    src: url('fonts/250901L8NX359W8L/TX-02-4J26KV9W/BerkeleyMono-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: 'Berkeley Mono';
+    src: url('fonts/250901L8NX359W8L/TX-02-4J26KV9W/BerkeleyMono-Oblique.woff2') format('woff2');
+    font-weight: 400;
+    font-style: italic;
+}
+
+/* ============================================================================
+   DESIGN TOKENS (mirrored from production)
+   ============================================================================ */
+:root {
+    /* Background colors (dark to light) */
+    --bg-primary: #0a0e14;
+    --bg-secondary: #151922;
+    --bg-tertiary: #1f2430;
+    
+    /* Foreground colors (light to dark) */
+    --fg-primary: #e6e1cf;
+    --fg-secondary: #b8b4a3;
+    --fg-tertiary: #707a8c;
+    
+    /* Accent colors */
+    --accent-green: #8bd49c;
+    --accent-blue: #59c2ff;
+    --accent-yellow: #ffcb6b;
+    --accent-red: #f07178;
+    --accent-purple: #d4bfff;
+    --accent-primary: #8bd49c;
+    --accent-cyan: #95e6cb;
+    --accent-cyan-glow: rgba(149, 230, 203, 0.4);
+    --accent-cyan-dim: rgba(149, 230, 203, 0.2);
+    
+    /* Utility colors */
+    --border-color: #2d3640;
+    --shadow: rgba(0, 0, 0, 0.5);
+    
+    /* Typography */
+    --font-mono: 'Berkeley Mono', 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+    
+    /* Font size scale */
+    --font-size-2xs: 0.7em;
+    --font-size-xs: 0.75em;
+    --font-size-sm: 0.85em;
+    --font-size-base: 0.9em;
+    --font-size-md: 0.95em;
+    --font-size-lg: 1em;
+    --font-size-xl: 1.1em;
+    --font-size-2xl: 1.2em;
+    --font-size-3xl: 1.5em;
+    --font-size-4xl: 1.8em;
+    
+    /* Spacing scale (8px baseline grid) */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-8: 3rem;
+    
+    --comp-gap: var(--space-4); /* Standard vertical gap between components */
+    
+    /* Border radius scale */
+    --radius-none: 0;
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-lg: 8px;
+    
+    /* Transitions */
+    --transition-base: all 0.2s ease;
+    --transition-fast: all 0.15s ease;
+}
+
+/* ============================================================================
+   BASE RESET & DOCUMENT STYLES
+   ============================================================================ */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+/* ENFORCE BERKELEY MONO EVERYWHERE */
+html, body, input, textarea, select, button, 
+h1, h2, h3, h4, h5, h6, p, span, div, a, li, td, th,
+label, legend, code, pre, blockquote {
+    font-family: var(--font-mono) !important;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-primary);
+    color: var(--fg-primary);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============================================================================
+   RENDER CONTAINER (Preview Shell)
+   ============================================================================ */
+#render-target {
+    max-width: 700px;
+    margin: var(--space-6) auto;
+    padding: var(--space-4);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    min-height: 100vh;
+}
+
+/* ============================================================================
+   EXPANDED CONTENT INNER (Main Document Container)
+   Mirrors: .expanded-content-inner from expanded-poster.css
+   ============================================================================ */
+.expanded-content-inner {
+    padding: 0;
+    padding-top: var(--space-5);
+    /* Match entity card inner padding for alignment */
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: visible;
+    
+    /* Flexbox for reordering elements */
+    display: flex;
+    flex-direction: column;
+    
+    /* No special styling - main content flows directly */
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+/* Reorder: Share button at the very top */
+/* Header row: Tags + Share button inline */
+.expanded-content-inner {
+    position: relative;
+}
+
+/* X Close button at top-right (same level as tags) */
+.expanded-content-inner > .expanded-btn--close {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+    z-index: 10;
+}
+
+/* CSS Order layout (negative = earlier, positive = later):
+   -3: tag headers
+   -2: title  
+   -1: share button
+    0: everything else (descriptions, etc.) */
+
+/* Reorder: Tag headers appear first */
+.expanded-content-inner > .expanded-tag-header {
+    order: -3;
+}
+
+/* Title appears after tags */
+.expanded-content-inner > .expanded-event-title,
+.expanded-content-inner > h1,
+.expanded-content-inner > h2.expanded-event-title {
+    order: -2;
+}
+
+/* Share button positioned AFTER title, BEFORE description */
+.expanded-content-inner > .expanded-share-container {
+    order: -1;
+    display: flex;
+    justify-content: flex-start; /* Left-aligned */
+    margin-bottom: var(--space-4);
+}
+
+/* Subtitle after share (if present) */
+.expanded-content-inner > .expanded-event-subtitle {
+    order: 0;
+}
+
+/* ============================================================================
+   EVENT TITLE
+   Mirrors: .expanded-event-title from expanded-poster.css
+   ============================================================================ */
+.expanded-event-title {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-4xl);
+    font-weight: 700;
+    color: var(--accent-yellow);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.4em 0;
+    line-height: 1.2;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* Subtitle - positioned below title */
+.expanded-event-subtitle {
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+    color: var(--accent-cyan);
+    margin: 0 0 var(--comp-gap) 0;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-align: left;
+}
+
+/* ============================================================================
+   EVENT DESCRIPTION (Text Blocks)
+   Mirrors: .expanded-event-description from expanded-poster.css
+   ============================================================================ */
+.expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.8;
+    margin-bottom: var(--comp-gap);
+    margin-top: 0;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    text-align: left; /* Left-align by default for short text */
+    hyphens: auto;
+}
+
+/* Long paragraphs - left-aligned is better for web readability
+   Justify creates ugly rivers with:
+   - Narrow columns (<700px)
+   - Monospace fonts  
+   - Inline elements (tags, links)
+   
+   Reference: https://practicaltypography.com/justified-text.html */
+.expanded-event-description--long {
+    text-align: left;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+}
+
+/* Bio/Quote variants */
+.expanded-event-description--bio {
+    font-style: normal; /* Removed italic per user request */
+    font-size: 0.95em;
+    padding-left: 0; /* Removed indent */
+    border-left: none; /* Removed border */
+    color: var(--fg-secondary); /* Back to secondary per production match */
+    margin-bottom: var(--comp-gap);
+}
+
+.expanded-event-description--quote {
+    font-style: italic;
+    padding: var(--space-4);
+    background: var(--bg-tertiary);
+    border-left: 3px solid var(--accent-green);
+    margin: var(--comp-gap) 0;
+}
+
+/* ============================================================================
+   SECTION HEADER
+   Mirrors: .expanded-section-header from expanded-poster.css
+   ============================================================================ */
+.expanded-section-header {
+    color: var(--accent-cyan);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 1em;
+    display: block;
+    text-align: left;
+}
+
+/* ============================================================================
+   INFO TABLE (Event Information)
+   Mirrors: .expanded-info-table, .expanded-info-row from expanded-poster.css
+   ============================================================================ */
+.expanded-info-table {
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0;
+    margin-bottom: calc(var(--comp-gap) / 2);
+    overflow: hidden;
+}
+
+.expanded-info-row {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 1.5em;
+    padding: 1em 0;
+    border-bottom: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.expanded-info-row--no-label {
+    display: flex;
+    grid-template-columns: none;
+    padding: 0.1em 0;
+    border-bottom: none;
+}
+
+.expanded-info-row--no-label .expanded-info-value {
+    gap: 0.8em;
+}
+
+.expanded-info-row:last-child {
+    border-bottom: none;
+}
+
+.expanded-info-label {
+    color: var(--accent-green);
+    font-weight: 700;
+    font-size: var(--font-size-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    min-width: 60px;
+}
+
+.expanded-info-value {
+    color: var(--fg-primary);
+    font-size: var(--font-size-base);
+}
+
+/* Number highlights in info values (times, prices, dates) */
+.expanded-number-highlight {
+    color: var(--accent-yellow);
+    font-weight: 700;
+}
+
+/* Link in info row - cyan clickable */
+.expanded-info-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    word-break: break-all;
+    transition: var(--transition-base);
+}
+
+.expanded-info-link:hover {
+    color: var(--fg-primary);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   TAGS
+   Mirrors: .expanded-tag from expanded-poster.css
+   ============================================================================ */
+.expanded-tag-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8em;
+    padding: 0.25em 0;
+    margin-bottom: 0.5em;
+}
+
+.expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 0;
+    white-space: nowrap;
+    transition: var(--transition-base);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+    cursor: pointer;
+}
+
+.expanded-tag:hover {
+    background: var(--bg-primary);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+/* Event type tags - colorful (color set via --tag-color) */
+.expanded-tag--event-type {
+    font-weight: 800;
+    color: var(--tag-color, var(--accent-cyan));
+    border-color: var(--tag-color, var(--accent-cyan));
+}
+
+.expanded-tag--event-type:hover {
+    background: var(--tag-color, var(--accent-cyan));
+    color: white !important;
+    border-color: var(--tag-color, var(--accent-cyan));
+}
+
+/* Genre tags - cyan accent */
+.expanded-tag--genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-tag--genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+}
+
+/* Vibe tags - purple accent */
+.expanded-tag--vibe {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-tag--vibe:hover {
+    background: var(--accent-purple);
+    color: white;
+}
+
+/* ============================================================================
+   VENUE SECTION
+   Mirrors: .expanded-venue-section from expanded-poster.css
+   ============================================================================ */
+.expanded-venue-section {
+    margin-top: 0;
+    margin-bottom: var(--comp-gap);
+    /* Align with .expanded-content-inner padding */
+    margin-left: var(--space-6);
+    margin-right: var(--space-6);
+    padding: var(--space-5);
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 0;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px var(--accent-cyan-dim);
+    overflow: hidden;
+}
+
+.expanded-venue-name {
+    font-family: var(--font-mono);
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.1em 0.4em;
+    background: rgba(139, 212, 156, 0.15);
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    border-radius: 0;
+    font-size: 0.9em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0.2em;
+}
+
+.expanded-venue-description {
+    color: var(--fg-secondary);
+    font-size: var(--font-size-base);
+    line-height: 1.6;
+    margin: 1em 0;
+    padding: 0.75em;
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 3px solid var(--accent-green);
+    border-radius: 0;
+}
+
+.expanded-venue-info {
+    margin-top: 1em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-venue-info-item {
+    color: var(--fg-primary);
+    font-size: 0.95em;
+    line-height: 1.6;
+}
+
+.expanded-venue-info-item a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
+.expanded-venue-info-item a:hover {
+    text-decoration: underline;
+}
+
+.expanded-venue-address-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: 500;
+    transition: var(--transition-base);
+    border: 2px solid var(--accent-cyan);
+    padding: 0.3em 0.6em;
+    display: inline-block;
+    background: var(--bg-primary);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2), 0 0 10px var(--accent-cyan-dim);
+}
+
+.expanded-venue-address-link:hover {
+    background: var(--accent-cyan);
+    color: white;
+    border-color: var(--accent-cyan);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* ============================================================================
+   ARTISTS SECTION
+   Mirrors: .expanded-artists-section, .expanded-artist-item from expanded-poster.css
+   ============================================================================ */
+.expanded-artists-section {
+    margin-top: 0;
+    padding-top: var(--comp-gap);
+    border-top: 1px solid var(--border-color);
+    overflow: hidden;
+}
+
+.expanded-artists-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+.expanded-artist-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: 1.25em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    transition: var(--transition-base);
+    margin-bottom: var(--comp-gap);
+    overflow: hidden;
+}
+
+.expanded-artist-item:hover {
+    border-color: var(--accent-cyan);
+}
+
+.expanded-artist-name {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: block;
+    margin-bottom: 0.25em;
+}
+
+.expanded-artist-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.7;
+    margin-top: 0.5em;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* Inline genre tags within artist description - see main definition below */
+.expanded-genre-tag.expanded-genre-inline {
+    display: inline-block; /* Prevents justify from affecting internal spacing */
+    padding: 0.2em 0.5em;
+    margin-right: 0.4em;
+    border-radius: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    letter-spacing: normal;
+    vertical-align: baseline;
+    line-height: inherit;
+    white-space: nowrap;
+    border-width: 1px;
+    border-style: solid;
+    word-spacing: normal; /* Reset any inherited word-spacing */
+}
+
+/* Rotating colors for inline genre tags */
+.expanded-genre-inline:nth-of-type(6n+1) {
+    background: rgba(149, 230, 203, 0.15);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-genre-inline:nth-of-type(6n+2) {
+    background: rgba(212, 191, 255, 0.15);
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-genre-inline:nth-of-type(6n+3) {
+    background: rgba(139, 212, 156, 0.15);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.expanded-genre-inline:nth-of-type(6n+4) {
+    background: rgba(255, 203, 107, 0.15);
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+}
+
+.expanded-genre-inline:nth-of-type(6n+5) {
+    background: rgba(89, 194, 255, 0.15);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.expanded-genre-inline:nth-of-type(6n) {
+    background: rgba(240, 113, 120, 0.15);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+/* ============================================================================
+   SOCIAL LINKS
+   Mirrors: .expanded-social-links from expanded-poster.css
+   ============================================================================ */
+.expanded-social-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8em;
+    margin-top: 0;
+    margin-bottom: var(--comp-gap);
+}
+
+.expanded-social-icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--accent-green);
+    text-decoration: none;
+    border-radius: 0;
+    transition: var(--transition-base);
+    font-size: 1.2rem;
+}
+
+.expanded-social-icon-link:hover {
+    background: var(--accent-green);
+    border-color: var(--accent-green);
+    color: var(--bg-primary);
+    transform: translateY(-2px);
+}
+
+.social-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.expanded-social-link {
+    display: inline-block;
+    padding: 0.3em 0.7em;
+    background: transparent;
+    border: 1px solid var(--accent-green);
+    color: var(--accent-green);
+    text-decoration: none;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    transition: var(--transition-base);
+}
+
+.expanded-social-link:hover {
+    background: var(--accent-green);
+    color: var(--bg-primary);
+}
+
+/* ============================================================================
+   SPOTIFY EMBED - Brutalist straight edges
+   Spotify's embed has ~12px internal rounded corners we can't override.
+   Solution: Scale iframe slightly larger and clip overflow to hide corners.
+   ============================================================================ */
+.expanded-spotify-embed {
+    margin-top: 1em;
+    margin-bottom: 1.5em; /* Space before description */
+    width: 100%;
+    max-width: 100%;
+}
+
+.expanded-spotify-embed iframe {
+    width: 100%;
+    height: 352px;
+    min-height: 352px;
+    border: none;
+    /* Keep Spotify's native rounded corners - part of their branding */
+    border-radius: 12px;
+    background: var(--bg-tertiary);
+}
+
+/* ============================================================================
+   MEDIA EMBEDS (YouTube, etc.)
+   ============================================================================ */
+.expanded-media-embed {
+    margin: var(--space-4) 0;
+    width: 100%;
+    max-width: 100%;
+}
+
+.expanded-media-embed iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: none;
+    border-radius: 0;
+    background: var(--bg-tertiary);
+}
+
+/* ============================================================================
+   DETAILS BLOCK (Date, Time, Price)
+   Mirrors: .expanded-info-table rows from expanded-poster.css
+   ============================================================================ */
+.expanded-details-block {
+    margin-top: 0;
+    margin-bottom: var(--comp-gap);
+    padding: var(--space-5);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+}
+
+/* ============================================================================
+   BUTTONS (Tactile Braun-style physical buttons)
+   ============================================================================ */
+.expanded-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    padding: 0.6em 1.2em;
+    
+    /* Physical button gradient */
+    background: linear-gradient(145deg, #2a2a2e, #1f1f22);
+    border: none;
+    border-radius: 0;
+    
+    color: #e4e4e7;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    cursor: pointer;
+    
+    /* 3D button depth */
+    box-shadow: 
+        2px 2px 4px rgba(0, 0, 0, 0.4),
+        -1px -1px 2px rgba(255, 255, 255, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    
+    transition: all 0.12s ease;
+}
+
+.expanded-btn:hover {
+    background: linear-gradient(145deg, #333336, #28282b);
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 
+        3px 3px 6px rgba(0, 0, 0, 0.5),
+        -1px -1px 2px rgba(255, 255, 255, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    text-decoration: none;
+}
+
+.expanded-btn:active {
+    transform: translateY(1px);
+    box-shadow: 
+        inset 2px 2px 4px rgba(0, 0, 0, 0.4),
+        inset -1px -1px 2px rgba(255, 255, 255, 0.03);
+}
+
+/* Primary Action - Braun Orange */
+.expanded-btn--primary {
+    background: linear-gradient(145deg, #f97316, #ea580c);
+    color: #fff;
+    box-shadow: 
+        2px 2px 4px rgba(0, 0, 0, 0.4),
+        0 0 12px rgba(249, 115, 22, 0.25);
+}
+
+.expanded-btn--primary:hover {
+    background: linear-gradient(145deg, #fb923c, #f97316);
+    color: #fff;
+    box-shadow: 
+        3px 3px 6px rgba(0, 0, 0, 0.5),
+        0 0 16px rgba(249, 115, 22, 0.35);
+}
+
+/* ============================================================================
+   STATUS BADGES
+   ============================================================================ */
+.event-status-badge {
+    display: inline-block;
+    padding: 0.2em 0.5em;
+    font-size: 0.5em;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    vertical-align: middle;
+    margin-left: 0.5em;
+    border-radius: 0;
+}
+
+.event-status-badge.cancelled {
+    background: var(--accent-red);
+    color: white;
+}
+
+.event-status-badge.sold-out {
+    background: var(--accent-yellow);
+    color: var(--bg-primary);
+}
+
+.event-status-badge.postponed {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+}
+
+/* ============================================================================
+   LINEUP DISPLAY (Simplified typographic list)
+   ============================================================================ */
+.expanded-lineup {
+    margin: 0 0 var(--comp-gap) 0;
+}
+
+.expanded-lineup-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+}
+
+.expanded-lineup-item {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--fg-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 0.3em 0;
+}
+
+/* Headliner style - larger, accent color */
+.expanded-lineup-item--headliner {
+    font-size: 1.3em;
+    color: var(--accent-yellow);
+    padding: 0.5em 0;
+}
+
+/* Support act style - smaller, dimmer */
+.expanded-lineup-item--support {
+    font-size: 0.9em;
+    color: var(--fg-secondary);
+}
+
+/* ============================================================================
+   ACTION BUTTONS (Share + Close)
+   ============================================================================ */
+.expanded-share-btn {
+    font-size: 0.75em;
+    padding: 6px 12px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+}
+
+.expanded-share-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--fg-secondary);
+}
+
+.expanded-btn--close {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 2px solid var(--border-color);
+    color: var(--fg-secondary);
+    cursor: pointer;
+    transition: var(--transition-base);
+    font-size: 1em;
+}
+
+.expanded-btn--close:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+    transform: rotate(90deg);
+}
+
+/* ============================================================================
+   LINKS
+   ============================================================================ */
+a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    transition: var(--transition-fast);
+}
+
+a:hover {
+    color: var(--accent-green);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   ENTITY CARD (Dieter Rams / Braun Aesthetic)
+   Matte, tactile, functional design with 3D beveled edges
+   ============================================================================ */
+.expanded-entity-card {
+    margin-top: var(--space-5);
+    margin-bottom: var(--comp-gap);
+    /* Align with .expanded-content-inner padding */
+    margin-left: var(--space-6);
+    margin-right: var(--space-6);
+    padding: var(--space-6);
+    
+    /* Dark theme - matching production */
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    
+    position: relative;
+    overflow: hidden;
+    transition: var(--transition-base);
+}
+
+.expanded-entity-card:hover {
+    border-color: var(--accent-cyan);
+}
+
+/* Entity Title Row - Name + Location inline */
+.expanded-entity-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.expanded-entity-card .expanded-event-title {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0;
+}
+
+.expanded-entity-location {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--fg-muted);
+    font-weight: 400;
+}
+
+.expanded-entity-card .expanded-event-description {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.7;
+}
+
+/* ============================================================================
+   INLINE ENTITY LINKS (Yellow bold text links in content)
+   ============================================================================ */
+.entity-link {
+    color: var(--accent-yellow);
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.entity-link:hover {
+    color: var(--accent-cyan);
+}
+
+/* ============================================================================
+   VENUE SECTION - Production style
+   ============================================================================ */
+.expanded-venue-section {
+    margin-top: var(--space-6);
+    margin-bottom: var(--space-6);
+    /* Align with .expanded-content-inner padding */
+    margin-left: var(--space-6);
+    margin-right: var(--space-6);
+    padding: var(--space-5);
+    background: var(--bg-tertiary);
+    border: 2px solid var(--accent-cyan);
+    border-radius: 0;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+    overflow: hidden;
+}
+
+/* Inline venue card - rendered inside Event Details table */
+.expanded-venue-section--inline {
+    margin: var(--space-4) 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding: var(--space-4);
+}
+
+/* Venue inline (key-value pair format) */
+.expanded-info-row--venue .expanded-info-value {
+    display: block;
+}
+
+.expanded-venue-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    padding: var(--space-3);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-cyan);
+    margin-top: 0.25em;
+    text-align: left; /* Left-justify venue card text */
+}
+
+.expanded-venue-name-inline {
+    font-family: var(--font-mono);
+    font-size: 1.1em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    text-align: left;
+    letter-spacing: 0.05em;
+}
+
+.expanded-venue-name {
+    font-family: var(--font-mono);
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5em;
+}
+
+.expanded-venue-info {
+    margin-top: 1em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+}
+
+.expanded-venue-info-item {
+    color: var(--fg-primary);
+    font-size: 0.95em;
+    line-height: 1.6;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.expanded-venue-address-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    cursor: pointer;
+    font-weight: 500;
+    transition: var(--transition-base);
+    border: 2px solid var(--accent-cyan);
+    padding: 0.3em 0.6em;
+    display: inline-block;
+}
+
+.expanded-venue-address-link:hover {
+    background: var(--accent-cyan);
+    color: white;
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2), 0 0 20px color-mix(in srgb, var(--accent-cyan) 50%, transparent);
+}
+
+.expanded-venue-url-link {
+    color: var(--accent-cyan);
+    text-decoration: none;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+}
+
+.expanded-venue-url-link:hover {
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   INLINE GENRE TAGS - Colorful rotating palette
+   Use inline-block to prevent justify from stretching word spacing inside tags
+   ============================================================================ */
+.expanded-genre-inline {
+    display: inline-block; /* Prevents justify from affecting internal spacing */
+    padding: 0.2em 0.5em;
+    margin-right: 0.4em;
+    border-radius: 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    letter-spacing: normal;
+    vertical-align: baseline;
+    border: 1px solid;
+    text-transform: lowercase;
+    word-spacing: normal; /* Reset any inherited word-spacing */
+    white-space: nowrap; /* Keep tag text together */
+}
+
+/* Rotating color palette for inline genre tags */
+.expanded-genre-inline:nth-of-type(6n+1) {
+    background: color-mix(in srgb, var(--accent-cyan) 15%, transparent);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-genre-inline:nth-of-type(6n+2) {
+    background: color-mix(in srgb, var(--accent-purple) 15%, transparent);
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-genre-inline:nth-of-type(6n+3) {
+    background: color-mix(in srgb, var(--accent-green) 15%, transparent);
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+}
+
+.expanded-genre-inline:nth-of-type(6n+4) {
+    background: color-mix(in srgb, var(--accent-yellow) 15%, transparent);
+    border-color: var(--accent-yellow);
+    color: var(--accent-yellow);
+}
+
+.expanded-genre-inline:nth-of-type(6n+5) {
+    background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.expanded-genre-inline:nth-of-type(6n) {
+    background: color-mix(in srgb, var(--accent-red) 15%, transparent);
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+/* ============================================================================
+   TAG HEADER - Clean minimal tags (production style)
+   ============================================================================ */
+.expanded-tag-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--space-2);
+}
+
+/* Hide the label - just show tags */
+.expanded-tag-header-label {
+    display: none;
+}
+
+/* Main page tags - clean simple style from production */
+.expanded-tag-header .expanded-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.4em 0.8em;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--fg-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    border-radius: 0;
+    white-space: nowrap;
+    transition: var(--transition-base);
+    box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Genre tags - cyan accent */
+.expanded-tag-header .expanded-tag--genre {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+}
+
+.expanded-tag-header .expanded-tag--genre:hover {
+    background: var(--accent-cyan);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(149, 230, 203, 0.4);
+}
+
+/* Vibe tags - purple accent */
+.expanded-tag-header .expanded-tag--vibe {
+    border-color: var(--accent-purple);
+    color: var(--accent-purple);
+}
+
+.expanded-tag-header .expanded-tag--vibe:hover {
+    background: var(--accent-purple);
+    color: var(--bg-primary);
+    box-shadow: 0 0 15px rgba(212, 191, 255, 0.4);
+}
+
+/* Divider after all tag headers */
+.expanded-content-inner > .expanded-tag-header:last-of-type {
+    margin-bottom: var(--space-4);
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* ============================================================================
+   URL MARQUEE (Scrolling/static URL display)
+   ============================================================================ */
+.url-marquee {
+    font-family: var(--font-mono);
+    font-size: 0.75em;
+    color: var(--fg-tertiary);
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin: var(--space-3) 0;
+}
+
+.url-marquee a {
+    color: var(--accent-cyan);
+    text-decoration: none;
+}
+
+.url-marquee a:hover {
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   ENTITY METADATA BAR (Single line: Type + Tags + Origin)
+   ============================================================================ */
+.expanded-entity-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--space-5);
+    padding-bottom: var(--space-4);
+    
+    /* Subtle device seam */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Type Badge - Engraved recessed indicator */
+.expanded-entity-type-badge {
+    font-family: var(--font-mono);
+    font-size: 0.65em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 8px 14px;
+    
+    /* Recessed into the surface */
+    background: linear-gradient(145deg, #0c0c0d, #111112);
+    color: #52525b;
+    border-radius: 0;
+    
+    /* Deep engraved effect */
+    box-shadow: 
+        inset 2px 2px 4px rgba(0, 0, 0, 0.8),
+        inset -1px -1px 2px rgba(255, 255, 255, 0.02),
+        0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+/* Origin - Clean technical text */
+.expanded-entity-meta-item {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    color: #a1a1aa;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.expanded-entity-meta-item--origin::before {
+    content: "●";
+    font-size: 0.5em;
+    color: #f97316; /* Braun orange accent */
+}
+
+/* Tags in metadata bar - Braun indicator style */
+.expanded-entity-meta .expanded-tag {
+    padding: 6px 12px;
+    font-size: 0.65em;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    border-radius: 0;
+    
+    /* Subtle raised indicator */
+    background: linear-gradient(145deg, #27272a, #1f1f22);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    box-shadow: 
+        1px 1px 2px rgba(0, 0, 0, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.expanded-entity-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1em;
+    margin-bottom: var(--space-4);
+}
+
+.expanded-entity-name {
+    font-family: var(--font-mono);
+    font-size: 1.4em;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.expanded-entity-type {
+    font-size: var(--font-size-xs);
+    color: var(--fg-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+
+/* ============================================================================
+   ENTITY REFERENCES (Simple inline anchor links to entity cards)
+   Clean, inline links that don't disrupt text flow
+   ============================================================================ */
+.entity-ref {
+    color: var(--accent-cyan);
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+    /* Inline element - flows naturally with text */
+}
+
+.entity-ref:hover {
+    color: var(--accent-green);
+    text-decoration: underline;
+}
+
+/* ============================================================================
+   DIVIDER (Horizontal Rule)
+   ============================================================================ */
+.expanded-divider {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: var(--comp-gap) 0;
+}
+
+/* ============================================================================
+   CODE BLOCKS
+   ============================================================================ */
+.expanded-code-block {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    padding: var(--space-4);
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    color: var(--fg-secondary);
+    margin: var(--comp-gap) 0;
+}
+
+.expanded-code-block code {
+    background: none;
+    padding: 0;
+    font-family: inherit;
+}
+
+/* ============================================================================
+   IMAGES
+   ============================================================================ */
+.expanded-image {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0;
+    margin: var(--comp-gap) 0;
+}
+
+/* ============================================================================
+   DEFAULT MARKDOWN ELEMENTS (Fallback styling)
+   ============================================================================ */
+.expanded-content-inner p {
+    color: var(--fg-secondary);
+    font-size: 0.95em;
+    line-height: 1.8;
+    margin-bottom: var(--comp-gap);
+}
+
+.expanded-content-inner ul,
+.expanded-content-inner ol {
+    color: var(--fg-secondary);
+    padding-left: 1.5em;
+    margin-bottom: var(--comp-gap);
+}
+
+.expanded-content-inner li {
+    margin-bottom: 0.5em;
+    line-height: 1.6;
+}
+
+.expanded-content-inner strong {
+    color: var(--fg-primary);
+    font-weight: 700;
+}
+
+/* ============================================================================
+   EMPHASIS WORDS - Bold + Rotating Color Palette
+   Uses production design system accent colors for visual variety
+   Applied to all em tags within the render target (main content + entity cards)
+   ============================================================================ */
+#render-target em {
+    font-style: normal !important; /* Override default italic */
+    font-weight: 700;
+    /* Default color - cyan */
+    color: var(--accent-cyan);
+}
+
+/* Rotating colors for emphasis words - matches production design system */
+#render-target em:nth-of-type(6n+1) {
+    color: var(--accent-cyan); /* #95e6cb */
+}
+
+#render-target em:nth-of-type(6n+2) {
+    color: var(--accent-purple); /* #d4bfff */
+}
+
+#render-target em:nth-of-type(6n+3) {
+    color: var(--accent-green); /* #8bd49c */
+}
+
+#render-target em:nth-of-type(6n+4) {
+    color: var(--accent-yellow); /* #ffcb6b */
+}
+
+#render-target em:nth-of-type(6n+5) {
+    color: var(--accent-blue); /* #59c2ff */
+}
+
+#render-target em:nth-of-type(6n) {
+    color: var(--accent-red); /* #f07178 */
+}
+
+/* ============================================================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================================================ */
+@media (max-width: 768px) {
+    #render-target {
+        margin: var(--space-2);
+        padding: var(--space-3);
+    }
+    
+    .expanded-content-inner {
+        padding: var(--space-4);
+    }
+    
+    .expanded-event-title {
+        font-size: var(--font-size-3xl);
+    }
+    
+    .expanded-info-row {
+        grid-template-columns: 80px minmax(0, 1fr);
+        gap: var(--space-3);
+    }
+    
+    .expanded-venue-section {
+        padding: var(--space-4);
+    }
+    
+    .expanded-artist-item {
+        padding: var(--space-3);
+    }
+}

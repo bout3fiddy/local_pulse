@@ -20,7 +20,12 @@
     <link rel="stylesheet" href="/static/css/main.css?v=5">
     <!-- Legacy view-specific styles (will be migrated to views/ folder) -->
     <link rel="stylesheet" href="/static/css/terminal.css?v=5">
-    <link rel="stylesheet" href="/static/css/expanded-poster.css?v=5">
+    <!-- Expanded Poster Card - Modular CSS (order matters) -->
+    <link rel="stylesheet" href="/static/css/expanded-poster/base.css?v=1">
+    <link rel="stylesheet" href="/static/css/expanded-poster/pulse-render.css?v=1">
+    <!-- Venue Search Modal (@venue feature) -->
+    <link rel="stylesheet" href="/static/css/pulse-editor/venue-search-modal.css?v=6">
+
     <!-- Cropper.js for image cropping -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <!-- GSAP for animations -->
@@ -179,6 +184,23 @@
     <!-- Supabase SDK for authentication -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
+    <!-- Pulse Script Renderer (Markdown parser + interpreter) -->
+    <script src="/static/js/pulse-script/vendor/marked.min.js"></script>
+    <script src="/static/js/pulse-script/primitives.js"></script>
+    <script src="/static/js/pulse-script/interpreter.js"></script>
+    <script src="/static/js/pulse-script/renderer.js"></script>
+
+    <!-- Utilities (URL helpers, autocomplete widgets) -->
+    <script src="/static/js/utils/url-utils.js"></script>
+    <script src="/static/js/utils/autocomplete.js"></script>
+
+    <!-- Pulse Editor utilities (@venue feature) -->
+    <script src="/static/js/pulse-editor/cursor-tracker.js"></script>
+    <script src="/static/js/pulse-editor/venue-autocomplete.js"></script>
+
+    <!-- Pulse Script Editor (split-view markdown editor) -->
+    <script src="/static/js/expanded-poster/pulse-editor.js"></script>
+    
     <!-- Server Configuration (JSON data, not executable) -->
     <script type="application/json" id="app-config">
 {
@@ -205,10 +227,9 @@
     
     <!-- Likes system (heart button) -->
     <script src="/static/js/likes.js"></script>
-    
-    <!-- Edit mode functionality -->
-    <script src="/static/js/edit-mode.js"></script>
-    
+
+
+
     <script src="/static/js/upload-modal.js"></script>
 </body>
 </html>

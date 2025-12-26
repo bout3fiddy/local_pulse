@@ -1,33 +1,177 @@
 """
-Enrichment Worker FastAPI Service
+Enrichment Pipeline API
 
-Purpose:
-    HTTP API for enrichment worker triggered by Cloud Tasks.
-    Processes pending posters on demand.
+Orchestrates the multi-stage poster enrichment pipeline:
+
+    Stage 1: Ingestion (handled by ingestion service)
+        - Poster image upload and validation
+        - Initial metadata extraction
+
+    Stage 2: Vision Analysis & Context Building
+        - LLM vision analysis of poster image
+        - Web scraping for event/venue information
+        - Context document generation
+        - Venue resolution via Google Places
+
+    Stage 3: Entity Enrichment
+        - Spotify data for artists/DJs
+        - Google Places data for venues
+        - Entity description generation
+        - Context document enrichment
+
+    Stage 4: PulseScript Compilation
+        - Transforms enriched context document into PulseScript markdown
+        - Produces frontend-ready structured content
+        - Final status: 'compiled'
+
+Endpoints:
+    - POST /pubsub-push: Full pipeline (Stages 2-4) triggered by Pub/Sub
+    - GET /health: Health check
 """
 
 import logging
+import os
+import secrets
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 
 from apps.enrichment.config import load_config
 from apps.enrichment.main import EnrichmentWorker
+from apps.shared.sentry_config import init_sentry
 
 logger = logging.getLogger(__name__)
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+
+
+def _get_pubsub_service_account() -> str:
+    """
+    Get the expected Pub/Sub service account email for OIDC verification.
+
+    The service account must be configured for each GCP project to prevent
+    authorization failures with confusing 403 errors.
+
+    @return: Service account email that Pub/Sub uses for OIDC tokens
+    @rtype: str
+    @raises HTTPException: 503 if service account is not configured
+    """
+    service_account = os.getenv("PUBSUB_SERVICE_ACCOUNT_EMAIL")
+    if not service_account:
+        # In production, this MUST be configured. Fail securely with clear message.
+        raise HTTPException(
+            status_code=503,
+            detail="PUBSUB_SERVICE_ACCOUNT_EMAIL environment variable not configured. "
+            "Set it to the Pub/Sub push subscription service account email for secure OIDC verification.",
+        )
+    return service_account
+
+
+def _get_pubsub_audience() -> str:
+    """
+    Get the expected audience for Pub/Sub OIDC token verification.
+
+    The audience must match the Cloud Run service URL that Pub/Sub is configured to push to.
+    This prevents token replay attacks where tokens issued for other services could be
+    used to invoke this endpoint.
+
+    @return: Expected audience (Cloud Run service URL)
+    @rtype: str
+    @raises HTTPException: 503 if audience is not configured
+    """
+    audience = os.getenv("PUBSUB_AUDIENCE")
+    if not audience:
+        # In production, this MUST be configured. Fail securely.
+        raise HTTPException(
+            status_code=503,
+            detail="PUBSUB_AUDIENCE environment variable not configured. "
+            "Set it to the Cloud Run service URL for secure OIDC verification.",
+        )
+    return audience
+
+
+async def verify_pubsub_token(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> bool:
+    """
+    Verify Pub/Sub push subscription OIDC JWT token.
+
+    Validates the JWT token sent by Google Pub/Sub push subscriptions.
+    Verifies the token signature, audience, issuer, and service account email.
+
+    Security: This function enforces strict audience validation to prevent token
+    replay attacks (CWE-287/CWE-345). Tokens issued for other services cannot be
+    used to invoke this endpoint.
+
+    @param authorization: Authorization header containing Bearer token
+    @return: True if valid
+    @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
+    """
+    if not authorization:
+        logger.warning("Missing Pub/Sub Authorization header")
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+
+    if not authorization.startswith("Bearer "):
+        logger.warning("Invalid Pub/Sub authorization format")
+        raise HTTPException(status_code=401, detail="Invalid authorization format")
+
+    token = authorization[7:]  # Remove "Bearer " prefix
+
+    try:
+        import google.auth.transport.requests
+        from google.oauth2 import id_token
+
+        # Get expected audience (Cloud Run service URL) - fails securely if not configured
+        expected_audience = _get_pubsub_audience()
+
+        # Verify the token with strict audience validation
+        # This prevents token replay attacks where tokens issued for other services
+        # (with the same service account) could be used to invoke this endpoint
+        request = google.auth.transport.requests.Request()
+        claims = id_token.verify_oauth2_token(token, request, audience=expected_audience)
+
+        # Verify issuer is Google
+        issuer = claims.get("iss", "")
+        if issuer not in ("accounts.google.com", "https://accounts.google.com"):
+            logger.warning(f"Invalid Pub/Sub token issuer: {issuer}")
+            raise HTTPException(status_code=403, detail="Invalid token issuer")
+
+        # Verify service account email matches expected
+        # Use constant-time comparison to prevent timing attacks (security best practice)
+        email = claims.get("email", "")
+        expected_email = _get_pubsub_service_account()
+        if not secrets.compare_digest(email, expected_email):
+            logger.warning(
+                f"Unexpected Pub/Sub service account: {email} (expected {expected_email})"
+            )
+            raise HTTPException(status_code=403, detail="Unauthorized service account")
+
+        # Optionally verify email is verified (defense in depth)
+        if not claims.get("email_verified", False):
+            logger.warning(f"Pub/Sub token email not verified: {email}")
+            raise HTTPException(status_code=403, detail="Email not verified")
+
+        logger.debug(f"Pub/Sub token verified for: {email}")
+        return True
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Pub/Sub token verification failed: {e}")
+        raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from e
+
+
+# Initialize Sentry for error tracking and performance monitoring
+init_sentry(service_name="enrichment-worker")
 
 # Create FastAPI app
 app = FastAPI(
-    title="Enrichment Worker API",
-    description="Background worker for poster enrichment triggered by Cloud Tasks",
-    version="1.0.0"
+    title="Enrichment Pipeline API",
+    description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and PulseScript compilation",
+    version="3.0.0",
 )
 
 # Global worker instance
@@ -38,7 +182,7 @@ _worker: Optional[EnrichmentWorker] = None
 async def startup():
     """Initialize worker on startup."""
     global _worker
-    
+
     logger.info("🚀 Initializing enrichment worker...")
     config = load_config()
     _worker = EnrichmentWorker(config)
@@ -54,521 +198,168 @@ async def shutdown():
         await _worker.shutdown()
 
 
-class ProcessRequest(BaseModel):
-    """Request model for process endpoint."""
-    poster_id: Optional[str] = None  # Optional - processes any pending if not specified
-
-
-class PreEnrichRequest(BaseModel):
-    """Request model for pre-enrich endpoint."""
-    poster_id: Optional[str] = None  # Optional - processes batch if not specified
-
-
-class DeepEnrichRequest(BaseModel):
-    """Request model for deep-enrich endpoint."""
-    poster_id: Optional[str] = None  # Optional - processes batch if not specified
-
-
-@app.post("/pre-enrich")
-async def pre_enrich_posters(request: PreEnrichRequest = PreEnrichRequest()):
-    """
-    Process pending posters for pre-enrichment (Stage 2).
-    
-    Builds Context Doc from websites, runs vision analysis, resolves venue.
-    Produces Preview Card data (NO entity descriptions - that's Stage 3).
-    """
-    if _worker is None:
-        raise HTTPException(status_code=503, detail="Worker not initialized")
-    
-    try:
-        from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
-        
-        processor = PreEnrichmentProcessor(_worker.db_pool, _worker.config)
-        
-        # If specific poster_id provided, process just that one
-        if request.poster_id:
-            logger.info(f"Processing pre-enrichment for poster_id={request.poster_id}")
-            result = await processor.process(request.poster_id)
-            
-            if result.success:
-                return {
-                    "status": "success",
-                    "poster_id": result.poster_id,
-                    "processing_time": result.processing_time,
-                    "entities_found": len(result.vision_result.get('entities', [])) if result.vision_result else 0,
-                    "venue_resolved": result.venue_data is not None
-                }
-            else:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Pre-enrichment failed: {result.error}"
-                )
-        
-        # Otherwise, process batch of pending_pre_enrichment posters
-        async with _worker.db_pool.acquire() as conn:
-            posters = await conn.fetch("""
-                SELECT poster_id
-                FROM posters
-                WHERE status = 'pending_pre_enrichment'
-                ORDER BY created_at ASC
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            """, _worker.config.batch_size)
-        
-        processed = 0
-        successful = 0
-        failed = 0
-        errors = []
-        
-        for poster_row in posters:
-            poster_id = str(poster_row['poster_id'])
-            result = await processor.process(poster_id)
-            
-            # Increment processed counter for all attempts (success or failure)
-            processed += 1
-            
-            if result.success:
-                successful += 1
-            else:
-                failed += 1
-                errors.append({
-                    "poster_id": poster_id,
-                    "error": result.error or "Unknown error"
-                })
-                # Mark as failed in database (acquire new connection for update)
-                async with _worker.db_pool.acquire() as update_conn:
-                    await update_conn.execute("""
-                        UPDATE posters
-                        SET status = 'failed', failed_reason = $1
-                        WHERE poster_id = $2
-                    """, result.error or "Unknown error", poster_id)
-        
-        return {
-            "status": "success",
-            "processed": processed,
-            "successful": successful,
-            "failed": failed,
-            "errors": errors
-        }
-            
-    except Exception as e:
-        logger.error(f"❌ Pre-enrichment processing failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/deep-enrich")
-async def deep_enrich_posters(request: DeepEnrichRequest = DeepEnrichRequest()):
-    """
-    Process posters for deep enrichment (Stage 3).
-    
-    Enriches Top 5 entities with caching, Spotify, and Google CSE.
-    """
-    if _worker is None:
-        raise HTTPException(status_code=503, detail="Worker not initialized")
-    
-    try:
-        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
-        
-        processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
-        
-        # If specific poster_id provided, process just that one
-        if request.poster_id:
-            logger.info(f"Processing deep enrichment for poster_id={request.poster_id}")
-            result = await processor.process(request.poster_id)
-            
-            if result.success:
-                return {
-                    "status": "success",
-                    "poster_id": result.poster_id,
-                    "entities_enriched": result.entities_enriched,
-                    "cache_hits": result.cache_hits,
-                    "cache_misses": result.cache_misses,
-                    "processing_time": result.processing_time
-                }
-            else:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Deep enrichment failed: {result.error}"
-                )
-        
-        # Otherwise, process batch of pending_deep_enrichment posters
-        # Also include 'enriched' posters that have completed Stage 2 but not Stage 3
-        # (Stage 2 sets status to 'enriched', but Stage 3 is optional polish)
-        async with _worker.db_pool.acquire() as conn:
-            posters = await conn.fetch("""
-                SELECT p.poster_id
-                FROM posters p
-                INNER JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.status IN ('pending_deep_enrichment', 'enriched')
-                  -- Must have completed Stage 2 (has vision_analysis)
-                  -- Skip if already deep-enriched (has non-venue entities with descriptions)
-                  -- Note: Venue entities don't get descriptions in Stage 3, so we check for non-venue entities
-                  AND NOT EXISTS (
-                      SELECT 1 FROM entities e 
-                      WHERE e.poster_id = p.poster_id 
-                      AND e.entity_type != 'venue'
-                      AND e.description IS NOT NULL 
-                      AND e.description != ''
-                      LIMIT 1
-                  )
-                ORDER BY p.created_at ASC
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            """, _worker.config.batch_size)
-        
-        processed = 0
-        successful = 0
-        failed = 0
-        total_cache_hits = 0
-        total_cache_misses = 0
-        errors = []
-        
-        for poster_row in posters:
-            poster_id = str(poster_row['poster_id'])
-            result = await processor.process(poster_id)
-            
-            processed += 1
-            
-            if result.success:
-                successful += 1
-                total_cache_hits += result.cache_hits
-                total_cache_misses += result.cache_misses
-            else:
-                failed += 1
-                errors.append({
-                    "poster_id": poster_id,
-                    "error": result.error or "Unknown error"
-                })
-                # Mark as failed in database
-                async with _worker.db_pool.acquire() as update_conn:
-                    await update_conn.execute("""
-                        UPDATE posters
-                        SET status = 'failed', failed_reason = $1
-                        WHERE poster_id = $2
-                    """, result.error or "Unknown error", poster_id)
-        
-        return {
-            "status": "success",
-            "processed": processed,
-            "successful": successful,
-            "failed": failed,
-            "total_cache_hits": total_cache_hits,
-            "total_cache_misses": total_cache_misses,
-            "errors": errors
-        }
-            
-    except Exception as e:
-        logger.error(f"❌ Deep enrichment processing failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.post("/process")
-async def process_posters(request: ProcessRequest = ProcessRequest()):
-    """
-    Process pending posters for enrichment (Stage 3).
-    
-    NEW: Uses pre-computed vision data from vision_analysis table.
-    Can be triggered by Cloud Tasks with specific poster_id,
-    or processes a batch of pending posters.
-    """
-    if _worker is None:
-        raise HTTPException(status_code=503, detail="Worker not initialized")
-    
-    try:
-        # Use DeepEnrichmentProcessor for Stage 3 enrichment
-        logger.info("Using DeepEnrichmentProcessor for enrichment")
-        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
-        
-        processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
-        
-        # Fetch posters with pending_enrichment status and completed vision
-        async with _worker.db_pool.acquire() as conn:
-            posters = await conn.fetch("""
-                SELECT p.poster_id
-                FROM posters p
-                JOIN vision_analysis v ON p.poster_id = v.poster_id
-                WHERE p.status = 'pending_enrichment'
-                ORDER BY p.processing_date ASC
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            """, _worker.config.batch_size)
-        
-        processed = 0
-        for poster_row in posters:
-            poster_id = str(poster_row['poster_id'])
-            result = await processor.process(poster_id, force=False)
-            
-            if result.success:
-                _worker.stats['successful'] += 1
-                processed += 1
-            else:
-                _worker.stats['failed'] += 1
-                await _worker.mark_failed(poster_id, result.error or "Unknown error")
-        
-        return {
-            "status": "success",
-            "processed": processed,
-            "stats": {
-                "successful": _worker.stats['successful'],
-                "failed": _worker.stats['failed']
-            }
-        }
-            
-    except Exception as e:
-        logger.error(f"❌ Processing failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
 @app.get("/health")
 async def health():
     """Health check endpoint."""
-    return {
-        "status": "healthy",
-        "worker_initialized": _worker is not None
-    }
-
-
-@app.post("/admin/update-statuses")
-async def update_statuses():
-    """
-    Admin endpoint to update all non-enriched posters to pending_enrichment status.
-    """
-    if _worker is None:
-        raise HTTPException(status_code=503, detail="Worker not initialized")
-    
-    try:
-        async with _worker.db_pool.acquire() as conn:
-            # Update all posters that aren't enriched to pending_enrichment
-            result = await conn.execute("""
-                UPDATE posters 
-                SET status = 'pending_enrichment'
-                WHERE status != 'enriched' OR status IS NULL
-            """)
-            
-            # Count pending
-            count = await conn.fetchval("""
-                SELECT COUNT(*) FROM posters WHERE status = 'pending_enrichment'
-            """)
-            
-            return {
-                "status": "success",
-                "updated": result.split()[-1] if result else "0",
-                "total_pending": count
-            }
-    except Exception as e:
-        logger.error(f"❌ Status update failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.get("/admin/posters/{poster_id}/costs")
-async def get_poster_costs(poster_id: str):
-    """
-    Admin endpoint to retrieve cost breakdown for a specific poster.
-    
-    Returns aggregated costs and detailed API call metrics.
-    """
-    if _worker is None:
-        raise HTTPException(status_code=503, detail="Worker not initialized")
-    
-    try:
-        async with _worker.db_pool.acquire() as conn:
-            # Get aggregated costs
-            cost_summary = await conn.fetchrow("""
-                SELECT 
-                    total_cost_usd,
-                    llm_cost_usd,
-                    cse_cost_usd,
-                    places_cost_usd,
-                    firecrawl_cost_usd,
-                    spotify_cost_usd,
-                    other_costs_usd,
-                    tokens_input_total,
-                    tokens_output_total,
-                    llm_calls_count,
-                    cse_calls_count,
-                    places_calls_count,
-                    firecrawl_calls_count,
-                    spotify_calls_count,
-                    other_calls_count,
-                    last_run_id,
-                    last_updated
-                FROM poster_costs
-                WHERE poster_id = $1
-            """, poster_id)
-            
-            # Get recent API call metrics (last 50)
-            call_metrics = await conn.fetch("""
-                SELECT 
-                    id,
-                    run_id,
-                    stage,
-                    provider,
-                    model,
-                    operation,
-                    tokens_input,
-                    tokens_output,
-                    queries_count,
-                    cost_usd,
-                    metadata,
-                    duration_ms,
-                    success,
-                    error_message,
-                    created_at
-                FROM api_call_metrics
-                WHERE poster_id = $1
-                ORDER BY created_at DESC
-                LIMIT 50
-            """, poster_id)
-            
-            if not cost_summary:
-                return {
-                    "poster_id": poster_id,
-                    "costs": None,
-                    "message": "No cost data found for this poster"
-                }
-            
-            # Format response
-            return {
-                "poster_id": poster_id,
-                "costs": {
-                    "total_cost_usd": float(cost_summary['total_cost_usd']),
-                    "breakdown": {
-                        "llm": {
-                            "cost_usd": float(cost_summary['llm_cost_usd']),
-                            "calls": cost_summary['llm_calls_count'],
-                            "tokens_input": cost_summary['tokens_input_total'],
-                            "tokens_output": cost_summary['tokens_output_total']
-                        },
-                        "google_cse": {
-                            "cost_usd": float(cost_summary['cse_cost_usd']),
-                            "calls": cost_summary['cse_calls_count']
-                        },
-                        "google_places": {
-                            "cost_usd": float(cost_summary['places_cost_usd']),
-                            "calls": cost_summary['places_calls_count']
-                        },
-                        "firecrawl": {
-                            "cost_usd": float(cost_summary['firecrawl_cost_usd']),
-                            "calls": cost_summary['firecrawl_calls_count']
-                        },
-                        "spotify": {
-                            "cost_usd": float(cost_summary['spotify_cost_usd']),
-                            "calls": cost_summary['spotify_calls_count']
-                        },
-                        "other": {
-                            "cost_usd": float(cost_summary['other_costs_usd']),
-                            "calls": cost_summary['other_calls_count']
-                        }
-                    },
-                    "last_run_id": str(cost_summary['last_run_id']) if cost_summary['last_run_id'] else None,
-                    "last_updated": cost_summary['last_updated'].isoformat() if cost_summary['last_updated'] else None
-                },
-                "recent_calls": [
-                    {
-                        "id": str(row['id']),
-                        "run_id": str(row['run_id']),
-                        "stage": row['stage'],
-                        "provider": row['provider'],
-                        "model": row['model'],
-                        "operation": row['operation'],
-                        "tokens_input": row['tokens_input'],
-                        "tokens_output": row['tokens_output'],
-                        "queries_count": row['queries_count'],
-                        "cost_usd": float(row['cost_usd']),
-                        "duration_ms": float(row['duration_ms']) if row['duration_ms'] else 0.0,
-                        "success": row['success'],
-                        "error_message": row['error_message'],
-                        "metadata": row['metadata'],
-                        "created_at": row['created_at'].isoformat() if row['created_at'] else None
-                    }
-                    for row in call_metrics
-                ]
-            }
-    except Exception as e:
-        logger.error(f"❌ Failed to retrieve cost data: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+    return {"status": "healthy", "worker_initialized": _worker is not None}
 
 
 @app.post("/pubsub-push")
-async def pubsub_push_handler(request: Request):
+async def pubsub_push_handler(
+    request: Request,
+    *,
+    _token_verified: bool = Depends(verify_pubsub_token),  # noqa: ARG001
+):
     """
-    Handle Pub/Sub push subscription messages.
-    
-    Triggers the 3-stage enrichment pipeline:
-    - Stage 2: Pre-enrichment (vision analysis, venue resolution)
-    - Stage 3: Deep enrichment (entity enrichment)
-    
+    Full Enrichment Pipeline (Stages 2-4).
+
+    Triggered by Pub/Sub push subscription after poster ingestion.
+    Requires Authorization header with OIDC Bearer token.
+
+    Pipeline:
+        Stage 2 - Vision Analysis & Context Building:
+            - LLM vision analysis of poster image
+            - Web scraping for event/venue information
+            - Context document generation
+            - Venue resolution via Google Places
+
+        Stage 3 - Entity Enrichment:
+            - Spotify data for artists/DJs
+            - Google Places data for venues
+            - Entity description generation
+
+        Stage 4 - PulseScript Compilation:
+            - Transforms context document into PulseScript markdown
+            - Produces frontend-ready structured content
+
+    Output: Compiled PulseScript stored in posters.compiled_pulse_script
+    Final status: 'compiled'
+
     Message format: {'message': {'attributes': {'poster_id': '<uuid>'}}}
     """
     if _worker is None:
         raise HTTPException(status_code=503, detail="Worker not initialized")
-    
+
     try:
         body = await request.json()
-        
+
         # Extract poster_id from Pub/Sub message attributes
-        poster_id = body.get('message', {}).get('attributes', {}).get('poster_id')
-        
+        poster_id = body.get("message", {}).get("attributes", {}).get("poster_id")
+
         if not poster_id:
             logger.warning("⚠️  Pub/Sub message missing poster_id attribute")
             return {"status": "ignored", "reason": "missing_poster_id"}
-        
+
         logger.info(f"📨 Received Pub/Sub message for poster_id={poster_id}")
-        
-        # Stage 2: Pre-enrichment
+
+        # Stage 2: Vision Analysis & Context Building
         from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+
         pre_processor = PreEnrichmentProcessor(_worker.db_pool, _worker.config)
         pre_result = await pre_processor.process(poster_id)
-        
+
         if not pre_result.success:
-            logger.error(f"❌ Pre-enrichment failed for {poster_id}: {pre_result.error}")
-            _worker.stats['failed'] += 1
-            return {"status": "failed", "poster_id": poster_id, "stage": "pre_enrichment", "error": pre_result.error}
-        
-        logger.info(f"✅ Pre-enrichment completed for {poster_id} ({pre_result.processing_time:.2f}s)")
-        
-        # Stage 3: Deep enrichment
+            logger.error(f"❌ Stage 2 failed for {poster_id}: {pre_result.error}")
+            _worker.stats["failed"] += 1
+            # Mark poster as failed in database so it's visible and won't be stuck
+            await _worker.mark_failed(poster_id, f"Stage 2 (vision_analysis): {pre_result.error}")
+            return {
+                "status": "failed",
+                "poster_id": poster_id,
+                "stage": "vision_analysis",
+                "error": pre_result.error,
+            }
+
+        logger.info(f"✅ Stage 2 completed for {poster_id} ({pre_result.processing_time:.2f}s)")
+
+        # Stage 3: Entity Enrichment
         from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+
         deep_processor = DeepEnrichmentProcessor(_worker.db_pool, _worker.config)
         deep_result = await deep_processor.process(poster_id)
-        
+
         if not deep_result.success:
-            logger.warning(f"⚠️  Deep enrichment failed for {poster_id}: {deep_result.error}")
-            # Still return partial success - poster has Stage 2 data
-            return {"status": "partial", "poster_id": poster_id, "stage": "deep_enrichment", "error": deep_result.error}
-        
-        logger.info(f"✅ Deep enrichment completed for {poster_id} ({deep_result.processing_time:.2f}s)")
-        
-        _worker.stats['successful'] += 1
-        
+            logger.warning(f"⚠️  Stage 3 failed for {poster_id}: {deep_result.error}")
+            _worker.stats["failed"] += 1
+            # Mark as failed - poster has Stage 2 data but enrichment incomplete
+            await _worker.mark_failed(
+                poster_id, f"Stage 3 (entity_enrichment): {deep_result.error}"
+            )
+            return {
+                "status": "partial",
+                "poster_id": poster_id,
+                "stage": "entity_enrichment",
+                "error": deep_result.error,
+            }
+
+        logger.info(f"✅ Stage 3 completed for {poster_id} ({deep_result.processing_time:.2f}s)")
+
+        # Stage 4: PulseScript Compilation
+        from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler
+
+        compiler = PulseScriptCompiler(_worker.db_pool, _worker.config)
+        compile_result = await compiler.compile(poster_id, force=True)
+
+        if not compile_result.success:
+            logger.warning(f"⚠️  Stage 4 failed for {poster_id}: {compile_result.error}")
+            _worker.stats["failed"] += 1
+            # Mark as failed - poster has enriched data but compilation incomplete
+            await _worker.mark_failed(poster_id, f"Stage 4 (compilation): {compile_result.error}")
+            return {
+                "status": "partial",
+                "poster_id": poster_id,
+                "stage": "compilation",
+                "error": compile_result.error,
+                "vision_time": pre_result.processing_time,
+                "enrichment_time": deep_result.processing_time,
+                "entities_enriched": deep_result.entities_enriched,
+            }
+
+        logger.info(f"✅ Stage 4 completed for {poster_id} ({compile_result.processing_time:.2f}s)")
+
+        _worker.stats["successful"] += 1
+
         return {
             "status": "success",
             "poster_id": poster_id,
-            "pre_enrichment_time": pre_result.processing_time,
-            "deep_enrichment_time": deep_result.processing_time,
-            "entities_enriched": deep_result.entities_enriched
+            "vision_time": pre_result.processing_time,
+            "enrichment_time": deep_result.processing_time,
+            "compilation_time": compile_result.processing_time,
+            "entities_enriched": deep_result.entities_enriched,
         }
-        
+
     except Exception as e:
         logger.error(f"❌ Pub/Sub handler error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.get("/")
 async def root():
-    """Root endpoint."""
+    """Root endpoint with pipeline documentation."""
     return {
-        "service": "Enrichment Worker API",
-        "version": "1.0.0",
-        "triggers": ["pubsub_push", "manual_process_api"],
+        "service": "Enrichment Pipeline API",
+        "version": "3.0.0",
+        "pipeline": {
+            "stage_1": {
+                "name": "Ingestion",
+                "description": "Poster upload and validation (handled by ingestion service)",
+            },
+            "stage_2": {
+                "name": "Vision Analysis & Context Building",
+                "description": "LLM vision analysis, web scraping, context document generation, venue resolution",
+            },
+            "stage_3": {
+                "name": "Entity Enrichment",
+                "description": "Spotify data, Google Places data, entity descriptions",
+            },
+            "stage_4": {
+                "name": "PulseScript Compilation",
+                "description": "Transform context document into frontend-ready PulseScript markdown",
+                "output_status": "compiled",
+            },
+        },
         "endpoints": {
-            "pre-enrich": "POST /pre-enrich (Stage 2 pre-enrichment)",
-            "deep-enrich": "POST /deep-enrich (Stage 3 deep enrichment)",
-            "pubsub-push": "POST /pubsub-push (auto-triggered by Pub/Sub)",
-            "process": "POST /process (manual batch trigger - Stage 3 legacy)",
-            "health": "GET /health",
-            "admin/update-statuses": "POST /admin/update-statuses",
-            "admin/posters/{poster_id}/costs": "GET /admin/posters/{poster_id}/costs"
-        }
+            "pubsub-push": "POST /pubsub-push - Full pipeline (Stages 2-4), triggered by Pub/Sub",
+            "health": "GET /health - Health check",
+        },
     }
-

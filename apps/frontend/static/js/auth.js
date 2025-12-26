@@ -33,7 +33,6 @@ async function initAuth() {
         }
         
         await initSupabase(config.supabaseUrl, config.supabaseAnonKey);
-        console.log('[Auth] Supabase initialized');
         return true;
     } catch (error) {
         console.error('[Auth] Failed to initialize:', error);
@@ -62,7 +61,6 @@ async function initSupabase(url, anonKey) {
     // Listen for auth state changes
     supabaseClient.auth.onAuthStateChange((event, session) => {
         currentUser = session?.user || null;
-        console.log(`[Auth] State change: ${event}`, currentUser?.email);
         notifyAuthStateChange(currentUser);
     });
     
@@ -101,7 +99,7 @@ async function initSupabase(url, anonKey) {
 async function signInWithGoogle() {
     // Use current origin for redirect (works for both localhost and production)
     const redirectUrl = window.location.origin;
-    console.log('[Auth] OAuth redirect URL:', redirectUrl);
+    // OAuth redirect URL constructed
     
     const { data, error } = await supabaseClient.auth.signInWithOAuth({
         provider: 'google',
@@ -149,13 +147,11 @@ async function getAccessToken() {
         }
         
         if (!session || !session.access_token) {
-            console.warn('⚠️ No active session');
             return null;
         }
         
         // Check if token is expired (with 5 minute buffer)
         if (session.expires_at && session.expires_at * 1000 < Date.now() + 5 * 60 * 1000) {
-            console.warn('⚠️ Token expired, refreshing...');
             // Try to refresh
             const { data: refreshData, error: refreshError } = await supabaseClient.auth.refreshSession();
             if (refreshError || !refreshData.session) {

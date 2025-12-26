@@ -160,7 +160,7 @@
                 const platform = this.dataset.platform;
                 const encodedText = encodeURIComponent(shareData.text);
                 const encodedUrl = encodeURIComponent(shareData.url);
-                const encodedTitle = encodeURIComponent(shareData.title);
+                const _encodedTitle = encodeURIComponent(shareData.title);
                 
                 let shareUrl = '';
                 

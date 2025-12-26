@@ -64,6 +64,9 @@ outputs/
 *.json
 !example/*.json
 !greptile.json
+!package.json
+!package-lock.json
+!.eslintrc.json
 batch_results.json
 temp_*
 tmp_*
@@ -144,8 +147,10 @@ docs/
 
 node_modules/
 design_prototype/*
+!design_prototype/pulse_script
 
 # Playwright
 test-results/
 playwright-report/
 playwright/.cache/
+supabase/

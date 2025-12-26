@@ -26,9 +26,7 @@
         return;
     }
     
-    // Set global variables
-    window.INGESTION_API_URL = config.ingestionApiUrl || 'https://ingestion-api-940133235587.europe-west1.run.app';
-    
-    console.log('[app-init] Ingestion API:', window.INGESTION_API_URL);
-    console.log('[app-init] Supabase URL:', config.supabaseUrl);
+    // Set global variables from server configuration
+    // Backend handles LOCAL_MODE detection and passes correct URL via app-config
+    window.INGESTION_API_URL = config.ingestionApiUrl;
 })();

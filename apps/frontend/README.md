@@ -219,7 +219,7 @@ The frontend is deployed as a **dynamic FastAPI service** on Cloud Run with `min
 ### Deploy to Cloud Run
 
 ```bash
-./deployment/deploy_frontend.sh
+./deploy/frontend.sh
 ```
 
 Key settings in the deploy script:

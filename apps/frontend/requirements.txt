@@ -9,8 +9,7 @@ python-multipart>=0.0.6,<1.0.0  # Required for file uploads (UploadFile)
 # Database
 asyncpg>=0.30.0,<1.0.0
 
-# Google Cloud
-google-cloud-storage>=2.10.0,<3.0.0
+# Google Cloud (Secret Manager for config loading)
 google-cloud-secret-manager>=2.16.0,<3.0.0
 
 # Configuration & Settings
@@ -28,4 +27,13 @@ supabase>=2.26.0,<3.0.0
 
 # HTTP client (needed by GooglePlacesExtractor in edit routes)
 requests>=2.31.0,<3.0.0
+
+# Image validation (needed by image_validator.py in edit routes)
+Pillow>=10.0.0,<12.0.0
+
+# Error tracking and monitoring
+sentry-sdk[fastapi]>=1.40.0,<3.0.0
+
+# Security - HTML sanitization for XSS prevention
+bleach>=6.0.0,<7.0.0
 

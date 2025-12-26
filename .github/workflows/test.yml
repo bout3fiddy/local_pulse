@@ -1,4 +1,4 @@
-name: Tests
+name: Code Quality & Tests
 
 on:
   push:
@@ -7,9 +7,54 @@ on:
     branches: [main, develop]
 
 jobs:
+  lint-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+      
+      - name: Install dependencies
+        run: poetry install
+      
+      - name: Run Ruff check
+        run: poetry run ruff check . --ignore=E501
+      
+      - name: Run Ruff format check
+        run: poetry run ruff format --check .
+      
+      - name: Run MyPy
+        run: poetry run mypy apps/ || true  # Allow failures for now, but still report issues
+      
+      - name: Run Vulture (dead code detection)
+        run: poetry run vulture apps/ --min-confidence 80 || true
+
+  lint-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+      
+      - name: Install dependencies
+        run: npm install
+      
+      - name: Run ESLint
+        run: npm run lint:js
+
   test:
     runs-on: ubuntu-latest
-
+    needs: [lint-python, lint-js]
+    
     env:
       GCP_PROJECT_ID: test-project-id
       GCS_BUCKET_NAME: test-bucket
@@ -35,15 +80,14 @@ jobs:
       - name: Test imports
         run: |
           poetry run python -c "
-          import local_pulse
+          import apps
           print('✅ Module imports successfully')
-          from local_pulse.services.query_parser import parse_conversational_query
-          print('✅ Services import successfully')
+          from apps.shared import image_ingestor
+          print('✅ Shared modules import successfully')
           "
 
       - name: Run tests
         run: |
-          poetry run python -m pytest tests/unit/test_core_simple.py \
-            tests/unit/services/test_query_parser_functional.py \
-            tests/unit/services/test_conversational_responses_functional.py \
-            --tb=short --disable-warnings -q
+          poetry run python -m pytest tests/ \
+            --tb=short --disable-warnings -q \
+            --ignore=tests/visual/

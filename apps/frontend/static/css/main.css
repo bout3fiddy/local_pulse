@@ -30,6 +30,8 @@
 @import 'design-system/components/_header.css';
 @import 'design-system/components/_modals.css';
 @import 'design-system/components/_poster-card.css';
+@import 'design-system/components/_autocomplete.css';
+@import 'design-system/components/_split-editor.css';
 
 /* === 4. LAYOUTS === */
 @import 'design-system/layouts/_grid.css';

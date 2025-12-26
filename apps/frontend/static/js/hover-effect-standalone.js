@@ -12,8 +12,6 @@
 (function() {
     'use strict';
     
-    console.log('🚀 Hover effect script loading...');
-    
     // Check dependencies
     if (typeof gsap === 'undefined') {
         console.error('❌ GSAP not loaded!');
@@ -23,8 +21,6 @@
         console.error('❌ SplitType not loaded!');
         return;
     }
-    
-    console.log('✅ Dependencies loaded (GSAP & SplitType)');
     
     // Character pool for random substitution
     const lettersAndSymbols = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', '!', '@', '#', '$', '%', '^', '&', '*', '-', '_', '+', '=', ';', ':', '<', '>', ','];
@@ -159,11 +155,8 @@
      */
     function init() {
         try {
-            console.log('🎯 Initializing hover effects...');
-            
             // Find all hover groups
             const hoverGroups = document.querySelectorAll('.hover-group');
-            console.log(`   Found ${hoverGroups.length} hover groups`);
             
             hoverGroups.forEach(group => {
                 const targets = Array.from(group.querySelectorAll('.hover-effect'))
@@ -177,7 +170,6 @@
             
             // Find standalone hover effects
             const standaloneEffects = document.querySelectorAll('.hover-effect:not(.hover-group .hover-effect)');
-            console.log(`   Found ${standaloneEffects.length} standalone effects`);
             
             // Cooldown tracking for hero title (1 minute = 60000ms)
             const heroTitleCooldown = 60000; // 1 minute in milliseconds
@@ -210,8 +202,6 @@
                     animator.animate();
                 });
             });
-            
-            console.log('✅ Hover effects initialized successfully!');
         } catch (error) {
             console.error('❌ Error initializing hover effects:', error);
         }
