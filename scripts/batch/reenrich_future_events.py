@@ -8,8 +8,9 @@ This script:
 3) Compiles Pulse Script for each poster
 
 Usage:
-    python scripts/batch/reenrich_future_events.py
-    python scripts/batch/reenrich_future_events.py --limit 5   # Process max 5 posters
+    python scripts/batch/reenrich_future_events.py              # Uses staging DB
+    python scripts/batch/reenrich_future_events.py --prod       # Uses production DB
+    python scripts/batch/reenrich_future_events.py --limit 5    # Process max 5 posters
     python scripts/batch/reenrich_future_events.py --compile-only  # Skip enrichment, just compile
 """
 
@@ -30,11 +31,24 @@ if TYPE_CHECKING:
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-# Set LOCAL_MODE before importing
-os.environ["LOCAL_MODE"] = "true"
+from dotenv import load_dotenv
+load_dotenv()
 
-# Import database first - other imports done lazily after pool creation
-from apps.ingestion.core.database import get_database_pool
+
+def setup_environment(use_prod: bool) -> None:
+    """Configure environment for staging or production database."""
+    os.environ['LOCAL_MODE'] = 'true'
+    
+    if use_prod:
+        prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
+        if not prod_url:
+            print("❌ SUPABASE_DATABASE_URL_PROD not found in environment")
+            print("   Add it to your .env file to use --prod flag")
+            sys.exit(1)
+        os.environ['SUPABASE_DATABASE_URL'] = prod_url
+        print("🔴 Using PRODUCTION database")
+    else:
+        print("🟡 Using STAGING database")
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -128,12 +142,12 @@ async def process_poster(
         return False, str(e)
 
 
-async def main():
-    """Main entry point."""
+def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Re-enrich future events and compile Pulse Scripts",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    parser.add_argument("--prod", action="store_true", help="Use production database")
     parser.add_argument(
         "--limit",
         type=int,
@@ -150,7 +164,15 @@ async def main():
         action="store_true",
         help="Show what would be processed without actually running",
     )
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+async def main():
+    args = get_args()
+    setup_environment(args.prod)
+    
+    # Lazy import after environment setup
+    from apps.ingestion.core.database import get_database_pool
 
     logger.info("=" * 80)
     logger.info("RE-ENRICH FUTURE EVENTS AND COMPILE PULSE SCRIPTS")
