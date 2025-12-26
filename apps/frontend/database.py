@@ -1713,7 +1713,7 @@ class Database:
                 AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY
                     CASE WHEN p.search_blob->>'event_datetime' IS NOT NULL
-                         THEN (p.search_blob->>'event_datetime')::timestamp
+                         THEN (p.search_blob->>'event_datetime')::timestamptz
                          ELSE p.enriched_at
                     END DESC
             """,
