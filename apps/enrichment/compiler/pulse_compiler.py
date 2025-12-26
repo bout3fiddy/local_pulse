@@ -18,6 +18,7 @@ Design Decisions:
     - Output is raw Markdown that the frontend interpreter renders
 """
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -26,13 +27,13 @@ from typing import Optional
 
 import asyncpg
 
+from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 
 logger = logging.getLogger(__name__)
 
-# Compiler model - Gemini 3 Flash provides best quality for this task
-COMPILER_MODEL = "google/gemini-3-flash-preview"
+# Compiler uses config.text_model (default: google/gemini-3-flash-preview)
 COMPILER_TEMPERATURE = 0.3
 
 # Load prompt from file
@@ -78,17 +79,17 @@ class PulseScriptCompiler:
         self.db_pool = db_pool
         self.config = config
 
-        # Initialize LLM client with compiler-specific model
+        # Initialize LLM client with text model from config
         self.openrouter_client = OpenRouterClient(
             api_key=config.openrouter_api_key,
-            model=COMPILER_MODEL,
+            model=config.text_model,
         )
 
         # Load compiler prompt
         self.system_prompt = self._load_prompt()
 
         logger.info("🎨 Pulse Script Compiler initialized")
-        logger.info(f"   Model: {COMPILER_MODEL}")
+        logger.info(f"   Model: {config.text_model}")
         logger.info(f"   Prompt: {len(self.system_prompt)} chars")
 
     def _load_prompt(self) -> str:
@@ -182,10 +183,8 @@ class PulseScriptCompiler:
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 
-            # Store to database
             await self._store_pulse_script(poster_id, pulse_script)
-
-            # Update status
+            await self._store_search_blob(poster_id, pulse_script)
             await self._update_poster_status(poster_id, "compiled")
 
             processing_time = time.time() - start_time
@@ -301,6 +300,24 @@ class PulseScriptCompiler:
             await conn.execute(query, pulse_script, poster_id)
 
         logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
+
+    async def _store_search_blob(self, poster_id: str, pulse_script: str) -> None:
+        search_blob = extract_search_blob(pulse_script)
+        if not search_blob or not search_blob.get("title"):
+            logger.warning(f"Could not extract search_blob for poster_id={poster_id}")
+            return
+
+        query = """
+            UPDATE posters
+            SET search_blob = $1::jsonb, updated_at = NOW()
+            WHERE poster_id = $2
+        """
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, json.dumps(search_blob), poster_id)
+
+        logger.info(
+            f"   Stored search_blob: title='{search_blob.get('title')}', city='{search_blob.get('venue_city')}'"
+        )
 
     async def _update_poster_status(self, poster_id: str, status: str) -> None:
         """

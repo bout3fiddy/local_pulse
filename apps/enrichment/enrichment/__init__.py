@@ -5,8 +5,7 @@ Purpose:
     Provides enrichment functionality using LLM consolidation.
 
 Critical Components:
-    - EnrichmentConsolidator: LLM-based enrichment validation
-    - EventDescriptionEnhancer: Rich event description synthesis
+    - EnrichmentConsolidator: LLM-based enrichment validation (DEPRECATED - kept for backwards compatibility)
 
 Navigation Guide:
     Production code uses PreEnrichmentProcessor and DeepEnrichmentProcessor.
@@ -14,16 +13,18 @@ Navigation Guide:
 
 Design Decisions:
     - Reads pre-computed vision data from database (no re-run)
-    - LLM validates enrichment quality (filters bad results)
-    - Direct provider calls (Spotify, Exa, Google Places)
+    - Spotify and Google Places enrichment go directly to context_document
+    - Compiler handles all LLM-based synthesis from context_document
 
 Dependencies:
     - Used by: enrichment_worker (production), testing scripts
-    - Depends on: extractors (Spotify, Exa, Google Places), core (OpenRouter)
-    - External: Spotify API, Exa API, Google Places API
+    - Depends on: extractors (Spotify, Google Places), core (OpenRouter)
+    - External: Spotify API, Google Places API
 """
 
 import logging
+
+from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -33,7 +34,6 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 __all__ = [
-    # Production enrichment utilities
+    # Legacy - kept for backwards compatibility but no longer used in pipeline
     "EnrichmentConsolidator",
-    "EventDescriptionEnhancer",
 ]

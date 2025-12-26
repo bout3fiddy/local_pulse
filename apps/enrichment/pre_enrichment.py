@@ -46,7 +46,7 @@ from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.prompts.vision_prompt import build_vision_prompt
-from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_website
+from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 from apps.enrichment.utils.pricing_utils import normalize_pricing
 from apps.shared.constants import (
@@ -429,19 +429,19 @@ class PreEnrichmentProcessor:
                 processing_time=processing_time,
             )
 
+            # DEPRECATED: Events table writes disabled - using search_blob on posters table instead
             # Step 7b: Store events from vision_analysis to events table
-            logger.info("💾 Step 7b: Storing events to events table...")
-            await self._store_events_from_vision(poster_id, vision_result.get("events", []))
+            # logger.info("💾 Step 7b: Storing events to events table...")
+            # await self._store_events_from_vision(poster_id, vision_result.get("events", []))
 
             # Step 7c: Link events to series if detected
-            logger.info("🔗 Step 7c: Linking events to series...")
-            # Get venue entity from stored entities (venue was stored earlier)
-            stored_venue_entity = None
-            if venue_entity:
-                stored_venue_entity = venue_entity
-            await self._link_events_to_series(
-                poster_id, vision_result.get("events", []), stored_venue_entity
-            )
+            # logger.info("🔗 Step 7c: Linking events to series...")
+            # stored_venue_entity = None
+            # if venue_entity:
+            #     stored_venue_entity = venue_entity
+            # await self._link_events_to_series(
+            #     poster_id, vision_result.get("events", []), stored_venue_entity
+            # )
 
             # Step 8: Register new event type if created
             vision_context = vision_result.get("vision_context", {})
@@ -526,9 +526,8 @@ class PreEnrichmentProcessor:
         """
         Scrape and synthesize website content from available URLs.
 
-        Scrapes all user-provided URLs and QR-detected URL, synthesizes into content.
-        This content is later combined with vision analysis to build the
-        comprehensive Context Document.
+        Uses BATCHED synthesis: all URLs are scraped first, then synthesized
+        in a SINGLE LLM call (cost optimization - 1 call instead of N).
 
         @param user_urls: List of user-provided website URLs
         @type user_urls: Optional[List[str]]
@@ -537,63 +536,42 @@ class PreEnrichmentProcessor:
         @return: Synthesized website content
         @rtype: str
         """
-        parts = []
-        scraped_urls = set()
+        # Collect all URLs to scrape
+        all_urls = []
 
-        # Scrape all user-provided URLs
         if user_urls:
-            for i, url in enumerate(user_urls):
-                if not url or not url.strip():
-                    continue
-                url = url.strip()
-                logger.info(f"   Scraping user URL [{i + 1}/{len(user_urls)}]: {url}")
-                try:
-                    content = await scrape_and_synthesize_website(
-                        url=url,
-                        poster_text="",  # Not available yet
-                        vision_context={},
-                        api_key=self.config.openrouter_api_key,
-                        model=self.config.multimodal_model,
-                        poster_id=poster_id,
-                        run_id=run_id,
-                        stage=stage,
-                    )
-                    if content:
-                        parts.append(f"FROM USER URL ({url}):\n{content}")
-                        logger.info(f"   ✅ Scraped {len(content)} characters")
-                        scraped_urls.add(url.lower())
-                except Exception as e:
-                    # SAFE TO CONTINUE: Website scraping is optional - context doc can be built
-                    # from other URLs or poster text alone. Log and continue without this URL content.
-                    logger.warning(f"   ⚠️  Failed to scrape user URL {url}: {e}")
-                    # Don't re-raise - continue building context doc from other sources
+            for url in user_urls:
+                if url and url.strip():
+                    all_urls.append(url.strip())
 
-        # Scrape QR-detected URL (if different from any user URL)
-        if qr_url:
-            qr_url_lower = qr_url.lower()
-            if qr_url_lower not in scraped_urls:
-                logger.info(f"   Scraping QR URL: {qr_url}")
-                try:
-                    content = await scrape_and_synthesize_website(
-                        url=qr_url,
-                        poster_text="",
-                        vision_context={},
-                        api_key=self.config.openrouter_api_key,
-                        model=self.config.multimodal_model,
-                        poster_id=poster_id,
-                        run_id=run_id,
-                        stage=stage,
-                    )
-                    if content:
-                        parts.append(f"FROM QR CODE:\n{content}")
-                        logger.info(f"   ✅ Scraped {len(content)} characters")
-                except Exception as e:
-                    # SAFE TO CONTINUE: QR URL scraping is optional - context doc can be built
-                    # from user URLs or poster text alone. Log and continue without QR URL content.
-                    logger.warning(f"   ⚠️  Failed to scrape QR URL: {e}")
-                    # Don't re-raise - continue building context doc from other sources
+        if qr_url and qr_url.strip():
+            all_urls.append(qr_url.strip())
 
-        return "\n\n".join(parts)
+        if not all_urls:
+            return ""
+
+        logger.info(f"🔄 Batch scraping {len(all_urls)} URL(s)")
+
+        try:
+            # Use batched synthesis: scrape all URLs, then ONE LLM call
+            content = await scrape_and_synthesize_websites(
+                urls=all_urls,
+                api_key=self.config.openrouter_api_key,
+                model=self.config.text_model,  # Use text model for synthesis
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+            if content:
+                logger.info(f"   ✅ Scraped {len(content)} characters from {len(all_urls)} URL(s)")
+            return content
+
+        except Exception as e:
+            # SAFE TO CONTINUE: Website scraping is optional - context doc can be built
+            # from poster text alone. Log and continue without URL content.
+            logger.warning(f"   ⚠️  Batch scraping failed: {e}")
+            return ""
 
     async def _run_vision_analysis(
         self,

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.frontend.api.auth import verify_auth_token
 from apps.frontend.config import get_google_places_api_key, get_settings
@@ -618,6 +619,7 @@ async def update_pulse_script(
     Update the Pulse Script for a poster.
 
     Sanitizes input to prevent stored XSS attacks.
+    Re-extracts search_blob from the updated Pulse Script for efficient querying.
 
     @type poster_id: str
     @param poster_id: UUID of the poster
@@ -645,22 +647,28 @@ async def update_pulse_script(
             log_context=f"poster_id={poster_id}, user={user_email}",
         )
 
+        # Re-extract search_blob from the updated Pulse Script
+        # This ensures filtering/search data stays in sync with the pulse script
+        search_blob = extract_search_blob(sanitized_script)
+
         async with db.pool.acquire() as conn:
             await conn.execute(
                 """
                 UPDATE posters
                 SET compiled_pulse_script = $1,
-                    last_edited_by = $2,
+                    search_blob = $2::jsonb,
+                    last_edited_by = $3,
                     last_edited_at = NOW(),
                     updated_at = NOW()
-                WHERE poster_id = $3
+                WHERE poster_id = $4
                 """,
                 sanitized_script,
+                json.dumps(search_blob),
                 user_email,
                 poster_id,
             )
 
-        logger.info(f"✅ Updated Pulse Script for poster {poster_id} by {user_email}")
+        logger.info(f"✅ Updated Pulse Script + search_blob for poster {poster_id} by {user_email}")
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
 
     except HTTPException:
