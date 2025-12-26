@@ -46,6 +46,8 @@ from apps.shared.constants import (
     MIN_MEANINGFUL_DESCRIPTION_LENGTH,
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
+    SPOTIFY_ID_MAX_LENGTH,
+    SPOTIFY_ID_MIN_LENGTH,
 )
 from apps.shared.entity_types import EntityType
 
@@ -781,16 +783,14 @@ class DeepEnrichmentProcessor:
         # Extract artist ID portion
         artist_id = url[len(prefix) :].split("?")[0].split("/")[0]
 
-        # Spotify artist IDs are 22-character base62 strings (alphanumeric only)
-        # Be slightly flexible: accept 20-24 chars to handle edge cases
-        if not artist_id or len(artist_id) < 20 or len(artist_id) > 24:
+        if (
+            not artist_id
+            or len(artist_id) < SPOTIFY_ID_MIN_LENGTH
+            or len(artist_id) > SPOTIFY_ID_MAX_LENGTH
+        ):
             return False
 
-        # Must be alphanumeric (base62)
-        if not artist_id.isalnum():
-            return False
-
-        return True
+        return artist_id.isalnum()
 
     async def _run_enrichment_providers(
         self,
