@@ -255,40 +255,9 @@ class DeepEnrichmentProcessor:
 
                 enriched_entities.append(enriched_entity)
 
-            # Step 3b: Enrich event-type entities separately (for description merging, not storage)
-            enriched_event_type_entities = []
-            if event_type_entities:
-                logger.info(
-                    f"   Enriching {len(event_type_entities)} event-type entities "
-                    f"for description merging"
-                )
-                for entity in event_type_entities:
-                    entity_name = entity["name"]
-                    entity_type = entity["entity_type"]
-
-                    logger.info(f"   Processing event-type entity: {entity_name}")
-
-                    # Enrich with cache check (unless force mode)
-                    enriched_data = await self._enrich_with_cache(
-                        entity,
-                        region,
-                        location_hint,
-                        user_provided_urls=user_provided_urls,
-                        poster_id=poster_id,
-                        run_id=run_id,
-                        stage=stage,
-                        force=force,
-                        search_context=search_context,
-                    )
-
-                    # Store enriched event-type entity
-                    # (for merging, not for storage as regular entity)
-                    enriched_event_type_entity = {
-                        "name": entity_name,
-                        "entity_type": entity_type,
-                        "description": enriched_data.get("description", ""),
-                    }
-                    enriched_event_type_entities.append(enriched_event_type_entity)
+            # NOTE: Event-type entity enrichment removed - the results were never used
+            # because the code that merged descriptions into events (lines 299-306) is disabled.
+            # See: DEPRECATED comment below about events table writes.
 
             # Get context document for Spotify section appending
             context_document = vision_data.get("context_document", "")
