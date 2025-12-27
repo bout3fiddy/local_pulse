@@ -1,0 +1,1138 @@
+@import "tailwindcss";
+
+/*
+ * Local Pulse Design System - Tailwind v4
+ * 
+ * Architecture:
+ * 1. @theme - Design tokens
+ * 2. @font-face - Font declarations
+ * 3. @keyframes - Animations
+ * 4. @utility - Custom utilities
+ * 5. @layer components - Complex visual patterns only
+ */
+
+/* ========================================
+   DESIGN TOKENS
+   ======================================== */
+
+@theme {
+  /* Background colors (dark to light) */
+  --color-bg-primary: #0a0e14;
+  --color-bg-secondary: #151922;
+  --color-bg-tertiary: #1f2430;
+  
+  /* Foreground colors (light to dark) */
+  --color-fg-primary: #e6e1cf;
+  --color-fg-secondary: #b8b4a3;
+  --color-fg-tertiary: #707a8c;
+  --color-fg-muted: #555b66;
+  
+  /* Accent colors */
+  --color-accent-primary: #8bd49c;
+  --color-accent-primary-dim: rgba(139, 212, 156, 0.2);
+  --color-accent-primary-glow: rgba(139, 212, 156, 0.5);
+  --color-accent-green: #8bd49c;
+  --color-accent-blue: #59c2ff;
+  --color-accent-yellow: #ffcb6b;
+  --color-accent-red: #f07178;
+  --color-accent-cyan: #95e6cb;
+  --color-accent-cyan-glow: rgba(149, 230, 203, 0.4);
+  --color-accent-cyan-dim: rgba(149, 230, 203, 0.2);
+  
+  /* Utility colors */
+  --color-border: #2d3640;
+  
+  /* Dynamic palette (event type colors) */
+  --color-palette-cyan: #06b6d4;
+  --color-palette-green: #10b981;
+  --color-palette-amber: #f59e0b;
+  --color-palette-orange: #f97316;
+  --color-palette-pink: #ec4899;
+  --color-palette-blue: #3b82f6;
+  --color-palette-yellow: #eab308;
+  --color-palette-red: #ef4444;
+  --color-palette-teal: #14b8a6;
+  --color-palette-violet: #a855f7;
+  --color-palette-rose: #f43f5e;
+  --color-palette-lime: #84cc16;
+  --color-palette-sky: #0ea5e9;
+  --color-palette-indigo: #6366f1;
+  --color-palette-emerald: #22c55e;
+  --color-palette-fuchsia: #d946ef;
+  --color-palette-slate: #64748b;
+  
+  /* Glass effects */
+  --color-glass-bg: rgba(0, 0, 0, 0.75);
+  --color-glass-tag: rgba(0, 0, 0, 0.4);
+  --color-glass-border: rgba(82, 82, 82, 1);
+  
+  /* Typography */
+  --font-mono: "Berkeley Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  
+  --text-2xs: 0.7rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.85rem;
+  --text-base: 0.9rem;
+  --text-md: 0.95rem;
+  --text-lg: 1rem;
+  --text-xl: 1.1rem;
+  --text-2xl: 1.2rem;
+  --text-3xl: 1.5rem;
+  --text-4xl: 1.8rem;
+  
+  /* Spacing (8px baseline grid) */
+  --spacing-0: 0;
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.5rem;
+  --spacing-6: 2rem;
+  --spacing-8: 3rem;
+  --spacing-10: 4rem;
+  
+  /* Border Radius */
+  --radius-none: 0;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  
+  /* Transitions */
+  --transition-fast: 150ms;
+  --transition-base: 200ms;
+  --transition-slow: 300ms;
+  
+  /* Z-Index */
+  --z-base: 1;
+  --z-dropdown: 50;
+  --z-header: 100;
+  --z-overlay: 9000;
+  --z-modal: 10000;
+  
+  /* Component tokens */
+  --aspect-poster: 2 / 3;
+  
+  /* Shadows */
+  --shadow-glow-primary: 0 0 20px 5px rgba(139, 212, 156, 0.3);
+  --shadow-glow-cyan: 0 0 20px 5px rgba(149, 230, 203, 0.3);
+  --shadow-brutal: 4px 4px 0 rgba(0, 0, 0, 0.3);
+  --shadow-brutal-sm: 2px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-brutal-hover: 2px 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* ========================================
+   FONT FACES
+   ======================================== */
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('/fonts/BerkeleyMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('/fonts/BerkeleyMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ========================================
+   ANIMATIONS
+   ======================================== */
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 212, 156, 0.4); }
+  50% { box-shadow: 0 0 20px 5px rgba(139, 212, 156, 0.2); }
+}
+
+/* ========================================
+   CUSTOM UTILITIES
+   ======================================== */
+
+@utility glow-primary {
+  box-shadow: var(--shadow-glow-primary);
+}
+
+@utility glow-cyan {
+  box-shadow: var(--shadow-glow-cyan);
+}
+
+@utility aspect-poster {
+  aspect-ratio: var(--aspect-poster);
+}
+
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ========================================
+   COMPONENT LAYER - Complex Visual Patterns
+   ======================================== */
+
+@layer components {
+  /* ------------------------------------------
+     Base Button Variants
+     ------------------------------------------ */
+  .btn-primary {
+    @apply inline-flex items-center justify-center px-4 py-2 
+           bg-accent-primary text-bg-primary font-mono font-semibold
+           border border-accent-primary rounded-none
+           transition-all duration-200
+           hover:bg-transparent hover:text-accent-primary;
+  }
+  
+  .btn-secondary {
+    @apply inline-flex items-center justify-center px-4 py-2 
+           bg-transparent text-fg-primary font-mono font-semibold
+           border border-border rounded-none
+           transition-all duration-200
+           hover:border-accent-primary hover:text-accent-primary;
+  }
+  
+  .btn-ghost {
+    @apply inline-flex items-center justify-center px-4 py-2 
+           bg-transparent text-fg-secondary font-mono
+           border-none rounded-none
+           transition-all duration-200
+           hover:text-fg-primary;
+  }
+
+  /* ------------------------------------------
+     Filter Tag System
+     ------------------------------------------ */
+  .filter-tag {
+    @apply inline-flex items-center justify-center h-9 px-3
+           bg-black/40 border border-border rounded-none
+           text-fg-secondary text-sm font-semibold font-mono
+           tracking-wide whitespace-nowrap cursor-pointer
+           transition-all duration-200;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+  
+  .filter-tag:hover {
+    @apply border-accent-cyan text-accent-cyan bg-bg-secondary -translate-y-px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+  
+  .filter-tag-active {
+    @apply bg-accent-cyan border-accent-cyan text-bg-primary;
+  }
+  
+  .filter-tag-active:hover {
+    @apply bg-accent-cyan text-bg-primary -translate-y-px;
+  }
+  
+  .filter-tag-accent {
+    @apply border-accent-cyan text-accent-cyan;
+  }
+  
+  .filter-tag-primary {
+    @apply border-accent-primary text-accent-primary;
+  }
+  
+  .filter-tag-primary:hover {
+    @apply bg-accent-primary border-accent-primary text-bg-primary;
+    box-shadow: 0 0 20px rgba(139, 212, 156, 0.4);
+  }
+
+  /* ------------------------------------------
+     Dropdown System
+     ------------------------------------------ */
+  .dropdown {
+    @apply absolute top-full left-0 mt-1 min-w-[150px]
+           bg-bg-secondary border border-border z-50
+           flex flex-col;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+  
+  .dropdown-option {
+    @apply px-4 py-2.5 bg-transparent border-none
+           text-fg-secondary text-sm font-medium font-mono
+           tracking-wide text-left cursor-pointer
+           transition-all duration-150;
+  }
+  
+  .dropdown-option:hover {
+    @apply bg-bg-tertiary text-fg-primary;
+  }
+  
+  .dropdown-option-active {
+    @apply bg-accent-cyan-dim text-accent-cyan;
+  }
+
+  /* ------------------------------------------
+     Poster Wall Grid
+     ------------------------------------------ */
+  .poster-wall {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-auto-rows: minmax(auto, max-content);
+    grid-auto-flow: row dense;
+    gap: 0;
+    width: 100%;
+  }
+  
+  @media (min-width: 2560px) {
+    .poster-wall {
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    }
+  }
+  
+  @media (max-width: 968px) {
+    .poster-wall {
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    }
+  }
+  
+  @media (max-width: 768px) {
+    .poster-wall {
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
+  }
+  
+  @media (max-width: 480px) {
+    .poster-wall {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ------------------------------------------
+     Poster Card - Complex Visual Effects
+     This requires custom CSS for CRT/scanline effects
+     ------------------------------------------ */
+  .poster-card {
+    --accent-color: var(--color-accent-cyan);
+    @apply relative flex flex-col overflow-hidden cursor-pointer;
+    background: var(--color-bg-secondary);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    
+    /* CRT Scanline Effect */
+    background-image: 
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in srgb, var(--accent-color) 2%, transparent) 0px,
+        transparent 1px,
+        transparent 2px,
+        color-mix(in srgb, var(--accent-color) 2%, transparent) 3px
+      );
+  }
+  
+  .poster-card::before {
+    content: '';
+    @apply absolute inset-0 pointer-events-none z-0;
+    background: 
+      radial-gradient(circle at 20% 50%, color-mix(in srgb, var(--accent-color) 3%, transparent) 0%, transparent 50%),
+      radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--accent-color) 3%, transparent) 0%, transparent 50%);
+  }
+  
+  .poster-card:hover {
+    transform: translateY(-6px) scale(1.03);
+    box-shadow: 
+      0 12px 40px rgba(0, 0, 0, 0.5),
+      0 0 0 2px var(--accent-color),
+      0 0 50px color-mix(in srgb, var(--accent-color) 35%, transparent);
+    z-index: 20;
+  }
+
+  /* Poster Image Container */
+  .poster-image-container {
+    @apply relative w-full flex items-center justify-center overflow-hidden;
+    aspect-ratio: var(--aspect-poster);
+    background: var(--color-bg-tertiary);
+    box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.2);
+  }
+  
+  .poster-image-container::after {
+    content: '';
+    @apply absolute inset-0 pointer-events-none z-[5] opacity-0 transition-opacity duration-200;
+    background: rgba(0, 0, 0, 0.4);
+  }
+  
+  .poster-image-container:has(.like-button:hover)::after {
+    @apply opacity-100;
+  }
+
+  .poster-card-img {
+    @apply w-full h-full object-cover block;
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  .poster-card:hover .poster-card-img {
+    transform: scale(1.05);
+  }
+
+  /* ------------------------------------------
+     Date Badge - Calendar Style
+     ------------------------------------------ */
+  .date-badge {
+    @apply absolute top-4 left-4 flex flex-col items-center z-[2] cursor-pointer;
+    padding: 0.5em 0.75em;
+    background: var(--color-bg-primary);
+    border: 2px solid var(--accent-color);
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent);
+    transition: all 0.2s ease;
+  }
+  
+  .date-badge:hover {
+    background: var(--accent-color);
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+  }
+  
+  .date-badge:hover .date-badge-day,
+  .date-badge:hover .date-badge-month {
+    @apply text-white;
+  }
+  
+  .date-badge-day {
+    @apply font-mono font-bold leading-none;
+    font-size: 1.5em;
+    color: var(--accent-color);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 50%, transparent);
+  }
+  
+  .date-badge-month {
+    @apply font-mono font-semibold text-fg-secondary;
+    font-size: 0.7em;
+    letter-spacing: 0.1em;
+  }
+  
+  .date-badge.has-multiple-dates {
+    @apply flex-row items-center;
+    gap: 0.75em;
+  }
+  
+  .date-badge-separator {
+    @apply font-mono font-semibold text-fg-secondary;
+    font-size: 1em;
+    margin: 0 0.25em;
+  }
+  
+  .date-badge-tba {
+    @apply bg-bg-tertiary;
+    border-color: var(--color-fg-tertiary);
+  }
+
+  /* Counter-transform badges during card hover */
+  .poster-card:hover .date-badge,
+  .poster-card:hover .venue-badge,
+  .poster-card:hover .like-button {
+    transform: translateY(6px) scale(0.9709);
+  }
+  
+  .poster-card:hover .date-badge:hover {
+    transform: translateY(6px) scale(0.9709) translate(2px, 2px);
+  }
+
+  /* ------------------------------------------
+     Venue Badge
+     ------------------------------------------ */
+  .venue-badge {
+    @apply absolute bottom-4 left-4 z-[2];
+  }
+  
+  .venue-badge-city {
+    @apply inline-block px-3 py-1.5 font-mono text-xs font-bold uppercase;
+    background: var(--accent-color);
+    color: var(--color-bg-primary);
+    letter-spacing: 0.05em;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+  }
+
+  /* ------------------------------------------
+     Event Type Badge (appears on hover)
+     ------------------------------------------ */
+  .type-badge {
+    @apply absolute bottom-4 right-4 flex flex-col items-end gap-1.5 z-[2]
+           opacity-0 pointer-events-none transition-all duration-300;
+  }
+  
+  .poster-card:hover .type-badge {
+    @apply opacity-100 pointer-events-auto;
+    transform: translateY(6px) scale(0.9709);
+  }
+  
+  .type-badge .tag {
+    @apply font-mono text-sm font-bold whitespace-nowrap cursor-pointer;
+    padding: 0.5em 0.75em;
+    background: var(--color-bg-primary);
+    border: 2px solid var(--accent-color);
+    color: var(--accent-color);
+    letter-spacing: 0.1em;
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px color-mix(in srgb, var(--accent-color) 40%, transparent);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 50%, transparent);
+    transition: all 0.2s ease;
+  }
+  
+  .type-badge .tag:hover {
+    background: var(--accent-color);
+    color: white;
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3), 0 0 25px color-mix(in srgb, var(--accent-color) 70%, transparent);
+  }
+  
+  .type-badge .tag-recurring,
+  .type-badge .tag-multi-day {
+    @apply bg-palette-amber text-white border-palette-amber;
+  }
+
+  /* ------------------------------------------
+     Like Button - Pixel Heart
+     ------------------------------------------ */
+  .like-button {
+    @apply absolute z-10 bg-transparent border-none cursor-pointer;
+    top: calc(0.6em - 15px);
+    right: calc(0.6em - 15px);
+    width: 24px;
+    height: 21px;
+    padding: 15px;
+    box-sizing: content-box;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  .pixel-heart {
+    --heart-color: rgba(255, 255, 255, 0.9);
+    --heart-glow: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+    display: block;
+    width: 3px;
+    height: 3px;
+    box-shadow:
+      3px 0 0 var(--heart-color), 6px 0 0 var(--heart-color), 12px 0 0 var(--heart-color), 15px 0 0 var(--heart-color),
+      0 3px 0 var(--heart-color), 3px 3px 0 var(--heart-color), 6px 3px 0 var(--heart-color), 9px 3px 0 var(--heart-color), 12px 3px 0 var(--heart-color), 15px 3px 0 var(--heart-color), 18px 3px 0 var(--heart-color),
+      0 6px 0 var(--heart-color), 3px 6px 0 var(--heart-color), 6px 6px 0 var(--heart-color), 9px 6px 0 var(--heart-color), 12px 6px 0 var(--heart-color), 15px 6px 0 var(--heart-color), 18px 6px 0 var(--heart-color),
+      3px 9px 0 var(--heart-color), 6px 9px 0 var(--heart-color), 9px 9px 0 var(--heart-color), 12px 9px 0 var(--heart-color), 15px 9px 0 var(--heart-color),
+      6px 12px 0 var(--heart-color), 9px 12px 0 var(--heart-color), 12px 12px 0 var(--heart-color),
+      9px 15px 0 var(--heart-color);
+    filter: var(--heart-glow);
+    transition: filter 0.2s ease;
+  }
+  
+  .like-button:hover:not(.liked) .pixel-heart {
+    --heart-color: #ff4757;
+    --heart-glow: drop-shadow(0 0 8px rgba(255, 71, 87, 0.6));
+  }
+  
+  .like-button.liked .pixel-heart {
+    --heart-color: #ff4757;
+    --heart-glow: drop-shadow(0 0 10px rgba(255, 71, 87, 0.8));
+  }
+
+  /* ------------------------------------------
+     Loading States
+     ------------------------------------------ */
+  .poster-loading {
+    @apply absolute inset-0 flex items-center justify-center;
+    background: var(--color-bg-tertiary);
+  }
+  
+  .poster-loading::after {
+    content: '';
+    @apply w-8 h-8 border-2 border-accent-cyan rounded-full animate-spin;
+    border-top-color: transparent;
+  }
+
+  /* ------------------------------------------
+     Expansion Modal & PulseScript
+     ------------------------------------------ */
+  .expanded-overlay-backdrop {
+    @apply fixed inset-0 z-[9000] flex items-center justify-center;
+    background: rgba(0, 0, 0, 0.9);
+    backdrop-filter: blur(8px);
+    animation: fade-in 0.2s ease-out;
+  }
+  
+  .expanded-overlay-container {
+    @apply relative w-full max-w-6xl max-h-[90vh] m-4
+           bg-bg-primary border border-border overflow-hidden;
+    box-shadow: 0 25px 100px rgba(0, 0, 0, 0.8);
+  }
+  
+  .expanded-close-btn {
+    @apply absolute top-4 right-4 z-50 w-10 h-10
+           flex items-center justify-center
+           bg-bg-tertiary border border-border text-fg-tertiary
+           text-lg font-mono cursor-pointer
+           transition-all duration-200;
+  }
+  
+  .expanded-close-btn:hover {
+    @apply bg-accent-red border-accent-red text-white;
+    transform: rotate(90deg);
+  }
+  
+  .expanded-layout {
+    @apply grid h-full;
+    grid-template-columns: 40% 60%;
+  }
+  
+  @media (max-width: 900px) {
+    .expanded-layout {
+      grid-template-columns: 1fr;
+    }
+    
+    .expanded-overlay-container {
+      @apply max-h-full overflow-y-auto;
+    }
+  }
+  
+  .expanded-poster-column {
+    @apply relative overflow-hidden;
+    background: var(--color-bg-secondary);
+  }
+  
+  .expanded-poster-image-container {
+    @apply relative w-full h-full;
+  }
+  
+  .expanded-poster-image {
+    @apply w-full h-full object-cover;
+  }
+  
+  .expanded-date-badge {
+    @apply absolute top-4 left-4 flex flex-col items-center z-[2];
+    padding: 0.75em 1em;
+    background: var(--color-bg-primary);
+    border: 2px solid var(--color-accent-cyan);
+    box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.3), 0 0 15px var(--color-accent-cyan-glow);
+  }
+  
+  .expanded-date-badge.has-multiple-dates {
+    @apply flex-row items-center gap-3;
+  }
+  
+  .expanded-venue-location-badge {
+    @apply absolute bottom-4 left-4 z-[2]
+           px-4 py-2 font-mono text-sm font-bold uppercase;
+    background: var(--color-accent-cyan);
+    color: var(--color-bg-primary);
+    letter-spacing: 0.05em;
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.3);
+  }
+  
+  .expanded-content-column {
+    @apply flex flex-col p-8 overflow-y-auto;
+    max-height: 90vh;
+  }
+  
+  @media (max-width: 900px) {
+    .expanded-content-column {
+      max-height: none;
+      overflow-y: visible;
+    }
+  }
+  
+  .expanded-loading {
+    @apply flex flex-col items-center justify-center py-20 gap-4;
+  }
+  
+  .expanded-loading-spinner {
+    @apply w-8 h-8 border-2 border-accent-cyan rounded-full animate-spin;
+    border-top-color: transparent;
+  }
+  
+  .expanded-loading-text {
+    @apply font-mono text-sm text-fg-tertiary tracking-widest;
+  }
+  
+  .expanded-title {
+    @apply font-mono text-2xl font-bold leading-tight mb-4;
+    color: var(--color-accent-yellow);
+    letter-spacing: 0.05em;
+  }
+  
+  .expanded-actions {
+    @apply flex items-center gap-3 mb-4;
+  }
+  
+  .expanded-share-btn {
+    @apply inline-flex items-center gap-2 px-4 py-2
+           bg-bg-tertiary border border-border text-fg-primary
+           font-mono text-sm font-semibold cursor-pointer
+           transition-all duration-200;
+  }
+  
+  .expanded-share-btn:hover {
+    @apply border-accent-cyan text-accent-cyan;
+    background: color-mix(in srgb, var(--color-accent-cyan) 15%, var(--color-bg-tertiary));
+  }
+  
+  .expanded-event-type-tag {
+    @apply inline-flex items-center px-3 py-1.5
+           border border-accent-cyan text-accent-cyan
+           font-mono text-xs font-semibold uppercase tracking-wide;
+    background: var(--color-accent-cyan-dim);
+  }
+  
+  .expanded-tags-row {
+    @apply flex flex-wrap gap-2 mb-3;
+  }
+  
+  .expanded-tag {
+    @apply inline-flex items-center px-3 py-1.5
+           bg-bg-tertiary border border-border text-fg-secondary
+           font-mono text-xs font-semibold uppercase tracking-wide
+           transition-all duration-200;
+  }
+  
+  .expanded-tag:hover {
+    @apply border-accent-cyan text-accent-cyan;
+    background: color-mix(in srgb, var(--color-accent-cyan) 10%, transparent);
+  }
+  
+  .expanded-tag-genre {
+    @apply border-accent-cyan text-accent-cyan;
+  }
+  
+  .expanded-tag-mood {
+    @apply border-fg-tertiary text-fg-secondary;
+  }
+  
+  .expanded-divider {
+    @apply border-none h-px my-6;
+    background: var(--color-border);
+  }
+  
+  .expanded-content-body {
+    @apply flex-1;
+  }
+  
+  /* ------------------------------------------
+     Fallback Event Content
+     ------------------------------------------ */
+  .fallback-event-content {
+    @apply flex flex-col gap-6;
+  }
+  
+  .expanded-description {
+    @apply text-fg-secondary leading-relaxed;
+  }
+  
+  .expanded-info-section {
+    @apply flex flex-col gap-2;
+  }
+  
+  .expanded-section-header {
+    @apply font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest mb-2;
+  }
+  
+  .expanded-info-row {
+    @apply grid gap-4 py-2 border-b border-border;
+    grid-template-columns: 100px 1fr;
+  }
+  
+  .expanded-info-row:last-child {
+    @apply border-b-0;
+  }
+  
+  .expanded-info-label {
+    @apply font-mono text-xs font-bold text-accent-green uppercase tracking-wide;
+  }
+  
+  .expanded-info-value {
+    @apply text-fg-primary text-sm;
+  }
+  
+  .expanded-link {
+    @apply text-accent-cyan no-underline transition-colors duration-200;
+  }
+  
+  .expanded-link:hover {
+    @apply text-accent-green underline;
+  }
+  
+  .expanded-venue-block {
+    @apply flex flex-col gap-2;
+  }
+  
+  .expanded-venue-name {
+    @apply font-mono text-base font-bold text-accent-green uppercase tracking-wide;
+  }
+  
+  .expanded-venue-info {
+    @apply flex flex-col gap-1;
+  }
+  
+  .expanded-venue-address-link {
+    @apply inline-block px-3 py-1.5
+           border-2 border-accent-cyan text-accent-cyan
+           font-mono text-sm font-medium
+           transition-all duration-200 cursor-pointer;
+    background: var(--color-bg-primary);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+  }
+  
+  .expanded-venue-address-link:hover {
+    background: color-mix(in srgb, var(--color-accent-cyan) 15%, var(--color-bg-primary));
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.2);
+  }
+  
+  .expanded-artists-block {
+    @apply flex flex-col gap-2;
+  }
+  
+  .expanded-artists-list {
+    @apply flex flex-col gap-3;
+  }
+  
+  .expanded-artist-item {
+    @apply p-4 bg-bg-tertiary border border-border;
+  }
+  
+  .expanded-artist-name {
+    @apply font-mono text-sm font-bold text-fg-primary uppercase;
+  }
+  
+  .expanded-artist-description {
+    @apply text-fg-secondary text-sm mt-2;
+  }
+  
+  body.has-expanded-card {
+    @apply overflow-hidden;
+  }
+  
+  .pulse-script-rendered {
+    @apply font-mono text-fg-secondary leading-relaxed;
+    
+    h2 {
+      @apply text-accent-yellow text-lg font-bold uppercase tracking-widest my-4;
+    }
+    
+    p {
+      @apply mb-4;
+    }
+    
+    strong, b {
+      @apply text-fg-primary font-bold;
+    }
+    
+    em, i {
+      @apply text-accent-cyan font-bold not-italic;
+    }
+    
+    a {
+      @apply text-accent-cyan no-underline transition-colors duration-200;
+    }
+    
+    a:hover {
+      @apply text-accent-green underline;
+    }
+    
+    ul, ol {
+      @apply pl-6 mb-4;
+    }
+    
+    li {
+      @apply mb-2;
+    }
+    
+    hr {
+      @apply border-none h-px my-6 bg-border;
+    }
+  }
+
+  .landing-page {
+    @apply relative min-h-screen;
+  }
+
+  .hero {
+    @apply relative w-full h-screen flex items-center justify-center overflow-hidden;
+  }
+
+  .hero-bg {
+    @apply absolute inset-0;
+    background-image: url('/static/images/poster-wall.jpg');
+    background-size: cover;
+    background-position: center;
+    filter: blur(4px) brightness(0.4);
+    transform: scale(1.05);
+  }
+
+  .hero-content {
+    @apply relative z-10 flex flex-col items-center text-center px-6;
+    max-width: 800px;
+  }
+
+  .hero-title {
+    @apply font-mono font-bold uppercase tracking-widest mb-6;
+    font-size: clamp(2.5rem, 8vw, 5rem);
+    color: var(--color-fg-primary);
+    text-shadow: 
+      0 0 40px rgba(149, 230, 203, 0.5),
+      0 0 80px rgba(149, 230, 203, 0.3);
+    letter-spacing: 0.2em;
+  }
+
+  .hero-subtitle {
+    @apply font-mono text-fg-secondary mb-10 leading-relaxed;
+    font-size: clamp(1rem, 2.5vw, 1.25rem);
+    max-width: 600px;
+  }
+
+  .hero-cta {
+    @apply inline-flex items-center justify-center px-8 py-4
+           font-mono font-bold uppercase tracking-widest
+           cursor-pointer transition-all duration-300;
+    font-size: 0.9rem;
+    background: transparent;
+    color: var(--color-accent-cyan);
+    border: 2px solid var(--color-accent-cyan);
+    box-shadow: 
+      var(--shadow-brutal),
+      0 0 20px color-mix(in srgb, var(--color-accent-cyan) 30%, transparent);
+  }
+
+  .hero-cta:hover {
+    background: var(--color-accent-cyan);
+    color: var(--color-bg-primary);
+    transform: translate(2px, 2px);
+    box-shadow: 
+      var(--shadow-brutal-hover),
+      0 0 40px color-mix(in srgb, var(--color-accent-cyan) 50%, transparent);
+  }
+
+  .expanded-event-title {
+    @apply font-mono text-2xl font-bold uppercase leading-tight mb-4;
+    color: var(--color-accent-yellow);
+    letter-spacing: 0.08em;
+    text-shadow: 0 0 20px color-mix(in srgb, var(--color-accent-yellow) 30%, transparent);
+  }
+
+  .expanded-event-subtitle {
+    @apply font-mono text-lg font-semibold text-fg-primary mb-3;
+  }
+
+  .expanded-event-description {
+    @apply text-fg-secondary text-sm leading-relaxed mb-4;
+  }
+
+  .expanded-event-description--long {
+    @apply text-fg-secondary text-sm leading-loose mb-6;
+  }
+
+  .expanded-event-description--quote {
+    @apply pl-4 py-2 mb-4 text-fg-secondary text-sm italic;
+    border-left: 3px solid var(--color-accent-cyan);
+    background: color-mix(in srgb, var(--color-accent-cyan) 5%, transparent);
+  }
+
+  .expanded-btn {
+    @apply inline-flex items-center justify-center px-4 py-2
+           bg-transparent border border-border text-fg-primary
+           font-mono text-sm font-semibold uppercase tracking-wide
+           cursor-pointer transition-all duration-200;
+  }
+
+  .expanded-btn:hover {
+    @apply border-accent-cyan text-accent-cyan;
+    box-shadow: 0 0 15px color-mix(in srgb, var(--color-accent-cyan) 30%, transparent);
+  }
+
+  .expanded-btn--primary {
+    @apply bg-accent-cyan border-accent-cyan;
+    color: var(--color-bg-primary);
+  }
+
+  .expanded-btn--primary:hover {
+    @apply bg-transparent text-accent-cyan;
+  }
+
+  .expanded-tag-group {
+    @apply flex flex-wrap gap-2 mb-4;
+  }
+
+  .expanded-tag-header {
+    @apply flex items-center gap-2 mb-2;
+  }
+
+  .expanded-tag-header-label {
+    @apply font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest;
+  }
+
+  .expanded-genre-tag {
+    @apply inline-flex items-center px-3 py-1.5
+           bg-bg-tertiary border border-accent-cyan text-accent-cyan
+           font-mono text-xs font-semibold uppercase tracking-wide
+           transition-all duration-200;
+  }
+
+  .expanded-genre-tag:hover {
+    background: color-mix(in srgb, var(--color-accent-cyan) 15%, transparent);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent-cyan) 30%, transparent);
+  }
+
+  .expanded-genre-inline {
+    @apply inline px-2 py-0.5 text-accent-cyan font-semibold;
+    background: color-mix(in srgb, var(--color-accent-cyan) 10%, transparent);
+  }
+
+  .expanded-info-table {
+    @apply flex flex-col gap-0 mb-6;
+  }
+
+  .expanded-info-row--venue {
+    @apply py-3;
+    background: color-mix(in srgb, var(--color-accent-green) 5%, transparent);
+    border-left: 3px solid var(--color-accent-green);
+    padding-left: 1rem;
+  }
+
+  .expanded-info-link {
+    @apply text-accent-cyan no-underline transition-colors duration-200;
+  }
+
+  .expanded-info-link:hover {
+    @apply text-accent-green underline;
+  }
+
+  .expanded-entity-card {
+    @apply p-4 mb-3 border border-border transition-all duration-200;
+    background: var(--color-bg-tertiary);
+  }
+
+  .expanded-entity-card:hover {
+    @apply border-accent-cyan;
+    box-shadow: 0 0 20px color-mix(in srgb, var(--color-accent-cyan) 20%, transparent);
+  }
+
+  .expanded-entity-title-row {
+    @apply flex items-center justify-between gap-4 mb-2;
+  }
+
+  .expanded-entity-location {
+    @apply font-mono text-xs text-fg-tertiary uppercase tracking-wide;
+  }
+
+  .expanded-spotify-embed {
+    @apply w-full mb-6 overflow-hidden;
+    border-radius: 12px;
+  }
+
+  .expanded-spotify-embed iframe {
+    @apply w-full border-none;
+    min-height: 152px;
+  }
+
+  .expanded-media-embed {
+    @apply relative w-full mb-6 overflow-hidden;
+    aspect-ratio: 16 / 9;
+    background: var(--color-bg-tertiary);
+  }
+
+  .expanded-media-embed iframe {
+    @apply absolute inset-0 w-full h-full border-none;
+  }
+
+  .expanded-number-highlight {
+    @apply inline font-bold;
+    color: var(--color-accent-cyan);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--color-accent-cyan) 40%, transparent);
+  }
+
+  .expanded-social-icon-link {
+    @apply inline-flex items-center justify-center w-8 h-8
+           border border-border text-fg-secondary
+           transition-all duration-200 no-underline;
+    background: var(--color-bg-tertiary);
+  }
+
+  .expanded-social-icon-link:hover {
+    @apply border-accent-cyan text-accent-cyan;
+    background: color-mix(in srgb, var(--color-accent-cyan) 15%, transparent);
+  }
+
+  .expanded-lineup-paragraph {
+    @apply text-fg-secondary text-sm leading-loose mb-4;
+  }
+
+  .expanded-image {
+    @apply w-full max-w-full mb-4 border border-border;
+  }
+
+  .expanded-code-block {
+    @apply block w-full p-4 mb-4 overflow-x-auto
+           font-mono text-sm text-accent-green;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+  }
+
+  .expanded-venue-inline {
+    @apply inline-flex items-center gap-2;
+  }
+
+  .expanded-venue-name-inline {
+    @apply font-mono font-bold text-accent-green uppercase;
+  }
+
+  .social-icon {
+    @apply inline-block text-base;
+  }
+
+  .url-marquee {
+    @apply overflow-hidden whitespace-nowrap py-2 px-3 mb-4
+           font-mono text-xs text-fg-tertiary;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+  }
+
+  .entity-ref {
+    @apply inline-flex items-center px-2 py-0.5
+           border border-accent-cyan text-accent-cyan
+           font-mono text-xs font-medium
+           no-underline transition-all duration-200;
+    background: color-mix(in srgb, var(--color-accent-cyan) 10%, transparent);
+  }
+
+  .entity-ref:hover {
+    @apply text-bg-primary;
+    background: var(--color-accent-cyan);
+  }
+}
+
+/* ========================================
+   GLOBAL STYLES
+   ======================================== */
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-bg-primary text-fg-primary font-mono antialiased;
+  min-height: 100vh;
+}
+
+/* Hide scrollbar but keep scroll functionality */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
