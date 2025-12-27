@@ -19,6 +19,27 @@
     var activeToasts = [];
 
     /**
+     * Sanitize URL to prevent XSS via javascript:, data:, or other dangerous schemes.
+     * Only allows http, https, and mailto schemes.
+     * @param {string} url - URL to sanitize
+     * @returns {string} Sanitized URL or '#' if dangerous
+     */
+    function sanitizeUrl(url) {
+        if (!url || typeof url !== 'string') {
+            return '#';
+        }
+        var trimmed = url.trim().toLowerCase();
+        // Only allow http, https, and mailto schemes
+        if (trimmed.indexOf('http://') === 0 || 
+            trimmed.indexOf('https://') === 0 || 
+            trimmed.indexOf('mailto:') === 0) {
+            return url;
+        }
+        // Block javascript:, data:, vbscript:, and other dangerous schemes
+        return '#';
+    }
+
+    /**
      * Get or create the toast container element.
      * @returns {HTMLElement|null} The toast container or null if not found
      */
@@ -142,13 +163,17 @@
 
         // Add link if provided
         if (options.linkUrl && options.linkText) {
-            var linkEl = document.createElement('a');
-            linkEl.className = 'toast-link';
-            linkEl.href = options.linkUrl;
-            linkEl.target = '_blank';
-            linkEl.textContent = options.linkText;
-            messageEl.appendChild(document.createElement('br'));
-            messageEl.appendChild(linkEl);
+            var safeUrl = sanitizeUrl(options.linkUrl);
+            if (safeUrl !== '#') {
+                var linkEl = document.createElement('a');
+                linkEl.className = 'toast-link';
+                linkEl.href = safeUrl;
+                linkEl.target = '_blank';
+                linkEl.rel = 'noopener noreferrer';
+                linkEl.textContent = options.linkText;
+                messageEl.appendChild(document.createElement('br'));
+                messageEl.appendChild(linkEl);
+            }
         }
 
         toast.appendChild(closeBtn);
