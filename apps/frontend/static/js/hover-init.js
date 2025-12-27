@@ -81,8 +81,8 @@ const init = () => {
       });
     });
 
-  } catch (error) {
-    console.error('❌ Error initializing hover animations:', error);
+  } catch (_error) {
+    // Hover animations failed - non-critical, page still works
   }
 };
 

@@ -22,8 +22,8 @@
     if (configElement) {
         try {
             shareData = JSON.parse(configElement.textContent);
-        } catch (e) {
-            console.error('❌ Failed to parse share-config:', e);
+        } catch (_e) {
+            // Invalid share config - sharing will use defaults
         }
     }
     
@@ -194,9 +194,7 @@
                                 copyBtn.classList.remove('share-option-copied');
                             }, 2000);
                             closeShareModal();
-                        } catch (err) {
-                            console.error('Failed to copy:', err);
-                            // Fallback: show URL in alert
+                        } catch (_err) {
                             alert('Share URL: ' + shareData.url);
                         }
                         break;
@@ -207,10 +205,8 @@
                             try {
                                 await navigator.share(shareData);
                                 closeShareModal();
-                            } catch (err) {
-                                if (err.name !== 'AbortError') {
-                                    console.error('Share failed:', err);
-                                }
+                            } catch (_err) {
+                                // Share cancelled or failed - modal stays open
                             }
                         }
                         break;

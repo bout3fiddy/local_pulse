@@ -269,42 +269,6 @@
     }
     
     /**
-     * Show a toast notification.
-     * @param {string} message - Message to display
-     * @param {string} type - Toast type (success, error, info)
-     */
-    function showToast(message, type) {
-        // Use global toast function if available
-        if (window.showToast) {
-            window.showToast(message, type);
-            return;
-        }
-        
-        // Fallback: create simple toast
-        const container = document.getElementById('toast-container') || document.body;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type}`;
-        toast.textContent = message;
-        toast.style.cssText = `
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            padding: 12px 24px;
-            background: var(--bg-tertiary);
-            border: 1px solid ${type === 'error' ? 'var(--accent-red)' : 'var(--accent-green)'};
-            color: ${type === 'error' ? 'var(--accent-red)' : 'var(--accent-green)'};
-            z-index: 10001;
-            font-family: var(--font-mono);
-            font-size: 0.9em;
-        `;
-        container.appendChild(toast);
-        
-        setTimeout(() => {
-            toast.remove();
-        }, 3000);
-    }
-    
-    /**
      * Open the Pulse Script editor for a poster.
      * @param {string} posterId - The poster ID
      * @param {string} pulseScript - The current Pulse Script content
