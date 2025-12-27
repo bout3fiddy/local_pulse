@@ -28,13 +28,14 @@ async function main() {
     }
 
     const result = await page.evaluate(argv.script);
+    const url = page.url();
 
     await maybeCloseBrowser(args.close);
 
     outputJSON({
       success: true,
       result,
-      url: page.url()
+      url
     });
   } catch (error) {
     await maybeCloseBrowser(true);

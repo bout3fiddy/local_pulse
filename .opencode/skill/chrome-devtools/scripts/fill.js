@@ -43,13 +43,15 @@ async function main() {
 
     await element.type(argv.value, { delay: argv.delay });
 
+    const url = page.url();
+
     await maybeCloseBrowser(args.close);
 
     outputJSON({
       success: true,
       selector: args.selector,
       value: argv.value,
-      url: page.url()
+      url
     });
   } catch (error) {
     await maybeCloseBrowser(true);

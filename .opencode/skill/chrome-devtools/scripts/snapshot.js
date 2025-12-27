@@ -94,12 +94,14 @@ async function main() {
       }).filter(el => el.visible);
     }, argv['interactive-only']);
 
+    const title = await page.title();
+
     await maybeCloseBrowser(args.close);
 
     outputJSON({
       success: true,
       url: args.url,
-      title: await page.title(),
+      title,
       elementCount: elements.length,
       elements
     });
