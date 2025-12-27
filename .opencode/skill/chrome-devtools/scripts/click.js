@@ -44,13 +44,16 @@ async function main() {
       await element.click();
     }
 
+    const url = page.url();
+    const title = await page.title();
+
     await maybeCloseBrowser(args.close);
 
     outputJSON({
       success: true,
       selector: args.selector,
-      url: page.url(),
-      title: await page.title()
+      url,
+      title
     });
   } catch (error) {
     await maybeCloseBrowser(true);
