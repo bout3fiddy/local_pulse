@@ -12,13 +12,7 @@
 (function() {
     'use strict';
     
-    // Check dependencies
-    if (typeof gsap === 'undefined') {
-        console.error('❌ GSAP not loaded!');
-        return;
-    }
-    if (typeof SplitType === 'undefined') {
-        console.error('❌ SplitType not loaded!');
+    if (typeof gsap === 'undefined' || typeof SplitType === 'undefined') {
         return;
     }
     
@@ -202,8 +196,8 @@
                     animator.animate();
                 });
             });
-        } catch (error) {
-            console.error('❌ Error initializing hover effects:', error);
+        } catch (_error) {
+            // Hover effects failed - non-critical
         }
     }
     

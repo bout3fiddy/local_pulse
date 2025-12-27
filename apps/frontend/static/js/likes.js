@@ -8,11 +8,11 @@
 (function() {
     'use strict';
     
-    // Track liked posters for current user
     let userLikes = new Set();
     let likeCounts = {};
     let isInitialized = false;
     let clickHandlersSetup = false;
+    let clickHandler = null;
     
     /**
      * Initialize the likes system.
@@ -50,8 +50,8 @@
                 // Update UI for liked events
                 updateAllLikeButtons();
             }
-        } catch (error) {
-            console.error('[Likes] Failed to load user likes:', error);
+        } catch (_error) {
+            // Network error loading likes - fail silently, user can retry
         }
     }
     
@@ -60,35 +60,41 @@
      * Only sets up handlers once to prevent duplicate event listeners.
      */
     function setupClickHandlers() {
-        // Prevent duplicate handler registration
         if (clickHandlersSetup) {
             return;
         }
         
-        // Use event delegation on the document
-        // Must use capture: true to run BEFORE event-expander.js which also uses document delegation
-        document.addEventListener('click', async function(e) {
-            // Handle both .like-button and .like-button-overlay
+        clickHandler = async function(e) {
             const likeButton = e.target.closest('.like-button, .like-button-overlay');
             if (!likeButton) return;
             
             e.preventDefault();
-            e.stopImmediatePropagation(); // Stop other document handlers (event-expander.js)
+            e.stopImmediatePropagation();
             
             const posterId = likeButton.dataset.posterId;
             if (!posterId) return;
             
-            // Check if user is authenticated
             if (!window.Auth || !window.Auth.isAuthenticated()) {
-                // Prompt to sign in
                 showAuthPrompt();
                 return;
             }
             
             await toggleLike(posterId, likeButton);
-        }, true);  // capture: true to run before event-expander.js
+        };
         
+        document.addEventListener('click', clickHandler, true);
         clickHandlersSetup = true;
+    }
+    
+    function destroy() {
+        if (clickHandler) {
+            document.removeEventListener('click', clickHandler, true);
+            clickHandler = null;
+        }
+        clickHandlersSetup = false;
+        isInitialized = false;
+        userLikes.clear();
+        likeCounts = {};
     }
     
     /**
@@ -101,8 +107,8 @@
         } else {
             // Fallback: direct Google sign-in if modal not loaded
             if (window.Auth && window.Auth.signInWithGoogle) {
-                window.Auth.signInWithGoogle().catch(error => {
-                    console.error('[Likes] Sign-in failed:', error);
+                window.Auth.signInWithGoogle().catch(_error => {
+                    // Sign-in failed - user will see OAuth error page
                 });
             } else {
                 alert('Please sign in to like events');
@@ -185,7 +191,7 @@
             }
             // Sync all buttons to reflect reverted state
             updateAllLikeButtons();
-            console.error('[Likes] Failed to toggle like:', error);
+            // Network error - optimistic update reverted, no user feedback needed
         }
     }
     
@@ -218,8 +224,8 @@
                 likeCounts[posterId] = data.count;
                 return data;
             }
-        } catch (error) {
-            console.error('[Likes] Failed to check like status:', error);
+        } catch (_error) {
+            // Network error checking status - return default
         }
         return { liked: false, count: 0 };
     }
@@ -244,12 +250,12 @@
         setupClickHandlers();
     }
     
-    // Expose for external use
     window.Likes = {
         init: initLikes,
         checkStatus: checkLikeStatus,
         isLiked: (posterId) => userLikes.has(posterId),
-        refresh: loadUserLikes
+        refresh: loadUserLikes,
+        destroy: destroy
     };
 })();
 

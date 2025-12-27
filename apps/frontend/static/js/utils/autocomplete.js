@@ -108,8 +108,7 @@
                 } else {
                     showResults(currentResults, query);
                 }
-            } catch (error) {
-                console.error('Spotify search error:', error);
+            } catch (_error) {
                 showError('Failed to search Spotify');
             }
         }, DEBOUNCE_DELAY);
@@ -279,9 +278,7 @@
             componentRestrictions = { country: 'nl' }
         } = options;
 
-        // Check if Google Places API is loaded
         if (!window.google || !window.google.maps || !window.google.maps.places) {
-            console.error('Google Places API not loaded');
             return {
                 getValue: () => inputElement.value,
                 setValue: (value) => { inputElement.value = value; },

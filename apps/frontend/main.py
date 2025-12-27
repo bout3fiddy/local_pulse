@@ -4,17 +4,11 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
-import hashlib
 import logging
 import os
-import re
-import unicodedata
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
-from zoneinfo import ZoneInfo
 
-from dateutil import parser as dateutil_parser
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,12 +24,21 @@ from apps.frontend.config import (
     get_supabase_url,
 )
 from apps.frontend.database import db
-from apps.shared.auth import get_current_user, get_optional_user
-from apps.shared.constants import (
-    MAX_SLUG_SUFFIX_ATTEMPTS,
-    MIN_CITY_NAME_LENGTH,
-    MIN_TEXT_LENGTH_FOR_DATE,
+from apps.frontend.services.city_service import city_to_color
+from apps.frontend.services.date_service import separate_schedule_strings
+from apps.frontend.services.event_service import build_active_filters, sort_events_by_recency
+from apps.frontend.services.serialization_service import (
+    entity_to_dict,
+    venue_to_dict,
+    vision_context_to_dict,
 )
+from apps.frontend.services.slug_service import compute_resolved_slugs, create_slug
+from apps.frontend.services.view_models import (
+    BaseTemplateContext,
+    create_event_page_context,
+    create_landing_page_context,
+)
+from apps.shared.auth import get_current_user, get_optional_user
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.sentry_config import init_sentry
 
@@ -168,416 +171,6 @@ def format_entity_type(value):
     return value.replace("_", " ").title()
 
 
-def create_slug(text: str, max_length: int = 50) -> str:
-    """
-    Create URL-friendly slug from text.
-
-    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
-    Handles Unicode characters by normalizing them.
-
-    @type text: str
-    @param text: Text to convert to slug
-
-    @type max_length: int
-    @param max_length: Maximum length of slug (default: 50)
-
-    @rtype: str
-    @return: URL-friendly slug
-    """
-    if not text:
-        return ""
-
-    # Normalize Unicode characters (e.g., é -> e)
-    text = unicodedata.normalize("NFKD", text)
-
-    # Convert to lowercase and remove non-ASCII characters
-    text = text.encode("ascii", "ignore").decode("ascii").lower()
-
-    # Replace spaces and underscores with hyphens
-    text = re.sub(r"[\s_]+", "-", text)
-
-    # Remove all non-alphanumeric characters except hyphens
-    text = re.sub(r"[^a-z0-9\-]", "", text)
-
-    # Replace multiple hyphens with single hyphen
-    text = re.sub(r"-+", "-", text)
-
-    # Remove leading/trailing hyphens
-    text = text.strip("-")
-
-    # Truncate to max_length
-    if len(text) > max_length:
-        text = text[:max_length].rstrip("-")
-
-    return text
-
-
-def compute_resolved_slugs(
-    events,
-) -> tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]:
-    """
-    Compute collision-resolved slugs for all events.
-
-    When multiple events share the same title and city, their slugs are made
-    unique by appending a poster_id suffix (e.g., "event-title-12345678").
-    This ensures each event has a unique URL path.
-
-    @type events: list
-    @param events: List of event summary objects with poster_id, title, venue_city
-
-    @rtype: tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]
-    @return: Tuple of (resolved_slugs dict, slug_usage dict)
-        - resolved_slugs: Dictionary mapping poster_id -> resolved event slug
-        - slug_usage: Dictionary mapping (city_slug, event_slug) -> list of poster_ids
-    """
-    # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
-    slug_usage: dict[tuple[str | None, str], list[str]] = {}
-    # Map poster_id -> resolved event slug
-    resolved_slugs: dict[str, str] = {}
-
-    for event in events:
-        # Generate base slug from title
-        event_slug = create_slug(event.title)
-        city_slug = None
-
-        # Extract city slug if available
-        if event.venue_city:
-            city_slug = create_slug(event.venue_city)
-
-        # Check for slug collision
-        slug_key = (city_slug, event_slug)
-        if slug_key in slug_usage:
-            # Collision detected - append poster_id suffix for uniqueness
-            slug_usage[slug_key].append(event.poster_id)
-
-            # Generate unique slug by appending poster_id suffix
-            poster_suffix = event.poster_id[:8]
-            event_slug_unique = f"{event_slug}-{poster_suffix}"
-            unique_slug_key = (city_slug, event_slug_unique)
-            suffix_counter = 1
-
-            # If the unique slug is also taken (rare but possible), append counter
-            while unique_slug_key in slug_usage:
-                event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
-                unique_slug_key = (city_slug, event_slug_unique)
-                suffix_counter += 1
-                if suffix_counter > MAX_SLUG_SUFFIX_ATTEMPTS:  # Safety limit
-                    logger.error(
-                        f"❌ Unable to generate unique slug after 1000 attempts for "
-                        f"poster_id {event.poster_id}. This should never happen."
-                    )
-                    raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
-
-            # Track the unique slug
-            slug_key = unique_slug_key
-            slug_usage[slug_key] = [event.poster_id]
-        else:
-            # First use of this slug combination
-            slug_usage[slug_key] = [event.poster_id]
-            event_slug_unique = event_slug
-
-        # Store resolved slug for this poster_id
-        resolved_slugs[event.poster_id] = event_slug_unique
-
-    return resolved_slugs, slug_usage
-
-
-def city_to_color(city):
-    """
-    Generate a consistent color for a city using hash-based color generation.
-
-    Uses MD5 hash to ensure same city always gets same color.
-    Returns a color from a curated palette of distinct, readable colors.
-
-    @type city: str
-    @param city: City name
-
-    @rtype: str
-    @return: CSS color value (hex or color name)
-    """
-    if not city:
-        return "#64748b"  # Default gray
-
-    # Curated palette of distinct, vibrant colors for terminal theme
-    color_palette = [
-        "#8b5cf6",  # Purple (like music tag)
-        "#06b6d4",  # Cyan (like art tag)
-        "#10b981",  # Green
-        "#f97316",  # Orange
-        "#ec4899",  # Pink
-        "#eab308",  # Yellow
-        "#ef4444",  # Red
-        "#3b82f6",  # Blue
-        "#14b8a6",  # Teal
-        "#f59e0b",  # Amber
-        "#8b5cf6",  # Violet
-        "#84cc16",  # Lime
-    ]
-
-    # Generate hash from city name
-    hash_value = int(hashlib.md5(city.encode()).hexdigest(), 16)
-
-    # Select color from palette based on hash
-    color_index = hash_value % len(color_palette)
-    return color_palette[color_index]
-
-
-def _contains_date_info(text: str) -> bool:
-    """
-    Check if a string contains date information using robust date parsing.
-
-    Uses dateutil.parser which supports multiple languages and date formats.
-    This is more robust than hardcoded language detection.
-
-    @type text: str
-    @param text: Text string to check for date information
-
-    @rtype: bool
-    @return: True if text appears to contain date information, False otherwise
-    """
-    if not text or not isinstance(text, str):
-        return False
-
-    text = text.strip()
-    if not text:
-        return False
-
-    # Try to parse as date using dateutil (supports multiple languages)
-    try:
-        # Use fuzzy=True to allow parsing dates within text
-        # This handles cases like "Saturday, December 13" or "13 décembre"
-        parsed_date = dateutil_parser.parse(text, fuzzy=True, default=datetime.now())
-
-        # Check if we actually parsed meaningful date components
-        # Reject pure time strings (e.g., "19:00", "7 PM")
-        # Accept strings that contain day/month/year information
-        text_lower = text.lower()
-
-        # If it's just a time (HH:MM format), it's not a date
-        if re.match(r"^\d{1,2}[:\.]\d{2}(\s*(am|pm|AM|PM))?$", text.strip()):
-            return False
-
-        # Check for common date indicators (day names, month names, year patterns)
-        # dateutil can parse these in multiple languages
-        has_day_name = any(
-            day in text_lower
-            for day in [
-                "monday",
-                "tuesday",
-                "wednesday",
-                "thursday",
-                "friday",
-                "saturday",
-                "sunday",
-                "maandag",
-                "dinsdag",
-                "woensdag",
-                "donderdag",
-                "vrijdag",
-                "zaterdag",
-                "zondag",
-                "lundi",
-                "mardi",
-                "mercredi",
-                "jeudi",
-                "vendredi",
-                "samedi",
-                "dimanche",
-                "montag",
-                "dienstag",
-                "mittwoch",
-                "donnerstag",
-                "freitag",
-                "samstag",
-                "sonntag",
-                "lunes",
-                "martes",
-                "miércoles",
-                "jueves",
-                "viernes",
-                "sábado",
-                "domingo",
-            ]
-        )
-
-        has_month_name = any(
-            month in text_lower
-            for month in [
-                "january",
-                "february",
-                "march",
-                "april",
-                "may",
-                "june",
-                "july",
-                "august",
-                "september",
-                "october",
-                "november",
-                "december",
-                "januari",
-                "februari",
-                "maart",
-                "mei",
-                "juni",
-                "juli",
-                "augustus",
-                "oktober",
-                "janvier",
-                "février",
-                "mars",
-                "avril",
-                "mai",
-                "juin",
-                "juillet",
-                "août",
-                "septembre",
-                "octobre",
-                "novembre",
-                "décembre",
-                "januar",
-                "februar",
-                "märz",
-                "april",
-                "mai",
-                "juni",
-                "juli",
-                "august",
-                "september",
-                "oktober",
-                "november",
-                "dezember",
-                "enero",
-                "febrero",
-                "marzo",
-                "abril",
-                "mayo",
-                "junio",
-                "julio",
-                "agosto",
-                "septiembre",
-                "octubre",
-                "noviembre",
-                "diciembre",
-            ]
-        )
-
-        # Check for date patterns (DD/MM/YYYY, DD-MM-YYYY, etc.)
-        has_date_pattern = bool(re.search(r"\d{1,2}[/\-\.]\d{1,2}[/\-\.]\d{2,4}", text))
-
-        # Check for year mention
-        has_year = bool(re.search(r"\b(19|20)\d{2}\b", text))
-
-        # If we have day name, month name, date pattern, or year, it's likely a date
-        if has_day_name or has_month_name or has_date_pattern or has_year:
-            return True
-
-        # Additional check: if dateutil parsed it and it's not just a time,
-        # and the original text is longer than a simple time string, consider it a date
-        if len(text) > MIN_TEXT_LENGTH_FOR_DATE and parsed_date:
-            # Check if parsed date has meaningful date components (not just defaulted)
-            # This is a heuristic - dateutil might default to today, so we check text content
-            return True
-
-    except (ValueError, TypeError, OverflowError):
-        # dateutil couldn't parse it as a date
-        pass
-
-    return False
-
-
-def _contains_time_info(text: str) -> bool:
-    """
-    Check if a string contains time information.
-
-    @type text: str
-    @param text: Text string to check for time information
-
-    @rtype: bool
-    @return: True if text appears to contain time information, False otherwise
-    """
-    if not text or not isinstance(text, str):
-        return False
-
-    text_lower = text.lower().strip()
-    if not text_lower:
-        return False
-
-    # Check for time patterns (HH:MM, HH.MM, etc.)
-    if re.search(r"\d{1,2}[:\.]\d{2}", text):
-        return True
-
-    # Check for time-related keywords
-    time_keywords = [
-        "doors",
-        "support",
-        "open",
-        "act",
-        "starts",
-        "begins",
-        "ends",
-        "deuren",
-        "openen",
-        "begint",
-        "eindigt",  # Dutch
-        "portes",
-        "ouvre",
-        "commence",
-        "finit",  # French
-        "türen",
-        "öffnet",
-        "beginnt",
-        "endet",  # German
-        "puertas",
-        "abre",
-        "comienza",
-        "termina",  # Spanish
-    ]
-
-    return any(keyword in text_lower for keyword in time_keywords)
-
-
-def separate_schedule_strings(schedule: Optional[list[str]]) -> dict:
-    """
-    Separate schedule strings into date strings and time strings.
-
-    Uses robust date parsing to detect dates in multiple languages,
-    replacing the fragile hardcoded language detection approach.
-
-    @type schedule: Optional[List[str]]
-    @param schedule: List of schedule strings (can be dates, times, or mixed)
-
-    @rtype: dict
-    @return: Dictionary with 'dates' and 'times' keys containing lists of strings
-    """
-    if not schedule:
-        return {"dates": [], "times": []}
-
-    date_strings = []
-    time_strings = []
-
-    for s in schedule:
-        if not s or not isinstance(s, str):
-            continue
-
-        s = s.strip()
-        if not s:
-            continue
-
-        # Check if it contains date information
-        if _contains_date_info(s):
-            date_strings.append(s)
-        # Check if it contains time information (but not date)
-        elif _contains_time_info(s):
-            time_strings.append(s)
-        # If neither, default to treating as date string (fallback)
-        # This handles edge cases where dateutil might miss something
-        else:
-            date_strings.append(s)
-
-    return {"dates": date_strings, "times": time_strings}
-
-
 templates.env.filters["safe_dict"] = safe_dict
 templates.env.filters["format_entity_type"] = format_entity_type
 templates.env.filters["city_to_color"] = city_to_color
@@ -673,73 +266,47 @@ async def landing_page(
             date_bucket=date_bucket,
         )
 
-        # Sort events by recency: soonest upcoming first, then most recent past first
-        def get_sort_key(event):
-            if event.event_datetime:
-                return event.event_datetime
-            # Fallback: events without dates go to the end
-            return datetime.max.replace(tzinfo=ZoneInfo("Europe/Amsterdam"))
-
-        # Sort: upcoming events first (ascending), then past events (descending)
-        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-
-        upcoming_events = []
-        past_events_list = []
-
-        for event in events:
-            if event.event_datetime:
-                event_date = event.event_datetime.date()
-                if event_date < today_start.date():
-                    past_events_list.append(event)
-                else:
-                    upcoming_events.append(event)
-            else:
-                # Events without dates treated as upcoming
-                upcoming_events.append(event)
-
-        # Sort upcoming ascending (soonest first), past descending (most recent first)
-        upcoming_events.sort(key=get_sort_key, reverse=False)
-        past_events_list.sort(key=get_sort_key, reverse=True)
-
-        # Combine: upcoming first, then past
-        events = upcoming_events + past_events_list
+        # Sort events: upcoming first (soonest), then past (most recent)
+        events = sort_events_by_recency(events)
 
         # Compute collision-resolved slugs (same logic as static_generator.py)
         resolved_slugs, slug_usage = compute_resolved_slugs(events)
 
         # Build active filters dict for template
-        active_filters = {
-            "city": city,
-            "event_type": event_type,
-            "genre": genre,
-            "venue": venue,
-            "date_bucket": date_bucket,
-        }
-        has_active_filters = any(v for v in active_filters.values())
+        filters_result = build_active_filters(
+            city=city,
+            event_type=event_type,
+            genre=genre,
+            venue=venue,
+            date_bucket=date_bucket,
+        )
 
         logger.info(f"📋 Rendering landing page with {len(events)} events")
-        if has_active_filters:
-            logger.info(f"   Active filters: {active_filters}")
+        if filters_result.has_active:
+            logger.info(f"   Active filters: {filters_result.filters}")
         if len(slug_usage) < len(events):
             collisions = len(events) - len(slug_usage)
             logger.info(f"   Resolved {collisions} slug collision(s)")
 
+        # Build template context using view models
+        base_context = BaseTemplateContext(
+            site_name=settings.app_name,
+            ingestion_api_url=settings.ingestion_api_url,
+            supabase_url=get_supabase_url(),
+            supabase_anon_key=get_supabase_anon_key(),
+            google_places_api_key=get_google_places_api_key(),
+        )
+        page_context = create_landing_page_context(
+            events=events,
+            resolved_slugs=resolved_slugs,
+            filter_options=filter_options,
+            active_filters=filters_result,
+            base=base_context,
+        )
+
         return templates.TemplateResponse(
             "landing.html.j2",
-            {
-                "request": request,
-                "events": events,
-                "resolved_slugs": resolved_slugs,
-                "filter_options": filter_options,
-                "active_filters": active_filters,
-                "has_active_filters": has_active_filters,
-                "site_name": settings.app_name,
-                "ingestion_api_url": settings.ingestion_api_url,
-                "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key(),
-                "google_places_api_key": get_google_places_api_key(),
-            },
+            {"request": request, **page_context.to_dict()},
         )
     except Exception as e:
         logger.error(f"Error rendering landing page: {e}", exc_info=True)
@@ -781,23 +348,23 @@ async def event_page_slug(request: Request, city_slug: str, event_slug: str):
         logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
         logger.info(f"   Canonical URL: {canonical_url}")
 
+        # Build template context using view models
+        base_context = BaseTemplateContext(
+            site_name=settings.app_name,
+            site_url=settings.site_url,
+            ingestion_api_url=settings.ingestion_api_url,
+            supabase_url=get_supabase_url(),
+            supabase_anon_key=get_supabase_anon_key(),
+        )
+        page_context = create_event_page_context(
+            event_detail=event_detail,
+            canonical_url=canonical_url,
+            base=base_context,
+        )
+
         return templates.TemplateResponse(
             "event_page.html.j2",
-            {
-                "request": request,
-                "poster": event_detail.poster,
-                "event": event_detail.event,
-                "performers": event_detail.performers,
-                "venue": event_detail.venue,
-                "poster_url": event_detail.poster_url,
-                "vision_context": event_detail.vision_context,
-                "site_name": settings.app_name,
-                "site_url": settings.site_url,
-                "canonical_url": canonical_url,
-                "ingestion_api_url": settings.ingestion_api_url,
-                "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key(),
-            },
+            {"request": request, **page_context.to_dict()},
         )
     except HTTPException:
         raise
@@ -838,57 +405,12 @@ async def event_page(request: Request, poster_id: str):
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
-        # Try to extract city from venue for slug-based redirect
+        # Extract city from venue for slug-based redirect (using city_service)
         venue_city = None
-        if event_detail.venue:
-            google_places = event_detail.venue.google_places
-            if google_places and isinstance(google_places, dict):
-                # Strategy 1: Try addressComponents (New API format)
-                address_components = google_places.get("addressComponents", [])
-                if address_components:
-                    for component in address_components:
-                        types = component.get("types", [])
-                        if "locality" in types:
-                            venue_city = (
-                                component.get("longText")
-                                or component.get("longName")
-                                or component.get("long_name")
-                            )
-                            break
+        if event_detail.venue and event_detail.venue.google_places:
+            from apps.frontend.services.city_service import extract_city_from_google_places
 
-                # Strategy 2: Try address_components (old format)
-                if not venue_city:
-                    address_components_old = google_places.get("address_components", [])
-                    if address_components_old:
-                        for component in address_components_old:
-                            types = component.get("types", [])
-                            if "locality" in types:
-                                venue_city = component.get("longText") or component.get("long_name")
-                                break
-
-                # Strategy 3: Parse from formatted address
-                if not venue_city:
-                    address = google_places.get("address", "") or google_places.get(
-                        "formattedAddress", ""
-                    )
-                    if address:
-                        parts = [p.strip() for p in address.split(",")]
-                        for part in parts[1:]:
-                            words = part.split()
-                            if words and any(c.isdigit() for c in words[0]):
-                                city_words = []
-                                for word in words:
-                                    if not any(c.isdigit() for c in word) and not (
-                                        len(word) <= MIN_CITY_NAME_LENGTH and word.isupper()
-                                    ):
-                                        city_words.append(word)
-                                if city_words and city_words[0].lower() not in [
-                                    "nl",
-                                    "nederland",
-                                    "netherlands",
-                                ]:
-                                    venue_city = " ".join(city_words)
-                                    break
+            venue_city = extract_city_from_google_places(event_detail.venue.google_places)
 
         # If we have venue city, redirect to slug-based URL for human-readable URLs
         if venue_city:
@@ -912,24 +434,24 @@ async def event_page(request: Request, poster_id: str):
         logger.info(f"   Venue: {event_detail.venue.name if event_detail.venue else 'None'}")
         logger.info(f"   Canonical URL: {canonical_url}")
 
+        # Build template context using view models
+        base_context = BaseTemplateContext(
+            site_name=settings.app_name,
+            site_url=settings.site_url,
+            ingestion_api_url=settings.ingestion_api_url,
+            supabase_url=get_supabase_url(),
+            supabase_anon_key=get_supabase_anon_key(),
+            google_places_api_key=get_google_places_api_key(),
+        )
+        page_context = create_event_page_context(
+            event_detail=event_detail,
+            canonical_url=canonical_url,
+            base=base_context,
+        )
+
         return templates.TemplateResponse(
             "event_page.html.j2",
-            {
-                "request": request,
-                "poster": event_detail.poster,
-                "event": event_detail.event,
-                "performers": event_detail.performers,
-                "venue": event_detail.venue,
-                "poster_url": event_detail.poster_url,
-                "vision_context": event_detail.vision_context,
-                "site_name": settings.app_name,
-                "site_url": settings.site_url,
-                "canonical_url": canonical_url,
-                "ingestion_api_url": settings.ingestion_api_url,
-                "supabase_url": get_supabase_url(),
-                "supabase_anon_key": get_supabase_anon_key(),
-                "google_places_api_key": get_google_places_api_key(),
-            },
+            {"request": request, **page_context.to_dict()},
         )
     except HTTPException:
         raise
@@ -1023,60 +545,6 @@ async def get_event_json(poster_id: str):
     except Exception as e:
         logger.error(f"Error fetching event JSON for {poster_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}") from e
-
-
-# Helper functions for JSON serialization (reused by single and batch endpoints)
-def entity_to_dict(entity):
-    """Convert Entity model to dict."""
-    return {
-        "entity_id": str(entity.entity_id),
-        "name": entity.name,
-        "entity_type": entity.entity_type,
-        "confidence": entity.confidence,
-        "description": entity.description,
-        "event_role": entity.event_role,
-        "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
-        "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
-        "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
-    }
-
-
-def venue_to_dict(venue):
-    """Convert venue Entity to dict."""
-    if not venue:
-        return None
-    gp = venue.google_places if isinstance(venue.google_places, dict) else {}
-    return {
-        "name": venue.name,
-        "confidence": venue.confidence,
-        "google_places": {
-            "address": gp.get("address") or gp.get("formattedAddress"),
-            "rating": gp.get("rating"),
-            "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
-            "website": gp.get("website") or gp.get("websiteUri"),
-            "phone": gp.get("phone")
-            or gp.get("phone_international")
-            or gp.get("internationalPhoneNumber"),
-            "phone_international": gp.get("phone_international")
-            or gp.get("internationalPhoneNumber"),
-            "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
-            "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
-        }
-        if gp
-        else None,
-    }
-
-
-def vision_context_to_dict(vc):
-    """Convert VisionContext to dict."""
-    if not vc:
-        return None
-    return {
-        "event_type": vc.event_type,
-        "genre_hints": vc.genre_hints,
-        "art_style_tags": vc.art_style_tags,
-        "movement_tags": vc.movement_tags,
-    }
 
 
 class BatchEventsRequest(BaseModel):

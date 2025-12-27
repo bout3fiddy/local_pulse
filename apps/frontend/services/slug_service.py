@@ -1,0 +1,131 @@
+"""
+Slug Service - URL-friendly slug generation and collision resolution.
+
+Pure functions for creating slugs from text and resolving slug collisions
+when multiple events share the same title and city.
+"""
+
+import logging
+import re
+import unicodedata
+from typing import Any
+
+from apps.shared.constants import MAX_SLUG_SUFFIX_ATTEMPTS
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["create_slug", "compute_resolved_slugs"]
+
+
+def create_slug(text: str, max_length: int = 50) -> str:
+    """
+    Create URL-friendly slug from text.
+
+    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
+    Handles Unicode characters by normalizing them.
+
+    @type text: str
+    @param text: Text to convert to slug
+
+    @type max_length: int
+    @param max_length: Maximum length of slug (default: 50)
+
+    @rtype: str
+    @return: URL-friendly slug
+    """
+    if not text:
+        return ""
+
+    # Normalize Unicode characters (e.g., é -> e)
+    text = unicodedata.normalize("NFKD", text)
+
+    # Convert to lowercase and remove non-ASCII characters
+    text = text.encode("ascii", "ignore").decode("ascii").lower()
+
+    # Replace spaces and underscores with hyphens
+    text = re.sub(r"[\s_]+", "-", text)
+
+    # Remove all non-alphanumeric characters except hyphens
+    text = re.sub(r"[^a-z0-9\-]", "", text)
+
+    # Replace multiple hyphens with single hyphen
+    text = re.sub(r"-+", "-", text)
+
+    # Remove leading/trailing hyphens
+    text = text.strip("-")
+
+    # Truncate to max_length
+    if len(text) > max_length:
+        text = text[:max_length].rstrip("-")
+
+    return text
+
+
+def compute_resolved_slugs(
+    events: Any,
+) -> tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]:
+    """
+    Compute collision-resolved slugs for all events.
+
+    When multiple events share the same title and city, their slugs are made
+    unique by appending a poster_id suffix (e.g., "event-title-12345678").
+    This ensures each event has a unique URL path.
+
+    @type events: list
+    @param events: List of event summary objects with poster_id, title, venue_city
+
+    @rtype: tuple[dict[str, str], dict[tuple[str | None, str], list[str]]]
+    @return: Tuple of (resolved_slugs dict, slug_usage dict)
+        - resolved_slugs: Dictionary mapping poster_id -> resolved event slug
+        - slug_usage: Dictionary mapping (city_slug, event_slug) -> list of poster_ids
+    """
+    # Key: (city_slug, event_slug) tuple, Value: list of poster_ids using this slug
+    slug_usage: dict[tuple[str | None, str], list[str]] = {}
+    # Map poster_id -> resolved event slug
+    resolved_slugs: dict[str, str] = {}
+
+    for event in events:
+        # Generate base slug from title
+        event_slug = create_slug(event.title)
+        city_slug = None
+
+        # Extract city slug if available
+        if event.venue_city:
+            city_slug = create_slug(event.venue_city)
+
+        # Check for slug collision
+        slug_key = (city_slug, event_slug)
+        if slug_key in slug_usage:
+            # Collision detected - append poster_id suffix for uniqueness
+            slug_usage[slug_key].append(event.poster_id)
+
+            # Generate unique slug by appending poster_id suffix
+            poster_suffix = event.poster_id[:8]
+            event_slug_unique = f"{event_slug}-{poster_suffix}"
+            unique_slug_key = (city_slug, event_slug_unique)
+            suffix_counter = 1
+
+            # If the unique slug is also taken (rare but possible), append counter
+            while unique_slug_key in slug_usage:
+                event_slug_unique = f"{event_slug}-{poster_suffix}-{suffix_counter}"
+                unique_slug_key = (city_slug, event_slug_unique)
+                suffix_counter += 1
+                if suffix_counter > MAX_SLUG_SUFFIX_ATTEMPTS:  # Safety limit
+                    logger.error(
+                        f"Unable to generate unique slug after 1000 attempts for "
+                        f"poster_id {event.poster_id}. This should never happen."
+                    )
+                    raise RuntimeError(f"Failed to generate unique slug for {event.poster_id}")
+
+            # Track the unique slug
+            slug_key = unique_slug_key
+            slug_usage[slug_key] = [event.poster_id]
+        else:
+            # First use of this slug combination
+            slug_usage[slug_key] = [event.poster_id]
+            event_slug_unique = event_slug
+
+        # Store resolved slug for this poster_id
+        resolved_slugs[event.poster_id] = event_slug_unique
+
+    return resolved_slugs, slug_usage

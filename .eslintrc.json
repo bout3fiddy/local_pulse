@@ -14,7 +14,8 @@
     "SplitType": "readonly",
     "DOMPurify": "readonly",
     "module": "readonly",
-    "Cropper": "readonly"
+    "Cropper": "readonly",
+    "showToast": "readonly"
   },
   "rules": {
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],

@@ -98,8 +98,8 @@
                     }
                 }
             });
-        } catch (error) {
-            console.error('Failed to initialize auth:', error);
+        } catch (_error) {
+            // Auth init failed - upload will show login button
         }
     }
     
@@ -126,8 +126,6 @@
             }
             
         } catch (error) {
-            console.error('Sign in error:', error);
-            
             // Show user-friendly error
             let message = 'Failed to sign in. Please try again.';
             if (error.code === 'auth/popup-closed-by-user') {
@@ -155,8 +153,8 @@
         try {
             await window.Auth.signOut();
             currentUser = null;
-        } catch (error) {
-            console.error('Sign out error:', error);
+        } catch (_error) {
+            // Sign out failed - session may be stale
         }
     }
     
@@ -172,8 +170,7 @@
         
         try {
             return await window.Auth.getAccessToken();
-        } catch (error) {
-            console.error('Failed to get access token:', error);
+        } catch (_error) {
             return null;
         }
     }
@@ -522,9 +519,7 @@
             cropImage.onload = function() {
                 // Small delay to ensure DOM is ready
                 setTimeout(function() {
-                    // Check if Cropper is available
                     if (typeof Cropper === 'undefined') {
-                        console.error('Cropper.js not loaded!');
                         alert('Image cropper failed to load. Please refresh the page and try again.');
                         return;
                     }
@@ -562,8 +557,8 @@
                                 // Cropper is ready
                             }
                         });
-                    } catch (err) {
-                        console.error('Failed to initialize cropper:', err);
+                    } catch (_err) {
+                        alert('Failed to initialize image cropper. Please try again.');
                     }
                 }, 100);
             };
@@ -620,70 +615,6 @@
                 }
             }, selectedFile.type || 'image/jpeg', 0.95);
         });
-    }
-    
-    /**
-     * Show a toast notification.
-     * 
-     * @param {string} type - 'success', 'error', or 'info'
-     * @param {string} title - Toast title
-     * @param {string} message - Toast message
-     * @param {Object} options - Optional: linkUrl, linkText, duration
-     */
-    function showToast(type, title, message, options = {}) {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type}`;
-        
-        const closeBtn = document.createElement('button');
-        closeBtn.className = 'toast-close';
-        closeBtn.textContent = '✕';
-        closeBtn.setAttribute('aria-label', 'Close');
-        closeBtn.addEventListener('click', () => {
-            toast.remove();
-        });
-        
-        const titleEl = document.createElement('div');
-        titleEl.className = 'toast-title';
-        titleEl.textContent = `[ ${title} ]`;
-        
-        const messageEl = document.createElement('div');
-        messageEl.className = 'toast-message';
-        messageEl.textContent = message;
-        
-        toast.appendChild(closeBtn);
-        toast.appendChild(titleEl);
-        toast.appendChild(messageEl);
-        
-        // Add link if provided
-        if (options.linkUrl && options.linkText) {
-            const linkEl = document.createElement('a');
-            linkEl.className = 'toast-link';
-            linkEl.href = options.linkUrl;
-            linkEl.target = '_blank';
-            linkEl.textContent = options.linkText;
-            messageEl.appendChild(document.createElement('br'));
-            messageEl.appendChild(linkEl);
-        }
-        
-        // Add progress bar
-        const progressBar = document.createElement('div');
-        progressBar.className = 'toast-progress';
-        progressBar.style.animationDuration = `${options.duration || 5000}ms`;
-        toast.appendChild(progressBar);
-        
-        container.appendChild(toast);
-        
-        // Auto-remove after duration
-        const duration = options.duration || 5000;
-        setTimeout(() => {
-            toast.style.animation = 'toast-slide-in 0.3s ease-out reverse';
-            setTimeout(() => toast.remove(), 300);
-        }, duration);
-        
-        return toast;
     }
     
     /**
