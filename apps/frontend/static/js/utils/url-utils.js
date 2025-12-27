@@ -77,10 +77,7 @@
             const urlWithProtocol = `https://${trimmed}`;
             new URL(urlWithProtocol); // Validate
             return urlWithProtocol;
-        } catch (e) {
-            // Invalid URL format
-            console.error('Invalid URL format:', trimmed, e);
-            // Return null to indicate invalid URL (will be rejected by backend validation)
+        } catch (_e) {
             return null;
         }
     }
@@ -150,8 +147,6 @@
             new URL(urlWithProtocol); // Validate
             return urlWithProtocol;
         } catch (e) {
-            // Invalid URL format
-            console.error('Invalid Spotify URL format:', trimmed, e);
             return null;
         }
     }

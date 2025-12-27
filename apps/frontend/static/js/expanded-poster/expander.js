@@ -9,12 +9,17 @@
     'use strict';
     
     let currentlyExpandedId = null;
-    let expansionDataCache = new Map(); // Cache fetched event data
-    let hasHover = false; // Will be set in init()
-    
-    // Cached mobile device detection - determined once at init, persists through session
-    // This ensures consistent mobile behavior regardless of orientation changes
+    let expansionDataCache = new Map();
+    let hasHover = false;
     let IS_MOBILE_DEVICE = null;
+    let isInitialized = false;
+    
+    let cardClickHandler = null;
+    let actionClickHandler = null;
+    let hashChangeHandler = null;
+    let keydownHandler = null;
+    let outsideClickHandler = null;
+    let resizeHandler = null;
     
     // Debug toggle - set to true to enable console logging
     const DEBUG = false;
@@ -197,22 +202,16 @@
         }
     }
     
-    /**
-     * Initialize event expander on DOM ready.
-     */
     function init() {
-        // Initialize CSS variable cache
+        if (isInitialized) return;
+        
         initCssVars();
         
-        // Initialize mobile device detection (cached for session)
-        const isMobile = isMobileDevice(); // This will cache the result
-        
-        // Add device class to body for CSS targeting (works across all orientations)
+        const isMobile = isMobileDevice();
         if (isMobile) {
             document.body.classList.add('is-mobile-device');
         }
         
-        // Detect hover capability and add class to body for CSS targeting
         hasHover = window.matchMedia('(hover: hover)').matches;
         if (hasHover) {
             document.body.classList.add('has-hover');
@@ -220,10 +219,7 @@
         
         const posterWrappers = document.querySelectorAll('.poster-card-wrapper');
         
-        // Use event delegation on document to catch all clicks, then check if they're on a poster card
-        // This is more reliable than attaching to individual wrappers
-        document.addEventListener('click', function(e) {
-            // Find the closest poster-card-wrapper from the click target
+        cardClickHandler = function(e) {
             const wrapper = e.target.closest('.poster-card-wrapper');
             if (!wrapper) return;
             
@@ -233,26 +229,21 @@
                 return;
             }
             
-            // Don't handle clicks on like buttons (handled by likes.js)
             const isLikeButton = e.target.closest('.like-button, .like-button-overlay, .pixel-heart');
             if (isLikeButton) {
                 log('⏭️ Click on like button, ignoring in event-expander');
                 return;
             }
             
-            // Don't handle clicks within padding zone around like button overlay
-            // Prevents card expansion when user tries to click like but misses slightly
             if (isClickNearLikeButton(wrapper, e.clientX, e.clientY)) {
                 log('⏭️ Click near like button overlay, ignoring in event-expander');
                 return;
             }
             
-            // Don't handle clicks on interactive elements inside expansion
             if (e.target.closest('.expanded-share-btn')) {
                 return;
             }
             
-            // Create event-like object with wrapper as currentTarget
             const syntheticEvent = {
                 target: e.target,
                 currentTarget: wrapper,
@@ -262,12 +253,10 @@
             };
             
             handleCardClick(syntheticEvent);
-        }, { capture: false });
+        };
+        document.addEventListener('click', cardClickHandler, { capture: false });
         
-        // Event delegation for security-action buttons (share, retry)
-        // This replaces inline onclick handlers to prevent XSS
-        document.addEventListener('click', function(e) {
-            // Handle share button clicks
+        actionClickHandler = function(e) {
             const shareBtn = e.target.closest('[data-action="share"]');
             if (shareBtn) {
                 e.preventDefault();
@@ -279,7 +268,6 @@
                 return;
             }
             
-            // Handle retry button clicks
             const retryBtn = e.target.closest('[data-action="retry"]');
             if (retryBtn) {
                 e.preventDefault();
@@ -290,7 +278,8 @@
                 }
                 return;
             }
-        }, { capture: true }); // Use capture to handle before other handlers
+        };
+        document.addEventListener('click', actionClickHandler, { capture: true });
         
         // Also attach directly to wrappers as backup
         posterWrappers.forEach((wrapper, index) => {
@@ -318,41 +307,72 @@
         
         log(`✅ Event expander initialized: ${posterWrappers.length} cards`);
         
-        // Handle URL hash on page load
         handleUrlHash();
         
-        // Listen for hash changes (browser back/forward)
-        window.addEventListener('hashchange', handleUrlHash);
+        hashChangeHandler = handleUrlHash;
+        window.addEventListener('hashchange', hashChangeHandler);
         
-        // Handle Escape key to close expanded card
-        document.addEventListener('keydown', function(e) {
+        keydownHandler = function(e) {
             if (e.key === 'Escape' && currentlyExpandedId) {
                 collapseCard(currentlyExpandedId);
             }
-        });
+        };
+        document.addEventListener('keydown', keydownHandler);
         
-        // Removed click-outside-to-close behavior - only X button closes the card
-        
-        // Handle click outside to clear preview states (for touch devices)
         if (!hasHover) {
-            document.addEventListener('click', function(e) {
-                // Don't clear if clicking on a poster card (that's handled in handleCardClick)
+            outsideClickHandler = function(e) {
                 if (e.target.closest('.poster-card-wrapper')) {
                     return;
                 }
-                // Clear all previews when clicking outside
                 clearAllPreviews();
-            });
+            };
+            document.addEventListener('click', outsideClickHandler);
         }
         
-        // Set up hover-based prefetching for desktop
         setupHoverPrefetch();
-        
-        // Set up date badge animation for multi-day events
         setupDateBadgeAnimation();
         
-        // Handle viewport resize - cleanup mobile overlay when transitioning to desktop
-        window.addEventListener('resize', handleViewportChange);
+        resizeHandler = handleViewportChange;
+        window.addEventListener('resize', resizeHandler);
+        
+        isInitialized = true;
+    }
+    
+    function destroy() {
+        if (!isInitialized) return;
+        
+        if (cardClickHandler) {
+            document.removeEventListener('click', cardClickHandler, { capture: false });
+            cardClickHandler = null;
+        }
+        if (actionClickHandler) {
+            document.removeEventListener('click', actionClickHandler, { capture: true });
+            actionClickHandler = null;
+        }
+        if (hashChangeHandler) {
+            window.removeEventListener('hashchange', hashChangeHandler);
+            hashChangeHandler = null;
+        }
+        if (keydownHandler) {
+            document.removeEventListener('keydown', keydownHandler);
+            keydownHandler = null;
+        }
+        if (outsideClickHandler) {
+            document.removeEventListener('click', outsideClickHandler);
+            outsideClickHandler = null;
+        }
+        if (resizeHandler) {
+            window.removeEventListener('resize', resizeHandler);
+            resizeHandler = null;
+        }
+        
+        if (currentlyExpandedId) {
+            collapseCard(currentlyExpandedId);
+        }
+        
+        expansionDataCache.clear();
+        currentlyExpandedId = null;
+        isInitialized = false;
     }
     
     /**
@@ -422,13 +442,11 @@
             // Get wrapper from currentTarget (works for both real and synthetic events)
             const wrapper = e.currentTarget;
             if (!wrapper || !wrapper.classList.contains('poster-card-wrapper')) {
-                console.error('❌ Could not find poster-card-wrapper', wrapper);
                 return;
             }
             
             const posterId = wrapper.dataset.posterId;
             if (!posterId) {
-                console.error('❌ No poster-id found on wrapper', wrapper);
                 return;
             }
             
@@ -532,8 +550,8 @@
                 log('📈 Expanding card');
                 expandCard(posterId);
             }
-        } catch (error) {
-            console.error('❌ Error in handleCardClick:', error, error.stack);
+        } catch (_error) {
+            // Click handler error - card interaction may be partially broken
         }
     }
     
@@ -787,7 +805,7 @@
                         }
                     } catch (error) {
                         // EditMode failures are non-critical - log but don't break expansion
-                        console.error('Failed to check edit permission (non-critical):', error);
+                        // Edit permission check failed - non-critical, button stays hidden
                         const editBtn = overlay.querySelector('.edit-event-btn');
                         if (editBtn) {
                             editBtn.style.display = 'none';
@@ -820,7 +838,7 @@
                                 }
                             } catch (error) {
                                 // EditMode failures are non-critical - log but don't break expansion
-                                console.error('Failed to check edit permission (non-critical):', error);
+                                // Edit permission check failed - non-critical, button stays hidden
                                 const editBtn = overlay.querySelector('.edit-event-btn');
                                 if (editBtn) {
                                     editBtn.style.display = 'none';
@@ -831,8 +849,7 @@
                         showMobileErrorState(overlay, posterId);
                         return;
                     }
-                } catch (error) {
-                    console.error('Failed to fetch event data:', error);
+                } catch (_error) {
                     showMobileErrorState(overlay, posterId);
                     return;
                 }
@@ -949,15 +966,14 @@
                         }
                     } catch (error) {
                         // EditMode failures are non-critical - log but don't break expansion
-                        console.error('Failed to check edit permission (non-critical):', error);
+                        // Edit permission check failed - non-critical, button stays hidden
                         const editBtn = expansionContent.querySelector('.edit-event-btn');
                         if (editBtn) {
                             editBtn.style.display = 'none';
                         }
                     }
                 }
-            } catch (error) {
-                console.error('Failed to load event data:', error);
+            } catch (_error) {
                 showErrorState(expansionContent, posterId);
             }
         })();
@@ -1137,8 +1153,7 @@
             }
             const data = await response.json();
             return data;
-        } catch (error) {
-            console.error('Error fetching event data:', error);
+        } catch (_error) {
             return null;
         }
     }
@@ -2583,7 +2598,7 @@
                             }
                         } catch (error) {
                             // EditMode failures are non-critical - log but don't break refresh
-                            console.error('Failed to check edit permission (non-critical):', error);
+                            // Edit permission check failed - non-critical, button stays hidden
                             const editBtn = mobileOverlay.querySelector('.edit-event-btn');
                             if (editBtn) {
                                 editBtn.style.display = 'none';
@@ -2621,7 +2636,7 @@
                                 }
                             } catch (error) {
                                 // EditMode failures are non-critical - log but don't break refresh
-                                console.error('Failed to check edit permission (non-critical):', error);
+                                // Edit permission check failed - non-critical, button stays hidden
                                 const editBtn = expansionContent.querySelector('.edit-event-btn');
                                 if (editBtn) {
                                     editBtn.style.display = 'none';
@@ -2684,14 +2699,11 @@
                     shareBtn.innerHTML = originalText;
                 }, 2000);
             }
-        } catch (err) {
-            console.error('Failed to copy:', err);
-            // Fallback: show URL in alert
+        } catch (_err) {
             alert(`Share URL: ${text}`);
         }
     }
     
-    // Expose public API
     window.eventExpander = {
         expandCard,
         collapseCard,
@@ -2699,7 +2711,8 @@
         shareEvent,
         handleViewDetailsClick,
         refreshCard,
-        prefetchEventData  // Add for external use if needed
+        prefetchEventData,
+        destroy
     };
     
     // Also expose as EventExpander for consistency

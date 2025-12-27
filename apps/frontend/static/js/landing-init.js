@@ -22,8 +22,8 @@
     if (configElement) {
         try {
             filterConfig = JSON.parse(configElement.textContent);
-        } catch (e) {
-            console.error('❌ Failed to parse filter-config:', e);
+        } catch (_e) {
+            // Invalid config - will use defaults
         }
     }
     

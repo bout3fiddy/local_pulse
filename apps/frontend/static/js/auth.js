@@ -19,25 +19,20 @@ let currentUser = null;
  * Initialize the auth system using Supabase.
  */
 async function initAuth() {
-    try {
-        // Get config from app-config JSON block (set by server)
-        const configElement = document.getElementById('app-config');
-        if (!configElement) {
-            throw new Error('app-config JSON block not found');
-        }
-        
-        const config = JSON.parse(configElement.textContent);
-        
-        if (!config.supabaseUrl || !config.supabaseAnonKey) {
-            throw new Error('Supabase config missing from app-config');
-        }
-        
-        await initSupabase(config.supabaseUrl, config.supabaseAnonKey);
-        return true;
-    } catch (error) {
-        console.error('[Auth] Failed to initialize:', error);
-        throw error;
+    // Get config from app-config JSON block (set by server)
+    const configElement = document.getElementById('app-config');
+    if (!configElement) {
+        throw new Error('app-config JSON block not found');
     }
+    
+    const config = JSON.parse(configElement.textContent);
+    
+    if (!config.supabaseUrl || !config.supabaseAnonKey) {
+        throw new Error('Supabase config missing from app-config');
+    }
+    
+    await initSupabase(config.supabaseUrl, config.supabaseAnonKey);
+    return true;
 }
 
 /**
@@ -73,8 +68,6 @@ async function initSupabase(url, anonKey) {
         });
         
         if (error) {
-            console.error('[Auth] Failed to restore session:', error.message);
-            // Clear invalid tokens from URL and continue to check for existing session
             window.history.replaceState(null, '', window.location.pathname);
         }
         
@@ -112,7 +105,6 @@ async function signInWithGoogle() {
     });
     
     if (error) {
-        console.error('[Auth] Google sign-in error:', error);
         throw error;
     }
     
@@ -135,14 +127,12 @@ async function signOut() {
  */
 async function getAccessToken() {
     if (!supabaseClient) {
-        console.error('❌ Supabase client not initialized');
         return null;
     }
     
     try {
         const { data: { session }, error } = await supabaseClient.auth.getSession();
         if (error) {
-            console.error('❌ Error getting session:', error);
             return null;
         }
         
@@ -150,20 +140,17 @@ async function getAccessToken() {
             return null;
         }
         
-        // Check if token is expired (with 5 minute buffer)
-        if (session.expires_at && session.expires_at * 1000 < Date.now() + 5 * 60 * 1000) {
-            // Try to refresh
+        const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
+        if (session.expires_at && session.expires_at * 1000 < Date.now() + TOKEN_EXPIRY_BUFFER_MS) {
             const { data: refreshData, error: refreshError } = await supabaseClient.auth.refreshSession();
             if (refreshError || !refreshData.session) {
-                console.error('❌ Failed to refresh session:', refreshError);
                 return null;
             }
             return refreshData.session.access_token;
         }
         
         return session.access_token;
-    } catch (error) {
-        console.error('❌ Exception getting access token:', error);
+    } catch (_error) {
         return null;
     }
 }
@@ -204,8 +191,8 @@ function notifyAuthStateChange(user) {
     authStateCallbacks.forEach(callback => {
         try {
             callback(user);
-        } catch (e) {
-            console.error('[Auth] Callback error:', e);
+        } catch (_e) {
+            // Callback error - continue with other callbacks
         }
     });
 }
@@ -281,8 +268,8 @@ function setupAuthIndicatorClick() {
                 if (confirm('Sign out?')) {
                     try {
                         await signOut();
-                    } catch (error) {
-                        console.error('[Auth] Sign out failed:', error);
+                    } catch (_error) {
+                        // Sign out failed - session may be stale, page will refresh on next action
                     }
                 }
             }
@@ -294,8 +281,8 @@ function setupAuthIndicatorClick() {
                 // Fallback to direct Google sign-in if modal not loaded
                 try {
                     await signInWithGoogle();
-                } catch (error) {
-                    console.error('[Auth] Sign in failed:', error);
+                } catch (_error) {
+                    // OAuth will show its own error page
                 }
             }
         }
