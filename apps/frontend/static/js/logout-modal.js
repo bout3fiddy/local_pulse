@@ -67,16 +67,13 @@
      */
     async function handleLogout() {
         if (!window.Auth) {
-            console.error('[LogoutModal] Auth not initialized');
             return;
         }
         
         try {
             hideLogoutModal();
             await window.Auth.signOut();
-        } catch (error) {
-            console.error('[LogoutModal] Logout failed:', error);
-            // Re-show modal on error
+        } catch (_error) {
             showLogoutModal();
         }
     }

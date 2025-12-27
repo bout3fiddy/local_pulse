@@ -11,19 +11,16 @@
 (function() {
     'use strict';
     
-    // Read configuration from JSON data block
     const configElement = document.getElementById('app-config');
     if (!configElement) {
-        console.error('[app-init] app-config JSON block not found');
-        return;
+        throw new Error('app-config JSON block not found - check base template');
     }
     
     let config;
     try {
         config = JSON.parse(configElement.textContent);
     } catch (e) {
-        console.error('[app-init] Failed to parse app-config:', e);
-        return;
+        throw new Error('Failed to parse app-config JSON');
     }
     
     // Set global variables from server configuration

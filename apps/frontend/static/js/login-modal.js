@@ -143,7 +143,6 @@
      */
     async function handleProviderLogin(provider) {
         if (!window.Auth) {
-            console.error('[LoginModal] Auth not initialized');
             return;
         }
         
@@ -154,26 +153,10 @@
                 case 'google':
                     await window.Auth.signInWithGoogle();
                     break;
-                // Future providers:
-                // case 'apple':
-                //     await window.Auth.signInWithApple();
-                //     break;
-                // case 'spotify':
-                //     await window.Auth.signInWithSpotify();
-                //     break;
-                // case 'facebook':
-                //     await window.Auth.signInWithFacebook();
-                //     break;
-                // case 'email':
-                //     showEmailForm();
-                //     break;
                 default:
-                    // Provider not yet implemented
                     break;
             }
-        } catch (error) {
-            console.error('[LoginModal] Login failed:', error);
-            // Show error toast or re-show modal
+        } catch (_error) {
             showLoginModal();
         }
     }
