@@ -795,6 +795,336 @@ async def remove_like(poster_id: str, user: dict = Depends(get_current_user)):  
     return {"deleted": deleted, "count": count}
 
 
+# =============================================================================
+# SPA API Endpoints (for Solid.js frontend)
+# =============================================================================
+
+
+class EventsQueryParams(BaseModel):
+    """Query parameters for SPA events endpoint."""
+
+    city: Optional[str] = Field(None, description="Filter by city name")
+    event_type: Optional[str] = Field(None, description="Filter by event type")
+    genre: Optional[str] = Field(None, description="Filter by genre(s) - comma-separated")
+    venue: Optional[str] = Field(None, description="Filter by venue name")
+    date_bucket: Optional[str] = Field(None, description="Filter by date bucket")
+    limit: int = Field(50, ge=1, le=100, description="Maximum events to return")
+    offset: int = Field(0, ge=0, description="Offset for pagination")
+
+
+@app.get("/api/spa/events")
+async def get_spa_events(
+    city: Optional[str] = Query(None),
+    event_type: Optional[str] = Query(None),
+    genre: Optional[str] = Query(None),
+    venue: Optional[str] = Query(None),
+    date_bucket: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """
+    Get paginated events for SPA landing page.
+
+    Returns event summaries with pagination info for the Solid.js frontend.
+    Uses the same filtering logic as the Jinja2 landing page.
+
+    @type city: Optional[str]
+    @param city: Filter by city name (case-insensitive)
+
+    @type event_type: Optional[str]
+    @param event_type: Filter by event type (music, art, activism, etc.)
+
+    @type genre: Optional[str]
+    @param genre: Filter by genre/tag hint(s) - comma-separated
+
+    @type venue: Optional[str]
+    @param venue: Filter by venue name (case-insensitive)
+
+    @type date_bucket: Optional[str]
+    @param date_bucket: Filter by date bucket: 'today', 'this_week', 'next_week'
+
+    @type limit: int
+    @param limit: Maximum number of events (1-100, default 50)
+
+    @type offset: int
+    @param offset: Pagination offset (default 0)
+
+    @rtype: JSONResponse
+    @return: JSON with events array, total count, and has_more flag
+    """
+    try:
+        # Fetch events with filters (fetch limit+1 to check if there are more)
+        events = await db.get_all_events(
+            limit=limit + 1,
+            city=city,
+            event_type=event_type,
+            genre=genre,
+            venue=venue,
+            date_bucket=date_bucket,
+        )
+
+        # Sort events: upcoming first, then past
+        events = sort_events_by_recency(events)
+
+        # Apply offset (in-memory since get_all_events doesn't support offset)
+        if offset > 0:
+            events = events[offset:]
+
+        # Check if there are more events
+        has_more = len(events) > limit
+        if has_more:
+            events = events[:limit]
+
+        # Serialize events for JSON response
+        events_json = []
+        for event in events:
+            # Convert VisionContext to dict if present
+            vision_context_dict = None
+            if event.vision_context:
+                vision_context_dict = {
+                    "event_type": event.vision_context.event_type,
+                    "overall_theme": event.vision_context.overall_theme,
+                    "visual_style": event.vision_context.visual_style,
+                    "atmosphere_tags": event.vision_context.atmosphere_tags,
+                    "audience_tags": event.vision_context.audience_tags,
+                    "genre_hints": event.vision_context.genre_hints,
+                    "movement_tags": event.vision_context.movement_tags,
+                    "art_style_tags": event.vision_context.art_style_tags,
+                    "notable_clues": event.vision_context.notable_clues,
+                }
+
+            events_json.append(
+                {
+                    "poster_id": event.poster_id,
+                    "title": event.title,
+                    "schedule": event.schedule,
+                    "event_datetime": event.event_datetime.isoformat()
+                    if event.event_datetime
+                    else None,
+                    "event_datetimes": [dt.isoformat() for dt in event.event_datetimes]
+                    if event.event_datetimes
+                    else None,
+                    "location": event.location,
+                    "venue_name": event.venue_name,
+                    "venue_city": event.venue_city,
+                    "performers": event.performers,
+                    "overall_theme": event.overall_theme,
+                    "atmosphere": event.atmosphere,
+                    "atmosphere_tags": event.atmosphere_tags,
+                    "poster_url": event.poster_url,
+                    "vision_context": vision_context_dict,
+                    "is_recurring": event.is_recurring,
+                    "recurrence_pattern": event.recurrence_pattern,
+                    "is_multi_day": event.is_multi_day,
+                    "is_series_instance": event.is_series_instance,
+                    "series_name": event.series_name,
+                    "is_rejected": event.is_rejected,
+                    "rejection_reason": event.rejection_reason,
+                    "rejection_details": event.rejection_details,
+                }
+            )
+
+        logger.info(
+            f"📡 SPA API: Returning {len(events_json)} events (offset={offset}, has_more={has_more})"
+        )
+
+        return JSONResponse(
+            content={
+                "events": events_json,
+                "total": len(events_json) + offset + (1 if has_more else 0),
+                "has_more": has_more,
+            }
+        )
+
+    except Exception as e:
+        logger.error(f"Error in SPA events endpoint: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}") from e
+
+
+@app.get("/api/spa/events/{poster_id}")
+async def get_spa_event_detail(poster_id: str):
+    """
+    Get detailed event info for SPA event detail page.
+
+    Returns full event details including poster, venue, performers, and pulse script.
+
+    @type poster_id: str
+    @param poster_id: Poster UUID
+
+    @rtype: JSONResponse
+    @return: Full event detail JSON
+    """
+    try:
+        event_detail = await db.get_event_detail(poster_id)
+        if not event_detail:
+            raise HTTPException(status_code=404, detail="Event not found")
+
+        # Filter performers (exclude organizations/venues)
+        filtered_performers = [
+            p
+            for p in event_detail.performers
+            if "organization" not in (p.entity_type or "").lower()
+            and "venue" not in (p.entity_type or "").lower()
+        ]
+
+        # Serialize performers
+        performers_json = []
+        for p in filtered_performers:
+            performers_json.append(
+                {
+                    "entity_id": str(p.entity_id),
+                    "name": p.name,
+                    "entity_type": p.entity_type,
+                    "confidence": p.confidence,
+                    "is_musical": p.is_musical,
+                    "description": p.description,
+                    "event_role": p.event_role,
+                    "social_media": p.social_media,
+                    "google_places": p.google_places,
+                    "spotify": p.spotify,
+                    "google_kg": p.google_kg,
+                    "enriched_at": p.enriched_at.isoformat() if p.enriched_at else None,
+                }
+            )
+
+        # Serialize venue
+        venue_json = None
+        if event_detail.venue:
+            v = event_detail.venue
+            venue_json = {
+                "entity_id": str(v.entity_id),
+                "name": v.name,
+                "entity_type": v.entity_type,
+                "confidence": v.confidence,
+                "is_musical": v.is_musical,
+                "description": v.description,
+                "event_role": v.event_role,
+                "social_media": v.social_media,
+                "google_places": v.google_places,
+                "spotify": v.spotify,
+                "google_kg": v.google_kg,
+                "enriched_at": v.enriched_at.isoformat() if v.enriched_at else None,
+            }
+
+        # Serialize vision context
+        vision_context_json = None
+        if event_detail.vision_context:
+            vc = event_detail.vision_context
+            vision_context_json = {
+                "event_type": vc.event_type,
+                "overall_theme": vc.overall_theme,
+                "visual_style": vc.visual_style,
+                "atmosphere_tags": vc.atmosphere_tags,
+                "audience_tags": vc.audience_tags,
+                "genre_hints": vc.genre_hints,
+                "movement_tags": vc.movement_tags,
+                "art_style_tags": vc.art_style_tags,
+                "notable_clues": vc.notable_clues,
+            }
+
+        # Sanitize pulse script
+        sanitized_pulse_script = sanitize_pulse_script(
+            event_detail.poster.compiled_pulse_script,
+            log_context=f"GET /api/spa/events/{poster_id}",
+        )
+
+        # Build response
+        response_data = {
+            "poster": {
+                "poster_id": str(event_detail.poster.poster_id),
+                "file_path": event_detail.poster.file_path,
+                "status": event_detail.poster.status,
+                "poster_text": event_detail.poster.poster_text,
+                "overall_theme": event_detail.poster.overall_theme,
+                "visual_style": event_detail.poster.visual_style,
+                "atmosphere": event_detail.poster.atmosphere,
+                "atmosphere_tags": event_detail.poster.atmosphere_tags,
+                "target_audience": event_detail.poster.target_audience,
+                "audience_tags": event_detail.poster.audience_tags,
+                "website_url": event_detail.poster.website_url,
+                "website_source": event_detail.poster.website_source,
+                "user_provided_urls": event_detail.poster.user_provided_urls,
+                "ticketing_url": event_detail.poster.ticketing_url,
+                "vision_status": None,
+                "vision_completed_at": None,
+                "enriched_at": event_detail.poster.enriched_at.isoformat()
+                if event_detail.poster.enriched_at
+                else None,
+                "uploaded_by": event_detail.poster.uploaded_by,
+                "compiled_pulse_script": sanitized_pulse_script,
+            },
+            "event": {
+                "event_id": str(event_detail.event.event_id),
+                "title": event_detail.event.title,
+                "description": event_detail.event.description,
+                "schedule": event_detail.event.schedule,
+                "event_datetime": event_detail.event.event_datetime.isoformat()
+                if event_detail.event.event_datetime
+                else None,
+                "event_datetimes": [dt.isoformat() for dt in event_detail.event.event_datetimes]
+                if event_detail.event.event_datetimes
+                else None,
+                "location": event_detail.event.location,
+                "performers": event_detail.event.performers,
+                "pricing": event_detail.event.pricing,
+                "event_page_url": event_detail.event.event_page_url,
+                "is_recurring": event_detail.event.is_recurring,
+                "recurrence_pattern": event_detail.event.recurrence_pattern,
+                "is_cancelled": event_detail.event.is_cancelled or False,
+                "is_sold_out": event_detail.event.is_sold_out or False,
+                "is_postponed": event_detail.event.is_postponed or False,
+                "is_multi_day": event_detail.event.is_multi_day,
+                "is_series_instance": event_detail.event.is_series_instance,
+                "series_name": event_detail.event.series_name,
+            },
+            "performers": performers_json,
+            "venue": venue_json,
+            "poster_url": event_detail.poster_url,
+            "vision_context": vision_context_json,
+        }
+
+        logger.info(
+            f"📡 SPA API: Returning event detail for {poster_id} ({len(performers_json)} performers)"
+        )
+
+        return JSONResponse(content=response_data)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in SPA event detail endpoint: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}") from e
+
+
+# -----------------------------------------------------------------------------
+# SPA Filter Options Endpoint
+# -----------------------------------------------------------------------------
+
+
+@app.get("/api/spa/filters")
+async def get_spa_filter_options():
+    """
+    Get available filter options for the SPA.
+
+    Returns distinct values for cities, event_types, genres, and venues
+    that exist in the database. Used to populate filter dropdowns.
+    """
+    try:
+        filter_options = await db.get_filter_options()
+
+        return JSONResponse(
+            content={
+                "cities": filter_options.cities,
+                "event_types": filter_options.event_types,
+                "genres": filter_options.genres,
+                "venues": filter_options.venues,
+            }
+        )
+    except Exception as e:
+        logger.error(f"Error fetching filter options: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to load filter options") from e
+
+
 # Include edit routes
 app.include_router(edit_routes.router)
 
