@@ -8,12 +8,11 @@ import { fetchDrafts, deleteDraft, getDraftImageUrl } from '@lib/api/drafts';
 import { fetchUserPosters } from '@lib/api/events';
 import { Button } from '@/components/ui';
 import { CloseIcon } from '@/components/icons';
+import { validateImageFile, ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
+import { useMobile } from '@/hooks/useMobile';
+import { revokeObjectUrl } from '@/utils/objectUrl';
 import DraftsSidebar from './DraftsSidebar';
 import UploadFlow from './UploadFlow';
-
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE_MB = 10;
-const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
 interface UploadModalProps {
   open: boolean;
@@ -46,7 +45,7 @@ function UploadModal(props: UploadModalProps) {
   const [step, setStep] = createSignal<FlowStep | 'upload'>('upload');
   const [state, setState] = createSignal<UploadState>(INITIAL_STATE);
   const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
-  const [isMobile, setIsMobile] = createSignal(false);
+  const isMobile = useMobile();
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
   let fileInputRef: HTMLInputElement | undefined;
 
@@ -75,21 +74,8 @@ function UploadModal(props: UploadModalProps) {
     }
   );
 
-  const checkMobile = () => {
-    setIsMobile(window.innerWidth < 768);
-  };
-
-  createEffect(() => {
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    onCleanup(() => window.removeEventListener('resize', checkMobile));
-  });
-
   const resetState = () => {
-    const currentPreview = state().previewUrl;
-    if (currentPreview && !currentPreview.startsWith('http')) {
-      URL.revokeObjectURL(currentPreview);
-    }
+    revokeObjectUrl(state().previewUrl);
     setState(INITIAL_STATE);
     setStep('upload');
     setViewMode('empty');
@@ -135,27 +121,14 @@ function UploadModal(props: UploadModalProps) {
     triggerFilePicker();
   };
 
-  const validateFile = (file: File): string | null => {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      return 'Invalid file type. Please upload a JPG, PNG, or WebP image.';
-    }
-    if (file.size > MAX_SIZE_BYTES) {
-      return `File too large. Maximum size is ${MAX_SIZE_MB}MB.`;
-    }
-    return null;
-  };
-
   const handleFileSelected = (file: File) => {
-    const validationError = validateFile(file);
+    const validationError = validateImageFile(file);
     if (validationError) {
       setState((prev) => ({ ...prev, error: validationError }));
       return;
     }
 
-    const currentPreview = state().previewUrl;
-    if (currentPreview && !currentPreview.startsWith('http')) {
-      URL.revokeObjectURL(currentPreview);
-    }
+    revokeObjectUrl(state().previewUrl);
 
     const previewUrl = URL.createObjectURL(file);
     setState((prev) => ({
@@ -253,10 +226,7 @@ function UploadModal(props: UploadModalProps) {
   });
 
   onCleanup(() => {
-    const currentPreview = state().previewUrl;
-    if (currentPreview && !currentPreview.startsWith('http')) {
-      URL.revokeObjectURL(currentPreview);
-    }
+    revokeObjectUrl(state().previewUrl);
   });
 
   const showSidebar = createMemo(() => {
@@ -278,7 +248,7 @@ function UploadModal(props: UploadModalProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept={ACCEPTED_TYPES.join(',')}
+        accept={ACCEPTED_TYPES_STRING}
         class="hidden"
         onChange={handleFileInputChange}
       />

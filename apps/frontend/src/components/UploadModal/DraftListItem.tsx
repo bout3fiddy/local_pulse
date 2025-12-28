@@ -2,6 +2,7 @@ import { Show, createSignal, createResource } from 'solid-js';
 import type { Draft } from '@lib/api/drafts';
 import { getDraftImageUrl } from '@lib/api/drafts';
 import { ConfirmDialog } from '@/components/ui';
+import { formatShortDate } from '@/utils/date';
 
 interface DraftListItemProps {
   draft: Draft;
@@ -21,11 +22,6 @@ function DraftListItem(props: DraftListItemProps) {
       return getDraftImageUrl(path);
     }
   );
-
-  const formatDate = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
 
   const handleDeleteClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -82,7 +78,7 @@ function DraftListItem(props: DraftListItemProps) {
             {draftTitle()}
           </p>
           <p class="font-mono text-xs text-fg-tertiary">
-            {formatDate(props.draft.updated_at)}
+            {formatShortDate(props.draft.updated_at)}
           </p>
         </div>
 

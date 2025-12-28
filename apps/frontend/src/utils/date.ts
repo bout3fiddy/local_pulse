@@ -81,3 +81,9 @@ export function formatTime2Digit(isoString: string): string {
     minute: '2-digit',
   });
 }
+
+export function formatShortDate(dateStr: string | null): string {
+  if (!dateStr) return '';
+  const date = new Date(dateStr);
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

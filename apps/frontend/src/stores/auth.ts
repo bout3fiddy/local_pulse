@@ -31,8 +31,7 @@ async function fetchProfile(): Promise<UserProfile | null> {
         Authorization: `Bearer ${currentSession.access_token}`,
       },
     });
-  } catch (err) {
-    console.error('Failed to fetch user profile:', err);
+  } catch {
     return null;
   }
 }

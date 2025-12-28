@@ -2,27 +2,15 @@ import { createSignal } from 'solid-js';
 import type { StepProps } from './types';
 import { Button, ErrorMessage } from '@/components/ui';
 import StepNavigation from './StepNavigation';
-
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE_MB = 10;
-const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
+import { validateImageFile, ACCEPTED_TYPES_STRING, MAX_FILE_SIZE_MB } from '@/utils/fileValidation';
+import { revokeObjectUrl } from '@/utils/objectUrl';
 
 function StepUpload(props: StepProps) {
   const [isDragging, setIsDragging] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
-  const validateFile = (file: File): string | null => {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      return 'Invalid file type. Please upload a JPG, PNG, or WebP image.';
-    }
-    if (file.size > MAX_SIZE_BYTES) {
-      return `File too large. Maximum size is ${MAX_SIZE_MB}MB.`;
-    }
-    return null;
-  };
-
   const handleFile = (file: File) => {
-    const validationError = validateFile(file);
+    const validationError = validateImageFile(file);
     if (validationError) {
       setError(validationError);
       return;
@@ -30,9 +18,7 @@ function StepUpload(props: StepProps) {
 
     setError(null);
 
-    if (props.state.previewUrl && !props.state.previewUrl.startsWith('http')) {
-      URL.revokeObjectURL(props.state.previewUrl);
-    }
+    revokeObjectUrl(props.state.previewUrl);
 
     const previewUrl = URL.createObjectURL(file);
     props.onUpdate({
@@ -78,7 +64,7 @@ function StepUpload(props: StepProps) {
       <input
         type="file"
         id="poster-upload"
-        accept={ACCEPTED_TYPES.join(',')}
+        accept={ACCEPTED_TYPES_STRING}
         class="hidden"
         onChange={handleInputChange}
       />
@@ -126,7 +112,7 @@ function StepUpload(props: StepProps) {
               </p>
             </div>
             <p class="font-mono text-xs text-fg-tertiary">
-              JPG, PNG, WebP up to {MAX_SIZE_MB}MB
+              JPG, PNG, WebP up to {MAX_FILE_SIZE_MB}MB
             </p>
           </div>
         )}

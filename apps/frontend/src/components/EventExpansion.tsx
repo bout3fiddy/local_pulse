@@ -192,7 +192,7 @@ function EventExpansion(props: EventExpansionProps) {
                 </div>
               </Show>
 
-              <div class="w-full my-4 bg-border" style={{ "min-height": '2px' }} />
+              <div class="w-full my-4 bg-border h-0.5" />
 
               <div class="flex-1 pulse-script-rendered">
                 <Show
@@ -235,25 +235,25 @@ function FallbackEventContent(props: { event: any }) {
         <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest mb-2">[ EVENT INFO ]</span>
 
         <Show when={event().event_datetime}>
-          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+          <div class="grid-info-row py-2 border-b border-border">
             <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">DATE</span>
             <span class="text-fg-primary text-sm">{formatCompactDate(event().event_datetime)}</span>
           </div>
-          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+          <div class="grid-info-row py-2 border-b border-border">
             <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">TIME</span>
             <span class="text-fg-primary text-sm">{formatTime2Digit(event().event_datetime)}</span>
           </div>
         </Show>
 
         <Show when={event().pricing}>
-          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+          <div class="grid-info-row py-2 border-b border-border">
             <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">PRICE</span>
             <span class="text-fg-primary text-sm">{event().pricing}</span>
           </div>
         </Show>
 
         <Show when={event().ticketing_url}>
-          <div class="grid gap-4 py-2" style={{ "grid-template-columns": "100px 1fr" }}>
+          <div class="grid-info-row py-2">
             <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">TICKETS</span>
             <span class="text-fg-primary text-sm">
               <a href={event().ticketing_url} target="_blank" rel="noopener noreferrer" class="text-accent-cyan no-underline hover:text-accent-green hover:underline transition-colors">
