@@ -111,7 +111,7 @@ async def can_edit_poster(poster_id: str, user_email: str = Depends(verify_auth_
         ) from e
 
 
-@router.get("/api/spa/my-posters")
+@router.get("/api/my-posters")
 async def get_my_posters(user_email: str = Depends(verify_auth_token)):
     """
     Get all posters uploaded by the current user.
@@ -143,25 +143,27 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)):
 
             posters = []
             for row in rows:
-                posters.append({
-                    "poster_id": row["poster_id"],
-                    "poster_url": db.get_poster_url(row["file_path"]) if row["file_path"] else None,
-                    "title": row["title"],
-                    "venue_name": row["venue_name"],
-                    "event_date": row["event_date"].isoformat() if row["event_date"] else None,
-                    "status": row["status"],
-                    "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-                })
+                posters.append(
+                    {
+                        "poster_id": str(row["poster_id"]),
+                        "poster_url": db.get_poster_url(row["file_path"])
+                        if row["file_path"]
+                        else None,
+                        "title": row["title"],
+                        "venue_name": row["venue_name"],
+                        "event_date": row["event_date"].isoformat() if row["event_date"] else None,
+                        "status": row["status"],
+                        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                    }
+                )
 
             return JSONResponse(content=posters)
     except Exception as e:
         logger.error(f"Error fetching user posters: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=500, detail=f"Failed to fetch posters: {str(e)}"
-        ) from e
+        raise HTTPException(status_code=500, detail=f"Failed to fetch posters: {str(e)}") from e
 
 
-@router.get("/api/spa/poster/{poster_id}/status")
+@router.get("/api/poster/{poster_id}/status")
 async def get_poster_status(poster_id: str, user_email: str = Depends(verify_auth_token)):
     """
     Get the enrichment status of a poster.
@@ -202,15 +204,17 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
             is_processing = status in ("pending_pre_enrichment", "pending_enrichment")
             is_rejected = row["is_safe"] is False
 
-            return JSONResponse(content={
-                "poster_id": poster_id,
-                "status": status,
-                "is_ready": is_ready,
-                "is_processing": is_processing,
-                "is_rejected": is_rejected,
-                "rejection_reason": row["rejection_reason"] if is_rejected else None,
-                "title": row["title"],
-            })
+            return JSONResponse(
+                content={
+                    "poster_id": poster_id,
+                    "status": status,
+                    "is_ready": is_ready,
+                    "is_processing": is_processing,
+                    "is_rejected": is_rejected,
+                    "rejection_reason": row["rejection_reason"] if is_rejected else None,
+                    "title": row["title"],
+                }
+            )
     except HTTPException:
         raise
     except Exception as e:

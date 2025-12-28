@@ -56,7 +56,7 @@ interface PosterStatus {
 }
 
 async function checkPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
-  const response = await fetch(`/api/spa/poster/${posterId}/status`, {
+  const response = await fetch(`/api/poster/${posterId}/status`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },

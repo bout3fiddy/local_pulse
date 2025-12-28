@@ -1,13 +1,16 @@
 import { defineConfig } from 'vite';
 import solidPlugin from 'vite-plugin-solid';
+import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 
 export default defineConfig({
-  plugins: [solidPlugin()],
-  
+  plugins: [
+    solidPlugin(),
+    tailwindcss(),
+  ],
+
   root: '.',
-  publicDir: false, // Don't copy public folder, Flask handles static files
-  
+
   server: {
     port: 3000,
     // Proxy API requests to FastAPI backend
@@ -16,41 +19,36 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
-      '/static': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
-      },
       '/auth': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       },
+      '/ingestion': {
+        target: 'http://localhost:8001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/ingestion/, ''),
+      },
     },
   },
-  
+
   build: {
     target: 'esnext',
-    outDir: 'static/js/dist',
+    outDir: 'dist',
     emptyOutDir: true,
-    manifest: true, // Generate manifest.json for Flask integration
     rollupOptions: {
       input: {
-        // Main entry point for islands
-        main: resolve(__dirname, 'src/main.tsx'),
-      },
-      output: {
-        entryFileNames: '[name]-[hash].js',
-        chunkFileNames: '[name]-[hash].js',
-        assetFileNames: '[name]-[hash].[ext]',
+        main: resolve(__dirname, 'index.html'),
       },
     },
   },
-  
+
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
       '@components': resolve(__dirname, 'src/components'),
-      '@islands': resolve(__dirname, 'src/islands'),
-      '@utils': resolve(__dirname, 'src/utils'),
+      '@pages': resolve(__dirname, 'src/pages'),
+      '@stores': resolve(__dirname, 'src/stores'),
+      '@lib': resolve(__dirname, 'src/lib'),
     },
   },
 });
