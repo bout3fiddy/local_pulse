@@ -2,7 +2,7 @@ import { Show, For, createResource, onMount, onCleanup, createMemo, createSignal
 import type { EventSummary } from '@/types/event';
 import { fetchEventDetail, checkCanEdit } from '@/lib/api';
 import { formatCompactDate, formatTime2Digit } from '@/utils/date';
-import { getDisplayLocation, getEventType, createSlug, stripTitleFromMarkdown } from '@/utils/event';
+import { getDisplayLocation, getEventType, createEventSlug, stripTitleFromMarkdown } from '@/utils/event';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
@@ -52,13 +52,9 @@ function EventExpansion(props: EventExpansionProps) {
     document.body.classList.remove('modal-open');
   });
 
-  const handleShare = () => {
-    const citySlug = props.event.venue_city ? createSlug(props.event.venue_city) : null;
-    const eventSlug = createSlug(props.event.title);
-    
-    const url = citySlug 
-      ? `${window.location.origin}/events/${citySlug}/${eventSlug}/`
-      : `${window.location.origin}/event/${props.event.poster_id}`;
+  const handleShare = (): void => {
+    const slug = createEventSlug(props.event);
+    const url = `${window.location.origin}/#${slug}`;
     
     if (navigator.share) {
       navigator.share({
@@ -172,31 +168,31 @@ function EventExpansion(props: EventExpansionProps) {
                 </Show>
                 
                 <Show when={eventType()}>
-                  <span class="inline-flex items-center px-3 py-1.5 border border-accent-cyan text-accent-cyan font-mono text-xs font-semibold uppercase tracking-wide bg-accent-cyan-20">{eventType()!.toUpperCase()}</span>
+                  <span class="inline-flex items-center px-2 py-1 border border-accent-cyan text-accent-cyan font-mono text-[10px] font-semibold uppercase tracking-wide">{eventType()!.toUpperCase()}</span>
                 </Show>
               </div>
 
               <Show when={genreTags().length > 0}>
-                <div class="flex flex-wrap gap-2 mb-3">
+                <div class="flex flex-wrap gap-1.5 mb-2">
                   <For each={genreTags()}>
                     {(tag) => (
-                      <span class="inline-flex items-center px-3 py-1.5 bg-bg-tertiary border border-accent-cyan text-accent-cyan font-mono text-xs font-semibold uppercase tracking-wide transition-all duration-200 hover:bg-accent-cyan-15">{tag.toUpperCase()}</span>
+                      <span class="inline-flex items-center px-2 py-0.5 bg-bg-tertiary border border-accent-cyan text-accent-cyan font-mono text-[10px] font-semibold uppercase tracking-wide">{tag.toUpperCase()}</span>
                     )}
                   </For>
                 </div>
               </Show>
 
               <Show when={moodTags().length > 0}>
-                <div class="flex flex-wrap gap-2 mb-3">
+                <div class="flex flex-wrap gap-1.5 mb-2">
                   <For each={moodTags()}>
                     {(tag) => (
-                      <span class="inline-flex items-center px-3 py-1.5 bg-bg-tertiary border border-fg-tertiary text-fg-secondary font-mono text-xs font-semibold uppercase tracking-wide">{tag.toUpperCase()}</span>
+                      <span class="inline-flex items-center px-2 py-0.5 bg-bg-tertiary border border-accent-purple text-accent-purple font-mono text-[10px] font-semibold uppercase tracking-wide">{tag.toUpperCase()}</span>
                     )}
                   </For>
                 </div>
               </Show>
 
-              <div class="border-none h-px my-6 bg-border" />
+              <div class="w-full my-4 bg-border" style={{ "min-height": '2px' }} />
 
               <div class="flex-1 pulse-script-rendered">
                 <Show

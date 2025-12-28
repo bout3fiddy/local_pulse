@@ -1,11 +1,12 @@
-import { createResource, Show, createMemo, createSignal } from 'solid-js';
+import { createResource, Show, createMemo, createSignal, onMount, onCleanup, createEffect } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
-import type { EventsQuery, EventsResponse, EventSummary } from '@/types/event';
+import type { EventsResponse, EventSummary } from '@/types/event';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
 import EventExpansion from '@/components/EventExpansion';
 import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
 import { useAuth } from '@/stores/auth';
+import { createEventSlug, updateUrlHash, getUrlHash, findEventBySlug } from '@/utils/event';
 
 function Landing() {
   const { user } = useAuth();
@@ -23,12 +24,50 @@ function Landing() {
   const isLoading = createMemo(() => eventsData.loading);
   const error = createMemo(() => eventsData.error);
 
-  const handleEventClick = (event: EventSummary) => {
-    setExpandedEvent(event);
+  const openEventFromHash = (): void => {
+    const hash = getUrlHash();
+    if (!hash) return;
+    
+    const eventsList = events();
+    if (eventsList.length === 0) return;
+    
+    const event = findEventBySlug(eventsList, hash);
+    if (event) {
+      setExpandedEvent(event);
+    }
   };
 
-  const handleCloseExpansion = () => {
+  createEffect(() => {
+    if (!eventsData.loading && events().length > 0) {
+      openEventFromHash();
+    }
+  });
+
+  const handleHashChange = (): void => {
+    const hash = getUrlHash();
+    if (!hash) {
+      setExpandedEvent(null);
+    } else {
+      openEventFromHash();
+    }
+  };
+
+  onMount(() => {
+    window.addEventListener('hashchange', handleHashChange);
+  });
+
+  onCleanup(() => {
+    window.removeEventListener('hashchange', handleHashChange);
+  });
+
+  const handleEventClick = (event: EventSummary): void => {
+    setExpandedEvent(event);
+    updateUrlHash(createEventSlug(event));
+  };
+
+  const handleCloseExpansion = (): void => {
     setExpandedEvent(null);
+    updateUrlHash(null);
   };
 
   const scrollToEvents = () => {
