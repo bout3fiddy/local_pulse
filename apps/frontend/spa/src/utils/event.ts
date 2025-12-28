@@ -58,3 +58,33 @@ export function getAccentColor(eventType: string | null): string {
   const index = Math.abs(hash) % ACCENT_PALETTE.length;
   return ACCENT_PALETTE[index];
 }
+
+export function createEventSlug(event: EventSummary): string {
+  const titleSlug = createSlug(event.title);
+  if (!titleSlug) return event.poster_id;
+  
+  const citySlug = event.venue_city ? createSlug(event.venue_city) : null;
+  return citySlug ? `${citySlug}-${titleSlug}` : titleSlug;
+}
+
+export function updateUrlHash(slug: string | null): void {
+  const currentPath = window.location.pathname + window.location.search;
+  const newUrl = slug ? `${currentPath}#${slug}` : currentPath;
+  
+  if (window.location.hash !== (slug ? `#${slug}` : '')) {
+    history.replaceState(null, '', newUrl);
+  }
+}
+
+export function getUrlHash(): string {
+  return window.location.hash.slice(1);
+}
+
+export function findEventBySlug(
+  events: EventSummary[],
+  slug: string
+): EventSummary | null {
+  if (!slug) return null;
+  
+  return events.find((event) => createEventSlug(event) === slug) ?? null;
+}

@@ -1,6 +1,6 @@
 import { Show, createSignal, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import { getDisplayLocation, getEventType, getAccentColor } from '@/utils/event';
+import { getDisplayLocation, getEventType, getAccentColor, createEventSlug } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
 import DateBadge from '@/components/ui/DateBadge';
@@ -17,6 +17,7 @@ function PosterCard(props: PosterCardProps) {
   const eventType = createMemo(() => getEventType(props.event));
   const accentColor = createMemo(() => getAccentColor(eventType()));
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
+  const eventSlug = createMemo(() => createEventSlug(props.event));
 
   const handleLikeClick = (e: MouseEvent) => {
     e.preventDefault();
@@ -36,6 +37,7 @@ function PosterCard(props: PosterCardProps) {
       class="block relative overflow-hidden cursor-pointer group"
       onClick={handleCardClick}
       data-poster-id={props.event.poster_id}
+      data-slug={eventSlug()}
     >
       <article 
         class="poster-card"
