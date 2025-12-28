@@ -1,0 +1,219 @@
+"""
+Vision Result Storage Service - Single Responsibility for vision analysis persistence.
+
+Purpose:
+    Handles storage of vision analysis results to database.
+    Consolidates duplicate INSERT/UPDATE logic from PreEnrichmentProcessor.
+
+Responsibilities:
+    - Store successful vision analysis results
+    - Store rejected poster analysis results
+    - Register new event types
+
+Design Principles:
+    - SRP: Only handles vision result persistence
+    - DRY: Single implementation for storing vision results
+"""
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import Any, Optional
+
+import asyncpg
+
+logger = logging.getLogger(__name__)
+
+
+# Constants
+PROMPT_VERSION = "stage2_pre_enrichment_v2"
+
+
+@dataclass
+class VisionStorageInput:
+    """Input data for storing vision results."""
+
+    poster_id: str
+    vision_model: str
+    vision_result: dict[str, Any]
+    context_doc: str
+    processing_time: float
+    is_safe: bool = True
+    rejection_reason: Optional[str] = None
+    rejection_details: Optional[str] = None
+
+
+class VisionResultStorage:
+    """
+    Service for persisting vision analysis results.
+
+    Consolidates the duplicate INSERT/UPDATE logic for storing vision results
+    in both successful and rejection cases.
+    """
+
+    def __init__(self, db_pool: asyncpg.Pool):
+        """
+        Initialize vision storage service.
+
+        @param db_pool: Database connection pool
+        """
+        self.db_pool = db_pool
+
+    async def store(self, input_data: VisionStorageInput) -> None:
+        """
+        Store vision analysis result to database.
+
+        Handles both successful results and rejected posters.
+        Uses UPSERT to update existing records if present.
+
+        @param input_data: Vision storage input data
+        """
+        vision_result = input_data.vision_result
+
+        # Extract structured data from vision_result
+        poster_text = vision_result.get("poster_text", "")
+        entities = vision_result.get("entities", [])
+        events = vision_result.get("events", [])
+        vision_context = vision_result.get("vision_context", {})
+        event_type = vision_context.get("event_type")
+
+        query = """
+            INSERT INTO vision_analysis (
+                poster_id,
+                vision_model,
+                prompt_version,
+                vision_result,
+                poster_text,
+                extracted_entities,
+                extracted_events,
+                vision_context,
+                event_type,
+                context_document,
+                processing_time,
+                is_safe,
+                rejection_reason,
+                rejection_details
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            ON CONFLICT (poster_id) DO UPDATE SET
+                vision_model = EXCLUDED.vision_model,
+                prompt_version = EXCLUDED.prompt_version,
+                vision_result = EXCLUDED.vision_result,
+                poster_text = EXCLUDED.poster_text,
+                extracted_entities = EXCLUDED.extracted_entities,
+                extracted_events = EXCLUDED.extracted_events,
+                vision_context = EXCLUDED.vision_context,
+                event_type = EXCLUDED.event_type,
+                context_document = EXCLUDED.context_document,
+                processing_time = EXCLUDED.processing_time,
+                is_safe = EXCLUDED.is_safe,
+                rejection_reason = EXCLUDED.rejection_reason,
+                rejection_details = EXCLUDED.rejection_details,
+                updated_at = NOW()
+        """
+
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(
+                query,
+                input_data.poster_id,
+                input_data.vision_model,
+                PROMPT_VERSION,
+                json.dumps(vision_result),
+                poster_text,
+                json.dumps(entities),
+                json.dumps(events),
+                json.dumps(vision_context),
+                event_type,
+                input_data.context_doc,
+                input_data.processing_time,
+                input_data.is_safe,
+                input_data.rejection_reason,
+                input_data.rejection_details,
+            )
+
+        if input_data.is_safe:
+            logger.info("✅ Results stored to vision_analysis table")
+        else:
+            logger.info(
+                f"❌ Rejection stored to vision_analysis table: {input_data.rejection_reason}"
+            )
+
+    async def store_and_reject_poster(
+        self,
+        input_data: VisionStorageInput,
+        poster_repo: Any,
+    ) -> None:
+        """
+        Store vision result and mark poster as rejected.
+
+        Convenience method that combines storage and status update.
+
+        @param input_data: Vision storage input data (should have is_safe=False)
+        @param poster_repo: Poster repository for status update
+        """
+        # Store vision result with rejection info
+        await self.store(input_data)
+
+        # Update poster status to rejected
+        await poster_repo.update_status(input_data.poster_id, "rejected")
+
+        logger.info(
+            f"❌ Poster {input_data.poster_id} marked as rejected: {input_data.rejection_reason}"
+        )
+
+    async def register_event_type(self, event_type: str) -> None:
+        """
+        Register a new event type or increment usage count for existing type.
+
+        @param event_type: Event type string to register
+        """
+        if not event_type:
+            return
+
+        async with self.db_pool.acquire() as conn:
+            # Try event_types_registry first, fallback to event_types
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO event_types_registry (event_type, display_name, created_at)
+                    VALUES ($1, $1, NOW())
+                    ON CONFLICT (event_type) DO NOTHING
+                    """,
+                    event_type,
+                )
+            except Exception:
+                # Fallback to event_types table
+                try:
+                    await conn.execute(
+                        """
+                        INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
+                        VALUES ($1, 1, NOW(), NOW())
+                        ON CONFLICT (event_type) DO UPDATE SET
+                            usage_count = event_types.usage_count + 1,
+                            updated_at = NOW()
+                        """,
+                        event_type,
+                    )
+                except Exception as e:
+                    logger.warning(f"Could not register event type {event_type}: {e}")
+                    return
+
+        logger.debug(f"📝 Registered event type: {event_type}")
+
+    async def get_existing_event_types(self) -> list[str]:
+        """
+        Fetch all unique event types from vision_analysis table.
+
+        Used to inject existing types into LLM prompt for dynamic type reuse.
+
+        @return: List of existing event type strings
+        """
+        async with self.db_pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT DISTINCT event_type
+                FROM vision_analysis
+                WHERE event_type IS NOT NULL
+                ORDER BY event_type
+                """
+            )
+            return [row["event_type"] for row in rows]

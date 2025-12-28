@@ -1,22 +1,29 @@
 """
-Core Package - OpenRouter LLM Client
+Core Package - Base Classes and LLM Client
 
 Purpose:
-    Contains core OpenRouter client for LLM text generation.
-    Used by enrichment modules for query generation, consolidation, and synthesis.
+    Contains core infrastructure for enrichment processing:
+    - BaseEnrichmentProcessor: Template method pattern for pipeline stages
+    - EnrichmentResult: Base result dataclass for all processors
+    - OpenRouterClient: LLM API client for text generation
 
 Components:
+    - BaseEnrichmentProcessor: Abstract base class for enrichment stages
+    - EnrichmentResult: Base result container with success/error handling
     - OpenRouterClient: LLM API client and text generation service
 
 Design Principles:
-    - Simple, focused API client
-    - Comprehensive error handling
-    - Cost tracking integration
+    - DRY: Common processor logic centralized in base class
+    - OCP: New processors extend base without modification
+    - SRP: Each class has single responsibility
+    - DIP: Processors depend on repository abstractions
 
 Usage:
-    from apps.enrichment.core.openrouter import OpenRouterClient
+    from apps.enrichment.core import BaseEnrichmentProcessor, EnrichmentResult
+    from apps.enrichment.core import OpenRouterClient
 """
 
+from .base_processor import BaseEnrichmentProcessor, EnrichmentResult
 from .openrouter import OpenRouterClient
 
-__all__ = ["OpenRouterClient"]
+__all__ = ["BaseEnrichmentProcessor", "EnrichmentResult", "OpenRouterClient"]

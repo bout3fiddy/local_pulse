@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from apps.enrichment.secrets import load_all_secrets
+from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,9 @@ class WorkerConfig:
     google_places_api_key: Optional[str] = None
     spotify_client_id: Optional[str] = None
     spotify_client_secret: Optional[str] = None
+
+    # Cache configuration
+    entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS
 
     def __post_init__(self):
         """Validate required configuration."""

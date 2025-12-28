@@ -1,74 +1,310 @@
 """
-Test Cost Calculator - Firecrawl Cost Calculation Tests
+Test Cost Calculator - Comprehensive Cost Calculation Tests
 
 Purpose:
-    Comprehensive testing of Firecrawl cost calculation functionality.
-    Ensures accurate cost tracking for different Firecrawl operations.
-
-Critical Components:
-    - Firecrawl cost calculation methods
-    - Pricing validation for different operation types
-    - Edge case handling for cost calculation
-    - Integration with cost tracking system
-
-Navigation Guide:
-    1. TestFirecrawlCostCalculation class for main functionality
-    2. Individual test methods for specific scenarios
-    3. Edge case and error handling tests
+    Unit tests for all cost calculation functionality. Tests cover:
+    - OpenRouter cost calculations (known models, default fallback)
+    - Google Places tiered pricing
+    - Spotify free tier and extended quota
+    - Firecrawl operations
+    - Runtime model registration (OCP - adding models without code changes)
+    - Cost tracking and context filtering
 
 Design Decisions:
-    - Focus on accuracy and precision of cost calculations
-    - Test various operation types and parameters
-    - Verify integration with existing cost tracking
-    - Ensure thread-safe cost calculations
+    - Focus on business logic (cost calculations), not mocking internals
+    - Test edge cases and tiered pricing boundaries
+    - Verify OCP by testing runtime model registration
+    - Test thread-safety of cost tracking
 
-Dependencies:
-    - Used by: Cost tracking system, Firecrawl scraper
-    - Depends on: unittest, mock, cost_calculator module
-
-Example Usage:
+Usage:
     poetry run pytest tests/test_cost_calculator.py -v
-
-Performance Notes:
-    - Cost calculations: <1ms per operation
-    - Memory efficient: ~50KB for test suite
-    - Thread-safe operations verified
 """
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
-from apps.enrichment.utils.cost_calculator import APIProvider, CostTracker
+from apps.enrichment.pricing import (
+    OPENROUTER_PRICING,
+    register_openrouter_model,
+)
+from apps.enrichment.utils.cost_calculator import (
+    APIProvider,
+    CostCalculator,
+    CostTracker,
+)
+
+
+# =============================================================================
+# OpenRouter Cost Calculation Tests
+# =============================================================================
+
+
+class TestOpenRouterCostCalculation(unittest.TestCase):
+    """Test OpenRouter cost calculation functionality."""
+
+    def test_calculate_known_model_cost(self):
+        """Test cost calculation for a known model (google/gemini-2.5-pro)."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=1_000_000,
+            output_tokens=500_000,
+        )
+        # input: 1M tokens * $1.25/M = $1.25
+        # output: 500K tokens * $10/M = $5.00
+        expected = 1.25 + 5.00
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_calculate_flash_lite_model_cost(self):
+        """Test cost calculation for flash-lite model (cheaper)."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-flash-lite",
+            input_tokens=1_000_000,
+            output_tokens=1_000_000,
+        )
+        # input: 1M tokens * $0.10/M = $0.10
+        # output: 1M tokens * $0.40/M = $0.40
+        expected = 0.10 + 0.40
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_calculate_unknown_model_uses_default(self):
+        """Test that unknown models fall back to default pricing."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="unknown-provider/unknown-model",
+            input_tokens=1_000_000,
+            output_tokens=1_000_000,
+        )
+        # default: input $1.0/M, output $3.0/M
+        expected = 1.0 + 3.0
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_calculate_cost_with_images(self):
+        """Test cost calculation including image processing."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=100_000,
+            output_tokens=50_000,
+            images=1000,
+        )
+        # input: 100K * $1.25/M = $0.125
+        # output: 50K * $10/M = $0.50
+        # images: 1000 * $5.16/1000 = $5.16
+        input_cost = (100_000 / 1_000_000) * 1.25
+        output_cost = (50_000 / 1_000_000) * 10.0
+        image_cost = (1000 / 1000) * 5.16
+        expected = input_cost + output_cost + image_cost
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_calculate_cost_zero_images_no_image_cost(self):
+        """Test that zero images doesn't add image cost."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=1000,
+            output_tokens=500,
+            images=0,
+        )
+        # Should only be input + output, no image cost
+        input_cost = (1000 / 1_000_000) * 1.25
+        output_cost = (500 / 1_000_000) * 10.0
+        expected = input_cost + output_cost
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_calculate_cost_zero_tokens(self):
+        """Test cost calculation with zero tokens returns zero."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=0,
+            output_tokens=0,
+        )
+        self.assertEqual(cost, 0.0)
+
+    def test_flash_lite_no_image_pricing(self):
+        """Test that flash-lite models have no image cost."""
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-flash-lite",
+            input_tokens=1000,
+            output_tokens=500,
+            images=100,  # Even with images, should be $0 for flash-lite
+        )
+        # flash-lite has image_price_per_thousand = 0.0
+        input_cost = (1000 / 1_000_000) * 0.10
+        output_cost = (500 / 1_000_000) * 0.40
+        expected = input_cost + output_cost  # No image cost
+        self.assertAlmostEqual(cost, expected, places=6)
+
+
+# =============================================================================
+# Google Places Cost Calculation Tests
+# =============================================================================
+
+
+class TestGooglePlacesCostCalculation(unittest.TestCase):
+    """Test Google Places tiered pricing calculation."""
+
+    def test_tier_0_to_100k(self):
+        """Test pricing for first tier (0-100K requests)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=0,
+        )
+        # 0-100K tier: $32/1000
+        expected = (1000 / 1000) * 32.00
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_tier_100k_to_500k(self):
+        """Test pricing for second tier (100K-500K requests)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=150_000,  # Already past 100K threshold
+        )
+        # 100K-500K tier: $25.60/1000
+        expected = (1000 / 1000) * 25.60
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_tier_500k_to_1m(self):
+        """Test pricing for third tier (500K-1M requests)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=600_000,
+        )
+        # 500K-1M tier: $19.20/1000
+        expected = (1000 / 1000) * 19.20
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_tier_1m_to_5m(self):
+        """Test pricing for fourth tier (1M-5M requests)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=2_000_000,
+        )
+        # 1M-5M tier: $9.60/1000
+        expected = (1000 / 1000) * 9.60
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_tier_5m_plus(self):
+        """Test pricing for highest tier (5M+ requests)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=6_000_000,
+        )
+        # 5M+ tier: $2.40/1000
+        expected = (1000 / 1000) * 2.40
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_place_details_different_pricing(self):
+        """Test that place_details has different pricing than text_search."""
+        text_search_cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=1000,
+            monthly_usage=0,
+        )
+        place_details_cost = CostCalculator.calculate_google_places_cost(
+            operation="place_details",
+            requests=1000,
+            monthly_usage=0,
+        )
+        # place_details is cheaper: $17/1000 vs text_search $32/1000
+        self.assertLess(place_details_cost, text_search_cost)
+        self.assertAlmostEqual(place_details_cost, 17.00, places=6)
+
+    def test_unknown_operation_uses_default(self):
+        """Test that unknown operations use default (text_search_pro)."""
+        cost = CostCalculator.calculate_google_places_cost(
+            operation="unknown_operation",
+            requests=1000,
+            monthly_usage=0,
+        )
+        # Should use text_search_pro pricing: $32/1000
+        expected = (1000 / 1000) * 32.00
+        self.assertAlmostEqual(cost, expected, places=6)
+
+
+# =============================================================================
+# Spotify Cost Calculation Tests
+# =============================================================================
+
+
+class TestSpotifyCostCalculation(unittest.TestCase):
+    """Test Spotify Web API cost calculation."""
+
+    def test_free_tier_is_free(self):
+        """Test that free tier requests cost $0."""
+        cost = CostCalculator.calculate_spotify_cost(
+            operation="search",
+            requests=100,
+            hourly_usage=0,
+            use_extended_quota=False,
+        )
+        self.assertEqual(cost, 0.0)
+
+    def test_extended_quota_under_threshold_is_free(self):
+        """Test extended quota under threshold is still free."""
+        cost = CostCalculator.calculate_spotify_cost(
+            operation="search",
+            requests=1000,
+            hourly_usage=5000,
+            use_extended_quota=True,
+        )
+        # 5000 + 1000 = 6000, under 10000 threshold
+        self.assertEqual(cost, 0.0)
+
+    def test_extended_quota_over_threshold_charges(self):
+        """Test extended quota over threshold charges for excess."""
+        cost = CostCalculator.calculate_spotify_cost(
+            operation="search",
+            requests=2000,
+            hourly_usage=9000,
+            use_extended_quota=True,
+        )
+        # 9000 + 2000 = 11000, 1000 over threshold
+        # $0.50 per 1000 = $0.0005 per request
+        # 1000 excess * $0.0005 = $0.50
+        expected = 1000 * (0.50 / 1000)
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_zero_requests_returns_zero(self):
+        """Test that zero requests returns zero cost."""
+        cost = CostCalculator.calculate_spotify_cost(
+            operation="search",
+            requests=0,
+            hourly_usage=0,
+        )
+        self.assertEqual(cost, 0.0)
+
+
+# =============================================================================
+# Firecrawl Cost Calculation Tests
+# =============================================================================
 
 
 class TestFirecrawlCostCalculation(unittest.TestCase):
     """Test Firecrawl cost calculation functionality."""
 
-    def setUp(self):
-        """Set up test fixtures."""
-        self.tracker = CostTracker()
-
     def test_calculate_firecrawl_scrape_cost_basic(self):
         """Test basic scrape cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
+        cost = CostCalculator.calculate_firecrawl_cost("scrape", 1)
         expected_cost = 0.005  # $0.005 per scrape
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_with_pdf(self):
         """Test scrape cost calculation with PDF parsing."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, has_pdf=True, pdf_pages=5)
+        cost = CostCalculator.calculate_firecrawl_cost("scrape", 1, has_pdf=True, pdf_pages=5)
         expected_cost = 0.005 + (0.001 * 5)  # Base + PDF pages
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_stealth_mode(self):
         """Test scrape cost calculation with stealth mode."""
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1, stealth_mode=True)
+        cost = CostCalculator.calculate_firecrawl_cost("scrape", 1, stealth_mode=True)
         expected_cost = 0.005 * 4  # 4x cost for stealth mode
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_scrape_cost_combined(self):
         """Test scrape cost calculation with multiple factors."""
-        cost = self.tracker.calculate_firecrawl_cost(
+        cost = CostCalculator.calculate_firecrawl_cost(
             "scrape", 2, has_pdf=True, pdf_pages=3, stealth_mode=True
         )
         # Cost calculation: (base_cost * pages + pdf_page_cost * pdf_pages) * stealth_multiplier
@@ -78,61 +314,90 @@ class TestFirecrawlCostCalculation(unittest.TestCase):
 
     def test_calculate_firecrawl_search_cost(self):
         """Test search cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("search", 5)
+        cost = CostCalculator.calculate_firecrawl_cost("search", 5)
         expected_cost = 0.001 * 5  # $0.001 per search result
-        self.assertEqual(cost, expected_cost)
-
-    def test_calculate_firecrawl_search_cost_stealth(self):
-        """Test search cost calculation with stealth mode."""
-        cost = self.tracker.calculate_firecrawl_cost("search", 3, stealth_mode=True)
-        expected_cost = (0.001 * 3) * 4  # Base + stealth multiplier
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_extract_cost(self):
         """Test extract cost calculation."""
-        cost = self.tracker.calculate_firecrawl_cost("extract", 1)
+        cost = CostCalculator.calculate_firecrawl_cost("extract", 1)
         expected_cost = 0.000002 * 1000  # Rough estimate for typical extract
         self.assertEqual(cost, expected_cost)
 
     def test_calculate_firecrawl_unknown_operation(self):
         """Test handling of unknown operation types."""
-        cost = self.tracker.calculate_firecrawl_cost("unknown", 1)
+        cost = CostCalculator.calculate_firecrawl_cost("unknown", 1)
         expected_cost = 0.005  # Default fallback cost
         self.assertEqual(cost, expected_cost)
 
-    def test_calculate_firecrawl_failed_call_cost(self):
-        """Test cost calculation for failed calls (10% of normal cost)."""
-        base_cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
-        failed_cost = base_cost * 0.1
-        # This would be calculated in the scraper for failed calls
-        self.assertAlmostEqual(failed_cost, 0.0005, places=6)
 
-    def test_cost_calculation_precision(self):
-        """Test that cost calculations maintain proper precision."""
-        cost = self.tracker.calculate_firecrawl_cost(
-            "scrape", 1, has_pdf=True, pdf_pages=1, stealth_mode=True
-        )
-        # Should be rounded to 6 decimal places when formatted
-        formatted_cost = f"{cost:.6f}"
-        self.assertEqual(len(formatted_cost.split(".")[-1]), 6)
+# =============================================================================
+# OCP Test - Adding Models Without Code Changes
+# =============================================================================
 
-    def test_integration_with_cost_tracking(self):
-        """Test integration with cost tracking system."""
-        # Mock the track_api_call method
-        self.tracker.track_api_call = Mock()
 
-        # Calculate cost
-        cost = self.tracker.calculate_firecrawl_cost("scrape", 1)
+class TestOpenClosedPrinciple(unittest.TestCase):
+    """Test that new models can be added without modifying cost_calculator.py."""
 
-        # Track the call
-        self.tracker.track_api_call(
-            provider=APIProvider.FIRECRAWL, cost=cost, success=True, duration_ms=1000
+    def test_register_new_model_at_runtime(self):
+        """Test adding a new model via register_openrouter_model."""
+        # Register a new model
+        register_openrouter_model(
+            model_name="test-provider/test-model",
+            input_price_per_million=0.50,
+            output_price_per_million=1.50,
+            image_price_per_thousand=0.25,
+            context_limit=200_000,
         )
 
-        # Verify tracking was called correctly
-        self.tracker.track_api_call.assert_called_once_with(
-            provider=APIProvider.FIRECRAWL, cost=cost, success=True, duration_ms=1000
+        # Verify it's in the pricing dict
+        self.assertIn("test-provider/test-model", OPENROUTER_PRICING)
+
+        # Calculate cost using the new model
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="test-provider/test-model",
+            input_tokens=1_000_000,
+            output_tokens=1_000_000,
         )
+        # input: 1M * $0.50/M = $0.50
+        # output: 1M * $1.50/M = $1.50
+        expected = 0.50 + 1.50
+        self.assertAlmostEqual(cost, expected, places=6)
+
+        # Cleanup
+        del OPENROUTER_PRICING["test-provider/test-model"]
+
+    def test_adding_model_without_code_changes(self):
+        """
+        Verify OCP: adding a model to OPENROUTER_PRICING works without
+        modifying cost_calculator.py.
+        """
+        # Directly add to pricing dict (simulating config update)
+        OPENROUTER_PRICING["ocp-test/new-model"] = {
+            "input_price_per_million": 2.0,
+            "output_price_per_million": 6.0,
+            "image_price_per_thousand": 1.0,
+            "context_limit": 50_000,
+        }
+
+        # Cost calculator uses it without any code changes
+        cost = CostCalculator.calculate_openrouter_cost(
+            model="ocp-test/new-model",
+            input_tokens=500_000,
+            output_tokens=250_000,
+        )
+        # input: 500K * $2.0/M = $1.00
+        # output: 250K * $6.0/M = $1.50
+        expected = 1.00 + 1.50
+        self.assertAlmostEqual(cost, expected, places=6)
+
+        # Cleanup
+        del OPENROUTER_PRICING["ocp-test/new-model"]
+
+
+# =============================================================================
+# Cost Tracker Context Tests
+# =============================================================================
 
 
 class TestCostTrackerContext(unittest.TestCase):
@@ -167,7 +432,6 @@ class TestCostTrackerContext(unittest.TestCase):
 
     def test_snapshot_by_poster_id(self):
         """Test snapshot filtering by poster_id only."""
-        # Track calls for different posters
         self.tracker.track_api_call(
             provider=APIProvider.OPENROUTER,
             cost=0.001,
@@ -221,6 +485,36 @@ class TestCostTrackerContext(unittest.TestCase):
         self.assertEqual(len(calls), 0)
         self.assertEqual(totals["total_cost"], 0.0)
 
+    def test_costs_aggregate_by_provider(self):
+        """Test that costs are correctly aggregated by provider."""
+        self.tracker.track_api_call(
+            provider=APIProvider.OPENROUTER,
+            cost=0.001,
+            poster_id="poster-1",
+        )
+        self.tracker.track_api_call(
+            provider=APIProvider.OPENROUTER,
+            cost=0.002,
+            poster_id="poster-1",
+        )
+        self.tracker.track_api_call(
+            provider=APIProvider.GOOGLE_PLACES,
+            cost=0.010,
+            poster_id="poster-1",
+        )
+
+        calls, totals = self.tracker.snapshot_by_context(poster_id="poster-1")
+
+        self.assertEqual(len(calls), 3)
+        self.assertAlmostEqual(totals["total_cost"], 0.013, places=6)
+        self.assertAlmostEqual(totals["costs_by_provider"]["openrouter"], 0.003, places=6)
+        self.assertAlmostEqual(totals["costs_by_provider"]["google_places"], 0.010, places=6)
+
+
+# =============================================================================
+# Cost Tracker Database Flush Tests
+# =============================================================================
+
 
 class TestCostTrackerDatabaseFlush(unittest.TestCase):
     """Test cost tracker database flush functionality."""
@@ -231,6 +525,7 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
 
     def test_flush_to_db_structure(self):
         """Test that flush_to_db creates correct data structure."""
+        import asyncio
         import uuid
 
         poster_id = str(uuid.uuid4())
@@ -256,14 +551,8 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
         )
 
         # Mock database connection
-        from unittest.mock import AsyncMock
-
         mock_conn = AsyncMock()
         mock_conn.execute = AsyncMock()
-
-        # Test flush (would need actual DB for full test)
-        # This test verifies the method exists and can be called
-        import asyncio
 
         async def test_flush():
             await self.tracker.flush_to_db(poster_id, run_id, stage, mock_conn)
@@ -271,6 +560,69 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
             self.assertGreaterEqual(mock_conn.execute.call_count, 1)
 
         asyncio.run(test_flush())
+
+
+# =============================================================================
+# CostTracker Delegation Tests
+# =============================================================================
+
+
+class TestCostTrackerDelegation(unittest.TestCase):
+    """Test that CostTracker correctly delegates to CostCalculator."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        self.tracker = CostTracker()
+
+    def test_tracker_delegates_openrouter_calculation(self):
+        """Test CostTracker.calculate_openrouter_cost delegates correctly."""
+        tracker_cost = self.tracker.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=1000,
+            output_tokens=500,
+        )
+        calculator_cost = CostCalculator.calculate_openrouter_cost(
+            model="google/gemini-2.5-pro",
+            input_tokens=1000,
+            output_tokens=500,
+        )
+        self.assertEqual(tracker_cost, calculator_cost)
+
+    def test_tracker_delegates_google_places_calculation(self):
+        """Test CostTracker.calculate_google_places_cost delegates correctly."""
+        tracker_cost = self.tracker.calculate_google_places_cost(
+            operation="text_search",
+            requests=10,
+        )
+        calculator_cost = CostCalculator.calculate_google_places_cost(
+            operation="text_search",
+            requests=10,
+        )
+        self.assertEqual(tracker_cost, calculator_cost)
+
+    def test_tracker_delegates_spotify_calculation(self):
+        """Test CostTracker.calculate_spotify_cost delegates correctly."""
+        tracker_cost = self.tracker.calculate_spotify_cost(
+            operation="search",
+            requests=5,
+        )
+        calculator_cost = CostCalculator.calculate_spotify_cost(
+            operation="search",
+            requests=5,
+        )
+        self.assertEqual(tracker_cost, calculator_cost)
+
+    def test_tracker_delegates_firecrawl_calculation(self):
+        """Test CostTracker.calculate_firecrawl_cost delegates correctly."""
+        tracker_cost = self.tracker.calculate_firecrawl_cost(
+            operation_type="scrape",
+            pages=2,
+        )
+        calculator_cost = CostCalculator.calculate_firecrawl_cost(
+            operation_type="scrape",
+            pages=2,
+        )
+        self.assertEqual(tracker_cost, calculator_cost)
 
 
 if __name__ == "__main__":

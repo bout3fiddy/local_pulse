@@ -69,12 +69,12 @@ def mock_config():
     config = MagicMock(spec=WorkerConfig)
     config.openrouter_api_key = "test_api_key"
     config.multimodal_model = "google/gemini-2.0-flash-lite"
-    # Set to None to skip Spotify initialization (avoids real API calls)
     config.spotify_client_id = None
     config.spotify_client_secret = None
     config.google_cse_api_key = "test_cse_key"
     config.google_cse_id = "test_cse_id"
     config.batch_size = 10
+    config.entity_cache_ttl_days = 30
     return config
 
 
@@ -186,11 +186,11 @@ class TestTopEntitySelection:
 
 
 class TestEntityCache:
-    """Test entity cache operations."""
+    """Test entity cache operations via processor's service."""
 
     @pytest.mark.asyncio
     async def test_cache_hit_returns_cached_data(self, mock_db_pool, mock_config):
-        """Test that cache hit returns cached data."""
+        """Test that cache hit returns cached data via entity_cache service."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
         cached_data = {
@@ -203,7 +203,6 @@ class TestEntityCache:
             "hit_count": 5,
         }
 
-        # Mock cache check
         async def mock_fetchrow(query, *args):
             mock_row = MagicMock()
             mock_row.__getitem__ = lambda self, key: cached_data.get(key)
@@ -212,24 +211,22 @@ class TestEntityCache:
         mock_db_pool._mock_conn.fetchrow = AsyncMock(side_effect=mock_fetchrow)
         mock_db_pool._mock_conn.execute = AsyncMock()
 
-        cached = await processor._check_entity_cache("test entity", "musical_performer", "NL")
+        cached = await processor.entity_cache.get("test entity", "musical_performer", "NL")
 
         assert cached is not None
-        assert cached["data"]["description"] == "Cached description"
+        assert cached.data["description"] == "Cached description"
 
     @pytest.mark.asyncio
     async def test_cache_miss_enriches_and_stores(self, mock_db_pool, mock_config):
         """Test that cache miss triggers enrichment and storage."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        # Mock cache check returns None (miss)
         async def mock_fetchrow(query, *args):
             return None
 
         mock_db_pool._mock_conn.fetchrow = AsyncMock(side_effect=mock_fetchrow)
         mock_db_pool._mock_conn.execute = AsyncMock()
 
-        # Mock enrichment providers
         with patch.object(
             processor, "_run_enrichment_providers", new_callable=AsyncMock
         ) as mock_enrich:
@@ -244,20 +241,17 @@ class TestEntityCache:
 
             assert enriched["from_cache"] is False
             assert enriched["description"] == "Enriched description"
-            # Verify store was called
             assert mock_db_pool._mock_conn.execute.called
 
     def test_is_fresh_checks_age(self, mock_db_pool, mock_config):
-        """Test cache freshness check."""
+        """Test cache freshness check via entity_cache service."""
         processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
 
-        # Fresh (1 day old)
         fresh_time = datetime.now() - timedelta(days=1)
-        assert processor._is_fresh(fresh_time, max_age_days=30) is True
+        assert processor.entity_cache.is_fresh(fresh_time) is True
 
-        # Stale (31 days old)
         stale_time = datetime.now() - timedelta(days=31)
-        assert processor._is_fresh(stale_time, max_age_days=30) is False
+        assert processor.entity_cache.is_fresh(stale_time) is False
 
 
 class TestRegionExtraction:
@@ -275,7 +269,7 @@ class TestRegionExtraction:
 
 
 class TestFillerTextFilter:
-    """Test filler text filtering using LLM-as-judge."""
+    """Test filler text filtering via entity_validator service."""
 
     def test_is_useful_content_with_spotify(self, mock_db_pool, mock_config):
         """Test that entities with Spotify are always useful."""
@@ -283,7 +277,7 @@ class TestFillerTextFilter:
 
         enriched_data = {"spotify": {"url": "https://spotify.com/artist/123"}, "description": ""}
 
-        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is True
+        assert processor.entity_validator.has_useful_content(enriched_data) is True
 
     def test_is_useful_content_without_spotify_is_rejected(self, mock_db_pool, mock_config):
         """Entities without Spotify URL are rejected (social_media alone is not enough)."""
@@ -291,7 +285,7 @@ class TestFillerTextFilter:
 
         enriched_data = {"social_media": {"website": "https://example.com"}, "description": ""}
 
-        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
+        assert processor.entity_validator.has_useful_content(enriched_data) is False
 
     def test_is_useful_content_rejects_empty(self, mock_db_pool, mock_config):
         """Entities with no Spotify data are rejected."""
@@ -299,7 +293,7 @@ class TestFillerTextFilter:
 
         enriched_data = {"description": "", "spotify": {}, "social_media": {}}
 
-        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
+        assert processor.entity_validator.has_useful_content(enriched_data) is False
 
     def test_is_useful_content_rejects_spotify_without_url(self, mock_db_pool, mock_config):
         """Entities with Spotify dict but no URL are rejected."""
@@ -307,7 +301,7 @@ class TestFillerTextFilter:
 
         enriched_data = {"spotify": {"name": "Artist"}, "description": "Some description"}
 
-        assert processor._is_useful_content(enriched_data, "Test", "musical_performer") is False
+        assert processor.entity_validator.has_useful_content(enriched_data) is False
 
 
 class TestDeepEnrichmentIntegration:
@@ -355,12 +349,11 @@ class TestDeepEnrichmentIntegration:
                 "google_places": {},
             }
 
-            with patch.object(processor, "_is_useful_content", return_value=True):
-                result = await processor.process("test-poster-id")
+            result = await processor.process("test-poster-id")
 
-                assert result.success is True
-                assert result.entities_enriched >= 0
-                assert result.cache_misses >= 0
+            assert result.success is True
+            assert result.entities_enriched >= 0
+            assert result.cache_misses >= 0
 
     @pytest.mark.asyncio
     async def test_process_no_vision_data(self, mock_db_pool, mock_config):

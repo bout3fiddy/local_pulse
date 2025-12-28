@@ -5,16 +5,20 @@ Purpose:
     API endpoints for poster ingestion service.
 """
 
+import asyncio
 import json
 import logging
 import os
 import tempfile
+from dataclasses import dataclass
+from typing import Optional
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
+    get_database_pool,
     get_db_pool,
     verify_upload_token,
 )
@@ -27,6 +31,67 @@ from apps.ingestion.core.combined_processor import CombinedProcessor
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
 logger = logging.getLogger(__name__)
+
+# Constants
+ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
+ENRICHMENT_TIMEOUT_SECONDS = 60.0
+
+
+@dataclass
+class EnrichmentResult:
+    """Result of waiting for enrichment completion."""
+
+    completed: bool
+    event_title: Optional[str] = None
+    venue_name: Optional[str] = None
+    wait_time: float = 0.0
+
+
+async def wait_for_enrichment(poster_id: str, db_pool: Pool) -> EnrichmentResult:
+    """
+    Wait for enrichment to complete in LOCAL_MODE.
+
+    Polls database until poster status becomes 'enriched' or timeout.
+
+    @param poster_id: UUID of poster to wait for
+    @param db_pool: Database connection pool
+    @return: EnrichmentResult with event details if completed
+    """
+    waited = 0.0
+
+    async with db_pool.acquire() as conn:
+        while waited < ENRICHMENT_TIMEOUT_SECONDS:
+            status_row = await conn.fetchrow(
+                "SELECT status FROM posters WHERE poster_id = $1", poster_id
+            )
+
+            if status_row and status_row["status"] == "enriched":
+                event_row = await conn.fetchrow(
+                    """
+                    SELECT e.title, ven.name as venue_name
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id
+                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id
+                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                    WHERE p.poster_id = $1
+                    ORDER BY ven.confidence DESC NULLS LAST
+                    LIMIT 1
+                    """,
+                    poster_id,
+                )
+
+                return EnrichmentResult(
+                    completed=True,
+                    event_title=event_row.get("title") if event_row else None,
+                    venue_name=event_row.get("venue_name") if event_row else None,
+                    wait_time=waited,
+                )
+
+            await asyncio.sleep(ENRICHMENT_POLL_INTERVAL_SECONDS)
+            waited += ENRICHMENT_POLL_INTERVAL_SECONDS
+
+    return EnrichmentResult(completed=False, wait_time=waited)
+
 
 router = APIRouter()
 
@@ -114,60 +179,26 @@ async def upload_poster(
         processing_time = time.time() - start_time
 
         # In LOCAL_MODE, wait for enrichment to complete before returning
-        # Check poster status to see if enrichment is done
         event_url = None
         event_title = result.event_title
         venue_name = result.venue_name
 
         if result.accepted and result.poster_id and os.getenv("LOCAL_MODE") == "true":
-            # Wait for enrichment to complete (check status every 0.5s, max 60s)
-            import asyncio
-
-            from apps.ingestion.api.dependencies import get_database_pool
-
-            max_wait = 60.0
-            check_interval = 0.5
-            waited = 0.0
-
             db_pool = await get_database_pool()
-            async with db_pool.acquire() as conn:
-                while waited < max_wait:
-                    status_row = await conn.fetchrow(
-                        "SELECT status FROM posters WHERE poster_id = $1", result.poster_id
-                    )
+            enrichment_result = await wait_for_enrichment(result.poster_id, db_pool)
 
-                    if status_row and status_row["status"] == "enriched":
-                        # Enrichment complete! Get event details
-                        event_row = await conn.fetchrow(
-                            """
-                            SELECT e.title, ven.name as venue_name
-                            FROM posters p
-                            LEFT JOIN events e ON p.poster_id = e.poster_id
-                            LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-                                AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                            WHERE p.poster_id = $1
-                            ORDER BY ven.confidence DESC NULLS LAST
-                            LIMIT 1
-                        """,
-                            result.poster_id,
-                        )
-
-                        if event_row:
-                            event_title = event_row.get("title")
-                            venue_name = event_row.get("venue_name")
-                        break
-
-                    await asyncio.sleep(check_interval)
-                    waited += check_interval
-
-                if waited >= max_wait:
-                    logger.warning(
-                        f"⏱️  Enrichment timeout for {result.poster_id} after {max_wait}s"
-                    )
-                else:
-                    logger.info(
-                        f"✅ Enrichment completed for {result.poster_id} (waited {waited:.1f}s)"
-                    )
+            if enrichment_result.completed:
+                event_title = enrichment_result.event_title
+                venue_name = enrichment_result.venue_name
+                logger.info(
+                    f"✅ Enrichment completed for {result.poster_id} "
+                    f"(waited {enrichment_result.wait_time:.1f}s)"
+                )
+            else:
+                logger.warning(
+                    f"⏱️  Enrichment timeout for {result.poster_id} "
+                    f"after {ENRICHMENT_TIMEOUT_SECONDS}s"
+                )
 
         # Build event URL
         if result.poster_id:
