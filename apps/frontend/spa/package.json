@@ -14,7 +14,10 @@
   "dependencies": {
     "@kobalte/core": "^0.13.7",
     "@solidjs/router": "^0.15.3",
-    "@supabase/supabase-js": "^2.47.10",
+    "@supabase/auth-js": "^2.68.0",
+    "@supabase/postgrest-js": "^1.19.4",
+    "@supabase/storage-js": "^2.7.1",
+    "cropperjs": "1.6.2",
     "dompurify": "^3.2.3",
     "marked": "^17.0.1",
     "solid-js": "^1.9.3"

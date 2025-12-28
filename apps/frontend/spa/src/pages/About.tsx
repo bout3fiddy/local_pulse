@@ -1,22 +1,15 @@
-/**
- * About page - Information about Local Pulse.
- */
+import { PageContainer, PageHeader, Section } from '@/components/layout';
+
 function About() {
   return (
-    <div class="max-w-3xl mx-auto px-4 py-8">
-      {/* Page header */}
-      <div class="mb-8">
-        <h1 class="text-3xl font-bold text-fg-primary mb-2">
-          About Local Pulse
-        </h1>
-        <p class="text-fg-secondary">
-          Discover what's happening in your city
-        </p>
-      </div>
+    <PageContainer maxWidth="3xl">
+      <PageHeader 
+        title="About Local Pulse" 
+        description="Discover what's happening in your city" 
+      />
       
-      {/* Content */}
       <div class="space-y-8">
-        <section class="bg-bg-secondary border border-border p-6">
+        <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             What is Local Pulse?
           </h2>
@@ -25,9 +18,9 @@ function About() {
             We aggregate event posters and provide detailed information about 
             upcoming concerts, festivals, exhibitions, and more.
           </p>
-        </section>
+        </Section>
         
-        <section class="bg-bg-secondary border border-border p-6">
+        <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             Features
           </h2>
@@ -37,9 +30,9 @@ function About() {
             <FeatureItem>Save your favorite events</FeatureItem>
             <FeatureItem>Upload and share event posters</FeatureItem>
           </ul>
-        </section>
+        </Section>
         
-        <section class="bg-bg-secondary border border-border p-6">
+        <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             Technology
           </h2>
@@ -54,9 +47,9 @@ function About() {
             <TechBadge>FastAPI</TechBadge>
             <TechBadge>PostgreSQL</TechBadge>
           </div>
-        </section>
+        </Section>
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

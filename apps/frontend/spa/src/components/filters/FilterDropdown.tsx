@@ -128,7 +128,7 @@ function FilterDropdown(props: FilterDropdownProps) {
         
         {/* Chevron */}
         <svg 
-          class={`w-4 h-4 text-fg-tertiary transition-transform duration-200 ${isOpen() ? 'rotate-180' : ''}`}
+          class={`size-4 text-fg-tertiary transition-transform duration-200 ${isOpen() ? 'rotate-180' : ''}`}
           fill="none" 
           stroke="currentColor" 
           viewBox="0 0 24 24"
@@ -140,7 +140,8 @@ function FilterDropdown(props: FilterDropdownProps) {
       {/* Dropdown panel */}
       <Show when={isOpen()}>
         <div 
-          class="absolute z-50 mt-1 w-56 bg-bg-primary border border-border rounded-md shadow-lg overflow-hidden"
+          class="absolute mt-1 w-56 bg-bg-primary border border-border rounded-md shadow-lg overflow-hidden"
+          style={{ "z-index": "var(--z-dropdown)" }}
           role="listbox"
         >
           {/* Search input */}
@@ -151,7 +152,7 @@ function FilterDropdown(props: FilterDropdownProps) {
                 placeholder="Search..."
                 value={searchQuery()}
                 onInput={(e) => setSearchQuery(e.currentTarget.value)}
-                class="w-full px-2 py-1.5 text-sm bg-bg-secondary border border-border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none focus:border-accent-primary"
+                class="w-full px-2 py-1.5 text-sm bg-bg-secondary border border-border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none focus:border-accent-primary focus-visible:ring-2 focus-visible:ring-accent-primary/20"
                 autofocus
               />
             </div>
@@ -166,7 +167,7 @@ function FilterDropdown(props: FilterDropdownProps) {
                 onClick={() => handleSelect(null)}
                 class="w-full px-3 py-2 text-left text-sm text-fg-tertiary hover:bg-bg-secondary hover:text-fg-primary transition-colors flex items-center gap-2"
               >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
                 Clear selection
@@ -195,7 +196,7 @@ function FilterDropdown(props: FilterDropdownProps) {
                     <span class="text-xs text-fg-tertiary ml-2">({option.count})</span>
                   </Show>
                   <Show when={option.value === props.value}>
-                    <svg class="w-4 h-4 shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="size-4 shrink-0 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
                     </svg>
                   </Show>

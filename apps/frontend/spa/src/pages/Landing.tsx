@@ -3,9 +3,15 @@ import { fetchEvents } from '@/lib/api';
 import type { EventsQuery, EventsResponse, EventSummary } from '@/types/event';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
 import EventExpansion from '@/components/EventExpansion';
+import LoginModal from '@/components/LoginModal';
+import UploadModal from '@/components/UploadModal';
+import { useAuth } from '@/stores/auth';
 
 function Landing() {
+  const { user } = useAuth();
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
+  const [showLoginModal, setShowLoginModal] = createSignal(false);
+  const [showUploadModal, setShowUploadModal] = createSignal(false);
 
   const [eventsData, { refetch }] = createResource(
     async (): Promise<EventsResponse> => {
@@ -29,18 +35,44 @@ function Landing() {
     document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handlePublishClick = () => {
+    if (user()) {
+      setShowUploadModal(true);
+    } else {
+      setShowLoginModal(true);
+    }
+  };
+
+  const handleLoginSuccess = () => {
+    setShowLoginModal(false);
+    setShowUploadModal(true);
+  };
+
   return (
-    <div class="landing-page">
-      <section class="hero">
+    <div class="relative min-h-screen">
+      <section class="relative w-full h-screen flex items-center justify-center overflow-hidden">
         <div class="hero-bg" />
-        <div class="hero-content">
+        <div class="relative z-10 flex flex-col items-center text-center px-6 max-w-[800px]">
           <h1 class="hero-title">LOCAL PULSE</h1>
-          <p class="hero-subtitle">
+          <p class="font-mono text-fg-secondary mb-10 leading-relaxed text-base sm:text-lg max-w-[600px]">
             Discover underground events, hidden venues, and the pulse of your city's creative scene.
           </p>
-          <button type="button" class="hero-cta" onClick={scrollToEvents}>
-            Explore Events
-          </button>
+          <div class="flex flex-col sm:flex-row gap-4">
+            <button 
+              type="button" 
+              onClick={scrollToEvents}
+              class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-cyan border-2 border-accent-cyan bg-transparent shadow-brutal glow-cyan hover:bg-accent-cyan hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
+            >
+              Explore Events
+            </button>
+            <button 
+              type="button" 
+              onClick={handlePublishClick}
+              class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-yellow border-2 border-accent-yellow bg-transparent shadow-brutal hover:bg-accent-yellow hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
+            >
+              Publish Your Event
+            </button>
+          </div>
         </div>
       </section>
 
@@ -80,6 +112,9 @@ function Landing() {
           onClose={handleCloseExpansion}
         />
       </Show>
+
+      <LoginModal open={showLoginModal()} onOpenChange={setShowLoginModal} />
+      <UploadModal open={showUploadModal()} onOpenChange={setShowUploadModal} />
     </div>
   );
 }

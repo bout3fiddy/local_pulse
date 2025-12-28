@@ -39,6 +39,7 @@ Future Enhancement:
 
 import ipaddress
 import logging
+import os
 import socket
 from typing import Optional
 from urllib.parse import urlparse
@@ -46,6 +47,9 @@ from urllib.parse import urlparse
 import requests
 
 logger = logging.getLogger(__name__)
+
+# Allow localhost URLs in local development (set ALLOW_LOCAL_URLS=true)
+ALLOW_LOCAL_URLS = os.environ.get("ALLOW_LOCAL_URLS", "").lower() in ("true", "1", "yes")
 
 # Blocked IP networks (RFC 1918 private, loopback, link-local, cloud metadata)
 BLOCKED_IP_NETWORKS = [
@@ -183,6 +187,10 @@ def validate_url_safe(url: str) -> str:
     try:
         ip = ipaddress.ip_address(hostname)
         if _is_ip_blocked(str(ip)):
+            # Allow localhost in local development mode
+            if ALLOW_LOCAL_URLS and str(ip).startswith("127."):
+                logger.debug(f"Allowing localhost URL in dev mode: {hostname}")
+                return url
             logger.warning(f"Blocked IP address in URL: {hostname}")
             raise URLValidationError("URL points to a restricted IP address")
         return url
@@ -202,6 +210,10 @@ def validate_url_safe(url: str) -> str:
     # Check all resolved IPs
     for ip in resolved_ips:
         if _is_ip_blocked(ip):
+            # Allow localhost in local development mode
+            if ALLOW_LOCAL_URLS and ip.startswith("127."):
+                logger.debug(f"Allowing localhost resolution in dev mode: {hostname} -> {ip}")
+                continue
             logger.warning(f"Hostname {hostname} resolves to blocked IP: {ip}")
             raise URLValidationError("URL resolves to a restricted IP address")
 

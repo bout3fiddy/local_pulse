@@ -1,8 +1,8 @@
-import { lazy } from 'solid-js';
+import { lazy, onMount, onCleanup } from 'solid-js';
 import { Router, Route } from '@solidjs/router';
 import Layout from '@components/layout/Layout';
+import { initAuth } from '@stores/auth';
 
-// Lazy-loaded pages for code splitting
 const Landing = lazy(() => import('@pages/Landing'));
 const EventDetail = lazy(() => import('@pages/EventDetail'));
 const Timeline = lazy(() => import('@pages/Timeline'));
@@ -11,9 +11,19 @@ const NotFound = lazy(() => import('@pages/NotFound'));
 
 /**
  * Main application component with routing configuration.
- * Uses Solid Router with lazy-loaded pages for optimal bundle splitting.
+ * Initializes auth on mount and sets up lazy-loaded routes.
  */
 function App() {
+  let cleanupAuth: (() => void) | undefined;
+
+  onMount(async () => {
+    cleanupAuth = await initAuth();
+  });
+
+  onCleanup(() => {
+    cleanupAuth?.();
+  });
+
   return (
     <Router root={Layout}>
       <Route path="/" component={Landing} />

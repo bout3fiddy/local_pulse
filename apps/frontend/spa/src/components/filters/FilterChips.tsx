@@ -63,7 +63,7 @@ function FilterChips(props: FilterChipsProps) {
               `}
             >
               <Show when={chip.icon}>
-                <span class="w-4 h-4">{chip.icon!()}</span>
+                <span class="size-4">{chip.icon!()}</span>
               </Show>
               {chip.label}
             </button>
