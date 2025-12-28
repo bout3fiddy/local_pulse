@@ -140,91 +140,8 @@ async def shutdown_event():
 # Note: Landing page route removed - SPA handles this
 
 
-@app.get("/api/events/{poster_id}")
-async def get_event_json(poster_id: str):
-    """
-    Get event details as JSON for expandable card.
-
-    Returns event data including event info, venue, and performers (excluding Organization entities).
-    Used by the frontend JavaScript to populate expanded poster cards.
-
-    Returns the earliest event for multi-date posters, with all dates in event_datetimes array.
-
-    @type poster_id: str
-    @param poster_id: Poster UUID
-
-    @rtype: JSONResponse
-    @return: JSON object with event details
-
-    @raise HTTPException: 404 if event not found
-    """
-    try:
-        event_detail = await db.get_event_detail(poster_id)
-        if not event_detail:
-            raise HTTPException(status_code=404, detail="Event not found")
-
-        # Filter out Organization entities from performers
-        # Only include artists/performers, NOT organizations
-        filtered_performers = []
-        for performer in event_detail.performers:
-            entity_type = (performer.entity_type or "").lower()
-            # Exclude organizations and venues
-            if "organization" not in entity_type and "venue" not in entity_type:
-                filtered_performers.append(performer)
-
-        # Build response (using module-level helper functions)
-        # Format event_datetimes array for JSON serialization
-        event_datetimes_iso = None
-        if event_detail.event.event_datetimes:
-            event_datetimes_iso = [
-                dt.isoformat() for dt in event_detail.event.event_datetimes if dt
-            ]
-
-        # Sanitize compiled_pulse_script on output for defense-in-depth (CWE-79)
-        sanitized_pulse_script = sanitize_pulse_script(
-            event_detail.poster.compiled_pulse_script,
-            log_context=f"GET /api/events/{poster_id}",
-        )
-
-        response_data = {
-            "poster_id": str(event_detail.poster.poster_id),
-            "poster": {
-                "poster_id": str(event_detail.poster.poster_id),
-                "compiled_pulse_script": sanitized_pulse_script,
-            },
-            "event": {
-                "title": event_detail.event.title,
-                "description": event_detail.event.description,
-                "event_datetime": event_detail.event.event_datetime.isoformat()
-                if event_detail.event.event_datetime
-                else None,
-                "event_datetimes": event_datetimes_iso,
-                "pricing": event_detail.event.pricing,
-                "location": event_detail.event.location,
-                "schedule": event_detail.event.schedule,
-                "event_page_url": event_detail.event.event_page_url,
-                "is_cancelled": event_detail.event.is_cancelled or False,
-                "is_sold_out": event_detail.event.is_sold_out or False,
-                "is_postponed": event_detail.event.is_postponed or False,
-                "ticketing_url": event_detail.poster.ticketing_url,
-            },
-            "venue": venue_to_dict(event_detail.venue),
-            "performers": [entity_to_dict(p) for p in filtered_performers],
-            "vision_context": vision_context_to_dict(event_detail.vision_context),
-            "poster_url": event_detail.poster_url,
-        }
-
-        logger.info(
-            f"📡 API: Returning event JSON for {poster_id} ({len(filtered_performers)} performers)"
-        )
-
-        return JSONResponse(content=response_data)
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error fetching event JSON for {poster_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to load event: {str(e)}") from e
+# Note: Single event detail endpoint is defined below as get_spa_event_detail
+# This provides the full event detail response for the SPA
 
 
 class BatchEventsRequest(BaseModel):
@@ -506,9 +423,10 @@ async def get_spa_events(
     @return: JSON with events array, total count, and has_more flag
     """
     try:
-        # Fetch events with filters (fetch limit+1 to check if there are more)
+        # Fetch enough events to cover offset + page + has_more check
+        # (get_all_events doesn't support offset, so we fetch more and slice)
         events = await db.get_all_events(
-            limit=limit + 1,
+            limit=offset + limit + 1,
             city=city,
             event_type=event_type,
             genre=genre,
@@ -519,11 +437,10 @@ async def get_spa_events(
         # Sort events: upcoming first, then past
         events = sort_events_by_recency(events)
 
-        # Apply offset (in-memory since get_all_events doesn't support offset)
-        if offset > 0:
-            events = events[offset:]
+        # Slice to get the correct page (offset to offset+limit+1)
+        events = events[offset : offset + limit + 1]
 
-        # Check if there are more events
+        # Check if there are more events beyond this page
         has_more = len(events) > limit
         if has_more:
             events = events[:limit]

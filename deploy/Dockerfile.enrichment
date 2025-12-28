@@ -1,48 +1,54 @@
-# Dockerfile for Local Pulse Enrichment Worker
-# Background service that processes pending posters
-# Single-stage build to avoid binary compatibility issues in Cloud Run
+# Enrichment Service - AI-powered poster enrichment pipeline
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f deploy/Dockerfile.enrichment .
+# Requires: Base image must be built first (./deploy/base.sh)
 
-FROM python:3.11-slim
+FROM gcr.io/localpulse-469114/base:python-3.11
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    git \
-    curl \
-    libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-
-# Copy enrichment service requirements
+# Install enrichment-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
 COPY apps/enrichment/requirements.txt ./enrichment_requirements.txt
+RUN pip install --no-cache-dir \
+    # Image processing
+    pillow>=10.0.0 \
+    # Google Cloud services
+    google-cloud-storage>=2.10.0 \
+    google-cloud-pubsub>=2.18.0 \
+    # HTTP clients for API calls
+    aiohttp>=3.9.0 \
+    requests>=2.31.0 \
+    httpx>=0.27.0 \
+    beautifulsoup4>=4.12.0 \
+    lxml>=5.0.0 \
+    # Enrichment providers
+    spotipy>=2.23.0 \
+    googlemaps>=4.10.0 \
+    google-api-python-client>=2.100.0 \
+    tavily-python>=0.7.12 \
+    # Utilities
+    pyyaml>=6.0.0 \
+    rich>=13.0.0
 
-# Install Python dependencies directly in runtime image
-RUN pip install --no-cache-dir -r enrichment_requirements.txt
-
-# Copy application source code (selective - only what enrichment needs)
+# Copy application code (selective - only what enrichment needs)
 COPY apps/__init__.py ./apps/
 COPY apps/shared/ ./apps/shared/
 COPY apps/enrichment/ ./apps/enrichment/
 
-# Create storage directories and non-root user
+# Create storage directories
+USER root
 RUN mkdir -p /app/storage/posters/accepted \
-    && useradd --create-home --shell /bin/bash worker \
-    && chown -R worker:worker /app
+    && chown -R appuser:appuser /app
+USER appuser
 
 # Environment variables
 ENV PORT=8080
-ENV PYTHONPATH=/app
 ENV STORAGE_DIR=/app/storage/posters
 
-USER worker
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
 
 EXPOSE 8080
 
 CMD ["uvicorn", "apps.enrichment.api:app", "--host", "0.0.0.0", "--port", "8080"]
-

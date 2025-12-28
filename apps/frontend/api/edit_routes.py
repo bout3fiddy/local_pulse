@@ -120,22 +120,28 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)):
     """
     try:
         async with db.pool.acquire() as conn:
+            # Use DISTINCT ON to prevent duplicate rows from LEFT JOINs
+            # (a poster may have multiple events or venue entities)
+            # Subquery needed to maintain ORDER BY created_at DESC
             rows = await conn.fetch(
                 """
-                SELECT
-                    p.poster_id,
-                    p.file_path,
-                    p.status,
-                    p.created_at,
-                    e.title,
-                    ven.name as venue_name,
-                    e.event_datetime as event_date
-                FROM posters p
-                LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-                    AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                WHERE p.uploaded_by = $1
-                ORDER BY p.created_at DESC
+                SELECT * FROM (
+                    SELECT DISTINCT ON (p.poster_id)
+                        p.poster_id,
+                        p.file_path,
+                        p.status,
+                        p.created_at,
+                        e.title,
+                        ven.name as venue_name,
+                        e.event_datetime as event_date
+                    FROM posters p
+                    LEFT JOIN events e ON p.poster_id = e.poster_id
+                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id
+                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
+                    WHERE p.uploaded_by = $1
+                    ORDER BY p.poster_id, p.created_at DESC
+                ) sub
+                ORDER BY sub.created_at DESC
                 LIMIT 50
                 """,
                 user_email,
