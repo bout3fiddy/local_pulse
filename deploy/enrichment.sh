@@ -1,5 +1,10 @@
 #!/bin/bash
 # Deploy Enrichment Worker to Cloud Run
+#
+# PREREQUISITE: Build base image first if not already done:
+#   ./deploy/base.sh
+#
+# This service inherits from gcr.io/localpulse-469114/base:python-3.11
 
 set -e
 

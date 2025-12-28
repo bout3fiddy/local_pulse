@@ -1,0 +1,54 @@
+# Shared Base Image for Local Pulse Services
+# Contains common dependencies for frontend, ingestion, and enrichment
+# Model Service stays separate (heavy ML deps)
+#
+# Build: ./deploy/base.sh
+# Usage: FROM gcr.io/localpulse-469114/base:python-3.11
+
+FROM python:3.11-slim
+
+# Environment configuration
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app
+
+# Install common system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install common Python dependencies shared across services
+# These are the intersection of frontend, ingestion, enrichment requirements
+RUN pip install --no-cache-dir \
+    # Web framework
+    fastapi>=0.110.0 \
+    uvicorn[standard]>=0.23.2 \
+    # Database
+    asyncpg>=0.30.0 \
+    # Google Cloud (secrets)
+    google-cloud-secret-manager>=2.16.0 \
+    # Configuration
+    python-dotenv>=1.0.0 \
+    pydantic-settings>=2.0.0 \
+    # Error tracking
+    sentry-sdk[fastapi]>=1.40.0 \
+    # Common utilities
+    python-dateutil>=2.8.0
+
+# Create non-root user for security
+# Services will run as this user
+RUN useradd --create-home --shell /bin/bash --uid 1000 appuser
+
+# Set working directory
+WORKDIR /app
+
+# Set ownership to non-root user
+RUN chown -R appuser:appuser /app
+
+# Default to non-root user (services inherit this)
+USER appuser
+
+# Base image doesn't have CMD - services define their own

@@ -1,6 +1,11 @@
 #!/bin/bash
 # Deploy Dynamic Frontend (FastAPI) to Cloud Run with always-warm instance
 # Uses Supabase for database and authentication
+#
+# PREREQUISITE: Build base image first if not already done:
+#   ./deploy/base.sh
+#
+# This service inherits from gcr.io/localpulse-469114/base:python-3.11
 
 set -e
 

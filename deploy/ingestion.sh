@@ -1,6 +1,11 @@
 #!/bin/bash
 # Deploy Ingestion API to Cloud Run
 # Lightweight service - ML processing moved to model_service
+#
+# PREREQUISITE: Build base image first if not already done:
+#   ./deploy/base.sh
+#
+# This service inherits from gcr.io/localpulse-469114/base:python-3.11
 
 set -e
 
