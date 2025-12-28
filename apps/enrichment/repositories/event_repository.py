@@ -14,76 +14,14 @@ from datetime import datetime
 from typing import Any, Optional
 
 import asyncpg
-from dateutil import parser as dateutil_parser
 
+from apps.enrichment.utils.date_parser import (
+    parse_event_datetime,
+    parse_event_datetimes,
+)
 from apps.enrichment.utils.pricing_utils import normalize_pricing
 
 logger = logging.getLogger(__name__)
-
-
-def normalize_event_date_to_next_occurrence(
-    event_datetime: datetime, reference_date: Any = None
-) -> datetime:
-    """
-    Normalize an event date to its NEXT occurrence from the reference date.
-
-    If the extracted date is in the future, trust the LLM's year extraction.
-    If the date is in the past, normalize to next occurrence.
-
-    @param event_datetime: The datetime extracted from vision analysis
-    @type event_datetime: datetime
-    @param reference_date: The reference date (defaults to today in UTC)
-    @type reference_date: Any
-    @return: Datetime adjusted to next occurrence (if past) or as-is (if future)
-    @rtype: datetime
-    """
-    from datetime import date as date_type
-    from datetime import timezone
-
-    # Get reference date as a date object
-    if reference_date is None:
-        ref_date: date_type = datetime.now(timezone.utc).date()
-    elif hasattr(reference_date, "date"):
-        ref_date = reference_date.date()
-    else:
-        ref_date = reference_date
-
-    # Preserve the event's original timezone if present
-    if event_datetime.tzinfo is None:
-        event_datetime = event_datetime.replace(tzinfo=timezone.utc)
-
-    event_date = event_datetime.date()
-
-    # If the extracted date is in the future, trust LLM's year extraction
-    if event_date >= ref_date:
-        return event_datetime
-
-    # Date is in the past - normalize to next occurrence
-    month = event_datetime.month
-    day = event_datetime.day
-    time_part = event_datetime.time()
-
-    # Try this year first
-    try:
-        this_year_date = date_type(ref_date.year, month, day)
-    except ValueError:
-        # Handle Feb 29 on non-leap years
-        this_year_date = date_type(ref_date.year, month, 28)
-
-    target_year = ref_date.year if this_year_date >= ref_date else ref_date.year + 1
-
-    try:
-        corrected_date = date_type(target_year, month, day)
-    except ValueError:
-        corrected_date = date_type(target_year, month, 28)
-
-    corrected_datetime = datetime.combine(
-        corrected_date,
-        time_part,
-        tzinfo=event_datetime.tzinfo,
-    )
-
-    return corrected_datetime
 
 
 class EventRepository:
@@ -311,68 +249,16 @@ class EventRepository:
         )
 
     def _parse_event_datetime(self, event: dict[str, Any]) -> Optional[datetime]:
-        """
-        Parse event_datetime from event dict.
-
-        Handles both 'datetime' (from vision prompt) and 'event_datetime' (from DB).
-
-        @param event: Event dict
-        @return: Parsed datetime or None
-        """
-        event_datetime = event.get("datetime") or event.get("event_datetime")
-
-        if not event_datetime:
-            return None
-
-        if isinstance(event_datetime, str):
-            try:
-                event_datetime = dateutil_parser.isoparse(event_datetime)
-            except (ValueError, TypeError) as e:
-                logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
-                return None
-        elif hasattr(event_datetime, "isoformat"):
-            pass  # Already a datetime object
-        else:
-            logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
-            return None
-
-        # Normalize to next occurrence
-        return normalize_event_date_to_next_occurrence(event_datetime)
+        """Delegate to date_parser module for event datetime parsing."""
+        return parse_event_datetime(event)
 
     def _parse_event_datetimes(
         self,
         event: dict[str, Any],
         primary_datetime: Optional[datetime],
     ) -> list[datetime]:
-        """
-        Parse event_datetimes array from event dict.
-
-        @param event: Event dict
-        @param primary_datetime: Primary datetime (added if datetimes empty)
-        @return: List of parsed datetimes, sorted chronologically
-        """
-        event_datetimes = event.get("datetimes", []) or event.get("event_datetimes", [])
-        parsed_datetimes = []
-
-        if event_datetimes:
-            for dt_str in event_datetimes:
-                try:
-                    dt = dateutil_parser.isoparse(dt_str) if isinstance(dt_str, str) else dt_str
-                    dt = normalize_event_date_to_next_occurrence(dt)
-                    parsed_datetimes.append(dt)
-                except (ValueError, TypeError) as e:
-                    logger.warning(f"Failed to parse datetime in array: {dt_str}, error: {e}")
-                    continue
-
-        # Add primary datetime if no datetimes parsed
-        if primary_datetime and not parsed_datetimes:
-            parsed_datetimes = [primary_datetime]
-
-        # Sort chronologically
-        if parsed_datetimes:
-            parsed_datetimes = sorted(parsed_datetimes)
-
-        return parsed_datetimes
+        """Delegate to date_parser module for event datetimes parsing."""
+        return parse_event_datetimes(event, primary_datetime)
 
     def _normalize_pricing(self, pricing: Any) -> dict[str, Any]:
         """

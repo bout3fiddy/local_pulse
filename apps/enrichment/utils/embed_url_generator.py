@@ -1,0 +1,269 @@
+"""
+Embed URL Generator - Shared Utility for Generating Embeddable URLs
+
+Purpose:
+    Provides centralized embed URL generation for various external services.
+    Extracts and consolidates embed URL logic from individual extractors to follow DRY.
+
+Design Principles:
+    - DRY: Single source of truth for embed URL patterns
+    - SRP: Each generator handles one service type
+    - OCP: New generators can be added without modifying existing code
+
+Components:
+    - SpotifyEmbedGenerator: Generates Spotify embed URLs for artists, tracks, albums
+    - LocationEmbedGenerator: Generates Google Maps embed URLs for places/venues
+
+Usage:
+    from apps.enrichment.utils.embed_url_generator import (
+        SpotifyEmbedGenerator,
+        LocationEmbedGenerator,
+    )
+
+    # Spotify embeds
+    spotify_embeds = SpotifyEmbedGenerator.generate("artist_id", "artist")
+
+    # Location embeds
+    location_embeds = LocationEmbedGenerator.generate(
+        latitude=37.7749,
+        longitude=-122.4194,
+        place_id="ChIJN1t_tDeuEmsRUsoyG83frY4",
+        place_name="Blue Bottle Coffee",
+        address="1 Ferry Building, San Francisco",
+    )
+"""
+
+from typing import Any
+
+# =============================================================================
+# Constants
+# =============================================================================
+
+SPOTIFY_WEB_BASE = "https://open.spotify.com"
+SPOTIFY_EMBED_BASE = "https://open.spotify.com/embed"
+
+GOOGLE_MAPS_BASE = "https://maps.google.com/maps"
+GOOGLE_MAPS_API_BASE = "https://maps.googleapis.com/maps/api"
+
+
+# =============================================================================
+# Spotify Embed URL Generator
+# =============================================================================
+
+
+class SpotifyEmbedGenerator:
+    """
+    Generates embeddable URLs for Spotify entities (artists, tracks, albums).
+
+    All methods are static - no instance state required.
+    """
+
+    @staticmethod
+    def generate(
+        spotify_id: str,
+        entity_type: str,
+        web_url: str = "",
+    ) -> dict[str, str]:
+        """
+        Generate embeddable URLs for a Spotify entity.
+
+        @param spotify_id: Spotify entity ID (artist, track, or album)
+        @param entity_type: Type of entity ("artist", "track", or "album")
+        @param web_url: Original Spotify web URL (optional, will extract ID if not provided)
+        @return: Dictionary of embed URLs
+        """
+        if not spotify_id and not web_url:
+            return {}
+
+        # Extract ID from web URL if not provided directly
+        if not spotify_id and web_url:
+            spotify_id, entity_type = SpotifyEmbedGenerator._extract_id_from_url(
+                web_url, entity_type
+            )
+
+        if not spotify_id:
+            return {}
+
+        embed_urls = {
+            "spotify_web": web_url or f"{SPOTIFY_WEB_BASE}/{entity_type}/{spotify_id}",
+            "spotify_uri": f"spotify:{entity_type}:{spotify_id}",
+        }
+
+        # Generate entity-specific embed URLs
+        if entity_type == "artist":
+            embed_urls.update(SpotifyEmbedGenerator._generate_artist_embeds(spotify_id))
+        elif entity_type == "track":
+            embed_urls.update(SpotifyEmbedGenerator._generate_track_embeds(spotify_id))
+        elif entity_type == "album":
+            embed_urls.update(SpotifyEmbedGenerator._generate_album_embeds(spotify_id))
+
+        return embed_urls
+
+    @staticmethod
+    def _extract_id_from_url(web_url: str, default_entity_type: str) -> tuple[str, str]:
+        """
+        Extract Spotify ID and entity type from a web URL.
+
+        @param web_url: Spotify web URL (e.g., https://open.spotify.com/artist/12345)
+        @param default_entity_type: Fallback entity type if not found in URL
+        @return: Tuple of (spotify_id, entity_type)
+        """
+        try:
+            if "/artist/" in web_url:
+                spotify_id = web_url.split("/artist/")[1].split("?")[0]
+                return spotify_id, "artist"
+            elif "/track/" in web_url:
+                spotify_id = web_url.split("/track/")[1].split("?")[0]
+                return spotify_id, "track"
+            elif "/album/" in web_url:
+                spotify_id = web_url.split("/album/")[1].split("?")[0]
+                return spotify_id, "album"
+        except (IndexError, AttributeError):
+            pass
+
+        return "", default_entity_type
+
+    @staticmethod
+    def _generate_artist_embeds(spotify_id: str) -> dict[str, str]:
+        """Generate artist-specific embed URLs."""
+        return {
+            "spotify_embed": f"{SPOTIFY_EMBED_BASE}/artist/{spotify_id}",
+            "spotify_embed_radio": (
+                f"{SPOTIFY_EMBED_BASE}/artist/{spotify_id}?utm_source=generator&theme=0"
+            ),
+        }
+
+    @staticmethod
+    def _generate_track_embeds(spotify_id: str) -> dict[str, str]:
+        """Generate track-specific embed URLs."""
+        return {
+            "spotify_embed": f"{SPOTIFY_EMBED_BASE}/track/{spotify_id}",
+            "spotify_embed_compact": (
+                f"{SPOTIFY_EMBED_BASE}/track/{spotify_id}"
+                "?utm_source=generator&theme=0&size=compact"
+            ),
+        }
+
+    @staticmethod
+    def _generate_album_embeds(spotify_id: str) -> dict[str, str]:
+        """Generate album-specific embed URLs."""
+        return {
+            "spotify_embed": f"{SPOTIFY_EMBED_BASE}/album/{spotify_id}",
+            "spotify_embed_compact": (
+                f"{SPOTIFY_EMBED_BASE}/album/{spotify_id}"
+                "?utm_source=generator&theme=0&size=compact"
+            ),
+        }
+
+
+# =============================================================================
+# Location Embed URL Generator (Google Maps)
+# =============================================================================
+
+
+class LocationEmbedGenerator:
+    """
+    Generates embeddable URLs for location-based content (Google Maps, Places).
+
+    All methods are static - no instance state required.
+    """
+
+    @staticmethod
+    def generate(
+        latitude: float | None = None,
+        longitude: float | None = None,
+        place_id: str | None = None,
+        place_name: str | None = None,
+        address: str | None = None,
+    ) -> dict[str, str]:
+        """
+        Generate embeddable URLs for a location.
+
+        @param latitude: Location latitude
+        @param longitude: Location longitude
+        @param place_id: Google Places place ID
+        @param place_name: Name of the place (for directions/search URLs)
+        @param address: Address of the place
+        @return: Dictionary of embed URLs
+        """
+        embed_urls: dict[str, str] = {}
+
+        # Coordinate-based embeds
+        if latitude and longitude:
+            embed_urls.update(
+                LocationEmbedGenerator._generate_coordinate_embeds(latitude, longitude)
+            )
+
+        # Place ID-based embeds
+        if place_id:
+            embed_urls.update(LocationEmbedGenerator._generate_place_id_embeds(place_id))
+
+        # Name/Address-based embeds
+        if place_name:
+            embed_urls.update(
+                LocationEmbedGenerator._generate_navigation_embeds(place_name, address)
+            )
+
+        return embed_urls
+
+    @staticmethod
+    def generate_from_place_data(place_data: dict[str, Any]) -> dict[str, str]:
+        """
+        Generate embeddable URLs from raw Google Places API place data.
+
+        @param place_data: Raw place data from Google Places API
+        @return: Dictionary of embed URLs
+        """
+        location = place_data.get("location", {})
+        latitude = location.get("latitude")
+        longitude = location.get("longitude")
+        place_id = place_data.get("id")
+        place_name = place_data.get("displayName", {}).get("text", "")
+        address = place_data.get("formattedAddress", "")
+
+        return LocationEmbedGenerator.generate(
+            latitude=latitude,
+            longitude=longitude,
+            place_id=place_id,
+            place_name=place_name,
+            address=address,
+        )
+
+    @staticmethod
+    def _generate_coordinate_embeds(latitude: float, longitude: float) -> dict[str, str]:
+        """Generate coordinate-based embed URLs."""
+        return {
+            "google_maps_embed": f"{GOOGLE_MAPS_BASE}?q={latitude},{longitude}&output=embed",
+            "google_maps_static_embed": (
+                f"{GOOGLE_MAPS_API_BASE}/staticmap"
+                f"?center={latitude},{longitude}"
+                f"&zoom=15&size=400x300"
+                f"&markers=color:red%7C{latitude},{longitude}"
+            ),
+            "google_street_view_embed": (
+                f"{GOOGLE_MAPS_BASE}?q=&layer=c&cbll={latitude},{longitude}&output=embed"
+            ),
+        }
+
+    @staticmethod
+    def _generate_place_id_embeds(place_id: str) -> dict[str, str]:
+        """Generate place ID-based embed URLs."""
+        return {
+            "google_places_embed": f"{GOOGLE_MAPS_BASE}?cid={place_id}&output=embed",
+        }
+
+    @staticmethod
+    def _generate_navigation_embeds(place_name: str, address: str | None = None) -> dict[str, str]:
+        """Generate navigation/search embed URLs."""
+        name_encoded = place_name.replace(" ", "+")
+
+        embeds = {
+            "google_search_url": f"https://www.google.com/maps/search/{name_encoded}",
+        }
+
+        if address:
+            embeds["google_directions_url"] = (
+                f"https://www.google.com/maps/dir/?api=1&destination={name_encoded}"
+            )
+
+        return embeds

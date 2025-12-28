@@ -20,6 +20,7 @@ Navigation Guide:
     5. Error handling and logging throughout all methods
 
 Design Decisions:
+    - Inherits from BaseAPIExtractor for shared cost tracking and error handling
     - Uses Google Places API (New) v1 with HTTP POST requests
     - Synchronous requests for simplicity and reliability in standalone utility
     - Comprehensive error handling with graceful degradation
@@ -29,7 +30,7 @@ Design Decisions:
 
 Dependencies:
     - Used by: Venue enrichment services, location discovery pipelines
-    - Depends on: requests, python-dotenv, logging
+    - Depends on: BaseAPIExtractor, requests, python-dotenv, logging
     - External: Google Places API (New) v1 (requires API key with Places API enabled)
 
 Example Usage:
@@ -52,11 +53,15 @@ from typing import Any, Optional
 import requests
 from dotenv import load_dotenv
 
-from apps.enrichment.utils.cost_calculator import (
-    APIProvider,
-    CostCalculationError,
-    get_global_cost_tracker,
+from apps.enrichment.extractors.base_extractor import (
+    APIRequestError as BaseAPIRequestError,
 )
+from apps.enrichment.extractors.base_extractor import (
+    BaseAPIExtractor,
+    ConfigurationError,
+)
+from apps.enrichment.utils.cost_calculator import APIProvider, CostCalculationError
+from apps.enrichment.utils.embed_url_generator import LocationEmbedGenerator
 from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
 
 # Load environment variables
@@ -105,22 +110,23 @@ class GooglePlacesExtractorError(Exception):
     pass
 
 
-class APIKeyMissingError(GooglePlacesExtractorError):
+class APIKeyMissingError(GooglePlacesExtractorError, ConfigurationError):
     """Raised when Google Places API key is not configured."""
 
     pass
 
 
-class APIRequestError(GooglePlacesExtractorError):
+class APIRequestError(GooglePlacesExtractorError, BaseAPIRequestError):
     """Raised when API request fails."""
 
     pass
 
 
-class GooglePlacesExtractor:
+class GooglePlacesExtractor(BaseAPIExtractor):
     """
     Google Places API (New) extractor for location-based search.
 
+    Inherits from BaseAPIExtractor for shared cost tracking and error handling.
     Handles querying Google's Places API (New) v1 and parsing responses
     into structured place data for downstream processing.
     """
@@ -135,20 +141,31 @@ class GooglePlacesExtractor:
         @type timeout: float
         @raises APIKeyMissingError: If API key is not provided or found in environment
         """
+        # Initialize base class with provider and timeout
+        super().__init__(
+            provider=APIProvider.GOOGLE_PLACES,
+            timeout=timeout,
+        )
+
         self.api_key = api_key or os.getenv("GOOGLE_PLACES_API_KEY")
+        self.session = requests.Session()
+
+        # Validate configuration
+        self._validate_config()
+
+        logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
+
+    def _validate_config(self) -> None:
+        """
+        Validate extractor configuration.
+
+        @raises APIKeyMissingError: If API key is not provided
+        """
         if not self.api_key:
             raise APIKeyMissingError(
                 "Google Places API key required. Set GOOGLE_PLACES_API_KEY environment variable "
                 "or pass api_key parameter."
             )
-
-        self.timeout = timeout
-        self.session = requests.Session()
-
-        # Initialize cost tracking
-        self.cost_tracker = get_global_cost_tracker()
-
-        logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
 
     def search_places(
         self,
@@ -346,7 +363,7 @@ class GooglePlacesExtractor:
                     },
                     "plus_code": place_data.get("plusCode", {}),
                     "google_maps_uri": place_data.get("googleMapsUri", ""),
-                    "embed_urls": self._generate_location_embed_urls(place_data),
+                    "embed_urls": LocationEmbedGenerator.generate_from_place_data(place_data),
                     # Rating and reviews
                     "rating": place_data.get("rating", 0.0),
                     "user_rating_count": place_data.get("userRatingCount", 0),
@@ -377,61 +394,6 @@ class GooglePlacesExtractor:
                 continue
 
         return places
-
-    def _generate_location_embed_urls(self, place_data: dict[str, Any]) -> dict[str, str]:
-        """
-        Generate embeddable URLs for location-based content.
-
-        @param place_data: Raw place data from Google Places API
-        @type place_data: Dict[str, Any]
-        @return: Dictionary of embed URLs for location content
-        @rtype: Dict[str, str]
-        """
-        embed_urls = {}
-
-        # Google Maps embed URL (without API key - uses public embedding)
-        location = place_data.get("location", {})
-        if location.get("latitude") and location.get("longitude"):
-            lat = location["latitude"]
-            lng = location["longitude"]
-            # Public embed URL without API key
-            embed_urls["google_maps_embed"] = (
-                f"https://maps.google.com/maps?q={lat},{lng}&output=embed"
-            )
-
-            # Static map embed (without API key - limited functionality)
-            embed_urls["google_maps_static_embed"] = (
-                f"https://maps.googleapis.com/maps/api/staticmap?center={lat},{lng}&zoom=15&size=400x300&markers=color:red%7C{lat},{lng}"
-            )
-
-        # Google Places embed (if place ID available)
-        place_id = place_data.get("id")
-        if place_id:
-            # Public embed URL using place ID
-            embed_urls["google_places_embed"] = (
-                f"https://maps.google.com/maps?cid={place_id}&output=embed"
-            )
-
-        # Street view embed (basic version without API key)
-        if location.get("latitude") and location.get("longitude"):
-            lat = location["latitude"]
-            lng = location["longitude"]
-            embed_urls["google_street_view_embed"] = (
-                f"https://maps.google.com/maps?q=&layer=c&cbll={lat},{lng}&output=embed"
-            )
-
-        # Directions and search URLs for webpage integration
-        name = place_data.get("displayName", {}).get("text", "")
-        address = place_data.get("formattedAddress", "")
-        if name and address:
-            embed_urls["google_directions_url"] = (
-                f"https://www.google.com/maps/dir/?api=1&destination={name.replace(' ', '+')}"
-            )
-            embed_urls["google_search_url"] = (
-                f"https://www.google.com/maps/search/{name.replace(' ', '+')}"
-            )
-
-        return embed_urls
 
 
 def display_places_rich(places: list[dict[str, Any]], query: str) -> None:

@@ -87,3 +87,6 @@ MIN_LIST_DISPLAY_LIMIT = 5
 # Tuple/List length checks
 TUPLE_MIN_LENGTH = 2
 BEARER_TOKEN_PARTS = 2
+
+# Entity Cache Configuration
+ENTITY_CACHE_TTL_DAYS = 30

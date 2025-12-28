@@ -25,7 +25,7 @@ Navigation Guide:
     5. Response structure documented in method docstrings
 
 Design Decisions:
-    - Simple functional approach over complex OOP patterns
+    - Inherits from BaseAPIExtractor for shared cost tracking and error handling
     - Synchronous API calls for simplicity (async not required for this use case)
     - Comprehensive logging for debugging and monitoring
     - Graceful error handling with informative error messages
@@ -35,7 +35,7 @@ Design Decisions:
 
 Dependencies:
     - Used by: Music research agents, artist enrichment workflows
-    - Depends on: spotipy, python-dotenv, logging, requests
+    - Depends on: BaseAPIExtractor, spotipy, python-dotenv, logging, requests
     - External: Spotify Web API (requires Client ID and Client Secret)
 
 Example Usage:
@@ -78,11 +78,18 @@ except ImportError:
     SpotifyClientCredentials = None
     SpotifyException = Exception
 
+from apps.enrichment.extractors.base_extractor import (
+    APIRequestError as BaseAPIRequestError,
+)
+from apps.enrichment.extractors.base_extractor import (
+    BaseAPIExtractor,
+    ConfigurationError,
+)
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
     CostCalculationError,
-    get_global_cost_tracker,
 )
+from apps.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
 from apps.shared.constants import (
     DISPLAY_NAME_TRUNCATE_25,
     DISPLAY_NAME_TRUNCATE_35,
@@ -126,16 +133,23 @@ class SpotifyAPIError(Exception):
     pass
 
 
-class SpotifyConfigurationError(SpotifyAPIError):
+class SpotifyConfigurationError(SpotifyAPIError, ConfigurationError):
     """Raised when Spotify API configuration is invalid."""
 
     pass
 
 
-class SpotifyExtractor:
+class SpotifyRequestError(SpotifyAPIError, BaseAPIRequestError):
+    """Raised when Spotify API request fails."""
+
+    pass
+
+
+class SpotifyExtractor(BaseAPIExtractor):
     """
     Spotify Web API client for music metadata and artist information extraction.
 
+    Inherits from BaseAPIExtractor for shared cost tracking and error handling.
     Provides a comprehensive interface to query the Spotify Web API and retrieve
     structured music data with proper error handling and cost tracking.
     """
@@ -157,6 +171,12 @@ class SpotifyExtractor:
         @type timeout: float
         @raises: SpotifyConfigurationError if credentials are not provided or spotipy is not installed
         """
+        # Initialize base class with provider and timeout
+        super().__init__(
+            provider=APIProvider.SPOTIFY,
+            timeout=timeout,
+        )
+
         if spotipy is None:
             raise SpotifyConfigurationError(
                 "spotipy library is required. Install with: pip install spotipy"
@@ -164,8 +184,37 @@ class SpotifyExtractor:
 
         self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
         self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
-        self.timeout = timeout
 
+        # Validate configuration
+        self._validate_config()
+
+        try:
+            # Initialize Spotify client with Client Credentials flow
+            client_credentials_manager = SpotifyClientCredentials(
+                client_id=self.client_id, client_secret=self.client_secret
+            )
+
+            self.client = spotipy.Spotify(
+                client_credentials_manager=client_credentials_manager,
+                requests_timeout=int(timeout),
+                retries=MAX_RETRIES,
+            )
+
+            # Test connection
+            self._test_connection()
+
+            logger.info("Spotify client initialized successfully")
+
+        except Exception as e:
+            logger.exception(f"Failed to initialize Spotify client: {e}")
+            raise SpotifyConfigurationError(f"Failed to initialize Spotify client: {e}") from e
+
+    def _validate_config(self) -> None:
+        """
+        Validate extractor configuration.
+
+        @raises SpotifyConfigurationError: If required credentials are not provided
+        """
         if not self.client_id:
             raise SpotifyConfigurationError(
                 "Spotify Client ID is required. Set SPOTIFY_CLIENT_ID environment variable "
@@ -177,30 +226,6 @@ class SpotifyExtractor:
                 "Spotify Client Secret is required. Set SPOTIFY_CLIENT_SECRET environment variable "
                 "or pass client_secret parameter."
             )
-
-        try:
-            # Initialize Spotify client with Client Credentials flow
-            client_credentials_manager = SpotifyClientCredentials(
-                client_id=self.client_id, client_secret=self.client_secret
-            )
-
-            self.client = spotipy.Spotify(
-                client_credentials_manager=client_credentials_manager,
-                requests_timeout=timeout,
-                retries=MAX_RETRIES,
-            )
-
-            # Initialize cost tracking
-            self.cost_tracker = get_global_cost_tracker()
-
-            # Test connection
-            self._test_connection()
-
-            logger.info("Spotify client initialized successfully")
-
-        except Exception as e:
-            logger.exception(f"Failed to initialize Spotify client: {e}")
-            raise SpotifyConfigurationError(f"Failed to initialize Spotify client: {e}") from e
 
     def _test_connection(self) -> None:
         """Test Spotify API connection with a simple search."""
@@ -550,7 +575,7 @@ class SpotifyExtractor:
                 album_web_url = album_external_urls.get("spotify", "")
 
                 # Generate embed URLs for albums
-                album_embed_urls = self._generate_embed_urls(album_id, "album", album_web_url)
+                album_embed_urls = SpotifyEmbedGenerator.generate(album_id, "album", album_web_url)
 
                 processed_album = {
                     "id": album_id,
@@ -611,7 +636,7 @@ class SpotifyExtractor:
                 track_web_url = track_external_urls.get("spotify", "")
 
                 # Generate embed URLs for tracks
-                track_embed_urls = self._generate_embed_urls(track_id, "track", track_web_url)
+                track_embed_urls = SpotifyEmbedGenerator.generate(track_id, "track", track_web_url)
 
                 processed_track = {
                     "id": track_id,
@@ -628,7 +653,7 @@ class SpotifyExtractor:
                         "name": track.get("album", {}).get("name"),
                         "release_date": track.get("album", {}).get("release_date"),
                         "external_urls": track.get("album", {}).get("external_urls", {}),
-                        "embed_urls": self._generate_embed_urls(
+                        "embed_urls": SpotifyEmbedGenerator.generate(
                             track.get("album", {}).get("id", ""),
                             "album",
                             track.get("album", {}).get("external_urls", {}).get("spotify", ""),
@@ -870,7 +895,7 @@ class SpotifyExtractor:
 
             # Generate embed URLs for webpage integration
             artist_id = artist.get("id", "")
-            embed_urls = self._generate_embed_urls(artist_id, "artist", spotify_web_url)
+            embed_urls = SpotifyEmbedGenerator.generate(artist_id, "artist", spotify_web_url)
 
             processed.update(
                 {
@@ -935,67 +960,6 @@ class SpotifyExtractor:
         popularity = spotify_data.get("popularity", 0)
 
         return bool(followers >= SPOTIFY_MIN_FOLLOWERS and popularity >= SPOTIFY_MIN_POPULARITY)
-
-    def _generate_embed_urls(
-        self, spotify_id: str, entity_type: str, web_url: str = ""
-    ) -> dict[str, str]:
-        """
-        Generate embeddable URLs for Spotify entities.
-
-        @param spotify_id: Spotify entity ID (artist, track, or album)
-        @type spotify_id: str
-        @param entity_type: Type of entity ("artist", "track", or "album")
-        @type entity_type: str
-        @param web_url: Original Spotify web URL (optional, will extract ID if not provided)
-        @type web_url: str
-        @return: Dictionary of embed URLs
-        @rtype: Dict[str, str]
-        """
-        if not spotify_id and not web_url:
-            return {}
-
-        # Extract ID from web URL if not provided directly
-        if not spotify_id and web_url:
-            # Extract ID from URLs like https://open.spotify.com/artist/12345
-            try:
-                if "/artist/" in web_url:
-                    spotify_id = web_url.split("/artist/")[1].split("?")[0]
-                    entity_type = "artist"
-                elif "/track/" in web_url:
-                    spotify_id = web_url.split("/track/")[1].split("?")[0]
-                    entity_type = "track"
-                elif "/album/" in web_url:
-                    spotify_id = web_url.split("/album/")[1].split("?")[0]
-                    entity_type = "album"
-            except (IndexError, AttributeError):
-                return {}
-
-        if not spotify_id:
-            return {}
-
-        embed_urls = {
-            "spotify_web": web_url or f"https://open.spotify.com/{entity_type}/{spotify_id}",
-            "spotify_uri": f"spotify:{entity_type}:{spotify_id}",
-        }
-
-        # Generate embed URLs for webpage integration
-        if entity_type == "artist":
-            embed_urls["spotify_embed"] = f"https://open.spotify.com/embed/artist/{spotify_id}"
-            embed_urls["spotify_embed_radio"] = (
-                f"https://open.spotify.com/embed/artist/{spotify_id}?utm_source=generator&theme=0"
-            )
-        elif entity_type == "track":
-            embed_urls["spotify_embed"] = f"https://open.spotify.com/embed/track/{spotify_id}"
-            embed_urls["spotify_embed_compact"] = (
-                f"https://open.spotify.com/embed/track/{spotify_id}?utm_source=generator&theme=0&size=compact"
-            )
-        elif entity_type == "album":
-            embed_urls["spotify_embed"] = f"https://open.spotify.com/embed/album/{spotify_id}"
-            embed_urls["spotify_embed_compact"] = (
-                f"https://open.spotify.com/embed/album/{spotify_id}?utm_source=generator&theme=0&size=compact"
-            )
-
-        return embed_urls
 
     def _get_current_timestamp(self) -> str:
         """Get current timestamp in ISO format."""

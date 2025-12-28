@@ -19,10 +19,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.enrichment.repositories.event_repository import (
-    EventRepository,
-    normalize_event_date_to_next_occurrence,
-)
+from apps.enrichment.repositories.event_repository import EventRepository
+from apps.enrichment.utils.date_parser import normalize_to_next_occurrence as normalize_event_date_to_next_occurrence
 
 
 @pytest.fixture

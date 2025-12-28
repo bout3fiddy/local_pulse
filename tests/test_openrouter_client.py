@@ -1,0 +1,387 @@
+"""
+Test Suite for OpenRouterClient Components.
+
+Tests the refactored OpenRouterClient components:
+- ResponseParser: Parses API responses (SRP)
+- RequestBuilder: Builds HTTP requests (SRP)
+- OpenRouterClient: Orchestrates API calls
+
+Example Usage:
+    poetry run pytest tests/test_openrouter_client.py -v
+"""
+
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+import requests
+
+from apps.enrichment.core.openrouter import (
+    OpenRouterAPIError,
+    OpenRouterClient,
+    OpenRouterConfigurationError,
+    ParsedResponse,
+    RequestBuilder,
+    ResponseParser,
+)
+
+
+class TestResponseParser:
+    """Tests for ResponseParser class."""
+
+    def test_parse_valid_response(self) -> None:
+        """Valid API response should be parsed correctly."""
+        parser = ResponseParser()
+        response_data = {
+            "id": "gen-abc123",
+            "choices": [{"message": {"content": "Hello, world!"}}],
+            "usage": {
+                "prompt_tokens": 10,
+                "completion_tokens": 5,
+                "total_cost": 0.0001,
+            },
+        }
+
+        result = parser.parse(response_data)
+
+        assert result.content == "Hello, world!"
+        assert result.input_tokens == 10
+        assert result.output_tokens == 5
+        assert result.actual_cost == 0.0001
+        assert result.generation_id == "gen-abc123"
+
+    def test_parse_strips_whitespace(self) -> None:
+        """Content whitespace should be stripped."""
+        parser = ResponseParser()
+        response_data = {
+            "choices": [{"message": {"content": "  trimmed  \n"}}],
+            "usage": {},
+        }
+
+        result = parser.parse(response_data)
+
+        assert result.content == "trimmed"
+
+    def test_parse_empty_choices_raises(self) -> None:
+        """Empty choices array should raise error."""
+        parser = ResponseParser()
+        response_data = {"choices": [], "usage": {}}
+
+        with pytest.raises(OpenRouterAPIError, match="No choices found"):
+            parser.parse(response_data)
+
+    def test_parse_missing_choices_raises(self) -> None:
+        """Missing choices key should raise error."""
+        parser = ResponseParser()
+        response_data = {"usage": {}}
+
+        with pytest.raises(OpenRouterAPIError, match="No choices found"):
+            parser.parse(response_data)
+
+    def test_parse_handles_empty_content(self) -> None:
+        """Empty content should be handled without error."""
+        parser = ResponseParser()
+        response_data = {
+            "choices": [{"message": {"content": ""}}],
+            "usage": {},
+        }
+
+        result = parser.parse(response_data)
+
+        assert result.content == ""
+
+    def test_parse_handles_missing_usage(self) -> None:
+        """Missing usage data should default to zeros."""
+        parser = ResponseParser()
+        response_data = {
+            "choices": [{"message": {"content": "test"}}],
+        }
+
+        result = parser.parse(response_data)
+
+        assert result.input_tokens == 0
+        assert result.output_tokens == 0
+        assert result.actual_cost == 0.0
+
+    def test_parse_handles_missing_id(self) -> None:
+        """Missing generation ID should default to 'unknown'."""
+        parser = ResponseParser()
+        response_data = {
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {},
+        }
+
+        result = parser.parse(response_data)
+
+        assert result.generation_id == "unknown"
+
+    def test_parse_invalid_structure_raises(self) -> None:
+        """Invalid response structure should raise error."""
+        parser = ResponseParser()
+        response_data = {"invalid": "structure"}
+
+        with pytest.raises(OpenRouterAPIError, match="No choices found"):
+            parser.parse(response_data)
+
+
+class TestRequestBuilder:
+    """Tests for RequestBuilder class."""
+
+    def test_build_headers(self) -> None:
+        """Headers should include authorization and content type."""
+        builder = RequestBuilder(api_key="test-api-key")
+
+        headers = builder.build_headers()
+
+        assert headers["Authorization"] == "Bearer test-api-key"
+        assert headers["Content-Type"] == "application/json"
+        assert "HTTP-Referer" in headers
+        assert "X-Title" in headers
+
+    def test_build_payload_basic(self) -> None:
+        """Basic payload should include required fields."""
+        builder = RequestBuilder(api_key="test-key")
+
+        payload = builder.build_payload(
+            query="Test query",
+            model="test-model",
+            max_tokens=100,
+            temperature=0.7,
+        )
+
+        assert payload["model"] == "test-model"
+        assert payload["messages"] == [{"role": "user", "content": "Test query"}]
+        assert payload["temperature"] == 0.7
+        assert payload["max_tokens"] == 100
+        assert payload["stream"] is False
+
+    def test_build_payload_no_max_tokens(self) -> None:
+        """max_tokens=None should omit the field."""
+        builder = RequestBuilder(api_key="test-key")
+
+        payload = builder.build_payload(
+            query="Test",
+            model="test-model",
+            max_tokens=None,
+            temperature=0.5,
+        )
+
+        assert "max_tokens" not in payload
+
+    def test_build_payload_includes_usage(self) -> None:
+        """Payload should request usage data."""
+        builder = RequestBuilder(api_key="test-key")
+
+        payload = builder.build_payload(
+            query="Test",
+            model="test-model",
+            max_tokens=None,
+            temperature=0.7,
+        )
+
+        assert payload["usage"] == {"include": True}
+
+
+class TestParsedResponse:
+    """Tests for ParsedResponse dataclass."""
+
+    def test_dataclass_fields(self) -> None:
+        """All fields should be accessible."""
+        response = ParsedResponse(
+            content="test content",
+            input_tokens=100,
+            output_tokens=50,
+            actual_cost=0.001,
+            generation_id="gen-123",
+        )
+
+        assert response.content == "test content"
+        assert response.input_tokens == 100
+        assert response.output_tokens == 50
+        assert response.actual_cost == 0.001
+        assert response.generation_id == "gen-123"
+
+
+class TestOpenRouterClientInitialization:
+    """Tests for OpenRouterClient initialization."""
+
+    def test_init_with_explicit_params(self) -> None:
+        """Explicit parameters should be used."""
+        client = OpenRouterClient(
+            api_key="explicit-key",
+            model="explicit-model",
+            timeout=60.0,
+        )
+
+        assert client.api_key == "explicit-key"
+        assert client.model == "explicit-model"
+        assert client.timeout == 60.0
+
+    def test_init_missing_api_key_raises(self) -> None:
+        """Missing API key should raise configuration error."""
+        with patch.dict("os.environ", {}, clear=True):
+            with pytest.raises(OpenRouterConfigurationError, match="API key is required"):
+                OpenRouterClient(api_key=None, model="test-model")
+
+    def test_init_missing_model_raises(self) -> None:
+        """Missing model should raise configuration error."""
+        with patch.dict("os.environ", {}, clear=True):
+            with pytest.raises(OpenRouterConfigurationError, match="Model name is required"):
+                OpenRouterClient(api_key="test-key", model=None)
+
+    def test_init_uses_env_defaults(self) -> None:
+        """Environment variables should be used as defaults."""
+        with patch.dict(
+            "os.environ",
+            {"OPENROUTER_API_KEY": "env-key", "TEXT_MODEL": "env-model"},
+        ):
+            client = OpenRouterClient()
+
+            assert client.api_key == "env-key"
+            assert client.model == "env-model"
+
+    def test_init_explicit_overrides_env(self) -> None:
+        """Explicit params should override environment variables."""
+        with patch.dict(
+            "os.environ",
+            {"OPENROUTER_API_KEY": "env-key", "TEXT_MODEL": "env-model"},
+        ):
+            client = OpenRouterClient(api_key="explicit-key", model="explicit-model")
+
+            assert client.api_key == "explicit-key"
+            assert client.model == "explicit-model"
+
+
+class TestOpenRouterClientGenerateText:
+    """Tests for OpenRouterClient.generate_text method."""
+
+    @pytest.fixture
+    def client(self) -> OpenRouterClient:
+        """Create client with test credentials."""
+        return OpenRouterClient(api_key="test-key", model="test-model")
+
+    def test_generate_text_success(self, client: OpenRouterClient) -> None:
+        """Successful API call should return content."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": "gen-123",
+            "choices": [{"message": {"content": "Generated text"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_cost": 0.0001},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            with patch.object(client, "_track_cost"):
+                result = client.generate_text("Test prompt")
+
+        assert result == "Generated text"
+
+    def test_generate_text_empty_query(self, client: OpenRouterClient) -> None:
+        """Empty query should return empty string."""
+        result = client.generate_text("")
+
+        assert result == ""
+
+    def test_generate_text_whitespace_query(self, client: OpenRouterClient) -> None:
+        """Whitespace-only query should return empty string."""
+        result = client.generate_text("   ")
+
+        assert result == ""
+
+    def test_generate_text_api_error(self, client: OpenRouterClient) -> None:
+        """API error should raise OpenRouterAPIError."""
+        mock_response = MagicMock()
+        mock_response.status_code = 500
+        mock_response.text = "Internal Server Error"
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            with pytest.raises(OpenRouterAPIError, match="API request failed"):
+                client.generate_text("Test prompt")
+
+    def test_generate_text_timeout(self, client: OpenRouterClient) -> None:
+        """Timeout should raise OpenRouterAPIError."""
+        with patch.object(
+            client._session, "post", side_effect=requests.exceptions.Timeout()
+        ):
+            with pytest.raises(OpenRouterAPIError, match="timeout"):
+                client.generate_text("Test prompt")
+
+    def test_generate_text_connection_error(self, client: OpenRouterClient) -> None:
+        """Connection error should raise OpenRouterAPIError."""
+        with patch.object(
+            client._session,
+            "post",
+            side_effect=requests.exceptions.ConnectionError("Connection refused"),
+        ):
+            with pytest.raises(OpenRouterAPIError, match="API request failed"):
+                client.generate_text("Test prompt")
+
+    def test_generate_text_passes_parameters(self, client: OpenRouterClient) -> None:
+        """Parameters should be passed to request builder."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response) as mock_post:
+            with patch.object(client, "_track_cost"):
+                client.generate_text(
+                    "Test prompt",
+                    max_tokens=500,
+                    temperature=0.5,
+                )
+
+        call_kwargs = mock_post.call_args
+        payload = call_kwargs.kwargs["json"]
+        assert payload["max_tokens"] == 500
+        assert payload["temperature"] == 0.5
+
+
+class TestOpenRouterClientCostTracking:
+    """Tests for cost tracking integration."""
+
+    @pytest.fixture
+    def client(self) -> OpenRouterClient:
+        """Create client with mocked cost tracker."""
+        mock_tracker = MagicMock()
+        mock_tracker.calculate_openrouter_cost.return_value = 0.001
+        return OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            cost_tracker=mock_tracker,
+        )
+
+    def test_cost_tracker_called_on_success(self, client: OpenRouterClient) -> None:
+        """Cost tracker should be called on successful generation."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": "gen-123",
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_cost": 0.0001},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            client.generate_text("Test prompt", poster_id="poster-123")
+
+        client._cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["poster_id"] == "poster-123"
+        assert call_kwargs["success"] is True
+
+    def test_uses_actual_cost_from_api(self, client: OpenRouterClient) -> None:
+        """Actual cost from API response should be used when available."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_cost": 0.005},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            client.generate_text("Test prompt")
+
+        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["cost"] == 0.005

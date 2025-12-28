@@ -451,7 +451,7 @@ class CombinedProcessor:
             self.stats["total_processed"] += 1
 
             # Step 6: Trigger enrichment
-            await self._trigger_enrichment_pubsub(poster_id)
+            await self._trigger_enrichment(poster_id)
 
             # Get public URL for the stored poster
             poster_url = stored_path  # Already a public URL if using Supabase Storage
@@ -682,67 +682,94 @@ class CombinedProcessor:
             logger.error(f"Failed to register pgvector adapter: {e}")
             raise
 
-    async def _trigger_enrichment_pubsub(self, poster_id: str):
+    async def _trigger_enrichment(self, poster_id: str) -> None:
         """
-        Trigger enrichment pipeline.
+        Trigger enrichment pipeline via appropriate method.
 
-        Runs synchronously when not in Cloud Run (no ENRICHMENT_TOPIC set).
-        Uses Pub/Sub when ENRICHMENT_TOPIC is configured.
+        Uses Pub/Sub when ENRICHMENT_TOPIC is configured (production),
+        otherwise runs synchronous enrichment (local development).
         """
         use_pubsub = os.getenv("ENRICHMENT_TOPIC") and os.getenv("GCP_PROJECT_ID")
 
-        if not use_pubsub:
-            logger.info(f"Running enrichment pipeline for poster {poster_id}")
-            try:
-                from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler
-                from apps.enrichment.config import load_config
-                from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
-                from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
+        if use_pubsub:
+            self._publish_to_pubsub(poster_id)
+        else:
+            await self._run_sync_enrichment(poster_id)
 
-                enrichment_config = load_config()
+    async def _run_sync_enrichment(self, poster_id: str) -> None:
+        """
+        Run enrichment pipeline synchronously (local development mode).
 
-                # Stage 2: Pre-enrichment
-                pre_processor = PreEnrichmentProcessor(self.db_pool, enrichment_config)
-                pre_result = await pre_processor.process(poster_id)
+        Executes pre-enrichment, deep enrichment, and pulse compilation in sequence.
+        """
+        logger.info(f"Running enrichment pipeline for poster {poster_id}")
+        try:
+            from apps.enrichment.compiler.pulse_compiler import PulseScriptCompiler
+            from apps.enrichment.config import load_config
+            from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
 
-                if pre_result.success:
-                    logger.info(f"Pre-enrichment completed ({pre_result.processing_time:.2f}s)")
+            enrichment_config = load_config()
 
-                    # Stage 3: Deep enrichment
-                    try:
-                        deep_processor = DeepEnrichmentProcessor(self.db_pool, enrichment_config)
-                        deep_result = await deep_processor.process(poster_id)
+            # Stage 2: Pre-enrichment
+            pre_processor = PreEnrichmentProcessor(self.db_pool, enrichment_config)
+            pre_result = await pre_processor.process(poster_id)
 
-                        if deep_result.success:
-                            logger.info(
-                                f"Deep enrichment completed ({deep_result.processing_time:.2f}s)"
-                            )
+            if not pre_result.success:
+                logger.warning(f"Pre-enrichment failed: {pre_result.error}")
+                return
 
-                            # Stage 4: Pulse compilation (generates search_blob)
-                            try:
-                                compiler = PulseScriptCompiler(self.db_pool, enrichment_config)
-                                compile_result = await compiler.compile(poster_id)
-                                if compile_result.success:
-                                    logger.info(
-                                        f"Pulse compilation completed ({compile_result.processing_time:.2f}s)"
-                                    )
-                                else:
-                                    logger.warning(
-                                        f"Pulse compilation failed: {compile_result.error}"
-                                    )
-                            except Exception as e:
-                                logger.warning(f"Pulse compilation error: {e}")
+            logger.info(f"Pre-enrichment completed ({pre_result.processing_time:.2f}s)")
 
-                            # Print cost summary
-                            await self._log_cost_summary(poster_id)
-                    except Exception as e:
-                        logger.warning(f"Deep enrichment error: {e}")
-                else:
-                    logger.warning(f"Pre-enrichment failed: {pre_result.error}")
-            except Exception as e:
-                logger.error(f"Failed to run enrichment pipeline: {e}")
-            return
+            # Stage 3: Deep enrichment
+            await self._run_deep_enrichment(poster_id, enrichment_config, PulseScriptCompiler)
 
+        except Exception as e:
+            logger.error(f"Failed to run enrichment pipeline: {e}")
+
+    async def _run_deep_enrichment(
+        self, poster_id: str, enrichment_config, pulse_compiler_class
+    ) -> None:
+        """Run deep enrichment and pulse compilation."""
+        from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+
+        try:
+            deep_processor = DeepEnrichmentProcessor(self.db_pool, enrichment_config)
+            deep_result = await deep_processor.process(poster_id)
+
+            if not deep_result.success:
+                return
+
+            logger.info(f"Deep enrichment completed ({deep_result.processing_time:.2f}s)")
+
+            # Stage 4: Pulse compilation
+            await self._run_pulse_compilation(poster_id, enrichment_config, pulse_compiler_class)
+
+            # Log cost summary
+            await self._log_cost_summary(poster_id)
+
+        except Exception as e:
+            logger.warning(f"Deep enrichment error: {e}")
+
+    async def _run_pulse_compilation(
+        self, poster_id: str, enrichment_config, pulse_compiler_class
+    ) -> None:
+        """Run pulse script compilation (generates search_blob)."""
+        try:
+            compiler = pulse_compiler_class(self.db_pool, enrichment_config)
+            compile_result = await compiler.compile(poster_id)
+            if compile_result.success:
+                logger.info(f"Pulse compilation completed ({compile_result.processing_time:.2f}s)")
+            else:
+                logger.warning(f"Pulse compilation failed: {compile_result.error}")
+        except Exception as e:
+            logger.warning(f"Pulse compilation error: {e}")
+
+    def _publish_to_pubsub(self, poster_id: str) -> None:
+        """
+        Publish enrichment message to Pub/Sub (production mode).
+
+        @param poster_id: UUID of poster to enrich
+        """
         try:
             from google.cloud import pubsub_v1
 

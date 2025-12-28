@@ -18,7 +18,6 @@ Design Decisions:
     - Output is raw Markdown that the frontend interpreter renders
 """
 
-import json
 import logging
 import time
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ import asyncpg
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.repositories.compiler_repository import CompilerRepository
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,9 @@ class PulseScriptCompiler:
         """
         self.db_pool = db_pool
         self.config = config
+
+        # Initialize repository for database operations
+        self.repository = CompilerRepository(db_pool)
 
         # Initialize LLM client with text model from config
         self.openrouter_client = OpenRouterClient(
@@ -134,7 +137,7 @@ class PulseScriptCompiler:
         try:
             # Check if already compiled (unless force)
             if not force:
-                existing = await self._get_existing_pulse_script(poster_id)
+                existing = await self.repository.get_existing_pulse_script(poster_id)
                 if existing:
                     logger.info("   Already compiled, skipping (use force=True to recompile)")
                     return CompilationResult(
@@ -145,7 +148,7 @@ class PulseScriptCompiler:
                     )
 
             # Load context document
-            context_doc = await self._load_context_document(poster_id)
+            context_doc = await self.repository.load_context_document(poster_id)
             if not context_doc:
                 return CompilationResult(
                     success=False,
@@ -183,9 +186,13 @@ class PulseScriptCompiler:
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 
-            await self._store_pulse_script(poster_id, pulse_script)
-            await self._store_search_blob(poster_id, pulse_script)
-            await self._update_poster_status(poster_id, "compiled")
+            await self.repository.store_pulse_script(poster_id, pulse_script)
+
+            # Extract and store search blob for event discovery
+            search_blob = extract_search_blob(pulse_script)
+            await self.repository.store_search_blob(poster_id, search_blob)
+
+            await self.repository.update_poster_status(poster_id, "compiled")
 
             processing_time = time.time() - start_time
             logger.info(f"✅ Compilation complete ({processing_time:.2f}s)")
@@ -235,109 +242,6 @@ class PulseScriptCompiler:
             output = output[first_newline + 1 : -3] if first_newline > 0 else ""
 
         return output.strip()
-
-    async def _get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
-        """
-        Check if poster already has compiled Pulse Script.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Existing Pulse Script or None
-        @rtype: Optional[str]
-        """
-        query = """
-            SELECT compiled_pulse_script
-            FROM posters
-            WHERE poster_id = $1 AND compiled_pulse_script IS NOT NULL
-        """
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
-
-        return row["compiled_pulse_script"] if row else None
-
-    async def _load_context_document(self, poster_id: str) -> Optional[str]:
-        """
-        Load context document from vision_analysis.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Context document string or None
-        @rtype: Optional[str]
-        """
-        query = """
-            SELECT context_document
-            FROM vision_analysis
-            WHERE poster_id = $1
-        """
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
-
-        if not row or not row["context_document"]:
-            return None
-
-        return row["context_document"]
-
-    async def _store_pulse_script(self, poster_id: str, pulse_script: str) -> None:
-        """
-        Store compiled Pulse Script to posters table.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param pulse_script: Compiled Pulse Script markdown
-        @type pulse_script: str
-        """
-        query = """
-            UPDATE posters
-            SET compiled_pulse_script = $1,
-                compiled_at = NOW(),
-                updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, pulse_script, poster_id)
-
-        logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
-
-    async def _store_search_blob(self, poster_id: str, pulse_script: str) -> None:
-        search_blob = extract_search_blob(pulse_script)
-        if not search_blob or not search_blob.get("title"):
-            logger.warning(f"Could not extract search_blob for poster_id={poster_id}")
-            return
-
-        query = """
-            UPDATE posters
-            SET search_blob = $1::jsonb, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, json.dumps(search_blob), poster_id)
-
-        logger.info(
-            f"   Stored search_blob: title='{search_blob.get('title')}', city='{search_blob.get('venue_city')}'"
-        )
-
-    async def _update_poster_status(self, poster_id: str, status: str) -> None:
-        """
-        Update poster status in database.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param status: New status value
-        @type status: str
-        """
-        query = """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-
-        logger.info(f"   Status updated to: {status}")
 
 
 async def compile_context_document(

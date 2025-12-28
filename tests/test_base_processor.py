@@ -1,0 +1,372 @@
+"""
+Unit Tests for BaseEnrichmentProcessor Template Method Pattern
+
+Purpose:
+    Tests the BaseEnrichmentProcessor abstract base class that provides
+    common initialization, process flow, and cleanup for all enrichment stages.
+
+Test Coverage:
+    - Template method pattern (process() delegates to _execute())
+    - Common initialization (db_pool, config, repositories)
+    - Error handling and result creation
+    - Cost flushing integration
+    - Processing time tracking
+    - Abstract method enforcement
+
+Design:
+    Uses a concrete MockProcessor implementation to test the abstract base class.
+    Tests focus on the template method behavior, not stage-specific logic.
+"""
+
+import time
+from dataclasses import dataclass
+from typing import Optional
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from apps.enrichment.config import WorkerConfig
+from apps.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
+
+
+@dataclass
+class MockResult(EnrichmentResult):
+    """Mock result for testing."""
+
+    custom_field: str = ""
+
+
+class MockProcessor(BaseEnrichmentProcessor[MockResult]):
+    """
+    Concrete implementation of BaseEnrichmentProcessor for testing.
+
+    Allows injection of mock behavior to test the base class template method.
+    """
+
+    def __init__(self, db_pool, config, execute_result=None, execute_error=None):
+        """
+        Initialize mock processor.
+
+        @param execute_result: Result to return from _execute
+        @param execute_error: Exception to raise from _execute
+        """
+        super().__init__(db_pool, config)
+        self._execute_result = execute_result
+        self._execute_error = execute_error
+        self._execute_called = False
+        self._execute_args = None
+
+    @property
+    def stage_name(self) -> str:
+        return "mock_stage"
+
+    def _get_final_status(self) -> str:
+        return "mock_completed"
+
+    def _create_error_result(
+        self,
+        poster_id: str,
+        error: str,
+        processing_time: float,
+    ) -> MockResult:
+        return MockResult(
+            success=False,
+            poster_id=poster_id,
+            error=error,
+            processing_time=processing_time,
+        )
+
+    async def _execute(
+        self,
+        poster_id: str,
+        run_id: str,
+        *,
+        force: bool = False,
+    ) -> MockResult:
+        self._execute_called = True
+        self._execute_args = {"poster_id": poster_id, "run_id": run_id, "force": force}
+
+        if self._execute_error:
+            raise self._execute_error
+
+        if self._execute_result:
+            return self._execute_result
+
+        return MockResult(
+            success=True,
+            poster_id=poster_id,
+            custom_field="executed",
+        )
+
+
+@pytest.fixture
+def mock_db_pool():
+    """Mock database connection pool."""
+    pool = MagicMock()
+
+    conn = MagicMock()
+    conn.fetchrow = AsyncMock()
+    conn.fetch = AsyncMock()
+    conn.execute = AsyncMock()
+
+    class AcquireContextManager:
+        async def __aenter__(self):
+            return conn
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            return None
+
+    pool.acquire.return_value = AcquireContextManager()
+    pool._mock_conn = conn
+
+    return pool
+
+
+@pytest.fixture
+def mock_config():
+    """Mock worker configuration."""
+    config = MagicMock(spec=WorkerConfig)
+    config.openrouter_api_key = "test_api_key"
+    config.multimodal_model = "test_model"
+    config.text_model = "test_text_model"
+    return config
+
+
+class TestBaseProcessorInitialization:
+    """Test base processor initialization."""
+
+    def test_initializes_with_db_pool_and_config(self, mock_db_pool, mock_config):
+        """Base processor stores db_pool and config."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        assert processor.db_pool is mock_db_pool
+        assert processor.config is mock_config
+
+    def test_initializes_repositories(self, mock_db_pool, mock_config):
+        """Base processor initializes PosterRepository and EventRepository."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        assert processor.poster_repo is not None
+        assert processor.event_repo is not None
+
+
+class TestTemplateMethodPattern:
+    """Test the template method pattern implementation."""
+
+    @pytest.mark.asyncio
+    async def test_process_calls_execute(self, mock_db_pool, mock_config):
+        """process() delegates to _execute() with run_id."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            result = await processor.process("test-poster-id")
+
+        assert processor._execute_called
+        assert processor._execute_args["poster_id"] == "test-poster-id"
+        assert processor._execute_args["run_id"] is not None  # Generated run_id
+        assert processor._execute_args["force"] is False
+
+    @pytest.mark.asyncio
+    async def test_process_passes_force_flag(self, mock_db_pool, mock_config):
+        """process() passes force flag to _execute()."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            await processor.process("test-poster-id", force=True)
+
+        assert processor._execute_args["force"] is True
+
+    @pytest.mark.asyncio
+    async def test_process_returns_execute_result(self, mock_db_pool, mock_config):
+        """process() returns the result from _execute()."""
+        expected_result = MockResult(
+            success=True,
+            poster_id="test-poster-id",
+            custom_field="custom_value",
+        )
+        processor = MockProcessor(mock_db_pool, mock_config, execute_result=expected_result)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            result = await processor.process("test-poster-id")
+
+        assert result.success is True
+        assert result.custom_field == "custom_value"
+
+
+class TestProcessingTimeTracking:
+    """Test processing time tracking."""
+
+    @pytest.mark.asyncio
+    async def test_process_sets_processing_time(self, mock_db_pool, mock_config):
+        """process() sets processing_time on the result."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            result = await processor.process("test-poster-id")
+
+        assert result.processing_time > 0
+
+    @pytest.mark.asyncio
+    async def test_process_measures_actual_execution_time(self, mock_db_pool, mock_config):
+        """process() accurately measures execution time."""
+        sleep_duration = 0.05
+
+        class SlowProcessor(MockProcessor):
+            async def _execute(self, poster_id, run_id, *, force=False):
+                await AsyncMock(side_effect=lambda: time.sleep(sleep_duration))()
+                return MockResult(success=True, poster_id=poster_id)
+
+        processor = SlowProcessor(mock_db_pool, mock_config)
+
+        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
+            result = await processor.process("test-poster-id")
+
+        # Processing time should be at least the sleep duration
+        assert result.processing_time >= sleep_duration
+
+
+class TestErrorHandling:
+    """Test error handling in the template method."""
+
+    @pytest.mark.asyncio
+    async def test_process_catches_execute_exception(self, mock_db_pool, mock_config):
+        """process() catches exceptions from _execute() and returns error result."""
+        error = ValueError("Test error")
+        processor = MockProcessor(mock_db_pool, mock_config, execute_error=error)
+
+        result = await processor.process("test-poster-id")
+
+        assert result.success is False
+        assert "Test error" in result.error
+
+    @pytest.mark.asyncio
+    async def test_error_result_includes_processing_time(self, mock_db_pool, mock_config):
+        """Error result includes processing time elapsed before failure."""
+        error = ValueError("Test error")
+        processor = MockProcessor(mock_db_pool, mock_config, execute_error=error)
+
+        result = await processor.process("test-poster-id")
+
+        assert result.processing_time >= 0
+
+    @pytest.mark.asyncio
+    async def test_error_result_created_via_factory(self, mock_db_pool, mock_config):
+        """Error result is created via _create_error_result()."""
+        error = ValueError("Test error")
+        processor = MockProcessor(mock_db_pool, mock_config, execute_error=error)
+
+        result = await processor.process("test-poster-id")
+
+        # MockResult is the type returned by _create_error_result
+        assert isinstance(result, MockResult)
+
+
+class TestCostFlushing:
+    """Test cost metric flushing integration."""
+
+    @pytest.mark.asyncio
+    async def test_process_flushes_cost_metrics_on_success(self, mock_db_pool, mock_config):
+        """process() calls flush_cost_metrics on successful completion."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        with patch.object(
+            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
+        ) as mock_flush:
+            await processor.process("test-poster-id")
+
+            mock_flush.assert_called_once()
+            call_args = mock_flush.call_args
+            assert call_args[0][0] == "test-poster-id"  # poster_id
+            assert call_args[0][2] == "mock_stage"  # stage_name
+
+    @pytest.mark.asyncio
+    async def test_process_does_not_flush_on_failure(self, mock_db_pool, mock_config):
+        """process() does not flush cost metrics when _execute() fails."""
+        error = ValueError("Test error")
+        processor = MockProcessor(mock_db_pool, mock_config, execute_error=error)
+
+        with patch.object(
+            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
+        ) as mock_flush:
+            await processor.process("test-poster-id")
+
+            mock_flush.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_process_does_not_flush_on_unsuccessful_result(self, mock_db_pool, mock_config):
+        """process() does not flush cost metrics when result.success is False."""
+        failed_result = MockResult(
+            success=False,
+            poster_id="test-poster-id",
+            error="Validation failed",
+        )
+        processor = MockProcessor(mock_db_pool, mock_config, execute_result=failed_result)
+
+        with patch.object(
+            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
+        ) as mock_flush:
+            await processor.process("test-poster-id")
+
+            mock_flush.assert_not_called()
+
+
+class TestAbstractMethods:
+    """Test that abstract methods are enforced."""
+
+    def test_cannot_instantiate_base_class(self, mock_db_pool, mock_config):
+        """Cannot instantiate BaseEnrichmentProcessor directly."""
+        with pytest.raises(TypeError):
+            BaseEnrichmentProcessor(mock_db_pool, mock_config)
+
+    def test_stage_name_is_abstract(self, mock_db_pool, mock_config):
+        """stage_name property must be implemented."""
+
+        class IncompleteProcessor(BaseEnrichmentProcessor[MockResult]):
+            def _get_final_status(self):
+                return "status"
+
+            def _create_error_result(self, poster_id, error, processing_time):
+                return MockResult(success=False, poster_id=poster_id, error=error)
+
+            async def _execute(self, poster_id, run_id, *, force=False):
+                return MockResult(success=True, poster_id=poster_id)
+
+        with pytest.raises(TypeError):
+            IncompleteProcessor(mock_db_pool, mock_config)
+
+
+class TestEnrichmentResultDataclass:
+    """Test EnrichmentResult base dataclass."""
+
+    def test_creates_success_result(self):
+        """Can create successful result."""
+        result = EnrichmentResult(
+            success=True,
+            poster_id="test-id",
+            processing_time=1.5,
+        )
+
+        assert result.success is True
+        assert result.poster_id == "test-id"
+        assert result.processing_time == 1.5
+        assert result.error is None
+
+    def test_creates_error_result(self):
+        """Can create error result."""
+        result = EnrichmentResult(
+            success=False,
+            poster_id="test-id",
+            error="Something went wrong",
+        )
+
+        assert result.success is False
+        assert result.error == "Something went wrong"
+
+    def test_defaults_processing_time_to_zero(self):
+        """processing_time defaults to 0."""
+        result = EnrichmentResult(
+            success=True,
+            poster_id="test-id",
+        )
+
+        assert result.processing_time == 0.0
