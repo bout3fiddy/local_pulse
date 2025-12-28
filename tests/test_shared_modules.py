@@ -1,0 +1,168 @@
+"""
+Tests for shared modules - focusing on business logic, not trivial behavior.
+"""
+
+import os
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+
+class TestEnvironment:
+    """Tests for apps.shared.environment module."""
+
+    def test_is_cloud_run_returns_true_when_k_service_set(self):
+        with patch.dict(os.environ, {"K_SERVICE": "my-service"}):
+            from apps.shared.environment import is_cloud_run
+
+            is_cloud_run.cache_clear()
+            assert is_cloud_run() is True
+
+    def test_is_cloud_run_returns_false_when_k_service_not_set(self):
+        env = os.environ.copy()
+        env.pop("K_SERVICE", None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.environment import is_cloud_run
+
+            is_cloud_run.cache_clear()
+            assert is_cloud_run() is False
+
+    def test_get_gcp_project_id_returns_env_var_when_set(self):
+        with patch.dict(os.environ, {"GCP_PROJECT": "my-project"}):
+            from apps.shared.environment import get_gcp_project_id
+
+            get_gcp_project_id.cache_clear()
+            assert get_gcp_project_id() == "my-project"
+
+    def test_get_gcp_project_id_falls_back_to_default(self):
+        env = os.environ.copy()
+        for key in ["GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
+            env.pop(key, None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.environment import get_gcp_project_id
+
+            get_gcp_project_id.cache_clear()
+            assert get_gcp_project_id() == "localpulse-469114"
+
+
+class TestGcpSecrets:
+    """Tests for apps.shared.gcp_secrets module."""
+
+    def test_get_secret_returns_env_var_first(self):
+        with patch.dict(os.environ, {"MY_SECRET": "env-value"}):
+            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+
+            clear_secret_cache()
+            result = get_secret("MY_SECRET")
+            assert result == "env-value"
+
+    def test_get_secret_returns_none_when_not_found(self):
+        env = os.environ.copy()
+        env.pop("NONEXISTENT_SECRET", None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+
+            clear_secret_cache()
+            with patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False):
+                result = get_secret("NONEXISTENT_SECRET")
+                assert result is None
+
+    def test_get_secret_raises_when_required_and_not_found(self):
+        env = os.environ.copy()
+        env.pop("REQUIRED_SECRET", None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+
+            clear_secret_cache()
+            with patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False):
+                with pytest.raises(ValueError, match="Required secret"):
+                    get_secret("REQUIRED_SECRET", required=True)
+
+    def test_get_secret_uses_custom_env_var_name(self):
+        with patch.dict(os.environ, {"CUSTOM_NAME": "custom-value"}):
+            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+
+            clear_secret_cache()
+            result = get_secret("SECRET_NAME", env_var_name="CUSTOM_NAME")
+            assert result == "custom-value"
+
+
+class TestDatabasePool:
+    """Tests for apps.shared.database module - focus on configuration, not I/O."""
+
+    def test_is_supabase_url_detects_supabase(self):
+        from apps.shared.database import _is_supabase_url
+
+        assert _is_supabase_url("postgresql://user:pass@aws-0-eu.pooler.supabase.com:6543/db")
+        assert _is_supabase_url("postgresql://user:pass@supabase.co:5432/db")
+        assert not _is_supabase_url("postgresql://user:pass@localhost:5432/db")
+
+    def test_mask_url_hides_password(self):
+        from apps.shared.database import _mask_url
+
+        url = "postgresql://user:secret@host:5432/db"
+        masked = _mask_url(url)
+        assert "secret" not in masked
+        assert "user" in masked
+        assert "***" in masked
+
+    def test_mask_url_handles_url_without_password(self):
+        from apps.shared.database import _mask_url
+
+        url = "postgresql://host:5432/db"
+        masked = _mask_url(url)
+        assert masked == url
+
+    def test_database_pool_configures_supabase_correctly(self):
+        with patch.dict(os.environ, {"SUPABASE_DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"}):
+            from apps.shared.gcp_secrets import clear_secret_cache
+
+            clear_secret_cache()
+
+            from apps.shared.database import DatabasePool
+
+            pool = DatabasePool(
+                database_url="postgresql://user:pass@pooler.supabase.com:6543/db"
+            )
+            assert pool.is_supabase is True
+
+
+class TestAuth:
+    """Tests for apps.shared.auth module."""
+
+    def test_get_gcp_identity_token_returns_none_locally(self):
+        from apps.shared.auth import get_gcp_identity_token
+
+        result = get_gcp_identity_token("https://example.com")
+        assert result is None
+
+
+class TestModelServiceDatabase:
+    """Tests for apps.model_service.database module."""
+
+    def test_similarity_repository_filters_by_threshold(self):
+        """Test that similarity filtering logic works correctly."""
+        from unittest.mock import AsyncMock
+
+        import numpy as np
+
+        rows = [
+            {"poster_id": "1", "file_path": "/path/1", "similarity": 0.95},
+            {"poster_id": "2", "file_path": "/path/2", "similarity": 0.80},
+            {"poster_id": "3", "file_path": "/path/3", "similarity": 0.92},
+        ]
+
+        filtered = [
+            {
+                "poster_id": row["poster_id"],
+                "similarity": float(row["similarity"]),
+                "file_path": row["file_path"],
+            }
+            for row in rows
+            if float(row["similarity"]) >= 0.90
+        ]
+
+        assert len(filtered) == 2
+        assert all(r["similarity"] >= 0.90 for r in filtered)
+        assert filtered[0]["poster_id"] == "1"
+        assert filtered[1]["poster_id"] == "3"

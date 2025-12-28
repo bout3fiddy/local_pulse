@@ -176,7 +176,7 @@ class TestCostTrackerContext(unittest.TestCase):
             stage="pre_enrichment",
         )
         self.tracker.track_api_call(
-            provider=APIProvider.GOOGLE_CSE,
+            provider=APIProvider.GOOGLE_PLACES,
             cost=0.002,
             poster_id="poster-2",
             run_id="run-2",
@@ -198,7 +198,7 @@ class TestCostTrackerContext(unittest.TestCase):
             stage="pre_enrichment",
         )
         self.tracker.track_api_call(
-            provider=APIProvider.GOOGLE_CSE,
+            provider=APIProvider.GOOGLE_PLACES,
             cost=0.002,
             poster_id="poster-1",
             stage="deep_enrichment",
@@ -247,7 +247,7 @@ class TestCostTrackerDatabaseFlush(unittest.TestCase):
             stage=stage,
         )
         self.tracker.track_api_call(
-            provider=APIProvider.GOOGLE_CSE,
+            provider=APIProvider.GOOGLE_PLACES,
             cost=0.002,
             metadata={"queries": 1},
             poster_id=poster_id,

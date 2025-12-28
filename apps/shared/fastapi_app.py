@@ -1,0 +1,102 @@
+"""
+Shared FastAPI Application Factory
+
+Provides standardized configuration for all FastAPI services:
+- Logging setup with consistent format
+- Sentry initialization
+- Optional CORS middleware
+
+Usage:
+    from apps.shared.fastapi_app import configure_logging, create_app
+
+    configure_logging()
+    app = create_app(
+        title="My Service",
+        description="Service description",
+        version="1.0.0",
+        service_name="my-service",
+        enable_cors=True,
+    )
+"""
+
+import logging
+import sys
+from typing import Any, Callable
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from apps.shared.sentry_config import init_sentry
+
+# Standard log format used across all services
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+
+def configure_logging(
+    level: int = logging.INFO,
+    log_format: str = LOG_FORMAT,
+    stream: Any = sys.stdout,
+) -> None:
+    """
+    Configure logging with standardized format.
+
+    @param level: Logging level (default: INFO)
+    @param log_format: Log format string (default: standard format)
+    @param stream: Output stream (default: stdout)
+    """
+    logging.basicConfig(
+        level=level,
+        format=log_format,
+        handlers=[logging.StreamHandler(stream)],
+    )
+
+
+def create_app(
+    title: str,
+    description: str,
+    version: str,
+    service_name: str,
+    *,
+    enable_cors: bool = False,
+    cors_origins: list[str] | None = None,
+    lifespan: Callable | None = None,
+    **fastapi_kwargs: Any,
+) -> FastAPI:
+    """
+    Create a FastAPI application with standardized configuration.
+
+    @param title: Application title for OpenAPI docs
+    @param description: Application description for OpenAPI docs
+    @param version: Application version
+    @param service_name: Service name for Sentry (e.g., "ingestion-api")
+    @param enable_cors: Whether to add CORS middleware
+    @param cors_origins: CORS allowed origins (default: ["*"] if enable_cors)
+    @param lifespan: Optional lifespan context manager
+    @param fastapi_kwargs: Additional FastAPI constructor arguments
+
+    @return: Configured FastAPI application instance
+    """
+    # Initialize Sentry for error tracking
+    init_sentry(service_name=service_name)
+
+    # Create FastAPI app
+    app = FastAPI(
+        title=title,
+        description=description,
+        version=version,
+        lifespan=lifespan,
+        **fastapi_kwargs,
+    )
+
+    # Add CORS middleware if enabled
+    if enable_cors:
+        origins = cors_origins or ["*"]
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    return app

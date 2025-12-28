@@ -26,6 +26,7 @@ from apps.frontend.services.serialization_service import (
     vision_context_to_dict,
 )
 from apps.shared.auth import get_current_user, get_optional_user
+from apps.shared.fastapi_app import configure_logging
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.sentry_config import init_sentry
 
@@ -88,10 +89,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
+# Configure logging with standardized format
+configure_logging()
 logger = logging.getLogger(__name__)
 
 # Initialize Sentry for error tracking and performance monitoring
@@ -498,10 +497,13 @@ async def get_spa_events(
             f"📡 SPA API: Returning {len(events_json)} events (offset={offset}, has_more={has_more})"
         )
 
+        # Note: We use cursor-based pagination with has_more flag.
+        # The count field represents items fetched so far, NOT total in database.
+        # For true total count, a separate COUNT query would be needed.
         return JSONResponse(
             content={
                 "events": events_json,
-                "total": len(events_json) + offset + (1 if has_more else 0),
+                "count": len(events_json),
                 "has_more": has_more,
             }
         )

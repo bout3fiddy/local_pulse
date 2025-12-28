@@ -21,17 +21,11 @@ from pydantic import BaseModel
 from apps.model_service.config import load_config
 from apps.model_service.database import DatabaseManager
 from apps.model_service.extractors.mobilenet_extractor import MobileNetExtractor
-from apps.shared.sentry_config import init_sentry
+from apps.shared.fastapi_app import configure_logging, create_app
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+# Configure logging with standardized format
+configure_logging()
 logger = logging.getLogger(__name__)
-
-# Initialize Sentry for error tracking and performance monitoring
-init_sentry(service_name="model-service")
 
 # Global instances
 config = load_config()
@@ -68,10 +62,12 @@ async def lifespan(_app: FastAPI):
     logger.info("Model Service stopped")
 
 
-app = FastAPI(
+# Create FastAPI app with Sentry and lifespan manager
+app = create_app(
     title="Local Pulse Model Service",
     description="Embedding extraction and similarity search for poster deduplication",
     version="1.0.0",
+    service_name="model-service",
     lifespan=lifespan,
 )
 

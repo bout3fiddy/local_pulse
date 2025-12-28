@@ -1,14 +1,8 @@
 """
 QR Code Decoder - Model Service Client (Stage 1)
 
-Purpose:
-    QR code decoding via model service HTTP call.
-    QReader (heavy ML) moved to model service for lightweight ingestion.
-
-Design:
-    - Calls model service /decode-qr endpoint
-    - Returns decoded URL or None
-    - No local ML dependencies
+QR code decoding via model service HTTP call.
+QReader (heavy ML) moved to model service for lightweight ingestion.
 """
 
 import logging
@@ -17,31 +11,9 @@ from typing import Optional
 
 import httpx
 
+from apps.shared.auth import get_gcp_identity_token
+
 logger = logging.getLogger(__name__)
-
-
-def _get_identity_token(audience: str) -> Optional[str]:
-    """
-    Get Google Cloud identity token for service-to-service authentication.
-
-    @param audience: Target service URL (the model service URL)
-    @return: Identity token or None if not in Cloud Run
-    """
-    try:
-        import google.auth.transport.requests
-        from google.auth import default
-        from google.oauth2 import id_token
-
-        # Get credentials and create token
-        credentials, _ = default()
-        request = google.auth.transport.requests.Request()
-
-        # Fetch ID token for the target audience
-        token = id_token.fetch_id_token(request, audience)
-        return token
-    except Exception as e:
-        logger.debug(f"Could not get identity token (expected in local dev): {e}")
-        return None
 
 
 async def decode_qr_code(
@@ -67,9 +39,8 @@ async def decode_qr_code(
     logger.info("🔍 Calling model service for QR decode...")
 
     try:
-        # Get identity token for authenticated Cloud Run service
         headers = {}
-        token = _get_identity_token(url)
+        token = get_gcp_identity_token(url)
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
