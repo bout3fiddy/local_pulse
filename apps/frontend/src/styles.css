@@ -19,17 +19,9 @@
   --color-accent-primary: #00AD43;
   --color-accent-green: #00AD43;
   
-  /* Pre-mixed green opacity variants */
-  --color-accent-green-2: rgba(0, 173, 67, 0.02);
-  --color-accent-green-3: rgba(0, 173, 67, 0.03);
-  --color-accent-green-5: rgba(0, 173, 67, 0.05);
   --color-accent-green-10: rgba(0, 173, 67, 0.1);
-  --color-accent-green-15: rgba(0, 173, 67, 0.15);
-  --color-accent-green-20: rgba(0, 173, 67, 0.2);
   --color-accent-green-30: rgba(0, 173, 67, 0.3);
-  --color-accent-green-35: rgba(0, 173, 67, 0.35);
   --color-accent-green-40: rgba(0, 173, 67, 0.4);
-  --color-accent-green-50: rgba(0, 173, 67, 0.5);
   
   /* Secondary accents */
   --color-accent-yellow: #ffcb6b;
@@ -179,10 +171,10 @@
 @utility crt-scanlines {
   background-image: repeating-linear-gradient(
     0deg,
-    var(--color-accent-green-2) 0px,
+    rgba(0, 173, 67, 0.02) 0px,
     transparent 1px,
     transparent 2px,
-    var(--color-accent-green-2) 3px
+    rgba(0, 173, 67, 0.02) 3px
   );
 }
 
@@ -203,6 +195,21 @@
   transform: translateY(var(--translate-counter)) scale(var(--scale-counter));
 }
 
+@utility grid-info-row {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 1rem;
+}
+
+@utility badge-brutal {
+  @apply font-mono font-bold uppercase tracking-wide;
+  padding: 0.5em 0.75em;
+  background: var(--color-bg-primary);
+  border: 2px solid var(--accent-color, var(--color-accent-green));
+  box-shadow: var(--shadow-brutal), var(--shadow-glow-badge);
+  transition: all 0.2s ease;
+}
+
 /* ============================================
    COMPONENT LAYER
    ============================================ */
@@ -221,8 +228,8 @@
     content: '';
     @apply absolute inset-0 pointer-events-none;
     background: 
-      radial-gradient(circle at 20% 50%, var(--color-accent-green-3) 0%, transparent 50%),
-      radial-gradient(circle at 80% 80%, var(--color-accent-green-3) 0%, transparent 50%);
+      radial-gradient(circle at 20% 50%, rgba(0, 173, 67, 0.03) 0%, transparent 50%),
+      radial-gradient(circle at 80% 80%, rgba(0, 173, 67, 0.03) 0%, transparent 50%);
   }
   
   .poster-card:hover {
@@ -230,7 +237,7 @@
     box-shadow: 
       0 12px 40px rgba(0, 0, 0, 0.5),
       0 0 0 2px var(--accent-color),
-      0 0 50px var(--color-accent-green-35);
+      0 0 50px rgba(0, 173, 67, 0.35);
     z-index: 20;
   }
   
@@ -1146,34 +1153,34 @@
     color: #f97316;
   }
 
-  /* === RESPONSIVE === */
-  @media (max-width: 768px) {
-    .pulse-script-rendered {
-      padding: 0.75rem;
-    }
+  .pulse-script-rendered {
+    @apply p-3 md:p-4;
+  }
 
-    .pulse-script-rendered .expanded-event-title {
-      font-size: 1.5em;
-    }
+  .pulse-script-rendered .expanded-event-title {
+    @apply text-2xl md:text-3xl;
+  }
 
+  .pulse-script-rendered .expanded-info-row {
+    @apply gap-3 md:gap-6;
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+  @media (min-width: 768px) {
     .pulse-script-rendered .expanded-info-row {
-      grid-template-columns: 80px minmax(0, 1fr);
-      gap: 0.75rem;
+      grid-template-columns: 100px minmax(0, 1fr);
     }
+  }
 
-    .pulse-script-rendered .expanded-venue-section {
-      padding: 1rem;
-    }
+  .pulse-script-rendered .expanded-venue-section {
+    @apply p-4 md:p-6;
+  }
 
-    .pulse-script-rendered .expanded-artist-item {
-      padding: 0.75rem;
-    }
+  .pulse-script-rendered .expanded-artist-item {
+    @apply p-3 md:p-5;
+  }
 
-    .pulse-script-rendered .expanded-entity-card {
-      margin-left: 0.75rem;
-      margin-right: 0.75rem;
-      padding: 1rem;
-    }
+  .pulse-script-rendered .expanded-entity-card {
+    @apply mx-3 p-4 md:mx-4 md:p-8;
   }
 
   /* ------------------------------------------

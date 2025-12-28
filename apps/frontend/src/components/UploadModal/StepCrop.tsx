@@ -1,7 +1,8 @@
-import { createSignal, onMount, onCleanup, Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import type { StepProps } from './types';
 import { Button, ErrorMessage } from '@/components/ui';
 import StepNavigation from './StepNavigation';
+import { useMobile } from '@/hooks/useMobile';
 
 type CropperType = import('cropperjs').default;
 
@@ -11,28 +12,17 @@ interface StepCropProps extends StepProps {
 }
 
 const POSTER_ASPECT_RATIO = 2 / 3;
-const MOBILE_BREAKPOINT = 768;
 
 function StepCrop(props: StepCropProps) {
   let imageRef: HTMLImageElement | undefined;
   let cropper: CropperType | undefined;
 
-  const [isMobile, setIsMobile] = createSignal(false);
+  const isMobile = useMobile();
   const [cropperActive, setCropperActive] = createSignal(false);
   const [processing, setProcessing] = createSignal(false);
   const [loadingCropper, setLoadingCropper] = createSignal(false);
 
-  const checkMobile = () => {
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
-  };
-
-  onMount(() => {
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-  });
-
   onCleanup(() => {
-    window.removeEventListener('resize', checkMobile);
     if (cropper) {
       cropper.destroy();
       cropper = undefined;

@@ -138,9 +138,8 @@ function StepProgress(props: StepProgressProps) {
             uploading: false,
           });
         }
-      } catch (err) {
+      } catch {
         // Status check failed - continue polling, might be temporary
-        console.warn('Status check failed:', err);
       }
     }, POLL_INTERVAL_MS);
   };

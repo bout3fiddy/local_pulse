@@ -1,17 +1,12 @@
 import { Show } from 'solid-js';
 import type { UserPoster } from '@lib/api/events';
+import { formatShortDate } from '@/utils/date';
 
 interface PublishedListItemProps {
   poster: UserPoster;
 }
 
 function PublishedListItem(props: PublishedListItemProps) {
-  const formatDate = (dateStr: string | null): string => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
   const handleClick = () => {
     window.location.href = `/event/${props.poster.poster_id}`;
   };
@@ -46,7 +41,7 @@ function PublishedListItem(props: PublishedListItemProps) {
         <div class="flex items-center gap-2">
           <Show when={props.poster.event_date}>
             <span class="font-mono text-xs text-fg-tertiary">
-              {formatDate(props.poster.event_date)}
+              {formatShortDate(props.poster.event_date)}
             </span>
           </Show>
           <Show when={props.poster.venue_name}>
