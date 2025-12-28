@@ -18,6 +18,8 @@ export interface VisionContext {
   movement_tags: string[] | null;
   art_style_tags: string[] | null;
   notable_clues: string[] | null;
+  genres?: string[] | null;
+  moods?: string[] | null;
 }
 
 /**
@@ -106,6 +108,9 @@ export interface Event {
   is_multi_day: boolean;
   is_series_instance: boolean;
   series_name: string | null;
+  overall_theme?: string | null;
+  genres?: string[] | null;
+  moods?: string[] | null;
 }
 
 /**

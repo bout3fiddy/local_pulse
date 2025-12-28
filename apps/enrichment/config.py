@@ -34,7 +34,6 @@ class WorkerConfig:
     @param google_places_api_key: Google Places API key
     @param spotify_client_id: Spotify API client ID
     @param spotify_client_secret: Spotify API client secret
-    @param google_kg_api_key: Google Knowledge Graph API key
     """
 
     database_url: str
@@ -51,7 +50,6 @@ class WorkerConfig:
     google_places_api_key: Optional[str] = None
     spotify_client_id: Optional[str] = None
     spotify_client_secret: Optional[str] = None
-    google_kg_api_key: Optional[str] = None
 
     def __post_init__(self):
         """Validate required configuration."""
@@ -84,9 +82,6 @@ class WorkerConfig:
         if self.google_places_api_key:
             providers.append("google_places")
 
-        if self.google_kg_api_key:
-            providers.append("google_kg")
-
         return providers
 
 
@@ -109,7 +104,7 @@ def load_config() -> WorkerConfig:
     config = WorkerConfig(
         database_url=secrets.get("DATABASE_URL", ""),
         polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
-        batch_size=int(secrets.get("BATCH_SIZE", "40")),
+        batch_size=int(secrets.get("BATCH_SIZE", "1")),
         storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
         # API keys and models from Secret Manager or .env (no hardcoded defaults)
         openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
@@ -118,7 +113,6 @@ def load_config() -> WorkerConfig:
         google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
         spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
-        google_kg_api_key=secrets.get("GOOGLE_KG_API_KEY"),
     )
 
     enabled_providers = config.get_enabled_providers()

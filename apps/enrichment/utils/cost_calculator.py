@@ -4,7 +4,7 @@ Cost Calculator Utility - API Usage Cost Tracking and Calculation
 Purpose:
     Comprehensive cost tracking utility for all API providers used in the enrichment
     pipeline. Provides real-time cost calculation, usage monitoring, and budget
-    management across OpenRouter, Tavily, Google KG, Google Places, and Spotify APIs.
+    management across OpenRouter, Google Places, Spotify, and other APIs.
 
 Critical Components:
     - CostTracker: Main class for tracking costs across all API providers
@@ -76,8 +76,6 @@ class APIProvider(Enum):
 
     OPENROUTER = "openrouter"
     TAVILY = "tavily"
-    GOOGLE_KG = "google_kg"
-    GOOGLE_CSE = "google_cse"
     GOOGLE_PLACES = "google_places"
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
@@ -580,12 +578,10 @@ class CostTracker:
         # Map APIProvider enum values to database provider strings
         provider_map = {
             APIProvider.OPENROUTER: "openrouter",
-            APIProvider.GOOGLE_CSE: "google_cse",
             APIProvider.GOOGLE_PLACES: "google_places",
             APIProvider.FIRECRAWL: "firecrawl",
             APIProvider.SPOTIFY: "spotify",
             APIProvider.TAVILY: "tavily",
-            APIProvider.GOOGLE_KG: "google_kg",
             APIProvider.WIKIPEDIA: "wikipedia",
             APIProvider.EXA: "exa",
         }

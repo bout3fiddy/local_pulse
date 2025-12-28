@@ -1,0 +1,79 @@
+import { Switch, Match } from 'solid-js';
+import type { FlowStep, UploadState } from './types';
+import StepUpload from './StepUpload';
+import StepCrop from './StepCrop';
+import StepMetadata from './StepMetadata';
+import StepProgress from './StepProgress';
+import StepSuccess from './StepSuccess';
+
+interface UploadFlowProps {
+  step: FlowStep | 'upload';
+  state: UploadState;
+  onUpdate: (updates: Partial<UploadState>) => void;
+  onNext: () => void;
+  onBack: () => void;
+  onClose: () => void;
+  onSkipCrop: () => void;
+  onChangeImage: () => void;
+  onDraftSaved: () => void;
+  draftId: string | null;
+}
+
+const STEP_TITLES: Record<FlowStep | 'upload', string> = {
+  upload: 'Select Image',
+  crop: 'Crop Image',
+  metadata: 'Event Details',
+  progress: 'Uploading...',
+  success: 'Success!',
+};
+
+function UploadFlow(props: UploadFlowProps) {
+  const stepProps = () => ({
+    state: props.state,
+    onUpdate: props.onUpdate,
+    onNext: props.onNext,
+    onBack: props.onBack,
+    onClose: props.onClose,
+  });
+
+  return (
+    <div class="flex flex-col h-full">
+      <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
+        <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-cyan">
+          {STEP_TITLES[props.step]}
+        </h3>
+      </div>
+
+      <div class="flex-1 overflow-y-auto">
+        <Switch>
+          <Match when={props.step === 'upload'}>
+            <StepUpload {...stepProps()} />
+          </Match>
+          <Match when={props.step === 'crop'}>
+            <StepCrop 
+              {...stepProps()} 
+              onSkip={props.onSkipCrop}
+              onChangeImage={props.onChangeImage}
+            />
+          </Match>
+          <Match when={props.step === 'metadata'}>
+            <StepMetadata 
+              {...stepProps()}
+              draftId={props.draftId}
+              onDraftSaved={props.onDraftSaved}
+              onChangeImage={props.onChangeImage}
+            />
+          </Match>
+          <Match when={props.step === 'progress'}>
+            <StepProgress {...stepProps()} draftId={props.draftId} />
+          </Match>
+          <Match when={props.step === 'success'}>
+            <StepSuccess {...stepProps()} />
+          </Match>
+        </Switch>
+      </div>
+    </div>
+  );
+}
+
+export default UploadFlow;

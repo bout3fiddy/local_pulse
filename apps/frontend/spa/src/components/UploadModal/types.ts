@@ -1,0 +1,31 @@
+export type UploadStep = 'upload' | 'crop' | 'metadata' | 'progress' | 'success';
+
+export type FlowStep = 'crop' | 'metadata' | 'progress' | 'success';
+
+export interface UploadState {
+  file: File | null;
+  croppedBlob: Blob | null;
+  previewUrl: string | null;
+  urls: string[];
+  ticketUrl: string;
+  locationHint: string;
+  extraContext: string;
+  uploading: boolean;
+  progress: number;
+  error: string | null;
+  posterId: string | null;
+  draftId: string | null;
+  imageStoragePath: string | null;
+}
+
+export interface StepProps {
+  state: UploadState;
+  onUpdate: (updates: Partial<UploadState>) => void;
+  onNext: () => void;
+  onBack: () => void;
+  onClose: () => void;
+}
+
+export interface FlowStepProps extends StepProps {
+  onChangeImage: () => void;
+}

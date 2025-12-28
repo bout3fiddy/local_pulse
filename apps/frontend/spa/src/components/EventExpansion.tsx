@@ -1,40 +1,40 @@
-import { Show, For, createResource, onMount, onCleanup, createMemo } from 'solid-js';
+import { Show, For, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import { fetchEventDetail } from '@/lib/api';
+import { fetchEventDetail, checkCanEdit } from '@/lib/api';
+import { formatCompactDate, formatTime2Digit } from '@/utils/date';
+import { getDisplayLocation, getEventType, createSlug, stripTitleFromMarkdown } from '@/utils/event';
+import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
+import PulseEditor from './PulseEditor';
+import { DateBadge, Button, Spinner } from '@/components/ui';
 
 interface EventExpansionProps {
   event: EventSummary;
   onClose: () => void;
 }
 
-function formatSingleDate(isoString: string): { month: string; day: number } {
-  const date = new Date(isoString);
-  const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-  const day = date.getDate();
-  return { month, day };
-}
-
-function stripTitleFromMarkdown(markdown: string): string {
-  return markdown.replace(/^#\s+.+$/m, '').trim();
-}
-
-function createSlug(text: string, maxLength: number = 50): string {
-  if (!text) return '';
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, maxLength);
-}
-
 function EventExpansion(props: EventExpansionProps) {
+  const { isAuthenticated } = useAuth();
+  const [showEditor, setShowEditor] = createSignal(false);
+  const [canEdit, setCanEdit] = createSignal(false);
+  
   const [eventDetail] = createResource(
     () => props.event.poster_id,
     fetchEventDetail
   );
+
+  createEffect(() => {
+    if (isAuthenticated() && props.event.poster_id) {
+      const token = getAccessToken();
+      if (token) {
+        checkCanEdit(props.event.poster_id, token)
+          .then(result => setCanEdit(result.can_edit))
+          .catch(() => setCanEdit(false));
+      }
+    } else {
+      setCanEdit(false);
+    }
+  });
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -44,12 +44,12 @@ function EventExpansion(props: EventExpansionProps) {
 
   onMount(() => {
     document.addEventListener('keydown', handleKeyDown);
-    document.body.classList.add('has-expanded-card');
+    document.body.classList.add('modal-open');
   });
 
   onCleanup(() => {
     document.removeEventListener('keydown', handleKeyDown);
-    document.body.classList.remove('has-expanded-card');
+    document.body.classList.remove('modal-open');
   });
 
   const handleShare = () => {
@@ -71,176 +71,134 @@ function EventExpansion(props: EventExpansionProps) {
   };
 
   const handleBackdropClick = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).classList.contains('expanded-overlay-backdrop')) {
+    if ((e.target as HTMLElement).classList.contains('modal-backdrop')) {
       props.onClose();
     }
   };
 
-  const dateBadge = createMemo(() => {
-    const datetime = props.event.event_datetime;
-    const datetimes = props.event.event_datetimes;
-    
-    if (datetimes && datetimes.length > 1) {
-      return {
-        isMultiDate: true,
-        dates: [formatSingleDate(datetimes[0]), formatSingleDate(datetimes[datetimes.length - 1])],
-      };
-    }
-    if (datetime) {
-      return {
-        isMultiDate: false,
-        dates: [formatSingleDate(datetime)],
-      };
-    }
-    return null;
-  });
-
-  const displayLocation = createMemo(() => {
-    if (props.event.venue_city) return props.event.venue_city.toUpperCase();
-    if (props.event.venue_name) return props.event.venue_name.toUpperCase();
-    if (props.event.location) {
-      const parts = props.event.location.split(',');
-      return (parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim()).toUpperCase();
-    }
-    return null;
-  });
+  const displayLocation = createMemo(() => getDisplayLocation(props.event));
 
   const genreTags = createMemo(() => {
     const detail = eventDetail();
-    if (!detail?.event) return [];
+    if (!detail) return [];
     
     const tags: string[] = [];
     if (detail.event.genres) tags.push(...detail.event.genres);
-    if (detail.event.vision_context?.genres) tags.push(...detail.event.vision_context.genres);
+    if (detail.vision_context?.genres) tags.push(...detail.vision_context.genres);
+    if (detail.vision_context?.genre_hints) tags.push(...detail.vision_context.genre_hints);
     
     return [...new Set(tags)].slice(0, 6);
   });
 
   const moodTags = createMemo(() => {
     const detail = eventDetail();
-    if (!detail?.event) return [];
+    if (!detail) return [];
     
     const tags: string[] = [];
     if (detail.event.moods) tags.push(...detail.event.moods);
-    if (detail.event.vision_context?.moods) tags.push(...detail.event.vision_context.moods);
+    if (detail.vision_context?.moods) tags.push(...detail.vision_context.moods);
+    if (detail.vision_context?.atmosphere_tags) tags.push(...detail.vision_context.atmosphere_tags);
     
     return [...new Set(tags)].slice(0, 5);
   });
 
   const eventType = createMemo(() => {
     const detail = eventDetail();
-    return detail?.event?.vision_context?.event_type || 
-           detail?.event?.overall_theme || 
-           props.event.vision_context?.event_type ||
-           props.event.overall_theme ||
-           null;
+    return detail?.vision_context?.event_type ?? 
+           detail?.event.overall_theme ?? 
+           getEventType(props.event);
   });
 
   return (
     <div 
-      class="expanded-overlay-backdrop" 
+      class="modal-backdrop" 
       onClick={handleBackdropClick}
     >
-      <div class="expanded-overlay-container">
+      <div class="relative w-full max-w-6xl max-h-[90vh] m-4 bg-bg-primary border border-border overflow-hidden shadow-[0_25px_100px_rgba(0,0,0,0.8)]">
         <button
           type="button"
-          class="expanded-close-btn"
+          class="absolute top-4 right-4 z-(--z-dropdown) size-10 flex items-center justify-center bg-bg-tertiary border border-border text-fg-tertiary text-lg font-mono cursor-pointer transition-transform duration-200 hover:rotate-90 hover:bg-accent-red hover:border-accent-red hover:text-white"
           onClick={props.onClose}
           aria-label="Close"
         >
           ✕
         </button>
 
-        <div class="expanded-layout">
-          <div class="expanded-poster-column">
-            <div class="expanded-poster-image-container">
+        <div class="expansion-grid">
+          <div class="relative overflow-hidden bg-bg-secondary">
+            <div class="relative w-full h-full">
               <img
                 src={props.event.poster_url}
                 alt={props.event.title}
-                class="expanded-poster-image"
+                class="w-full h-full object-cover"
               />
               
-              <Show when={dateBadge()}>
-                <div class={`expanded-date-badge ${dateBadge()!.isMultiDate ? 'has-multiple-dates' : ''}`}>
-                  <Show when={!dateBadge()!.isMultiDate} fallback={
-                    <>
-                      <div class="date-badge-item">
-                        <span class="date-badge-day">{dateBadge()!.dates[0].day}</span>
-                        <span class="date-badge-month">{dateBadge()!.dates[0].month}</span>
-                      </div>
-                      <span class="date-badge-separator">–</span>
-                      <div class="date-badge-item">
-                        <span class="date-badge-day">{dateBadge()!.dates[1].day}</span>
-                        <span class="date-badge-month">{dateBadge()!.dates[1].month}</span>
-                      </div>
-                    </>
-                  }>
-                    <div class="date-badge-item">
-                      <span class="date-badge-day">{dateBadge()!.dates[0].day}</span>
-                      <span class="date-badge-month">{dateBadge()!.dates[0].month}</span>
-                    </div>
-                  </Show>
-                </div>
-              </Show>
+              <DateBadge
+                datetime={props.event.event_datetime}
+                datetimes={props.event.event_datetimes}
+              />
               
               <Show when={displayLocation()}>
-                <div class="expanded-venue-location-badge">
+                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary shadow-brutal-sm">
                   <span>{displayLocation()}</span>
                 </div>
               </Show>
             </div>
           </div>
 
-          <div class="expanded-content-column">
+          <div class="flex flex-col p-8 overflow-y-auto max-h-[90vh]">
             <Show
               when={!eventDetail.loading && eventDetail()}
               fallback={
-                <div class="expanded-loading">
-                  <div class="expanded-loading-spinner" />
-                  <div class="expanded-loading-text">LOADING...</div>
+                <div class="flex flex-col items-center justify-center py-20 gap-4">
+                  <Spinner size="md" />
+                  <div class="font-mono text-sm text-fg-tertiary tracking-widest">LOADING...</div>
                 </div>
               }
             >
-              <h1 class="expanded-title">{props.event.title.toUpperCase()}</h1>
+              <h1 class="font-mono text-2xl font-bold leading-tight mb-4 text-accent-yellow tracking-wide">{props.event.title.toUpperCase()}</h1>
 
-              <div class="expanded-actions">
-                <button
-                  type="button"
-                  class="expanded-share-btn"
-                  onClick={handleShare}
-                >
-                  <span class="share-icon">📤</span>
+              <div class="flex items-center gap-3 mb-4">
+                <Button variant="ghost" size="sm" onClick={handleShare} class="bg-bg-tertiary">
+                  <span>📤</span>
                   <span>SHARE</span>
-                </button>
+                </Button>
+                
+                <Show when={canEdit()}>
+                  <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
+                    <span>✏️</span>
+                    <span>EDIT</span>
+                  </Button>
+                </Show>
                 
                 <Show when={eventType()}>
-                  <span class="expanded-event-type-tag">{eventType()!.toUpperCase()}</span>
+                  <span class="inline-flex items-center px-3 py-1.5 border border-accent-cyan text-accent-cyan font-mono text-xs font-semibold uppercase tracking-wide bg-accent-cyan-20">{eventType()!.toUpperCase()}</span>
                 </Show>
               </div>
 
               <Show when={genreTags().length > 0}>
-                <div class="expanded-tags-row expanded-genre-row">
+                <div class="flex flex-wrap gap-2 mb-3">
                   <For each={genreTags()}>
                     {(tag) => (
-                      <span class="expanded-tag expanded-tag-genre">{tag.toUpperCase()}</span>
+                      <span class="inline-flex items-center px-3 py-1.5 bg-bg-tertiary border border-accent-cyan text-accent-cyan font-mono text-xs font-semibold uppercase tracking-wide transition-all duration-200 hover:bg-accent-cyan-15">{tag.toUpperCase()}</span>
                     )}
                   </For>
                 </div>
               </Show>
 
               <Show when={moodTags().length > 0}>
-                <div class="expanded-tags-row expanded-mood-row">
+                <div class="flex flex-wrap gap-2 mb-3">
                   <For each={moodTags()}>
                     {(tag) => (
-                      <span class="expanded-tag expanded-tag-mood">{tag.toUpperCase()}</span>
+                      <span class="inline-flex items-center px-3 py-1.5 bg-bg-tertiary border border-fg-tertiary text-fg-secondary font-mono text-xs font-semibold uppercase tracking-wide">{tag.toUpperCase()}</span>
                     )}
                   </For>
                 </div>
               </Show>
 
-              <div class="expanded-divider" />
+              <div class="border-none h-px my-6 bg-border" />
 
-              <div class="expanded-content-body pulse-script-rendered">
+              <div class="flex-1 pulse-script-rendered">
                 <Show
                   when={eventDetail()?.poster?.compiled_pulse_script}
                   fallback={<FallbackEventContent event={eventDetail()!} />}
@@ -254,6 +212,14 @@ function EventExpansion(props: EventExpansionProps) {
           </div>
         </div>
       </div>
+
+      <Show when={showEditor() && eventDetail()?.poster?.compiled_pulse_script}>
+        <PulseEditor
+          posterId={props.event.poster_id}
+          initialContent={eventDetail()!.poster!.compiled_pulse_script!}
+          onClose={() => setShowEditor(false)}
+        />
+      </Show>
     </div>
   );
 }
@@ -263,56 +229,38 @@ function FallbackEventContent(props: { event: any }) {
   const venue = () => props.event.venue;
   const performers = () => props.event.performers || [];
 
-  const formatDate = (isoString: string) => {
-    const date = new Date(isoString);
-    return date.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
-  const formatTime = (isoString: string) => {
-    const date = new Date(isoString);
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   return (
-    <div class="fallback-event-content">
+    <div class="flex flex-col gap-6">
       <Show when={event().description}>
-        <p class="expanded-description">{event().description}</p>
+        <p class="text-fg-secondary leading-relaxed">{event().description}</p>
       </Show>
 
-      <div class="expanded-info-section">
-        <span class="expanded-section-header">[ EVENT INFO ]</span>
+      <div class="flex flex-col gap-2">
+        <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest mb-2">[ EVENT INFO ]</span>
 
         <Show when={event().event_datetime}>
-          <div class="expanded-info-row">
-            <span class="expanded-info-label">DATE</span>
-            <span class="expanded-info-value">{formatDate(event().event_datetime)}</span>
+          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+            <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">DATE</span>
+            <span class="text-fg-primary text-sm">{formatCompactDate(event().event_datetime)}</span>
           </div>
-          <div class="expanded-info-row">
-            <span class="expanded-info-label">TIME</span>
-            <span class="expanded-info-value">{formatTime(event().event_datetime)}</span>
+          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+            <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">TIME</span>
+            <span class="text-fg-primary text-sm">{formatTime2Digit(event().event_datetime)}</span>
           </div>
         </Show>
 
         <Show when={event().pricing}>
-          <div class="expanded-info-row">
-            <span class="expanded-info-label">PRICE</span>
-            <span class="expanded-info-value">{event().pricing}</span>
+          <div class="grid gap-4 py-2 border-b border-border" style={{ "grid-template-columns": "100px 1fr" }}>
+            <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">PRICE</span>
+            <span class="text-fg-primary text-sm">{event().pricing}</span>
           </div>
         </Show>
 
         <Show when={event().ticketing_url}>
-          <div class="expanded-info-row">
-            <span class="expanded-info-label">TICKETS</span>
-            <span class="expanded-info-value">
-              <a href={event().ticketing_url} target="_blank" rel="noopener noreferrer" class="expanded-link">
+          <div class="grid gap-4 py-2" style={{ "grid-template-columns": "100px 1fr" }}>
+            <span class="font-mono text-xs font-bold text-accent-green uppercase tracking-wide">TICKETS</span>
+            <span class="text-fg-primary text-sm">
+              <a href={event().ticketing_url} target="_blank" rel="noopener noreferrer" class="text-accent-cyan no-underline hover:text-accent-green hover:underline transition-colors">
                 Get Tickets →
               </a>
             </span>
@@ -321,16 +269,16 @@ function FallbackEventContent(props: { event: any }) {
       </div>
 
       <Show when={venue()}>
-        <div class="expanded-venue-block">
-          <span class="expanded-section-header">[ VENUE ]</span>
-          <div class="expanded-venue-name">🏛 {venue().name.toUpperCase()}</div>
+        <div class="flex flex-col gap-2">
+          <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest mb-2">[ VENUE ]</span>
+          <div class="font-mono text-base font-bold text-accent-green uppercase tracking-wide">🏛 {venue().name.toUpperCase()}</div>
           <Show when={venue().google_places?.address}>
-            <div class="expanded-venue-info">
+            <div class="flex flex-col gap-1">
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue().google_places.address)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="expanded-venue-address-link"
+                class="inline-block px-3 py-1.5 border-2 border-accent-cyan text-accent-cyan font-mono text-sm font-medium bg-bg-primary shadow-brutal-sm transition-all duration-200 cursor-pointer hover:bg-accent-cyan-15 hover:translate-x-px hover:translate-y-px"
               >
                 {venue().google_places.address}
               </a>
@@ -340,15 +288,15 @@ function FallbackEventContent(props: { event: any }) {
       </Show>
 
       <Show when={performers().length > 0}>
-        <div class="expanded-artists-block">
-          <span class="expanded-section-header">[ ARTISTS ]</span>
-          <div class="expanded-artists-list">
+        <div class="flex flex-col gap-2">
+          <span class="font-mono text-xs font-bold text-fg-tertiary uppercase tracking-widest mb-2">[ ARTISTS ]</span>
+          <div class="flex flex-col gap-3">
             <For each={performers().slice(0, 5)}>
               {(artist: any) => (
-                <div class="expanded-artist-item">
-                  <span class="expanded-artist-name">◆ {artist.name.toUpperCase()}</span>
+                <div class="p-4 bg-bg-tertiary border border-border">
+                  <span class="font-mono text-sm font-bold text-fg-primary uppercase">◆ {artist.name.toUpperCase()}</span>
                   <Show when={artist.description}>
-                    <p class="expanded-artist-description">{artist.description}</p>
+                    <p class="text-fg-secondary text-sm mt-2">{artist.description}</p>
                   </Show>
                 </div>
               )}

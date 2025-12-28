@@ -11,6 +11,7 @@
 import { createSignal, createEffect, onMount, createMemo } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import type { EventsQuery } from '@/types/event';
+import { objectToParams } from '@/utils/url';
 
 /**
  * Date bucket options for filtering events by time.
@@ -81,21 +82,14 @@ function parseUrlParams(params: URLSearchParams): FilterState {
   };
 }
 
-/**
- * Convert filter state to URL search params.
- */
 function filtersToParams(filters: FilterState): Record<string, string> {
-  const params: Record<string, string> = {};
-  
-  if (filters.city) params.city = filters.city;
-  if (filters.event_type) params.event_type = filters.event_type;
-  if (filters.genre) params.genre = filters.genre;
-  if (filters.venue) params.venue = filters.venue;
-  if (filters.date_bucket && filters.date_bucket !== 'all') {
-    params.date_bucket = filters.date_bucket;
-  }
-  
-  return params;
+  return objectToParams({
+    city: filters.city,
+    event_type: filters.event_type,
+    genre: filters.genre,
+    venue: filters.venue,
+    date_bucket: filters.date_bucket !== 'all' ? filters.date_bucket : null,
+  });
 }
 
 /**

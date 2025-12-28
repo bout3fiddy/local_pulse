@@ -2,6 +2,7 @@ import { For, Show, type JSX } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
+import { Button } from '@/components/ui';
 
 interface PosterGridProps {
   events: EventSummary[];
@@ -20,7 +21,7 @@ function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
 
   return (
-    <div class="poster-wall">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-0 w-full">
       <Show
         when={!props.loading}
         fallback={
@@ -45,9 +46,9 @@ interface EmptyStateProps {
 export function EmptyState(props: EmptyStateProps) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
-      <div class="w-20 h-20 mb-6 rounded-full bg-bg-tertiary flex items-center justify-center">
+      <div class="size-20 mb-6 rounded-full bg-bg-tertiary flex items-center justify-center">
         <svg 
-          class="w-10 h-10 text-fg-tertiary" 
+          class="size-10 text-fg-tertiary" 
           fill="none" 
           stroke="currentColor" 
           viewBox="0 0 24 24"
@@ -85,9 +86,9 @@ export function EmptyState(props: EmptyStateProps) {
 export function ErrorState(props: { error: string; onRetry?: () => void }) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
-      <div class="w-20 h-20 mb-6 rounded-full bg-accent-red/10 flex items-center justify-center">
+      <div class="size-20 mb-6 rounded-full bg-accent-red/10 flex items-center justify-center">
         <svg 
-          class="w-10 h-10 text-accent-red" 
+          class="size-10 text-accent-red" 
           fill="none" 
           stroke="currentColor" 
           viewBox="0 0 24 24"
@@ -107,13 +108,9 @@ export function ErrorState(props: { error: string; onRetry?: () => void }) {
         {props.error}
       </p>
       <Show when={props.onRetry}>
-        <button 
-          type="button"
-          onClick={props.onRetry}
-          class="btn-secondary"
-        >
+        <Button variant="ghost" onClick={props.onRetry}>
           Try Again
-        </button>
+        </Button>
       </Show>
     </div>
   );
