@@ -33,11 +33,205 @@ import httpx
 import numpy as np
 from pgvector.asyncpg import register_vector
 
-from apps.ingestion.core.storage import get_storage_backend
+from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.extractors.qr_decoder import decode_qr_code
 from apps.shared.auth import get_gcp_identity_token
 
 logger = logging.getLogger(__name__)
+
+
+FREE_TIER_PROVIDERS = frozenset({"google_places", "spotify"})
+
+
+class CostSummaryFormatter:
+    """
+    Formats cost summary data into ASCII table for logging.
+
+    Separated from CombinedProcessor to follow SRP - formatting is distinct from processing.
+    """
+
+    def __init__(self, free_tier_providers: frozenset[str] = FREE_TIER_PROVIDERS) -> None:
+        self.free_tier_providers = free_tier_providers
+
+    def format(self, rows: list[asyncpg.Record]) -> list[str]:
+        """
+        Format API call metrics into ASCII table lines.
+
+        @param rows: Database rows from api_call_metrics table
+        @return: List of formatted lines ready for logging
+        """
+        if not rows:
+            return []
+
+        provider_stats, model_stats, totals = self._aggregate_stats(rows)
+        return self._build_table(provider_stats, model_stats, totals)
+
+    def _aggregate_stats(
+        self, rows: list[asyncpg.Record]
+    ) -> tuple[dict[str, dict], dict[str, dict], dict]:
+        """Aggregate statistics from raw database rows."""
+        provider_stats: dict[str, dict] = {}
+        model_stats: dict[str, dict] = {}
+        totals = {
+            "cost_actual": 0.0,
+            "cost_potential": 0.0,
+            "calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+        }
+
+        for row in rows:
+            provider = row["provider"] or "unknown"
+            model = row["model"]
+            tokens_in = row["tokens_input"] or 0
+            tokens_out = row["tokens_output"] or 0
+            cost = float(row["cost_usd"] or 0)
+
+            self._update_provider_stats(provider_stats, provider, tokens_in, tokens_out, cost)
+
+            if model:
+                self._update_model_stats(model_stats, model, tokens_in, tokens_out, cost)
+
+            totals["cost_potential"] += cost
+            if provider not in self.free_tier_providers:
+                totals["cost_actual"] += cost
+            totals["calls"] += 1
+            totals["input_tokens"] += tokens_in
+            totals["output_tokens"] += tokens_out
+
+        return provider_stats, model_stats, totals
+
+    def _update_provider_stats(
+        self,
+        stats: dict[str, dict],
+        provider: str,
+        tokens_in: int,
+        tokens_out: int,
+        cost: float,
+    ) -> None:
+        """Update provider statistics."""
+        if provider not in stats:
+            stats[provider] = {"calls": 0, "cost": 0.0, "tokens_in": 0, "tokens_out": 0}
+        stats[provider]["calls"] += 1
+        stats[provider]["cost"] += cost
+        stats[provider]["tokens_in"] += tokens_in
+        stats[provider]["tokens_out"] += tokens_out
+
+    def _update_model_stats(
+        self,
+        stats: dict[str, dict],
+        model: str,
+        tokens_in: int,
+        tokens_out: int,
+        cost: float,
+    ) -> None:
+        """Update model statistics."""
+        if model not in stats:
+            stats[model] = {"calls": 0, "cost": 0.0, "tokens_in": 0, "tokens_out": 0}
+        stats[model]["calls"] += 1
+        stats[model]["cost"] += cost
+        stats[model]["tokens_in"] += tokens_in
+        stats[model]["tokens_out"] += tokens_out
+
+    def _build_table(
+        self,
+        provider_stats: dict[str, dict],
+        model_stats: dict[str, dict],
+        totals: dict,
+    ) -> list[str]:
+        """Build the ASCII table."""
+        lines = [
+            "",
+            "╔════════════════════════════════════════════════════════════════════════════════════════════╗",
+            "║                              COST SUMMARY                                                  ║",
+            "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
+        ]
+
+        if model_stats:
+            lines.extend(self._format_model_section(model_stats))
+
+        lines.extend(self._format_provider_section(provider_stats))
+        lines.extend(self._format_footer(totals))
+
+        return lines
+
+    def _format_model_section(self, model_stats: dict[str, dict]) -> list[str]:
+        """Format the model breakdown section."""
+        lines = [
+            "║  MODEL BREAKDOWN (LLM Calls)                                                           ║",
+            "╠════════════════════════════════════════╤═══════╤════════════╤════════════╤════════════╣",
+            "║ Model                                  │ Calls │  Input Tok │ Output Tok │       Cost ║",
+            "╠════════════════════════════════════════╪═══════╪════════════╪════════════╪════════════╣",
+        ]
+
+        for model, stats in sorted(model_stats.items(), key=lambda x: x[1]["cost"], reverse=True):
+            model_col_width = 38
+            model_display = model[-model_col_width:] if len(model) > model_col_width else model
+            lines.append(
+                f"║ {model_display:<{model_col_width}} │ {stats['calls']:>5} │ "
+                f"{stats['tokens_in']:>10,} │ {stats['tokens_out']:>10,} │ ${stats['cost']:>9.4f} ║"
+            )
+
+        lines.append(
+            "╠════════════════════════════════════════╧═══════╧════════════╧════════════╧════════════╣"
+        )
+        return lines
+
+    def _format_provider_section(self, provider_stats: dict[str, dict]) -> list[str]:
+        """Format the provider summary section."""
+        lines = [
+            "║  PROVIDER SUMMARY                                                                      ║",
+            "╠══════════════════════════╤═══════╤════════════╤════════════╤════════════════════════════╣",
+            "║ Provider                 │ Calls │  Input Tok │ Output Tok │ Cost                       ║",
+            "╠══════════════════════════╪═══════╪════════════╪════════════╪════════════════════════════╣",
+        ]
+
+        for provider, stats in sorted(
+            provider_stats.items(), key=lambda x: x[1]["cost"], reverse=True
+        ):
+            tok_in_str = f"{stats['tokens_in']:,}" if stats["tokens_in"] > 0 else "-"
+            tok_out_str = f"{stats['tokens_out']:,}" if stats["tokens_out"] > 0 else "-"
+
+            if provider in self.free_tier_providers:
+                if stats["cost"] > 0:
+                    cost_str = f"$0.00* (w/o free: ${stats['cost']:.4f})"
+                else:
+                    cost_str = "$0.00*  (free tier)"
+            else:
+                cost_str = f"${stats['cost']:.6f}"
+
+            lines.append(
+                f"║ {provider:<24} │ {stats['calls']:>5} │ {tok_in_str:>10} │ "
+                f"{tok_out_str:>10} │ {cost_str:<26} ║"
+            )
+
+        return lines
+
+    def _format_footer(self, totals: dict) -> list[str]:
+        """Format the footer with totals."""
+        lines = [
+            "╠══════════════════════════╧═══════╧════════════╧════════════╧════════════════════════════╣",
+        ]
+
+        total_line = (
+            f"TOTAL: {totals['calls']} calls │ {totals['input_tokens']:,} input │ "
+            f"{totals['output_tokens']:,} output │ ${totals['cost_actual']:.6f}"
+        )
+        lines.append(f"║ {total_line:<88} ║")
+
+        if totals["cost_potential"] > totals["cost_actual"]:
+            potential_line = f"(without free tier: ${totals['cost_potential']:.6f})"
+            lines.append(f"║ {potential_line:<88} ║")
+
+        lines.extend(
+            [
+                "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
+                "║ * Free at current volume - would cost more at scale (see 'w/o free' for paid rates)      ║",
+                "╚════════════════════════════════════════════════════════════════════════════════════════════╝",
+            ]
+        )
+
+        return lines
 
 
 @dataclass
@@ -100,16 +294,25 @@ class CombinedProcessor:
     Heavy ML processing is delegated to the model_service.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config,
+        storage_backend: StorageBackendProtocol | None = None,
+        cost_formatter: CostSummaryFormatter | None = None,
+    ):
         """
         Initialize Stage 1 processor.
 
         @param db_pool: Database connection pool
         @param config: Configuration object
+        @param storage_backend: Optional storage backend (uses default if None)
+        @param cost_formatter: Optional cost formatter (uses default if None)
         """
         self.db_pool = db_pool
         self.config = config
-        self.storage_backend = get_storage_backend()
+        self.storage_backend = storage_backend or get_storage_backend()
+        self.cost_formatter = cost_formatter or CostSummaryFormatter()
 
         # Model service URL (required in production, optional in LOCAL_MODE)
         self.model_service_url = os.getenv("MODEL_SERVICE_URL", "")
@@ -565,28 +768,13 @@ class CombinedProcessor:
         """
         Log a detailed cost breakdown table for a poster's enrichment run.
 
-        Queries api_call_metrics table and formats a comprehensive summary showing:
-        - Provider breakdown with call counts
-        - Model breakdown for LLM calls with token usage
-        - Cost per provider (Google Places shown as $0.00* for free tier)
-
         @param poster_id: UUID of the poster to summarize costs for
         """
-        free_tier_providers = {"google_places", "spotify"}
-
         try:
             async with self.db_pool.acquire() as conn:
-                # Query all API calls for this poster
                 rows = await conn.fetch(
                     """
-                    SELECT
-                        provider,
-                        model,
-                        operation,
-                        tokens_input,
-                        tokens_output,
-                        cost_usd,
-                        stage
+                    SELECT provider, model, operation, tokens_input, tokens_output, cost_usd, stage
                     FROM api_call_metrics
                     WHERE poster_id = $1
                     ORDER BY created_at
@@ -598,163 +786,7 @@ class CombinedProcessor:
                 logger.info(f"💰 No cost data found for poster {poster_id[:8]}")
                 return
 
-            # Aggregate by provider
-            provider_stats: dict[str, dict] = {}
-            model_stats: dict[str, dict] = {}
-            total_cost_actual = 0.0  # What we actually pay (excludes free tier)
-            total_cost_potential = 0.0  # What it would cost at paid rates
-            total_calls = 0
-            total_input_tokens = 0
-            total_output_tokens = 0
-
-            for row in rows:
-                provider = row["provider"] or "unknown"
-                model = row["model"]
-                tokens_in = row["tokens_input"] or 0
-                tokens_out = row["tokens_output"] or 0
-                cost = float(row["cost_usd"] or 0)
-
-                # Aggregate by provider
-                if provider not in provider_stats:
-                    provider_stats[provider] = {
-                        "calls": 0,
-                        "cost": 0.0,
-                        "tokens_in": 0,
-                        "tokens_out": 0,
-                    }
-                provider_stats[provider]["calls"] += 1
-                provider_stats[provider]["cost"] += cost
-                provider_stats[provider]["tokens_in"] += tokens_in
-                provider_stats[provider]["tokens_out"] += tokens_out
-
-                # Aggregate by model (for LLM providers)
-                if model:
-                    if model not in model_stats:
-                        model_stats[model] = {
-                            "calls": 0,
-                            "cost": 0.0,
-                            "tokens_in": 0,
-                            "tokens_out": 0,
-                        }
-                    model_stats[model]["calls"] += 1
-                    model_stats[model]["cost"] += cost
-                    model_stats[model]["tokens_in"] += tokens_in
-                    model_stats[model]["tokens_out"] += tokens_out
-
-                # Track both actual and potential costs
-                total_cost_potential += cost
-                if provider not in free_tier_providers:
-                    total_cost_actual += cost
-                total_calls += 1
-                total_input_tokens += tokens_in
-                total_output_tokens += tokens_out
-
-            # Build the table
-            lines = [
-                "",
-                "╔════════════════════════════════════════════════════════════════════════════════════════════╗",
-                f"║                              COST SUMMARY: {poster_id[:8]}                                      ║",
-                "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
-            ]
-
-            # Model breakdown first (this is where the real detail is)
-            if model_stats:
-                lines.append(
-                    "║  MODEL BREAKDOWN (LLM Calls)                                                           ║"
-                )
-                lines.append(
-                    "╠════════════════════════════════════════╤═══════╤════════════╤════════════╤════════════╣"
-                )
-                lines.append(
-                    "║ Model                                  │ Calls │  Input Tok │ Output Tok │       Cost ║"
-                )
-                lines.append(
-                    "╠════════════════════════════════════════╪═══════╪════════════╪════════════╪════════════╣"
-                )
-
-                for model, stats in sorted(
-                    model_stats.items(), key=lambda x: x[1]["cost"], reverse=True
-                ):
-                    calls = stats["calls"]
-                    tokens_in = stats["tokens_in"]
-                    tokens_out = stats["tokens_out"]
-                    cost = stats["cost"]
-
-                    model_col_width = 38
-                    model_display = (
-                        model[-model_col_width:] if len(model) > model_col_width else model
-                    )
-
-                    lines.append(
-                        f"║ {model_display:<{model_col_width}} │ {calls:>5} │ {tokens_in:>10,} │ {tokens_out:>10,} │ ${cost:>9.4f} ║"
-                    )
-
-                lines.append(
-                    "╠════════════════════════════════════════╧═══════╧════════════╧════════════╧════════════╣"
-                )
-
-            # Provider summary
-            lines.append(
-                "║  PROVIDER SUMMARY                                                                      ║"
-            )
-            lines.append(
-                "╠══════════════════════════╤═══════╤════════════╤════════════╤════════════════════════════╣"
-            )
-            lines.append(
-                "║ Provider                 │ Calls │  Input Tok │ Output Tok │ Cost                       ║"
-            )
-            lines.append(
-                "╠══════════════════════════╪═══════╪════════════╪════════════╪════════════════════════════╣"
-            )
-
-            # Sort providers by cost (descending)
-            sorted_providers = sorted(
-                provider_stats.items(), key=lambda x: x[1]["cost"], reverse=True
-            )
-
-            for provider, stats in sorted_providers:
-                calls = stats["calls"]
-                tokens_in = stats["tokens_in"]
-                tokens_out = stats["tokens_out"]
-                cost = stats["cost"]
-
-                # Format tokens (show - if no tokens)
-                tok_in_str = f"{tokens_in:,}" if tokens_in > 0 else "-"
-                tok_out_str = f"{tokens_out:,}" if tokens_out > 0 else "-"
-
-                if provider in free_tier_providers:
-                    if cost > 0:
-                        cost_str = f"$0.00* (w/o free: ${cost:.4f})"
-                    else:
-                        cost_str = "$0.00*  (free tier)"
-                else:
-                    cost_str = f"${cost:.6f}"
-
-                lines.append(
-                    f"║ {provider:<24} │ {calls:>5} │ {tok_in_str:>10} │ {tok_out_str:>10} │ {cost_str:<26} ║"
-                )
-
-            # Footer with totals
-            lines.append(
-                "╠══════════════════════════╧═══════╧════════════╧════════════╧════════════════════════════╣"
-            )
-            total_line = f"TOTAL: {total_calls} calls │ {total_input_tokens:,} input │ {total_output_tokens:,} output │ ${total_cost_actual:.6f}"
-            lines.append(f"║ {total_line:<88} ║")
-            # Show potential cost if there's a difference (free tier providers have tracked costs)
-            if total_cost_potential > total_cost_actual:
-                potential_line = f"(without free tier: ${total_cost_potential:.6f})"
-                lines.append(f"║ {potential_line:<88} ║")
-            lines.append(
-                "╠════════════════════════════════════════════════════════════════════════════════════════════╣"
-            )
-            lines.append(
-                "║ * Free at current volume - would cost more at scale (see 'w/o free' for paid rates)      ║"
-            )
-            lines.append(
-                "╚════════════════════════════════════════════════════════════════════════════════════════════╝"
-            )
-
-            # Log each line
+            lines = self.cost_formatter.format(rows)
             for line in lines:
                 logger.info(line)
 

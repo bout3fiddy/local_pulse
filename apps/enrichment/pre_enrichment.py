@@ -40,15 +40,14 @@ from datetime import date, datetime
 from typing import Any, Optional
 
 import asyncpg
-from dateutil import parser as dateutil_parser
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.enrichment.prompts.vision_prompt import build_vision_prompt
+from apps.enrichment.repositories import EventRepository, PosterRepository
 from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
-from apps.enrichment.utils.pricing_utils import normalize_pricing
 from apps.shared.constants import (
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
@@ -199,6 +198,10 @@ class PreEnrichmentProcessor:
         """
         self.db_pool = db_pool
         self.config = config
+
+        # Initialize repositories (DRY - shared with deep_enrichment)
+        self.poster_repo = PosterRepository(db_pool)
+        self.event_repo = EventRepository(db_pool)
 
         # Initialize components
         self.image_ingestor = ImageIngestor(
@@ -452,18 +455,12 @@ class PreEnrichmentProcessor:
 
             # Step 9: Update status to 'enriched' (Stage 2 produces 80% value - preview card ready)
             # Stage 3 (deep enrichment) is optional polish - can run later without blocking frontend
-            await self._update_poster_status(poster_id, "enriched")
+            await self.poster_repo.update_status(poster_id, "enriched")
 
             # Step 9: Flush cost metrics to database
             logger.info("💰 Step 9: Flushing cost metrics to database...")
-            try:
-                cost_tracker = get_global_cost_tracker()
-                async with self.db_pool.acquire() as conn:
-                    await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
-                logger.info("✅ Cost metrics flushed to database")
-            except Exception as e:
-                # SAFE TO CONTINUE: Cost tracking failure shouldn't block enrichment
-                logger.error(f"⚠️  Failed to flush cost metrics: {e}", exc_info=True)
+            cost_tracker = get_global_cost_tracker()
+            await self.poster_repo.flush_cost_metrics(poster_id, run_id, stage, cost_tracker)
 
             logger.info(f"✅ Pre-enrichment complete: {processing_time:.2f}s")
 
@@ -1857,347 +1854,6 @@ class PreEnrichmentProcessor:
 
         logger.debug(f"📝 Registered event type: {event_type}")
 
-    async def _store_events_from_vision(self, poster_id: str, events: list[dict[str, Any]]) -> None:
-        """
-        Store extracted events from vision_analysis to events table.
-
-        Events are extracted in Stage 2 (pre-enrichment) and stored as JSONB
-        in vision_analysis.extracted_events. This method persists them to the
-        events table for frontend queries.
-
-        Maps vision prompt keys (datetime, datetimes) to database columns
-        (event_datetime, event_datetimes).
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param events: List of event dicts from vision analysis
-        @type events: List[Dict[str, Any]]
-        """
-        if not events:
-            logger.warning(f"No events to store for poster_id={poster_id}")
-            return
-
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            # Delete existing events for this poster (idempotency)
-            await conn.execute("DELETE FROM events WHERE poster_id = $1", poster_id)
-
-            # Insert new events
-            for event in events:
-                # Map vision prompt key 'datetime' to database column 'event_datetime'
-                # Also handle 'event_datetime' from website parser
-                event_datetime = event.get("datetime") or event.get("event_datetime")
-                if event_datetime:
-                    if isinstance(event_datetime, str):
-                        try:
-                            event_datetime = dateutil_parser.isoparse(event_datetime)
-                        except (ValueError, TypeError) as e:
-                            # SAFE TO CONTINUE: Invalid datetime string is set to None.
-                            # The event can still be stored without a datetime - other fields (title, description, etc.)
-                            # are sufficient for the frontend to display the event.
-                            logger.warning(
-                                f"Failed to parse event_datetime: {event_datetime}, error: {e}"
-                            )
-                            event_datetime = None
-                    # If already a datetime object, use it directly
-                    elif hasattr(event_datetime, "isoformat"):
-                        pass  # Already a datetime object
-                    else:
-                        logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
-                        event_datetime = None
-
-                    # Normalize to next occurrence - find the next time this month+day occurs
-                    # This handles LLM year inference errors cleanly
-                    if event_datetime:
-                        event_datetime = normalize_event_date_to_next_occurrence(event_datetime)
-                else:
-                    event_datetime = None
-
-                # Map vision prompt key 'datetimes' to database column 'event_datetimes'
-                event_datetimes = event.get("datetimes", []) or event.get("event_datetimes", [])
-                parsed_datetimes = []
-                if event_datetimes:
-                    for dt_str in event_datetimes:
-                        try:
-                            if isinstance(dt_str, str):
-                                dt = dateutil_parser.isoparse(dt_str)
-                            else:
-                                dt = dt_str
-
-                            # Normalize to next occurrence - find the next time this month+day occurs
-                            dt = normalize_event_date_to_next_occurrence(dt)
-                            parsed_datetimes.append(dt)
-                        except (ValueError, TypeError) as e:
-                            # SAFE TO CONTINUE: Invalid datetime strings in array are skipped.
-                            # We continue processing other valid datetimes rather than failing the entire event.
-                            logger.warning(
-                                f"Failed to parse event_datetime in array: {dt_str}, error: {e}"
-                            )
-                            continue
-
-                # If we have a single event_datetime but no parsed_datetimes, add it
-                if event_datetime and not parsed_datetimes:
-                    parsed_datetimes = [event_datetime]
-
-                # CRITICAL: Sort dates chronologically before storing
-                # This ensures dates are always in correct order regardless of LLM output order
-                if parsed_datetimes:
-                    parsed_datetimes = sorted(parsed_datetimes)
-
-                # Determine if this is a multi-day event
-                is_multi_day = len(parsed_datetimes) > 1
-
-                # Cap at 5 dates to prevent spam
-                datetimes_to_store = parsed_datetimes[:5] if parsed_datetimes else []
-
-                # Handle pricing - ensure it's a dict and normalize
-                pricing = event.get("pricing", {})
-                if isinstance(pricing, str):
-                    # If pricing is a string, wrap it in details field
-                    pricing = {"details": pricing}
-                elif isinstance(pricing, list):
-                    # If pricing is an array, try to parse it
-                    import re
-
-                    prices = []
-                    for price_str in pricing:
-                        if isinstance(price_str, str):
-                            match = re.search(r"([€$£]?)\s*(\d+\.?\d*)", price_str)
-                            if match:
-                                prices.append(float(match.group(2)))
-                    if prices:
-                        currency_map = {"€": "EUR", "$": "USD", "£": "GBP"}
-                        currency_symbol = re.search(r"([€$£])", pricing[0] if pricing else "€")
-                        currency = currency_map.get(
-                            currency_symbol.group(1) if currency_symbol else "€", "EUR"
-                        )
-                        if len(prices) == 1:
-                            pricing = {
-                                "amount": prices[0],
-                                "currency": currency,
-                                "details": " | ".join(pricing),
-                            }
-                        else:
-                            pricing = {
-                                "min": min(prices),
-                                "max": max(prices),
-                                "currency": currency,
-                                "details": " | ".join(pricing),
-                            }
-                    else:
-                        # Convert list to details string
-                        details_parts = [str(p) if isinstance(p, str) else str(p) for p in pricing]
-                        pricing = {"details": " | ".join(details_parts)}
-                elif not isinstance(pricing, dict):
-                    pricing = {}
-
-                # Normalize pricing to remove null values before storing
-                pricing = normalize_pricing(pricing)
-
-                # Get schedule (DATE strings only) and time_info separately
-                schedule = event.get("schedule", [])
-                time_info = event.get("time_info", [])
-
-                # Prepare common event data
-                title = event.get("title", "Untitled Event")
-                description = event.get("description", "")
-                location = event.get("location", "")
-                performers = event.get("performers", [])
-                is_recurring = event.get("is_recurring", False)
-                recurrence_pattern = event.get("recurrence_pattern", None)
-                is_series = event.get("is_series", False)
-                series_name = event.get("series_name", None)
-
-                if is_multi_day and datetimes_to_store:
-                    # Create one event record per date (max 5)
-                    for dt in datetimes_to_store:
-                        # Create schedule string for this specific date
-                        schedule_for_date = [dt.strftime("%A, %d %B %Y")]
-
-                        await conn.execute(
-                            """
-                                INSERT INTO events (
-                                    poster_id, title, description, schedule,
-                                    event_datetime, event_datetimes,
-                                    location, performers, pricing,
-                                    is_recurring, recurrence_pattern, is_multi_day,
-                                    is_series_instance, series_name
-                                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-                            """,
-                            poster_id,
-                            title,
-                            description,
-                            schedule_for_date,
-                            dt,  # Individual date for this event record
-                            [
-                                dt
-                            ],  # Store only this record's date (not full list) to avoid redundancy
-                            location,
-                            performers,
-                            json.dumps(pricing),
-                            is_recurring,
-                            recurrence_pattern,
-                            True,  # noqa: FBT003 - SQL parameter must be positional
-                            is_series,
-                            series_name,
-                        )
-                else:
-                    # Single date - use existing logic
-                    # If time_info exists but schedule doesn't have dates, try to extract date from event_datetime
-                    if time_info and not schedule and event_datetime:
-                        from datetime import datetime
-
-                        if isinstance(event_datetime, datetime):
-                            # Format as human-readable date
-                            schedule = [event_datetime.strftime("%A, %d %B %Y")]
-
-                    # Use event_datetime if available, otherwise use first from parsed_datetimes
-                    single_datetime = (
-                        event_datetime
-                        if event_datetime
-                        else (datetimes_to_store[0] if datetimes_to_store else None)
-                    )
-
-                    await conn.execute(
-                        """
-                            INSERT INTO events (
-                                poster_id, title, description, schedule,
-                                event_datetime, event_datetimes,
-                                location, performers, pricing,
-                                is_recurring, recurrence_pattern, is_multi_day,
-                                is_series_instance, series_name
-                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-                        """,
-                        poster_id,
-                        title,
-                        description,
-                        schedule,
-                        single_datetime,
-                        parsed_datetimes if parsed_datetimes else None,
-                        location,
-                        performers,
-                        json.dumps(pricing),
-                        is_recurring,
-                        recurrence_pattern,
-                        False,  # noqa: FBT003 - SQL parameter must be positional
-                        is_series,
-                        series_name,
-                    )
-
-        # Count total event records created (may be more than len(events) if multi-day)
-        async with self.db_pool.acquire() as conn:
-            count = await conn.fetchval(
-                "SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id
-            )
-        logger.info(
-            f"💾 Stored {count} event record(s) for poster_id={poster_id} (from {len(events)} extracted event(s))"
-        )
-
-    async def _update_poster_status(self, poster_id: str, status: str) -> None:
-        """
-        Update poster status in database.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param status: New status value
-        @type status: str
-        """
-        query = """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-
-        logger.info(f"✅ Poster status updated to: {status}")
-
-    async def _link_events_to_series(
-        self, poster_id: str, events: list[dict[str, Any]], venue_entity: Optional[dict[str, Any]]
-    ) -> None:
-        """
-        Link events to existing series or create new series_id.
-
-        Checks if events are marked as series and links them to existing series
-        by matching series_name and venue. If no existing series found, creates
-        a new series_id.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param events: List of event dicts from vision analysis
-        @type events: List[Dict[str, Any]]
-        @param venue_entity: Venue entity dict (if available)
-        @type venue_entity: Optional[Dict[str, Any]]
-        """
-        if not events:
-            return
-
-        async with self.db_pool.acquire() as conn:
-            for event in events:
-                is_series = event.get("is_series", False)
-                series_name = event.get("series_name")
-
-                if not is_series or not series_name:
-                    continue
-
-                # Get venue name for matching
-                venue_name = None
-                if venue_entity:
-                    venue_name = venue_entity.get("name")
-
-                # Check if series exists (same series_name at same venue)
-                existing_series = None
-                if venue_name:
-                    existing_series = await conn.fetchrow(
-                        """
-                        SELECT series_id FROM events e
-                        JOIN entities ent ON e.poster_id = ent.poster_id
-                        WHERE e.series_name = $1
-                        AND ent.entity_type = 'venue'
-                        AND LOWER(ent.name) = LOWER($2)
-                        AND e.series_id IS NOT NULL
-                        AND e.poster_id != $3
-                        LIMIT 1
-                    """,
-                        series_name,
-                        venue_name,
-                        poster_id,
-                    )
-
-                # If no match by venue, try matching by series_name only (fuzzy match)
-                if not existing_series:
-                    existing_series = await conn.fetchrow(
-                        """
-                        SELECT series_id FROM events
-                        WHERE series_name = $1
-                        AND series_id IS NOT NULL
-                        AND poster_id != $2
-                        LIMIT 1
-                    """,
-                        series_name,
-                        poster_id,
-                    )
-
-                # Get or create series_id
-                if existing_series:
-                    series_id = existing_series["series_id"]
-                    logger.info(
-                        f"🔗 Linking to existing series: {series_name} (series_id: {series_id})"
-                    )
-                else:
-                    import uuid
-
-                    series_id = uuid.uuid4()
-                    logger.info(f"🔗 Creating new series: {series_name} (series_id: {series_id})")
-
-                # Update all events for this poster with the series_id
-                await conn.execute(
-                    """
-                    UPDATE events
-                    SET series_id = $1, is_series_instance = TRUE
-                    WHERE poster_id = $2 AND series_name = $3
-                """,
-                    series_id,
-                    poster_id,
-                    series_name,
-                )
+    # NOTE: _store_events_from_vision removed - use self.event_repo.store_events() instead
+    # NOTE: _update_poster_status removed - use self.poster_repo.update_status() instead
+    # NOTE: _link_events_to_series removed - use self.event_repo.link_events_to_series() instead

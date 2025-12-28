@@ -113,31 +113,45 @@ async def get_combined_processor() -> CombinedProcessor:
     return _combined_processor
 
 
-# ============================================================================
-# Supabase Authentication
-# ============================================================================
-
-
-def _get_allowed_emails() -> list[str]:
+class EmailWhitelistService:
     """
-    Get list of allowed email addresses for upload access.
+    Service for managing upload email whitelist.
 
-    Reads from UPLOAD_ALLOWED_EMAILS environment variable (JSON array)
-    or from Secret Manager.
-
-    SECURITY: This function implements fail-secure behavior. If the whitelist
-    cannot be loaded for any reason (Secret Manager unavailable, parse error,
-    misconfiguration), it returns an empty list. The caller (verify_upload_token)
-    then denies ALL uploads when the whitelist is empty. This ensures we fail
-    closed rather than accidentally allowing unauthorized access.
-
-    @rtype: List[str]
-    @return: List of allowed email addresses (lowercase), empty list on any error
+    Loads allowed emails from environment variable or Secret Manager.
+    Implements fail-secure: returns empty list on any error.
     """
-    emails_json = os.getenv("UPLOAD_ALLOWED_EMAILS")
 
-    if not emails_json:
-        # Try Secret Manager
+    def __init__(self) -> None:
+        self._cached_emails: list[str] | None = None
+
+    def get_allowed_emails(self) -> list[str]:
+        """
+        Get list of allowed email addresses for upload access.
+
+        SECURITY: Fail-secure behavior - returns empty list on any error,
+        which causes authorization to deny all uploads.
+        """
+        if self._cached_emails is not None:
+            return self._cached_emails
+
+        self._cached_emails = self._load_emails()
+        return self._cached_emails
+
+    def _load_emails(self) -> list[str]:
+        """Load emails from environment or Secret Manager."""
+        emails_json = os.getenv("UPLOAD_ALLOWED_EMAILS")
+
+        if not emails_json:
+            emails_json = self._load_from_secret_manager()
+
+        if not emails_json:
+            logger.warning("⚠️  UPLOAD_ALLOWED_EMAILS not configured - uploads disabled")
+            return []
+
+        return self._parse_emails(emails_json)
+
+    def _load_from_secret_manager(self) -> str | None:
+        """Attempt to load emails from GCP Secret Manager."""
         try:
             from google.cloud import secretmanager
 
@@ -147,59 +161,63 @@ def _get_allowed_emails() -> list[str]:
             )
             secret_name = f"projects/{project_id}/secrets/UPLOAD_ALLOWED_EMAILS/versions/latest"
             response = client.access_secret_version(request={"name": secret_name})
-            emails_json = response.payload.data.decode("UTF-8")
             logger.info("✅ Loaded allowed emails from Secret Manager")
+            return response.payload.data.decode("UTF-8")
         except Exception as e:
-            # SAFE TO CONTINUE: Fail-secure - returning empty list causes verify_upload_token
-            # to deny all uploads. We log the error for debugging but don't crash the service.
-            # This handles: Secret Manager unavailable, secret doesn't exist, permission denied.
             logger.warning(f"⚠️  Could not load UPLOAD_ALLOWED_EMAILS from Secret Manager: {e}")
-            return []
+            return None
 
-    if not emails_json:
-        logger.warning("⚠️  UPLOAD_ALLOWED_EMAILS not configured - uploads disabled")
-        return []
-
-    # Try JSON array first, then fall back to comma-separated
-    try:
-        emails = json.loads(emails_json)
-        if isinstance(emails, list):
-            return [email.lower().strip() for email in emails if email]
-        else:
+    def _parse_emails(self, emails_json: str) -> list[str]:
+        """Parse emails from JSON array or comma-separated string."""
+        try:
+            emails = json.loads(emails_json)
+            if isinstance(emails, list):
+                return [email.lower().strip() for email in emails if email]
             logger.error("❌ UPLOAD_ALLOWED_EMAILS must be a JSON array or comma-separated list")
             return []
-    except json.JSONDecodeError:
-        # Not valid JSON - try comma-separated format
-        # Strip brackets in case user wrote [email1,email2] without quotes
-        cleaned = emails_json.strip().strip("[]")
-        if "," in cleaned or "@" in cleaned:
-            emails = [e.strip().lower() for e in cleaned.split(",") if e.strip() and "@" in e]
-            if emails:
-                return emails
-        logger.error("❌ Failed to parse UPLOAD_ALLOWED_EMAILS")
-        return []
+        except json.JSONDecodeError:
+            cleaned = emails_json.strip().strip("[]")
+            if "," in cleaned or "@" in cleaned:
+                emails = [e.strip().lower() for e in cleaned.split(",") if e.strip() and "@" in e]
+                if emails:
+                    return emails
+            logger.error("❌ Failed to parse UPLOAD_ALLOWED_EMAILS")
+            return []
+
+    def is_email_allowed(self, email: str) -> bool:
+        """Check if an email is in the whitelist."""
+        allowed = self.get_allowed_emails()
+        return email.lower().strip() in allowed
+
+    def clear_cache(self) -> None:
+        """Clear cached emails (useful for testing)."""
+        self._cached_emails = None
 
 
-async def verify_upload_token(
+_email_whitelist_service = EmailWhitelistService()
+
+
+def get_email_whitelist_service() -> EmailWhitelistService:
+    """Dependency injection for EmailWhitelistService."""
+    return _email_whitelist_service
+
+
+async def authenticate_token(
     authorization: Optional[str] = Header(None, alias="Authorization"),
 ) -> str:
     """
-    Verify Supabase JWT token from Authorization header for upload access.
+    Authenticate Supabase JWT token and return verified email.
 
-    Expected format: "Bearer <jwt_token>"
-
-    Verifies the token with Supabase and checks if the email is in the whitelist.
+    This only performs authentication (who are you?), not authorization (what can you do?).
 
     @param authorization: Authorization header value
-    @rtype: str
     @return: Verified user email address
-    @raises HTTPException: If token is missing, invalid, or user not authorized
+    @raises HTTPException: If token is missing or invalid
     """
     if not authorization:
         logger.warning("❌ Missing Authorization header")
         raise HTTPException(status_code=401, detail="Missing Authorization header")
 
-    # Extract token from "Bearer <token>"
     parts = authorization.split(" ")
     if len(parts) != BEARER_TOKEN_PARTS or parts[0].lower() != "bearer":
         logger.warning("❌ Invalid Authorization header format")
@@ -210,16 +228,13 @@ async def verify_upload_token(
     token = parts[1]
 
     try:
-        # Verify token with Supabase
         from apps.shared.supabase_client import get_supabase_client
 
         supabase = get_supabase_client()
-
-        logger.debug(f"🔍 Verifying token (length: {len(token) if token else 0})")
         response = supabase.auth.get_user(token)
 
         if not response.user:
-            logger.warning("❌ Invalid or expired token - response.user is None")
+            logger.warning("❌ Invalid or expired token")
             raise HTTPException(status_code=401, detail="Invalid or expired token")
 
         email = response.user.email
@@ -227,31 +242,9 @@ async def verify_upload_token(
             logger.warning("❌ Token missing email claim")
             raise HTTPException(status_code=401, detail="Token missing email claim")
 
-        email = email.lower().strip()
-
-        # In LOCAL_MODE, bypass email whitelist
-        if os.getenv("LOCAL_MODE") == "true":
-            return email
-
-        # Check email whitelist
-        allowed_emails = _get_allowed_emails()
-
-        if not allowed_emails:
-            logger.error("❌ No allowed emails configured - denying all uploads")
-            raise HTTPException(
-                status_code=403, detail="Upload feature is not configured. Contact administrator."
-            )
-
-        if email not in allowed_emails:
-            logger.warning("❌ Upload denied: email not in whitelist")
-            raise HTTPException(
-                status_code=403, detail="Your email is not authorized to upload posters."
-            )
-
-        return email
+        return email.lower().strip()
 
     except HTTPException:
-        # Re-raise HTTP exceptions as-is
         raise
     except Exception as e:
         logger.error(f"❌ Token verification failed: {e}", exc_info=True)
@@ -260,5 +253,47 @@ async def verify_upload_token(
         ) from e
 
 
-# Alias for backwards compatibility (routes may still use verify_firebase_token)
+def authorize_upload(
+    email: str,
+    whitelist_service: EmailWhitelistService | None = None,
+) -> None:
+    """
+    Check if authenticated user is authorized to upload.
+
+    @param email: Authenticated user's email
+    @param whitelist_service: Optional service override for testing
+    @raises HTTPException: If user is not authorized
+    """
+    if os.getenv("LOCAL_MODE") == "true":
+        return
+
+    service = whitelist_service or _email_whitelist_service
+    allowed_emails = service.get_allowed_emails()
+
+    if not allowed_emails:
+        logger.error("❌ No allowed emails configured - denying all uploads")
+        raise HTTPException(
+            status_code=403, detail="Upload feature is not configured. Contact administrator."
+        )
+
+    if email not in allowed_emails:
+        logger.warning("❌ Upload denied: email not in whitelist")
+        raise HTTPException(
+            status_code=403, detail="Your email is not authorized to upload posters."
+        )
+
+
+async def verify_upload_token(
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+) -> str:
+    """
+    Verify Supabase JWT token and check upload authorization.
+
+    Combines authentication and authorization for backwards compatibility.
+    """
+    email = await authenticate_token(authorization)
+    authorize_upload(email)
+    return email
+
+
 verify_firebase_token = verify_upload_token
