@@ -1,0 +1,158 @@
+"""
+GCP Secret Manager Utilities
+
+Provides centralized secret management for all services.
+Eliminates duplicated _get_secret_from_gcp() functions across the codebase.
+
+Features:
+- Automatic environment detection (Cloud Run vs local)
+- Fallback to environment variables and .env files
+- Caching to avoid repeated API calls
+- Consistent error handling
+
+@summary: GCP Secret Manager client and utilities
+"""
+
+import logging
+import os
+from functools import lru_cache
+from typing import Optional
+
+from apps.shared.environment import get_gcp_project_id, is_cloud_run
+
+logger = logging.getLogger(__name__)
+
+# Cache for loaded secrets to avoid repeated API calls
+_secret_cache: dict[str, str] = {}
+
+
+def _get_secret_from_gcp(secret_name: str, project_id: Optional[str] = None) -> Optional[str]:
+    """
+    Fetch secret from Google Cloud Secret Manager.
+
+    @param secret_name: Name of the secret in Secret Manager
+    @type secret_name: str
+    @param project_id: GCP project ID (defaults to environment detection)
+    @type project_id: Optional[str]
+    @return: Secret value or None if not found
+    @rtype: Optional[str]
+    """
+    # Check cache first
+    cache_key = f"{project_id or 'default'}:{secret_name}"
+    if cache_key in _secret_cache:
+        return _secret_cache[cache_key]
+
+    try:
+        from google.cloud import secretmanager
+
+        client = secretmanager.SecretManagerServiceClient()
+        project = project_id or get_gcp_project_id()
+        name = f"projects/{project}/secrets/{secret_name}/versions/latest"
+
+        response = client.access_secret_version(request={"name": name})
+        secret_value = response.payload.data.decode("UTF-8")
+
+        # Cache the result
+        _secret_cache[cache_key] = secret_value
+
+        logger.debug(f"Loaded secret '{secret_name}' from Secret Manager")
+        return secret_value
+
+    except Exception as e:
+        logger.debug(f"Secret '{secret_name}' not in Secret Manager: {e}")
+        return None
+
+
+def _load_dotenv_once() -> None:
+    """Load .env file once (idempotent)."""
+    if getattr(_load_dotenv_once, "_loaded", False):
+        return
+
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+        _load_dotenv_once._loaded = True  # type: ignore[attr-defined]
+        logger.debug("Loaded .env file")
+    except ImportError:
+        # dotenv not installed is fine - we're in Cloud Run
+        pass
+    except Exception as e:
+        logger.debug(f"Failed to load .env file: {e}")
+
+
+def get_secret(
+    secret_name: str,
+    env_var_name: Optional[str] = None,
+    *,
+    required: bool = False,
+) -> Optional[str]:
+    """
+    Get secret value with automatic environment detection.
+
+    Priority:
+    1. Environment variable (if already set)
+    2. Google Secret Manager (if running in Cloud Run)
+    3. .env file (if running locally)
+
+    @param secret_name: Name of the secret in Secret Manager
+    @type secret_name: str
+    @param env_var_name: Name of environment variable (defaults to secret_name)
+    @type env_var_name: Optional[str]
+    @param required: If True, raises ValueError when secret not found
+    @type required: bool
+    @return: Secret value or None
+    @rtype: Optional[str]
+    @raises ValueError: If required=True and secret not found
+
+    Example:
+        >>> api_key = get_secret("OPENROUTER_API_KEY")
+        >>> db_url = get_secret("DATABASE_URL", required=True)
+    """
+    if env_var_name is None:
+        env_var_name = secret_name
+
+    # Check if already set in environment
+    value = os.getenv(env_var_name)
+    if value:
+        return value
+
+    # Detect environment and fetch accordingly
+    if is_cloud_run():
+        value = _get_secret_from_gcp(secret_name)
+    else:
+        # Running locally - load from .env
+        _load_dotenv_once()
+        value = os.getenv(env_var_name)
+
+    if required and not value:
+        raise ValueError(
+            f"Required secret '{secret_name}' not found. "
+            f"Set {env_var_name} in environment or GCP Secret Manager."
+        )
+
+    return value
+
+
+@lru_cache(maxsize=1)
+def get_database_url() -> str:
+    """
+    Get database URL from environment or Secret Manager.
+
+    @return: PostgreSQL connection string
+    @rtype: str
+    @raises ValueError: If database URL not found
+    """
+    url = get_secret("SUPABASE_DATABASE_URL", required=True)
+    return url  # type: ignore[return-value]
+
+
+def clear_secret_cache() -> None:
+    """
+    Clear the secret cache.
+
+    Useful for testing or when secrets need to be reloaded.
+    """
+    global _secret_cache
+    _secret_cache = {}
+    get_database_url.cache_clear()

@@ -34,18 +34,16 @@ import os
 import secrets
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request
 
 from apps.enrichment.config import load_config
 from apps.enrichment.main import EnrichmentWorker
-from apps.shared.sentry_config import init_sentry
+from apps.shared.fastapi_app import configure_logging, create_app
+
+# Configure logging with standardized format
+configure_logging()
 
 logger = logging.getLogger(__name__)
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
 
 
 def _get_pubsub_service_account() -> str:
@@ -164,14 +162,12 @@ async def verify_pubsub_token(
         raise HTTPException(status_code=401, detail="Invalid Pub/Sub token") from e
 
 
-# Initialize Sentry for error tracking and performance monitoring
-init_sentry(service_name="enrichment-worker")
-
-# Create FastAPI app
-app = FastAPI(
+# Create FastAPI app with Sentry
+app = create_app(
     title="Enrichment Pipeline API",
     description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and PulseScript compilation",
     version="3.0.0",
+    service_name="enrichment-worker",
 )
 
 # Global worker instance

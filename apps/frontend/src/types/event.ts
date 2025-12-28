@@ -190,10 +190,13 @@ export interface FilterOptions {
 
 /**
  * Paginated events response from GET /api/events.
+ * 
+ * Uses cursor-based pagination with has_more flag.
+ * count = number of events in current response (not total in database).
  */
 export interface EventsResponse {
   events: EventSummary[];
-  total: number;
+  count: number;
   has_more: boolean;
 }
 

@@ -46,10 +46,40 @@ from urllib.parse import urlparse
 
 import requests
 
+from apps.shared.environment import is_cloud_run
+
 logger = logging.getLogger(__name__)
 
-# Allow localhost URLs in local development (set ALLOW_LOCAL_URLS=true)
-ALLOW_LOCAL_URLS = os.environ.get("ALLOW_LOCAL_URLS", "").lower() in ("true", "1", "yes")
+
+def _is_local_urls_allowed() -> bool:
+    """
+    Check if localhost URLs should be allowed.
+
+    SECURITY: This is ONLY allowed when BOTH conditions are met:
+    1. ALLOW_LOCAL_URLS environment variable is explicitly set to true
+    2. NOT running in Cloud Run (production)
+
+    This defense-in-depth approach ensures that even if ALLOW_LOCAL_URLS is
+    accidentally set in production, the flag is ignored in Cloud Run.
+
+    @return: True if localhost URLs should be allowed (local dev only)
+    """
+    env_allows_local = os.environ.get("ALLOW_LOCAL_URLS", "").lower() in ("true", "1", "yes")
+
+    # CRITICAL: Never allow localhost in production (Cloud Run)
+    if is_cloud_run():
+        if env_allows_local:
+            logger.warning(
+                "SECURITY: ALLOW_LOCAL_URLS is set but ignored in Cloud Run. "
+                "Localhost URLs are ALWAYS blocked in production."
+            )
+        return False
+
+    return env_allows_local
+
+
+# Evaluate once at module load (cached by is_cloud_run)
+ALLOW_LOCAL_URLS = _is_local_urls_allowed()
 
 # Blocked IP networks (RFC 1918 private, loopback, link-local, cloud metadata)
 BLOCKED_IP_NETWORKS = [
