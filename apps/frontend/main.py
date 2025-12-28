@@ -422,10 +422,12 @@ async def get_spa_events(
     @return: JSON with events array, total count, and has_more flag
     """
     try:
-        # Fetch enough events to cover offset + page + has_more check
-        # (get_all_events doesn't support offset, so we fetch more and slice)
+        # Fetch ALL matching events (no DB limit) because we need to sort in Python
+        # before pagination. The DB orders by event_datetime DESC, but we need
+        # upcoming events first (ASC) then past events (DESC). Applying a DB limit
+        # before Python sorting would return incorrect results for non-first pages.
         events = await db.get_all_events(
-            limit=offset + limit + 1,
+            limit=10000,  # High limit to get all matching events
             city=city,
             event_type=event_type,
             genre=genre,
@@ -433,16 +435,17 @@ async def get_spa_events(
             date_bucket=date_bucket,
         )
 
-        # Sort events: upcoming first, then past
+        # Sort events: upcoming first (ascending), then past (descending)
         events = sort_events_by_recency(events)
 
-        # Slice to get the correct page (offset to offset+limit+1)
-        events = events[offset : offset + limit + 1]
+        # Now paginate the correctly sorted list
+        page_events = events[offset : offset + limit + 1]
 
         # Check if there are more events beyond this page
-        has_more = len(events) > limit
+        has_more = len(page_events) > limit
         if has_more:
-            events = events[:limit]
+            page_events = page_events[:limit]
+        events = page_events
 
         # Serialize events for JSON response
         events_json = []
@@ -470,7 +473,7 @@ async def get_spa_events(
                     "event_datetime": event.event_datetime.isoformat()
                     if event.event_datetime
                     else None,
-                    "event_datetimes": [dt.isoformat() for dt in event.event_datetimes]
+                    "event_datetimes": [dt.isoformat() for dt in event.event_datetimes if dt]
                     if event.event_datetimes
                     else None,
                     "location": event.location,
@@ -633,7 +636,9 @@ async def get_spa_event_detail(poster_id: str):
                 "event_datetime": event_detail.event.event_datetime.isoformat()
                 if event_detail.event.event_datetime
                 else None,
-                "event_datetimes": [dt.isoformat() for dt in event_detail.event.event_datetimes]
+                "event_datetimes": [
+                    dt.isoformat() for dt in event_detail.event.event_datetimes if dt
+                ]
                 if event_detail.event.event_datetimes
                 else None,
                 "location": event_detail.event.location,
