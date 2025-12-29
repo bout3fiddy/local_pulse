@@ -31,6 +31,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+import httpx
 import requests
 from dotenv import load_dotenv
 
@@ -338,6 +339,44 @@ class OpenRouterClient:
 
         return parsed.content
 
+    async def generate_text_async(
+        self,
+        query: str,
+        max_tokens: int | None = None,
+        temperature: float = 0.7,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> str:
+        """
+        Generate text response using OpenRouter API asynchronously.
+
+        @param query: Input text query for generation
+        @param max_tokens: Maximum tokens to generate (None = no limit)
+        @param temperature: Sampling temperature (0.0 to 1.0)
+        @param poster_id: Optional poster ID for cost tracking
+        @param run_id: Optional run ID for cost tracking
+        @param stage: Optional stage name for cost tracking
+        @return: Generated text response
+        @raises OpenRouterAPIError: If API request fails
+        """
+        if not query or not query.strip():
+            logger.warning("Empty query provided to generate_text_async")
+            return ""
+
+        logger.info(f"Generating text with model {self.model} for query: {query[:50]}...")
+
+        response_data = await self._make_request_async(query, max_tokens, temperature)
+        parsed = self._response_parser.parse(response_data)
+        self._track_cost(parsed, max_tokens, temperature, poster_id, run_id, stage)
+
+        logger.info(
+            f"Successfully generated {len(parsed.content)} characters "
+            f"(tokens: {parsed.input_tokens} input + {parsed.output_tokens} output)"
+        )
+
+        return parsed.content
+
     def _make_request(
         self,
         query: str,
@@ -384,6 +423,56 @@ class OpenRouterClient:
             raise OpenRouterAPIError(error_msg) from e
 
         except json.JSONDecodeError as e:
+            error_msg = f"Invalid JSON response from API: {e}"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
+
+    async def _make_request_async(
+        self,
+        query: str,
+        max_tokens: int | None,
+        temperature: float,
+    ) -> dict[str, Any]:
+        """
+        Make async HTTP request to OpenRouter API.
+
+        @param query: Input text query
+        @param max_tokens: Maximum tokens to generate
+        @param temperature: Sampling temperature
+        @return: Raw API response data
+        @raises OpenRouterAPIError: If request fails
+        """
+        headers = self._request_builder.build_headers()
+        payload = self._request_builder.build_payload(query, self.model, max_tokens, temperature)
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
+                    OPENROUTER_API_URL,
+                    headers=headers,
+                    json=payload,
+                )
+
+            if response.status_code != HTTP_OK:
+                error_msg = (
+                    f"API request failed with status {response.status_code}: {response.text}"
+                )
+                logger.error(error_msg)
+                raise OpenRouterAPIError(error_msg)
+
+            return response.json()
+
+        except httpx.TimeoutException:
+            error_msg = f"API request timeout ({self.timeout}s)"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from None
+
+        except httpx.RequestError as e:
+            error_msg = f"API request failed: {e}"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
+
+        except ValueError as e:
             error_msg = f"Invalid JSON response from API: {e}"
             logger.error(error_msg)
             raise OpenRouterAPIError(error_msg) from e

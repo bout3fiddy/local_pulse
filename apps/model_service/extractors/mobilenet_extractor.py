@@ -135,6 +135,13 @@ class MobileNetExtractor:
 
         start_time = time.time()
 
+        if isinstance(image_source, str) and not image_source.strip():
+            raise ValueError("Image path cannot be empty")
+        if isinstance(image_source, bytes) and not image_source:
+            raise ValueError("Image bytes cannot be empty")
+        if isinstance(image_source, BytesIO) and image_source.getbuffer().nbytes == 0:
+            raise ValueError("Image buffer is empty")
+
         try:
             # Load image from various sources
             if isinstance(image_source, str):

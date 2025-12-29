@@ -57,22 +57,19 @@ class TestGCSStorageBackendInit:
             assert backend.client is mock_gcs_client
             mock_gcs_client.bucket.assert_called_once_with("test-bucket")
 
-    def test_gcs_storage_init_creates_default_client(self, mock_storage_module: MagicMock) -> None:
+    def test_gcs_storage_init_creates_default_client(self) -> None:
         """Test initialization creates default client when none provided."""
         mock_client = MagicMock()
-        mock_storage_module.Client.return_value = mock_client
+        mock_bucket = MagicMock()
+        mock_client.bucket.return_value = mock_bucket
 
-        with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
-            # Clear any cached import
-            if "apps.ingestion.core.gcs_storage" in sys.modules:
-                del sys.modules["apps.ingestion.core.gcs_storage"]
-
+        with patch("google.cloud.storage.Client", return_value=mock_client) as mock_client_class:
             from apps.ingestion.core.gcs_storage import GCSStorageBackend
 
             backend = GCSStorageBackend(bucket_name="test-bucket")
 
             assert backend.bucket_name == "test-bucket"
-            mock_storage_module.Client.assert_called_once()
+            mock_client_class.assert_called_once()
             mock_client.bucket.assert_called_once_with("test-bucket")
 
 

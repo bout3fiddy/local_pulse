@@ -5,7 +5,9 @@ Tests the strategy-driven LLM consolidation of multi-provider enrichment results
 """
 
 import json
-from unittest.mock import Mock
+from collections.abc import Awaitable
+from typing import Any, cast
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -24,7 +26,7 @@ EXPECTED_CALL_COUNT_WITH_FALLBACK = 2
 def mock_openrouter_client() -> Mock:
     """Create a mock OpenRouter client."""
     mock = Mock()
-    mock.generate_text = Mock(return_value="")
+    mock.generate_text_async = AsyncMock(return_value="")
     return mock
 
 
@@ -46,7 +48,7 @@ def consolidator(
 
 
 @pytest.fixture
-def sample_vision_context() -> dict:
+def sample_vision_context() -> dict[str, Any]:
     """Sample vision context from vision analysis."""
     return {
         "overall_theme": "Underground electronic music event",
@@ -59,7 +61,7 @@ def sample_vision_context() -> dict:
 
 
 @pytest.fixture
-def sample_raw_enrichment() -> dict:
+def sample_raw_enrichment() -> dict[str, Any]:
     """Sample raw enrichment results from providers."""
     return {
         "spotify": {
@@ -84,7 +86,7 @@ def sample_raw_enrichment() -> dict:
 
 
 @pytest.fixture
-def sample_entity() -> dict:
+def sample_entity() -> dict[str, Any]:
     """Sample entity with enrichment data."""
     return {
         "name": "Test Artist",
@@ -104,7 +106,7 @@ def sample_entity() -> dict:
 
 
 @pytest.fixture
-def relevant_consolidation_result() -> dict:
+def relevant_consolidation_result() -> dict[str, Any]:
     """Sample successful consolidation result."""
     return {
         "is_relevant": True,
@@ -125,7 +127,7 @@ def relevant_consolidation_result() -> dict:
 
 
 @pytest.fixture
-def irrelevant_consolidation_result() -> dict:
+def irrelevant_consolidation_result() -> dict[str, Any]:
     """Sample rejected consolidation result (wrong domain)."""
     return {
         "is_relevant": False,
@@ -143,28 +145,33 @@ def irrelevant_consolidation_result() -> dict:
 # =============================================================================
 
 
-def test_consolidate_enrichment_returns_relevant_entity(
+async def test_consolidate_enrichment_returns_relevant_entity(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
-    sample_raw_enrichment: dict,
-    relevant_consolidation_result: dict,
+    sample_vision_context: dict[str, Any],
+    sample_raw_enrichment: dict[str, Any],
+    relevant_consolidation_result: dict[str, Any],
 ) -> None:
     """Test that consolidate_enrichment returns properly structured relevant entity."""
     # Arrange
-    mock_openrouter_client.generate_text.return_value = json.dumps(relevant_consolidation_result)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(
+        relevant_consolidation_result
+    )
     mock_response_parser.parse_consolidation_response.return_value = relevant_consolidation_result
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Test Artist",
-        entity_type="performer",
-        entity_confidence=0.95,
-        vision_context=sample_vision_context,
-        raw_enrichment_results=sample_raw_enrichment,
-        poster_text="TEST ARTIST LIVE",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Test Artist",
+            entity_type="performer",
+            entity_confidence=0.95,
+            vision_context=sample_vision_context,
+            raw_enrichment_results={},
+            poster_text="TEST",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -172,19 +179,19 @@ def test_consolidate_enrichment_returns_relevant_entity(
     assert result["confidence"] == EXPECTED_CONFIDENCE_RELEVANT
     assert "consolidated_description" in result
     assert result["domain_match"] == "music"
-    mock_openrouter_client.generate_text.assert_called_once()
+    mock_openrouter_client.generate_text_async.assert_called_once()
 
 
-def test_consolidate_enrichment_rejects_wrong_domain(
+async def test_consolidate_enrichment_rejects_wrong_domain(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
-    irrelevant_consolidation_result: dict,
+    sample_vision_context: dict[str, Any],
+    irrelevant_consolidation_result: dict[str, Any],
 ) -> None:
     """Test that consolidate_enrichment correctly rejects wrong-domain data."""
     # Arrange
-    wrong_domain_enrichment = {
+    wrong_domain_enrichment: dict[str, Any] = {
         "spotify": None,
         "web_search": {
             "results": [
@@ -197,31 +204,36 @@ def test_consolidate_enrichment_rejects_wrong_domain(
         },
         "google_places": None,
     }
-    mock_openrouter_client.generate_text.return_value = json.dumps(irrelevant_consolidation_result)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(
+        irrelevant_consolidation_result
+    )
     mock_response_parser.parse_consolidation_response.return_value = irrelevant_consolidation_result
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="PFAS",
-        entity_type="performer",
-        entity_confidence=0.7,
-        vision_context=sample_vision_context,
-        raw_enrichment_results=wrong_domain_enrichment,
-        poster_text="PFAS LIVE AT CLUB",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="PFAS",
+            entity_type="performer",
+            entity_confidence=0.7,
+            vision_context=sample_vision_context,
+            raw_enrichment_results=wrong_domain_enrichment,
+            poster_text="PFAS LIVE AT CLUB",
+            context_document="",
+        ),
     )
 
     # Assert
     assert result["is_relevant"] is False
     assert result["domain_match"] == "wrong_domain"
-    assert "chemical" in result["rejection_reason"].lower()
+    assert "chemical" in str(result["rejection_reason"]).lower()
 
 
-def test_consolidate_enrichment_validates_spotify_name_match(
+async def test_consolidate_enrichment_validates_spotify_name_match(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
+    sample_vision_context: dict[str, Any],
 ) -> None:
     """Test that consolidate_enrichment rejects mismatched Spotify artist names."""
     # Arrange
@@ -247,18 +259,21 @@ def test_consolidate_enrichment_validates_spotify_name_match(
         "rejection_reason": None,
         "domain_match": "music",
     }
-    mock_openrouter_client.generate_text.return_value = json.dumps(spotify_rejected_result)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(spotify_rejected_result)
     mock_response_parser.parse_consolidation_response.return_value = spotify_rejected_result
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Local DJ",
-        entity_type="performer",
-        entity_confidence=0.85,
-        vision_context=sample_vision_context,
-        raw_enrichment_results=mismatched_enrichment,
-        poster_text="LOCAL DJ",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Local DJ",
+            entity_type="performer",
+            entity_confidence=0.85,
+            vision_context=sample_vision_context,
+            raw_enrichment_results=mismatched_enrichment,
+            poster_text="LOCAL DJ",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -271,11 +286,11 @@ def test_consolidate_enrichment_validates_spotify_name_match(
 # =============================================================================
 
 
-def test_consolidate_and_screen_batch_filters_irrelevant(
+async def test_consolidate_and_screen_batch_filters_irrelevant(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
+    sample_vision_context: dict[str, Any],
 ) -> None:
     """Test that batch consolidation filters out irrelevant entities."""
     # Arrange
@@ -317,12 +332,14 @@ def test_consolidate_and_screen_batch_filters_irrelevant(
         },
     ]
 
-    mock_openrouter_client.generate_text.return_value = json.dumps(batch_response)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(batch_response)
 
     # Mock parse_batch_consolidation_response to return merged entities
-    def mock_parse_batch(response: str, original_entities: list) -> list:
+    def mock_parse_batch(
+        response: str, original_entities: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         parsed = json.loads(response)
-        result = []
+        result: list[dict[str, Any]] = []
         for item in parsed:
             idx = item.get("index")
             if idx is not None and 0 <= idx < len(original_entities):
@@ -333,12 +350,15 @@ def test_consolidate_and_screen_batch_filters_irrelevant(
     mock_response_parser.parse_batch_consolidation_response.side_effect = mock_parse_batch
 
     # Act
-    result = consolidator.consolidate_and_screen_batch(
-        entities=entities,
-        vision_context=sample_vision_context,
-        events=events,
-        poster_text="MUSIC FESTIVAL",
-        context_document="",
+    result = await cast(
+        Awaitable[list[dict[str, Any]]],
+        consolidator.consolidate_and_screen_batch(
+            entities=entities,
+            vision_context=sample_vision_context,
+            events=events,
+            poster_text="MUSIC FESTIVAL",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -347,18 +367,21 @@ def test_consolidate_and_screen_batch_filters_irrelevant(
     assert result[0]["is_relevant"] is True
 
 
-def test_consolidate_and_screen_batch_empty_entities(
+async def test_consolidate_and_screen_batch_empty_entities(
     consolidator: EnrichmentConsolidator,
-    sample_vision_context: dict,
+    sample_vision_context: dict[str, Any],
 ) -> None:
     """Test that batch consolidation returns empty list for empty input."""
     # Act
-    result = consolidator.consolidate_and_screen_batch(
-        entities=[],
-        vision_context=sample_vision_context,
-        events=[],
-        poster_text="",
-        context_document="",
+    result = await cast(
+        Awaitable[list[dict[str, Any]]],
+        consolidator.consolidate_and_screen_batch(
+            entities=[],
+            vision_context=sample_vision_context,
+            events=[],
+            poster_text="",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -370,24 +393,27 @@ def test_consolidate_and_screen_batch_empty_entities(
 # =============================================================================
 
 
-def test_consolidate_fallback_on_llm_failure(
+async def test_consolidate_fallback_on_llm_failure(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
-    sample_vision_context: dict,
-    sample_raw_enrichment: dict,
+    sample_vision_context: dict[str, Any],
+    sample_raw_enrichment: dict[str, Any],
 ) -> None:
     """Test that consolidation falls back gracefully when LLM call fails."""
-    mock_openrouter_client.generate_text.side_effect = Exception("API timeout")
+    mock_openrouter_client.generate_text_async.side_effect = Exception("API timeout")
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Test Artist",
-        entity_type="performer",
-        entity_confidence=0.95,
-        vision_context=sample_vision_context,
-        raw_enrichment_results=sample_raw_enrichment,
-        poster_text="TEST",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Test Artist",
+            entity_type="performer",
+            entity_confidence=0.95,
+            vision_context=sample_vision_context,
+            raw_enrichment_results=sample_raw_enrichment,
+            poster_text="TEST",
+            context_document="",
+        ),
     )
 
     # Assert - should return error fallback structure
@@ -397,29 +423,32 @@ def test_consolidate_fallback_on_llm_failure(
     assert result["domain_match"] == "error"
 
 
-def test_consolidate_fallback_on_parse_error(
+async def test_consolidate_fallback_on_parse_error(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
-    sample_raw_enrichment: dict,
+    sample_vision_context: dict[str, Any],
+    sample_raw_enrichment: dict[str, Any],
 ) -> None:
     """Test that consolidation falls back when response parsing fails."""
     # Arrange
-    mock_openrouter_client.generate_text.return_value = "invalid response"
+    mock_openrouter_client.generate_text_async.return_value = "invalid response"
     mock_response_parser.parse_consolidation_response.side_effect = ResponseParseError(
         "No JSON found"
     )
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Test Artist",
-        entity_type="performer",
-        entity_confidence=0.95,
-        vision_context=sample_vision_context,
-        raw_enrichment_results=sample_raw_enrichment,
-        poster_text="TEST",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Test Artist",
+            entity_type="performer",
+            entity_confidence=0.95,
+            vision_context=sample_vision_context,
+            raw_enrichment_results=sample_raw_enrichment,
+            poster_text="TEST",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -455,11 +484,11 @@ def test_error_fallback_returns_not_relevant(
 # =============================================================================
 
 
-def test_batch_consolidation_falls_back_to_individual_on_error(
+async def test_batch_consolidation_falls_back_to_individual_on_error(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
+    sample_vision_context: dict[str, Any],
 ) -> None:
     """Test that batch consolidation falls back to individual processing on error."""
     # Arrange
@@ -476,7 +505,7 @@ def test_batch_consolidation_falls_back_to_individual_on_error(
     # First call (batch) fails, second call (individual fallback) succeeds
     call_count = [0]
 
-    def generate_text_side_effect(*_args, **_kwargs):
+    def generate_text_async_side_effect(*_args: object, **_kwargs: object) -> str:
         call_count[0] += 1
         if call_count[0] == 1:
             raise Exception("Batch processing failed")
@@ -492,7 +521,7 @@ def test_batch_consolidation_falls_back_to_individual_on_error(
             }
         )
 
-    mock_openrouter_client.generate_text.side_effect = generate_text_side_effect
+    mock_openrouter_client.generate_text_async.side_effect = generate_text_async_side_effect
 
     # Setup parser for individual fallback
     mock_response_parser.parse_consolidation_response.return_value = {
@@ -505,12 +534,15 @@ def test_batch_consolidation_falls_back_to_individual_on_error(
     }
 
     # Act
-    result = consolidator.consolidate_and_screen_batch(
-        entities=entities,
-        vision_context=sample_vision_context,
-        events=events,
-        poster_text="TEST",
-        context_document="",
+    result = await cast(
+        Awaitable[list[dict[str, Any]]],
+        consolidator.consolidate_and_screen_batch(
+            entities=entities,
+            vision_context=sample_vision_context,
+            events=events,
+            poster_text="TEST",
+            context_document="",
+        ),
     )
 
     assert len(result) == 1
@@ -523,11 +555,11 @@ def test_batch_consolidation_falls_back_to_individual_on_error(
 # =============================================================================
 
 
-def test_consolidate_enrichment_with_empty_raw_results(
+async def test_consolidate_enrichment_with_empty_raw_results(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    sample_vision_context: dict,
+    sample_vision_context: dict[str, Any],
 ) -> None:
     """Test consolidation handles empty enrichment results gracefully."""
     # Arrange
@@ -540,18 +572,21 @@ def test_consolidate_enrichment_with_empty_raw_results(
         "rejection_reason": "No enrichment data available",
         "domain_match": "unknown",
     }
-    mock_openrouter_client.generate_text.return_value = json.dumps(empty_result)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(empty_result)
     mock_response_parser.parse_consolidation_response.return_value = empty_result
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Unknown Entity",
-        entity_type="performer",
-        entity_confidence=0.5,
-        vision_context=sample_vision_context,
-        raw_enrichment_results={},
-        poster_text="",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Test Artist",
+            entity_type="performer",
+            entity_confidence=0.95,
+            vision_context=sample_vision_context,
+            raw_enrichment_results={},
+            poster_text="TEST",
+            context_document="",
+        ),
     )
 
     # Assert
@@ -559,29 +594,34 @@ def test_consolidate_enrichment_with_empty_raw_results(
     assert result["filtered_data"] == {}
 
 
-def test_consolidate_enrichment_with_minimal_vision_context(
+async def test_consolidate_enrichment_with_minimal_vision_context(
     consolidator: EnrichmentConsolidator,
     mock_openrouter_client: Mock,
     mock_response_parser: Mock,
-    relevant_consolidation_result: dict,
+    relevant_consolidation_result: dict[str, Any],
 ) -> None:
     """Test consolidation works with minimal vision context."""
     # Arrange
     minimal_context = {}  # Empty context
-    mock_openrouter_client.generate_text.return_value = json.dumps(relevant_consolidation_result)
+    mock_openrouter_client.generate_text_async.return_value = json.dumps(
+        relevant_consolidation_result
+    )
     mock_response_parser.parse_consolidation_response.return_value = relevant_consolidation_result
 
     # Act
-    result = consolidator.consolidate_enrichment(
-        entity_name="Artist",
-        entity_type="performer",
-        entity_confidence=0.9,
-        vision_context=minimal_context,
-        raw_enrichment_results={"spotify": {"genres": ["rock"]}},
-        poster_text="",
-        context_document="",
+    result = await cast(
+        Awaitable[dict[str, Any]],
+        consolidator.consolidate_enrichment(
+            entity_name="Artist",
+            entity_type="performer",
+            entity_confidence=0.9,
+            vision_context=minimal_context,
+            raw_enrichment_results={"spotify": {"genres": ["rock"]}},
+            poster_text="",
+            context_document="",
+        ),
     )
 
     # Assert
     assert result["is_relevant"] is True
-    mock_openrouter_client.generate_text.assert_called_once()
+    mock_openrouter_client.generate_text_async.assert_called_once()

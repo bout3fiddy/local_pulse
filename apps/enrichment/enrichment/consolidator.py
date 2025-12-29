@@ -20,7 +20,7 @@ Design:
 
 import json
 import logging
-from typing import Any
+from typing import Any, TypeAlias
 
 from apps.enrichment.config import CONSOLIDATION_TEMPERATURE
 from apps.enrichment.core.openrouter import OpenRouterClient
@@ -38,6 +38,9 @@ from apps.enrichment.utils.prompt_builder import (
 
 logger = logging.getLogger(__name__)
 
+JsonValue: TypeAlias = Any
+JsonObject: TypeAlias = dict[str, JsonValue]
+JsonObjectList: TypeAlias = list[JsonObject]
 
 CONSOLIDATION_PROMPT = """
 You are consolidating enrichment data for an entity from an event poster.
@@ -180,20 +183,20 @@ class EnrichmentConsolidator:
         @param response_parser: Response parser for LLM outputs (injectable for DIP compliance)
         @type response_parser: Optional[ResponseParser]
         """
-        self.llm = openrouter_client or OpenRouterClient()
-        self.response_parser = response_parser or ResponseParser()
+        self.llm: OpenRouterClient = openrouter_client or OpenRouterClient()
+        self.response_parser: ResponseParser = response_parser or ResponseParser()
         logger.info("Enrichment consolidator initialized")
 
-    def consolidate_enrichment(
+    async def consolidate_enrichment(
         self,
         entity_name: str,
         entity_type: str,
         entity_confidence: float,
-        vision_context: dict[str, Any],
-        raw_enrichment_results: dict[str, Any],
+        vision_context: JsonObject,
+        raw_enrichment_results: JsonObject,
         poster_text: str = "",
         context_document: str = "",
-    ) -> dict[str, Any]:
+    ) -> JsonObject:
         """
         Use strategy-specific prompts and LLM to consolidate and filter enrichment results.
 
@@ -232,7 +235,11 @@ class EnrichmentConsolidator:
 
         try:
             # Call LLM and parse response
-            consolidated = self._call_llm_and_parse(prompt, entity_name, raw_enrichment_results)
+            consolidated = await self._call_llm_and_parse(
+                prompt,
+                entity_name,
+                raw_enrichment_results,
+            )
             self._log_consolidation_result(entity_name, consolidated)
             return consolidated
 
@@ -341,9 +348,9 @@ Return JSON with:
 }}
 """
 
-    def _call_llm_and_parse(
-        self, prompt: str, entity_name: str, raw_results: dict[str, Any]
-    ) -> dict[str, Any]:
+    async def _call_llm_and_parse(
+        self, prompt: str, entity_name: str, raw_results: JsonObject
+    ) -> JsonObject:
         """
         Call LLM with prompt and parse the response.
 
@@ -352,9 +359,9 @@ Return JSON with:
         @param entity_name: Entity name for logging
         @type entity_name: str
         @param raw_results: Raw enrichment results for fallback
-        @type raw_results: dict[str, Any]
+        @type raw_results: JsonObject
         @return: Parsed consolidation result
-        @rtype: dict[str, Any]
+        @rtype: JsonObject
         """
         prompt_length = len(prompt)
         max_prompt_chars = 500_000  # ~125K tokens, well under 1M token limit
@@ -370,21 +377,21 @@ Return JSON with:
             f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)"
         )
 
-        response = self.llm.generate_text(
+        response = await self.llm.generate_text_async(
             prompt,
             temperature=CONSOLIDATION_TEMPERATURE,
         )
 
         return self._parse_consolidation_response(response, entity_name, raw_results)
 
-    def _log_consolidation_result(self, entity_name: str, consolidated: dict[str, Any]) -> None:
+    def _log_consolidation_result(self, entity_name: str, consolidated: JsonObject) -> None:
         """
         Log the result of consolidation.
 
         @param entity_name: Entity name
         @type entity_name: str
         @param consolidated: Consolidation result
-        @type consolidated: dict[str, Any]
+        @type consolidated: JsonObject
         """
         if consolidated.get("is_relevant"):
             logger.info(
@@ -398,8 +405,8 @@ Return JSON with:
             )
 
     def _parse_consolidation_response(
-        self, response: str, entity_name: str, raw_results: dict[str, Any]
-    ) -> dict[str, Any]:
+        self, response: str, entity_name: str, raw_results: JsonObject
+    ) -> JsonObject:
         """
         Parse LLM consolidation response.
 
@@ -418,14 +425,14 @@ Return JSON with:
             logger.warning(f"Failed to parse consolidation for {entity_name}: {e}")
             return self._error_fallback(entity_name, raw_results, str(e))
 
-    def consolidate_and_screen_batch(
+    async def consolidate_and_screen_batch(
         self,
-        entities: list[dict[str, Any]],
-        vision_context: dict[str, Any],
-        events: list[dict[str, Any]],
+        entities: JsonObjectList,
+        vision_context: JsonObject,
+        events: JsonObjectList,
         poster_text: str,
         context_document: str,
-    ) -> list[dict[str, Any]]:
+    ) -> JsonObjectList:
         """
         Consolidate and screen ALL entities in a single LLM call.
 
@@ -463,26 +470,39 @@ Return JSON with:
 
         try:
             # Call LLM and process response
-            return self._call_batch_llm_and_filter(
-                prompt, entities, vision_context, poster_text, context_document
+            return await self._call_batch_llm_and_filter(
+                prompt,
+                entities,
+                vision_context,
+                poster_text,
+                context_document,
             )
 
         except Exception as e:
             logger.error(f"Batch consolidation failed: {e}", exc_info=True)
-            return self._batch_fallback(entities, vision_context, poster_text, context_document)
+            return await self._batch_fallback(
+                entities,
+                vision_context,
+                poster_text,
+                context_document,
+            )
 
-    def _build_entity_summaries(self, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _build_entity_summaries(self, entities: JsonObjectList) -> JsonObjectList:
         """
         Build entity summaries for batch processing.
 
         @param entities: List of entities with raw enrichment data
-        @type entities: list[dict[str, Any]]
+        @type entities: JsonObjectList
         @return: List of entity summary dicts
-        @rtype: list[dict[str, Any]]
+        @rtype: JsonObjectList
         """
-        summaries = []
+        summaries: list[dict[str, object]] = []
         for i, entity in enumerate(entities):
-            raw_results = entity.get("raw_enrichment_results", {})
+            raw_results_value = entity.get("raw_enrichment_results")
+            if isinstance(raw_results_value, dict):
+                raw_results: dict[str, object] = raw_results_value
+            else:
+                raw_results = {}
             enrichment_data = EnrichmentData.from_dict(raw_results)
 
             summaries.append(
@@ -501,22 +521,22 @@ Return JSON with:
 
     def _build_batch_prompt(
         self,
-        entities: list[dict[str, Any]],
+        entities: JsonObjectList,
         ctx: VisionContext,
         content: TruncatedContent,
-        events: list[dict[str, Any]],
+        events: JsonObjectList,
     ) -> str:
         """
         Build prompt for batch entity consolidation.
 
         @param entities: List of entities with raw enrichment data
-        @type entities: list[dict[str, Any]]
+        @type entities: JsonObjectList
         @param ctx: Vision context
         @type ctx: VisionContext
         @param content: Truncated content
         @type content: TruncatedContent
         @param events: List of events extracted from poster
-        @type events: list[dict[str, Any]]
+        @type events: JsonObjectList
         @return: Complete batch prompt string
         @rtype: str
         """
@@ -666,39 +686,43 @@ CRITICAL:
 - IMPORTANT: An entity can be relevant (is_relevant=true) even if Spotify data is rejected - only exclude Spotify, not the whole entity
 """
 
-    def _call_batch_llm_and_filter(
+    async def _call_batch_llm_and_filter(
         self,
         prompt: str,
-        entities: list[dict[str, Any]],
-        vision_context: dict[str, Any],
+        entities: JsonObjectList,
+        vision_context: JsonObject,
         poster_text: str,
         context_document: str,
-    ) -> list[dict[str, Any]]:
+    ) -> JsonObjectList:
         """
         Call LLM for batch consolidation and filter to relevant entities.
 
         @param prompt: The batch prompt
         @type prompt: str
         @param entities: Original entities list
-        @type entities: list[dict[str, Any]]
+        @type entities: JsonObjectList
         @param vision_context: Vision context for fallback
-        @type vision_context: dict[str, Any]
+        @type vision_context: JsonObject
         @param poster_text: Poster text for fallback
         @type poster_text: str
         @param context_document: Context document for fallback
         @type context_document: str
         @return: List of relevant consolidated entities
-        @rtype: list[dict[str, Any]]
+        @rtype: JsonObjectList
         """
         logger.info(f"Batch consolidating {len(entities)} entities (prompt: {len(prompt):,} chars)")
 
-        response = self.llm.generate_text(
+        response = await self.llm.generate_text_async(
             prompt,
             temperature=CONSOLIDATION_TEMPERATURE,
         )
 
-        consolidated_entities = self._parse_batch_response(
-            response, entities, vision_context, poster_text, context_document
+        consolidated_entities = await self._parse_batch_response(
+            response,
+            entities,
+            vision_context,
+            poster_text,
+            context_document,
         )
 
         relevant_entities = [
@@ -711,14 +735,14 @@ CRITICAL:
 
         return relevant_entities
 
-    def _parse_batch_response(
+    async def _parse_batch_response(
         self,
         response: str,
-        original_entities: list[dict[str, Any]],
-        vision_context: dict[str, Any],
+        original_entities: JsonObjectList,
+        vision_context: JsonObject,
         poster_text: str,
         context_document: str,
-    ) -> list[dict[str, Any]]:
+    ) -> JsonObjectList:
         """
         Parse LLM batch consolidation response.
 
@@ -741,17 +765,20 @@ CRITICAL:
             )
         except ResponseParseError as e:
             logger.warning(f"Failed to parse batch consolidation: {e}")
-            return self._batch_fallback(
-                original_entities, vision_context, poster_text, context_document
+            return await self._batch_fallback(
+                original_entities,
+                vision_context,
+                poster_text,
+                context_document,
             )
 
-    def _batch_fallback(
+    async def _batch_fallback(
         self,
-        entities: list[dict[str, Any]],
-        vision_context: dict[str, Any],
+        entities: JsonObjectList,
+        vision_context: JsonObject,
         poster_text: str,
         context_document: str,
-    ) -> list[dict[str, Any]]:
+    ) -> JsonObjectList:
         """
         Fallback to individual consolidation when batch fails.
 
@@ -767,25 +794,38 @@ CRITICAL:
         @rtype: List[Dict[str, Any]]
         """
         logger.warning("Falling back to individual consolidation")
-        results = []
+        results: list[dict[str, object]] = []
         for entity in entities:
-            consolidated = self.consolidate_enrichment(
-                entity_name=entity.get("name", ""),
-                entity_type=entity.get("entity_type", ""),
-                entity_confidence=entity.get("confidence", 0.9),
+            name_value = entity.get("name")
+            entity_name = name_value if isinstance(name_value, str) else ""
+            type_value = entity.get("entity_type")
+            entity_type = type_value if isinstance(type_value, str) else ""
+            confidence_value = entity.get("confidence")
+            entity_confidence = (
+                float(confidence_value) if isinstance(confidence_value, (int, float)) else 0.9
+            )
+            raw_results_value = entity.get("raw_enrichment_results")
+            raw_enrichment_results = (
+                raw_results_value if isinstance(raw_results_value, dict) else {}
+            )
+
+            consolidated = await self.consolidate_enrichment(
+                entity_name=entity_name,
+                entity_type=entity_type,
+                entity_confidence=entity_confidence,
                 vision_context=vision_context,
-                raw_enrichment_results=entity.get("raw_enrichment_results", {}),
+                raw_enrichment_results=raw_enrichment_results,
                 poster_text=poster_text,
                 context_document=context_document,
             )
             if consolidated.get("is_relevant", False):
-                merged = {**entity, **consolidated}
+                merged: dict[str, object] = {**dict(entity), **dict(consolidated)}
                 results.append(merged)
         return results
 
     def _error_fallback(
-        self, _entity_name: str, _raw_results: dict[str, Any], error_msg: str
-    ) -> dict[str, Any]:
+        self, _entity_name: str, _raw_results: JsonObject, error_msg: str
+    ) -> JsonObject:
         """
         Generate fallback result when consolidation fails.
 

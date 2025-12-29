@@ -491,6 +491,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             return content
 
         except Exception as e:
+            # Scraping is best-effort; proceed without context if it fails.
             logger.warning(f"   ⚠️  Batch scraping failed: {e}")
             return ""
 

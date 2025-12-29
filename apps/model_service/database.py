@@ -21,11 +21,25 @@ class SimilarityRepository:
     def __init__(self, pool: Pool):
         self._pool = pool
 
+    def _validate_embedding(self, embedding: np.ndarray, expected_dim: int | None) -> None:
+        if embedding.ndim != 1:
+            raise ValueError("Embedding must be a 1-dimensional vector")
+        if expected_dim is not None and embedding.shape[0] != expected_dim:
+            raise ValueError(
+                f"Embedding dimension mismatch: expected {expected_dim}, got {embedding.shape[0]}"
+            )
+        if embedding.dtype.kind != "f":
+            raise ValueError("Embedding dtype must be a floating type")
+        if not np.isfinite(embedding).all():
+            raise ValueError("Embedding contains non-finite values")
+
     async def find_similar_posters(
         self,
         embedding: np.ndarray,
         threshold: float = 0.90,
         top_n: int = 5,
+        *,
+        expected_dim: int | None = None,
     ) -> list[dict]:
         """
         Find similar posters using pgvector cosine similarity.
@@ -35,6 +49,8 @@ class SimilarityRepository:
         @param top_n: Maximum number of results
         @return: List of {poster_id, similarity, file_path} dicts
         """
+        self._validate_embedding(embedding, expected_dim)
+
         async with self._pool.acquire() as conn:
             await register_pgvector(conn)
 
@@ -91,11 +107,18 @@ class DatabaseManager:
         embedding: np.ndarray,
         threshold: float = 0.90,
         top_n: int = 5,
+        *,
+        expected_dim: int | None = None,
     ) -> list[dict]:
         """Find similar posters using pgvector cosine similarity."""
         if self._repository is None:
             raise RuntimeError("Database not initialized. Call initialize() first.")
-        return await self._repository.find_similar_posters(embedding, threshold, top_n)
+        return await self._repository.find_similar_posters(
+            embedding,
+            threshold,
+            top_n,
+            expected_dim=expected_dim,
+        )
 
     async def health_check(self) -> bool:
         """Check database connectivity."""

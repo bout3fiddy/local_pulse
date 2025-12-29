@@ -19,6 +19,7 @@ Key Changes (v2.0):
     - 960-dim embeddings (fits Supabase pgvector limit)
 """
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -48,6 +49,7 @@ logger = logging.getLogger(__name__)
 # Timeouts (configurable via environment variables)
 MODEL_SERVICE_TIMEOUT = float(os.getenv("MODEL_SERVICE_TIMEOUT", "60.0"))
 PUBSUB_TIMEOUT = float(os.getenv("PUBSUB_TIMEOUT", "2.0"))
+MAX_COST_SUMMARY_ROWS = 200
 MODEL_SERVICE_UPLOAD_FILENAME = "poster.jpg"
 MODEL_SERVICE_CONTENT_TYPE = "image/jpeg"
 
@@ -96,6 +98,7 @@ def publish_to_pubsub(poster_id: str) -> str | None:
         future = publisher.publish(topic_path, b"", poster_id=poster_id)
         return future.result(timeout=PUBSUB_TIMEOUT)
     except Exception as e:
+        # Publishing failures should not block ingestion; best-effort trigger.
         logger.warning(f"Pub/Sub publish failed: {e}")
         return None
 
@@ -289,7 +292,7 @@ class CombinedProcessor:
 
             logger.info("Step 2: Storing poster...")
             embedding_hash = hashlib.md5(embedding.tobytes(), usedforsecurity=False).hexdigest()[:8]
-            stored_path = self._store_poster(image_path, embedding_hash)
+            stored_path = await self._store_poster(image_path, embedding_hash)
             logger.info(f"Stored: {stored_path}")
 
             # Step 4: QR code detection (via model service)
@@ -410,7 +413,7 @@ class CombinedProcessor:
         """
         return f"{SITE_URL}/event/{poster_id}/"
 
-    def _store_poster(self, image_path: str, embedding_hash: str) -> str:
+    async def _store_poster(self, image_path: str, embedding_hash: str) -> str:
         """
         Store poster using configured backend.
 
@@ -423,7 +426,11 @@ class CombinedProcessor:
         filename = f"{timestamp}_{embedding_hash}{file_extension}"
         destination_key = f"{ACCEPTED_POSTERS_PREFIX}/{filename}"
 
-        return self.storage_backend.store_file(str(image_path), destination_key)
+        return await asyncio.to_thread(
+            self.storage_backend.store_file,
+            str(image_path),
+            destination_key,
+        )
 
     async def _store_to_database(
         self,
@@ -451,77 +458,49 @@ class CombinedProcessor:
         async with self.db_pool.acquire() as conn:
             await self._register_vector(conn)
 
-            # Check if poster with this text_hash already exists
-            existing_poster_id = await conn.fetchval(
-                "SELECT poster_id FROM posters WHERE text_hash = $1", text_hash
+            upsert_query = """
+                INSERT INTO posters (
+                    text_hash, file_path, processing_date, total_processing_time,
+                    vision_model, enrichment_providers, status,
+                    embedding_mobilenet, embedding_model, embedding_extracted_at,
+                    user_provided_urls, location_hint, extra_context, ticketing_url,
+                    region, website_url, uploaded_by
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                ON CONFLICT (text_hash) DO UPDATE SET
+                    file_path = EXCLUDED.file_path,
+                    embedding_mobilenet = EXCLUDED.embedding_mobilenet,
+                    embedding_model = EXCLUDED.embedding_model,
+                    embedding_extracted_at = EXCLUDED.embedding_extracted_at,
+                    user_provided_urls = EXCLUDED.user_provided_urls,
+                    location_hint = EXCLUDED.location_hint,
+                    extra_context = EXCLUDED.extra_context,
+                    ticketing_url = EXCLUDED.ticketing_url,
+                    status = EXCLUDED.status,
+                    uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
+                    updated_at = NOW()
+                RETURNING poster_id
+            """
+
+            poster_id = await conn.fetchval(
+                upsert_query,
+                text_hash,
+                stored_path,
+                datetime.now(),
+                time_interval,
+                STATUS_PENDING,
+                [],
+                STATUS_PENDING_PRE_ENRICHMENT,
+                embedding_list,
+                DEFAULT_EMBEDDING_MODEL,
+                datetime.now(),
+                metadata.user_provided_urls,
+                metadata.location_hint,
+                metadata.extra_context,
+                metadata.ticketing_url,
+                DEFAULT_REGION,
+                qr_url,
+                metadata.uploaded_by,
             )
-
-            if existing_poster_id:
-                logger.warning(
-                    f"Poster with text_hash exists (poster_id={existing_poster_id}), updating..."
-                )
-                poster_id = existing_poster_id
-
-                await conn.execute(
-                    """
-                    UPDATE posters SET
-                        file_path = $1,
-                        embedding_mobilenet = $2,
-                        embedding_model = $3,
-                        embedding_extracted_at = $4,
-                        user_provided_urls = $5,
-                        location_hint = $6,
-                        extra_context = $7,
-                        ticketing_url = $8,
-                        status = $9,
-                        uploaded_by = COALESCE($10, uploaded_by),
-                        updated_at = NOW()
-                    WHERE poster_id = $11
-                    """,
-                    stored_path,
-                    embedding_list,
-                    DEFAULT_EMBEDDING_MODEL,
-                    datetime.now(),
-                    metadata.user_provided_urls,
-                    metadata.location_hint,
-                    metadata.extra_context,
-                    metadata.ticketing_url,
-                    STATUS_PENDING_PRE_ENRICHMENT,
-                    metadata.uploaded_by,
-                    poster_id,
-                )
-            else:
-                poster_query = """
-                    INSERT INTO posters (
-                        text_hash, file_path, processing_date, total_processing_time,
-                        vision_model, enrichment_providers, status,
-                        embedding_mobilenet, embedding_model, embedding_extracted_at,
-                        user_provided_urls, location_hint, extra_context, ticketing_url,
-                        region, website_url, uploaded_by
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-                    RETURNING poster_id
-                """
-
-                poster_id = await conn.fetchval(
-                    poster_query,
-                    text_hash,
-                    stored_path,
-                    datetime.now(),
-                    time_interval,
-                    STATUS_PENDING,
-                    [],
-                    STATUS_PENDING_PRE_ENRICHMENT,
-                    embedding_list,
-                    DEFAULT_EMBEDDING_MODEL,
-                    datetime.now(),
-                    metadata.user_provided_urls,
-                    metadata.location_hint,
-                    metadata.extra_context,
-                    metadata.ticketing_url,
-                    DEFAULT_REGION,
-                    qr_url,
-                    metadata.uploaded_by,
-                )
 
         logger.info(f"Created/updated poster_id={poster_id}")
         return str(poster_id)
@@ -587,6 +566,7 @@ class CombinedProcessor:
             await self._run_deep_enrichment(poster_id, enrichment_config, PulseScriptCompiler)
 
         except Exception as e:
+            # Local-mode enrichment is best-effort; keep uploads responsive.
             logger.error(f"Failed to run enrichment pipeline: {e}")
 
     async def _run_deep_enrichment(
@@ -611,6 +591,7 @@ class CombinedProcessor:
             await self._log_cost_summary(poster_id)
 
         except Exception as e:
+            # Local-mode enrichment is best-effort; allow upstream flow to continue.
             logger.warning(f"Deep enrichment error: {e}")
 
     async def _run_pulse_compilation(
@@ -625,6 +606,7 @@ class CombinedProcessor:
             else:
                 logger.warning(f"Pulse compilation failed: {compile_result.error}")
         except Exception as e:
+            # Local-mode enrichment is best-effort; allow upload to complete.
             logger.warning(f"Pulse compilation error: {e}")
 
     def _publish_to_pubsub(self, poster_id: str) -> None:
@@ -655,8 +637,10 @@ class CombinedProcessor:
                     FROM api_call_metrics
                     WHERE poster_id = $1
                     ORDER BY created_at
+                    LIMIT $2
                     """,
                     poster_id,
+                    MAX_COST_SUMMARY_ROWS,
                 )
 
             if not rows:
@@ -668,4 +652,5 @@ class CombinedProcessor:
                 logger.info(line)
 
         except Exception as e:
+            # Cost summary logging should not fail the main pipeline.
             logger.warning(f"Failed to log cost summary: {e}")
