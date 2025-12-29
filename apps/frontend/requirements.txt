@@ -36,4 +36,3 @@ sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
 # Security - HTML sanitization for XSS prevention
 bleach>=6.0.0,<7.0.0
-

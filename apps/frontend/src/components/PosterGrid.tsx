@@ -13,7 +13,7 @@ interface PosterGridProps {
 
 /**
  * Responsive grid layout for poster cards.
- * 
+ *
  * Uses CSS Grid with auto-fill and minmax for responsive columns.
  * Shows skeleton cards while loading.
  */
@@ -47,23 +47,23 @@ export function EmptyState(props: EmptyStateProps) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
       <div class="size-20 mb-6 rounded-full bg-bg-tertiary flex items-center justify-center">
-        <svg 
-          class="size-10 text-fg-tertiary" 
-          fill="none" 
-          stroke="currentColor" 
+        <svg
+          class="size-10 text-fg-tertiary"
+          fill="none"
+          stroke="currentColor"
           viewBox="0 0 24 24"
         >
-          <path 
-            stroke-linecap="round" 
-            stroke-linejoin="round" 
-            stroke-width="1.5" 
-            d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M12 12h.01M12 14a2 2 0 100-4 2 2 0 000 4z" 
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M12 12h.01M12 14a2 2 0 100-4 2 2 0 000 4z"
           />
-          <path 
-            stroke-linecap="round" 
-            stroke-linejoin="round" 
-            stroke-width="1.5" 
-            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
           />
         </svg>
       </div>
@@ -87,17 +87,17 @@ export function ErrorState(props: { error: string; onRetry?: () => void }) {
   return (
     <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
       <div class="size-20 mb-6 rounded-full bg-accent-red/10 flex items-center justify-center">
-        <svg 
-          class="size-10 text-accent-red" 
-          fill="none" 
-          stroke="currentColor" 
+        <svg
+          class="size-10 text-accent-red"
+          fill="none"
+          stroke="currentColor"
           viewBox="0 0 24 24"
         >
-          <path 
-            stroke-linecap="round" 
-            stroke-linejoin="round" 
-            stroke-width="1.5" 
-            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" 
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
           />
         </svg>
       </div>

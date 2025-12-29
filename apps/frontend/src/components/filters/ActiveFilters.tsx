@@ -47,7 +47,7 @@ function formatFilterValue(key: keyof FilterState, value: string): string {
     };
     return dateLabels[value] ?? value;
   }
-  
+
   // Capitalize first letter
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -56,7 +56,7 @@ function ActiveFilters(props: ActiveFiltersProps) {
   const activeFilters = (): ActiveFilter[] => {
     const filters: ActiveFilter[] = [];
     const state = props.filters;
-    
+
     if (state.city) {
       filters.push({ key: 'city', label: formatFilterLabel('city'), value: formatFilterValue('city', state.city) });
     }
@@ -72,7 +72,7 @@ function ActiveFilters(props: ActiveFiltersProps) {
     if (state.date_bucket && state.date_bucket !== 'all') {
       filters.push({ key: 'date_bucket', label: formatFilterLabel('date_bucket'), value: formatFilterValue('date_bucket', state.date_bucket) });
     }
-    
+
     return filters;
   };
 
@@ -80,7 +80,7 @@ function ActiveFilters(props: ActiveFiltersProps) {
     <Show when={activeFilters().length > 0}>
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs text-fg-tertiary font-medium">Active:</span>
-        
+
         <For each={activeFilters()}>
           {(filter) => (
             <span class="inline-flex items-center gap-1 px-2 py-1 bg-accent-primary/10 border border-accent-primary/20 rounded text-xs text-accent-primary">
@@ -99,7 +99,7 @@ function ActiveFilters(props: ActiveFiltersProps) {
             </span>
           )}
         </For>
-        
+
         <Show when={activeFilters().length > 1}>
           <button
             type="button"

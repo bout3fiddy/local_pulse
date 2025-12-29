@@ -8,7 +8,7 @@ Tests JSON extraction from various LLM response formats including:
 - Edge cases: malformed JSON, empty responses
 
 Example Usage:
-    poetry run pytest tests/test_response_parser.py -v
+    uv run pytest tests/test_response_parser.py -v
 """
 
 import pytest

@@ -6,7 +6,7 @@ SET location_hint = 'Amsterdam, Netherlands'
 WHERE poster_id = '86fc06c2-b9cc-4052-94d3-cc0204cc7482';
 
 -- Verify the update
-SELECT 
+SELECT
     poster_id,
     location_hint,
     status,

@@ -3,23 +3,23 @@ import { PageContainer, PageHeader, Section } from '@/components/layout';
 function About() {
   return (
     <PageContainer maxWidth="3xl">
-      <PageHeader 
-        title="About Local Pulse" 
-        description="Discover what's happening in your city" 
+      <PageHeader
+        title="About Local Pulse"
+        description="Discover what's happening in your city"
       />
-      
+
       <div class="space-y-8">
         <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             What is Local Pulse?
           </h2>
           <p class="text-fg-secondary leading-relaxed">
-            Local Pulse is a platform for discovering events in your city. 
-            We aggregate event posters and provide detailed information about 
+            Local Pulse is a platform for discovering events in your city.
+            We aggregate event posters and provide detailed information about
             upcoming concerts, festivals, exhibitions, and more.
           </p>
         </Section>
-        
+
         <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             Features
@@ -31,7 +31,7 @@ function About() {
             <FeatureItem>Upload and share event posters</FeatureItem>
           </ul>
         </Section>
-        
+
         <Section>
           <h2 class="text-xl font-bold text-fg-primary mb-4">
             Technology

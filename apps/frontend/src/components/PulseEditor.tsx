@@ -18,7 +18,7 @@ function PulseEditor(props: PulseEditorProps) {
   const [saveStatus, setSaveStatus] = createSignal<SaveStatus>('idle');
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [hasChanges, setHasChanges] = createSignal(false);
-  
+
   let saveTimeout: number | undefined;
 
   const handleSave = async (value: string) => {
@@ -36,7 +36,7 @@ function PulseEditor(props: PulseEditorProps) {
       await savePulseScript(props.posterId, value, token);
       setSaveStatus('saved');
       setHasChanges(false);
-      
+
       setTimeout(() => {
         if (saveStatus() === 'saved') {
           setSaveStatus('idle');
@@ -86,14 +86,14 @@ function PulseEditor(props: PulseEditorProps) {
       case 'error':
         return { text: errorMessage() || 'ERROR', class: 'text-accent-red' };
       default:
-        return hasChanges() 
+        return hasChanges()
           ? { text: 'UNSAVED', class: 'text-fg-tertiary' }
           : { text: '', class: '' };
     }
   };
 
   return (
-    <div 
+    <div
       class="fixed inset-0 z-[200] bg-bg-primary flex flex-col"
       onKeyDown={handleKeyDown}
     >
@@ -111,7 +111,7 @@ function PulseEditor(props: PulseEditorProps) {
             PULSE SCRIPT EDITOR
           </h2>
         </div>
-        
+
         <div class="flex items-center gap-4">
           <Show when={statusDisplay().text}>
             <span class={`font-mono text-xs font-bold uppercase tracking-wider ${statusDisplay().class}`}>
@@ -161,8 +161,8 @@ function PulseEditor(props: PulseEditorProps) {
             </span>
           </div>
           <div class="flex-1 overflow-y-auto p-4 bg-bg-secondary">
-            <PulseScriptRenderer 
-              markdown={content()} 
+            <PulseScriptRenderer
+              markdown={content()}
               class="max-w-none"
             />
           </div>

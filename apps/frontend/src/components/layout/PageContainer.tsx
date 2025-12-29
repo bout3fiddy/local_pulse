@@ -23,7 +23,7 @@ const maxWidthClasses: Record<MaxWidth, string> = {
 
 function PageContainer(props: PageContainerProps): JSX.Element {
   const maxWidth = () => props.maxWidth ?? '7xl';
-  
+
   const classes = () => {
     const base = 'mx-auto px-4 py-8';
     const widthClass = maxWidthClasses[maxWidth()];

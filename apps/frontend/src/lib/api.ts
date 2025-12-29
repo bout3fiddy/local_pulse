@@ -1,6 +1,6 @@
 /**
  * API client wrapper for making authenticated requests.
- * 
+ *
  * Provides a simple interface for making API calls with automatic
  * error handling and JSON parsing.
  */
@@ -49,14 +49,14 @@ async function handleResponse<T>(response: Response): Promise<T> {
 export const api = {
   /**
    * Make a GET request to the API.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param options - Request options including headers and query params
    * @returns Parsed JSON response
    */
   async get<T>(path: string, options?: RequestOptions): Promise<T> {
     const url = new URL(path.startsWith('/api') ? path : `/api${path}`, window.location.origin);
-    
+
     if (options?.params) {
       Object.entries(options.params).forEach(([key, value]) => {
         url.searchParams.append(key, value);
@@ -76,7 +76,7 @@ export const api = {
 
   /**
    * Make a POST request to the API.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param body - Request body (will be JSON-stringified)
    * @param options - Request options including headers
@@ -100,7 +100,7 @@ export const api = {
 
   /**
    * Make a PUT request to the API.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param body - Request body (will be JSON-stringified)
    * @param options - Request options including headers
@@ -124,7 +124,7 @@ export const api = {
 
   /**
    * Make a PATCH request to the API.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param body - Request body (will be JSON-stringified)
    * @param options - Request options including headers
@@ -148,7 +148,7 @@ export const api = {
 
   /**
    * Make a DELETE request to the API.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param options - Request options including headers
    * @returns Parsed JSON response
@@ -169,7 +169,7 @@ export const api = {
 
   /**
    * Upload a file using multipart/form-data.
-   * 
+   *
    * @param path - API path (will be prefixed with /api)
    * @param formData - FormData object containing the file
    * @param options - Request options including headers (Content-Type will be set automatically)

@@ -35,9 +35,9 @@ function StepNavigation(props: StepNavigationProps): JSX.Element {
       <div class="flex gap-3">
         {props.extraButtons}
         <Show when={props.onNext}>
-          <Button 
-            variant="primary" 
-            onClick={props.onNext} 
+          <Button
+            variant="primary"
+            onClick={props.onNext}
             disabled={props.nextDisabled}
             loading={props.nextLoading}
           >

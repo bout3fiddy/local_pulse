@@ -1,7 +1,7 @@
 /**
  * Filter chips component for button-group style selection.
  * Used for event types, date buckets, and similar categorical filters.
- * 
+ *
  * Features:
  * - Horizontal scrollable on mobile
  * - Toggle selection (click again to deselect)
@@ -45,7 +45,7 @@ function FilterChips(props: FilterChipsProps) {
           {props.label}
         </label>
       </Show>
-      
+
       <div class="flex flex-wrap gap-2">
         <For each={props.options}>
           {(chip) => (

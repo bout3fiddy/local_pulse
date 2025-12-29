@@ -3,7 +3,7 @@ import { api } from './api';
 
 describe('api', () => {
   const BASE_URL = 'http://localhost:3000';
-  
+
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -11,7 +11,7 @@ describe('api', () => {
   describe('get', () => {
     it('makes GET request and returns JSON', async () => {
       const mockData = { id: 1, name: 'Test Event' };
-      
+
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
@@ -34,7 +34,7 @@ describe('api', () => {
 
     it('throws error with status on non-2xx response', async () => {
       const errorBody = { detail: 'Not found' };
-      
+
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: false,
         status: 404,
@@ -78,7 +78,7 @@ describe('api', () => {
     it('makes POST request with JSON body', async () => {
       const requestBody = { title: 'New Event' };
       const responseData = { id: 1, ...requestBody };
-      
+
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),
@@ -106,7 +106,7 @@ describe('api', () => {
     it('makes PATCH request with partial body', async () => {
       const patchBody = { title: 'Updated Title' };
       const responseData = { id: 1, ...patchBody };
-      
+
       vi.mocked(fetch).mockResolvedValueOnce({
         ok: true,
         headers: new Headers({ 'content-type': 'application/json' }),

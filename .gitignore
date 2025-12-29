@@ -178,3 +178,4 @@ docs/
 
 
 !apps/frontend/src/lib
+.opencode/

@@ -6,7 +6,7 @@ import { A, useLocation } from '@solidjs/router';
  */
 function NotFound() {
   const location = useLocation();
-  
+
   return (
     <div class="min-h-[60vh] flex items-center justify-center px-4">
       <div class="text-center">
@@ -14,7 +14,7 @@ function NotFound() {
         <div class="mb-6">
           <span class="text-8xl font-bold text-accent-primary">404</span>
         </div>
-        
+
         {/* Message */}
         <h1 class="text-2xl font-bold text-fg-primary mb-2">
           Page Not Found
@@ -25,7 +25,7 @@ function NotFound() {
         <p class="text-fg-tertiary text-sm font-mono mb-8">
           Path: {location.pathname}
         </p>
-        
+
         {/* Action */}
         <A href="/" class="btn-primary inline-block">
           Go Home

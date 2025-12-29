@@ -49,7 +49,7 @@ export async function fetchDraft(id: string): Promise<Draft | null> {
 export async function createDraft(input: DraftInput): Promise<Draft> {
   const supabase = requireSupabase();
   const { data: { user } } = await supabase.auth.getUser();
-  
+
   if (!user?.email) throw new Error('Not authenticated');
 
   const { data, error } = await supabase
@@ -83,7 +83,7 @@ export async function updateDraft(id: string, input: DraftInput): Promise<Draft>
 
 export async function deleteDraft(id: string): Promise<void> {
   const supabase = requireSupabase();
-  
+
   const draft = await fetchDraft(id);
   if (draft?.image_storage_path) {
     await supabase.storage.from('drafts').remove([draft.image_storage_path]);
@@ -100,7 +100,7 @@ export async function deleteDraft(id: string): Promise<void> {
 export async function uploadDraftImage(file: Blob, filename: string): Promise<string> {
   const supabase = requireSupabase();
   const { data: { user } } = await supabase.auth.getUser();
-  
+
   if (!user?.id) throw new Error('Not authenticated');
 
   const path = `${user.id}/${Date.now()}-${filename}`;

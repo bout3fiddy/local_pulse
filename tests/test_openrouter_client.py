@@ -7,7 +7,7 @@ Tests the refactored OpenRouterClient components:
 - OpenRouterClient: Orchestrates API calls
 
 Example Usage:
-    poetry run pytest tests/test_openrouter_client.py -v
+    uv run pytest tests/test_openrouter_client.py -v
 """
 
 import json

@@ -421,9 +421,8 @@ class CombinedProcessor:
                     message=f"Duplicate detected (similarity: {similarity:.1%})",
                 )
 
-            # Step 3: Store poster file
             logger.info("Step 2: Storing poster...")
-            embedding_hash = hashlib.md5(embedding.tobytes()).hexdigest()[:8]
+            embedding_hash = hashlib.md5(embedding.tobytes(), usedforsecurity=False).hexdigest()[:8]
             stored_path = self._store_poster(image_path, embedding_hash)
             logger.info(f"Stored: {stored_path}")
 
@@ -583,7 +582,7 @@ class CombinedProcessor:
         time_interval = timedelta(seconds=processing_time)
         embedding_list = embedding.tolist()
         embedding_bytes = embedding.tobytes()
-        text_hash = hashlib.md5(embedding_bytes).hexdigest()
+        text_hash = hashlib.md5(embedding_bytes, usedforsecurity=False).hexdigest()
 
         async with self.db_pool.acquire() as conn:
             await self._register_vector(conn)

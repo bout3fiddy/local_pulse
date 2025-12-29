@@ -60,6 +60,18 @@ class SpotifyEnrichmentProvider:
         """Return provider identifier."""
         return "spotify"
 
+    def get_extractor(self) -> SpotifyExtractor:
+        """
+        Get the underlying SpotifyExtractor instance.
+
+        This method allows polymorphic access to the extractor without
+        requiring isinstance() checks (LSP compliance).
+
+        @return: The SpotifyExtractor instance
+        @rtype: SpotifyExtractor
+        """
+        return self._extractor
+
     def can_enrich(self, entity_type: str) -> bool:
         """
         Check if this provider can enrich the given entity type.

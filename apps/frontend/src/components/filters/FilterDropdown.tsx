@@ -1,6 +1,6 @@
 /**
  * Reusable dropdown component for filter selection.
- * 
+ *
  * Features:
  * - Accessible with keyboard navigation
  * - Click-outside to close
@@ -76,7 +76,7 @@ function FilterDropdown(props: FilterDropdownProps) {
   const filteredOptions = () => {
     const query = searchQuery().toLowerCase();
     if (!query) return props.options;
-    return props.options.filter(opt => 
+    return props.options.filter(opt =>
       opt.label.toLowerCase().includes(query) ||
       opt.value.toLowerCase().includes(query)
     );
@@ -104,12 +104,12 @@ function FilterDropdown(props: FilterDropdownProps) {
         disabled={props.disabled}
         onClick={() => setIsOpen(!isOpen())}
         class={`
-          flex items-center gap-2 px-3 py-2 
+          flex items-center gap-2 px-3 py-2
           bg-bg-secondary border rounded-md
           text-sm font-medium
           transition-all duration-200
-          ${props.disabled 
-            ? 'opacity-50 cursor-not-allowed border-border text-fg-tertiary' 
+          ${props.disabled
+            ? 'opacity-50 cursor-not-allowed border-border text-fg-tertiary'
             : isOpen()
               ? 'border-accent-primary text-fg-primary ring-1 ring-accent-primary/20'
               : props.value
@@ -123,14 +123,14 @@ function FilterDropdown(props: FilterDropdownProps) {
         <Show when={props.icon}>
           <span class="text-fg-tertiary">{props.icon!()}</span>
         </Show>
-        
+
         <span class="truncate max-w-[120px]">{displayLabel()}</span>
-        
+
         {/* Chevron */}
-        <svg 
+        <svg
           class={`size-4 text-fg-tertiary transition-transform duration-200 ${isOpen() ? 'rotate-180' : ''}`}
-          fill="none" 
-          stroke="currentColor" 
+          fill="none"
+          stroke="currentColor"
           viewBox="0 0 24 24"
         >
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
@@ -139,7 +139,7 @@ function FilterDropdown(props: FilterDropdownProps) {
 
       {/* Dropdown panel */}
       <Show when={isOpen()}>
-        <div 
+        <div
           class="absolute mt-1 w-56 bg-bg-primary border border-border rounded-md shadow-lg overflow-hidden"
           style={{ "z-index": "var(--z-dropdown)" }}
           role="listbox"
@@ -183,8 +183,8 @@ function FilterDropdown(props: FilterDropdownProps) {
                   onClick={() => handleSelect(option.value)}
                   class={`
                     w-full px-3 py-2 text-left text-sm transition-colors flex items-center justify-between
-                    ${option.value === props.value 
-                      ? 'bg-accent-primary/10 text-accent-primary' 
+                    ${option.value === props.value
+                      ? 'bg-accent-primary/10 text-accent-primary'
                       : 'text-fg-secondary hover:bg-bg-secondary hover:text-fg-primary'
                     }
                   `}

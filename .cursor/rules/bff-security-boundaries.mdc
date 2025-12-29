@@ -134,7 +134,7 @@ All data operations MUST go through the BFF API layer:
 // apps/frontend/src/lib/api.ts
 export const api = {
   get: (path: string) => fetch(path).then(handleResponse),
-  post: (path: string, data: unknown) => 
+  post: (path: string, data: unknown) =>
     fetch(path, { method: 'POST', body: JSON.stringify(data) }).then(handleResponse),
 }
 
@@ -266,7 +266,7 @@ Before merging frontend code, verify:
 
 The Mintlify vulnerabilities (CVE-2025-67843, CVE-2025-67842, CVE-2025-67845) compromised:
 - Discord
-- Vercel  
+- Vercel
 - Twitter
 - Cursor
 

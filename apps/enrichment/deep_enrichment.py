@@ -43,7 +43,9 @@ from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentProviderRegistry
 from apps.enrichment.services.entity_cache import EntityCache
 from apps.enrichment.services.entity_validator import EntityValidator
-from apps.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
+from apps.enrichment.services.spotify_provider import (
+    SpotifyEnrichmentProvider,  # Used in _create_default_registry
+)
 from apps.shared.constants import MIN_MEANINGFUL_DESCRIPTION_LENGTH
 from apps.shared.entity_types import EntityType
 
@@ -312,12 +314,17 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         This exists for tests that directly access self.spotify_extractor.
         Prefer using the provider registry pattern instead.
 
+        Uses get_extractor() polymorphic method instead of isinstance() checks
+        for LSP compliance.
+
         @return: SpotifyExtractor instance or None
         @rtype: SpotifyExtractor | None
         """
         for provider in self._provider_registry.get_all_providers():
-            if isinstance(provider, SpotifyEnrichmentProvider):
-                return provider._extractor
+            if provider.provider_name == "spotify":
+                extractor = provider.get_extractor()
+                if extractor is not None:
+                    return extractor
         return None
 
     @property

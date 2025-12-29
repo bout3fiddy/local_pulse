@@ -7,7 +7,7 @@ Purpose:
     Allows testing enrichment pipeline from clean state without --force.
 
 Usage:
-    poetry run python scripts/clean_database.py
+    uv run python scripts/clean_database.py
 
 What it does:
     - Deletes all entries from posters table
@@ -120,7 +120,7 @@ async def main():
     if success:
         print("\n✅ Database cleanup completed successfully!")
         print("🎯 You can now test enrichment pipeline without --force:")
-        print("   poetry run python -m de_onderbuik extract images/IMG_8257.jpg")
+        print("   uv run python -m de_onderbuik extract images/IMG_8257.jpg")
         return 0
     else:
         print("\n❌ Database cleanup failed")

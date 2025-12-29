@@ -27,8 +27,8 @@ function ErrorMessage(props: ErrorMessageProps): JSX.Element | null {
 
   const classes = () => {
     const colorClass = colorClasses[color()][variant()];
-    const baseClass = variant() === 'banner' 
-      ? 'border p-3 font-mono text-sm' 
+    const baseClass = variant() === 'banner'
+      ? 'border p-3 font-mono text-sm'
       : 'font-mono text-sm';
     const custom = props.class ?? '';
     return `${baseClass} ${colorClass} ${custom}`.trim();

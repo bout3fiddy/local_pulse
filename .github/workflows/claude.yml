@@ -1,11 +1,5 @@
 name: Claude Code Review
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  id-token: write
-
 on:
   # Interactive: Respond to @claude mentions
   issue_comment:
@@ -27,11 +21,17 @@ jobs:
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'issues' && contains(github.event.issue.body, '@claude'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
@@ -46,11 +46,15 @@ jobs:
   claude-code-review:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Claude DRY-SOLID & Bloat Review
         uses: anthropics/claude-code-action@v1

@@ -437,35 +437,32 @@ async def update_poster(
                     place_id=request.venue_place_id,
                 )
 
-                # Update events.location with formatted address if available
-                # Ensure we only update the specific event if event_id is provided
-                where_clause = "WHERE poster_id = $2"
-                params = [
+                location_value = (
                     venue_data["address"]
                     if venue_data and venue_data.get("address")
-                    else request.venue_name,
-                    poster_id,
-                ]
-
-                if request.event_id is not None:
-                    event_id = request.event_id
-                    try:
-                        if isinstance(event_id, str) and event_id.isdigit():
-                            event_id = int(event_id)
-                    except (ValueError, TypeError):
-                        pass
-                    where_clause += " AND event_id = $3"
-                    params.append(event_id)
+                    else request.venue_name
+                )
 
                 if (venue_data and venue_data.get("address")) or request.venue_name:
-                    await conn.execute(
-                        f"""
-                            UPDATE events
-                            SET location = $1
-                            {where_clause}
-                        """,
-                        *params,
-                    )
+                    if request.event_id is not None:
+                        event_id = request.event_id
+                        try:
+                            if isinstance(event_id, str) and event_id.isdigit():
+                                event_id = int(event_id)
+                        except (ValueError, TypeError):
+                            pass
+                        await conn.execute(
+                            "UPDATE events SET location = $1 WHERE poster_id = $2 AND event_id = $3",
+                            location_value,
+                            poster_id,
+                            event_id,
+                        )
+                    else:
+                        await conn.execute(
+                            "UPDATE events SET location = $1 WHERE poster_id = $2",
+                            location_value,
+                            poster_id,
+                        )
 
             # Handle performers using repository
             if request.performers_add:
@@ -676,12 +673,15 @@ async def replace_poster_image(
         # Create temp file with context manager to ensure cleanup
         temp_file_path = None
         try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp") as temp_file:
+            with tempfile.NamedTemporaryFile(
+                delete=False, suffix=suffix, dir=tempfile.gettempdir()
+            ) as temp_file:
                 temp_file.write(content)
                 temp_file_path = temp_file.name
 
             # Generate new file path (keep same structure)
-            embedding_hash = hashlib.md5(content).hexdigest()[:8]
+            # MD5 used only for filename generation, not security
+            embedding_hash = hashlib.md5(content, usedforsecurity=False).hexdigest()[:8]
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"{timestamp}_{embedding_hash}{suffix}"
             destination_key = f"accepted/{filename}"

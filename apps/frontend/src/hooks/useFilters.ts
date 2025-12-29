@@ -1,6 +1,6 @@
 /**
  * Filter state management hook with URL synchronization.
- * 
+ *
  * Features:
  * - Reactive filter state using Solid.js signals
  * - Bidirectional URL sync (state <-> query params)
@@ -16,7 +16,7 @@ import { objectToParams } from '@/utils/url';
 /**
  * Date bucket options for filtering events by time.
  */
-export type DateBucket = 
+export type DateBucket =
   | 'today'
   | 'tomorrow'
   | 'this_week'
@@ -72,7 +72,7 @@ function isValidDateBucket(value: string | null): value is DateBucket {
  */
 function parseUrlParams(params: URLSearchParams): FilterState {
   const dateBucket = params.get('date_bucket');
-  
+
   return {
     city: params.get('city') || null,
     event_type: params.get('event_type') || null,
@@ -101,8 +101,8 @@ function filtersToQuery(filters: FilterState, limit: number = 50, offset: number
     event_type: filters.event_type ?? undefined,
     genre: filters.genre ?? undefined,
     venue: filters.venue ?? undefined,
-    date_bucket: filters.date_bucket && filters.date_bucket !== 'all' 
-      ? filters.date_bucket 
+    date_bucket: filters.date_bucket && filters.date_bucket !== 'all'
+      ? filters.date_bucket
       : undefined,
     limit,
     offset,
@@ -137,14 +137,14 @@ function countActiveFilters(filters: FilterState): number {
 
 /**
  * Hook for managing filter state with URL synchronization.
- * 
+ *
  * @returns Object with filter state, setters, and utilities
  */
 export function useFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = createSignal<FilterState>(DEFAULT_FILTERS);
   const [initialized, setInitialized] = createSignal(false);
-  
+
   // Initialize filters from URL on mount
   onMount(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -152,59 +152,59 @@ export function useFilters() {
     setFilters(initialFilters);
     setInitialized(true);
   });
-  
+
   // Sync filters to URL when they change (after initialization)
   createEffect(() => {
     if (!initialized()) return;
-    
+
     const currentFilters = filters();
     const params = filtersToParams(currentFilters);
-    
+
     // Use replace to avoid polluting history for filter changes
     setSearchParams(params, { replace: true });
   });
-  
+
   // Individual filter setters
   const setCity = (city: string | null) => {
     setFilters(prev => ({ ...prev, city }));
   };
-  
+
   const setEventType = (event_type: string | null) => {
     setFilters(prev => ({ ...prev, event_type }));
   };
-  
+
   const setGenre = (genre: string | null) => {
     setFilters(prev => ({ ...prev, genre }));
   };
-  
+
   const setVenue = (venue: string | null) => {
     setFilters(prev => ({ ...prev, venue }));
   };
-  
+
   const setDateBucket = (date_bucket: DateBucket | null) => {
     setFilters(prev => ({ ...prev, date_bucket }));
   };
-  
+
   // Reset all filters
   const resetFilters = () => {
     setFilters(DEFAULT_FILTERS);
   };
-  
+
   // Clear a specific filter
   const clearFilter = (key: keyof FilterState) => {
     setFilters(prev => ({ ...prev, [key]: null }));
   };
-  
+
   // Computed values
   const query = createMemo(() => filtersToQuery(filters()));
   const isFiltered = createMemo(() => hasActiveFilters(filters()));
   const activeCount = createMemo(() => countActiveFilters(filters()));
-  
+
   return {
     // State
     filters,
     initialized,
-    
+
     // Setters
     setFilters,
     setCity,
@@ -212,11 +212,11 @@ export function useFilters() {
     setGenre,
     setVenue,
     setDateBucket,
-    
+
     // Actions
     resetFilters,
     clearFilter,
-    
+
     // Computed
     query,
     isFiltered,

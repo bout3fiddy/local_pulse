@@ -88,7 +88,7 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 ### Prerequisites
 
 - Python 3.11+
-- Poetry for dependency management
+- uv for dependency management (`pip install uv` or `brew install uv`)
 - Google Cloud SDK (`gcloud`) configured
 - Access to Local Pulse GCP project (`localpulse-469114`)
 
@@ -100,7 +100,7 @@ git clone <repository-url>
 cd local_pulse
 
 # Install dependencies
-poetry install
+uv sync
 
 # Set up environment variables
 cp env.local.example .env
@@ -504,13 +504,13 @@ Configure Supabase in your `.env` file (see Environment Variables section).
 
 ```bash
 # Run all tests
-poetry run pytest
+uv run pytest
 
 # Run specific test file
-poetry run pytest tests/test_ingestion.py -v
+uv run pytest tests/test_ingestion.py -v
 
 # Run with coverage
-poetry run pytest --cov=apps tests/
+uv run pytest --cov=apps tests/
 ```
 
 ### Code Quality

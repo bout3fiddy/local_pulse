@@ -26,7 +26,7 @@ const sizeClasses: Record<ModalSize, string> = {
 function BaseModal(props: BaseModalProps) {
   const size = () => props.size ?? 'sm';
   const scrollable = () => props.scrollable ?? false;
-  
+
   const handleClose = () => {
     if (props.onClose) {
       props.onClose();
@@ -54,14 +54,14 @@ function BaseModal(props: BaseModalProps) {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 bg-black/70 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
-        
+
         <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal)" }}>
           <Dialog.Content class={contentClasses()}>
             <div class={headerClasses()}>
               <Dialog.Title class="font-mono text-lg font-bold uppercase tracking-wider text-accent-cyan">
                 {props.title}
               </Dialog.Title>
-              <Dialog.CloseButton 
+              <Dialog.CloseButton
                 onClick={handleClose}
                 class="text-fg-secondary transition-colors hover:text-accent-magenta"
               >

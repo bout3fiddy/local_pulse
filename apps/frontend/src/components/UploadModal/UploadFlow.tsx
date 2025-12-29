@@ -50,14 +50,14 @@ function UploadFlow(props: UploadFlowProps) {
             <StepUpload {...stepProps()} />
           </Match>
           <Match when={props.step === 'crop'}>
-            <StepCrop 
-              {...stepProps()} 
+            <StepCrop
+              {...stepProps()}
               onSkip={props.onSkipCrop}
               onChangeImage={props.onChangeImage}
             />
           </Match>
           <Match when={props.step === 'metadata'}>
-            <StepMetadata 
+            <StepMetadata
               {...stepProps()}
               draftId={props.draftId}
               onDraftSaved={props.onDraftSaved}

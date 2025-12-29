@@ -92,7 +92,7 @@ Dutch DJ.
 - **Genre:** Electronic
 `;
       const result = renderDocument(markdown);
-      
+
       expect(result).toContain('Event Title');
       expect(result).toContain('Some description');
       expect(result).toContain('ARTIST ONE');
@@ -110,14 +110,14 @@ Dutch DJ.
 - **Address:** Street 123
 `;
       const result = renderDocument(markdown);
-      
+
       expect(result).not.toContain('id="entity-venue-name"');
     });
 
     it('handles documents without entities', () => {
       const markdown = '# Just a Title\n\nSome content.';
       const result = renderDocument(markdown);
-      
+
       expect(result).toContain('Just a Title');
       expect(result).toContain('Some content');
     });
@@ -145,9 +145,9 @@ Second entity content`;
 
     it('handles document with no entities', () => {
       const markdown = 'Just main content here';
-      
+
       const { main, entities } = PulseInterpreter.parseDocument(markdown);
-      
+
       expect(main).toBe('Just main content here');
       expect(entities).toHaveLength(0);
     });

@@ -154,8 +154,9 @@ async def upload_poster(
 
     temp_file_path = None
     try:
-        # Create temp file with validated extension (suffix and file_content from validate_image_upload)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp") as temp_file:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=suffix, dir=tempfile.gettempdir()
+        ) as temp_file:
             # Write validated file content
             temp_file.write(file_content)
             temp_file_path = temp_file.name

@@ -17,7 +17,7 @@ function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
   const [showEditor, setShowEditor] = createSignal(false);
   const [canEdit, setCanEdit] = createSignal(false);
-  
+
   const [eventDetail] = createResource(
     () => props.event.poster_id,
     fetchEventDetail
@@ -55,7 +55,7 @@ function EventExpansion(props: EventExpansionProps) {
   const handleShare = (): void => {
     const slug = createEventSlug(props.event);
     const url = `${window.location.origin}/#${slug}`;
-    
+
     if (navigator.share) {
       navigator.share({
         title: props.event.title,
@@ -77,37 +77,37 @@ function EventExpansion(props: EventExpansionProps) {
   const genreTags = createMemo(() => {
     const detail = eventDetail();
     if (!detail) return [];
-    
+
     const tags: string[] = [];
     if (detail.event.genres) tags.push(...detail.event.genres);
     if (detail.vision_context?.genres) tags.push(...detail.vision_context.genres);
     if (detail.vision_context?.genre_hints) tags.push(...detail.vision_context.genre_hints);
-    
+
     return [...new Set(tags)].slice(0, 6);
   });
 
   const moodTags = createMemo(() => {
     const detail = eventDetail();
     if (!detail) return [];
-    
+
     const tags: string[] = [];
     if (detail.event.moods) tags.push(...detail.event.moods);
     if (detail.vision_context?.moods) tags.push(...detail.vision_context.moods);
     if (detail.vision_context?.atmosphere_tags) tags.push(...detail.vision_context.atmosphere_tags);
-    
+
     return [...new Set(tags)].slice(0, 5);
   });
 
   const eventType = createMemo(() => {
     const detail = eventDetail();
-    return detail?.vision_context?.event_type ?? 
-           detail?.event.overall_theme ?? 
+    return detail?.vision_context?.event_type ??
+           detail?.event.overall_theme ??
            getEventType(props.event);
   });
 
   return (
-    <div 
-      class="modal-backdrop" 
+    <div
+      class="modal-backdrop"
       onClick={handleBackdropClick}
     >
       <div class="relative w-full max-w-6xl max-h-[90vh] m-4 bg-bg-primary border border-border overflow-hidden shadow-[0_25px_100px_rgba(0,0,0,0.8)]">
@@ -128,12 +128,12 @@ function EventExpansion(props: EventExpansionProps) {
                 alt={props.event.title}
                 class="w-full h-full object-cover"
               />
-              
+
               <DateBadge
                 datetime={props.event.event_datetime}
                 datetimes={props.event.event_datetimes}
               />
-              
+
               <Show when={displayLocation()}>
                 <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary shadow-brutal-sm">
                   <span>{displayLocation()}</span>
@@ -159,14 +159,14 @@ function EventExpansion(props: EventExpansionProps) {
                   <span>📤</span>
                   <span>SHARE</span>
                 </Button>
-                
+
                 <Show when={canEdit()}>
                   <Button variant="warning" size="sm" onClick={() => setShowEditor(true)}>
                     <span>✏️</span>
                     <span>EDIT</span>
                   </Button>
                 </Show>
-                
+
                 <Show when={eventType()}>
                   <span class="inline-flex items-center px-2 py-1 border border-accent-cyan text-accent-cyan font-mono text-[10px] font-semibold uppercase tracking-wide">{eventType()!.toUpperCase()}</span>
                 </Show>

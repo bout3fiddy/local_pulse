@@ -1,6 +1,6 @@
 /**
  * Toast notification store using SolidJS reactive primitives.
- * 
+ *
  * Provides a simple toast notification system for displaying
  * success, error, warning, and info messages.
  */

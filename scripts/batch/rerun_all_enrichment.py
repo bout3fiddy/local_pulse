@@ -40,7 +40,7 @@ load_dotenv()
 def setup_environment(use_prod: bool) -> None:
     """Configure environment for staging or production database."""
     os.environ['LOCAL_MODE'] = 'true'
-    
+
     if use_prod:
         prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
         if not prod_url:
@@ -70,7 +70,7 @@ Examples:
     )
 
     parser.add_argument("--prod", action="store_true", help="Use production database")
-    
+
     parser.add_argument(
         "--status",
         type=str,
@@ -232,7 +232,7 @@ async def rerun_enrichment_for_poster(
 def main() -> None:
     args = get_args()
     setup_environment(args.prod)
-    
+
     # Lazy import after environment setup
     from apps.ingestion.core.database import get_database_pool
 

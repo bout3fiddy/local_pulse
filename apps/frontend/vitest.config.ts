@@ -4,7 +4,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [solidPlugin()],
-  
+
   test: {
     environment: 'jsdom',
     globals: true,
@@ -21,7 +21,7 @@ export default defineConfig({
       ],
     },
   },
-  
+
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
