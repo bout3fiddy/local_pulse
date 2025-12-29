@@ -16,6 +16,8 @@ Testing Strategy:
 import time
 from unittest.mock import Mock, patch
 
+import pytest
+
 from apps.enrichment.extractors.base_extractor import (
     DEFAULT_API_TIMEOUT_SECONDS,
     BaseAPIExtractor,
@@ -25,6 +27,17 @@ from apps.enrichment.utils.cost_calculator import (
     CostCalculationError,
     CostTracker,
 )
+
+CUSTOM_TIMEOUT_SECONDS = 60.0
+EXPECTED_TEXT_SEARCH_COST = 0.025
+EXPECTED_DURATION_MS = 1250.0
+DURATION_MS_LOWER_BOUND = 40.0
+DURATION_MS_UPPER_BOUND = 200.0
+SHORT_DURATION_MAX_MS = 100.0
+KNOWN_DURATION_MS = 500.0
+CONTEXT_TRACKED_COST = 0.02
+CONTEXT_DURATION_MS = 250.0
+EXPECTED_DEFAULT_API_TIMEOUT_SECONDS = 30.0
 
 
 class ConcreteTestExtractor(BaseAPIExtractor):
@@ -68,7 +81,7 @@ class TestBaseAPIExtractorInit:
             timeout=60.0,
         )
 
-        assert extractor.timeout == 60.0
+        assert extractor.timeout == CUSTOM_TIMEOUT_SECONDS
 
 
 class TestTrackAPICall:
@@ -220,7 +233,7 @@ class TestCalculateAndTrackCost:
             stage="venue_enrichment",
         )
 
-        assert result == 0.025
+        assert result == EXPECTED_TEXT_SEARCH_COST
         mock_calculator.assert_called_once_with(operation="text_search", requests=2)
         mock_tracker.track_api_call.assert_called_once_with(
             provider=APIProvider.GOOGLE_PLACES,
@@ -290,7 +303,7 @@ class TestCalculateAndTrackCost:
         )
 
         call_kwargs = mock_tracker.track_api_call.call_args.kwargs
-        assert call_kwargs["duration_ms"] == 1250.0
+        assert call_kwargs["duration_ms"] == EXPECTED_DURATION_MS
 
     def test_calculate_and_track_cost_default_api_calls(self) -> None:
         """Default api_calls is 1 when not specified."""
@@ -361,7 +374,7 @@ class TestCalculateDurationMs:
         duration = extractor._calculate_duration_ms(start_time)
 
         # Should be approximately 50ms (allow some tolerance)
-        assert 40.0 <= duration <= 200.0
+        assert DURATION_MS_LOWER_BOUND <= duration <= DURATION_MS_UPPER_BOUND
 
     def test_calculate_duration_ms_zero_duration(self) -> None:
         """Duration calculation works for very short durations."""
@@ -375,7 +388,7 @@ class TestCalculateDurationMs:
 
         # Should be non-negative and very small
         assert duration >= 0.0
-        assert duration < 100.0  # Should be well under 100ms
+        assert duration < SHORT_DURATION_MAX_MS  # Should be well under 100ms
 
     def test_calculate_duration_ms_known_interval(self) -> None:
         """Duration calculation with mocked time for precision testing."""
@@ -389,7 +402,81 @@ class TestCalculateDurationMs:
             mock_time.return_value = 1000.5  # 500ms after start_time of 1000.0
             duration = extractor._calculate_duration_ms(1000.0)
 
-        assert duration == 500.0
+        assert duration == KNOWN_DURATION_MS
+
+
+class TestCostTrackingContext:
+    def test_cost_tracking_context_stops_timing(self) -> None:
+        mock_tracker = Mock(spec=CostTracker)
+        mock_calculator = Mock(return_value=0.02)
+        extractor = ConcreteTestExtractor(
+            provider=APIProvider.SPOTIFY,
+            timeout=30.0,
+            cost_tracker=mock_tracker,
+        )
+
+        with patch("time.time") as mock_time:
+            mock_time.side_effect = [1000.0, 1000.25, 1000.5]
+            with extractor._cost_tracking_context(
+                operation="search",
+                cost_calculator=mock_calculator,
+                api_calls=1,
+                poster_id="poster-1",
+                run_id="run-1",
+                stage="enrichment",
+            ) as context:
+                context.stop_timing()
+                context.metadata = {"query": "test"}
+
+        assert context.cost == CONTEXT_TRACKED_COST
+        mock_calculator.assert_called_once_with(operation="search", requests=1)
+        call_kwargs = mock_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["duration_ms"] == CONTEXT_DURATION_MS
+        assert call_kwargs["metadata"] == {"operation": "search", "query": "test"}
+        assert call_kwargs["poster_id"] == "poster-1"
+        assert call_kwargs["run_id"] == "run-1"
+        assert call_kwargs["stage"] == "enrichment"
+
+    def test_cost_tracking_context_overrides_response_time(self) -> None:
+        mock_tracker = Mock(spec=CostTracker)
+        mock_calculator = Mock(return_value=0.01)
+        extractor = ConcreteTestExtractor(
+            provider=APIProvider.GOOGLE_PLACES,
+            timeout=30.0,
+            cost_tracker=mock_tracker,
+        )
+
+        with extractor._cost_tracking_context(
+            operation="text_search",
+            cost_calculator=mock_calculator,
+            api_calls=1,
+        ) as context:
+            context.set_response_time(0.0)
+            context.metadata = {"query": "test"}
+
+        call_kwargs = mock_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["duration_ms"] == 0.0
+
+    def test_cost_tracking_context_skips_on_exception(self) -> None:
+        mock_tracker = Mock(spec=CostTracker)
+        mock_calculator = Mock(return_value=0.01)
+        extractor = ConcreteTestExtractor(
+            provider=APIProvider.SPOTIFY,
+            timeout=30.0,
+            cost_tracker=mock_tracker,
+        )
+
+        with (
+            pytest.raises(ValueError),
+            extractor._cost_tracking_context(
+                operation="search",
+                cost_calculator=mock_calculator,
+            ),
+        ):
+            raise ValueError("boom")
+
+        mock_tracker.track_api_call.assert_not_called()
+        mock_calculator.assert_not_called()
 
 
 class TestDefaultConstants:
@@ -397,4 +484,4 @@ class TestDefaultConstants:
 
     def test_default_api_timeout_seconds(self) -> None:
         """Default timeout constant is set correctly."""
-        assert DEFAULT_API_TIMEOUT_SECONDS == 30.0
+        assert DEFAULT_API_TIMEOUT_SECONDS == EXPECTED_DEFAULT_API_TIMEOUT_SECONDS

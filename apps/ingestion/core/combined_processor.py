@@ -37,7 +37,7 @@ from pgvector.asyncpg import register_vector
 from apps.ingestion.core.cost_formatter import CostSummaryFormatter
 from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.extractors.qr_decoder import decode_qr_code
-from apps.shared.auth import get_gcp_identity_token
+from apps.shared.http_client import async_http_client, upload_file_with_auth
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,8 @@ logger = logging.getLogger(__name__)
 # Timeouts (configurable via environment variables)
 MODEL_SERVICE_TIMEOUT = float(os.getenv("MODEL_SERVICE_TIMEOUT", "60.0"))
 PUBSUB_TIMEOUT = float(os.getenv("PUBSUB_TIMEOUT", "2.0"))
+MODEL_SERVICE_UPLOAD_FILENAME = "poster.jpg"
+MODEL_SERVICE_CONTENT_TYPE = "image/jpeg"
 
 # Status strings for poster processing states
 STATUS_PENDING = "pending"
@@ -355,20 +357,17 @@ class CombinedProcessor:
             return None
 
         try:
-            headers = {}
-            token = get_gcp_identity_token(self.model_service_url)
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-
             async with aiofiles.open(image_path, "rb") as f:
                 content = await f.read()
 
-            async with httpx.AsyncClient(timeout=MODEL_SERVICE_TIMEOUT) as client:
-                files = {"file": ("poster.jpg", content, "image/jpeg")}
-                response = await client.post(
+            async with async_http_client(timeout=MODEL_SERVICE_TIMEOUT) as client:
+                response = await upload_file_with_auth(
+                    client,
                     f"{self.model_service_url}/embed",
-                    files=files,
-                    headers=headers,
+                    content,
+                    filename=MODEL_SERVICE_UPLOAD_FILENAME,
+                    content_type=MODEL_SERVICE_CONTENT_TYPE,
+                    target_url=self.model_service_url,
                 )
                 response.raise_for_status()
                 return response.json()

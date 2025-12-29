@@ -9,6 +9,10 @@ Purpose:
 import logging
 import os
 
+from apps.ingestion.core.storage_utils import (
+    normalize_supabase_storage_path,
+    validate_destination_key,
+)
 from supabase import Client, create_client
 
 logger = logging.getLogger(__name__)
@@ -75,7 +79,10 @@ class SupabaseStorageBackend:
         @param destination_key: Destination path in bucket (e.g., "accepted/filename.jpg")
         @return: Public URL of the uploaded file
         """
+        normalized_key = destination_key
         try:
+            normalized_key = validate_destination_key(destination_key)
+
             with open(source_path, "rb") as f:
                 file_data = f.read()
 
@@ -85,22 +92,22 @@ class SupabaseStorageBackend:
 
             # Upload to Supabase Storage
             self.client.storage.from_(self.bucket_name).upload(
-                destination_key,
+                normalized_key,
                 file_data,
                 {"content-type": content_type},
             )
 
             # Return the public URL
-            public_url = self.get_public_url(destination_key)
-            logger.info(f"Uploaded to Supabase Storage: {destination_key}")
+            public_url = self.get_public_url(normalized_key)
+            logger.info(f"Uploaded to Supabase Storage: {normalized_key}")
 
             return public_url
 
         except Exception as e:
             # Check if file already exists (duplicate upload)
             if "Duplicate" in str(e) or "already exists" in str(e).lower():
-                logger.warning(f"File already exists in storage: {destination_key}")
-                return self.get_public_url(destination_key)
+                logger.warning(f"File already exists in storage: {normalized_key}")
+                return self.get_public_url(normalized_key)
             logger.error(f"Failed to upload to Supabase Storage: {e}")
             raise
 
@@ -121,8 +128,9 @@ class SupabaseStorageBackend:
         @return: True if deleted successfully
         """
         try:
-            self.client.storage.from_(self.bucket_name).remove([file_path])
-            logger.info(f"Deleted from Supabase Storage: {file_path}")
+            normalized_path = normalize_supabase_storage_path(file_path, self.bucket_name)
+            self.client.storage.from_(self.bucket_name).remove([normalized_path])
+            logger.info(f"Deleted from Supabase Storage: {normalized_path}")
             return True
         except Exception as e:
             logger.error(f"Supabase Storage removal failed: {e}")

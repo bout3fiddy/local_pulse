@@ -42,3 +42,25 @@ class LocalStorageBackend:
             if not file_path.startswith(str(self.base_dir))
             else file_path
         )
+
+    def delete_file(self, file_path: str) -> bool:
+        """Delete a file from local storage if it exists."""
+        try:
+            path = Path(file_path)
+            if not path.is_absolute():
+                safe_key = validate_destination_key(file_path)
+                path = (self.base_dir / safe_key).resolve()
+
+            base_resolved = self.base_dir.resolve()
+            if not str(path).startswith(str(base_resolved)):
+                raise ValueError("Invalid file path: path escapes base directory")
+
+            if not path.exists():
+                return True
+
+            path.unlink()
+            logger.info(f"Deleted local file: {path}")
+            return True
+        except Exception as e:
+            logger.error(f"Local storage removal failed: {e}")
+            return False

@@ -20,6 +20,10 @@ class StorageBackendProtocol(Protocol):
         """Get public URL for a stored file."""
         ...
 
+    def delete_file(self, file_path: str) -> bool:
+        """Delete a stored file if present."""
+        ...
+
 
 class StorageBackend(Protocol):
     """Protocol for storage backends (alias for backward compatibility)."""
@@ -31,5 +35,14 @@ class StorageBackend(Protocol):
         @param source_path: Local file path to upload
         @param destination_key: Destination key/path
         @return: Stored file path or GCS URI
+        """
+        ...
+
+    def delete_file(self, file_path: str) -> bool:
+        """
+        Delete a stored file if present.
+
+        @param file_path: Stored file path/URL
+        @return: True if deleted or missing, False otherwise
         """
         ...

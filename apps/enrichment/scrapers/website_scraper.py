@@ -55,13 +55,16 @@ Performance Notes:
 """
 
 import logging
-from urllib.parse import urlparse
 
 import httpx
 
 from apps.enrichment.config import SCRAPER_TEMPERATURE
 from apps.shared.constants import MIN_PATH_PART_LENGTH
-from apps.shared.url_validator import URLValidationError, async_safe_fetch
+from apps.shared.url_validator import (
+    URLValidationError,
+    async_safe_fetch,
+    extract_url_path_segments,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,8 +89,7 @@ async def _try_fallback_urls(url: str, poster_text: str) -> httpx.Response | Non
     @return: Response object or None if all attempts fail
     """
 
-    parsed = urlparse(url)
-    path_parts = parsed.path.strip("/").split("/")
+    path_parts = extract_url_path_segments(url)
 
     domain_hint = None
     for part in path_parts:

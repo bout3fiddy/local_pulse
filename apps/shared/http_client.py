@@ -8,6 +8,8 @@ Provides reusable functions for:
 """
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
@@ -29,6 +31,16 @@ def get_gcp_auth_headers(target_url: str) -> dict[str, str]:
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers
+
+
+@asynccontextmanager
+async def async_http_client(
+    *,
+    timeout: float | httpx.Timeout | None = None,
+    follow_redirects: bool = True,
+) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=follow_redirects) as client:
+        yield client
 
 
 async def upload_file_with_auth(

@@ -52,14 +52,14 @@ from apps.enrichment.protocols import (
 from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
 from apps.enrichment.services.vision_storage import VisionStorageInput
 from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
-from apps.shared.entity_types import EntityType
+from apps.shared.entity_types import EntityType, PosterResultBase
 from apps.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass
-class PreEnrichmentResult:
+class PreEnrichmentResult(PosterResultBase):
     """
     Result container for Stage 2 pre-enrichment processing.
 
@@ -71,13 +71,9 @@ class PreEnrichmentResult:
     @param processing_time: Total processing time in seconds
     """
 
-    success: bool
-    poster_id: str
     vision_result: dict[str, Any] | None = None
     venue_data: dict[str, Any] | None = None
     context_doc: str = ""
-    processing_time: float = 0.0
-    error: str | None = None
 
 
 class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):

@@ -309,6 +309,13 @@ class TestParseRawPricing:
         assert result["min"] == 10.0
         assert result["max"] == 20.0
 
+    def test_list_currency_symbol_found_late(self):
+        """List uses the first explicit currency symbol encountered."""
+        result = parse_raw_pricing(["10", "$15"])
+        assert result["currency"] == "USD"
+        assert result["min"] == 10.0
+        assert result["max"] == 15.0
+
     def test_list_with_non_string_items(self):
         """List with non-string items filters them out."""
         result = parse_raw_pricing(["€10", None, 123, "€20"])

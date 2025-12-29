@@ -66,3 +66,16 @@ export async function fetchUserPosters(token: string): Promise<UserPoster[]> {
     },
   });
 }
+
+export interface DeletePosterResponse {
+  status: 'success';
+  poster_id: string;
+}
+
+export async function deleteUserPoster(posterId: string, token: string): Promise<DeletePosterResponse> {
+  return api.delete<DeletePosterResponse>(`/poster/${posterId}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}

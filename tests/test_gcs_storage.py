@@ -236,7 +236,116 @@ class TestGCSStorageBackendGetPublicUrl:
             # A gs:// path from a DIFFERENT bucket should not be stripped
             result = backend.get_public_url("gs://other-bucket/some/path.jpg")
 
-            assert (
-                result
-                == "https://storage.googleapis.com/test-bucket/gs://other-bucket/some/path.jpg"
+        assert (
+            result == "https://storage.googleapis.com/test-bucket/gs://other-bucket/some/path.jpg"
+        )
+
+
+class TestGCSStorageBackendDeleteFile:
+    """Tests for GCSStorageBackend.delete_file method."""
+
+    def test_gcs_storage_delete_file_gs_path(
+        self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
+    ) -> None:
+        """Test deleting a file using gs:// path."""
+        mock_bucket = mock_gcs_client.bucket.return_value
+        mock_bucket.blob.return_value = mock_blob
+
+        with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
+            if "apps.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["apps.ingestion.core.gcs_storage"]
+
+            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+
+            backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
+
+            result = backend.delete_file("gs://test-bucket/posters/2024/test-image.jpg")
+
+            assert result is True
+            mock_bucket.blob.assert_called_once_with("posters/2024/test-image.jpg")
+            mock_blob.delete.assert_called_once()
+
+    def test_gcs_storage_delete_file_https_path(
+        self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
+    ) -> None:
+        """Test deleting a file using https URL path."""
+        mock_bucket = mock_gcs_client.bucket.return_value
+        mock_bucket.blob.return_value = mock_blob
+
+        with patch.dict(sys.modules, {"google.cloud.storage": mock_storage_module}):
+            if "apps.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["apps.ingestion.core.gcs_storage"]
+
+            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+
+            backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
+
+            result = backend.delete_file(
+                "https://storage.googleapis.com/test-bucket/posters/2024/test-image.jpg"
             )
+
+            assert result is True
+            mock_bucket.blob.assert_called_once_with("posters/2024/test-image.jpg")
+            mock_blob.delete.assert_called_once()
+
+    def test_gcs_storage_delete_file_not_found(
+        self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
+    ) -> None:
+        """Test delete returns True when GCS reports not found."""
+        mock_bucket = mock_gcs_client.bucket.return_value
+        mock_bucket.blob.return_value = mock_blob
+
+        class FakeNotFound(Exception):
+            """Fake NotFound exception for testing."""
+
+        mock_blob.delete.side_effect = FakeNotFound("missing")
+
+        mock_exceptions = MagicMock()
+        mock_exceptions.NotFound = FakeNotFound
+
+        with patch.dict(
+            sys.modules,
+            {
+                "google.cloud.storage": mock_storage_module,
+                "google.api_core.exceptions": mock_exceptions,
+            },
+        ):
+            if "apps.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["apps.ingestion.core.gcs_storage"]
+
+            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+
+            backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
+
+            result = backend.delete_file("gs://test-bucket/posters/2024/test-image.jpg")
+
+            assert result is True
+
+    def test_gcs_storage_delete_file_error(
+        self, mock_gcs_client: MagicMock, mock_blob: MagicMock, mock_storage_module: MagicMock
+    ) -> None:
+        """Test delete returns False on unexpected errors."""
+        mock_bucket = mock_gcs_client.bucket.return_value
+        mock_bucket.blob.return_value = mock_blob
+        mock_blob.delete.side_effect = Exception("boom")
+
+        mock_exceptions = MagicMock()
+        mock_exceptions.NotFound = type("NotFound", (Exception,), {})
+
+        with patch.dict(
+            sys.modules,
+            {
+                "google.cloud.storage": mock_storage_module,
+                "google.api_core.exceptions": mock_exceptions,
+            },
+        ):
+            if "apps.ingestion.core.gcs_storage" in sys.modules:
+                del sys.modules["apps.ingestion.core.gcs_storage"]
+
+            from apps.ingestion.core.gcs_storage import GCSStorageBackend
+
+            backend = GCSStorageBackend(bucket_name="test-bucket", client=mock_gcs_client)
+
+            result = backend.delete_file("gs://test-bucket/posters/2024/test-image.jpg")
+
+            assert result is False

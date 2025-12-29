@@ -35,12 +35,19 @@ Usage:
 
 from typing import Any
 
+from apps.shared.url_validator import extract_spotify_id_and_type_from_url
+
 # =============================================================================
 # Constants
 # =============================================================================
 
 SPOTIFY_WEB_BASE = "https://open.spotify.com"
 SPOTIFY_EMBED_BASE = "https://open.spotify.com/embed"
+SPOTIFY_URL_TOKENS: dict[str, str] = {
+    "artist": "/artist/",
+    "track": "/track/",
+    "album": "/album/",
+}
 
 GOOGLE_MAPS_BASE = "https://maps.google.com/maps"
 GOOGLE_MAPS_API_BASE = "https://maps.googleapis.com/maps/api"
@@ -104,20 +111,11 @@ class SpotifyEmbedGenerator:
         @param default_entity_type: Fallback entity type if not found in URL
         @return: Tuple of (spotify_id, entity_type)
         """
-        try:
-            if "/artist/" in web_url:
-                spotify_id = web_url.split("/artist/")[1].split("?")[0]
-                return spotify_id, "artist"
-            elif "/track/" in web_url:
-                spotify_id = web_url.split("/track/")[1].split("?")[0]
-                return spotify_id, "track"
-            elif "/album/" in web_url:
-                spotify_id = web_url.split("/album/")[1].split("?")[0]
-                return spotify_id, "album"
-        except (IndexError, AttributeError):
-            pass
-
-        return "", default_entity_type
+        return extract_spotify_id_and_type_from_url(
+            web_url,
+            SPOTIFY_URL_TOKENS,
+            default_entity_type,
+        )
 
     @staticmethod
     def _generate_artist_embeds(spotify_id: str) -> dict[str, str]:

@@ -494,6 +494,84 @@ class TestCallModelService:
 
             assert result is None
 
+    @pytest.mark.asyncio
+    async def test_call_model_service_success(self, mock_db_pool, mock_config):
+        """Test returns parsed JSON on successful request."""
+        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor.model_service_url = "http://model-service"
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {"embedding": [0.1], "similar_posters": []}
+
+        mock_file = AsyncMock()
+        mock_file.read.return_value = b"image-bytes"
+
+        with (
+            patch("aiofiles.open") as mock_open,
+            patch("apps.ingestion.core.combined_processor.upload_file_with_auth") as mock_upload,
+        ):
+            mock_open.return_value.__aenter__.return_value = mock_file
+            mock_upload.return_value = mock_response
+
+            result = await processor._call_model_service("/path/to/image.jpg")
+
+            assert result == {"embedding": [0.1], "similar_posters": []}
+
+    @pytest.mark.asyncio
+    async def test_call_model_service_request_error(self, mock_db_pool, mock_config):
+        """Test returns None on request error."""
+        import httpx
+
+        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor.model_service_url = "http://model-service"
+
+        mock_file = AsyncMock()
+        mock_file.read.return_value = b"image-bytes"
+
+        with (
+            patch("aiofiles.open") as mock_open,
+            patch("apps.ingestion.core.combined_processor.upload_file_with_auth") as mock_upload,
+        ):
+            mock_open.return_value.__aenter__.return_value = mock_file
+            mock_upload.side_effect = httpx.RequestError(
+                "request failed",
+                request=MagicMock(),
+            )
+
+            result = await processor._call_model_service("/path/to/image.jpg")
+
+            assert result is None
+
+    @pytest.mark.asyncio
+    async def test_call_model_service_http_status_error(self, mock_db_pool, mock_config):
+        """Test returns None on HTTP status error."""
+        import httpx
+
+        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor.model_service_url = "http://model-service"
+
+        mock_file = AsyncMock()
+        mock_file.read.return_value = b"image-bytes"
+
+        response = MagicMock()
+        response.status_code = 500
+
+        with (
+            patch("aiofiles.open") as mock_open,
+            patch("apps.ingestion.core.combined_processor.upload_file_with_auth") as mock_upload,
+        ):
+            mock_open.return_value.__aenter__.return_value = mock_file
+            mock_upload.side_effect = httpx.HTTPStatusError(
+                "server error",
+                request=MagicMock(),
+                response=response,
+            )
+
+            result = await processor._call_model_service("/path/to/image.jpg")
+
+            assert result is None
+
 
 class TestGetEventUrl:
     """Tests for _get_event_url method."""

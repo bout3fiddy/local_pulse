@@ -41,12 +41,14 @@ import ipaddress
 import logging
 import os
 import socket
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
 import httpx
 import requests
 
 from apps.shared.environment import is_cloud_run
+from apps.shared.http_client import async_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +139,62 @@ class URLValidationError(Exception):
     """
 
     pass
+
+
+def extract_url_domain(url: str) -> str:
+    """
+    Extract domain from a URL.
+
+    @param url: URL to parse
+    @return: Domain portion or path root when no netloc
+    """
+    parsed = urlparse(url)
+    return parsed.netloc or parsed.path.split("/")[0]
+
+
+def extract_url_path_segments(url: str) -> list[str]:
+    """
+    Extract path segments from a URL.
+
+    @param url: URL to parse
+    @return: List of path segments (may include empty string for root path)
+    """
+    parsed = urlparse(url)
+    return parsed.path.strip("/").split("/")
+
+
+def extract_id_from_url_prefix(url: str, prefix: str) -> str:
+    """
+    Extract an ID from a URL prefix.
+
+    Assumes the URL starts with the prefix.
+
+    @param url: URL containing the ID
+    @param prefix: Prefix to strip before extracting the ID
+    @return: Extracted ID (without query params or trailing path segments)
+    """
+    return url[len(prefix) :].split("?", 1)[0].split("/", 1)[0]
+
+
+def extract_spotify_id_and_type_from_url(
+    web_url: str,
+    entity_tokens: Mapping[str, str],
+    default_entity_type: str,
+) -> tuple[str, str]:
+    """
+    Extract a Spotify ID and entity type from a Spotify web URL.
+
+    @param web_url: Spotify web URL
+    @param entity_tokens: Mapping of entity type to URL token
+    @param default_entity_type: Fallback entity type when not found
+    @return: Tuple of (spotify_id, entity_type)
+    """
+    for entity_type, token in entity_tokens.items():
+        if token in web_url:
+            spotify_id = web_url.split(token, 1)[1].split("?", 1)[0]
+            return spotify_id, entity_type
+
+    return "", default_entity_type
 
 
 def _is_ip_blocked(ip_str: str) -> bool:
@@ -362,7 +420,7 @@ async def async_safe_fetch(
     current_url = url
     redirect_count = 0
 
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+    async with async_http_client(timeout=timeout, follow_redirects=False) as client:
         while True:
             # Validate current URL
             validate_url_safe(current_url)

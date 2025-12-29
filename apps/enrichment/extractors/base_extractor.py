@@ -34,6 +34,7 @@ Usage:
 import logging
 import time
 from abc import ABC, abstractmethod
+from types import TracebackType
 from typing import Any
 
 from apps.enrichment.utils.cost_calculator import (
@@ -65,6 +66,84 @@ class APIRequestError(ExtractorError):
     """Raised when an API request fails (network, timeout, HTTP errors)."""
 
     pass
+
+
+class CostTrackingContext:
+    """Context manager for timing and cost tracking of API operations."""
+
+    def __init__(
+        self,
+        extractor: "BaseAPIExtractor",
+        operation: str,
+        cost_calculator: Any,
+        *,
+        api_calls: int = 1,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> None:
+        self._extractor = extractor
+        self._operation = operation
+        self._cost_calculator = cost_calculator
+        self.api_calls = api_calls
+        self.metadata = metadata
+        self.poster_id = poster_id
+        self.run_id = run_id
+        self.stage = stage
+        self.cost: float | None = None
+        self._response_time: float | None = None
+        self._start_time = 0.0
+
+    def __enter__(self) -> "CostTrackingContext":
+        self._start_time = time.time()
+        return self
+
+    def stop_timing(self) -> float:
+        """
+        Capture response time up to this point.
+
+        @return: Response time in seconds
+        @rtype: float
+        """
+        if self._response_time is None:
+            self._response_time = time.time() - self._start_time
+        return self._response_time
+
+    def set_response_time(self, response_time: float) -> None:
+        """
+        Provide a fixed response time in seconds.
+
+        @param response_time: Response time in seconds
+        @type response_time: float
+        """
+        self._response_time = response_time
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        _exc: BaseException | None,
+        _traceback: TracebackType | None,
+    ) -> bool:
+        if exc_type is not None:
+            return False
+
+        response_time = self._response_time
+        if response_time is None:
+            response_time = time.time() - self._start_time
+
+        self.cost = self._extractor.calculate_and_track_cost(
+            operation=self._operation,
+            cost_calculator=self._cost_calculator,
+            response_time=response_time,
+            api_calls=self.api_calls,
+            metadata=self.metadata,
+            poster_id=self.poster_id,
+            run_id=self.run_id,
+            stage=self.stage,
+        )
+
+        return False
 
 
 class BaseAPIExtractor(ABC):
@@ -193,6 +272,48 @@ class BaseAPIExtractor(ABC):
         @rtype: float
         """
         return (time.time() - start_time) * 1000
+
+    def _cost_tracking_context(
+        self,
+        operation: str,
+        cost_calculator: Any,
+        *,
+        api_calls: int = 1,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> CostTrackingContext:
+        """
+        Create a cost tracking context manager for an API operation.
+
+        @param operation: Name of the operation
+        @type operation: str
+        @param cost_calculator: Callable that takes (operation, requests) and returns cost
+        @type cost_calculator: Callable
+        @param api_calls: Number of API calls made
+        @type api_calls: int
+        @param metadata: Additional metadata to log
+        @type metadata: Optional[dict[str, Any]]
+        @param poster_id: Poster ID for tracking
+        @type poster_id: Optional[str]
+        @param run_id: Run ID for tracking
+        @type run_id: Optional[str]
+        @param stage: Processing stage name
+        @type stage: Optional[str]
+        @return: Context manager that tracks cost on success
+        @rtype: CostTrackingContext
+        """
+        return CostTrackingContext(
+            extractor=self,
+            operation=operation,
+            cost_calculator=cost_calculator,
+            api_calls=api_calls,
+            metadata=metadata,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
 
     def calculate_and_track_cost(
         self,

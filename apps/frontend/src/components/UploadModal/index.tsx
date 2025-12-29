@@ -5,7 +5,8 @@ import { showError, showSuccess } from '@stores/toast';
 import type { FlowStep, UploadState } from './types';
 import type { Draft } from '@lib/api/drafts';
 import { fetchDrafts, deleteDraft, getDraftImageUrl } from '@lib/api/drafts';
-import { fetchUserPosters } from '@lib/api/events';
+import { fetchUserPosters, deleteUserPoster } from '@lib/api/events';
+import { getDeletedPosterIds, markPosterDeleted, clearPosterDeleted } from '@lib/cache/optimisticActions';
 import { Button } from '@/components/ui';
 import { CloseIcon } from '@/components/icons';
 import { validateImageFile, ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
@@ -40,13 +41,15 @@ const INITIAL_STATE: UploadState = {
 const FLOW_STEPS: FlowStep[] = ['crop', 'metadata', 'progress', 'success'];
 
 function UploadModal(props: UploadModalProps) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [viewMode, setViewMode] = createSignal<ViewMode>('empty');
   const [step, setStep] = createSignal<FlowStep | 'upload'>('upload');
   const [state, setState] = createSignal<UploadState>(INITIAL_STATE);
   const [selectedDraftId, setSelectedDraftId] = createSignal<string | null>(null);
   const isMobile = useMobile();
   const [sidebarCollapsed, setSidebarCollapsed] = createSignal(false);
+  const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
+  const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
   let fileInputRef: HTMLInputElement | undefined;
 
   const [drafts, { refetch: refetchDrafts }] = createResource(
@@ -60,7 +63,7 @@ function UploadModal(props: UploadModalProps) {
     }
   );
 
-  const [publishedPosters] = createResource(
+  const [publishedPosters, { refetch: refetchPublishedPosters }] = createResource(
     () => {
       const token = getAccessToken();
       return props.open && isAuthenticated() && token ? token : null;
@@ -80,6 +83,8 @@ function UploadModal(props: UploadModalProps) {
     setStep('upload');
     setViewMode('empty');
     setSelectedDraftId(null);
+    setLastPublishedPosterId(null);
+    setOptimisticDeletedPosters([]);
   };
 
   const handleClose = () => {
@@ -215,6 +220,33 @@ function UploadModal(props: UploadModalProps) {
     }
   };
 
+  const handleDeletePublished = async (posterId: string) => {
+    const token = getAccessToken();
+    const userData = user();
+    const userKey = userData?.email ?? userData?.id ?? null;
+    if (!token || !userKey) {
+      showError('Please sign in to manage posters');
+      return;
+    }
+
+    try {
+      setOptimisticDeletedPosters((prev) =>
+        prev.includes(posterId) ? prev : [...prev, posterId]
+      );
+      markPosterDeleted(userKey, posterId);
+      await deleteUserPoster(posterId, token);
+      await refetchPublishedPosters();
+      clearPosterDeleted(userKey, posterId);
+      setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
+      showSuccess('Poster deleted');
+    } catch (err) {
+      clearPosterDeleted(userKey, posterId);
+      setOptimisticDeletedPosters((prev) => prev.filter((id) => id !== posterId));
+      const message = err instanceof Error ? err.message : 'Failed to delete poster';
+      showError(message);
+    }
+  };
+
   const handleDraftSaved = () => {
     refetchDrafts();
   };
@@ -222,6 +254,28 @@ function UploadModal(props: UploadModalProps) {
   createEffect(() => {
     if (!props.open) {
       resetState();
+    }
+  });
+
+  createEffect(() => {
+    const userData = user();
+    const userKey = userData?.email ?? userData?.id ?? null;
+    if (!props.open || !userKey) {
+      setOptimisticDeletedPosters([]);
+      return;
+    }
+    setOptimisticDeletedPosters(getDeletedPosterIds(userKey));
+  });
+
+  createEffect(() => {
+    if (!props.open) {
+      return;
+    }
+
+    const posterId = state().posterId;
+    if (step() === 'success' && posterId && posterId !== lastPublishedPosterId()) {
+      refetchPublishedPosters();
+      setLastPublishedPosterId(posterId);
     }
   });
 
@@ -241,6 +295,15 @@ function UploadModal(props: UploadModalProps) {
       return sidebarCollapsed() && viewMode() !== 'empty';
     }
     return viewMode() !== 'empty';
+  });
+
+  const visiblePublishedPosters = createMemo(() => {
+    const posters = publishedPosters() ?? [];
+    const deleted = new Set(optimisticDeletedPosters());
+    if (deleted.size === 0) {
+      return posters;
+    }
+    return posters.filter((poster) => !deleted.has(poster.poster_id));
   });
 
   return (
@@ -313,11 +376,12 @@ function UploadModal(props: UploadModalProps) {
                     <DraftsSidebar
                       drafts={drafts() ?? []}
                       draftsLoading={drafts.loading}
-                      publishedPosters={publishedPosters() ?? []}
+                      publishedPosters={visiblePublishedPosters()}
                       publishedLoading={publishedPosters.loading}
                       selectedDraftId={selectedDraftId()}
                       onSelectDraft={handleSelectDraft}
                       onDeleteDraft={handleDeleteDraft}
+                      onDeletePublished={handleDeletePublished}
                       onNewUpload={handleNewUpload}
                       isNewUpload={viewMode() === 'new'}
                     />
