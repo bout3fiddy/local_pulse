@@ -321,7 +321,7 @@ Do NOT list sources separately - synthesize into unified narrative.
 
 Return ONLY the synthesized text, no JSON, no explanations."""
 
-    synthesized = openrouter.generate_text(
+    synthesized = await openrouter.generate_text_async(
         synthesis_prompt,
         temperature=SCRAPER_TEMPERATURE,
         poster_id=poster_id,

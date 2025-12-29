@@ -495,9 +495,13 @@ class TestCallModelService:
             assert result is None
 
     @pytest.mark.asyncio
-    async def test_call_model_service_success(self, mock_db_pool, mock_config):
+    async def test_call_model_service_success(
+        self, mock_db_pool, mock_config, mock_storage_backend
+    ):
         """Test returns parsed JSON on successful request."""
-        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor = CombinedProcessor(
+            db_pool=mock_db_pool, config=mock_config, storage_backend=mock_storage_backend
+        )
         processor.model_service_url = "http://model-service"
 
         mock_response = MagicMock()
@@ -519,11 +523,15 @@ class TestCallModelService:
             assert result == {"embedding": [0.1], "similar_posters": []}
 
     @pytest.mark.asyncio
-    async def test_call_model_service_request_error(self, mock_db_pool, mock_config):
+    async def test_call_model_service_request_error(
+        self, mock_db_pool, mock_config, mock_storage_backend
+    ):
         """Test returns None on request error."""
         import httpx
 
-        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor = CombinedProcessor(
+            db_pool=mock_db_pool, config=mock_config, storage_backend=mock_storage_backend
+        )
         processor.model_service_url = "http://model-service"
 
         mock_file = AsyncMock()
@@ -544,11 +552,15 @@ class TestCallModelService:
             assert result is None
 
     @pytest.mark.asyncio
-    async def test_call_model_service_http_status_error(self, mock_db_pool, mock_config):
+    async def test_call_model_service_http_status_error(
+        self, mock_db_pool, mock_config, mock_storage_backend
+    ):
         """Test returns None on HTTP status error."""
         import httpx
 
-        processor = CombinedProcessor(db_pool=mock_db_pool, config=mock_config)
+        processor = CombinedProcessor(
+            db_pool=mock_db_pool, config=mock_config, storage_backend=mock_storage_backend
+        )
         processor.model_service_url = "http://model-service"
 
         mock_file = AsyncMock()

@@ -274,7 +274,7 @@ class PulseScriptCompiler:
 
             # Call LLM
             logger.info("   Calling LLM compiler...")
-            pulse_script = self.openrouter_client.generate_text(
+            pulse_script = await self.openrouter_client.generate_text_async(
                 query=full_prompt,
                 temperature=COMPILER_TEMPERATURE,
                 poster_id=tracking_poster_id,

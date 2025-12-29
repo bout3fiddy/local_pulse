@@ -9,6 +9,7 @@ Endpoints:
     GET /health - Health check
 """
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -128,6 +129,41 @@ def build_qr_response(
     )
 
 
+def _log_unexpected_error(message: str) -> None:
+    logger.error(message, exc_info=True)
+
+
+def _raise_http_500(message: str, exc: Exception) -> None:
+    _log_unexpected_error(message)
+    raise HTTPException(status_code=500, detail=message) from exc
+
+
+def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
+    import tempfile
+
+    import cv2
+    from qreader import QReader
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        tmp.write(image_bytes)
+        tmp_path = tmp.name
+
+    try:
+        image = cv2.imread(tmp_path)
+        if image is None:
+            return False, None
+
+        qreader = QReader()
+        result = qreader.detect_and_decode(image=image)
+
+        url = result[0] if result and result[0] else None
+        return True, url
+    finally:
+        import os
+
+        os.unlink(tmp_path)
+
+
 async def read_image_upload(file: UploadFile) -> bytes:
     """
     Validate and read uploaded image bytes.
@@ -163,7 +199,7 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
         image_bytes = await read_image_upload(file)
 
         # Extract embedding
-        result = extractor.extract_embedding(image_bytes)
+        result = await asyncio.to_thread(extractor.extract_embedding, image_bytes)
         embedding = result.embedding.tolist()
 
         # Find similar posters
@@ -173,6 +209,7 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
                 result.embedding,
                 threshold=config.similarity_threshold,
                 top_n=config.top_n_similar,
+                expected_dim=config.embedding_dim,
             )
             similar_posters = [
                 SimilarPoster(
@@ -195,8 +232,7 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Embedding extraction failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Extraction failed: {str(e)}") from e
+        _raise_http_500(f"Extraction failed: {e}", e)
 
 
 @app.post("/decode-qr", response_model=QRDecodeResponse)
@@ -209,39 +245,13 @@ async def decode_qr(file: UploadFile = File(...)):  # noqa: B008
     start_time = time.time()
 
     try:
-        import tempfile
-
-        import cv2
-        from qreader import QReader
-
-        # Save to temp file (QReader needs file path or numpy array)
         image_bytes = await read_image_upload(file)
 
-        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-            tmp.write(image_bytes)
-            tmp_path = tmp.name
+        success, url = await asyncio.to_thread(_decode_qr_sync, image_bytes)
+        if url:
+            logger.info(f"✅ QR decoded: {url}")
 
-        try:
-            # Load image
-            image = cv2.imread(tmp_path)
-            if image is None:
-                return build_qr_response(start_time, success=False)
-
-            # Decode QR code
-            qreader = QReader()
-            result = qreader.detect_and_decode(image=image)
-
-            url = None
-            if result and result[0]:
-                url = result[0]
-                logger.info(f"✅ QR decoded: {url}")
-
-            return build_qr_response(start_time, url=url, success=True)
-        finally:
-            # Cleanup temp file
-            import os
-
-            os.unlink(tmp_path)
+        return build_qr_response(start_time, url=url, success=success)
 
     except HTTPException:
         raise
@@ -249,7 +259,7 @@ async def decode_qr(file: UploadFile = File(...)):  # noqa: B008
         logger.warning(f"QReader import failed: {e}")
         return build_qr_response(start_time, success=False)
     except Exception as e:
-        logger.error(f"QR decode failed: {e}", exc_info=True)
+        _log_unexpected_error(f"QR decode failed: {e}")
         return build_qr_response(start_time, success=False)
 
 

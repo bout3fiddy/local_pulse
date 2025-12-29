@@ -188,8 +188,8 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
             await register_vector(conn)
 
     except Exception as e:
-        logger.warning(f"Failed to register pgvector adapter: {e}")
-        # Continue anyway - some queries may still work
+        logger.error(f"Failed to register pgvector adapter: {e}")
+        raise
 
 
 @asynccontextmanager

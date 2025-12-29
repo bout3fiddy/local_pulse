@@ -259,6 +259,8 @@ class ImageIngestor:
 
             return extracted_text
 
+        except ImageIngestionError:
+            raise
         except Exception as e:
             error_msg = f"Failed to process image '{image_source[:50]}...': {e}"
             print_error(str(e))

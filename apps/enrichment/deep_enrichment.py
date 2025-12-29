@@ -812,6 +812,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
                         enriched["description"] = result.description
 
             except Exception as e:
+                # Provider failures should not block other enrichments.
                 logger.warning(f"     ⚠️  Provider {provider.provider_name} failed: {e}")
 
         return enriched

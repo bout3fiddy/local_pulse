@@ -17,6 +17,7 @@ Design Principles:
     - DRY: Delegates response parsing to ResponseParser
 """
 
+import asyncio
 import logging
 import os
 import time
@@ -129,7 +130,8 @@ class VisionProcessor:
                 )
 
             # Run vision analysis
-            response = self.image_ingestor.ingest_and_extract(
+            response = await asyncio.to_thread(
+                self.image_ingestor.ingest_and_extract,
                 accessible_path,
                 custom_prompt=prompt,
                 temperature=VISION_TEMPERATURE,
