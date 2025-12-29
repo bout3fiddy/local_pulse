@@ -1,0 +1,331 @@
+"""
+Tests for CompilerRepository database operations.
+
+Tests verify the repository correctly handles:
+- Loading existing Pulse Scripts
+- Loading context documents
+- Storing compiled Pulse Scripts
+- Storing search blobs with validation
+"""
+
+import json
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from apps.enrichment.repositories.compiler_repository import CompilerRepository
+
+
+class TestCompilerRepository:
+    """Tests for CompilerRepository database operations."""
+
+    @pytest.fixture
+    def mock_pool(self) -> MagicMock:
+        """Create a mock database pool with connection context manager."""
+        pool = MagicMock()
+        conn = AsyncMock()
+
+        # Setup context manager for pool.acquire()
+        acquire_cm = AsyncMock()
+        acquire_cm.__aenter__.return_value = conn
+        acquire_cm.__aexit__.return_value = None
+        pool.acquire.return_value = acquire_cm
+
+        return pool
+
+    @pytest.fixture
+    def repository(self, mock_pool: MagicMock) -> CompilerRepository:
+        """Create a CompilerRepository instance with mock pool."""
+        return CompilerRepository(mock_pool)
+
+    # --- Tests for get_existing_pulse_script ---
+
+    @pytest.mark.asyncio
+    async def test_get_existing_pulse_script_found(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns existing Pulse Script when found in database."""
+        # Arrange
+        poster_id = "test-poster-id"
+        expected_script = "# Pulse Script\n## Events\n- Concert"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"compiled_pulse_script": expected_script}
+
+        # Act
+        result = await repository.get_existing_pulse_script(poster_id)
+
+        # Assert
+        assert result == expected_script
+        conn.fetchrow.assert_awaited_once()
+        query = conn.fetchrow.call_args[0][0]
+        assert "SELECT compiled_pulse_script" in query
+        assert "FROM posters" in query
+        assert "WHERE poster_id = $1" in query
+        assert conn.fetchrow.call_args[0][1] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_get_existing_pulse_script_not_found(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns None when no Pulse Script exists for poster."""
+        # Arrange
+        poster_id = "nonexistent-poster-id"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = None
+
+        # Act
+        result = await repository.get_existing_pulse_script(poster_id)
+
+        # Assert
+        assert result is None
+        conn.fetchrow.assert_awaited_once()
+
+    # --- Tests for load_context_document ---
+
+    @pytest.mark.asyncio
+    async def test_load_context_document_success(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns context document when found in vision_analysis table."""
+        # Arrange
+        poster_id = "test-poster-id"
+        expected_context = "Event: Concert at Paradiso\nDate: 2024-03-15"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"context_document": expected_context}
+
+        # Act
+        result = await repository.load_context_document(poster_id)
+
+        # Assert
+        assert result == expected_context
+        conn.fetchrow.assert_awaited_once()
+        query = conn.fetchrow.call_args[0][0]
+        assert "SELECT context_document" in query
+        assert "FROM vision_analysis" in query
+        assert "WHERE poster_id = $1" in query
+        assert conn.fetchrow.call_args[0][1] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_load_context_document_missing_row(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns None when no vision_analysis row exists for poster."""
+        # Arrange
+        poster_id = "missing-poster-id"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = None
+
+        # Act
+        result = await repository.load_context_document(poster_id)
+
+        # Assert
+        assert result is None
+        conn.fetchrow.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_load_context_document_empty_field(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns None when context_document field is empty/None."""
+        # Arrange
+        poster_id = "poster-with-empty-context"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"context_document": None}
+
+        # Act
+        result = await repository.load_context_document(poster_id)
+
+        # Assert
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_load_context_document_empty_string(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Returns None when context_document is empty string."""
+        # Arrange
+        poster_id = "poster-with-empty-string-context"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow.return_value = {"context_document": ""}
+
+        # Act
+        result = await repository.load_context_document(poster_id)
+
+        # Assert
+        assert result is None
+
+    # --- Tests for store_pulse_script ---
+
+    @pytest.mark.asyncio
+    async def test_store_pulse_script_updates_posters(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Stores Pulse Script with correct UPDATE query."""
+        # Arrange
+        poster_id = "test-poster-id"
+        pulse_script = "# Pulse Script\n## Events\n- Concert at Paradiso"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.execute.return_value = "UPDATE 1"
+
+        # Act
+        await repository.store_pulse_script(poster_id, pulse_script)
+
+        # Assert
+        conn.execute.assert_awaited_once()
+        query = conn.execute.call_args[0][0]
+        assert "UPDATE posters" in query
+        assert "SET compiled_pulse_script = $1" in query
+        assert "compiled_at = NOW()" in query
+        assert "updated_at = NOW()" in query
+        assert "WHERE poster_id = $2" in query
+        assert conn.execute.call_args[0][1] == pulse_script
+        assert conn.execute.call_args[0][2] == poster_id
+
+    # --- Tests for store_search_blob ---
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_valid_data(
+        self, repository: CompilerRepository, mock_pool: MagicMock
+    ) -> None:
+        """Stores search blob with title in JSONB format."""
+        # Arrange
+        poster_id = "test-poster-id"
+        search_blob = {
+            "title": "Concert at Paradiso",
+            "venue_city": "Amsterdam",
+            "artists": ["DJ Shadow"],
+        }
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+        conn.execute.return_value = "UPDATE 1"
+
+        # Act
+        await repository.store_search_blob(poster_id, search_blob)
+
+        # Assert
+        conn.execute.assert_awaited_once()
+        query = conn.execute.call_args[0][0]
+        assert "UPDATE posters" in query
+        assert "SET search_blob = $1::jsonb" in query
+        assert "updated_at = NOW()" in query
+        assert "WHERE poster_id = $2" in query
+
+        # Verify JSON serialization
+        stored_json = conn.execute.call_args[0][1]
+        assert json.loads(stored_json) == search_blob
+        assert conn.execute.call_args[0][2] == poster_id
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_missing_title_logs_warning(
+        self, repository: CompilerRepository, mock_pool: MagicMock, caplog
+    ) -> None:
+        """Skips store and logs warning when search_blob has no title."""
+        # Arrange
+        poster_id = "test-poster-id"
+        search_blob = {
+            "venue_city": "Amsterdam",
+            "artists": ["DJ Shadow"],
+            # No "title" key
+        }
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+
+        # Act
+        with caplog.at_level("WARNING"):
+            await repository.store_search_blob(poster_id, search_blob)
+
+        # Assert
+        conn.execute.assert_not_awaited()
+        assert "missing title" in caplog.text.lower()
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_empty_dict_logs_warning(
+        self, repository: CompilerRepository, mock_pool: MagicMock, caplog
+    ) -> None:
+        """Skips store and logs warning when search_blob is empty dict."""
+        # Arrange
+        poster_id = "test-poster-id"
+        search_blob: dict = {}
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+
+        # Act
+        with caplog.at_level("WARNING"):
+            await repository.store_search_blob(poster_id, search_blob)
+
+        # Assert
+        conn.execute.assert_not_awaited()
+        assert "missing title" in caplog.text.lower()
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_none_logs_warning(
+        self, repository: CompilerRepository, mock_pool: MagicMock, caplog
+    ) -> None:
+        """Skips store and logs warning when search_blob is None."""
+        # Arrange
+        poster_id = "test-poster-id"
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+
+        # Act
+        with caplog.at_level("WARNING"):
+            await repository.store_search_blob(poster_id, None)  # type: ignore[arg-type]
+
+        # Assert
+        conn.execute.assert_not_awaited()
+        assert "missing title" in caplog.text.lower()
+
+    @pytest.mark.asyncio
+    async def test_store_search_blob_empty_title_logs_warning(
+        self, repository: CompilerRepository, mock_pool: MagicMock, caplog
+    ) -> None:
+        """Skips store and logs warning when title is empty string."""
+        # Arrange
+        poster_id = "test-poster-id"
+        search_blob = {
+            "title": "",  # Empty string
+            "venue_city": "Amsterdam",
+        }
+        conn = mock_pool.acquire.return_value.__aenter__.return_value
+
+        # Act
+        with caplog.at_level("WARNING"):
+            await repository.store_search_blob(poster_id, search_blob)
+
+        # Assert
+        conn.execute.assert_not_awaited()
+        assert "missing title" in caplog.text.lower()
+
+
+class TestCompilerRepositoryStatusUpdater:
+    """Tests for CompilerRepository status updater integration."""
+
+    @pytest.fixture
+    def mock_pool(self) -> MagicMock:
+        """Create a mock database pool with connection context manager."""
+        pool = MagicMock()
+        conn = AsyncMock()
+
+        acquire_cm = AsyncMock()
+        acquire_cm.__aenter__.return_value = conn
+        acquire_cm.__aexit__.return_value = None
+        pool.acquire.return_value = acquire_cm
+
+        return pool
+
+    def test_status_updater_created_when_not_provided(self, mock_pool: MagicMock) -> None:
+        """Creates StatusUpdater when not provided in constructor."""
+        # Act
+        repository = CompilerRepository(mock_pool)
+
+        # Assert
+        assert repository._status_updater is not None
+
+    def test_status_updater_uses_provided_instance(self, mock_pool: MagicMock) -> None:
+        """Uses provided StatusUpdater when passed to constructor."""
+        # Arrange
+        from apps.enrichment.repositories.base_repository import StatusUpdater
+
+        custom_updater = StatusUpdater(mock_pool)
+
+        # Act
+        repository = CompilerRepository(mock_pool, status_updater=custom_updater)
+
+        # Assert
+        assert repository._status_updater is custom_updater

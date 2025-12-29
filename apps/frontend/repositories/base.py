@@ -6,6 +6,7 @@ SQL UPDATE queries that only update explicitly provided fields.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -108,7 +109,7 @@ class PartialUpdateBuilder:
         column: str,
         data: dict[str, Any],
         key: str,
-        transform: callable | None = None,
+        transform: Callable[[Any], Any] | None = None,
         cast_type: str | None = None,
     ) -> "PartialUpdateBuilder":
         """

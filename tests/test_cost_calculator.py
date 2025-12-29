@@ -21,7 +21,8 @@ Usage:
 """
 
 import unittest
-from unittest.mock import AsyncMock, Mock
+from typing import Any
+from unittest.mock import AsyncMock
 
 from apps.enrichment.pricing import (
     OPENROUTER_PRICING,
@@ -32,7 +33,6 @@ from apps.enrichment.utils.cost_calculator import (
     CostCalculator,
     CostTracker,
 )
-
 
 # =============================================================================
 # OpenRouter Cost Calculation Tests
@@ -623,6 +623,211 @@ class TestCostTrackerDelegation(unittest.TestCase):
             pages=2,
         )
         self.assertEqual(tracker_cost, calculator_cost)
+
+
+# =============================================================================
+# Firecrawl Operation Calculator Tests (Strategy Pattern)
+# =============================================================================
+
+
+class TestScrapeCostCalculatorClass(unittest.TestCase):
+    """Test ScrapeCostCalculator class directly."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        from apps.enrichment.utils.cost_calculator import ScrapeCostCalculator
+
+        self.calculator = ScrapeCostCalculator()
+        self.pricing = {
+            "base_cost": 0.005,
+            "pdf_page_cost": 0.001,
+            "stealth_multiplier": 4.0,
+        }
+
+    def test_scrape_cost_calculator_basic(self):
+        """Test basic scrape cost calculation with single page."""
+        cost = self.calculator.calculate(self.pricing, pages=1)
+        expected = 0.005  # base_cost * 1 page
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_multiple_pages(self):
+        """Test scrape cost with multiple pages."""
+        cost = self.calculator.calculate(self.pricing, pages=5)
+        expected = 0.005 * 5  # base_cost * 5 pages
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_with_pdf(self):
+        """Test scrape cost calculation with PDF page costs."""
+        cost = self.calculator.calculate(self.pricing, pages=1, has_pdf=True, pdf_pages=10)
+        # base_cost * 1 + pdf_page_cost * 10
+        expected = 0.005 + (0.001 * 10)
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_pdf_without_flag(self):
+        """Test that pdf_pages is ignored when has_pdf is False."""
+        cost = self.calculator.calculate(self.pricing, pages=1, has_pdf=False, pdf_pages=10)
+        # Only base cost, PDF pages ignored
+        expected = 0.005
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_stealth_mode(self):
+        """Test scrape cost calculation with stealth mode multiplier."""
+        cost = self.calculator.calculate(self.pricing, pages=1, stealth_mode=True)
+        # base_cost * 1 * stealth_multiplier
+        expected = 0.005 * 4.0
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_combined_pdf_and_stealth(self):
+        """Test scrape cost with both PDF and stealth mode."""
+        cost = self.calculator.calculate(
+            self.pricing, pages=2, has_pdf=True, pdf_pages=5, stealth_mode=True
+        )
+        # (base_cost * pages + pdf_page_cost * pdf_pages) * stealth_multiplier
+        base = (0.005 * 2) + (0.001 * 5)  # 0.015
+        expected = base * 4.0  # 0.06
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_scrape_cost_calculator_zero_pages(self):
+        """Test scrape cost with zero pages returns zero."""
+        cost = self.calculator.calculate(self.pricing, pages=0)
+        expected = 0.0
+        self.assertAlmostEqual(cost, expected, places=6)
+
+
+class TestExtractCostCalculatorClass(unittest.TestCase):
+    """Test ExtractCostCalculator class directly."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        from apps.enrichment.utils.cost_calculator import ExtractCostCalculator
+
+        self.calculator = ExtractCostCalculator()
+        self.pricing = {
+            "base_cost_per_token": 0.000002,
+            "output_multiplier": 1.5,
+        }
+
+    def test_extract_cost_calculator_tokens(self):
+        """Test extract cost calculation (token-based)."""
+        # Extract calculator uses base_cost_per_token * 1000 (fixed estimate)
+        cost = self.calculator.calculate(self.pricing, pages=1)
+        expected = 0.000002 * 1000  # $0.002
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_extract_cost_calculator_ignores_pages(self):
+        """Test that extract cost is independent of pages parameter."""
+        cost_1_page = self.calculator.calculate(self.pricing, pages=1)
+        cost_10_pages = self.calculator.calculate(self.pricing, pages=10)
+        # Extract calculator ignores pages, always uses token-based calculation
+        self.assertEqual(cost_1_page, cost_10_pages)
+
+    def test_extract_cost_calculator_ignores_pdf_params(self):
+        """Test that extract cost ignores PDF parameters."""
+        cost = self.calculator.calculate(self.pricing, pages=1, has_pdf=True, pdf_pages=100)
+        expected = 0.000002 * 1000  # PDF params ignored
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_extract_cost_calculator_ignores_stealth_mode(self):
+        """Test that extract cost ignores stealth mode."""
+        cost = self.calculator.calculate(self.pricing, pages=1, stealth_mode=True)
+        expected = 0.000002 * 1000  # Stealth ignored
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_extract_cost_calculator_different_token_price(self):
+        """Test extract cost with different token pricing."""
+        custom_pricing = {"base_cost_per_token": 0.00001}
+        cost = self.calculator.calculate(custom_pricing, pages=1)
+        expected = 0.00001 * 1000  # $0.01
+        self.assertAlmostEqual(cost, expected, places=6)
+
+
+class TestSearchCostCalculatorClass(unittest.TestCase):
+    """Test SearchCostCalculator class directly."""
+
+    def setUp(self):
+        """Set up test fixtures."""
+        from apps.enrichment.utils.cost_calculator import SearchCostCalculator
+
+        self.calculator = SearchCostCalculator()
+        self.pricing = {
+            "base_cost": 0.001,
+            "stealth_multiplier": 4.0,
+        }
+
+    def test_search_cost_calculator_volume(self):
+        """Test search cost calculation with volume pricing."""
+        cost = self.calculator.calculate(self.pricing, pages=10)
+        expected = 0.001 * 10  # base_cost * pages
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_search_cost_calculator_single_result(self):
+        """Test search cost for single result."""
+        cost = self.calculator.calculate(self.pricing, pages=1)
+        expected = 0.001
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_search_cost_calculator_stealth_mode(self):
+        """Test search cost calculation with stealth mode."""
+        cost = self.calculator.calculate(self.pricing, pages=5, stealth_mode=True)
+        # base_cost * pages * stealth_multiplier
+        expected = 0.001 * 5 * 4.0  # 0.02
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_search_cost_calculator_ignores_pdf_params(self):
+        """Test that search cost ignores PDF parameters."""
+        cost = self.calculator.calculate(self.pricing, pages=5, has_pdf=True, pdf_pages=100)
+        expected = 0.001 * 5  # PDF params ignored
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_search_cost_calculator_zero_pages(self):
+        """Test search cost with zero pages returns zero."""
+        cost = self.calculator.calculate(self.pricing, pages=0)
+        expected = 0.0
+        self.assertAlmostEqual(cost, expected, places=6)
+
+    def test_search_cost_calculator_large_volume(self):
+        """Test search cost with large volume of results."""
+        cost = self.calculator.calculate(self.pricing, pages=1000)
+        expected = 0.001 * 1000  # $1.00
+        self.assertAlmostEqual(cost, expected, places=6)
+
+
+class TestFirecrawlCalculatorRegistry(unittest.TestCase):
+    """Test Firecrawl calculator registry functionality."""
+
+    def test_registry_contains_all_operations(self):
+        """Test that registry contains calculators for all operation types."""
+        from apps.enrichment.utils.cost_calculator import FIRECRAWL_OPERATION_CALCULATORS
+
+        self.assertIn("scrape", FIRECRAWL_OPERATION_CALCULATORS)
+        self.assertIn("extract", FIRECRAWL_OPERATION_CALCULATORS)
+        self.assertIn("search", FIRECRAWL_OPERATION_CALCULATORS)
+
+    def test_registry_instances_are_calculators(self):
+        """Test that registry contains FirecrawlOperationCalculator instances."""
+        from apps.enrichment.utils.cost_calculator import (
+            FIRECRAWL_OPERATION_CALCULATORS,
+            FirecrawlOperationCalculator,
+        )
+
+        for name, calculator in FIRECRAWL_OPERATION_CALCULATORS.items():
+            self.assertIsInstance(
+                calculator,
+                FirecrawlOperationCalculator,
+                f"Calculator for {name} is not a FirecrawlOperationCalculator",
+            )
+
+    def test_cost_calculator_uses_registry(self):
+        """Test that CostCalculator.calculate_firecrawl_cost uses the registry."""
+        from apps.enrichment.pricing import FIRECRAWL_PRICING
+        from apps.enrichment.utils.cost_calculator import (
+            FIRECRAWL_OPERATION_CALCULATORS,
+        )
+
+        scrape_pricing: dict[str, Any] = dict(FIRECRAWL_PRICING["scrape"])
+        direct_cost = FIRECRAWL_OPERATION_CALCULATORS["scrape"].calculate(scrape_pricing, pages=2)
+        calculator_cost = CostCalculator.calculate_firecrawl_cost("scrape", pages=2)
+        self.assertAlmostEqual(direct_cost, calculator_cost, places=6)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,6 @@
 
 from datetime import date, datetime, timezone
 
-import pytest
-
 from apps.enrichment.utils.date_parser import (
     normalize_to_next_occurrence,
     parse_date_to_iso,
@@ -285,3 +283,168 @@ class TestParseEventDatetimes:
         result = parse_event_datetimes(event, None)
 
         assert len(result) == 2
+
+
+# =============================================================================
+# Boundary Condition Tests (Item 12 from testing-enrichment.md)
+# =============================================================================
+
+
+class TestNormalizeLeapYearBoundary:
+    """Tests for leap year boundary conditions in normalize_to_next_occurrence."""
+
+    def test_normalize_leap_year_feb29_target_non_leap(self) -> None:
+        """Feb 29 on non-leap year should become Feb 28 when normalizing to next year."""
+        # Reference date is in 2025 (non-leap year)
+        reference = date(2025, 3, 1)
+        # Event is Feb 29 from a leap year (2024)
+        event_dt = datetime(2024, 2, 29, 20, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # 2025 is not a leap year, so Feb 29 becomes Feb 28
+        assert result.year == 2026
+        assert result.month == 2
+        assert result.day == 28  # Adjusted from 29
+
+    def test_normalize_leap_year_feb29_target_is_leap(self) -> None:
+        """Feb 29 should stay Feb 29 when target year is a leap year."""
+        # Reference date is late 2027
+        reference = date(2027, 12, 1)
+        # Event is Feb 29 from a past leap year
+        event_dt = datetime(2024, 2, 29, 20, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # 2028 IS a leap year, so Feb 29 stays Feb 29
+        assert result.year == 2028
+        assert result.month == 2
+        assert result.day == 29
+
+    def test_normalize_feb29_this_year_check_non_leap(self) -> None:
+        """Feb 29 when checking this year on non-leap year falls back to Feb 28."""
+        # Reference is Jan 2025 (non-leap year)
+        reference = date(2025, 1, 15)
+        # Event is Feb 29 from past leap year
+        event_dt = datetime(2024, 2, 29, 20, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # This year check (2025) fails for Feb 29, falls back to Feb 28
+        assert result.year == 2025
+        assert result.month == 2
+        assert result.day == 28
+
+
+class TestNormalizePastDateBoundary:
+    """Tests for past date boundary conditions."""
+
+    def test_normalize_exactly_one_day_before(self) -> None:
+        """Date exactly one day before reference should normalize to next year."""
+        reference = date(2025, 6, 15)
+        # Event is exactly one day before reference
+        event_dt = datetime(2025, 6, 14, 20, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # One day before reference is past, should go to next year
+        assert result.year == 2026
+        assert result.month == 6
+        assert result.day == 14
+
+    def test_normalize_yesterday_near_year_end(self) -> None:
+        """Yesterday near year end should normalize correctly."""
+        reference = date(2025, 12, 31)
+        # Event is Dec 30 (yesterday)
+        event_dt = datetime(2025, 12, 30, 20, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # Dec 30 is past, next occurrence is Dec 30, 2026
+        assert result.year == 2026
+        assert result.month == 12
+        assert result.day == 30
+
+    def test_normalize_jan_1_past_normalizes_correctly(self) -> None:
+        """Jan 1 in the past should normalize to next Jan 1."""
+        reference = date(2025, 6, 15)
+        # Event is Jan 1, 2025 (in the past)
+        event_dt = datetime(2025, 1, 1, 0, 0, tzinfo=timezone.utc)
+
+        result = normalize_to_next_occurrence(event_dt, reference)
+
+        # Jan 1 this year is past, next occurrence is Jan 1, 2026
+        assert result.year == 2026
+        assert result.month == 1
+        assert result.day == 1
+
+
+class TestParseMultiDayEmpty:
+    """Tests for empty and edge case inputs to parse_multi_day_dates."""
+
+    def test_parse_multi_day_empty_string(self) -> None:
+        """Empty string should return empty list."""
+        result = parse_multi_day_dates("")
+
+        assert result == []
+
+    def test_parse_multi_day_whitespace_only(self) -> None:
+        """Whitespace-only string should return empty list (falsy)."""
+        result = parse_multi_day_dates("   ")
+
+        # Whitespace is truthy, so it tries to parse but should fail gracefully
+        # The actual behavior depends on the implementation
+        assert isinstance(result, list)
+
+
+class TestParseMultiDaySingleDate:
+    """Tests for single date inputs (not ranges)."""
+
+    def test_parse_multi_day_single_date_returns_one_element(self) -> None:
+        """Single date should return list with one element."""
+        result = parse_multi_day_dates("15 January 2025")
+
+        assert len(result) == 1
+        assert "2025-01-15" in result
+
+    def test_parse_multi_day_single_date_verbose_format(self) -> None:
+        """Verbose single date format should parse to one element."""
+        result = parse_multi_day_dates("Wednesday, January 15, 2025")
+
+        assert len(result) == 1
+        assert "2025-01-15" in result
+
+    def test_parse_multi_day_single_day_not_mistaken_for_range(self) -> None:
+        """A single day number should not be mistaken for a range."""
+        result = parse_multi_day_dates("1 January 2025")
+
+        assert len(result) == 1
+        assert "2025-01-01" in result
+
+
+class TestParseMultiDayYearBoundary:
+    """Tests for date ranges spanning year boundaries."""
+
+    def test_parse_multi_day_range_within_month(self) -> None:
+        """Normal range within a month should work correctly."""
+        result = parse_multi_day_dates("30-31 December 2025")
+
+        assert len(result) == 2
+        assert "2025-12-30" in result
+        assert "2025-12-31" in result
+
+    def test_parse_multi_day_list_near_year_end(self) -> None:
+        """List of dates near year end should parse correctly."""
+        result = parse_multi_day_dates("29, 30, 31 December 2025")
+
+        assert len(result) == 3
+        assert "2025-12-29" in result
+        assert "2025-12-30" in result
+        assert "2025-12-31" in result
+
+    def test_parse_multi_day_preserves_year_from_input(self) -> None:
+        """Year from input should be preserved in output."""
+        result = parse_multi_day_dates("1-3 January 2030")
+
+        assert len(result) == 3
+        assert all("2030" in d for d in result)

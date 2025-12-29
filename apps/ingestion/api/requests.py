@@ -12,6 +12,7 @@ from apps.shared.constants import (
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,
 )
+from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 
 class UploadRequest(BaseModel):
@@ -33,7 +34,14 @@ class UploadRequest(BaseModel):
 
     @staticmethod
     def _validate_single_url(url: str) -> str:
-        """Validate a single URL is HTTP/HTTPS and within length limits.
+        """Validate a single URL using SSRF-safe validation.
+
+        Uses the centralized URL validator which blocks:
+        - Private IP ranges (10/8, 172.16/12, 192.168/16)
+        - Loopback addresses (127/8, ::1)
+        - Link-local addresses (169.254/16, fe80::/10)
+        - Cloud metadata endpoints (169.254.169.254, metadata.google.internal)
+        - Non-HTTP(S) schemes
 
         @param url: URL string to validate (must be pre-stripped)
         @return: Validated URL string
@@ -41,12 +49,10 @@ class UploadRequest(BaseModel):
         """
         if len(url) > MAX_URL_LENGTH:
             raise ValueError("URL must be 2000 characters or less")
-        if not (url.startswith("http://") or url.startswith("https://")):
-            raise ValueError("URL must start with http:// or https://")
-        # Block localhost and file:// for security
-        if "localhost" in url.lower() or "127.0.0.1" in url or url.startswith("file://"):
-            raise ValueError("Localhost and file:// URLs are not allowed")
-        return url
+        try:
+            return validate_url_safe(url)
+        except URLValidationError as e:
+            raise ValueError(str(e)) from e
 
     @field_validator("user_provided_urls")
     @classmethod

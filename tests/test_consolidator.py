@@ -1,0 +1,587 @@
+"""
+Tests for EnrichmentConsolidator class.
+
+Tests the strategy-driven LLM consolidation of multi-provider enrichment results.
+"""
+
+import json
+from unittest.mock import Mock
+
+import pytest
+
+from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
+from apps.enrichment.enrichment.response_parser import ResponseParseError
+
+EXPECTED_CONFIDENCE_RELEVANT = 0.92
+EXPECTED_CALL_COUNT_WITH_FALLBACK = 2
+
+# =============================================================================
+# Fixtures
+# =============================================================================
+
+
+@pytest.fixture
+def mock_openrouter_client() -> Mock:
+    """Create a mock OpenRouter client."""
+    mock = Mock()
+    mock.generate_text = Mock(return_value="")
+    return mock
+
+
+@pytest.fixture
+def mock_response_parser() -> Mock:
+    """Create a mock response parser."""
+    return Mock()
+
+
+@pytest.fixture
+def consolidator(
+    mock_openrouter_client: Mock, mock_response_parser: Mock
+) -> EnrichmentConsolidator:
+    """Create an EnrichmentConsolidator with mocked dependencies."""
+    return EnrichmentConsolidator(
+        openrouter_client=mock_openrouter_client,
+        response_parser=mock_response_parser,
+    )
+
+
+@pytest.fixture
+def sample_vision_context() -> dict:
+    """Sample vision context from vision analysis."""
+    return {
+        "overall_theme": "Underground electronic music event",
+        "event_type": "music",
+        "atmosphere_tags": ["energetic", "dark", "underground"],
+        "genre_hints": ["techno", "house"],
+        "movement_tags": ["rave culture"],
+        "art_style_tags": ["minimalist"],
+    }
+
+
+@pytest.fixture
+def sample_raw_enrichment() -> dict:
+    """Sample raw enrichment results from providers."""
+    return {
+        "spotify": {
+            "artist_name": "Test Artist",
+            "url": "https://open.spotify.com/artist/123",
+            "genres": ["techno", "electronic"],
+            "followers": 50000,
+            "popularity": 65,
+            "top_tracks": [{"name": "Track One", "url": "https://open.spotify.com/track/1"}],
+        },
+        "web_search": {
+            "results": [
+                {
+                    "title": "Test Artist - Official Site",
+                    "url": "https://testartist.com",
+                    "snippet": "Test Artist is a Berlin-based techno DJ.",
+                }
+            ]
+        },
+        "google_places": None,
+    }
+
+
+@pytest.fixture
+def sample_entity() -> dict:
+    """Sample entity with enrichment data."""
+    return {
+        "name": "Test Artist",
+        "entity_type": "performer",
+        "confidence": 0.95,
+        "insights": "Headlining performer",
+        "raw_enrichment_results": {
+            "spotify": {
+                "artist_name": "Test Artist",
+                "url": "https://open.spotify.com/artist/123",
+                "genres": ["techno"],
+                "followers": 50000,
+            },
+            "web_search": {"results": []},
+        },
+    }
+
+
+@pytest.fixture
+def relevant_consolidation_result() -> dict:
+    """Sample successful consolidation result."""
+    return {
+        "is_relevant": True,
+        "confidence": 0.92,
+        "consolidated_description": "Test Artist is a Berlin-based techno DJ known for dark, driving rhythms.",
+        "key_facts": ["Berlin-based", "techno DJ", "50k followers on Spotify"],
+        "filtered_data": {
+            "spotify": {
+                "url": "https://open.spotify.com/artist/123",
+                "genres": ["techno", "electronic"],
+                "followers": 50000,
+            },
+            "social_media": {"website": "https://testartist.com"},
+        },
+        "rejection_reason": None,
+        "domain_match": "music",
+    }
+
+
+@pytest.fixture
+def irrelevant_consolidation_result() -> dict:
+    """Sample rejected consolidation result (wrong domain)."""
+    return {
+        "is_relevant": False,
+        "confidence": 0.3,
+        "consolidated_description": "",
+        "key_facts": [],
+        "filtered_data": {},
+        "rejection_reason": "Data is about a chemical compound, not a music performer",
+        "domain_match": "wrong_domain",
+    }
+
+
+# =============================================================================
+# consolidate_enrichment Tests
+# =============================================================================
+
+
+def test_consolidate_enrichment_returns_relevant_entity(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+    sample_raw_enrichment: dict,
+    relevant_consolidation_result: dict,
+) -> None:
+    """Test that consolidate_enrichment returns properly structured relevant entity."""
+    # Arrange
+    mock_openrouter_client.generate_text.return_value = json.dumps(relevant_consolidation_result)
+    mock_response_parser.parse_consolidation_response.return_value = relevant_consolidation_result
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Test Artist",
+        entity_type="performer",
+        entity_confidence=0.95,
+        vision_context=sample_vision_context,
+        raw_enrichment_results=sample_raw_enrichment,
+        poster_text="TEST ARTIST LIVE",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is True
+    assert result["confidence"] == EXPECTED_CONFIDENCE_RELEVANT
+    assert "consolidated_description" in result
+    assert result["domain_match"] == "music"
+    mock_openrouter_client.generate_text.assert_called_once()
+
+
+def test_consolidate_enrichment_rejects_wrong_domain(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+    irrelevant_consolidation_result: dict,
+) -> None:
+    """Test that consolidate_enrichment correctly rejects wrong-domain data."""
+    # Arrange
+    wrong_domain_enrichment = {
+        "spotify": None,
+        "web_search": {
+            "results": [
+                {
+                    "title": "PFAS - Polyfluoroalkyl Substances",
+                    "url": "https://epa.gov/pfas",
+                    "snippet": "PFAS are synthetic chemicals used in manufacturing.",
+                }
+            ]
+        },
+        "google_places": None,
+    }
+    mock_openrouter_client.generate_text.return_value = json.dumps(irrelevant_consolidation_result)
+    mock_response_parser.parse_consolidation_response.return_value = irrelevant_consolidation_result
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="PFAS",
+        entity_type="performer",
+        entity_confidence=0.7,
+        vision_context=sample_vision_context,
+        raw_enrichment_results=wrong_domain_enrichment,
+        poster_text="PFAS LIVE AT CLUB",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is False
+    assert result["domain_match"] == "wrong_domain"
+    assert "chemical" in result["rejection_reason"].lower()
+
+
+def test_consolidate_enrichment_validates_spotify_name_match(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+) -> None:
+    """Test that consolidate_enrichment rejects mismatched Spotify artist names."""
+    # Arrange
+    mismatched_enrichment = {
+        "spotify": {
+            "artist_name": "Completely Different Artist",
+            "url": "https://open.spotify.com/artist/wrong",
+            "genres": ["pop"],
+            "followers": 1000000,
+        },
+        "web_search": {"results": []},
+        "google_places": None,
+    }
+    spotify_rejected_result = {
+        "is_relevant": True,
+        "confidence": 0.75,
+        "consolidated_description": "Local underground DJ.",
+        "key_facts": ["Underground DJ"],
+        "filtered_data": {
+            "spotify": None,  # Spotify data excluded due to name mismatch
+            "social_media": {},
+        },
+        "rejection_reason": None,
+        "domain_match": "music",
+    }
+    mock_openrouter_client.generate_text.return_value = json.dumps(spotify_rejected_result)
+    mock_response_parser.parse_consolidation_response.return_value = spotify_rejected_result
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Local DJ",
+        entity_type="performer",
+        entity_confidence=0.85,
+        vision_context=sample_vision_context,
+        raw_enrichment_results=mismatched_enrichment,
+        poster_text="LOCAL DJ",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is True  # Entity can still be relevant
+    assert result["filtered_data"]["spotify"] is None  # But Spotify should be excluded
+
+
+# =============================================================================
+# consolidate_and_screen_batch Tests
+# =============================================================================
+
+
+def test_consolidate_and_screen_batch_filters_irrelevant(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+) -> None:
+    """Test that batch consolidation filters out irrelevant entities."""
+    # Arrange
+    entities = [
+        {
+            "name": "Valid Artist",
+            "entity_type": "performer",
+            "confidence": 0.95,
+            "raw_enrichment_results": {"spotify": {"genres": ["techno"]}},
+        },
+        {
+            "name": "Invalid Entity",
+            "entity_type": "performer",
+            "confidence": 0.5,
+            "raw_enrichment_results": {"spotify": None},
+        },
+    ]
+    events = [{"title": "Test Event", "description": "A music event", "location": "Berlin"}]
+
+    batch_response = [
+        {
+            "index": 0,
+            "is_relevant": True,
+            "confidence": 0.9,
+            "consolidated_description": "Valid Artist description",
+            "key_facts": ["fact1"],
+            "filtered_data": {},
+            "domain_match": "music",
+        },
+        {
+            "index": 1,
+            "is_relevant": False,
+            "confidence": 0.2,
+            "consolidated_description": "",
+            "key_facts": [],
+            "filtered_data": {},
+            "rejection_reason": "Not a musical entity",
+            "domain_match": "wrong_domain",
+        },
+    ]
+
+    mock_openrouter_client.generate_text.return_value = json.dumps(batch_response)
+
+    # Mock parse_batch_consolidation_response to return merged entities
+    def mock_parse_batch(response: str, original_entities: list) -> list:
+        parsed = json.loads(response)
+        result = []
+        for item in parsed:
+            idx = item.get("index")
+            if idx is not None and 0 <= idx < len(original_entities):
+                merged = {**original_entities[idx], **item}
+                result.append(merged)
+        return result
+
+    mock_response_parser.parse_batch_consolidation_response.side_effect = mock_parse_batch
+
+    # Act
+    result = consolidator.consolidate_and_screen_batch(
+        entities=entities,
+        vision_context=sample_vision_context,
+        events=events,
+        poster_text="MUSIC FESTIVAL",
+        context_document="",
+    )
+
+    # Assert
+    assert len(result) == 1  # Only the relevant entity
+    assert result[0]["name"] == "Valid Artist"
+    assert result[0]["is_relevant"] is True
+
+
+def test_consolidate_and_screen_batch_empty_entities(
+    consolidator: EnrichmentConsolidator,
+    sample_vision_context: dict,
+) -> None:
+    """Test that batch consolidation returns empty list for empty input."""
+    # Act
+    result = consolidator.consolidate_and_screen_batch(
+        entities=[],
+        vision_context=sample_vision_context,
+        events=[],
+        poster_text="",
+        context_document="",
+    )
+
+    # Assert
+    assert result == []
+
+
+# =============================================================================
+# Fallback and Error Handling Tests
+# =============================================================================
+
+
+def test_consolidate_fallback_on_llm_failure(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    sample_vision_context: dict,
+    sample_raw_enrichment: dict,
+) -> None:
+    """Test that consolidation falls back gracefully when LLM call fails."""
+    mock_openrouter_client.generate_text.side_effect = Exception("API timeout")
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Test Artist",
+        entity_type="performer",
+        entity_confidence=0.95,
+        vision_context=sample_vision_context,
+        raw_enrichment_results=sample_raw_enrichment,
+        poster_text="TEST",
+        context_document="",
+    )
+
+    # Assert - should return error fallback structure
+    assert result["is_relevant"] is False
+    assert result["confidence"] == 0.0
+    assert "API timeout" in result["rejection_reason"]
+    assert result["domain_match"] == "error"
+
+
+def test_consolidate_fallback_on_parse_error(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+    sample_raw_enrichment: dict,
+) -> None:
+    """Test that consolidation falls back when response parsing fails."""
+    # Arrange
+    mock_openrouter_client.generate_text.return_value = "invalid response"
+    mock_response_parser.parse_consolidation_response.side_effect = ResponseParseError(
+        "No JSON found"
+    )
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Test Artist",
+        entity_type="performer",
+        entity_confidence=0.95,
+        vision_context=sample_vision_context,
+        raw_enrichment_results=sample_raw_enrichment,
+        poster_text="TEST",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is False
+    assert "No JSON found" in result["rejection_reason"]
+
+
+def test_error_fallback_returns_not_relevant(
+    consolidator: EnrichmentConsolidator,
+) -> None:
+    """Test that _error_fallback returns properly structured not-relevant result."""
+    # Act
+    result = consolidator._error_fallback(
+        _entity_name="Test Entity",
+        _raw_results={},
+        error_msg="Test error message",
+    )
+
+    # Assert
+    assert result == {
+        "is_relevant": False,
+        "confidence": 0.0,
+        "consolidated_description": "",
+        "key_facts": [],
+        "filtered_data": {},
+        "rejection_reason": "Consolidation failed: Test error message",
+        "domain_match": "error",
+    }
+
+
+# =============================================================================
+# Batch Fallback Tests
+# =============================================================================
+
+
+def test_batch_consolidation_falls_back_to_individual_on_error(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+) -> None:
+    """Test that batch consolidation falls back to individual processing on error."""
+    # Arrange
+    entities = [
+        {
+            "name": "Artist One",
+            "entity_type": "performer",
+            "confidence": 0.9,
+            "raw_enrichment_results": {"spotify": {"genres": ["techno"]}},
+        },
+    ]
+    events = [{"title": "Event", "description": "Desc", "location": "Berlin"}]
+
+    # First call (batch) fails, second call (individual fallback) succeeds
+    call_count = [0]
+
+    def generate_text_side_effect(*_args, **_kwargs):
+        call_count[0] += 1
+        if call_count[0] == 1:
+            raise Exception("Batch processing failed")
+        # Individual fallback call
+        return json.dumps(
+            {
+                "is_relevant": True,
+                "confidence": 0.85,
+                "consolidated_description": "Artist One description",
+                "key_facts": [],
+                "filtered_data": {},
+                "domain_match": "music",
+            }
+        )
+
+    mock_openrouter_client.generate_text.side_effect = generate_text_side_effect
+
+    # Setup parser for individual fallback
+    mock_response_parser.parse_consolidation_response.return_value = {
+        "is_relevant": True,
+        "confidence": 0.85,
+        "consolidated_description": "Artist One description",
+        "key_facts": [],
+        "filtered_data": {},
+        "domain_match": "music",
+    }
+
+    # Act
+    result = consolidator.consolidate_and_screen_batch(
+        entities=entities,
+        vision_context=sample_vision_context,
+        events=events,
+        poster_text="TEST",
+        context_document="",
+    )
+
+    assert len(result) == 1
+    assert result[0]["is_relevant"] is True
+    assert call_count[0] == EXPECTED_CALL_COUNT_WITH_FALLBACK
+
+
+# =============================================================================
+# Edge Cases
+# =============================================================================
+
+
+def test_consolidate_enrichment_with_empty_raw_results(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    sample_vision_context: dict,
+) -> None:
+    """Test consolidation handles empty enrichment results gracefully."""
+    # Arrange
+    empty_result = {
+        "is_relevant": False,
+        "confidence": 0.1,
+        "consolidated_description": "",
+        "key_facts": [],
+        "filtered_data": {},
+        "rejection_reason": "No enrichment data available",
+        "domain_match": "unknown",
+    }
+    mock_openrouter_client.generate_text.return_value = json.dumps(empty_result)
+    mock_response_parser.parse_consolidation_response.return_value = empty_result
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Unknown Entity",
+        entity_type="performer",
+        entity_confidence=0.5,
+        vision_context=sample_vision_context,
+        raw_enrichment_results={},
+        poster_text="",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is False
+    assert result["filtered_data"] == {}
+
+
+def test_consolidate_enrichment_with_minimal_vision_context(
+    consolidator: EnrichmentConsolidator,
+    mock_openrouter_client: Mock,
+    mock_response_parser: Mock,
+    relevant_consolidation_result: dict,
+) -> None:
+    """Test consolidation works with minimal vision context."""
+    # Arrange
+    minimal_context = {}  # Empty context
+    mock_openrouter_client.generate_text.return_value = json.dumps(relevant_consolidation_result)
+    mock_response_parser.parse_consolidation_response.return_value = relevant_consolidation_result
+
+    # Act
+    result = consolidator.consolidate_enrichment(
+        entity_name="Artist",
+        entity_type="performer",
+        entity_confidence=0.9,
+        vision_context=minimal_context,
+        raw_enrichment_results={"spotify": {"genres": ["rock"]}},
+        poster_text="",
+        context_document="",
+    )
+
+    # Assert
+    assert result["is_relevant"] is True
+    mock_openrouter_client.generate_text.assert_called_once()

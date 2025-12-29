@@ -18,6 +18,23 @@ prefix_logs() {
     done
 }
 
+stream_supabase_logs() {
+    local containers="supabase_db_local_pulse supabase_storage_local_pulse supabase_auth_local_pulse"
+
+    for container in $containers; do
+        if docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
+            local short_name="${container#supabase_}"
+            short_name="${short_name%_local_pulse}"
+            short_name=$(echo "$short_name" | tr '[:lower:]' '[:upper:]')
+            (docker logs --tail 0 -f "$container" 2>&1 | while IFS= read -r line; do
+                if echo "$line" | grep -qiE "(error|warn|fatal|fail|exception|violates)"; then
+                    echo -e "${RED}[SUPA:${short_name}]${NC} $line"
+                fi
+            done) &
+        fi
+    done
+}
+
 clear_port() {
     local port=$1
     local pid=$(lsof -ti:$port 2>/dev/null || echo "")
@@ -53,15 +70,28 @@ start_local_supabase() {
     fi
 }
 
+ensure_storage_buckets() {
+    echo -e "${CYAN}📦 Ensuring storage buckets exist...${NC}"
+    psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c \
+        "INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES
+         ('posters', 'posters', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif']),
+         ('drafts', 'drafts', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif'])
+         ON CONFLICT (id) DO NOTHING;" 2>/dev/null
+    echo -e "${GREEN}✅ Storage buckets ready${NC}"
+}
+
 get_local_supabase_env() {
     export SUPABASE_URL="http://127.0.0.1:54321"
     export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 
+    # Get keys from supabase status JSON (keys are UPPERCASE in output)
     local status_json=$(supabase status -o json 2>/dev/null)
-    local anon_key=$(echo "$status_json" | grep -o '"anon_key":"[^"]*"' | cut -d'"' -f4)
-    local service_key=$(echo "$status_json" | grep -o '"service_role_key":"[^"]*"' | cut -d'"' -f4)
+    local anon_key=$(echo "$status_json" | grep -o '"ANON_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
+    local service_key=$(echo "$status_json" | grep -o '"SERVICE_ROLE_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
 
+    # Fallback to hardcoded local Supabase demo keys if extraction fails
     if [ -z "$anon_key" ]; then
+        echo -e "${YELLOW}⚠️  Could not extract keys from supabase status, using defaults${NC}"
         anon_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
         service_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
     fi
@@ -72,6 +102,7 @@ get_local_supabase_env() {
     export DATABASE_URL="$SUPABASE_DATABASE_URL"
 
     echo -e "${GREEN}✅ Using local Supabase at 127.0.0.1:54321${NC}"
+    echo -e "${GREEN}   Service key: ${service_key:0:20}...${NC}"
 }
 
 echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
@@ -89,7 +120,11 @@ fi
 check_supabase_cli
 check_docker
 start_local_supabase
+ensure_storage_buckets
 get_local_supabase_env
+
+echo -e "${CYAN}📋 Streaming Supabase error logs...${NC}"
+stream_supabase_logs
 
 export MODEL_SERVICE_URL="http://localhost:8082"
 export INGESTION_API_URL="http://localhost:8001"
@@ -149,6 +184,7 @@ cleanup() {
     echo ""
     echo -e "${YELLOW}🛑 Stopping services...${NC}"
     kill $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    pkill -f "docker logs -f supabase_" 2>/dev/null || true
     wait $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
     echo -e "${GREEN}✅ Services stopped${NC}"
     echo -e "${YELLOW}ℹ️  Supabase still running. To stop: supabase stop${NC}"
