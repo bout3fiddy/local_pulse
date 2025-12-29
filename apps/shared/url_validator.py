@@ -41,7 +41,6 @@ import ipaddress
 import logging
 import os
 import socket
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -257,7 +256,7 @@ def safe_fetch(
     *,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
 ) -> requests.Response:
     """
     Fetch URL with comprehensive SSRF protection.
@@ -333,7 +332,7 @@ async def async_safe_fetch(
     *,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
 ) -> httpx.Response:
     """
     Async version of safe_fetch using httpx.AsyncClient.

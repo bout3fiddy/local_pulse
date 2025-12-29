@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+
 import uvicorn
 
 if __name__ == "__main__":

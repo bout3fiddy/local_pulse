@@ -17,7 +17,7 @@ Design Principles:
 
 import re
 import unicodedata
-from typing import Any, Optional
+from typing import Any
 
 from apps.shared.constants import (
     MAX_CITY_NAME_LENGTH,
@@ -53,7 +53,7 @@ class VenueNameNormalizer:
         normalized = re.sub(r"\s+", " ", normalized)
         return normalized.strip()
 
-    def extract_city_from_place(self, venue_result: dict[str, Any]) -> Optional[str]:
+    def extract_city_from_place(self, venue_result: dict[str, Any]) -> str | None:
         """
         Extract city name from venue result (Google Places).
 
@@ -68,7 +68,7 @@ class VenueNameNormalizer:
         # Fallback to parsing formatted address
         return self._parse_city_from_address(venue_result)
 
-    def _extract_city_from_components(self, venue_result: dict[str, Any]) -> Optional[str]:
+    def _extract_city_from_components(self, venue_result: dict[str, Any]) -> str | None:
         """Extract city from addressComponents or address_components."""
         address_components = venue_result.get("addressComponents", []) or venue_result.get(
             "address_components", []
@@ -89,7 +89,7 @@ class VenueNameNormalizer:
 
         return None
 
-    def _parse_city_from_address(self, venue_result: dict[str, Any]) -> Optional[str]:
+    def _parse_city_from_address(self, venue_result: dict[str, Any]) -> str | None:
         """Parse city from formatted address string."""
         address = venue_result.get("address", "") or venue_result.get("formattedAddress", "")
         if not address:

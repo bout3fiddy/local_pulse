@@ -6,7 +6,6 @@ Thin wrapper around shared secrets module with enrichment-specific load_all_secr
 
 import logging
 import os
-from typing import Optional
 
 from apps.shared.environment import is_cloud_run
 from apps.shared.gcp_secrets import get_secret
@@ -14,7 +13,7 @@ from apps.shared.gcp_secrets import get_secret
 logger = logging.getLogger(__name__)
 
 
-def load_all_secrets() -> dict[str, Optional[str]]:
+def load_all_secrets() -> dict[str, str | None]:
     """
     Load all required secrets for enrichment worker.
 

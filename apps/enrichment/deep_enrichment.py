@@ -32,7 +32,7 @@ Design Decisions:
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -197,7 +197,7 @@ class DeepEnrichmentResult:
     cache_hits: int = 0
     cache_misses: int = 0
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
@@ -532,7 +532,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         return events
 
-    async def _load_vision_data(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def _load_vision_data(self, poster_id: str) -> dict[str, Any] | None:
         """
         Load vision analysis data from database.
 
@@ -566,7 +566,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             "context_document": row["context_document"] or "",
         }
 
-    async def _load_poster_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def _load_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """
         Load poster metadata including location_hint.
 
@@ -594,7 +594,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         return dict(row)
 
-    def _extract_region(self, location_hint: Optional[str]) -> str:
+    def _extract_region(self, location_hint: str | None) -> str:
         """
         Extract region identifier from location_hint for cache partitioning.
 
@@ -619,11 +619,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         entities: list[dict[str, Any]],
         *,
         region: str,
-        location_hint: Optional[str] = None,
-        user_provided_urls: Optional[list[str]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        location_hint: str | None = None,
+        user_provided_urls: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
         force: bool = False,
         search_context: str = "",
     ) -> tuple[list[dict[str, Any]], int, int]:
@@ -710,11 +710,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         self,
         entity: dict[str, Any],
         region: str,
-        location_hint: Optional[str] = None,
-        user_provided_urls: Optional[list[str]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        location_hint: str | None = None,
+        user_provided_urls: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
         *,
         force: bool = False,
         search_context: str = "",
@@ -764,11 +764,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         self,
         entity: dict[str, Any],
         region: str,  # noqa: ARG002
-        location_hint: Optional[str] = None,  # noqa: ARG002
-        user_provided_urls: Optional[list[str]] = None,  # noqa: ARG002
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        location_hint: str | None = None,  # noqa: ARG002
+        user_provided_urls: list[str] | None = None,  # noqa: ARG002
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
         search_context: str = "",  # noqa: ARG002
     ) -> dict[str, Any]:
         """

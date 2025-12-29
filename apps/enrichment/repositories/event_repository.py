@@ -12,7 +12,7 @@ Uses composition (HAS-A db_pool) rather than inheritance for database access.
 import json
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -115,7 +115,7 @@ class EventRepository:
         conn: asyncpg.Connection,
         poster_id: str,
         event: dict[str, Any],
-        existing_series: Optional[asyncpg.Record],
+        existing_series: asyncpg.Record | None,
     ) -> None:
         """
         Insert a single event record.
@@ -216,18 +216,18 @@ class EventRepository:
         title: str,
         description: str,
         schedule: list[str],
-        event_datetime: Optional[datetime],
-        event_datetimes: Optional[list[datetime]],
+        event_datetime: datetime | None,
+        event_datetimes: list[datetime] | None,
         location: str,
         performers: list[str],
         pricing: dict[str, Any],
         *,
         is_recurring: bool,
-        recurrence_pattern: Optional[str],
+        recurrence_pattern: str | None,
         is_multi_day: bool,
         is_series: bool,
-        series_name: Optional[str],
-        series_id: Optional[str],
+        series_name: str | None,
+        series_id: str | None,
     ) -> None:
         """Execute the INSERT statement for an event."""
         await conn.execute(
@@ -257,14 +257,14 @@ class EventRepository:
             series_id,
         )
 
-    def _parse_event_datetime(self, event: dict[str, Any]) -> Optional[datetime]:
+    def _parse_event_datetime(self, event: dict[str, Any]) -> datetime | None:
         """Delegate to date_parser module for event datetime parsing."""
         return parse_event_datetime(event)
 
     def _parse_event_datetimes(
         self,
         event: dict[str, Any],
-        primary_datetime: Optional[datetime],
+        primary_datetime: datetime | None,
     ) -> list[datetime]:
         """Delegate to date_parser module for event datetimes parsing."""
         return parse_event_datetimes(event, primary_datetime)
@@ -276,7 +276,7 @@ class EventRepository:
         self,
         poster_id: str,
         events: list[dict[str, Any]],
-        venue_entity: Optional[dict[str, Any]],
+        venue_entity: dict[str, Any] | None,
     ) -> None:
         """
         Link events to existing series or create new series_id.
@@ -328,9 +328,9 @@ class EventRepository:
         self,
         conn: asyncpg.Connection,
         series_name: str,
-        venue_name: Optional[str],
+        venue_name: str | None,
         poster_id: str,
-    ) -> Optional[asyncpg.Record]:
+    ) -> asyncpg.Record | None:
         """Find existing series by name and optionally venue."""
         # Try matching by venue first
         if venue_name:

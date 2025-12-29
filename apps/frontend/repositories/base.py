@@ -7,7 +7,7 @@ SQL UPDATE queries that only update explicitly provided fields.
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class UpdateField:
 
     column: str
     value: Any
-    cast_type: Optional[str] = None
+    cast_type: str | None = None
 
     @property
     def is_provided(self) -> bool:
@@ -81,7 +81,7 @@ class PartialUpdateBuilder:
         self._always_update: list[tuple[str, str]] = []  # (column, raw_sql_value)
 
     def add_field(
-        self, column: str, value: Any, cast_type: Optional[str] = None
+        self, column: str, value: Any, cast_type: str | None = None
     ) -> "PartialUpdateBuilder":
         """
         Add a field to potentially update.
@@ -108,8 +108,8 @@ class PartialUpdateBuilder:
         column: str,
         data: dict[str, Any],
         key: str,
-        transform: Optional[callable] = None,
-        cast_type: Optional[str] = None,
+        transform: callable | None = None,
+        cast_type: str | None = None,
     ) -> "PartialUpdateBuilder":
         """
         Add a field only if a key exists in the provided dictionary.
@@ -178,7 +178,7 @@ class PartialUpdateBuilder:
         self.where_conditions.append((column, value))
         return self
 
-    def build(self) -> tuple[Optional[str], list[Any]]:
+    def build(self) -> tuple[str | None, list[Any]]:
         """
         Build the SQL UPDATE query and parameter list.
 

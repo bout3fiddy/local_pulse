@@ -22,7 +22,6 @@ import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import asyncpg
 
@@ -119,9 +118,9 @@ class CompilationResult:
 
     success: bool
     poster_id: str
-    pulse_script: Optional[str] = None
+    pulse_script: str | None = None
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
 
     @classmethod
     def create_success(
@@ -228,8 +227,8 @@ class PulseScriptCompiler:
         poster_id: str,
         *,
         force: bool = False,
-        poster_id_for_tracking: Optional[str] = None,
-        run_id: Optional[str] = None,
+        poster_id_for_tracking: str | None = None,
+        run_id: str | None = None,
     ) -> CompilationResult:
         """
         Compile a poster's context document into Pulse Script.

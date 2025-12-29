@@ -14,7 +14,7 @@ Design Principles:
 """
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
@@ -42,7 +42,7 @@ class SpotifyEnrichmentProvider:
     def __init__(
         self,
         spotify_extractor: SpotifyExtractor,
-        entity_validator: Optional[EntityValidator] = None,
+        entity_validator: EntityValidator | None = None,
     ) -> None:
         """
         Initialize Spotify enrichment provider.
@@ -90,10 +90,10 @@ class SpotifyEnrichmentProvider:
         self,
         entity: dict[str, Any],
         *,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-    ) -> Optional[EnrichmentData]:
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> EnrichmentData | None:
         """
         Enrich entity with Spotify data.
 
@@ -190,7 +190,7 @@ class SpotifyEnrichmentProvider:
 
     def _find_best_match(
         self, artists: list[dict[str, Any]], entity_name: str
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Find best matching artist from search results.
 
@@ -221,10 +221,10 @@ class SpotifyEnrichmentProvider:
         basic_artist: dict[str, Any],
         entity_name: str,
         *,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Fetch full artist details including top tracks for validation.
 

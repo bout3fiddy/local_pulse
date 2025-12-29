@@ -52,7 +52,7 @@ Performance Notes:
 
 import logging
 from collections.abc import Callable
-from typing import Any, Optional
+from typing import Any
 
 from apps.shared.constants import (
     CONTENT_PREVIEW_LENGTH_100,
@@ -79,16 +79,16 @@ class ContextDocumentBuilder:
     def build(
         self,
         poster_text: str = "",
-        vision_result: Optional[dict[str, Any]] = None,  # noqa: ARG002
-        vision_context: Optional[dict[str, Any]] = None,
-        events: Optional[list[dict[str, Any]]] = None,
-        entities: Optional[list[dict[str, Any]]] = None,
+        vision_result: dict[str, Any] | None = None,  # noqa: ARG002
+        vision_context: dict[str, Any] | None = None,
+        events: list[dict[str, Any]] | None = None,
+        entities: list[dict[str, Any]] | None = None,
         scraped_content: str = "",
-        user_provided_urls: Optional[list[str]] = None,
-        location_hint: Optional[str] = None,
-        extra_context: Optional[str] = None,
-        enriched_entities: Optional[list[dict[str, Any]]] = None,
-        website_url: Optional[str] = None,
+        user_provided_urls: list[str] | None = None,
+        location_hint: str | None = None,
+        extra_context: str | None = None,
+        enriched_entities: list[dict[str, Any]] | None = None,
+        website_url: str | None = None,
         event_page_content: str = "",
     ) -> str:
         """
@@ -200,7 +200,7 @@ class ContextDocumentBuilder:
         self,
         events: list[dict[str, Any]],
         vision_context: dict[str, Any],
-        website_url: Optional[str] = None,
+        website_url: str | None = None,
     ) -> str:
         """
         Build event summary section.
@@ -327,9 +327,9 @@ class ContextDocumentBuilder:
 
     def _build_user_context(
         self,
-        user_provided_urls: Optional[list[str]],
-        location_hint: Optional[str],
-        extra_context: Optional[str],
+        user_provided_urls: list[str] | None,
+        location_hint: str | None,
+        extra_context: str | None,
     ) -> str:
         """
         Build user-provided context section.
@@ -426,7 +426,7 @@ class ContextDocumentBuilder:
     def _build_entity_section(
         self,
         entities: list[dict[str, Any]],
-        enriched_entities: Optional[list[dict[str, Any]]] = None,
+        enriched_entities: list[dict[str, Any]] | None = None,
     ) -> str:
         """
         Build entities section.
@@ -602,16 +602,16 @@ class ContextDocumentBuilder:
 
 def build_context_document(
     poster_text: str = "",
-    vision_result: Optional[dict[str, Any]] = None,
-    vision_context: Optional[dict[str, Any]] = None,
-    events: Optional[list[dict[str, Any]]] = None,
-    entities: Optional[list[dict[str, Any]]] = None,
+    vision_result: dict[str, Any] | None = None,
+    vision_context: dict[str, Any] | None = None,
+    events: list[dict[str, Any]] | None = None,
+    entities: list[dict[str, Any]] | None = None,
     scraped_content: str = "",
-    user_provided_urls: Optional[list[str]] = None,
-    location_hint: Optional[str] = None,
-    extra_context: Optional[str] = None,
-    enriched_entities: Optional[list[dict[str, Any]]] = None,
-    website_url: Optional[str] = None,
+    user_provided_urls: list[str] | None = None,
+    location_hint: str | None = None,
+    extra_context: str | None = None,
+    enriched_entities: list[dict[str, Any]] | None = None,
+    website_url: str | None = None,
     event_page_content: str = "",
 ) -> str:
     """

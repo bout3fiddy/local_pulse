@@ -20,7 +20,7 @@ Design:
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from apps.enrichment.config import CONSOLIDATION_TEMPERATURE
 from apps.enrichment.core.openrouter import OpenRouterClient
@@ -169,8 +169,8 @@ class EnrichmentConsolidator:
 
     def __init__(
         self,
-        openrouter_client: Optional[OpenRouterClient] = None,
-        response_parser: Optional[ResponseParser] = None,
+        openrouter_client: OpenRouterClient | None = None,
+        response_parser: ResponseParser | None = None,
     ):
         """
         Initialize enrichment consolidator.

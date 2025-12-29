@@ -18,7 +18,7 @@ Design Principles:
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -39,8 +39,8 @@ class VisionStorageInput:
     context_doc: str
     processing_time: float
     is_safe: bool = True
-    rejection_reason: Optional[str] = None
-    rejection_details: Optional[str] = None
+    rejection_reason: str | None = None
+    rejection_details: str | None = None
 
 
 class VisionResultStorage:

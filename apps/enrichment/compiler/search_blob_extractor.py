@@ -39,7 +39,7 @@ SearchBlob Structure:
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from apps.enrichment.utils.date_parser import (
     parse_date_to_iso,
@@ -59,7 +59,7 @@ class DateParser:
     compatibility with the class-based interface used by SearchBlobBuilder.
     """
 
-    def parse_to_iso(self, date_str: str, time_str: Optional[str] = None) -> Optional[str]:
+    def parse_to_iso(self, date_str: str, time_str: str | None = None) -> str | None:
         """Delegate to shared parse_date_to_iso."""
         return parse_date_to_iso(date_str, time_str)
 
@@ -77,8 +77,8 @@ class DateParser:
 class VenueInfo:
     """Venue information extracted from markdown."""
 
-    name: Optional[str] = None
-    address: Optional[str] = None
+    name: str | None = None
+    address: str | None = None
 
 
 class MarkdownFieldExtractor:
@@ -119,12 +119,12 @@ class MarkdownFieldExtractor:
             return pulse_script.split(self.ENTITY_SEPARATOR)[0].strip()
         return pulse_script.strip()
 
-    def extract_title(self, content: str) -> Optional[str]:
+    def extract_title(self, content: str) -> str | None:
         """Extract title from H1 heading."""
         match = self.TITLE_PATTERN.search(content)
         return match.group(1).strip() if match else None
 
-    def extract_field(self, content: str, field_name: str) -> Optional[str]:
+    def extract_field(self, content: str, field_name: str) -> str | None:
         """
         Extract a field value from markdown info block.
 
@@ -159,7 +159,7 @@ class MarkdownFieldExtractor:
             name=parts[0].strip(), address=parts[1].strip() if len(parts) > 1 else None
         )
 
-    def extract_city_from_address(self, address: Optional[str]) -> Optional[str]:
+    def extract_city_from_address(self, address: str | None) -> str | None:
         """Extract city name from address string."""
         if not address:
             return None
@@ -173,7 +173,7 @@ class MarkdownFieldExtractor:
 
         return None
 
-    def _extract_city_from_part(self, part: str) -> Optional[str]:
+    def _extract_city_from_part(self, part: str) -> str | None:
         """Try to extract city name from a single address part."""
         if not part or part.lower() in self.COUNTRY_NAMES:
             return None
@@ -232,7 +232,7 @@ class MarkdownFieldExtractor:
 
         return tags
 
-    def extract_ticketing_url(self, content: str) -> Optional[str]:
+    def extract_ticketing_url(self, content: str) -> str | None:
         """Extract ticketing URL."""
         match = self.URL_PATTERN.search(content)
         return match.group(1).strip() if match else None
@@ -261,7 +261,7 @@ class RecurrenceDetector:
     )
     FREQUENCY_PATTERN = re.compile(r"\b(weekly|bi-weekly|monthly)\b", re.IGNORECASE)
 
-    def detect(self, content: str) -> tuple[bool, Optional[str]]:
+    def detect(self, content: str) -> tuple[bool, str | None]:
         """
         Detect if content describes a recurring event.
 
@@ -287,21 +287,21 @@ class RecurrenceDetector:
 class SearchBlob:
     """Search blob data structure."""
 
-    title: Optional[str] = None
-    date: Optional[str] = None
-    time: Optional[str] = None
-    price: Optional[str] = None
-    event_datetime: Optional[str] = None
+    title: str | None = None
+    date: str | None = None
+    time: str | None = None
+    price: str | None = None
+    event_datetime: str | None = None
     event_datetimes: list[str] = field(default_factory=list)
-    venue_name: Optional[str] = None
-    venue_address: Optional[str] = None
-    venue_city: Optional[str] = None
+    venue_name: str | None = None
+    venue_address: str | None = None
+    venue_city: str | None = None
     artists: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     is_recurring: bool = False
-    recurrence_pattern: Optional[str] = None
+    recurrence_pattern: str | None = None
     is_multi_day: bool = False
-    ticketing_url: Optional[str] = None
+    ticketing_url: str | None = None
     full_text: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -336,9 +336,9 @@ class SearchBlobBuilder:
 
     def __init__(
         self,
-        field_extractor: Optional[MarkdownFieldExtractor] = None,
-        date_parser: Optional[DateParser] = None,
-        recurrence_detector: Optional[RecurrenceDetector] = None,
+        field_extractor: MarkdownFieldExtractor | None = None,
+        date_parser: DateParser | None = None,
+        recurrence_detector: RecurrenceDetector | None = None,
     ):
         """
         Initialize with optional dependency injection.

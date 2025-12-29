@@ -22,7 +22,7 @@ import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from apps.enrichment.config import (
     GCS_PUBLIC_URL_PREFIX,
@@ -41,9 +41,9 @@ class VisionAnalysisResult:
     """Result of vision analysis."""
 
     success: bool
-    vision_result: Optional[dict[str, Any]] = None
+    vision_result: dict[str, Any] | None = None
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class VisionProcessor:
@@ -88,12 +88,12 @@ class VisionProcessor:
         self,
         image_path: str,
         context_doc: str,
-        location_hint: Optional[str] = None,
-        extra_context: Optional[str] = None,
-        existing_event_types: Optional[list[str]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        location_hint: str | None = None,
+        extra_context: str | None = None,
+        existing_event_types: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> VisionAnalysisResult:
         """
         Run vision analysis on a poster image.
@@ -158,7 +158,7 @@ class VisionProcessor:
             logger.error(f"Vision analysis failed: {e}", exc_info=True)
             raise
 
-    def _get_accessible_image_path(self, image_path: str) -> Optional[str]:
+    def _get_accessible_image_path(self, image_path: str) -> str | None:
         """
         Convert image path to an accessible URL or validate local path.
 

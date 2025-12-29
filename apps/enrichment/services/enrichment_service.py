@@ -16,7 +16,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import asyncpg
 
@@ -41,7 +41,7 @@ class StageResult:
     stage: PipelineStage
     success: bool
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -53,7 +53,7 @@ class PipelineResult:
     success: bool
     stages_completed: list[PipelineStage] = field(default_factory=list)
     stage_results: dict[PipelineStage, StageResult] = field(default_factory=dict)
-    final_error: Optional[str] = None
+    final_error: str | None = None
 
     @property
     def total_time(self) -> float:

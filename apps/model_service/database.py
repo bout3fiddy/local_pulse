@@ -6,7 +6,6 @@ Uses shared database utilities for connection pooling.
 """
 
 import logging
-from typing import Optional
 
 import numpy as np
 from asyncpg import Pool
@@ -75,7 +74,7 @@ class DatabaseManager:
             command_timeout=30.0,
             application_name="local_pulse_model_service",
         )
-        self._repository: Optional[SimilarityRepository] = None
+        self._repository: SimilarityRepository | None = None
 
     async def initialize(self) -> None:
         """Initialize database connection pool."""

@@ -44,7 +44,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 from apps.enrichment.pricing import (
     FIRECRAWL_PRICING,
@@ -217,10 +217,10 @@ class APICall:
     metadata: dict[str, Any] = field(default_factory=dict)
     duration_ms: float = 0.0
     success: bool = True
-    error_message: Optional[str] = None
-    poster_id: Optional[str] = None
-    run_id: Optional[str] = None
-    stage: Optional[str] = None
+    error_message: str | None = None
+    poster_id: str | None = None
+    run_id: str | None = None
+    stage: str | None = None
 
 
 # =============================================================================
@@ -612,7 +612,7 @@ class CostTracker:
     def __init__(
         self,
         max_history: int = 1000,
-        repository: Optional[CostRepository] = None,
+        repository: CostRepository | None = None,
     ):
         """
         Initialize cost tracker.
@@ -682,14 +682,14 @@ class CostTracker:
         self,
         provider: APIProvider,
         cost: float,
-        metadata: Optional[dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
         duration_ms: float = 0.0,
         *,
         success: bool = True,
-        error_message: Optional[str] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        error_message: str | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> None:
         """
         Track an API call with its cost and metadata.
@@ -734,9 +734,9 @@ class CostTracker:
 
     def snapshot_by_context(
         self,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> tuple[list[APICall], dict[str, Any]]:
         """
         Get API calls filtered by context and return aggregated totals.
@@ -824,7 +824,7 @@ class CostTracker:
 # Global Cost Tracker Instance
 # =============================================================================
 
-_global_cost_tracker: Optional[CostTracker] = None
+_global_cost_tracker: CostTracker | None = None
 _tracker_lock = threading.Lock()
 
 

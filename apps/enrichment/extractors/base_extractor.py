@@ -34,7 +34,7 @@ Usage:
 import logging
 import time
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
@@ -84,7 +84,7 @@ class BaseAPIExtractor(ABC):
         self,
         provider: APIProvider,
         timeout: float,
-        cost_tracker: Optional[CostTracker] = None,
+        cost_tracker: CostTracker | None = None,
     ):
         """
         Initialize base API extractor.
@@ -123,10 +123,10 @@ class BaseAPIExtractor(ABC):
         duration_ms: float,
         *,
         success: bool,
-        metadata: Optional[dict[str, Any]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> None:
         """
         Track an API call for cost and performance monitoring.
@@ -201,11 +201,11 @@ class BaseAPIExtractor(ABC):
         response_time: float,
         *,
         api_calls: int = 1,
-        metadata: Optional[dict[str, Any]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-    ) -> Optional[float]:
+        metadata: dict[str, Any] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> float | None:
         """
         Calculate cost and track API call in one operation.
 

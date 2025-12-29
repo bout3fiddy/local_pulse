@@ -13,7 +13,6 @@ Design Principles:
 
 import logging
 import os
-from typing import Optional
 
 import spotipy
 from dotenv import load_dotenv
@@ -66,10 +65,10 @@ class SpotifyTokenManager:
 
     def __init__(
         self,
-        client_id: Optional[str] = None,
-        client_secret: Optional[str] = None,
-        timeout: Optional[int] = None,
-        config: Optional[WorkerConfig] = None,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        timeout: int | None = None,
+        config: WorkerConfig | None = None,
     ):
         """
         Initialize token manager with credentials.

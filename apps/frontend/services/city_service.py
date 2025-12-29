@@ -7,7 +7,7 @@ and generating consistent colors for cities.
 
 import hashlib
 import logging
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ MAX_CITY_NAME_LENGTH = 50  # Maximum valid city name length
 __all__ = ["extract_city_from_google_places", "city_to_color"]
 
 
-def extract_city_from_google_places(google_places: dict[str, Any]) -> Optional[str]:
+def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None:
     """
     Extract city name from Google Places data.
 

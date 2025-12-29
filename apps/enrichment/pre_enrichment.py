@@ -35,7 +35,7 @@ Design Decisions:
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -73,11 +73,11 @@ class PreEnrichmentResult:
 
     success: bool
     poster_id: str
-    vision_result: Optional[dict[str, Any]] = None
-    venue_data: Optional[dict[str, Any]] = None
+    vision_result: dict[str, Any] | None = None
+    venue_data: dict[str, Any] | None = None
     context_doc: str = ""
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
@@ -295,7 +295,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             context_doc=context_doc,
         )
 
-    async def _load_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def _load_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """Load and log poster metadata."""
         metadata = await self.poster_repo.load_metadata(poster_id)
         if not metadata:
@@ -319,7 +319,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_id: str,
         run_id: str,
         stage: str,
-    ) -> tuple[dict[str, Any], Optional[str]]:
+    ) -> tuple[dict[str, Any], str | None]:
         """
         Run vision analysis on poster image.
 
@@ -362,7 +362,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         self,
         poster_id: str,
         vision_result: dict[str, Any],
-    ) -> Optional[str]:
+    ) -> str | None:
         """
         Check content moderation. Returns error message if rejected, None if safe.
         """
@@ -436,7 +436,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         # Update status to 'enriched'
         await self.poster_repo.update_status(poster_id, "enriched")
 
-    def _flatten_urls(self, user_urls: Optional[list[Any]]) -> Optional[list[str]]:
+    def _flatten_urls(self, user_urls: list[Any] | None) -> list[str] | None:
         """Flatten nested URL lists if needed."""
         if not user_urls:
             return None
@@ -451,12 +451,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
     async def _scrape_website_content(
         self,
-        user_urls: Optional[list[str]],
-        qr_url: Optional[str],
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-        poster_text: Optional[str] = None,
+        user_urls: list[str] | None,
+        qr_url: str | None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        poster_text: str | None = None,
     ) -> str:
         """
         Scrape and synthesize website content from available URLs.
@@ -501,14 +501,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     async def _resolve_venue_pipeline(
         self,
         entities: list[dict[str, Any]],
-        location_hint: Optional[str],
+        location_hint: str | None,
         poster_text: str,
-        user_urls: Optional[list[str]],
-        website_url: Optional[str],
+        user_urls: list[str] | None,
+        website_url: str | None,
         poster_id: str,
         run_id: str,
         stage: str,
-    ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """
         Full venue resolution pipeline using VenueResolver service.
 

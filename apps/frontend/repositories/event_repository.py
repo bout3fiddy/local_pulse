@@ -10,7 +10,6 @@ import logging
 from typing import Any
 
 from apps.frontend.repositories.base import NOT_PROVIDED, PartialUpdateBuilder
-from apps.shared.constants import TUPLE_MIN_LENGTH
 
 logger = logging.getLogger(__name__)
 
