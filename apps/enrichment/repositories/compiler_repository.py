@@ -15,12 +15,14 @@ import json
 import logging
 from typing import Any, Optional
 
-from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdateMixin
+import asyncpg
+
+from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
 
 logger = logging.getLogger(__name__)
 
 
-class CompilerRepository(BaseRepository, StatusUpdateMixin):
+class CompilerRepository(BaseRepository):
     """
     Repository for Pulse Script compiler database operations.
 
@@ -30,6 +32,18 @@ class CompilerRepository(BaseRepository, StatusUpdateMixin):
     - Managing poster compilation status
     - Storing search blobs for event discovery
     """
+
+    def __init__(self, db_pool: asyncpg.Pool, status_updater: StatusUpdater | None = None):
+        """
+        Initialize repository with database pool and status updater.
+
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        @param status_updater: Optional status updater service (created if not provided)
+        @type status_updater: StatusUpdater | None
+        """
+        super().__init__(db_pool)
+        self._status_updater = status_updater or StatusUpdater(db_pool)
 
     async def get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
         """

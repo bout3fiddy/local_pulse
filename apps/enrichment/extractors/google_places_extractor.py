@@ -22,7 +22,7 @@ Navigation Guide:
 Design Decisions:
     - Inherits from BaseAPIExtractor for shared cost tracking and error handling
     - Uses Google Places API (New) v1 with HTTP POST requests
-    - Synchronous requests for simplicity and reliability in standalone utility
+    - Async requests using httpx.AsyncClient for non-blocking I/O
     - Comprehensive error handling with graceful degradation
     - Structured response format for consistent downstream usage
     - Configurable field masks to optimize API usage and costs
@@ -30,12 +30,12 @@ Design Decisions:
 
 Dependencies:
     - Used by: Venue enrichment services, location discovery pipelines
-    - Depends on: BaseAPIExtractor, requests, python-dotenv, logging
+    - Depends on: BaseAPIExtractor, httpx, python-dotenv, logging
     - External: Google Places API (New) v1 (requires API key with Places API enabled)
 
 Example Usage:
     extractor = GooglePlacesExtractor()
-    places = extractor.search_places("coffee shops in Amsterdam")
+    places = await extractor.search_places("coffee shops in Amsterdam")
     # Returns list of structured place dictionaries with names, addresses, ratings
 
 Performance Notes:
@@ -50,7 +50,7 @@ import logging
 import os
 from typing import Any, Optional
 
-import requests
+import httpx
 from dotenv import load_dotenv
 
 from apps.enrichment.extractors.base_extractor import (
@@ -154,7 +154,6 @@ class GooglePlacesExtractor(BaseAPIExtractor):
         )
 
         self.api_key = api_key or os.getenv("GOOGLE_PLACES_API_KEY")
-        self.session = requests.Session()
 
         # Validate configuration
         self._validate_config()
@@ -173,7 +172,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
                 "or pass api_key parameter."
             )
 
-    def search_places(
+    async def search_places(
         self,
         query: str,
         max_results: int = GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
@@ -212,9 +211,8 @@ class GooglePlacesExtractor(BaseAPIExtractor):
 
             logger.info(f"Searching places with query: {query[:50]}...")
 
-            response = requests.post(
-                GOOGLE_PLACES_BASE_URL, headers=headers, json=payload, timeout=self.timeout
-            )
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(GOOGLE_PLACES_BASE_URL, headers=headers, json=payload)
 
             if response.status_code != HTTP_OK:
                 error_msg = (
@@ -274,12 +272,12 @@ class GooglePlacesExtractor(BaseAPIExtractor):
 
             return places
 
-        except requests.exceptions.Timeout:
+        except httpx.TimeoutException:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query}"
             logger.error(error_msg)
             raise APIRequestError(error_msg) from None
 
-        except requests.exceptions.RequestException as e:
+        except httpx.HTTPStatusError as e:
             error_msg = f"API request failed for query '{query}': {e}"
             logger.error(error_msg)
             raise APIRequestError(error_msg) from e
@@ -605,9 +603,9 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
             console.print()
 
 
-def main():
+async def async_main() -> None:
     """
-    CLI entry point for standalone usage with Rich formatting.
+    Async CLI entry point for standalone usage with Rich formatting.
 
     Usage: python google_places_extractor.py "query string"
     """
@@ -633,7 +631,7 @@ def main():
         print_panel(f"Searching for: '{query}'", title="🔍 Google Places Search", style="blue")
 
         extractor = GooglePlacesExtractor()
-        places = extractor.search_places(query)
+        places = await extractor.search_places(query)
 
         display_places_rich(places, query)
 
@@ -646,6 +644,13 @@ def main():
     except Exception as e:
         print_error(f"Unexpected error: {e}")
         sys.exit(1)
+
+
+def main() -> None:
+    """Sync wrapper for CLI entry point."""
+    import asyncio
+
+    asyncio.run(async_main())
 
 
 if __name__ == "__main__":

@@ -274,7 +274,7 @@ async def lookup_and_update_venue(
             return None
 
         # Search for venue
-        places = extractor.search_places(
+        places = await extractor.search_places(
             query=query,
             max_results=1,
             region_code="NL",  # Netherlands
