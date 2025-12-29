@@ -5,6 +5,8 @@ Consolidates event storage logic that was duplicated between
 pre_enrichment.py (~230 lines) and deep_enrichment.py (~240 lines).
 
 This single implementation replaces ~470 lines of duplicated code.
+
+Uses composition (HAS-A db_pool) rather than inheritance for database access.
 """
 
 import json
@@ -14,7 +16,6 @@ from typing import Any, Optional
 
 import asyncpg
 
-from apps.enrichment.repositories.base_repository import BaseRepository
 from apps.enrichment.utils.date_parser import (
     parse_event_datetime,
     parse_event_datetimes,
@@ -24,7 +25,7 @@ from apps.enrichment.utils.pricing_utils import parse_raw_pricing
 logger = logging.getLogger(__name__)
 
 
-class EventRepository(BaseRepository):
+class EventRepository:
     """
     Repository for event database operations.
 
@@ -34,9 +35,25 @@ class EventRepository(BaseRepository):
     - Pricing normalization
     - Multi-day event handling
     - Series linking
+
+    Uses composition (HAS-A db_pool) rather than inheritance for database access.
     """
 
-    # Inherits __init__ from BaseRepository
+    def __init__(self, db_pool: asyncpg.Pool):
+        """
+        Initialize repository with database pool.
+
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        """
+        self.db_pool = db_pool
+
+    # --- Private database helper methods (composition over inheritance) ---
+
+    async def _fetch_value(self, query: str, *args: Any) -> Any:
+        """Execute a query and return a single value."""
+        async with self.db_pool.acquire() as conn:
+            return await conn.fetchval(query, *args)
 
     async def store_events(
         self,
@@ -83,7 +100,7 @@ class EventRepository(BaseRepository):
                 await self._insert_event(conn, poster_id, event, existing_series)
 
         # Count total records created
-        count = await self.fetch_value(
+        count = await self._fetch_value(
             "SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id
         )
 

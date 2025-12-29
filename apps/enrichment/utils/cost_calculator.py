@@ -59,6 +59,20 @@ from apps.shared.constants import (
     GOOGLE_PLACES_TIER_500K,
 )
 
+# =============================================================================
+# Google Places Pricing Tiers (OCP - Data-Driven Configuration)
+# =============================================================================
+# Each tier defines: (threshold, pricing_key)
+# To add new tiers: simply add entries here - no code changes needed
+# Tiers are checked in order; first match wins (ascending order by threshold)
+GOOGLE_PLACES_PRICING_TIERS: list[tuple[int, str]] = [
+    (GOOGLE_PLACES_TIER_100K, "0_to_100k"),
+    (GOOGLE_PLACES_TIER_500K, "100k_to_500k"),
+    (GOOGLE_PLACES_TIER_1M, "500k_to_1m"),
+    (GOOGLE_PLACES_TIER_5M, "1m_to_5m"),
+]
+GOOGLE_PLACES_DEFAULT_TIER_KEY = "5m_plus"
+
 logger = logging.getLogger(__name__)
 
 
@@ -288,16 +302,14 @@ class CostCalculator:
 
             total_monthly_usage = monthly_usage + requests
 
-            if total_monthly_usage <= GOOGLE_PLACES_TIER_100K:
-                cost_per_1000 = pricing_info["cost_per_1000"]["0_to_100k"]
-            elif total_monthly_usage <= GOOGLE_PLACES_TIER_500K:
-                cost_per_1000 = pricing_info["cost_per_1000"]["100k_to_500k"]
-            elif total_monthly_usage <= GOOGLE_PLACES_TIER_1M:
-                cost_per_1000 = pricing_info["cost_per_1000"]["500k_to_1m"]
-            elif total_monthly_usage <= GOOGLE_PLACES_TIER_5M:
-                cost_per_1000 = pricing_info["cost_per_1000"]["1m_to_5m"]
-            else:
-                cost_per_1000 = pricing_info["cost_per_1000"]["5m_plus"]
+            # Data-driven tier lookup (OCP - add tiers to GOOGLE_PLACES_PRICING_TIERS)
+            tier_key = GOOGLE_PLACES_DEFAULT_TIER_KEY
+            for threshold, key in GOOGLE_PLACES_PRICING_TIERS:
+                if total_monthly_usage <= threshold:
+                    tier_key = key
+                    break
+
+            cost_per_1000 = pricing_info["cost_per_1000"][tier_key]
 
             total_cost = (requests / 1000) * cost_per_1000
 

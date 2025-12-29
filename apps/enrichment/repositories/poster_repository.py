@@ -6,16 +6,18 @@ across pre_enrichment.py and deep_enrichment.py.
 """
 
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import asyncpg
 
-from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
+from apps.enrichment.repositories.base_repository import StatusUpdater
 
 logger = logging.getLogger(__name__)
 
 
-class PosterRepository(BaseRepository):
+class PosterRepository:
     """
     Repository for poster database operations.
 
@@ -23,6 +25,8 @@ class PosterRepository(BaseRepository):
     - Poster status updates
     - Poster metadata loading
     - Rejection handling
+
+    Uses composition (HAS-A db_pool) rather than inheritance for database access.
     """
 
     def __init__(self, db_pool: asyncpg.Pool, status_updater: StatusUpdater | None = None):
@@ -34,8 +38,32 @@ class PosterRepository(BaseRepository):
         @param status_updater: Optional status updater service (created if not provided)
         @type status_updater: StatusUpdater | None
         """
-        super().__init__(db_pool)
+        self.db_pool = db_pool
         self._status_updater = status_updater or StatusUpdater(db_pool)
+
+    # --- Private database helper methods (composition over inheritance) ---
+
+    async def _execute(self, query: str, *args: Any) -> str:
+        """Execute a query that doesn't return results."""
+        async with self.db_pool.acquire() as conn:
+            return await conn.execute(query, *args)
+
+    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+        """Execute a query and return a single row."""
+        async with self.db_pool.acquire() as conn:
+            return await conn.fetchrow(query, *args)
+
+    @asynccontextmanager
+    async def _connection(self) -> AsyncGenerator[asyncpg.Connection, None]:
+        """Context manager for raw database connection access."""
+        async with self.db_pool.acquire() as conn:
+            yield conn
+
+    @asynccontextmanager
+    async def _transaction(self) -> AsyncGenerator[asyncpg.Connection, None]:
+        """Context manager for database transactions."""
+        async with self.db_pool.acquire() as conn, conn.transaction():
+            yield conn
 
     async def update_status(self, poster_id: str, status: str) -> None:
         """
@@ -89,7 +117,7 @@ class PosterRepository(BaseRepository):
             WHERE poster_id = $1
         """
 
-        row = await self.fetch_one(query, poster_id)
+        row = await self._fetch_one(query, poster_id)
 
         if not row:
             return None
@@ -116,7 +144,7 @@ class PosterRepository(BaseRepository):
         @type cost_tracker: Any
         """
         try:
-            async with self.connection() as conn:
+            async with self._connection() as conn:
                 await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
             logger.info("Cost metrics flushed to database")
         except Exception as e:
@@ -144,7 +172,7 @@ class PosterRepository(BaseRepository):
             FOR UPDATE SKIP LOCKED
         """
 
-        async with self.transaction() as conn:
+        async with self._transaction() as conn:
             rows = await conn.fetch(query, batch_size)
             return [dict(row) for row in rows]
 
@@ -165,5 +193,5 @@ class PosterRepository(BaseRepository):
             WHERE poster_id = $1
         """
 
-        await self.execute(query, poster_id, error_message[:500])
+        await self._execute(query, poster_id, error_message[:500])
         logger.info(f"Marked poster_id={poster_id} as failed")

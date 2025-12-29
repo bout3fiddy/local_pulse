@@ -24,16 +24,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Optional
 
+from apps.enrichment.config import (
+    GCS_PUBLIC_URL_PREFIX,
+    GCS_URI_PREFIX,
+    VISION_TEMPERATURE,
+)
 from apps.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
 from apps.enrichment.prompts.vision_prompt import build_vision_prompt
 from apps.shared.image_ingestor import ImageIngestor
 
 logger = logging.getLogger(__name__)
-
-
-# Constants
-GCS_URI_PREFIX = "gs://"
-GCS_PUBLIC_URL_PREFIX = "https://storage.googleapis.com/"
 
 
 @dataclass
@@ -123,7 +123,7 @@ class VisionProcessor:
             response = self.image_ingestor.ingest_and_extract(
                 accessible_path,
                 custom_prompt=prompt,
-                temperature=0.1,
+                temperature=VISION_TEMPERATURE,
                 display_progress=False,
                 poster_id=poster_id,
                 run_id=run_id,

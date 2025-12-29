@@ -8,7 +8,7 @@ Purpose:
 Design Principles:
     - DIP: Compiler depends on this abstraction, not direct DB access
     - SRP: Single responsibility - database operations only
-    - Reusable: Can be used by any component needing compiler-related data access
+    - Composition: Uses db_pool (HAS-A) rather than inheriting BaseRepository
 """
 
 import json
@@ -17,12 +17,12 @@ from typing import Any, Optional
 
 import asyncpg
 
-from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
+from apps.enrichment.repositories.base_repository import StatusUpdater
 
 logger = logging.getLogger(__name__)
 
 
-class CompilerRepository(BaseRepository):
+class CompilerRepository:
     """
     Repository for Pulse Script compiler database operations.
 
@@ -31,6 +31,8 @@ class CompilerRepository(BaseRepository):
     - Storing compiled Pulse Scripts to posters
     - Managing poster compilation status
     - Storing search blobs for event discovery
+
+    Uses composition (HAS-A db_pool) rather than inheritance for database access.
     """
 
     def __init__(self, db_pool: asyncpg.Pool, status_updater: StatusUpdater | None = None):
@@ -42,8 +44,20 @@ class CompilerRepository(BaseRepository):
         @param status_updater: Optional status updater service (created if not provided)
         @type status_updater: StatusUpdater | None
         """
-        super().__init__(db_pool)
+        self.db_pool = db_pool
         self._status_updater = status_updater or StatusUpdater(db_pool)
+
+    # --- Private database helper methods (composition over inheritance) ---
+
+    async def _execute(self, query: str, *args: Any) -> str:
+        """Execute a query that doesn't return results."""
+        async with self.db_pool.acquire() as conn:
+            return await conn.execute(query, *args)
+
+    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+        """Execute a query and return a single row."""
+        async with self.db_pool.acquire() as conn:
+            return await conn.fetchrow(query, *args)
 
     async def get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
         """
@@ -60,7 +74,7 @@ class CompilerRepository(BaseRepository):
             WHERE poster_id = $1 AND compiled_pulse_script IS NOT NULL
         """
 
-        row = await self.fetch_one(query, poster_id)
+        row = await self._fetch_one(query, poster_id)
 
         return row["compiled_pulse_script"] if row else None
 
@@ -79,7 +93,7 @@ class CompilerRepository(BaseRepository):
             WHERE poster_id = $1
         """
 
-        row = await self.fetch_one(query, poster_id)
+        row = await self._fetch_one(query, poster_id)
 
         if not row or not row["context_document"]:
             return None
@@ -103,7 +117,7 @@ class CompilerRepository(BaseRepository):
             WHERE poster_id = $2
         """
 
-        await self.execute(query, pulse_script, poster_id)
+        await self._execute(query, pulse_script, poster_id)
 
         logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
 
@@ -125,7 +139,7 @@ class CompilerRepository(BaseRepository):
             SET search_blob = $1::jsonb, updated_at = NOW()
             WHERE poster_id = $2
         """
-        await self.execute(query, json.dumps(search_blob), poster_id)
+        await self._execute(query, json.dumps(search_blob), poster_id)
 
         logger.info(
             f"   Stored search_blob: title='{search_blob.get('title')}', "

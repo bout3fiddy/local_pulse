@@ -34,6 +34,7 @@ from typing import Any, Optional, Protocol
 import requests
 from dotenv import load_dotenv
 
+from apps.enrichment.config import OPENROUTER_API_URL
 from apps.shared.constants import HTTP_OK
 
 # Load environment variables
@@ -42,7 +43,6 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 # Constants
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
 
@@ -358,7 +358,7 @@ class OpenRouterClient:
 
         try:
             response = self._session.post(
-                OPENROUTER_BASE_URL,
+                OPENROUTER_API_URL,
                 headers=headers,
                 json=payload,
                 timeout=self.timeout,

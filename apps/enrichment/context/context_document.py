@@ -355,6 +355,74 @@ class ContextDocumentBuilder:
 
         return "\n".join(parts)
 
+    def _format_social_media_links(self, social_media: dict[str, Any]) -> str:
+        """
+        Format social media data into a display string.
+
+        @param social_media: Social media dictionary with platform keys
+        @return: Formatted social media string or empty string
+        """
+        if not social_media or not isinstance(social_media, dict):
+            return ""
+
+        sm_links = []
+        for platform, data in social_media.items():
+            if isinstance(data, dict) and data.get("url"):
+                sm_links.append(f"{platform}: {data['url']}")
+            elif isinstance(data, str) and data.startswith("http"):
+                # Handle case where social_media is just URL string
+                sm_links.append(f"{platform}: {data}")
+
+        return f"\n  Social Media: {', '.join(sm_links)}" if sm_links else ""
+
+    def _format_venue_data(self, google_places: dict[str, Any]) -> str:
+        """
+        Format Google Places venue data into display lines.
+
+        @param google_places: Google Places data dictionary
+        @return: Formatted venue data string or empty string
+        """
+        if not google_places or not isinstance(google_places, dict):
+            return ""
+
+        lines = []
+
+        # Website
+        website = google_places.get("website") or google_places.get("websiteUri")
+        if website:
+            lines.append(f"\n  Website: {website}")
+
+        # Address
+        address = google_places.get("address") or google_places.get("formattedAddress")
+        if address:
+            lines.append(f"\n  Address: {address}")
+
+        # Phone
+        phone = google_places.get("phone") or google_places.get("internationalPhoneNumber")
+        if phone:
+            lines.append(f"\n  Phone: {phone}")
+
+        # Rating
+        rating = google_places.get("rating")
+        user_count = google_places.get("user_rating_count") or google_places.get("userRatingCount")
+        if rating and user_count:
+            lines.append(f"\n  Rating: {rating}/5 ({user_count} reviews)")
+
+        return "".join(lines)
+
+    def _format_spotify_data(self, spotify: dict[str, Any]) -> str:
+        """
+        Format Spotify data for musical performers.
+
+        @param spotify: Spotify data dictionary
+        @return: Formatted Spotify URL string or empty string
+        """
+        if not spotify or not isinstance(spotify, dict):
+            return ""
+
+        spotify_url = spotify.get("artist_url") or spotify.get("url")
+        return f"\n  Spotify: {spotify_url}" if spotify_url else ""
+
     def _build_entity_section(
         self,
         entities: list[dict[str, Any]],
@@ -400,61 +468,22 @@ class ContextDocumentBuilder:
                 )
                 line += f"\n  {brief}"
 
-            # Add social media links to context doc text
-            social_media = entity.get("social_media", {})
-            if social_media and isinstance(social_media, dict):
-                sm_links = []
-                for platform, data in social_media.items():
-                    if isinstance(data, dict) and data.get("url"):
-                        sm_links.append(f"{platform}: {data['url']}")
-                    elif isinstance(data, str) and data.startswith("http"):
-                        # Handle case where social_media is just URL string
-                        sm_links.append(f"{platform}: {data}")
-                if sm_links:
-                    line += f"\n  Social Media: {', '.join(sm_links)}"
+            # Add social media links
+            line += self._format_social_media_links(entity.get("social_media", {}))
 
-            # For venues: Add Google Places data to context doc text
+            # For venues: Add Google Places data
             entity_type_lower = entity_type.lower()
             if "venue" in entity_type_lower:
-                google_places = entity.get("google_places", {})
-                if isinstance(google_places, dict):
-                    # Add website
-                    website = google_places.get("website") or google_places.get("websiteUri")
-                    if website:
-                        line += f"\n  Website: {website}"
+                line += self._format_venue_data(entity.get("google_places", {}))
 
-                    # Add address
-                    address = google_places.get("address") or google_places.get("formattedAddress")
-                    if address:
-                        line += f"\n  Address: {address}"
-
-                    # Add phone
-                    phone = google_places.get("phone") or google_places.get(
-                        "internationalPhoneNumber"
-                    )
-                    if phone:
-                        line += f"\n  Phone: {phone}"
-
-                    # Add rating
-                    rating = google_places.get("rating")
-                    user_count = google_places.get("user_rating_count") or google_places.get(
-                        "userRatingCount"
-                    )
-                    if rating and user_count:
-                        line += f"\n  Rating: {rating}/5 ({user_count} reviews)"
-
-            # For musical performers: Add Spotify URL if available
+            # For musical performers: Add Spotify URL
             if (
                 "musical" in entity_type_lower
                 or "performer" in entity_type_lower
                 or "dj" in entity_type_lower
                 or "band" in entity_type_lower
             ):
-                spotify = entity.get("spotify", {})
-                if isinstance(spotify, dict):
-                    spotify_url = spotify.get("artist_url") or spotify.get("url")
-                    if spotify_url:
-                        line += f"\n  Spotify: {spotify_url}"
+                line += self._format_spotify_data(entity.get("spotify", {}))
 
             parts.append(line)
 
@@ -734,6 +763,10 @@ def append_spotify_section(
     return context_doc + section
 
 
+# Register Spotify appender in the enrichment registry
+ENRICHMENT_APPENDERS["spotify"] = append_spotify_section
+
+
 def append_google_places_section(
     context_doc: str,
     venue_name: str,
@@ -815,6 +848,10 @@ def append_google_places_section(
     return context_doc + section
 
 
+# Register Google Places appender in the enrichment registry
+ENRICHMENT_APPENDERS["google_places"] = append_google_places_section
+
+
 def append_enrichment_sections(
     context_doc: str,
     enrichments: list[dict[str, Any]],
@@ -842,10 +879,11 @@ def append_enrichment_sections(
         entity_name = enrichment.get("name", "Unknown")
         data = enrichment.get("data", {})
 
-        if enrichment_type == "spotify":
-            context_doc = append_spotify_section(context_doc, entity_name, data)
-        elif enrichment_type == "google_places":
-            context_doc = append_google_places_section(context_doc, entity_name, data)
+        # Use registry lookup for OCP compliance - new types can be added
+        # by registering in ENRICHMENT_APPENDERS without modifying this function
+        appender = ENRICHMENT_APPENDERS.get(enrichment_type)
+        if appender:
+            context_doc = appender(context_doc, entity_name, data)
         else:
             logger.warning(f"Unknown enrichment type: {enrichment_type} for {entity_name}")
 

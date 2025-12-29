@@ -96,6 +96,9 @@ SPOTIFY_DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search
 SPOTIFY_DEFAULT_MARKET = "US"  # Default market for searches
 SPOTIFY_API_TIMEOUT_SECONDS = 30  # Request timeout in seconds
 SPOTIFY_MAX_RETRIES = 3  # Maximum number of retry attempts
+SPOTIFY_RECOMMENDATIONS_LIMIT = 20  # Recommendations API result limit
+SPOTIFY_CLI_SEARCH_LIMIT = 10  # CLI --search command result limit
+SPOTIFY_CLI_QUICK_SEARCH_LIMIT = 5  # CLI default artist search limit
 
 # Google Places API Configuration
 GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0  # Request timeout in seconds

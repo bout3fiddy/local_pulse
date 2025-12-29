@@ -17,7 +17,6 @@ Test Coverage:
 
 import json
 from datetime import datetime, timedelta
-from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -153,7 +152,8 @@ class TestTopEntitySelection:
             {"name": "Medium", "entity_type": "musical_performer", "importance_score": 0.6},
         ]
 
-        top, event_entities = processor._get_top_entities(entities, max_count=2)
+        # Use _entity_ranker instead of removed _get_top_entities method
+        top, event_entities = processor._entity_ranker.get_top_entities(entities, max_count=2)
 
         assert len(top) == 2
         assert top[0]["name"] == "High"
@@ -169,7 +169,8 @@ class TestTopEntitySelection:
             {"name": "Performer", "entity_type": "musical_performer", "importance_score": 0.8},
         ]
 
-        top, event_entities = processor._get_top_entities(entities, max_count=5)
+        # Use _entity_ranker instead of removed _get_top_entities method
+        top, event_entities = processor._entity_ranker.get_top_entities(entities, max_count=5)
 
         assert len(top) == 1
         assert top[0]["name"] == "Performer"
@@ -188,7 +189,8 @@ class TestTopEntitySelection:
             for i in range(10)
         ]
 
-        top, event_entities = processor._get_top_entities(entities, max_count=5)
+        # Use _entity_ranker instead of removed _get_top_entities method
+        top, event_entities = processor._entity_ranker.get_top_entities(entities, max_count=5)
 
         assert len(top) == 5
 

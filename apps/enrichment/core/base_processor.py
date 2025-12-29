@@ -152,43 +152,28 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
         *,
-        poster_repo: PosterRepositoryProtocol | None = None,
-        event_repo: EventRepositoryProtocol | None = None,
+        poster_repo: PosterRepositoryProtocol,
+        event_repo: EventRepositoryProtocol,
     ):
         """
         Initialize base processor with database pool and config.
 
-        DIP: Repositories are injected as abstractions (Protocols). If not
-        provided, creates default concrete implementations for backward
-        compatibility.
+        DIP: Repositories are injected as abstractions (Protocols).
+        Subclasses must provide concrete implementations.
 
         @param db_pool: Database connection pool
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
-        @param poster_repo: Optional poster repository (DIP)
-        @type poster_repo: PosterRepositoryProtocol | None
-        @param event_repo: Optional event repository (DIP)
-        @type event_repo: EventRepositoryProtocol | None
+        @param poster_repo: Poster repository (DIP - required)
+        @type poster_repo: PosterRepositoryProtocol
+        @param event_repo: Event repository (DIP - required)
+        @type event_repo: EventRepositoryProtocol
         """
         self.db_pool = db_pool
         self.config = config
-
-        # DIP: Accept injected repositories or create defaults
-        # Import here to avoid circular imports at module level
-        if poster_repo is not None:
-            self.poster_repo: PosterRepositoryProtocol = poster_repo
-        else:
-            from apps.enrichment.repositories import PosterRepository
-
-            self.poster_repo = PosterRepository(db_pool)
-
-        if event_repo is not None:
-            self.event_repo: EventRepositoryProtocol = event_repo
-        else:
-            from apps.enrichment.repositories import EventRepository
-
-            self.event_repo = EventRepository(db_pool)
+        self.poster_repo = poster_repo
+        self.event_repo = event_repo
 
     @property
     @abstractmethod

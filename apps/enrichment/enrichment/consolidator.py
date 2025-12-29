@@ -22,6 +22,7 @@ import json
 import logging
 from typing import Any, Optional
 
+from apps.enrichment.config import CONSOLIDATION_TEMPERATURE
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
 from apps.enrichment.utils.json_utils import (
@@ -222,7 +223,36 @@ class EnrichmentConsolidator:
             f"Consolidating {entity_name} ({entity_type}) for event type '{ctx.event_type}'"
         )
 
-        # Log truncation if it occurred
+        self._log_truncation_warnings(entity_name, poster_text, context_document)
+
+        # Build prompt
+        prompt = self._build_single_entity_prompt(
+            ctx, content, entity_name, entity_type, entity_confidence, enrichment_data
+        )
+
+        try:
+            # Call LLM and parse response
+            consolidated = self._call_llm_and_parse(prompt, entity_name, raw_enrichment_results)
+            self._log_consolidation_result(entity_name, consolidated)
+            return consolidated
+
+        except Exception as e:
+            logger.error(f"Consolidation failed for {entity_name}: {e}")
+            return self._error_fallback(entity_name, raw_enrichment_results, str(e))
+
+    def _log_truncation_warnings(
+        self, entity_name: str, poster_text: str, context_document: str
+    ) -> None:
+        """
+        Log warnings when content is truncated.
+
+        @param entity_name: Entity name for logging
+        @type entity_name: str
+        @param poster_text: Original poster text
+        @type poster_text: str
+        @param context_document: Original context document
+        @type context_document: str
+        """
         if poster_text and len(poster_text) > MAX_POSTER_TEXT_CHARS:
             logger.info(
                 f"Poster text truncated: {len(poster_text):,} chars -> {MAX_POSTER_TEXT_CHARS:,} chars "
@@ -234,7 +264,33 @@ class EnrichmentConsolidator:
                 f"(entity: {entity_name})"
             )
 
-        # Build prompt sections using PromptBuilder
+    def _build_single_entity_prompt(
+        self,
+        ctx: VisionContext,
+        content: TruncatedContent,
+        entity_name: str,
+        entity_type: str,
+        entity_confidence: float,
+        enrichment_data: EnrichmentData,
+    ) -> str:
+        """
+        Build prompt for single entity consolidation.
+
+        @param ctx: Vision context
+        @type ctx: VisionContext
+        @param content: Truncated content
+        @type content: TruncatedContent
+        @param entity_name: Entity name
+        @type entity_name: str
+        @param entity_type: Entity type
+        @type entity_type: str
+        @param entity_confidence: Entity confidence score
+        @type entity_confidence: float
+        @param enrichment_data: Enrichment data from providers
+        @type enrichment_data: EnrichmentData
+        @return: Complete prompt string
+        @rtype: str
+        """
         vision_section = PromptBuilder.build_vision_context_section(ctx)
         content_sections = PromptBuilder.build_content_sections(content)
         entity_section = PromptBuilder.build_entity_section(
@@ -242,8 +298,7 @@ class EnrichmentConsolidator:
         )
         enrichment_section = PromptBuilder.build_enrichment_section(enrichment_data)
 
-        # Build full prompt with strategy-specific base + context data
-        prompt = f"""{CONSOLIDATION_PROMPT}
+        return f"""{CONSOLIDATION_PROMPT}
 
 {vision_section}
 
@@ -286,9 +341,24 @@ Return JSON with:
 }}
 """
 
-        # Safeguard: Warn if prompt is extremely large (should rarely happen)
-        max_prompt_chars = 500_000  # ~125K tokens, well under 1M token limit
+    def _call_llm_and_parse(
+        self, prompt: str, entity_name: str, raw_results: dict[str, Any]
+    ) -> dict[str, Any]:
+        """
+        Call LLM with prompt and parse the response.
+
+        @param prompt: The prompt to send to LLM
+        @type prompt: str
+        @param entity_name: Entity name for logging
+        @type entity_name: str
+        @param raw_results: Raw enrichment results for fallback
+        @type raw_results: dict[str, Any]
+        @return: Parsed consolidation result
+        @rtype: dict[str, Any]
+        """
         prompt_length = len(prompt)
+        max_prompt_chars = 500_000  # ~125K tokens, well under 1M token limit
+
         if prompt_length > max_prompt_chars:
             logger.warning(
                 f"Prompt exceeds {max_prompt_chars:,} chars ({prompt_length:,} chars, "
@@ -296,39 +366,36 @@ Return JSON with:
                 f"This is still within model limits but may impact cost."
             )
 
-        try:
+        logger.info(
+            f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)"
+        )
+
+        response = self.llm.generate_text(
+            prompt,
+            temperature=CONSOLIDATION_TEMPERATURE,
+        )
+
+        return self._parse_consolidation_response(response, entity_name, raw_results)
+
+    def _log_consolidation_result(self, entity_name: str, consolidated: dict[str, Any]) -> None:
+        """
+        Log the result of consolidation.
+
+        @param entity_name: Entity name
+        @type entity_name: str
+        @param consolidated: Consolidation result
+        @type consolidated: dict[str, Any]
+        """
+        if consolidated.get("is_relevant"):
             logger.info(
-                f"Consolidating enrichment for: {entity_name} (prompt: {prompt_length:,} chars, ~{prompt_length // 4:,} tokens)"
+                f"✅ Accepted enrichment for {entity_name}: "
+                f"{consolidated.get('domain_match')} (confidence={consolidated.get('confidence', 0):.2f})"
             )
-
-            # Call LLM
-            response = self.llm.generate_text(
-                prompt,
-                temperature=0.2,
+        else:
+            logger.warning(
+                f"❌ Rejected enrichment for {entity_name}: "
+                f"{consolidated.get('rejection_reason', 'Unknown reason')}"
             )
-
-            # Parse response
-            consolidated = self._parse_consolidation_response(
-                response, entity_name, raw_enrichment_results
-            )
-
-            if consolidated.get("is_relevant"):
-                logger.info(
-                    f"✅ Accepted enrichment for {entity_name}: "
-                    f"{consolidated.get('domain_match')} (confidence={consolidated.get('confidence', 0):.2f})"
-                )
-            else:
-                logger.warning(
-                    f"❌ Rejected enrichment for {entity_name}: "
-                    f"{consolidated.get('rejection_reason', 'Unknown reason')}"
-                )
-
-            return consolidated
-
-        except Exception as e:
-            logger.error(f"Consolidation failed for {entity_name}: {e}")
-            # Return rejection on error
-            return self._error_fallback(entity_name, raw_enrichment_results, str(e))
 
     def _parse_consolidation_response(
         self, response: str, entity_name: str, raw_results: dict[str, Any]
@@ -384,7 +451,6 @@ Return JSON with:
         if not entities:
             return []
 
-        # Extract structured context using PromptBuilder utilities
         ctx = VisionContext.from_dict(vision_context)
         content = TruncatedContent.from_raw(poster_text, context_document)
 
@@ -392,13 +458,34 @@ Return JSON with:
             f"Batch consolidating {len(entities)} entities for event type '{ctx.event_type}'"
         )
 
-        # Build entity summaries for batch processing
-        entity_summaries = []
+        # Build batch prompt
+        prompt = self._build_batch_prompt(entities, ctx, content, events)
+
+        try:
+            # Call LLM and process response
+            return self._call_batch_llm_and_filter(
+                prompt, entities, vision_context, poster_text, context_document
+            )
+
+        except Exception as e:
+            logger.error(f"Batch consolidation failed: {e}", exc_info=True)
+            return self._batch_fallback(entities, vision_context, poster_text, context_document)
+
+    def _build_entity_summaries(self, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """
+        Build entity summaries for batch processing.
+
+        @param entities: List of entities with raw enrichment data
+        @type entities: list[dict[str, Any]]
+        @return: List of entity summary dicts
+        @rtype: list[dict[str, Any]]
+        """
+        summaries = []
         for i, entity in enumerate(entities):
             raw_results = entity.get("raw_enrichment_results", {})
             enrichment_data = EnrichmentData.from_dict(raw_results)
 
-            entity_summaries.append(
+            summaries.append(
                 {
                     "index": i,
                     "name": entity.get("name", ""),
@@ -410,8 +497,31 @@ Return JSON with:
                     "google_places_data": enrichment_data.google_places,
                 }
             )
+        return summaries
 
-        # Build batch prompt sections
+    def _build_batch_prompt(
+        self,
+        entities: list[dict[str, Any]],
+        ctx: VisionContext,
+        content: TruncatedContent,
+        events: list[dict[str, Any]],
+    ) -> str:
+        """
+        Build prompt for batch entity consolidation.
+
+        @param entities: List of entities with raw enrichment data
+        @type entities: list[dict[str, Any]]
+        @param ctx: Vision context
+        @type ctx: VisionContext
+        @param content: Truncated content
+        @type content: TruncatedContent
+        @param events: List of events extracted from poster
+        @type events: list[dict[str, Any]]
+        @return: Complete batch prompt string
+        @rtype: str
+        """
+        entity_summaries = self._build_entity_summaries(entities)
+
         event_title = events[0].get("title", "") if events else ""
         event_desc = events[0].get("description", "") if events else ""
         event_location = events[0].get("location", "") if events else ""
@@ -419,7 +529,7 @@ Return JSON with:
         entities_json = json.dumps(entity_summaries, indent=2)
         content_sections = PromptBuilder.build_content_sections(content)
 
-        prompt = f"""You are consolidating and screening enrichment data for MULTIPLE entities from an event poster in a SINGLE batch operation.
+        return f"""You are consolidating and screening enrichment data for MULTIPLE entities from an event poster in a SINGLE batch operation.
 
 EVENT CONTEXT:
 - Event Title: {event_title}
@@ -556,37 +666,50 @@ CRITICAL:
 - IMPORTANT: An entity can be relevant (is_relevant=true) even if Spotify data is rejected - only exclude Spotify, not the whole entity
 """
 
-        try:
-            logger.info(
-                f"Batch consolidating {len(entities)} entities (prompt: {len(prompt):,} chars)"
-            )
+    def _call_batch_llm_and_filter(
+        self,
+        prompt: str,
+        entities: list[dict[str, Any]],
+        vision_context: dict[str, Any],
+        poster_text: str,
+        context_document: str,
+    ) -> list[dict[str, Any]]:
+        """
+        Call LLM for batch consolidation and filter to relevant entities.
 
-            # Call LLM
-            response = self.llm.generate_text(
-                prompt,
-                temperature=0.2,
-            )
+        @param prompt: The batch prompt
+        @type prompt: str
+        @param entities: Original entities list
+        @type entities: list[dict[str, Any]]
+        @param vision_context: Vision context for fallback
+        @type vision_context: dict[str, Any]
+        @param poster_text: Poster text for fallback
+        @type poster_text: str
+        @param context_document: Context document for fallback
+        @type context_document: str
+        @return: List of relevant consolidated entities
+        @rtype: list[dict[str, Any]]
+        """
+        logger.info(f"Batch consolidating {len(entities)} entities (prompt: {len(prompt):,} chars)")
 
-            # Parse response
-            consolidated_entities = self._parse_batch_response(
-                response, entities, vision_context, poster_text, context_document
-            )
+        response = self.llm.generate_text(
+            prompt,
+            temperature=CONSOLIDATION_TEMPERATURE,
+        )
 
-            # Filter to only relevant entities
-            relevant_entities = [
-                entity for entity in consolidated_entities if entity.get("is_relevant", False)
-            ]
+        consolidated_entities = self._parse_batch_response(
+            response, entities, vision_context, poster_text, context_document
+        )
 
-            logger.info(
-                f"✅ Batch consolidation complete: {len(relevant_entities)}/{len(entities)} entities passed screening"
-            )
+        relevant_entities = [
+            entity for entity in consolidated_entities if entity.get("is_relevant", False)
+        ]
 
-            return relevant_entities
+        logger.info(
+            f"✅ Batch consolidation complete: {len(relevant_entities)}/{len(entities)} entities passed screening"
+        )
 
-        except Exception as e:
-            logger.error(f"Batch consolidation failed: {e}", exc_info=True)
-            # Fallback to individual consolidation
-            return self._batch_fallback(entities, vision_context, poster_text, context_document)
+        return relevant_entities
 
     def _parse_batch_response(
         self,

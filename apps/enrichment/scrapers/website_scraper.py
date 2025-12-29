@@ -57,10 +57,15 @@ Performance Notes:
 import logging
 from urllib.parse import urlparse
 
+from apps.enrichment.config import SCRAPER_TEMPERATURE
 from apps.shared.constants import MIN_PATH_PART_LENGTH
 from apps.shared.url_validator import URLValidationError, safe_fetch
 
 logger = logging.getLogger(__name__)
+
+# HTTP request configuration constants
+WEBSITE_SCRAPER_TIMEOUT_SECONDS = 10
+MAX_REDIRECTS = 3
 
 
 def _try_fallback_urls(url: str, poster_text: str):
@@ -100,7 +105,11 @@ def _try_fallback_urls(url: str, poster_text: str):
 
         try:
             # Use safe_fetch for SSRF protection
-            response = safe_fetch(fallback_url, timeout=10, max_redirects=3)
+            response = safe_fetch(
+                fallback_url,
+                timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
+                max_redirects=MAX_REDIRECTS,
+            )
             response.raise_for_status()
             logger.info(f"✅ Fallback successful: {response.url}")
             return response
@@ -207,7 +216,11 @@ async def scrape_and_synthesize_websites(
 
             # Try scraping with SSRF protection
             try:
-                response = safe_fetch(url, timeout=10, max_redirects=3)
+                response = safe_fetch(
+                    url,
+                    timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
+                    max_redirects=MAX_REDIRECTS,
+                )
                 response.raise_for_status()
                 page_text = _extract_and_clean_html(response.content)
 
@@ -311,7 +324,7 @@ Return ONLY the synthesized text, no JSON, no explanations."""
 
     synthesized = openrouter.generate_text(
         synthesis_prompt,
-        temperature=0.3,
+        temperature=SCRAPER_TEMPERATURE,
         poster_id=poster_id,
         run_id=run_id,
         stage=stage,

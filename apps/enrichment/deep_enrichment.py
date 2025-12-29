@@ -50,6 +50,131 @@ from apps.shared.entity_types import EntityType
 logger = logging.getLogger(__name__)
 
 
+# =============================================================================
+# Entity Ranking Service (SRP: Single responsibility for entity filtering/ranking)
+# =============================================================================
+
+
+class EntityRanker:
+    """
+    Service responsible for filtering and ranking entities for enrichment.
+
+    SRP: This class has a single responsibility - selecting and ranking
+    the top entities from vision analysis results.
+
+    Filtering rules:
+        1. Exclude venues (handled by Google Places in Stage 2)
+        2. Exclude entities matching event title (low enrichment value)
+        3. Separate event-type entities for description merging
+        4. Sort by importance_score (vision's ranking)
+        5. Limit to max_count (default: 5)
+    """
+
+    def __init__(self, entity_validator: EntityValidator):
+        """
+        Initialize entity ranker with validator.
+
+        @param entity_validator: Validator for entity name matching
+        @type entity_validator: EntityValidator
+        """
+        self._validator = entity_validator
+
+    def get_top_entities(
+        self,
+        entities: list[dict[str, Any]],
+        max_count: int = 5,
+        event_title: str = "",
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """
+        Get top N entities by importance_score, excluding venues and title-matching entities.
+
+        @param entities: List of entities from vision analysis
+        @type entities: list[dict[str, Any]]
+        @param max_count: Maximum number of entities to return (default: 5)
+        @type max_count: int
+        @param event_title: Event title to filter out matching entities
+        @type event_title: str
+        @return: Tuple of (top N entities sorted by importance_score, event-type entities)
+        @rtype: tuple[list[dict[str, Any]], list[dict[str, Any]]]
+        """
+        if not entities:
+            return [], []
+
+        # Step 1: Filter out venues (handled by Google Places in Stage 2)
+        non_venue_entities = self._filter_venues(entities)
+
+        # Step 2: Separate event-type entities
+        event_type_entities = self._extract_event_entities(non_venue_entities)
+        non_venue_entities = [
+            e for e in non_venue_entities if e.get("entity_type", "").lower() != "event"
+        ]
+
+        # Step 3: Filter entities matching event title
+        non_venue_entities = self._filter_title_matches(non_venue_entities, event_title)
+
+        # Step 4: Sort and limit
+        top_entities = self._sort_and_limit(non_venue_entities, max_count)
+
+        # Log ranking details
+        self._log_ranking(top_entities)
+
+        return top_entities, event_type_entities
+
+    def _filter_venues(self, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Filter out venue entities."""
+        non_venue = [
+            e for e in entities if not EntityType.normalize(e.get("entity_type", "")).is_venue
+        ]
+        logger.info(f"   Filtered {len(non_venue)} non-venue entities from {len(entities)} total")
+        return non_venue
+
+    def _extract_event_entities(self, entities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Extract event-type entities for description merging."""
+        event_entities = [e for e in entities if e.get("entity_type", "").lower() == "event"]
+        if event_entities:
+            logger.info(
+                f"   Found {len(event_entities)} event-type entities to merge into event description"
+            )
+        return event_entities
+
+    def _filter_title_matches(
+        self, entities: list[dict[str, Any]], event_title: str
+    ) -> list[dict[str, Any]]:
+        """Filter out entities that match the event title."""
+        if not event_title:
+            return entities
+
+        filtered = [
+            e
+            for e in entities
+            if not self._validator.is_title_match(e.get("name", ""), event_title)
+        ]
+        if len(filtered) < len(entities):
+            logger.info(
+                f"   Filtered out {len(entities) - len(filtered)} entities matching event title"
+            )
+        return filtered
+
+    def _sort_and_limit(
+        self, entities: list[dict[str, Any]], max_count: int
+    ) -> list[dict[str, Any]]:
+        """Sort by importance_score and limit to max_count."""
+        sorted_entities = sorted(
+            entities, key=lambda e: e.get("importance_score", 0.5), reverse=True
+        )
+        return sorted_entities[:max_count]
+
+    def _log_ranking(self, top_entities: list[dict[str, Any]]) -> None:
+        """Log ranking details for debugging."""
+        if top_entities:
+            logger.info(f"   Top {len(top_entities)} entities by importance_score:")
+            for i, entity in enumerate(top_entities, 1):
+                score = entity.get("importance_score", 0.5)
+                logger.info(
+                    f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}"
+                )
+
+
 @dataclass
 class DeepEnrichmentResult:
     """
@@ -93,6 +218,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         provider_registry: EnrichmentProviderRegistry | None = None,
         entity_cache: EntityCache | None = None,
         entity_validator: EntityValidator | None = None,
+        entity_ranker: EntityRanker | None = None,
     ):
         """
         Initialize deep enrichment processor with dependency injection.
@@ -110,12 +236,25 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @type entity_cache: EntityCache | None
         @param entity_validator: Optional entity validator (DIP)
         @type entity_validator: EntityValidator | None
+        @param entity_ranker: Optional entity ranker service (DIP)
+        @type entity_ranker: EntityRanker | None
         """
-        super().__init__(db_pool, config)
+        # DIP: Create repositories for base class
+        from apps.enrichment.repositories import EventRepository, PosterRepository
+
+        super().__init__(
+            db_pool,
+            config,
+            poster_repo=PosterRepository(db_pool),
+            event_repo=EventRepository(db_pool),
+        )
 
         # DIP: Accept injected dependencies or create defaults
         self.entity_cache = entity_cache or EntityCache(db_pool, config.entity_cache_ttl_days)
         self.entity_validator = entity_validator or EntityValidator()
+
+        # SRP: Entity ranking is now delegated to EntityRanker
+        self._entity_ranker = entity_ranker or EntityRanker(self.entity_validator)
 
         # DIP + OCP: Use injected registry or create default with Spotify
         if provider_registry is not None:
@@ -261,7 +400,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # Get event title from vision data for filtering
         events = vision_data.get("events", [])
         event_title = events[0].get("title", "") if events else ""
-        top_entities, event_type_entities = self._get_top_entities(
+        # SRP: Delegate entity ranking to EntityRanker service
+        top_entities, event_type_entities = self._entity_ranker.get_top_entities(
             entities, max_count=5, event_title=event_title
         )
 
@@ -284,63 +424,18 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         logger.info(f"   Enriching {len(top_entities)} top entities (from {len(entities)} total)")
 
-        # Step 3: Enrich each entity with cache
-        enriched_entities = []
-        cache_hits = 0
-        cache_misses = 0
-
-        for entity in top_entities:
-            entity_name = entity["name"]
-            entity_type = entity["entity_type"]
-            importance_score = entity.get("importance_score", 0.5)
-
-            logger.info(
-                f"   Processing: {entity_name} "
-                f"({entity_type}, importance={importance_score:.2f})"
-            )
-
-            # Enrich with cache check (unless force mode)
-            enriched_data = await self._enrich_with_cache(
-                entity,
-                region,
-                location_hint,
-                user_provided_urls=user_provided_urls,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-                force=force,
-                search_context=search_context,
-            )
-
-            if enriched_data.get("from_cache"):
-                cache_hits += 1
-                logger.info("     ✅ Cache HIT")
-            else:
-                cache_misses += 1
-                logger.info("     🔄 Cache MISS - enriched")
-
-            if not self.entity_validator.has_useful_content(enriched_data):
-                logger.info("     ❌ Filtered out (filler/low quality)")
-                continue
-
-            # Store enriched entity
-            enriched_entity = {
-                "name": entity_name,
-                "entity_type": entity_type,
-                "importance_score": importance_score,
-                "confidence": entity.get("confidence", 0.9),
-                "description": enriched_data.get("description", ""),
-                "spotify": enriched_data.get("spotify", {}),
-                "social_media": enriched_data.get("social_media", {}),
-                "google_places": enriched_data.get("google_places", {}),
-                "search_query": entity.get("search_query", entity_name),
-            }
-
-            enriched_entities.append(enriched_entity)
-
-        # NOTE: Event-type entity enrichment removed - the results were never used
-        # because the code that merged descriptions into events (lines 299-306) is disabled.
-        # See: DEPRECATED comment below about events table writes.
+        # Step 3: Enrich each entity with cache (SRP: delegated to private method)
+        enriched_entities, cache_hits, cache_misses = await self._enrich_entities(
+            top_entities,
+            region=region,
+            location_hint=location_hint,
+            user_provided_urls=user_provided_urls,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            force=force,
+            search_context=search_context,
+        )
 
         # Get context document for Spotify section appending
         context_document = vision_data.get("context_document", "")
@@ -384,84 +479,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             cache_misses=cache_misses,
         )
 
-    def _get_top_entities(
-        self, entities: list[dict[str, Any]], max_count: int = 5, event_title: str = ""
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """
-        Get top N entities by importance_score, excluding venues, title-matching entities, and event-type entities.
-
-        Venues are handled by Google Places in Stage 2, so we skip them here.
-        Entities matching the event title are filtered out as they add no enrichment value.
-        Event-type entities are separated out so their descriptions can be merged into the event description.
-        Limits to max_count entities (default 5) as per architecture spec.
-
-        @param entities: List of entities from vision analysis
-        @type entities: List[Dict[str, Any]]
-        @param max_count: Maximum number of entities to return (default: 5)
-        @type max_count: int
-        @param event_title: Event title to filter out matching entities
-        @type event_title: str
-        @return: Tuple of (top N entities sorted by importance_score, event-type entities)
-        @rtype: tuple[List[Dict[str, Any]], List[Dict[str, Any]]]
-        """
-        if not entities:
-            return [], []
-
-        # Filter out venues (handled by Google Places in Stage 2)
-        non_venue_entities = [
-            e for e in entities if not EntityType.normalize(e.get("entity_type", "")).is_venue
-        ]
-
-        logger.info(
-            f"   Filtered {len(non_venue_entities)} non-venue entities from {len(entities)} total"
-        )
-
-        # Separate out event-type entities (their descriptions will be merged into event)
-        event_type_entities = [
-            e for e in non_venue_entities if e.get("entity_type", "").lower() == "event"
-        ]
-        if event_type_entities:
-            logger.info(
-                f"   Found {len(event_type_entities)} event-type entities to merge into event description"
-            )
-
-        # Filter out event-type entities from enrichment candidates
-        non_venue_entities = [
-            e for e in non_venue_entities if e.get("entity_type", "").lower() != "event"
-        ]
-
-        # Filter out entities that match event title (low value)
-        if event_title:
-            filtered_entities = [
-                e
-                for e in non_venue_entities
-                if not self.entity_validator.is_title_match(e.get("name", ""), event_title)
-            ]
-            if len(filtered_entities) < len(non_venue_entities):
-                logger.info(
-                    f"   Filtered out {len(non_venue_entities) - len(filtered_entities)} entities matching event title"
-                )
-            non_venue_entities = filtered_entities
-
-        # Sort by importance_score descending (vision's ranking)
-        # Entities without importance_score default to 0.5 (middle priority)
-        sorted_entities = sorted(
-            non_venue_entities, key=lambda e: e.get("importance_score", 0.5), reverse=True
-        )
-
-        # Limit to max_count (but allow fewer if not enough quality entities)
-        top_entities = sorted_entities[:max_count]
-
-        # Log ranking details
-        if top_entities:
-            logger.info(f"   Top {len(top_entities)} entities by importance_score:")
-            for i, entity in enumerate(top_entities, 1):
-                score = entity.get("importance_score", 0.5)
-                logger.info(
-                    f"     {i}. {entity.get('name')} ({entity.get('entity_type')}) - score: {score:.2f}"
-                )
-
-        return top_entities, event_type_entities
+    # NOTE: _get_top_entities logic extracted to EntityRanker class (SRP compliance)
 
     def _merge_event_descriptions(
         self, events: list[dict[str, Any]], event_type_entities: list[dict[str, Any]]
@@ -545,6 +563,11 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         """
         Load poster metadata including location_hint.
 
+        NOTE: This overrides BaseEnrichmentProcessor._load_poster_metadata to select
+        only the fields needed for deep enrichment (location_hint, region, user_provided_urls).
+        This is an acceptable use of inheritance per the base class documentation:
+        "Subclasses can override if they need different fields."
+
         @param poster_id: UUID of poster
         @type poster_id: str
         @return: Poster metadata dict or None
@@ -583,6 +606,98 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # Use location_hint directly as region (normalized to lowercase)
         # This properly partitions cache by city/region
         return location_hint.strip().lower()
+
+    async def _enrich_entities(
+        self,
+        entities: list[dict[str, Any]],
+        *,
+        region: str,
+        location_hint: Optional[str] = None,
+        user_provided_urls: Optional[list[str]] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
+        force: bool = False,
+        search_context: str = "",
+    ) -> tuple[list[dict[str, Any]], int, int]:
+        """
+        Enrich entities with caching and quality filtering.
+
+        SRP: Single responsibility - enrichment loop with cache stats tracking.
+
+        @param entities: List of entities to enrich
+        @type entities: list[dict[str, Any]]
+        @param region: Region code for cache lookup
+        @type region: str
+        @param location_hint: User-provided location hint
+        @type location_hint: Optional[str]
+        @param user_provided_urls: User-provided URLs for context
+        @type user_provided_urls: Optional[list[str]]
+        @param poster_id: UUID of poster being processed
+        @type poster_id: Optional[str]
+        @param run_id: Unique run identifier
+        @type run_id: Optional[str]
+        @param stage: Processing stage name
+        @type stage: Optional[str]
+        @param force: If True, bypass entity cache
+        @type force: bool
+        @param search_context: Context for disambiguation
+        @type search_context: str
+        @return: Tuple of (enriched_entities, cache_hits, cache_misses)
+        @rtype: tuple[list[dict[str, Any]], int, int]
+        """
+        enriched_entities: list[dict[str, Any]] = []
+        cache_hits = 0
+        cache_misses = 0
+
+        for entity in entities:
+            entity_name = entity["name"]
+            entity_type = entity["entity_type"]
+            importance_score = entity.get("importance_score", 0.5)
+
+            logger.info(
+                f"   Processing: {entity_name} ({entity_type}, importance={importance_score:.2f})"
+            )
+
+            # Enrich with cache check (unless force mode)
+            enriched_data = await self._enrich_with_cache(
+                entity,
+                region,
+                location_hint,
+                user_provided_urls=user_provided_urls,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                force=force,
+                search_context=search_context,
+            )
+
+            if enriched_data.get("from_cache"):
+                cache_hits += 1
+                logger.info("     ✅ Cache HIT")
+            else:
+                cache_misses += 1
+                logger.info("     🔄 Cache MISS - enriched")
+
+            if not self.entity_validator.has_useful_content(enriched_data):
+                logger.info("     ❌ Filtered out (filler/low quality)")
+                continue
+
+            # Build enriched entity dict
+            enriched_entity = {
+                "name": entity_name,
+                "entity_type": entity_type,
+                "importance_score": importance_score,
+                "confidence": entity.get("confidence", 0.9),
+                "description": enriched_data.get("description", ""),
+                "spotify": enriched_data.get("spotify", {}),
+                "social_media": enriched_data.get("social_media", {}),
+                "google_places": enriched_data.get("google_places", {}),
+                "search_query": entity.get("search_query", entity_name),
+            }
+            enriched_entities.append(enriched_entity)
+
+        return enriched_entities, cache_hits, cache_misses
 
     async def _enrich_with_cache(
         self,

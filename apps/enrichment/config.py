@@ -20,6 +20,21 @@ from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
 logger = logging.getLogger(__name__)
 
 
+# LLM temperature constants
+VISION_TEMPERATURE = 0.1
+CONSOLIDATION_TEMPERATURE = 0.2
+COMPILER_TEMPERATURE = 0.3
+SCRAPER_TEMPERATURE = 0.3
+
+# GCS URL constants for image path conversion
+GCS_URI_PREFIX = "gs://"
+GCS_PUBLIC_URL_PREFIX = "https://storage.googleapis.com/"
+
+# External API URL constants
+GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
+OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
 @dataclass
 class WorkerConfig:
     """
@@ -54,6 +69,10 @@ class WorkerConfig:
 
     # Cache configuration
     entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS
+
+    # Spotify API configuration
+    spotify_max_retries: int = 3
+    spotify_timeout_seconds: int = 30
 
     def __post_init__(self):
         """Validate required configuration."""

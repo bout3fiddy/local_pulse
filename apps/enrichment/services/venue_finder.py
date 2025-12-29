@@ -299,8 +299,7 @@ class VenueFinder:
 
         source = "Instagram handle" if from_handle else "URL domain"
         logger.info(
-            f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' "
-            f"(from {source})"
+            f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' (from {source})"
         )
 
         return {

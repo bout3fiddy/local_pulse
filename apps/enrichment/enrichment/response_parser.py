@@ -11,7 +11,6 @@ Design Principles:
     - Reusable: Can be used by any LLM-based processor
 """
 
-import json
 import logging
 import re
 from typing import Any
@@ -176,9 +175,9 @@ class ResponseParser:
                 logger.warning("No JSON found in vision response")
                 raise ResponseParseError("No JSON found in vision response")
 
-        try:
-            return json.loads(json_str)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse vision JSON: {e}")
+        result = safe_json_loads(json_str)
+        if result is None:
+            logger.error("Failed to parse vision JSON")
             logger.debug(f"Response: {response[:500]}")
-            raise ResponseParseError(f"Invalid JSON in vision response: {e}") from e
+            raise ResponseParseError("Invalid JSON in vision response")
+        return result

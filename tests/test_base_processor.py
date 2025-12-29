@@ -20,7 +20,6 @@ Design:
 
 import time
 from dataclasses import dataclass
-from typing import Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -63,9 +62,20 @@ class MockProcessor(BaseEnrichmentProcessor[MockResult]):
 
         @param execute_result: Result to return from _execute
         @param execute_error: Exception to raise from _execute
-        @param poster_repo: Optional injected poster repository (DIP)
-        @param event_repo: Optional injected event repository (DIP)
+        @param poster_repo: Injected poster repository (DIP) - defaults to mock
+        @param event_repo: Injected event repository (DIP) - defaults to mock
         """
+        # DIP: Create mock repositories if not provided (for tests only)
+        if poster_repo is None:
+            poster_repo = MagicMock()
+            poster_repo.update_status = AsyncMock()
+            poster_repo.mark_rejected = AsyncMock()
+            poster_repo.load_metadata = AsyncMock(return_value=None)
+            poster_repo.flush_cost_metrics = AsyncMock()
+        if event_repo is None:
+            event_repo = MagicMock()
+            event_repo.store_events = AsyncMock(return_value=0)
+
         super().__init__(db_pool, config, poster_repo=poster_repo, event_repo=event_repo)
         self._execute_result = execute_result
         self._execute_error = execute_error
@@ -331,11 +341,20 @@ class TestAbstractMethods:
 
     def test_cannot_instantiate_base_class(self, mock_db_pool, mock_config):
         """Cannot instantiate BaseEnrichmentProcessor directly."""
+        mock_poster_repo = MagicMock()
+        mock_event_repo = MagicMock()
         with pytest.raises(TypeError):
-            BaseEnrichmentProcessor(mock_db_pool, mock_config)
+            BaseEnrichmentProcessor(
+                mock_db_pool,
+                mock_config,
+                poster_repo=mock_poster_repo,
+                event_repo=mock_event_repo,
+            )
 
     def test_stage_name_is_abstract(self, mock_db_pool, mock_config):
         """stage_name property must be implemented."""
+        mock_poster_repo = MagicMock()
+        mock_event_repo = MagicMock()
 
         class IncompleteProcessor(BaseEnrichmentProcessor[MockResult]):
             def _get_final_status(self):
@@ -348,7 +367,12 @@ class TestAbstractMethods:
                 return MockResult(success=True, poster_id=poster_id)
 
         with pytest.raises(TypeError):
-            IncompleteProcessor(mock_db_pool, mock_config)
+            IncompleteProcessor(
+                mock_db_pool,
+                mock_config,
+                poster_repo=mock_poster_repo,
+                event_repo=mock_event_repo,
+            )
 
 
 class TestEnrichmentResultDataclass:
@@ -403,9 +427,7 @@ class TestDependencyInjection:
         """Uses injected PosterRepository when provided (DIP)."""
         mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
 
-        processor = MockProcessor(
-            mock_db_pool, mock_config, poster_repo=mock_poster_repo
-        )
+        processor = MockProcessor(mock_db_pool, mock_config, poster_repo=mock_poster_repo)
 
         assert processor.poster_repo is mock_poster_repo
 
@@ -413,9 +435,7 @@ class TestDependencyInjection:
         """Uses injected EventRepository when provided (DIP)."""
         mock_event_repo = MagicMock(spec=EventRepositoryProtocol)
 
-        processor = MockProcessor(
-            mock_db_pool, mock_config, event_repo=mock_event_repo
-        )
+        processor = MockProcessor(mock_db_pool, mock_config, event_repo=mock_event_repo)
 
         assert processor.event_repo is mock_event_repo
 
@@ -442,9 +462,7 @@ class TestDependencyInjection:
         mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
         mock_poster_repo.flush_cost_metrics = AsyncMock()
 
-        processor = MockProcessor(
-            mock_db_pool, mock_config, poster_repo=mock_poster_repo
-        )
+        processor = MockProcessor(mock_db_pool, mock_config, poster_repo=mock_poster_repo)
 
         await processor.process("test-poster-id")
 
@@ -452,6 +470,3 @@ class TestDependencyInjection:
         mock_poster_repo.flush_cost_metrics.assert_called_once()
         call_args = mock_poster_repo.flush_cost_metrics.call_args
         assert call_args[0][0] == "test-poster-id"
-
-
-
