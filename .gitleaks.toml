@@ -80,6 +80,10 @@ paths = [
     '''\.env\.example$''',
     '''\.env\.local\.example$''',
 
+    # Local development infrastructure (contains public Supabase demo keys)
+    '''docker-compose\.yml$''',
+    '''scripts/local/.*''',
+
     # Lock files and dependencies
     '''package-lock\.json$''',
     '''yarn\.lock$''',

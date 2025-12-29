@@ -18,6 +18,14 @@ from apps.ingestion.core.database import get_database_pool
 
 logger = logging.getLogger(__name__)
 
+
+class StateErrorMessages:
+    """Centralized error messages for state management."""
+
+    DB_NOT_CONNECTED = "Database not connected"
+    COMBINED_PROCESSOR_NOT_INITIALIZED = "Combined processor not initialized"
+
+
 # Global database pool (initialized on startup)
 _db_pool: Pool | None = None
 _combined_processor: CombinedProcessor | None = None
@@ -69,12 +77,14 @@ async def shutdown_app_state() -> None:
 async def get_db_pool() -> Pool:
     """Dependency injection for database pool."""
     if _db_pool is None:
-        raise HTTPException(status_code=503, detail="Database not connected")
+        raise HTTPException(status_code=503, detail=StateErrorMessages.DB_NOT_CONNECTED)
     return _db_pool
 
 
 async def get_combined_processor() -> CombinedProcessor:
     """Dependency injection for combined processor."""
     if _combined_processor is None:
-        raise HTTPException(status_code=503, detail="Combined processor not initialized")
+        raise HTTPException(
+            status_code=503, detail=StateErrorMessages.COMBINED_PROCESSOR_NOT_INITIALIZED
+        )
     return _combined_processor

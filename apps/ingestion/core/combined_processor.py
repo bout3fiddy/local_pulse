@@ -26,13 +26,15 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
+import aiofiles
 import asyncpg
 import httpx
 import numpy as np
 from pgvector.asyncpg import register_vector
 
+from apps.ingestion.core.cost_formatter import CostSummaryFormatter
 from apps.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
 from apps.ingestion.extractors.qr_decoder import decode_qr_code
 from apps.shared.auth import get_gcp_identity_token
@@ -58,199 +60,42 @@ DEFAULT_REGION = os.getenv("DEFAULT_REGION", "NL")
 # Storage path prefixes
 ACCEPTED_POSTERS_PREFIX = "accepted"
 
-# Free tier providers (no cost tracking)
-FREE_TIER_PROVIDERS = frozenset({"google_places", "spotify"})
+# Site URL for event links (centralized configuration)
+SITE_URL = os.getenv("SITE_URL", "https://www.localpulse.nl")
 
 
-class CostSummaryFormatter:
+# =============================================================================
+# Pub/Sub Publisher Wrapper (DIP compliance)
+# =============================================================================
+
+
+def publish_to_pubsub(poster_id: str) -> str | None:
     """
-    Formats cost summary data into ASCII table for logging.
+    Publish a message to Pub/Sub for enrichment triggering.
 
-    Separated from CombinedProcessor to follow SRP - formatting is distinct from processing.
+    This wrapper encapsulates the Pub/Sub client creation to improve testability
+    and follow DIP (can be mocked in tests without importing google.cloud).
+
+    @param poster_id: UUID of poster to enrich
+    @return: Message ID if successful, None if failed
     """
+    try:
+        from google.cloud import pubsub_v1
 
-    def __init__(self, free_tier_providers: frozenset[str] = FREE_TIER_PROVIDERS) -> None:
-        self.free_tier_providers = free_tier_providers
+        project_id = os.getenv("GCP_PROJECT_ID")
+        if not project_id:
+            logger.error("GCP_PROJECT_ID environment variable not set")
+            return None
+        topic_name = os.getenv("ENRICHMENT_TOPIC", "poster-enrichment")
 
-    def format(self, rows: list[asyncpg.Record]) -> list[str]:
-        """
-        Format API call metrics into ASCII table lines.
+        publisher = pubsub_v1.PublisherClient()
+        topic_path = publisher.topic_path(project_id, topic_name)
 
-        @param rows: Database rows from api_call_metrics table
-        @return: List of formatted lines ready for logging
-        """
-        if not rows:
-            return []
-
-        provider_stats, model_stats, totals = self._aggregate_stats(rows)
-        return self._build_table(provider_stats, model_stats, totals)
-
-    def _aggregate_stats(
-        self, rows: list[asyncpg.Record]
-    ) -> tuple[dict[str, dict], dict[str, dict], dict]:
-        """Aggregate statistics from raw database rows."""
-        provider_stats: dict[str, dict] = {}
-        model_stats: dict[str, dict] = {}
-        totals = {
-            "cost_actual": 0.0,
-            "cost_potential": 0.0,
-            "calls": 0,
-            "input_tokens": 0,
-            "output_tokens": 0,
-        }
-
-        for row in rows:
-            provider = row["provider"] or "unknown"
-            model = row["model"]
-            tokens_in = row["tokens_input"] or 0
-            tokens_out = row["tokens_output"] or 0
-            cost = float(row["cost_usd"] or 0)
-
-            self._update_provider_stats(provider_stats, provider, tokens_in, tokens_out, cost)
-
-            if model:
-                self._update_model_stats(model_stats, model, tokens_in, tokens_out, cost)
-
-            totals["cost_potential"] += cost
-            if provider not in self.free_tier_providers:
-                totals["cost_actual"] += cost
-            totals["calls"] += 1
-            totals["input_tokens"] += tokens_in
-            totals["output_tokens"] += tokens_out
-
-        return provider_stats, model_stats, totals
-
-    def _update_provider_stats(
-        self,
-        stats: dict[str, dict],
-        provider: str,
-        tokens_in: int,
-        tokens_out: int,
-        cost: float,
-    ) -> None:
-        """Update provider statistics."""
-        if provider not in stats:
-            stats[provider] = {"calls": 0, "cost": 0.0, "tokens_in": 0, "tokens_out": 0}
-        stats[provider]["calls"] += 1
-        stats[provider]["cost"] += cost
-        stats[provider]["tokens_in"] += tokens_in
-        stats[provider]["tokens_out"] += tokens_out
-
-    def _update_model_stats(
-        self,
-        stats: dict[str, dict],
-        model: str,
-        tokens_in: int,
-        tokens_out: int,
-        cost: float,
-    ) -> None:
-        """Update model statistics."""
-        if model not in stats:
-            stats[model] = {"calls": 0, "cost": 0.0, "tokens_in": 0, "tokens_out": 0}
-        stats[model]["calls"] += 1
-        stats[model]["cost"] += cost
-        stats[model]["tokens_in"] += tokens_in
-        stats[model]["tokens_out"] += tokens_out
-
-    def _build_table(
-        self,
-        provider_stats: dict[str, dict],
-        model_stats: dict[str, dict],
-        totals: dict,
-    ) -> list[str]:
-        """Build the ASCII table."""
-        lines = [
-            "",
-            "╔════════════════════════════════════════════════════════════════════════════════════════════╗",
-            "║                              COST SUMMARY                                                  ║",
-            "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
-        ]
-
-        if model_stats:
-            lines.extend(self._format_model_section(model_stats))
-
-        lines.extend(self._format_provider_section(provider_stats))
-        lines.extend(self._format_footer(totals))
-
-        return lines
-
-    def _format_model_section(self, model_stats: dict[str, dict]) -> list[str]:
-        """Format the model breakdown section."""
-        lines = [
-            "║  MODEL BREAKDOWN (LLM Calls)                                                           ║",
-            "╠════════════════════════════════════════╤═══════╤════════════╤════════════╤════════════╣",
-            "║ Model                                  │ Calls │  Input Tok │ Output Tok │       Cost ║",
-            "╠════════════════════════════════════════╪═══════╪════════════╪════════════╪════════════╣",
-        ]
-
-        for model, stats in sorted(model_stats.items(), key=lambda x: x[1]["cost"], reverse=True):
-            model_col_width = 38
-            model_display = model[-model_col_width:] if len(model) > model_col_width else model
-            lines.append(
-                f"║ {model_display:<{model_col_width}} │ {stats['calls']:>5} │ "
-                f"{stats['tokens_in']:>10,} │ {stats['tokens_out']:>10,} │ ${stats['cost']:>9.4f} ║"
-            )
-
-        lines.append(
-            "╠════════════════════════════════════════╧═══════╧════════════╧════════════╧════════════╣"
-        )
-        return lines
-
-    def _format_provider_section(self, provider_stats: dict[str, dict]) -> list[str]:
-        """Format the provider summary section."""
-        lines = [
-            "║  PROVIDER SUMMARY                                                                      ║",
-            "╠══════════════════════════╤═══════╤════════════╤════════════╤════════════════════════════╣",
-            "║ Provider                 │ Calls │  Input Tok │ Output Tok │ Cost                       ║",
-            "╠══════════════════════════╪═══════╪════════════╪════════════╪════════════════════════════╣",
-        ]
-
-        for provider, stats in sorted(
-            provider_stats.items(), key=lambda x: x[1]["cost"], reverse=True
-        ):
-            tok_in_str = f"{stats['tokens_in']:,}" if stats["tokens_in"] > 0 else "-"
-            tok_out_str = f"{stats['tokens_out']:,}" if stats["tokens_out"] > 0 else "-"
-
-            if provider in self.free_tier_providers:
-                if stats["cost"] > 0:
-                    cost_str = f"$0.00* (w/o free: ${stats['cost']:.4f})"
-                else:
-                    cost_str = "$0.00*  (free tier)"
-            else:
-                cost_str = f"${stats['cost']:.6f}"
-
-            lines.append(
-                f"║ {provider:<24} │ {stats['calls']:>5} │ {tok_in_str:>10} │ "
-                f"{tok_out_str:>10} │ {cost_str:<26} ║"
-            )
-
-        return lines
-
-    def _format_footer(self, totals: dict) -> list[str]:
-        """Format the footer with totals."""
-        lines = [
-            "╠══════════════════════════╧═══════╧════════════╧════════════╧════════════════════════════╣",
-        ]
-
-        total_line = (
-            f"TOTAL: {totals['calls']} calls │ {totals['input_tokens']:,} input │ "
-            f"{totals['output_tokens']:,} output │ ${totals['cost_actual']:.6f}"
-        )
-        lines.append(f"║ {total_line:<88} ║")
-
-        if totals["cost_potential"] > totals["cost_actual"]:
-            potential_line = f"(without free tier: ${totals['cost_potential']:.6f})"
-            lines.append(f"║ {potential_line:<88} ║")
-
-        lines.extend(
-            [
-                "╠════════════════════════════════════════════════════════════════════════════════════════════╣",
-                "║ * Free at current volume - would cost more at scale (see 'w/o free' for paid rates)      ║",
-                "╚════════════════════════════════════════════════════════════════════════════════════════════╝",
-            ]
-        )
-
-        return lines
+        future = publisher.publish(topic_path, b"", poster_id=poster_id)
+        return future.result(timeout=PUBSUB_TIMEOUT)
+    except Exception as e:
+        logger.warning(f"Pub/Sub publish failed: {e}")
+        return None
 
 
 @dataclass
@@ -265,11 +110,11 @@ class IngestionMetadata:
     @param uploaded_by: Email address of the user who uploaded the poster
     """
 
-    user_provided_urls: Optional[list[str]] = None
-    location_hint: Optional[str] = None
-    extra_context: Optional[str] = None
-    ticketing_url: Optional[str] = None
-    uploaded_by: Optional[str] = None
+    user_provided_urls: list[str] | None = None
+    location_hint: str | None = None
+    extra_context: str | None = None
+    ticketing_url: str | None = None
+    uploaded_by: str | None = None
 
 
 @dataclass
@@ -292,15 +137,15 @@ class ProcessingResult:
     """
 
     accepted: bool
-    poster_id: Optional[str] = None
-    poster_url: Optional[str] = None
+    poster_id: str | None = None
+    poster_url: str | None = None
     is_duplicate: bool = False
-    duplicate_similarity: Optional[float] = None
-    existing_event_url: Optional[str] = None
+    duplicate_similarity: float | None = None
+    existing_event_url: str | None = None
     processing_time: float = 0.0
-    qr_url: Optional[str] = None
-    event_title: Optional[str] = None
-    venue_name: Optional[str] = None
+    qr_url: str | None = None
+    event_title: str | None = None
+    venue_name: str | None = None
     vision_completed: bool = False
     message: str = ""
 
@@ -357,7 +202,7 @@ class CombinedProcessor:
         logger.info(f"   Storage: {storage_type}")
 
     async def process_image(
-        self, image_path: str, metadata: Optional[dict[str, Any]] = None
+        self, image_path: str, metadata: dict[str, Any] | None = None
     ) -> ProcessingResult:
         """
         Process new poster image through Stage 1 pipeline.
@@ -493,7 +338,7 @@ class CombinedProcessor:
                 processing_time=time.time() - start_time,
             )
 
-    async def _call_model_service(self, image_path: str) -> Optional[dict]:
+    async def _call_model_service(self, image_path: str) -> dict | None:
         """
         Call the model service to extract embedding and find similar posters.
 
@@ -515,14 +360,16 @@ class CombinedProcessor:
             if token:
                 headers["Authorization"] = f"Bearer {token}"
 
+            async with aiofiles.open(image_path, "rb") as f:
+                content = await f.read()
+
             async with httpx.AsyncClient(timeout=MODEL_SERVICE_TIMEOUT) as client:
-                with open(image_path, "rb") as f:
-                    files = {"file": ("poster.jpg", f, "image/jpeg")}
-                    response = await client.post(
-                        f"{self.model_service_url}/embed",
-                        files=files,
-                        headers=headers,
-                    )
+                files = {"file": ("poster.jpg", content, "image/jpeg")}
+                response = await client.post(
+                    f"{self.model_service_url}/embed",
+                    files=files,
+                    headers=headers,
+                )
                 response.raise_for_status()
                 return response.json()
         except httpx.RequestError as e:
@@ -532,7 +379,7 @@ class CombinedProcessor:
             logger.error(f"Model service returned error: {e.response.status_code}")
             return None
 
-    async def _get_poster_public_url(self, poster_id: str) -> Optional[str]:
+    async def _get_poster_public_url(self, poster_id: str) -> str | None:
         """
         Get public URL for an existing poster's image.
 
@@ -562,8 +409,7 @@ class CombinedProcessor:
         @param poster_id: UUID of poster
         @return: Event page URL
         """
-        site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
-        return f"{site_url}/event/{poster_id}/"
+        return f"{SITE_URL}/event/{poster_id}/"
 
     def _store_poster(self, image_path: str, embedding_hash: str) -> str:
         """
@@ -584,7 +430,7 @@ class CombinedProcessor:
         self,
         stored_path: str,
         embedding: np.ndarray,
-        qr_url: Optional[str],
+        qr_url: str | None,
         metadata: IngestionMetadata,
         processing_time: float,
     ) -> str:
@@ -635,13 +481,13 @@ class CombinedProcessor:
                     """,
                     stored_path,
                     embedding_list,
-                    "mobilenet_v3_large",
+                    DEFAULT_EMBEDDING_MODEL,
                     datetime.now(),
                     metadata.user_provided_urls,
                     metadata.location_hint,
                     metadata.extra_context,
                     metadata.ticketing_url,
-                    "pending_pre_enrichment",
+                    STATUS_PENDING_PRE_ENRICHMENT,
                     metadata.uploaded_by,
                     poster_id,
                 )
@@ -663,17 +509,17 @@ class CombinedProcessor:
                     stored_path,
                     datetime.now(),
                     time_interval,
-                    "pending",
+                    STATUS_PENDING,
                     [],
-                    "pending_pre_enrichment",
+                    STATUS_PENDING_PRE_ENRICHMENT,
                     embedding_list,
-                    "mobilenet_v3_large",
+                    DEFAULT_EMBEDDING_MODEL,
                     datetime.now(),
                     metadata.user_provided_urls,
                     metadata.location_hint,
                     metadata.extra_context,
                     metadata.ticketing_url,
-                    "NL",
+                    DEFAULT_REGION,
                     qr_url,
                     metadata.uploaded_by,
                 )
@@ -788,22 +634,9 @@ class CombinedProcessor:
 
         @param poster_id: UUID of poster to enrich
         """
-        try:
-            from google.cloud import pubsub_v1
-
-            project_id = os.getenv("GCP_PROJECT_ID", "localpulse-469114")
-            topic_name = os.getenv("ENRICHMENT_TOPIC", "poster-enrichment")
-
-            publisher = pubsub_v1.PublisherClient()
-            topic_path = publisher.topic_path(project_id, topic_name)
-
-            future = publisher.publish(topic_path, b"", poster_id=poster_id)
-            message_id = future.result(timeout=2.0)
-
+        message_id = publish_to_pubsub(poster_id)
+        if message_id:
             logger.info(f"Published to Pub/Sub: message_id={message_id}")
-
-        except Exception as e:
-            logger.warning(f"Pub/Sub trigger failed: {e}")
 
     def get_stats(self) -> dict:
         """Get processing statistics."""

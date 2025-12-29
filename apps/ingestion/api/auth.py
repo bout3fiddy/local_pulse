@@ -14,8 +14,10 @@ from fastapi import Header, HTTPException
 
 from apps.ingestion.api.email_whitelist import EmailWhitelistService
 from apps.shared.constants import BEARER_TOKEN_PARTS
+from apps.shared.error_messages import AuthErrorMessages
 
 logger = logging.getLogger(__name__)
+
 
 # Global whitelist service instance
 _email_whitelist_service = EmailWhitelistService()
@@ -40,14 +42,12 @@ async def authenticate_token(
     """
     if not authorization:
         logger.warning("❌ Missing Authorization header")
-        raise HTTPException(status_code=401, detail="Missing Authorization header")
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.MISSING_AUTH_HEADER)
 
     parts = authorization.split(" ")
     if len(parts) != BEARER_TOKEN_PARTS or parts[0].lower() != "bearer":
         logger.warning("❌ Invalid Authorization header format")
-        raise HTTPException(
-            status_code=401, detail="Invalid Authorization header format. Expected: Bearer <token>"
-        )
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_AUTH_FORMAT)
 
     token = parts[1]
 
@@ -59,12 +59,12 @@ async def authenticate_token(
 
         if not response.user:
             logger.warning("❌ Invalid or expired token")
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
+            raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
         email = response.user.email
         if not email:
             logger.warning("❌ Token missing email claim")
-            raise HTTPException(status_code=401, detail="Token missing email claim")
+            raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_MISSING_EMAIL)
 
         return email.lower().strip()
 
@@ -72,9 +72,7 @@ async def authenticate_token(
         raise
     except Exception as e:
         logger.error(f"❌ Token verification failed: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=401, detail="Invalid or expired token. Please sign in again."
-        ) from e
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN) from e
 
 
 def authorize_upload(
@@ -96,15 +94,11 @@ def authorize_upload(
 
     if not allowed_emails:
         logger.error("❌ No allowed emails configured - denying all uploads")
-        raise HTTPException(
-            status_code=403, detail="Upload feature is not configured. Contact administrator."
-        )
+        raise HTTPException(status_code=403, detail=AuthErrorMessages.UPLOAD_NOT_CONFIGURED)
 
     if email not in allowed_emails:
         logger.warning("❌ Upload denied: email not in whitelist")
-        raise HTTPException(
-            status_code=403, detail="Your email is not authorized to upload posters."
-        )
+        raise HTTPException(status_code=403, detail=AuthErrorMessages.EMAIL_NOT_AUTHORIZED)
 
 
 async def verify_upload_token(

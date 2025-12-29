@@ -1,15 +1,14 @@
-"""Tests for enrichment polling logic in routes module."""
+"""Tests for enrichment polling logic extracted to enrichment_poller module."""
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.ingestion.api.routes import (
+from apps.ingestion.api.enrichment_poller import (
     ENRICHMENT_POLL_INTERVAL_SECONDS,
     ENRICHMENT_TIMEOUT_SECONDS,
+    EnrichmentPoller,
     EnrichmentResult,
-    wait_for_enrichment,
 )
 
 
@@ -36,8 +35,8 @@ class TestEnrichmentResult:
         assert result.wait_time == 5.5
 
 
-class TestWaitForEnrichment:
-    """Tests for wait_for_enrichment polling logic."""
+class TestEnrichmentPoller:
+    """Tests for EnrichmentPoller class."""
 
     @pytest.fixture
     def mock_db_pool(self):
@@ -53,13 +52,13 @@ class TestWaitForEnrichment:
         """Test that polling returns immediately if poster is already enriched."""
         pool, conn = mock_db_pool
 
-        # First query returns enriched status
         conn.fetchrow.side_effect = [
-            {"status": "enriched"},  # Status check
-            {"title": "Jazz Night", "venue_name": "Blue Note"},  # Event details
+            {"status": "enriched"},
+            {"title": "Jazz Night", "venue_name": "Blue Note"},
         ]
 
-        result = await wait_for_enrichment("test-poster-id", pool)
+        poller = EnrichmentPoller(pool)
+        result = await poller.wait_for_completion("test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Jazz Night"
@@ -71,7 +70,6 @@ class TestWaitForEnrichment:
         """Test that polling continues until status becomes enriched."""
         pool, conn = mock_db_pool
 
-        # Simulate: pending -> pending -> enriched
         conn.fetchrow.side_effect = [
             {"status": "pending_enrichment"},
             {"status": "pending_enrichment"},
@@ -79,8 +77,9 @@ class TestWaitForEnrichment:
             {"title": "Festival", "venue_name": "Stadium"},
         ]
 
-        with patch("apps.ingestion.api.routes.asyncio.sleep", new_callable=AsyncMock):
-            result = await wait_for_enrichment("test-poster-id", pool)
+        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+            poller = EnrichmentPoller(pool)
+            result = await poller.wait_for_completion("test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Festival"
@@ -90,18 +89,11 @@ class TestWaitForEnrichment:
         """Test that polling returns incomplete after timeout."""
         pool, conn = mock_db_pool
 
-        # Always return pending status
         conn.fetchrow.return_value = {"status": "pending_enrichment"}
 
-        # Patch timeout to a small value for fast test
-        with patch("apps.ingestion.api.routes.ENRICHMENT_TIMEOUT_SECONDS", 0.1):
-            with patch(
-                "apps.ingestion.api.routes.ENRICHMENT_POLL_INTERVAL_SECONDS", 0.05
-            ):
-                with patch(
-                    "apps.ingestion.api.routes.asyncio.sleep", new_callable=AsyncMock
-                ):
-                    result = await wait_for_enrichment("test-poster-id", pool)
+        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+            poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
+            result = await poller.wait_for_completion("test-poster-id")
 
         assert result.completed is False
         assert result.event_title is None
@@ -114,10 +106,11 @@ class TestWaitForEnrichment:
 
         conn.fetchrow.side_effect = [
             {"status": "enriched"},
-            None,  # No event details found
+            None,
         ]
 
-        result = await wait_for_enrichment("test-poster-id", pool)
+        poller = EnrichmentPoller(pool)
+        result = await poller.wait_for_completion("test-poster-id")
 
         assert result.completed is True
         assert result.event_title is None
@@ -133,7 +126,8 @@ class TestWaitForEnrichment:
             {"title": "Concert", "venue_name": None},
         ]
 
-        result = await wait_for_enrichment("test-poster-id", pool)
+        poller = EnrichmentPoller(pool)
+        result = await poller.wait_for_completion("test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Concert"

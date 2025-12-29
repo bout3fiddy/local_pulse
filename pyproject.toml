@@ -58,6 +58,7 @@ dependencies = [
     "rich>=14.0.0",
     # Monitoring
     "sentry-sdk[fastapi]>=2.48.0",
+    "aiofiles>=25.1.0",
 ]
 
 [dependency-groups]

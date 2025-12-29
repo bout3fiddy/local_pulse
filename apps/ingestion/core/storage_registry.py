@@ -11,6 +11,10 @@ import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from apps.ingestion.core.gcs_storage import GCSStorageBackend
+from apps.ingestion.core.local_storage import LocalStorageBackend
+from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
 if TYPE_CHECKING:
     from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 
@@ -66,18 +70,8 @@ class StorageBackendRegistry:
         raise RuntimeError("No storage backend available")
 
 
-def _get_supabase_backend() -> "StorageBackendProtocol":
-    """Lazy import Supabase backend to avoid import errors when not used."""
-    from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
-
-    return SupabaseStorageBackend(os.getenv("SUPABASE_STORAGE_BUCKET", ""))
-
-
 def _create_default_registry() -> StorageBackendRegistry:
     """Create registry with default backends."""
-    from apps.ingestion.core.gcs_storage import GCSStorageBackend
-    from apps.ingestion.core.local_storage import LocalStorageBackend
-
     registry = StorageBackendRegistry()
 
     registry.register(
@@ -89,7 +83,7 @@ def _create_default_registry() -> StorageBackendRegistry:
 
     registry.register(
         "supabase",
-        lambda: _get_supabase_backend(),
+        lambda: SupabaseStorageBackend(os.getenv("SUPABASE_STORAGE_BUCKET", "")),
         lambda: bool(os.getenv("SUPABASE_STORAGE_BUCKET")),
         priority=1,
     )
