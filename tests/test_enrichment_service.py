@@ -378,3 +378,129 @@ class TestPipelineStageEnum:
     def test_stage_count(self) -> None:
         """Should have exactly 3 stages."""
         assert len(PipelineStage) == 3
+
+
+class TestExecuteStage:
+    """Tests for the unified _execute_stage method."""
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_success_without_metadata(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Stage execution should succeed and return correct timing."""
+
+        async def mock_process() -> MockProcessorResult:
+            return MockProcessorResult(success=True, processing_time=2.5)
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.VISION_ANALYSIS,
+            "test-poster-123",
+            mock_process(),
+        )
+
+        assert result.success is True
+        assert result.stage == PipelineStage.VISION_ANALYSIS
+        assert result.processing_time == 2.5
+        assert result.error is None
+        assert result.metadata == {}
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_success_with_metadata_extractor(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Stage execution with metadata extractor should include metadata."""
+
+        async def mock_process() -> MockProcessorResult:
+            return MockProcessorResult(
+                success=True, processing_time=1.5, entities_enriched=7
+            )
+
+        def extract_metadata(r: Any) -> dict[str, Any]:
+            return {"entities_enriched": r.entities_enriched, "custom_field": "test"}
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.ENTITY_ENRICHMENT,
+            "test-poster-123",
+            mock_process(),
+            metadata_extractor=extract_metadata,
+        )
+
+        assert result.success is True
+        assert result.metadata["entities_enriched"] == 7
+        assert result.metadata["custom_field"] == "test"
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_failure_returns_error(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Failed stage execution should return error message."""
+
+        async def mock_process() -> MockProcessorResult:
+            return MockProcessorResult(
+                success=False, processing_time=0.5, error="Processing failed"
+            )
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.COMPILATION,
+            "test-poster-123",
+            mock_process(),
+        )
+
+        assert result.success is False
+        assert result.error == "Processing failed"
+        assert result.processing_time == 0.5
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_exception_is_caught(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Exceptions during stage execution should be caught and reported."""
+
+        async def mock_process() -> MockProcessorResult:
+            raise RuntimeError("Unexpected explosion")
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.VISION_ANALYSIS,
+            "test-poster-123",
+            mock_process(),
+        )
+
+        assert result.success is False
+        assert "Unexpected explosion" in str(result.error)
+        assert result.stage == PipelineStage.VISION_ANALYSIS
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_works_for_vision_stage(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Execute stage should handle vision analysis processor."""
+
+        async def mock_vision_process() -> MockProcessorResult:
+            return MockProcessorResult(success=True, processing_time=1.0)
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.VISION_ANALYSIS,
+            "test-123",
+            mock_vision_process(),
+        )
+        assert result.success is True
+        assert result.processing_time == 1.0
+        assert result.stage == PipelineStage.VISION_ANALYSIS
+
+    @pytest.mark.asyncio
+    async def test_execute_stage_works_for_compilation_stage(
+        self, enrichment_service: EnrichmentService
+    ) -> None:
+        """Execute stage should handle compilation processor."""
+
+        async def mock_compile() -> MockProcessorResult:
+            return MockProcessorResult(success=True, processing_time=2.0)
+
+        result = await enrichment_service._execute_stage(
+            PipelineStage.COMPILATION,
+            "test-123",
+            mock_compile(),
+        )
+        assert result.success is True
+        assert result.processing_time == 2.0
+        assert result.stage == PipelineStage.COMPILATION

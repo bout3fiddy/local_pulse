@@ -250,6 +250,123 @@ class TestPosterRepositoryFlushCostMetrics:
             assert call_args[0][2] == stage
 
 
+class TestPosterRepositoryFetchPending:
+    """Test fetching pending posters functionality."""
+
+    @pytest.fixture
+    def mock_db_pool_with_transaction(self):
+        """Mock database pool with transaction support."""
+        pool = MagicMock()
+
+        conn = MagicMock()
+        conn.fetch = AsyncMock()
+        conn.execute = AsyncMock()
+
+        # Transaction context manager
+        class TransactionContextManager:
+            async def __aenter__(self):
+                return None
+
+            async def __aexit__(self, exc_type, exc_val, exc_tb):
+                return None
+
+        # Acquire context manager that also supports transaction
+        class AcquireContextManager:
+            async def __aenter__(self):
+                return conn
+
+            async def __aexit__(self, exc_type, exc_val, exc_tb):
+                return None
+
+        # Make connection support transaction context
+        conn.transaction.return_value = TransactionContextManager()
+        pool.acquire.return_value = AcquireContextManager()
+        pool._mock_conn = conn
+
+        return pool
+
+    @pytest.mark.asyncio
+    async def test_fetch_pending_returns_posters(self, mock_db_pool_with_transaction):
+        """Should return list of pending posters."""
+        repo = PosterRepository(mock_db_pool_with_transaction)
+
+        # Mock database rows
+        mock_rows = [
+            {"poster_id": "poster-1", "file_path": "/path/1.jpg", "processing_date": "2024-01-01"},
+            {"poster_id": "poster-2", "file_path": "/path/2.jpg", "processing_date": "2024-01-02"},
+        ]
+        mock_db_pool_with_transaction._mock_conn.fetch.return_value = mock_rows
+
+        result = await repo.fetch_pending(batch_size=10)
+
+        assert len(result) == 2
+        assert result[0]["poster_id"] == "poster-1"
+        assert result[1]["poster_id"] == "poster-2"
+
+    @pytest.mark.asyncio
+    async def test_fetch_pending_respects_batch_size(self, mock_db_pool_with_transaction):
+        """Should pass batch_size to LIMIT clause."""
+        repo = PosterRepository(mock_db_pool_with_transaction)
+        mock_db_pool_with_transaction._mock_conn.fetch.return_value = []
+
+        await repo.fetch_pending(batch_size=5)
+
+        call_args = mock_db_pool_with_transaction._mock_conn.fetch.call_args
+        # First arg is the query, second is the batch_size
+        assert call_args[0][1] == 5
+
+    @pytest.mark.asyncio
+    async def test_fetch_pending_empty_list(self, mock_db_pool_with_transaction):
+        """Should return empty list when no pending posters."""
+        repo = PosterRepository(mock_db_pool_with_transaction)
+        mock_db_pool_with_transaction._mock_conn.fetch.return_value = []
+
+        result = await repo.fetch_pending(batch_size=10)
+
+        assert result == []
+
+
+class TestPosterRepositoryMarkFailed:
+    """Test marking posters as failed functionality."""
+
+    @pytest.mark.asyncio
+    async def test_mark_failed_updates_status(self, mock_db_pool):
+        """Should set status to 'failed' and store error message."""
+        repo = PosterRepository(mock_db_pool)
+
+        await repo.mark_failed("test-poster-id", "Database connection error")
+
+        call_args = mock_db_pool._mock_conn.execute.call_args
+        query = call_args[0][0]
+        assert "status = 'failed'" in query
+        assert "failed_reason" in query
+        assert call_args[0][1] == "test-poster-id"
+        assert call_args[0][2] == "Database connection error"
+
+    @pytest.mark.asyncio
+    async def test_mark_failed_truncates_long_message(self, mock_db_pool):
+        """Should truncate error message to 500 characters."""
+        repo = PosterRepository(mock_db_pool)
+
+        long_message = "x" * 600  # Longer than 500 chars
+
+        await repo.mark_failed("test-poster-id", long_message)
+
+        call_args = mock_db_pool._mock_conn.execute.call_args
+        # The third argument (error_message) should be truncated
+        assert len(call_args[0][2]) == 500
+
+    @pytest.mark.asyncio
+    async def test_mark_failed_empty_message(self, mock_db_pool):
+        """Should handle empty error message."""
+        repo = PosterRepository(mock_db_pool)
+
+        await repo.mark_failed("test-poster-id", "")
+
+        call_args = mock_db_pool._mock_conn.execute.call_args
+        assert call_args[0][2] == ""
+
+
 class TestPosterRepositoryIntegration:
     """Integration-style tests for PosterRepository."""
 

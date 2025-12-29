@@ -23,7 +23,18 @@ Usage:
     from apps.enrichment.core import OpenRouterClient
 """
 
-from .base_processor import BaseEnrichmentProcessor, EnrichmentResult
+from .base_processor import (
+    BaseEnrichmentProcessor,
+    EnrichmentResult,
+    EventRepositoryProtocol,
+    PosterRepositoryProtocol,
+)
 from .openrouter import OpenRouterClient
 
-__all__ = ["BaseEnrichmentProcessor", "EnrichmentResult", "OpenRouterClient"]
+__all__ = [
+    "BaseEnrichmentProcessor",
+    "EnrichmentResult",
+    "EventRepositoryProtocol",
+    "OpenRouterClient",
+    "PosterRepositoryProtocol",
+]

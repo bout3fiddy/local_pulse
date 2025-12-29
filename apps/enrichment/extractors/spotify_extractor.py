@@ -59,7 +59,6 @@ Performance Notes:
 import logging
 import os
 import time
-from datetime import datetime
 from typing import Any, Optional
 
 from dotenv import load_dotenv
@@ -85,6 +84,7 @@ from apps.enrichment.extractors.base_extractor import (
     BaseAPIExtractor,
     ConfigurationError,
 )
+from apps.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
     CostCalculationError,
@@ -97,10 +97,12 @@ from apps.shared.constants import (
     HTTP_NOT_FOUND,
     MIN_ARGS_WITH_OPTION,
     MIN_ARGS_WITH_VALUE,
+    SPOTIFY_API_TIMEOUT_SECONDS,
+    SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RELATED_ARTISTS,
+    SPOTIFY_MAX_RETRIES,
     SPOTIFY_MAX_SEARCH_LIMIT,
-    SPOTIFY_MIN_FOLLOWERS,
-    SPOTIFY_MIN_POPULARITY,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
 )
@@ -110,21 +112,6 @@ load_dotenv()
 
 # Configure logging
 logger = logging.getLogger(__name__)
-
-# Constants
-DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search
-DEFAULT_MARKET = "US"  # Default market for searches
-API_TIMEOUT_SECONDS = 30
-MAX_RETRIES = 3
-
-# Spotify API rate limits (requests per second)
-SPOTIFY_RATE_LIMITS = {
-    "search": 100,  # 100 requests per minute
-    "artist": 100,  # 100 requests per minute
-    "albums": 100,  # 100 requests per minute
-    "tracks": 100,  # 100 requests per minute
-    "related": 100,  # 100 requests per minute
-}
 
 
 class SpotifyAPIError(Exception):
@@ -150,6 +137,7 @@ class SpotifyExtractor(BaseAPIExtractor):
     Spotify Web API client for music metadata and artist information extraction.
 
     Inherits from BaseAPIExtractor for shared cost tracking and error handling.
+    Uses SpotifyResultParser for data transformation (SRP compliance).
     Provides a comprehensive interface to query the Spotify Web API and retrieve
     structured music data with proper error handling and cost tracking.
     """
@@ -158,7 +146,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         self,
         client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
-        timeout: float = API_TIMEOUT_SECONDS,
+        timeout: float = SPOTIFY_API_TIMEOUT_SECONDS,
     ):
         """
         Initialize Spotify extractor with API configuration.
@@ -171,7 +159,6 @@ class SpotifyExtractor(BaseAPIExtractor):
         @type timeout: float
         @raises: SpotifyConfigurationError if credentials are not provided or spotipy is not installed
         """
-        # Initialize base class with provider and timeout
         super().__init__(
             provider=APIProvider.SPOTIFY,
             timeout=timeout,
@@ -185,11 +172,9 @@ class SpotifyExtractor(BaseAPIExtractor):
         self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
         self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
 
-        # Validate configuration
         self._validate_config()
 
         try:
-            # Initialize Spotify client with Client Credentials flow
             client_credentials_manager = SpotifyClientCredentials(
                 client_id=self.client_id, client_secret=self.client_secret
             )
@@ -197,10 +182,9 @@ class SpotifyExtractor(BaseAPIExtractor):
             self.client = spotipy.Spotify(
                 client_credentials_manager=client_credentials_manager,
                 requests_timeout=int(timeout),
-                retries=MAX_RETRIES,
+                retries=SPOTIFY_MAX_RETRIES,
             )
 
-            # Test connection
             self._test_connection()
 
             logger.info("Spotify client initialized successfully")
@@ -240,8 +224,8 @@ class SpotifyExtractor(BaseAPIExtractor):
     def search_artists(
         self,
         query: str,
-        limit: int = DEFAULT_SEARCH_LIMIT,
-        market: str = DEFAULT_MARKET,
+        limit: int = SPOTIFY_DEFAULT_SEARCH_LIMIT,
+        market: str = SPOTIFY_DEFAULT_MARKET,
         *,
         include_external: bool = False,
         poster_id: Optional[str] = None,
@@ -354,7 +338,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         include_albums: bool = True,
         include_top_tracks: bool = True,
         include_related_artists: bool = True,
-        market: str = DEFAULT_MARKET,
+        market: str = SPOTIFY_DEFAULT_MARKET,
         max_albums: int = 3,
         max_tracks: int = 32,
         poster_id: Optional[str] = None,
@@ -535,7 +519,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         self,
         artist_id: str,
         album_type: str = "album,single,appears_on,compilation",
-        market: str = DEFAULT_MARKET,
+        market: str = SPOTIFY_DEFAULT_MARKET,
         limit: int = 50,
         offset: int = 0,
     ) -> dict[str, Any]:
@@ -608,7 +592,7 @@ class SpotifyExtractor(BaseAPIExtractor):
             raise SpotifyAPIError(f"Failed to get artist albums: {e}") from e
 
     def get_artist_top_tracks(
-        self, artist_id: str, market: str = DEFAULT_MARKET, limit: int = 10
+        self, artist_id: str, market: str = SPOTIFY_DEFAULT_MARKET, limit: int = 10
     ) -> dict[str, Any]:
         """
         Get top tracks for a specific artist.
@@ -874,96 +858,30 @@ class SpotifyExtractor(BaseAPIExtractor):
         """
         Process and standardize artist data from Spotify API response.
 
+        Delegates to SpotifyResultParser for SRP compliance.
+
         @param artist: Raw artist data from Spotify API
         @param include_external: Whether to include external URLs and detailed metadata
         @return: Processed artist data
         """
-        processed = {
-            "id": artist.get("id"),
-            "name": artist.get("name"),
-            "popularity": artist.get("popularity"),
-            "followers": artist.get("followers", {}),
-            "genres": artist.get("genres", []),
-            "images": artist.get("images", []),
-            "uri": artist.get("uri"),
-            "href": artist.get("href"),
-        }
-
-        if include_external:
-            external_urls = artist.get("external_urls", {})
-            spotify_web_url = external_urls.get("spotify", "")
-
-            # Generate embed URLs for webpage integration
-            artist_id = artist.get("id", "")
-            embed_urls = SpotifyEmbedGenerator.generate(artist_id, "artist", spotify_web_url)
-
-            processed.update(
-                {
-                    "external_urls": external_urls,
-                    "embed_urls": embed_urls,
-                    "metadata": {
-                        "total_followers": artist.get("followers", {}).get("total", 0),
-                        "genre_count": len(artist.get("genres", [])),
-                        "image_count": len(artist.get("images", [])),
-                        "has_images": len(artist.get("images", [])) > 0,
-                        "spotify_url": spotify_web_url,
-                        "spotify_embed_url": embed_urls.get("spotify_embed", ""),
-                        "spotify_uri": artist.get("uri", ""),
-                        "extraction_timestamp": self._get_current_timestamp(),
-                    },
-                }
-            )
-
-        return processed
+        return SpotifyResultParser.process_artist_data(artist, include_external=include_external)
 
     def is_spotify_profile_valid(self, spotify_data: dict[str, Any]) -> bool:
         """
         Check if Spotify profile has meaningful content.
 
-        A profile is considered valid if it has:
-        - At least one top track, OR
-        - At least one album, OR
-        - At least 10 followers AND popularity >= 5
+        Delegates to SpotifyResultParser for SRP compliance.
 
         @param spotify_data: Spotify artist data dictionary
         @type spotify_data: dict[str, Any]
         @return: True if profile has meaningful content
         @rtype: bool
         """
-        if not spotify_data:
-            return False
-
-        # Check for top tracks
-        top_tracks = spotify_data.get("top_tracks", [])
-        if isinstance(top_tracks, list) and len(top_tracks) > 0:
-            return True
-        if isinstance(top_tracks, dict):
-            # Handle case where top_tracks is a dict with 'tracks' key
-            tracks = top_tracks.get("tracks", [])
-            if isinstance(tracks, list) and len(tracks) > 0:
-                return True
-
-        # Check for albums
-        albums = spotify_data.get("albums", [])
-        if isinstance(albums, list) and len(albums) > 0:
-            return True
-        if isinstance(albums, dict):
-            # Handle case where albums is a dict with 'items' key
-            items = albums.get("items", [])
-            if isinstance(items, list) and len(items) > 0:
-                return True
-
-        # Check followers and popularity
-        followers = spotify_data.get("followers", 0)
-        if isinstance(followers, dict):
-            followers = followers.get("total", 0)
-        popularity = spotify_data.get("popularity", 0)
-
-        return bool(followers >= SPOTIFY_MIN_FOLLOWERS and popularity >= SPOTIFY_MIN_POPULARITY)
+        return SpotifyResultParser.is_profile_valid(spotify_data)
 
     def _get_current_timestamp(self) -> str:
         """Get current timestamp in ISO format."""
-        return datetime.now().isoformat()
+        return SpotifyResultParser.get_current_timestamp()
 
     def search_venues_by_artist(
         self, artist_name: str, location: Optional[str] = None

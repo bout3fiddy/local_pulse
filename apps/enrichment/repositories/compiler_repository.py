@@ -15,12 +15,12 @@ import json
 import logging
 from typing import Any, Optional
 
-import asyncpg
+from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdateMixin
 
 logger = logging.getLogger(__name__)
 
 
-class CompilerRepository:
+class CompilerRepository(BaseRepository, StatusUpdateMixin):
     """
     Repository for Pulse Script compiler database operations.
 
@@ -30,15 +30,6 @@ class CompilerRepository:
     - Managing poster compilation status
     - Storing search blobs for event discovery
     """
-
-    def __init__(self, db_pool: asyncpg.Pool):
-        """
-        Initialize compiler repository.
-
-        @param db_pool: Database connection pool
-        @type db_pool: asyncpg.Pool
-        """
-        self.db_pool = db_pool
 
     async def get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
         """
@@ -55,8 +46,7 @@ class CompilerRepository:
             WHERE poster_id = $1 AND compiled_pulse_script IS NOT NULL
         """
 
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
+        row = await self.fetch_one(query, poster_id)
 
         return row["compiled_pulse_script"] if row else None
 
@@ -75,8 +65,7 @@ class CompilerRepository:
             WHERE poster_id = $1
         """
 
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
+        row = await self.fetch_one(query, poster_id)
 
         if not row or not row["context_document"]:
             return None
@@ -100,8 +89,7 @@ class CompilerRepository:
             WHERE poster_id = $2
         """
 
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, pulse_script, poster_id)
+        await self.execute(query, pulse_script, poster_id)
 
         logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
 
@@ -123,30 +111,9 @@ class CompilerRepository:
             SET search_blob = $1::jsonb, updated_at = NOW()
             WHERE poster_id = $2
         """
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, json.dumps(search_blob), poster_id)
+        await self.execute(query, json.dumps(search_blob), poster_id)
 
         logger.info(
             f"   Stored search_blob: title='{search_blob.get('title')}', "
             f"city='{search_blob.get('venue_city')}'"
         )
-
-    async def update_poster_status(self, poster_id: str, status: str) -> None:
-        """
-        Update poster status in database.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param status: New status value
-        @type status: str
-        """
-        query = """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-
-        logger.info(f"   Status updated to: {status}")

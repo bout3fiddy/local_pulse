@@ -240,6 +240,102 @@ class TestParseBatchConsolidationResponse:
         assert len(result) == 0
 
 
+class TestParseVisionResponse:
+    """Tests for vision analysis response parsing."""
+
+    def test_parses_json_in_code_block(self, parser: ResponseParser) -> None:
+        """Should parse JSON from ```json ... ``` code block."""
+        response = '''```json
+{
+    "entities": [{"name": "Artist", "entity_type": "performer"}],
+    "events": [{"title": "Concert"}],
+    "poster_text": "Live Music Tonight"
+}
+```'''
+        result = parser.parse_vision_response(response)
+        assert len(result["entities"]) == 1
+        assert result["entities"][0]["name"] == "Artist"
+        assert result["events"][0]["title"] == "Concert"
+
+    def test_parses_json_in_plain_code_block(self, parser: ResponseParser) -> None:
+        """Should parse JSON from ``` ... ``` code block without json specifier."""
+        response = '''```
+{
+    "entities": [],
+    "events": [{"title": "Workshop"}]
+}
+```'''
+        result = parser.parse_vision_response(response)
+        assert result["events"][0]["title"] == "Workshop"
+
+    def test_parses_raw_json(self, parser: ResponseParser) -> None:
+        """Should parse raw JSON without code blocks."""
+        response = '{"entities": [], "events": [], "poster_text": "Test"}'
+        result = parser.parse_vision_response(response)
+        assert result["poster_text"] == "Test"
+
+    def test_parses_json_with_preamble_text(self, parser: ResponseParser) -> None:
+        """Should extract JSON from response with LLM preamble text."""
+        response = '''Here is my analysis of the poster:
+
+```json
+{
+    "entities": [{"name": "DJ Set", "entity_type": "performer"}],
+    "events": [{"title": "Club Night", "date": "2024-12-31"}]
+}
+```
+
+This is a typical club event poster.'''
+        result = parser.parse_vision_response(response)
+        assert result["entities"][0]["name"] == "DJ Set"
+        assert result["events"][0]["date"] == "2024-12-31"
+
+    def test_raises_error_for_no_json(self, parser: ResponseParser) -> None:
+        """Should raise ResponseParseError when no JSON found."""
+        response = "I cannot analyze this image as it does not appear to be an event poster."
+        with pytest.raises(ResponseParseError, match="No JSON found"):
+            parser.parse_vision_response(response)
+
+    def test_raises_error_for_malformed_json(self, parser: ResponseParser) -> None:
+        """Should raise ResponseParseError for invalid JSON."""
+        # Malformed JSON with complete braces but invalid content
+        response = '```json\n{"entities": [1,2,], "invalid": true,}\n```'
+        with pytest.raises(ResponseParseError, match="Invalid JSON"):
+            parser.parse_vision_response(response)
+
+    def test_handles_nested_json_structure(self, parser: ResponseParser) -> None:
+        """Should handle complex nested vision response."""
+        response = '''```json
+{
+    "entities": [
+        {
+            "name": "The Band",
+            "entity_type": "performer",
+            "confidence": 0.95,
+            "insights": "Headlining act"
+        }
+    ],
+    "events": [
+        {
+            "title": "Summer Festival",
+            "date": "2024-07-15",
+            "location": "City Park",
+            "price": {"amount": 25.00, "currency": "EUR"}
+        }
+    ],
+    "vision_context": {
+        "overall_theme": "Music festival",
+        "event_type": "music_festival",
+        "atmosphere_tags": ["outdoor", "summer", "lively"]
+    }
+}
+```'''
+        result = parser.parse_vision_response(response)
+        assert result["entities"][0]["confidence"] == 0.95
+        assert result["events"][0]["price"]["amount"] == 25.00
+        assert "outdoor" in result["vision_context"]["atmosphere_tags"]
+
+
 class TestRealWorldLLMResponses:
     """Tests using realistic LLM response formats encountered in production."""
 

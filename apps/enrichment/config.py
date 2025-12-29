@@ -69,23 +69,18 @@ class WorkerConfig:
         if not self.multimodal_model:
             logger.warning("MULTIMODAL_MODEL not set - vision analysis will fail")
 
-    def get_enabled_providers(self) -> list[str]:
+    @property
+    def enabled_providers(self) -> list[str]:
         """
-        Get list of enabled enrichment providers based on available API keys.
+        Derive list of enabled enrichment providers based on available API keys.
 
-        Note: Exa/web search has been removed for cost optimization.
-        Only Spotify and Google Places are supported now.
-
-        @return: List of provider names
+        Only Spotify and Google Places are currently supported.
         """
         providers = []
-
         if self.spotify_client_id and self.spotify_client_secret:
             providers.append("spotify")
-
         if self.google_places_api_key:
             providers.append("google_places")
-
         return providers
 
 
@@ -119,7 +114,7 @@ def load_config() -> WorkerConfig:
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
     )
 
-    enabled_providers = config.get_enabled_providers()
+    enabled_providers = config.enabled_providers
     logger.info(
         f"✅ Worker configured with {len(enabled_providers)} providers: {', '.join(enabled_providers)}"
     )

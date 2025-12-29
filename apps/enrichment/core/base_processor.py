@@ -15,7 +15,7 @@ Design Principles:
     - DRY: Common code lives in one place
     - OCP: New processors extend base class without modifying it
     - SRP: Base handles orchestration, subclasses handle domain logic
-    - DIP: Depends on repository abstractions, not concrete implementations
+    - DIP: Depends on repository abstractions (Protocols), not concrete implementations
 """
 
 import logging
@@ -23,15 +23,74 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Optional, Protocol, TypeVar
 
 import asyncpg
 
 from apps.enrichment.config import WorkerConfig
-from apps.enrichment.repositories import EventRepository, PosterRepository
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
 
+if TYPE_CHECKING:
+    pass
+
 logger = logging.getLogger(__name__)
+
+
+# =============================================================================
+# Repository Protocols (DIP: Depend on abstractions, not concretions)
+# =============================================================================
+
+
+class PosterRepositoryProtocol(Protocol):
+    """
+    Protocol defining the poster repository interface.
+
+    DIP: BaseEnrichmentProcessor depends on this abstraction rather than
+    the concrete PosterRepository class, enabling dependency injection.
+    """
+
+    async def update_status(self, poster_id: str, status: str) -> None:
+        """Update poster status in database."""
+        ...
+
+    async def mark_rejected(
+        self, poster_id: str, rejection_reason: str, rejection_details: str = ""
+    ) -> None:
+        """Mark poster as rejected with reason."""
+        ...
+
+    async def load_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+        """Load poster metadata from database."""
+        ...
+
+    async def flush_cost_metrics(
+        self,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+        cost_tracker: Any,
+    ) -> None:
+        """Flush cost metrics to database."""
+        ...
+
+
+class EventRepositoryProtocol(Protocol):
+    """
+    Protocol defining the event repository interface.
+
+    DIP: BaseEnrichmentProcessor depends on this abstraction rather than
+    the concrete EventRepository class, enabling dependency injection.
+    """
+
+    async def store_events(
+        self,
+        poster_id: str,
+        events: list[dict[str, Any]],
+        *,
+        preserve_series: bool = True,
+    ) -> int:
+        """Store extracted events from vision analysis."""
+        ...
 
 
 @dataclass
@@ -88,23 +147,48 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
                 return MyResult(success=False, ...)
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+        *,
+        poster_repo: PosterRepositoryProtocol | None = None,
+        event_repo: EventRepositoryProtocol | None = None,
+    ):
         """
         Initialize base processor with database pool and config.
 
-        Creates shared repositories used by all enrichment stages.
+        DIP: Repositories are injected as abstractions (Protocols). If not
+        provided, creates default concrete implementations for backward
+        compatibility.
 
         @param db_pool: Database connection pool
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
+        @param poster_repo: Optional poster repository (DIP)
+        @type poster_repo: PosterRepositoryProtocol | None
+        @param event_repo: Optional event repository (DIP)
+        @type event_repo: EventRepositoryProtocol | None
         """
         self.db_pool = db_pool
         self.config = config
 
-        # Initialize shared repositories (DRY - used by all processors)
-        self.poster_repo = PosterRepository(db_pool)
-        self.event_repo = EventRepository(db_pool)
+        # DIP: Accept injected repositories or create defaults
+        # Import here to avoid circular imports at module level
+        if poster_repo is not None:
+            self.poster_repo: PosterRepositoryProtocol = poster_repo
+        else:
+            from apps.enrichment.repositories import PosterRepository
+
+            self.poster_repo = PosterRepository(db_pool)
+
+        if event_repo is not None:
+            self.event_repo: EventRepositoryProtocol = event_repo
+        else:
+            from apps.enrichment.repositories import EventRepository
+
+            self.event_repo = EventRepository(db_pool)
 
     @property
     @abstractmethod

@@ -26,7 +26,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from apps.enrichment.config import WorkerConfig
-from apps.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
+from apps.enrichment.core.base_processor import (
+    BaseEnrichmentProcessor,
+    EnrichmentResult,
+    EventRepositoryProtocol,
+    PosterRepositoryProtocol,
+)
 
 
 @dataclass
@@ -43,14 +48,25 @@ class MockProcessor(BaseEnrichmentProcessor[MockResult]):
     Allows injection of mock behavior to test the base class template method.
     """
 
-    def __init__(self, db_pool, config, execute_result=None, execute_error=None):
+    def __init__(
+        self,
+        db_pool,
+        config,
+        execute_result=None,
+        execute_error=None,
+        *,
+        poster_repo=None,
+        event_repo=None,
+    ):
         """
         Initialize mock processor.
 
         @param execute_result: Result to return from _execute
         @param execute_error: Exception to raise from _execute
+        @param poster_repo: Optional injected poster repository (DIP)
+        @param event_repo: Optional injected event repository (DIP)
         """
-        super().__init__(db_pool, config)
+        super().__init__(db_pool, config, poster_repo=poster_repo, event_repo=event_repo)
         self._execute_result = execute_result
         self._execute_error = execute_error
         self._execute_called = False
@@ -370,3 +386,72 @@ class TestEnrichmentResultDataclass:
         )
 
         assert result.processing_time == 0.0
+
+
+class TestDependencyInjection:
+    """Test Dependency Inversion Principle (DIP) - repository injection."""
+
+    def test_uses_default_repositories_when_not_injected(self, mock_db_pool, mock_config):
+        """Creates default repositories when none are injected (backward compatibility)."""
+        processor = MockProcessor(mock_db_pool, mock_config)
+
+        # Should have repositories (default implementations)
+        assert processor.poster_repo is not None
+        assert processor.event_repo is not None
+
+    def test_accepts_injected_poster_repository(self, mock_db_pool, mock_config):
+        """Uses injected PosterRepository when provided (DIP)."""
+        mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
+
+        processor = MockProcessor(
+            mock_db_pool, mock_config, poster_repo=mock_poster_repo
+        )
+
+        assert processor.poster_repo is mock_poster_repo
+
+    def test_accepts_injected_event_repository(self, mock_db_pool, mock_config):
+        """Uses injected EventRepository when provided (DIP)."""
+        mock_event_repo = MagicMock(spec=EventRepositoryProtocol)
+
+        processor = MockProcessor(
+            mock_db_pool, mock_config, event_repo=mock_event_repo
+        )
+
+        assert processor.event_repo is mock_event_repo
+
+    def test_accepts_both_injected_repositories(self, mock_db_pool, mock_config):
+        """Uses both injected repositories when provided (DIP)."""
+        mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
+        mock_event_repo = MagicMock(spec=EventRepositoryProtocol)
+
+        processor = MockProcessor(
+            mock_db_pool,
+            mock_config,
+            poster_repo=mock_poster_repo,
+            event_repo=mock_event_repo,
+        )
+
+        assert processor.poster_repo is mock_poster_repo
+        assert processor.event_repo is mock_event_repo
+
+    @pytest.mark.asyncio
+    async def test_process_uses_injected_poster_repo_for_cost_flushing(
+        self, mock_db_pool, mock_config
+    ):
+        """process() uses the injected poster_repo for cost flushing."""
+        mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
+        mock_poster_repo.flush_cost_metrics = AsyncMock()
+
+        processor = MockProcessor(
+            mock_db_pool, mock_config, poster_repo=mock_poster_repo
+        )
+
+        await processor.process("test-poster-id")
+
+        # Verify the injected repository was used
+        mock_poster_repo.flush_cost_metrics.assert_called_once()
+        call_args = mock_poster_repo.flush_cost_metrics.call_args
+        assert call_args[0][0] == "test-poster-id"
+
+
+

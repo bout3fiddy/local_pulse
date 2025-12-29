@@ -29,15 +29,12 @@ Design Decisions:
     - Extends BaseEnrichmentProcessor for DRY compliance
     - Uses VenueResolver service for all venue operations (SRP)
     - Uses VisionResultStorage service for persistence (SRP)
+    - Uses VisionProcessor service for vision analysis (SRP)
+    - Uses ContentModerator service for content safety checks (SRP)
 """
 
-import json
 import logging
-import os
-import re
-import time
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any, Optional
 
 import asyncpg
@@ -46,10 +43,14 @@ from apps.enrichment.config import WorkerConfig
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
-from apps.enrichment.prompts.vision_prompt import build_vision_prompt
+from apps.enrichment.protocols import (
+    ContentModeratorProtocol,
+    VenueResolverProtocol,
+    VisionProcessorProtocol,
+    VisionStorageProtocol,
+)
 from apps.enrichment.scrapers.website_scraper import scrape_and_synthesize_websites
-from apps.enrichment.services.venue_resolver import VenueResolver
-from apps.enrichment.services.vision_storage import VisionResultStorage, VisionStorageInput
+from apps.enrichment.services.vision_storage import VisionStorageInput
 from apps.shared.constants import MIN_LIST_DISPLAY_LIMIT
 from apps.shared.entity_types import EntityType
 from apps.shared.image_ingestor import ImageIngestor
@@ -89,41 +90,85 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
     Uses extracted services for SRP compliance:
     - VenueResolver: All venue finding, validation, and resolution
     - VisionResultStorage: Vision result persistence
+
+    DIP: Accepts service abstractions via constructor injection for testability.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+        *,
+        vision_processor: VisionProcessorProtocol | None = None,
+        content_moderator: ContentModeratorProtocol | None = None,
+        venue_resolver: VenueResolverProtocol | None = None,
+        vision_storage: VisionStorageProtocol | None = None,
+    ):
         """
         Initialize pre-enrichment processor.
 
+        DIP: Services are injected as abstractions (Protocols). If not provided,
+        creates default concrete implementations for backward compatibility.
+
         @param db_pool: Database connection pool
         @param config: Worker configuration
+        @param vision_processor: Optional vision processor (DIP)
+        @param content_moderator: Optional content moderator (DIP)
+        @param venue_resolver: Optional venue resolver (DIP)
+        @param vision_storage: Optional vision storage (DIP)
         """
         super().__init__(db_pool, config)
-
-        # Initialize stage-specific components
-        self.image_ingestor = ImageIngestor(
-            api_key=config.openrouter_api_key, model=config.multimodal_model
-        )
 
         self.openrouter_client = OpenRouterClient(
             api_key=config.openrouter_api_key, model=config.multimodal_model
         )
 
-        # Initialize Google Places extractor (optional)
-        places_extractor = None
-        if config.google_places_api_key:
-            try:
-                places_extractor = GooglePlacesExtractor(api_key=config.google_places_api_key)
-            except Exception as e:
-                logger.warning(f"Google Places not available: {e}")
+        # DIP: Accept injected services or create defaults
+        if vision_processor is not None:
+            self.vision_processor: VisionProcessorProtocol = vision_processor
+        else:
+            from apps.enrichment.services.vision_processor import VisionProcessor
 
-        # Initialize services (SRP)
-        self.venue_resolver = VenueResolver(db_pool, places_extractor)
-        self.vision_storage = VisionResultStorage(db_pool)
+            image_ingestor = ImageIngestor(
+                api_key=config.openrouter_api_key, model=config.multimodal_model
+            )
+            self.vision_processor = VisionProcessor(image_ingestor)
+
+        if content_moderator is not None:
+            self.content_moderator: ContentModeratorProtocol = content_moderator
+        else:
+            from apps.enrichment.services.content_moderator import ContentModerator
+
+            self.content_moderator = ContentModerator()
+
+        if venue_resolver is not None:
+            self.venue_resolver: VenueResolverProtocol = venue_resolver
+        else:
+            from apps.enrichment.services.venue_resolver import VenueResolver
+
+            # Initialize Google Places extractor (optional)
+            places_extractor = None
+            if config.google_places_api_key:
+                try:
+                    places_extractor = GooglePlacesExtractor(api_key=config.google_places_api_key)
+                except Exception as e:
+                    logger.warning(f"Google Places not available: {e}")
+            self.venue_resolver = VenueResolver(db_pool, places_extractor)
+
+        if vision_storage is not None:
+            self.vision_storage: VisionStorageProtocol = vision_storage
+        else:
+            from apps.enrichment.services.vision_storage import VisionResultStorage
+
+            self.vision_storage = VisionResultStorage(db_pool)
 
         logger.info("🚀 Pre-Enrichment Processor initialized")
         logger.info(f"   Vision model: {config.multimodal_model}")
-        logger.info(f"   Google Places: {'✅' if places_extractor else '❌'}")
+        has_places = (
+            hasattr(self.venue_resolver, "places_extractor")
+            and self.venue_resolver.places_extractor
+        )
+        logger.info(f"   Google Places: {'✅' if has_places else '❌'}")
 
     @property
     def stage_name(self) -> str:
@@ -153,14 +198,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_id: str,
         run_id: str,
         *,
-        _force: bool = False,  # noqa: ARG002 - Reserved for future use
+        force: bool = False,  # noqa: ARG002 - Reserved for future use
     ) -> PreEnrichmentResult:
         """
         Execute Stage 2 Pre-Enrichment logic.
 
         @param poster_id: UUID of poster to process
         @param run_id: Unique run identifier
-        @param _force: Reserved for future use (force re-enrichment)
+        @param force: Reserved for future use (force re-enrichment)
         @return: PreEnrichmentResult with processing status
         """
         stage = self.stage_name
@@ -204,45 +249,47 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             f"{'...' if len(existing_event_types) > MIN_LIST_DISPLAY_LIMIT else ''}"
         )
 
-        # Step 3b: Run vision analysis with scraped content
+        # Step 3b: Run vision analysis via VisionProcessor service
         logger.info("👁️  Step 3b: Running vision analysis...")
-        vision_result = await self._run_vision_analysis(
+        vision_analysis = await self.vision_processor.analyze(
             image_path=metadata["file_path"],
             context_doc=scraped_content,
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
+            existing_event_types=existing_event_types,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-            existing_event_types=existing_event_types,
         )
 
-        if not vision_result:
+        if not vision_analysis.success or not vision_analysis.vision_result:
             return PreEnrichmentResult(
                 success=False,
                 poster_id=poster_id,
-                error="Vision analysis failed",
+                error=vision_analysis.error or "Vision analysis failed",
             )
 
-        # Step 3c: Check content moderation
-        logger.info("🛡️  Step 3c: Checking content moderation...")
-        moderation = vision_result.get("moderation", {})
-        is_safe = moderation.get("is_safe", True)
-        rejection_reason = moderation.get("rejection_reason", "")
-        rejection_details = moderation.get("rejection_details", "")
+        vision_result = vision_analysis.vision_result
 
-        if not is_safe:
-            logger.warning(f"❌ Poster rejected: {rejection_reason} - {rejection_details}")
+        # Step 3c: Check content moderation via ContentModerator service
+        logger.info("🛡️  Step 3c: Checking content moderation...")
+        moderation_result = self.content_moderator.check(vision_result)
+
+        if not moderation_result.is_safe:
+            logger.warning(
+                f"❌ Poster rejected: {moderation_result.rejection_reason} - "
+                f"{moderation_result.rejection_details}"
+            )
             await self._handle_rejected_poster(
                 poster_id=poster_id,
                 vision_result=vision_result,
-                rejection_reason=rejection_reason,
-                rejection_details=rejection_details,
+                rejection_reason=moderation_result.rejection_reason or "",
+                rejection_details=moderation_result.rejection_details or "",
             )
             return PreEnrichmentResult(
                 success=False,
                 poster_id=poster_id,
-                error=f"Poster rejected: {rejection_reason}",
+                error=f"Poster rejected: {moderation_result.rejection_reason}",
             )
 
         logger.info("✅ Content moderation passed")
@@ -378,80 +425,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         except Exception as e:
             logger.warning(f"   ⚠️  Batch scraping failed: {e}")
             return ""
-
-    async def _run_vision_analysis(
-        self,
-        image_path: str,
-        context_doc: str,
-        location_hint: Optional[str],
-        extra_context: Optional[str],
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-        existing_event_types: Optional[list[str]] = None,
-    ) -> Optional[dict[str, Any]]:
-        """
-        Run vision analysis with Context Doc enhancement.
-
-        Uses proven vision prompt from git commit a41e6bb, enhanced with Context Doc.
-        """
-        prompt = build_vision_prompt(
-            context_doc=context_doc,
-            location_hint=location_hint or "",
-            extra_context=extra_context or "",
-            current_date=datetime.now().strftime("%A, %B %d, %Y"),
-            existing_event_types=existing_event_types or [],
-        )
-
-        try:
-            vision_start = time.time()
-
-            # Handle GCS paths - convert to public URL
-            if image_path.startswith("gs://"):
-                gcs_url = image_path.replace("gs://", "https://storage.googleapis.com/")
-                logger.info(f"Converting GCS URI to public URL: {gcs_url}")
-                image_path = gcs_url
-            elif not os.path.exists(image_path) and not image_path.startswith("http"):
-                logger.error(f"Image file not found: {image_path}")
-                return None
-
-            response = self.image_ingestor.ingest_and_extract(
-                image_path,
-                custom_prompt=prompt,
-                temperature=0.1,
-                display_progress=False,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            vision_json = self._parse_vision_response(response)
-            vision_time = time.time() - vision_start
-
-            logger.info(f"   Vision analysis took {vision_time:.2f}s")
-
-            return vision_json
-
-        except Exception as e:
-            logger.error(f"Vision analysis failed: {e}", exc_info=True)
-            raise
-
-    def _parse_vision_response(self, response: str) -> dict[str, Any]:
-        """Parse vision analysis JSON response."""
-        json_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", response, re.DOTALL)
-        if json_match:
-            response = json_match.group(1)
-        else:
-            json_match = re.search(r"\{.*\}", response, re.DOTALL)
-            if json_match:
-                response = json_match.group(0)
-
-        try:
-            return json.loads(response)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse vision JSON: {e}")
-            logger.debug(f"Response: {response[:500]}")
-            raise
 
     async def _resolve_venue_pipeline(
         self,

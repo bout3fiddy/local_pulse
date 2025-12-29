@@ -8,11 +8,13 @@ Purpose:
 Components:
     - BaseAPIExtractor: Abstract base class with shared functionality
     - GooglePlacesExtractor: Google Places API for venue information
-    - SpotifyExtractor: Spotify API for music and artist data
+    - SpotifyExtractor: Spotify API for music and artist data (facade)
+    - SpotifyResultParser: Transforms Spotify API responses (SRP compliance)
+    - SpotifyTokenManager: Manages Spotify credentials (SRP compliance)
 
 Design Principles:
     - DRY: BaseAPIExtractor provides shared cost tracking, error handling
-    - SRP: One extractor per API service
+    - SRP: One extractor per API service, with parsing/auth separated
     - OCP: New extractors can be added by subclassing BaseAPIExtractor
     - Cost-optimized: Only essential enrichment sources
 
@@ -30,6 +32,8 @@ from .base_extractor import (
 )
 from .google_places_extractor import GooglePlacesExtractor
 from .spotify_extractor import SpotifyExtractor
+from .spotify_result_parser import SpotifyResultParser
+from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager
 
 logger = logging.getLogger(__name__)
 
@@ -43,4 +47,8 @@ __all__ = [
     # Extractors
     "GooglePlacesExtractor",
     "SpotifyExtractor",
+    # Spotify components (SRP compliance)
+    "SpotifyResultParser",
+    "SpotifyTokenManager",
+    "SpotifyConfigurationError",
 ]

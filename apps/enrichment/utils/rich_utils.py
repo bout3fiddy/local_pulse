@@ -24,162 +24,125 @@ Design Decisions:
     - Centralized Rich configuration for consistency
     - Reusable display components for common patterns
     - Separation of presentation from business logic
-    - Optional Rich dependency (graceful degradation)
     - Memory-efficient console operations
 
 Dependencies:
     - Used by: All CLI tools requiring Rich formatting
     - Depends on: rich, logging
-    - External: None (Rich is optional with fallbacks)
 """
 
 import logging
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
+from rich import box
+from rich.console import Console
+from rich.logging import RichHandler
+from rich.panel import Panel
+from rich.progress import Progress, SpinnerColumn, TaskID, TextColumn
+from rich.table import Table
+
 from apps.shared.constants import BYTES_IN_KB
 
-try:
-    from rich import box
-    from rich.console import Console
-    from rich.logging import RichHandler
-    from rich.panel import Panel
-    from rich.progress import Progress, SpinnerColumn, TextColumn
-    from rich.table import Table
-
-    RICH_AVAILABLE = True
-except ImportError:
-    RICH_AVAILABLE = False
-
 # Global console instance
-_console = None
+_console: Console | None = None
 
 
-def get_console() -> "Console":
+def get_console() -> Console:
     """Get or create the global Rich console instance."""
     global _console
-    if _console is None and RICH_AVAILABLE:
+    if _console is None:
         _console = Console(width=None)  # No width limit to prevent truncation
     return _console
 
 
 def setup_rich_logging(level: int = logging.WARNING) -> None:
     """
-    Configure logging with Rich handler if available.
+    Configure logging with Rich handler.
 
     @param level: Logging level (defaults to WARNING for cleaner output)
     @type level: int
     """
-    if RICH_AVAILABLE:
-        console = get_console()
-        logging.basicConfig(
-            level=level,
-            format="%(message)s",
-            datefmt="[%X]",
-            handlers=[RichHandler(console=console, rich_tracebacks=True)],
-        )
-    else:
-        logging.basicConfig(
-            level=level, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-        )
+    console = get_console()
+    logging.basicConfig(
+        level=level,
+        format="%(message)s",
+        datefmt="[%X]",
+        handlers=[RichHandler(console=console, rich_tracebacks=True)],
+    )
 
 
 def print_panel(content: str, title: str = "", style: str = "blue", *, fit: bool = False) -> None:
     """
-    Print content in a Rich panel or fallback to simple print.
+    Print content in a Rich panel.
 
     @param content: Content to display
     @param title: Panel title
     @param style: Panel border style
     @param fit: Whether to fit panel to content
     """
-    if RICH_AVAILABLE:
-        console = get_console()
-        if fit:
-            console.print(Panel.fit(content, title=title, style=style))
-        else:
-            console.print(Panel(content, title=title, style=style, width=None))
+    console = get_console()
+    if fit:
+        console.print(Panel.fit(content, title=title, style=style))
     else:
-        if title:
-            print(f"\n=== {title} ===")
-        print(content)
-        if title:
-            print("=" * (len(title) + 8))
+        console.print(Panel(content, title=title, style=style, width=None))
 
 
 def print_success(message: str) -> None:
-    """Print success message with appropriate formatting."""
-    if RICH_AVAILABLE:
-        console = get_console()
-        console.print(f"✅ [green]{message}[/green]")
-    else:
-        print(f"✅ {message}")
+    """Print success message with Rich formatting."""
+    console = get_console()
+    console.print(f"✅ [green]{message}[/green]")
 
 
 def print_error(message: str) -> None:
-    """Print error message with appropriate formatting."""
-    if RICH_AVAILABLE:
-        console = get_console()
-        console.print(f"❌ [red]{message}[/red]")
-    else:
-        print(f"❌ {message}")
+    """Print error message with Rich formatting."""
+    console = get_console()
+    console.print(f"❌ [red]{message}[/red]")
 
 
 def print_warning(message: str) -> None:
-    """Print warning message with appropriate formatting."""
-    if RICH_AVAILABLE:
-        console = get_console()
-        console.print(f"⚠️ [yellow]{message}[/yellow]")
-    else:
-        print(f"⚠️ {message}")
+    """Print warning message with Rich formatting."""
+    console = get_console()
+    console.print(f"⚠️ [yellow]{message}[/yellow]")
 
 
 @contextmanager
-def progress_context(description: str = "Processing..."):
+def progress_context(
+    description: str = "Processing...",
+) -> Generator[tuple[Progress, TaskID], None, None]:
     """
     Context manager for progress indication.
 
     @param description: Progress description
     """
-    if RICH_AVAILABLE:
-        console = get_console()
-        with Progress(
-            SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console
-        ) as progress:
-            task = progress.add_task(description, total=None)
-            yield progress, task
-    else:
-        print(f"{description}")
-        yield None, None
+    console = get_console()
+    with Progress(
+        SpinnerColumn(), TextColumn("[progress.description]{task.description}"), console=console
+    ) as progress:
+        task = progress.add_task(description, total=None)
+        yield progress, task
 
 
 def print_key_value_pairs(data: dict[str, Any], title: str = "") -> None:
     """
-    Print key-value pairs in a formatted way.
+    Print key-value pairs in a formatted way using Rich table.
 
     @param data: Dictionary of key-value pairs
     @param title: Optional title
     """
-    if RICH_AVAILABLE:
-        console = get_console()
-        table = Table(show_header=False, box=box.SIMPLE)
-        table.add_column("Key", style="cyan", no_wrap=True)
-        table.add_column("Value", style="white")
+    console = get_console()
+    table = Table(show_header=False, box=box.SIMPLE)
+    table.add_column("Key", style="cyan", no_wrap=True)
+    table.add_column("Value", style="white")
 
-        for key, value in data.items():
-            table.add_row(str(key), str(value))
+    for key, value in data.items():
+        table.add_row(str(key), str(value))
 
-        if title:
-            console.print(Panel(table, title=title, style="blue"))
-        else:
-            console.print(table)
+    if title:
+        console.print(Panel(table, title=title, style="blue"))
     else:
-        if title:
-            print(f"\n{title}")
-            print("-" * len(title))
-
-        for key, value in data.items():
-            print(f"{key}: {value}")
+        console.print(table)
 
 
 def format_file_size(size_bytes: int) -> str:

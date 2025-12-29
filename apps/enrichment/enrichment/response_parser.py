@@ -154,3 +154,36 @@ class ResponseParser:
                 logger.warning(f"Invalid index {index} in batch consolidation response")
 
         return result
+
+    def parse_vision_response(self, response: str) -> dict[str, Any]:
+        """
+        Parse vision analysis response containing JSON.
+
+        Handles both ```json ... ``` code blocks and plain JSON objects.
+        Uses regex to extract JSON from code blocks or directly from response.
+
+        @param response: Raw LLM vision analysis response
+        @type response: str
+        @return: Parsed vision analysis result
+        @rtype: dict[str, Any]
+        @raises ResponseParseError: If response cannot be parsed as JSON
+        """
+        # Try to extract JSON from code block first (```json ... ```)
+        json_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", response, re.DOTALL)
+        if json_match:
+            json_str = json_match.group(1)
+        else:
+            # Fallback: try to find raw JSON object
+            json_match = re.search(r"\{.*\}", response, re.DOTALL)
+            if json_match:
+                json_str = json_match.group(0)
+            else:
+                logger.warning("No JSON found in vision response")
+                raise ResponseParseError("No JSON found in vision response")
+
+        try:
+            return json.loads(json_str)
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse vision JSON: {e}")
+            logger.debug(f"Response: {response[:500]}")
+            raise ResponseParseError(f"Invalid JSON in vision response: {e}") from e

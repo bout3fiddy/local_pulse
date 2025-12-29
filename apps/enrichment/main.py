@@ -2,31 +2,31 @@
 Enrichment Worker - Main Service
 
 Purpose:
-    Background worker that continuously polls for pending posters,
-    runs enrichment pipeline, and stores results in database.
+    Background worker that manages database lifecycle and coordinates
+    enrichment pipeline execution.
 
 Workflow:
-    1. Poll database for posters with status='pending_enrichment'
-    2. Lock rows using FOR UPDATE SKIP LOCKED (prevents concurrent processing)
-    3. Read cropped poster from file system
-    4. Run enrichment pipeline (vision analysis + API enrichment)
-    5. Store results in database (events, entities tables)
-    6. Update poster status to 'enriched' or 'failed'
-    7. Sleep for polling_interval and repeat
+    1. Initialize database connection pool
+    2. Provide access to database pool for EnrichmentService
+    3. Handle graceful shutdown of database connections
 
 Design Decisions:
-    - Uses SKIP LOCKED to allow multiple workers without conflicts
-    - Processes in small batches to prevent memory issues
-    - Comprehensive error handling with graceful degradation
-    - Rich logging for monitoring and debugging
+    - SRP: Worker only handles lifecycle management
+    - DIP: Uses PosterRepository for database operations
+    - Database operations delegated to repository layer
 """
 
 import logging
 import sys
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import asyncpg
 from dotenv import load_dotenv
+
+from apps.enrichment.repositories.poster_repository import PosterRepository
+
+if TYPE_CHECKING:
+    from apps.enrichment.config import WorkerConfig
 
 # Load environment variables
 load_dotenv()
@@ -40,94 +40,79 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+# Database pool configuration constants
+DB_POOL_MIN_SIZE = 1
+DB_POOL_MAX_SIZE = 5
+DB_COMMAND_TIMEOUT_SECONDS = 60
+
 
 class EnrichmentWorker:
     """
-    Background worker for poster enrichment.
+    Background worker for poster enrichment lifecycle management.
 
-    Polls database for pending posters and runs enrichment pipeline.
+    Manages database connection pool and provides access to repositories.
+    Business logic is delegated to EnrichmentService.
     """
 
-    def __init__(self, config):
+    def __init__(self, config: "WorkerConfig") -> None:
         """
         Initialize enrichment worker.
 
         @param config: WorkerConfig instance
+        @type config: WorkerConfig
         """
         self.config = config
         self.db_pool: Optional[asyncpg.Pool] = None
-        self.stats = {
+        self._poster_repository: Optional[PosterRepository] = None
+        self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,
             "failed": 0,
             "total_processing_time": 0.0,
         }
 
-        logger.info("🔧 Enrichment worker initialized")
+        logger.info("Enrichment worker initialized")
         logger.info(f"   Polling interval: {config.polling_interval}s")
         logger.info(f"   Batch size: {config.batch_size}")
         logger.info(f"   Storage dir: {config.storage_dir}")
 
-    async def initialize(self):
-        """Initialize database connection and enrichment pipeline."""
-        # Initialize database pool
-        logger.info("📊 Connecting to database...")
+    @property
+    def poster_repository(self) -> PosterRepository:
+        """
+        Get the poster repository instance.
+
+        @return: PosterRepository for poster database operations
+        @rtype: PosterRepository
+        @raises RuntimeError: If worker not initialized (db_pool is None)
+        """
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+
+        if self._poster_repository is None:
+            self._poster_repository = PosterRepository(self.db_pool)
+
+        return self._poster_repository
+
+    async def initialize(self) -> None:
+        """Initialize database connection pool."""
+        logger.info("Connecting to database...")
         self.db_pool = await asyncpg.create_pool(
-            self.config.database_url, min_size=1, max_size=5, command_timeout=60
+            self.config.database_url,
+            min_size=DB_POOL_MIN_SIZE,
+            max_size=DB_POOL_MAX_SIZE,
+            command_timeout=DB_COMMAND_TIMEOUT_SECONDS,
         )
 
         # Test connection
         async with self.db_pool.acquire() as conn:
             version = await conn.fetchval("SELECT version()")
-            logger.info(f"✅ Database connected: {version.split()[0:2]}")
+            logger.info(f"Database connected: {version.split()[0:2]}")
 
-        logger.info("✅ Enrichment worker ready")
+        logger.info("Enrichment worker ready")
 
-    async def shutdown(self):
-        """Cleanup resources."""
+    async def shutdown(self) -> None:
+        """Cleanup database connection pool."""
         if self.db_pool:
             await self.db_pool.close()
-            logger.info("✅ Database connection closed")
-
-    async def fetch_pending_posters(self) -> list[dict]:
-        """
-        Fetch pending posters from database using SKIP LOCKED.
-
-        @return: List of poster records
-        """
-        query = """
-            SELECT poster_id, file_path, processing_date
-            FROM posters
-            WHERE status = 'pending_enrichment'
-            ORDER BY processing_date ASC
-            LIMIT $1
-            FOR UPDATE SKIP LOCKED
-        """
-
-        async with self.db_pool.acquire() as conn, conn.transaction():
-            rows = await conn.fetch(query, self.config.batch_size)
-            return [dict(row) for row in rows]
-
-    async def mark_failed(self, poster_id: str, error_message: str):
-        """
-        Mark poster as failed in database.
-
-        @param poster_id: Poster UUID
-        @param error_message: Error description
-        """
-        try:
-            async with self.db_pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    UPDATE posters
-                    SET status = 'failed', failed_reason = $2
-                    WHERE poster_id = $1
-                """,
-                    poster_id,
-                    error_message[:500],
-                )  # Limit error message length
-
-            logger.info(f"⚠️  Marked poster_id={poster_id} as failed")
-
-        except Exception as e:
-            logger.error(f"❌ Failed to mark poster as failed: {e}")
+            self._poster_repository = None
+            logger.info("Database connection closed")

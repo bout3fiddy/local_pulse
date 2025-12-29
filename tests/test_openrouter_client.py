@@ -10,6 +10,7 @@ Example Usage:
     poetry run pytest tests/test_openrouter_client.py -v
 """
 
+import json
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -314,6 +315,16 @@ class TestOpenRouterClientGenerateText:
             side_effect=requests.exceptions.ConnectionError("Connection refused"),
         ):
             with pytest.raises(OpenRouterAPIError, match="API request failed"):
+                client.generate_text("Test prompt")
+
+    def test_generate_text_json_decode_error(self, client: OpenRouterClient) -> None:
+        """Invalid JSON response should raise OpenRouterAPIError."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.side_effect = json.JSONDecodeError("Invalid", "", 0)
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            with pytest.raises(OpenRouterAPIError, match="Invalid JSON response"):
                 client.generate_text("Test prompt")
 
     def test_generate_text_passes_parameters(self, client: OpenRouterClient) -> None:

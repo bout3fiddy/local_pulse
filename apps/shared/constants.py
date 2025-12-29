@@ -90,3 +90,14 @@ BEARER_TOKEN_PARTS = 2
 
 # Entity Cache Configuration
 ENTITY_CACHE_TTL_DAYS = 30
+
+# Spotify API Configuration
+SPOTIFY_DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search
+SPOTIFY_DEFAULT_MARKET = "US"  # Default market for searches
+SPOTIFY_API_TIMEOUT_SECONDS = 30  # Request timeout in seconds
+SPOTIFY_MAX_RETRIES = 3  # Maximum number of retry attempts
+
+# Google Places API Configuration
+GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0  # Request timeout in seconds
+GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20  # Maximum results per search
+GOOGLE_PLACES_API_MAX_RESULTS = 20  # Maximum allowed by Google Places API

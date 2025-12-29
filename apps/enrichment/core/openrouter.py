@@ -25,6 +25,7 @@ Example Usage:
     print(response)
 """
 
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -379,6 +380,11 @@ class OpenRouterClient:
 
         except requests.exceptions.RequestException as e:
             error_msg = f"API request failed: {e}"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
+
+        except json.JSONDecodeError as e:
+            error_msg = f"Invalid JSON response from API: {e}"
             logger.error(error_msg)
             raise OpenRouterAPIError(error_msg) from e
 

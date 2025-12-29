@@ -1,0 +1,313 @@
+"""
+Venue Finder Service - Single Responsibility for venue finding operations.
+
+Purpose:
+    Handles finding venue entities from extraction results and fallback sources.
+    Does NOT handle resolution via external APIs or storage.
+
+Responsibilities:
+    - Find venue entities from vision extraction results
+    - Validate venue prominence in poster text
+    - Extract venues from fallback sources (Instagram handles, URLs)
+
+Design Principles:
+    - SRP: Only handles venue finding/extraction, not resolution or storage
+    - Pure Logic: Most methods are pure functions operating on data
+"""
+
+import logging
+import re
+from typing import Any, Optional
+from urllib.parse import urlparse
+
+from apps.shared.constants import (
+    MAX_CITY_NAME_LENGTH,
+    MIN_CITY_NAME_LENGTH,
+    MIN_HANDLE_DOMAIN_LENGTH,
+)
+from apps.shared.entity_types import EntityType
+
+logger = logging.getLogger(__name__)
+
+
+# Constants for venue finding
+TITLE_AREA_LINE_COUNT = 5
+FALLBACK_CONFIDENCE = 0.7
+FALLBACK_IMPORTANCE_SCORE = 0.5
+
+
+class VenueFinder:
+    """
+    Service for finding venue entities from extracted data.
+
+    Handles the venue finding flow:
+    1. Find venue entity from vision extraction
+    2. Validate venue prominence in poster text
+    3. Apply fallback extraction from handles/URLs if needed
+
+    Does NOT handle resolution via Google Places or storage.
+    """
+
+    def find_venue_entity(
+        self,
+        entities: list[dict[str, Any]],
+        location_hint: Optional[str] = None,
+        poster_text: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Find venue entity from extracted entities.
+
+        Prefers venue matching location_hint if provided.
+        Validates venue prominence in poster text to avoid selecting secondary mentions.
+
+        @param entities: List of extracted entities
+        @param location_hint: User-provided location hint for disambiguation
+        @param poster_text: Extracted poster text for validation
+        @return: Venue entity dict or None
+        """
+        venue_entities = [
+            e for e in entities if EntityType.normalize(e.get("entity_type", "")).is_venue
+        ]
+
+        if not venue_entities:
+            return None
+
+        # Sort by importance_score (highest first)
+        venue_entities.sort(key=lambda e: e.get("importance_score", 0), reverse=True)
+
+        # If location_hint provided, prefer venue matching it
+        if location_hint:
+            hint_lower = location_hint.lower()
+            for entity in venue_entities:
+                entity_name_lower = entity.get("name", "").lower()
+                if hint_lower in entity_name_lower or entity_name_lower in hint_lower:
+                    logger.info(f"📍 Found venue matching location_hint: {entity.get('name')}")
+                    if poster_text:
+                        validated = self._validate_venue_prominence(
+                            entity, poster_text, venue_entities
+                        )
+                        if validated:
+                            return validated
+                    return entity
+
+        # Validate primary venue (highest importance_score) if poster_text available
+        primary_venue = venue_entities[0]
+        if poster_text:
+            validated = self._validate_venue_prominence(primary_venue, poster_text, venue_entities)
+            if validated:
+                return validated
+
+        return primary_venue
+
+    def _validate_venue_prominence(
+        self,
+        venue_entity: dict[str, Any],
+        poster_text: str,
+        all_venue_entities: list[dict[str, Any]],
+    ) -> Optional[dict[str, Any]]:
+        """
+        Validate that extracted venue appears prominently in poster text.
+
+        If venue name only appears in body text (not near title),
+        check if there's a better venue candidate with higher prominence.
+
+        @param venue_entity: Venue entity to validate
+        @param poster_text: Extracted poster text
+        @param all_venue_entities: All venue entities for fallback
+        @return: Validated venue entity or alternative if found
+        """
+        venue_name = venue_entity.get("name", "").lower().strip()
+        if not venue_name:
+            return venue_entity
+
+        poster_lines = [line.strip() for line in poster_text.split("\n") if line.strip()]
+
+        # Check if venue appears in first N lines (title area)
+        title_area_lines = poster_lines[:TITLE_AREA_LINE_COUNT]
+        title_area = "\n".join(title_area_lines).lower()
+
+        venue_in_title_area = venue_name in title_area
+
+        if not venue_in_title_area:
+            logger.warning(
+                f"⚠️  Venue '{venue_entity['name']}' not found in title area "
+                f"(first {len(title_area_lines)} lines)"
+            )
+
+            # Look for other venues with higher importance_score that ARE in title area
+            alternative_venues = [
+                e
+                for e in all_venue_entities
+                if EntityType.normalize(e.get("entity_type", "")).is_venue
+                and e.get("name", "").lower().strip() in title_area
+                and e.get("importance_score", 0) > venue_entity.get("importance_score", 0)
+            ]
+
+            if alternative_venues:
+                alternative_venues.sort(key=lambda e: e.get("importance_score", 0), reverse=True)
+                logger.info(
+                    f"📍 Found better venue candidate in title area: "
+                    f"{alternative_venues[0]['name']} "
+                    f"(importance_score: {alternative_venues[0].get('importance_score', 0):.2f} vs "
+                    f"{venue_entity.get('importance_score', 0):.2f})"
+                )
+                return alternative_venues[0]
+            else:
+                logger.warning(
+                    f"⚠️  No alternative venue found in title area. "
+                    f"Using '{venue_entity['name']}' despite low prominence."
+                )
+        else:
+            logger.debug(f"✅ Venue '{venue_entity['name']}' validated: found in title area")
+
+        return venue_entity
+
+    def extract_venue_from_fallbacks(
+        self,
+        poster_text: str,
+        user_urls: Optional[list[str]],
+        website_url: Optional[str],
+        location_hint: Optional[str],
+    ) -> Optional[dict[str, Any]]:
+        """
+        Fallback venue extraction when vision analysis doesn't find a venue.
+
+        Tries:
+        1. Instagram handles in poster text (e.g., @kapitaalutrecht)
+        2. Domain names from user URLs (e.g., kapitaalutrecht.nl)
+        3. QR-detected URL domain
+
+        @param poster_text: Extracted poster text
+        @param user_urls: List of user-provided URLs
+        @param website_url: QR-detected website URL
+        @param location_hint: User-provided location hint
+        @return: Venue entity dict or None
+        """
+        if not poster_text:
+            poster_text = ""
+
+        # Step 1: Extract Instagram handles from poster text
+        venue_handles = self._extract_venue_handles(poster_text)
+
+        # Step 2: Extract venue from URL domains
+        url_venues = self._extract_url_venues(user_urls, website_url)
+
+        # Step 3: Match handles with URLs (strong signal)
+        matched_venue = self._match_handle_with_url(venue_handles, url_venues)
+
+        # Step 4: Determine venue name
+        venue_name = self._determine_venue_name(matched_venue, venue_handles, url_venues)
+
+        if not venue_name:
+            return None
+
+        # Step 5: Build venue entity
+        return self._build_fallback_venue_entity(
+            venue_name,
+            location_hint,
+            from_handle=matched_venue is not None or bool(venue_handles),
+        )
+
+    def _extract_venue_handles(self, poster_text: str) -> list[str]:
+        """Extract Instagram handles that look venue-like from poster text."""
+        instagram_pattern = re.compile(r"@([a-z0-9_]+)", re.IGNORECASE)
+        handles = instagram_pattern.findall(poster_text.lower())
+
+        # Filter handles that look venue-like
+        return [
+            handle
+            for handle in handles
+            if len(handle) > MIN_HANDLE_DOMAIN_LENGTH and not handle.startswith("user")
+        ]
+
+    def _extract_url_venues(
+        self, user_urls: Optional[list[str]], website_url: Optional[str]
+    ) -> list[str]:
+        """Extract venue names from URL domains."""
+        url_venues = []
+        all_urls = []
+        if user_urls:
+            all_urls.extend(user_urls)
+        if website_url:
+            all_urls.append(website_url)
+
+        for url in all_urls:
+            if not url:
+                continue
+            try:
+                parsed = urlparse(url)
+                domain = parsed.netloc or parsed.path.split("/")[0]
+                domain = domain.replace("www.", "")
+                domain_parts = domain.split(".")
+                if domain_parts:
+                    domain_name = domain_parts[0]
+                    if len(domain_name) > MIN_HANDLE_DOMAIN_LENGTH:
+                        url_venues.append(domain_name)
+            except Exception as e:
+                logger.debug(f"Failed to parse URL {url}: {e}")
+                continue
+
+        return url_venues
+
+    def _match_handle_with_url(
+        self, venue_handles: list[str], url_venues: list[str]
+    ) -> Optional[str]:
+        """Match Instagram handles with URL domains for stronger signal."""
+        for handle in venue_handles:
+            for url_venue in url_venues:
+                if handle.lower() in url_venue.lower() or url_venue.lower() in handle.lower():
+                    return handle
+        return None
+
+    def _determine_venue_name(
+        self,
+        matched_venue: Optional[str],
+        venue_handles: list[str],
+        url_venues: list[str],
+    ) -> Optional[str]:
+        """Determine venue name from available sources."""
+        if matched_venue:
+            return matched_venue
+        elif venue_handles:
+            return venue_handles[0]
+        elif url_venues:
+            return url_venues[0]
+        return None
+
+    def _build_fallback_venue_entity(
+        self,
+        venue_name: str,
+        location_hint: Optional[str],
+        *,
+        from_handle: bool,
+    ) -> dict[str, Any]:
+        """Build venue entity from fallback extraction."""
+        # Clean and format venue name
+        venue_name_clean = venue_name.replace("_", " ").title()
+
+        # Extract city from location_hint
+        city_from_hint = None
+        if location_hint:
+            hint_clean = location_hint.strip()
+            if MIN_CITY_NAME_LENGTH < len(hint_clean) < MAX_CITY_NAME_LENGTH:
+                city_from_hint = hint_clean
+
+        if city_from_hint and city_from_hint.lower() not in venue_name_clean.lower():
+            final_venue_name = f"{venue_name_clean} {city_from_hint}"
+        else:
+            final_venue_name = venue_name_clean
+
+        source = "Instagram handle" if from_handle else "URL domain"
+        logger.info(
+            f"🔄 Fallback venue extraction: '{venue_name}' → '{final_venue_name}' "
+            f"(from {source})"
+        )
+
+        return {
+            "name": final_venue_name,
+            "entity_type": "venue",
+            "confidence": FALLBACK_CONFIDENCE,
+            "importance_score": FALLBACK_IMPORTANCE_SCORE,
+            "insights": f"Extracted from {source} via fallback logic",
+            "search_query": final_venue_name,
+        }
