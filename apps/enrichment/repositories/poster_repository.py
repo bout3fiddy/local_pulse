@@ -8,12 +8,12 @@ across pre_enrichment.py and deep_enrichment.py.
 import logging
 from typing import Any, Optional
 
-import asyncpg
+from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdateMixin
 
 logger = logging.getLogger(__name__)
 
 
-class PosterRepository:
+class PosterRepository(BaseRepository, StatusUpdateMixin):
     """
     Repository for poster database operations.
 
@@ -22,15 +22,6 @@ class PosterRepository:
     - Poster metadata loading
     - Rejection handling
     """
-
-    def __init__(self, db_pool: asyncpg.Pool):
-        """
-        Initialize repository with database pool.
-
-        @param db_pool: Database connection pool
-        @type db_pool: asyncpg.Pool
-        """
-        self.db_pool = db_pool
 
     async def update_status(self, poster_id: str, status: str) -> None:
         """
@@ -41,16 +32,7 @@ class PosterRepository:
         @param status: New status value (e.g., 'enriched', 'rejected', 'failed')
         @type status: str
         """
-        query = """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-
-        logger.info(f"Poster status updated to: {status}")
+        await self.update_poster_status(poster_id, status)
 
     async def mark_rejected(
         self, poster_id: str, rejection_reason: str, rejection_details: str = ""
@@ -93,8 +75,7 @@ class PosterRepository:
             WHERE poster_id = $1
         """
 
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
+        row = await self.fetch_one(query, poster_id)
 
         if not row:
             return None
@@ -121,9 +102,54 @@ class PosterRepository:
         @type cost_tracker: Any
         """
         try:
-            async with self.db_pool.acquire() as conn:
+            async with self.connection() as conn:
                 await cost_tracker.flush_to_db(poster_id, run_id, stage, conn)
             logger.info("Cost metrics flushed to database")
         except Exception as e:
-            # Cost tracking failure shouldn't block enrichment
+            # Cost tracking failure shouldn't block enrichment - explicit business decision
             logger.error(f"Failed to flush cost metrics: {e}", exc_info=True)
+
+    async def fetch_pending(self, batch_size: int) -> list[dict[str, Any]]:
+        """
+        Fetch pending posters from database using SKIP LOCKED.
+
+        Uses FOR UPDATE SKIP LOCKED to allow multiple workers to
+        process posters concurrently without conflicts.
+
+        @param batch_size: Maximum number of posters to fetch
+        @type batch_size: int
+        @return: List of poster records with poster_id, file_path, processing_date
+        @rtype: list[dict[str, Any]]
+        """
+        query = """
+            SELECT poster_id, file_path, processing_date
+            FROM posters
+            WHERE status = 'pending_enrichment'
+            ORDER BY processing_date ASC
+            LIMIT $1
+            FOR UPDATE SKIP LOCKED
+        """
+
+        async with self.transaction() as conn:
+            rows = await conn.fetch(query, batch_size)
+            return [dict(row) for row in rows]
+
+    async def mark_failed(self, poster_id: str, error_message: str) -> None:
+        """
+        Mark poster as failed in database.
+
+        Truncates error message to 500 characters to fit database column.
+
+        @param poster_id: UUID of poster
+        @type poster_id: str
+        @param error_message: Error description (truncated to 500 chars)
+        @type error_message: str
+        """
+        query = """
+            UPDATE posters
+            SET status = 'failed', failed_reason = $2, updated_at = NOW()
+            WHERE poster_id = $1
+        """
+
+        await self.execute(query, poster_id, error_message[:500])
+        logger.info(f"Marked poster_id={poster_id} as failed")

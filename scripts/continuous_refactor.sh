@@ -2,29 +2,33 @@
 # =============================================================================
 # Continuous Refactoring Loop
 # =============================================================================
-# Runs the DRY-SOLID refactoring loop until complete.
+# Finds DRY-SOLID violations and fixes them one by one.
 #
 # Usage:
-#   ./scripts/continuous_refactor.sh [module] [max_iterations] [mode]
+#   ./scripts/continuous_refactor.sh [module] [max_items]
 #
 # Arguments:
-#   module:         ingestion | enrichment (default: enrichment)
-#   max_iterations: number (default: 20)
-#   mode:           sequential | parallel (default: sequential)
+#   module:    ingestion | enrichment (default: enrichment)
+#   max_items: how many items to process (default: 20)
+#
+# What it does:
+#   1. Audit: Find violations → write to docs/refactor-{module}.md
+#   2. Fix: Process items one by one until done or max reached
+#   3. Re-audit: When all items done, run fresh audit
+#   4. Repeat: If fresh audit finds more → fix those too
+#   5. Done: When fresh audit finds nothing → module is compliant
 #
 # Examples:
-#   ./scripts/continuous_refactor.sh enrichment 10
-#   ./scripts/continuous_refactor.sh enrichment 10 parallel
-#   ./scripts/continuous_refactor.sh ingestion 5 sequential
+#   ./scripts/continuous_refactor.sh enrichment 10   # Fix up to 10 items
+#   ./scripts/continuous_refactor.sh enrichment 50   # Fix up to 50 items
 # =============================================================================
 
 set -e
 
 MODULE="${1:-enrichment}"
-MAX_ITERATIONS="${2:-20}"
-MODE="${3:-sequential}"
+MAX_ITEMS="${2:-20}"
 PAUSE_BETWEEN="${PAUSE_BETWEEN:-5}"
-MAX_CONCURRENT="${MAX_CONCURRENT:-3}"
+MAX_REAUDITS="${MAX_REAUDITS:-5}"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -69,175 +73,191 @@ count_completed() {
     echo "${count:-0}" | tr -d '[:space:]'
 }
 
-run_sequential_iteration() {
-    local iteration=$1
-    log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
-    log "${GREEN}ITERATION $iteration of $MAX_ITERATIONS (sequential)${NC}"
-    log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
+doc_needs_audit() {
+    local doc_size pending completed
     
-    local pending_before=$(count_pending)
-    log "Pending items: $pending_before"
+    [ ! -f "$DOC_PATH" ] && return 0
     
-    if [ "$pending_before" -eq 0 ]; then
-        log "${GREEN}No pending items! Refactoring complete.${NC}"
+    doc_size=$(wc -c < "$DOC_PATH" | tr -d '[:space:]')
+    [ "$doc_size" -lt 100 ] && return 0
+    
+    pending=$(count_pending)
+    completed=$(count_completed)
+    [ "$pending" -eq 0 ] && [ "$completed" -eq 0 ] && return 0
+    
+    return 1
+}
+
+clear_doc_for_fresh_audit() {
+    local archive_dir="$PROJECT_ROOT/docs/archive"
+    local archive_name="refactor-${MODULE}-$(date +%Y%m%d_%H%M%S).md"
+    
+    mkdir -p "$archive_dir"
+    
+    if [ -f "$DOC_PATH" ]; then
+        mv "$DOC_PATH" "$archive_dir/$archive_name"
+        log "${CYAN}Archived previous doc to: $archive_dir/$archive_name${NC}"
+    fi
+}
+
+run_audit() {
+    log "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    log "${YELLOW}Running DRY-SOLID audit for $MODULE...${NC}"
+    log "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    
+    if opencode run "/refactor-audit $MODULE" 2>&1 | tee -a "$LOG_FILE"; then
+        log "${GREEN}Audit complete.${NC}"
+        return 0
+    else
+        log "${RED}Audit failed!${NC}"
         return 1
     fi
+}
+
+process_one_item() {
+    local item_num=$1
+    local total=$2
     
-    log "${YELLOW}Running /refactor-loop $MODULE ...${NC}"
+    log ""
+    log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    log "${GREEN}Processing item $item_num of $total${NC}"
+    log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    
+    local pending_before=$(count_pending)
+    
+    if [ "$pending_before" -eq 0 ]; then
+        log "${GREEN}All items done!${NC}"
+        return 1
+    fi
     
     if opencode run "/refactor-loop $MODULE" 2>&1 | tee -a "$LOG_FILE"; then
         local pending_after=$(count_pending)
-        local completed=$(count_completed)
         
         if [ "$pending_after" -lt "$pending_before" ]; then
-            log "${GREEN}Progress! Pending: $pending_before -> $pending_after${NC}"
-            log "${GREEN}Completed: $completed items${NC}"
+            log "${GREEN}✓ Done. $pending_after items remaining.${NC}"
             return 0
         else
-            log "${YELLOW}No progress made this iteration.${NC}"
+            log "${YELLOW}Item not completed (may need manual fix).${NC}"
             return 0
         fi
     else
-        log "${RED}Refactor iteration failed!${NC}"
+        log "${RED}Failed to process item.${NC}"
         return 2
     fi
 }
 
-run_parallel_iteration() {
-    local iteration=$1
-    log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
-    log "${CYAN}ITERATION $iteration of $MAX_ITERATIONS (parallel, max $MAX_CONCURRENT)${NC}"
-    log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
-    
-    local pending_before=$(count_pending)
-    log "Pending items: $pending_before"
-    
-    if [ "$pending_before" -eq 0 ]; then
-        log "${GREEN}No pending items! Refactoring complete.${NC}"
-        return 1
-    fi
-    
-    log "${CYAN}Running /refactor-parallel $MODULE $MAX_CONCURRENT ...${NC}"
-    
-    if opencode run "/refactor-parallel $MODULE $MAX_CONCURRENT" 2>&1 | tee -a "$LOG_FILE"; then
-        local pending_after=$(count_pending)
-        local completed=$(count_completed)
-        local items_done=$((pending_before - pending_after))
-        
-        if [ "$pending_after" -lt "$pending_before" ]; then
-            log "${GREEN}Progress! Completed $items_done items this iteration${NC}"
-            log "${GREEN}Pending: $pending_before -> $pending_after${NC}"
-            return 0
-        else
-            log "${YELLOW}No progress made this iteration.${NC}"
-            return 0
-        fi
-    else
-        log "${RED}Parallel refactor iteration failed!${NC}"
-        return 2
-    fi
-}
 
-# =============================================================================
-# Pre-flight Checks
-# =============================================================================
 
+log ""
 log "${BLUE}╔═══════════════════════════════════════════════════════════════╗${NC}"
-log "${BLUE}║         CONTINUOUS REFACTORING LOOP                          ║${NC}"
+log "${BLUE}║         DRY-SOLID REFACTORING                                ║${NC}"
 log "${BLUE}╚═══════════════════════════════════════════════════════════════╝${NC}"
 log ""
-log "Module:          $MODULE"
-log "Max Iterations:  $MAX_ITERATIONS"
-log "Mode:            $MODE"
-if [ "$MODE" == "parallel" ]; then
-    log "Max Concurrent:  $MAX_CONCURRENT"
-fi
-log "Doc Path:        $DOC_PATH"
-log "Log File:        $LOG_FILE"
+log "Module:     $MODULE"
+log "Max items:  $MAX_ITEMS"
+log "Doc:        $DOC_PATH"
+log "Log:        $LOG_FILE"
 log ""
 
-if [ ! -f "$DOC_PATH" ]; then
-    log "${RED}Refactor doc not found: $DOC_PATH${NC}"
-    log "Run audit first: opencode run \"/refactor-audit $MODULE\""
-    exit 1
-fi
-
 if ! command -v opencode &> /dev/null; then
-    log "${RED}opencode command not found!${NC}"
+    log "${RED}Error: opencode command not found${NC}"
     exit 1
 fi
 
-INITIAL_PENDING=$(count_pending)
-INITIAL_COMPLETED=$(count_completed)
-log "Initial state: $INITIAL_PENDING pending, $INITIAL_COMPLETED completed"
+if doc_needs_audit; then
+    log "${YELLOW}Running audit to find violations...${NC}"
+    if ! run_audit; then
+        log "${RED}Audit failed.${NC}"
+        exit 1
+    fi
+fi
 
-if [ "$INITIAL_PENDING" -eq 0 ]; then
-    log "${GREEN}All items already complete! Nothing to do.${NC}"
+TOTAL_ITEMS=$(count_pending)
+log ""
+log "Found ${CYAN}$TOTAL_ITEMS${NC} items to refactor."
+
+if [ "$TOTAL_ITEMS" -eq 0 ]; then
+    log "${GREEN}No violations found. Module is compliant!${NC}"
     exit 0
 fi
 
 echo ""
-echo -e "${YELLOW}This will run up to $MAX_ITERATIONS refactoring iterations.${NC}"
-echo -e "${YELLOW}Mode: $MODE${NC}"
-if [ "$MODE" == "parallel" ]; then
-    echo -e "${CYAN}Parallel mode will spawn up to $MAX_CONCURRENT agents per iteration.${NC}"
-fi
+echo -e "Will process up to ${CYAN}$MAX_ITEMS${NC} items."
 echo ""
-read -p "Continue? [y/N] " -n 1 -r
+read -p "Start? [y/N] " -n 1 -r
 echo ""
 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    log "Aborted by user."
+    log "Aborted."
     exit 0
 fi
 
-# =============================================================================
-# Main Loop
-# =============================================================================
-
-ITERATION=0
+ITEMS_DONE=0
 STALL_COUNT=0
-MAX_STALLS=3
+REAUDIT_COUNT=0
 
-while [ $ITERATION -lt $MAX_ITERATIONS ]; do
-    ITERATION=$((ITERATION + 1))
+while true; do
+    PENDING=$(count_pending)
     
-    PENDING_BEFORE=$(count_pending)
-    
-    if [ "$MODE" == "parallel" ]; then
-        run_parallel_iteration $ITERATION
-    else
-        run_sequential_iteration $ITERATION
+    if [ "$PENDING" -eq 0 ]; then
+        if [ $REAUDIT_COUNT -ge $MAX_REAUDITS ]; then
+            log "${YELLOW}Reached max re-audits ($MAX_REAUDITS). Stopping.${NC}"
+            break
+        fi
+        
+        log ""
+        log "${CYAN}All items done. Running fresh audit...${NC}"
+        clear_doc_for_fresh_audit
+        
+        if ! run_audit; then
+            log "${RED}Audit failed.${NC}"
+            break
+        fi
+        
+        PENDING=$(count_pending)
+        REAUDIT_COUNT=$((REAUDIT_COUNT + 1))
+        
+        if [ "$PENDING" -eq 0 ]; then
+            log "${GREEN}No new violations found!${NC}"
+            break
+        fi
+        
+        TOTAL_ITEMS=$PENDING
+        log "${YELLOW}Found $PENDING new items. Continuing...${NC}"
+        STALL_COUNT=0
+        continue
     fi
+    
+    if [ $ITEMS_DONE -ge $MAX_ITEMS ]; then
+        log "${YELLOW}Reached max items ($MAX_ITEMS). Stopping.${NC}"
+        break
+    fi
+    
+    ITEMS_DONE=$((ITEMS_DONE + 1))
+    PENDING_BEFORE=$PENDING
+    
+    process_one_item $ITEMS_DONE $TOTAL_ITEMS
     RESULT=$?
     
     case $RESULT in
-        0)
-            PENDING_AFTER=$(count_pending)
-            if [ "$PENDING_AFTER" -eq "$PENDING_BEFORE" ]; then
-                STALL_COUNT=$((STALL_COUNT + 1))
-                log "${YELLOW}Stall detected ($STALL_COUNT/$MAX_STALLS)${NC}"
-                if [ $STALL_COUNT -ge $MAX_STALLS ]; then
-                    log "${RED}Too many stalls. Stopping.${NC}"
-                    break
-                fi
-            else
-                STALL_COUNT=0
-            fi
-            ;;
-        1)
-            log "${GREEN}Refactoring complete!${NC}"
-            break
-            ;;
-        2)
-            log "${RED}Refactor failed. Stopping.${NC}"
-            break
+        1) break ;;
+        2) 
+            log "${RED}Stopping due to error.${NC}"
+            break 
             ;;
     esac
     
-    if [ $ITERATION -lt $MAX_ITERATIONS ]; then
-        log "Pausing ${PAUSE_BETWEEN}s before next iteration..."
-        sleep $PAUSE_BETWEEN
+    PENDING_AFTER=$(count_pending)
+    if [ "$PENDING_AFTER" -eq "$PENDING_BEFORE" ]; then
+        STALL_COUNT=$((STALL_COUNT + 1))
+        if [ $STALL_COUNT -ge 3 ]; then
+            log "${RED}3 items failed in a row. Stopping.${NC}"
+            break
+        fi
+    else
+        STALL_COUNT=0
     fi
+    
+    sleep $PAUSE_BETWEEN
 done
 
 # =============================================================================
@@ -246,7 +266,6 @@ done
 
 FINAL_PENDING=$(count_pending)
 FINAL_COMPLETED=$(count_completed)
-ITEMS_DONE=$((FINAL_COMPLETED - INITIAL_COMPLETED))
 
 log ""
 log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
@@ -255,14 +274,16 @@ log "${BLUE}══════════════════════�
 log ""
 log "Module:              $MODULE"
 log "Mode:                $MODE"
-log "Iterations Run:      $ITERATION"
-log "Items Completed:     $ITEMS_DONE (this session)"
-log "Total Completed:     $FINAL_COMPLETED"
+log "Audit Cycles:        $AUDIT_CYCLE"
+log "Total Iterations:    $ITERATION"
+log "Items Refactored:    $TOTAL_ITEMS_DONE (this session)"
 log "Remaining:           $FINAL_PENDING"
 log ""
 
 if [ "$FINAL_PENDING" -eq 0 ]; then
-    log "${GREEN}✅ ALL REFACTORING COMPLETE!${NC}"
+    log "${GREEN}✅ MODULE IS DRY-SOLID COMPLIANT!${NC}"
+    log ""
+    log "The audit found no more violations after $AUDIT_CYCLE cycle(s)."
     log ""
     log "Next steps:"
     log "  1. Review changes: git diff"
@@ -277,3 +298,4 @@ fi
 
 log ""
 log "Full log: $LOG_FILE"
+log "Archived docs: $PROJECT_ROOT/docs/archive/"

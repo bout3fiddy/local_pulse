@@ -7,8 +7,18 @@ These repositories encapsulate database operations to:
 3. Enable easier testing through dependency injection
 """
 
+from apps.enrichment.repositories.base_repository import (
+    BaseRepository,
+    StatusUpdateMixin,
+)
 from apps.enrichment.repositories.compiler_repository import CompilerRepository
 from apps.enrichment.repositories.event_repository import EventRepository
 from apps.enrichment.repositories.poster_repository import PosterRepository
 
-__all__ = ["CompilerRepository", "EventRepository", "PosterRepository"]
+__all__ = [
+    "BaseRepository",
+    "StatusUpdateMixin",
+    "CompilerRepository",
+    "EventRepository",
+    "PosterRepository",
+]

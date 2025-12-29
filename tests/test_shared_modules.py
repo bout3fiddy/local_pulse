@@ -7,6 +7,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from apps.shared.constants import (
+    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+    SPOTIFY_API_TIMEOUT_SECONDS,
+    SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_DEFAULT_SEARCH_LIMIT,
+    SPOTIFY_MAX_RETRIES,
+)
+
 
 class TestEnvironment:
     """Tests for apps.shared.environment module."""
@@ -166,3 +175,35 @@ class TestModelServiceDatabase:
         assert all(r["similarity"] >= 0.90 for r in filtered)
         assert filtered[0]["poster_id"] == "1"
         assert filtered[1]["poster_id"] == "3"
+
+
+class TestAPIConstants:
+    """Tests for API configuration constants from apps.shared.constants."""
+
+    def test_spotify_constants_have_valid_values(self):
+        assert SPOTIFY_DEFAULT_SEARCH_LIMIT == 20
+        assert SPOTIFY_DEFAULT_MARKET == "US"
+        assert SPOTIFY_API_TIMEOUT_SECONDS == 30
+        assert SPOTIFY_MAX_RETRIES == 3
+
+    def test_google_places_constants_have_valid_values(self):
+        assert GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS == 15.0
+        assert GOOGLE_PLACES_DEFAULT_MAX_RESULTS == 20
+
+    def test_constants_are_used_by_spotify_extractor(self):
+        import inspect
+
+        from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+
+        sig = inspect.signature(SpotifyExtractor.__init__)
+        params = sig.parameters
+        assert params["timeout"].default == SPOTIFY_API_TIMEOUT_SECONDS
+
+    def test_constants_are_used_by_google_places_extractor(self):
+        import inspect
+
+        from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
+
+        sig = inspect.signature(GooglePlacesExtractor.__init__)
+        params = sig.parameters
+        assert params["timeout"].default == GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS

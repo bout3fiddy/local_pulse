@@ -5,201 +5,182 @@ argument-hint: "ingestion | enrichment"
 
 # DRY-SOLID Refactoring Loop - Single Iteration
 
-You are executing one cycle of the refactoring loop. Follow these steps precisely.
+Process ONE refactoring item from the doc, respecting dependencies.
 
 ---
 
-## Step 0: MANDATORY - Load Coding Rules (DO THIS FIRST)
+## Step 0: Load Rules (MANDATORY)
 
-**Before ANY other action, you MUST read and internalize these rule files:**
-
-1. Read `.cursor/rules/dry-solid-principles.mdc` - Core DRY/SOLID definitions and patterns
-2. Read `.cursor/rules/no-defensive-coding.mdc` - Patterns to avoid
-3. Read `.cursor/rules/no-hardcoded-values.mdc` - Config/constant rules
-4. Read `.cursor/rules/async-consistency.mdc` - Async patterns
-
-**Use the Read tool to load each file. Do not proceed until you have read them.**
-
-These rules define:
-- What constitutes a violation
-- Required patterns vs forbidden patterns
-- Code examples of good vs bad
+Read these files first:
+1. `.cursor/rules/dry-solid-principles.mdc`
+2. `.cursor/rules/composition-over-inheritance.mdc`
+3. `.cursor/rules/no-defensive-coding.mdc`
+4. `.cursor/rules/no-hardcoded-values.mdc`
 
 ---
 
-## Step 1: Identify Target Module
+## Step 1: Load the Refactor Doc
 
-Based on the argument provided:
-- `ingestion` → Read `docs/refactor-ingestion-shared.md`
-- `enrichment` → Read `docs/refactor-enrichment.md`
+Based on argument:
+- `ingestion` → `docs/refactor-ingestion-shared.md`
+- `enrichment` → `docs/refactor-enrichment.md`
 
 If no argument, default to `enrichment`.
 
 ---
 
-## Step 2: Parse the Refactor Doc
+## Step 2: Select Next Item (Dependency-Aware)
 
-Read the refactor document and identify:
-1. All items marked with `[ ]` (uncompleted)
-2. Their priority (🔴 Critical > 🟠 High > 🟡 Medium > 🟢 Low)
-3. Select the HIGHEST PRIORITY uncompleted item
+Parse all `[ ]` (pending) items. Select the BEST next item using these rules:
 
-If all items are `[x]` (completed), report: "All refactoring complete for this module."
+### Priority Order:
+
+1. **Highest priority first**: 🔴 Critical > 🟠 High > 🟡 Medium > 🟢 Low
+
+2. **Within same priority, prefer items with no pending dependencies**:
+   - If item A's file is imported by item B's file, do A first
+   - Base classes before subclasses
+   - Utilities before services
+   - Repositories before processors
+
+3. **Skip blocked items**: If an item depends on a failed/blocked item, skip it
+
+### Quick Dependency Check:
+
+```python
+# For the selected item's file, check:
+# 1. Does any OTHER pending item's file import this one?
+#    → If yes, this item should wait (it's a dependency)
+# 2. Does THIS file import any OTHER pending item's file?
+#    → If yes, do those first
+
+# Example: venue_resolver.py
+# - Imported by: pre_enrichment.py (pending) ← pre_enrichment waits
+# - Imports: base classes (already done) ← OK to proceed
+```
+
+If all items are `[x]`: Report "All refactoring complete for this module."
 
 ---
 
 ## Step 3: Execute the Refactor
 
-### 3a. Understand the Violation
-- Read the file(s) mentioned in the violation
-- Understand the specific violation based on the rules you loaded in Step 0
-- Plan the minimal change that fixes it
+### 3a. Read and Analyze
 
-### 3b. If Delegating to Background Agents
+1. Read the target file completely
+2. Identify the exact code that violates the principle
+3. Find similar patterns in codebase to follow
 
-**CRITICAL**: When spawning explore/librarian agents, you MUST include:
+### 3b. Plan the Fix
 
-```
-MANDATORY CONTEXT FOR AGENT:
-Before doing any work, READ these rule files and follow them strictly:
-- .cursor/rules/dry-solid-principles.mdc
-- .cursor/rules/no-defensive-coding.mdc  
-- .cursor/rules/no-hardcoded-values.mdc
+| Violation | Required Pattern |
+|-----------|-----------------|
+| **DRY** | Extract duplicated logic into reusable function/class |
+| **SRP** | Split large class into focused classes (<200 LOC each) |
+| **OCP** | Add Protocol/ABC for extension, use strategy pattern |
+| **LSP** | Ensure subclasses fully honor parent contracts |
+| **ISP** | Break large interface into smaller focused ones |
+| **DIP** | Accept dependencies via constructor, use Protocols |
+| **Inheritance** | Replace inheritance with composition (HAS-A not IS-A) |
 
-These define the coding standards. Violations of these rules will be rejected.
-```
+### 3c. Implement
 
-### 3c. Implement the Fix
+- Make MINIMAL changes - only fix this specific violation
+- Do NOT refactor unrelated code (even if you see issues)
+- Match existing code style and naming conventions
+- No type suppressions (`as any`, `# type: ignore`)
 
-Apply the patterns from `.cursor/rules/dry-solid-principles.mdc`:
+### 3d. Add Tests (MANDATORY)
 
-| Violation | Required Fix Pattern |
-|-----------|---------------------|
-| DRY | Extract to reusable function/class, single source of truth |
-| SRP | Split class/function to single responsibility, <200 LOC per class |
-| OCP | Use abstractions (ABC, Protocol), strategy pattern for extension |
-| LSP | Ensure subtypes honor parent contracts, no NotImplementedError |
-| ISP | Small focused interfaces, clients don't depend on unused methods |
-| DIP | Inject dependencies via constructor, depend on abstractions |
+Location: `tests/test_{module_name}.py`
 
-### 3d. Match Existing Patterns
-- Use `explore` agent to find similar patterns in codebase
-- Follow existing naming conventions
-- Reuse existing utilities (check `apps/shared/`, `utils/` directories)
+**DO test:**
+- Business logic behavior (inputs → outputs)
+- Edge cases (empty, None, boundary values)
+- Error conditions (invalid input, expected failures)
 
----
-
-## Step 4: Add Tests (MANDATORY)
-
-**Every refactor MUST include tests. But write GOOD tests, not busywork.**
-
-### Philosophy: Test Behavior, Not Implementation
-
-Tests should answer: "Does this code do what it's supposed to do?"
-Tests should NOT answer: "Does this code do it exactly this way internally?"
-
-### MUST Test:
-
-| What | Why | Example |
-|------|-----|---------|
-| Business logic | Core value of the code | `test_cost_calculator_computes_total_correctly` |
-| Edge cases | Boundaries break things | `test_handles_empty_input`, `test_handles_none` |
-| Error conditions | Failures should be graceful | `test_raises_on_invalid_config` |
-| Integration points | Components must work together | `test_processor_calls_repository` |
-
-### MUST NOT Test:
-
-| What | Why | Bad Example |
-|------|-----|-------------|
-| Private methods | Implementation detail | `test__internal_helper_returns_dict` |
-| Exact mock call counts | Too rigid, breaks on refactor | `assert mock.call_count == 3` |
-| Internal state | Implementation detail | `assert obj._private_cache == {...}` |
-| Framework behavior | Not your code | `test_fastapi_returns_json` |
-| Trivial code | No value | `test_getter_returns_value` |
-
-### Test Code Quality:
+**DO NOT test:**
+- Private methods (`_method`)
+- Implementation details / internal state
+- Exact mock call counts
+- Trivial code (getters, simple assignments)
 
 ```python
-# GOOD: Tests behavior, readable, maintainable
-class TestCostCalculator:
-    def test_sums_costs_from_multiple_providers(self):
-        calc = CostCalculator()
-        calc.add_call(provider="openrouter", tokens=1000)
-        calc.add_call(provider="spotify", requests=5)
-        
-        total = calc.total_cost()
-        
-        assert total == pytest.approx(0.05, rel=0.01)
-    
-    def test_returns_zero_for_no_calls(self):
-        calc = CostCalculator()
-        assert calc.total_cost() == 0.0
+# GOOD: Tests behavior
+def test_venue_finder_returns_none_when_not_found():
+    finder = VenueFinder(mock_client)
+    result = finder.find("nonexistent venue")
+    assert result is None
 
-# BAD: Tests implementation, fragile, will break on refactor
-class TestCostCalculatorBad:
-    def test_internal_state(self):
-        calc = CostCalculator()
-        calc.add_call(provider="openrouter", tokens=1000)
-        assert calc._calls[0]["provider"] == "openrouter"  # Private state!
-        assert len(calc._calls) == 1  # Implementation detail!
+# BAD: Tests implementation
+def test_venue_finder_calls_api():
+    finder = VenueFinder(mock_client)
+    finder.find("test")
+    assert mock_client.search.call_count == 1  # Too rigid!
 ```
 
-### Test Location:
-- Place in `tests/test_{module_name}.py`
-- Follow existing test patterns (check `tests/` for examples)
-- Use pytest fixtures for common setup
+---
+
+## Step 4: Verify
+
+Run `lsp_diagnostics` on ALL changed files. Must be clean (no errors).
+
+If diagnostics fail:
+1. Fix the issues
+2. Re-run diagnostics
+3. Do NOT proceed until clean
 
 ---
 
-## Step 5: Verify the Refactor
-
-1. Run `lsp_diagnostics` on ALL changed files - must be clean
-2. Run tests: `poetry run pytest tests/ -x -q --tb=short`
-3. If tests fail:
-   - Fix the issue (don't delete tests!)
-   - If pre-existing failure, note it but don't block
-
----
-
-## Step 6: Update the Refactor Doc
+## Step 5: Update the Doc
 
 In the refactor document:
 
-1. Change `[ ]` to `[x]` for the completed item
+1. Change `[ ]` to `[x]` for completed item
 2. Add completion note:
    ```
-   ✅ Completed: YYYY-MM-DD
-   - Extracted [X] to [Y]
-   - Added tests: test_[name].py
+   ✅ Completed: 2025-12-29
+   - [Brief description of what was done]
+   - Tests: test_function_name
    ```
-3. If refactor revealed NEW violations, add them with `[ ]`
-4. Update Executive Summary metrics
+3. If refactor revealed NEW violations, add them as new `[ ]` items
+4. Update Executive Summary metrics if present
 
 ---
 
-## Step 7: Report Summary
+## Step 6: Report
 
 ```
 ## Refactoring Iteration Complete
 
-**Item**: [Name]
-**Violation**: [Type]
-**Files Changed**: [list]
-**Tests Added**: [list with brief description of what each tests]
-**LOC Impact**: [+/- lines]
+**Item**: venue_resolver.py SRP
+**Violation**: SRP - 717 lines with 5 responsibilities
+**Fix**: Extracted VenueFinder class (180 lines)
 
-**Status**: ✅ Complete / ⚠️ Needs Review / ❌ Failed
+**Files Changed**:
+- apps/enrichment/services/venue_resolver.py (modified)
+- apps/enrichment/services/venue_finder.py (new)
+- tests/test_venue_finder.py (new)
 
-**Remaining Items**: [count]
+**Tests Added**:
+- test_venue_finder_searches_by_name
+- test_venue_finder_returns_none_when_not_found
+- test_venue_finder_handles_api_error
+
+**LOC Impact**: -120 lines (moved to new file)
+**Diagnostics**: ✅ Clean
+
+**Remaining Items**: 11
+**Next Item**: enrichment_service.py DRY (no dependencies)
 ```
 
 ---
 
 ## Hard Rules
 
-1. **Read the rule files first** - Don't skip Step 0
-2. **One item per iteration** - Don't batch
-3. **Tests are mandatory** - No refactor is complete without tests
-4. **Good tests only** - Don't write tests that test implementation
-5. **Pass rules to agents** - Any spawned agent must receive rule file paths
-6. **Update the doc** - Source of truth for progress
+1. **Read rules first** - Non-negotiable
+2. **One item per iteration** - Complete fully before moving on
+3. **Respect dependencies** - Don't refactor if dependencies are pending
+4. **Tests are mandatory** - No refactor is complete without tests
+5. **Update doc immediately** - Track progress as you go
+6. **Verify with LSP** - Must pass diagnostics before marking complete

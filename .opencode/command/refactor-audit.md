@@ -1,6 +1,7 @@
 ---
 description: Audit a module for DRY-SOLID violations and update the refactor doc
 argument-hint: "ingestion | enrichment"
+model: claude-opus-4-5
 ---
 
 # DRY-SOLID Audit Command
@@ -14,10 +15,11 @@ Perform a comprehensive audit of the specified module against DRY-SOLID principl
 **Before ANY audit work, you MUST read these rule files:**
 
 1. Read `.cursor/rules/dry-solid-principles.mdc` - **Primary reference** for all violations
-2. Read `.cursor/rules/no-defensive-coding.mdc` - Defensive patterns to flag
-3. Read `.cursor/rules/async-consistency.mdc` - Async/sync violations
-4. Read `.cursor/rules/no-hardcoded-values.mdc` - Magic number violations
-5. Read `.cursor/rules/type-hints-required.mdc` - Type hint requirements
+2. Read `.cursor/rules/composition-over-inheritance.mdc` - **Inheritance anti-patterns**
+3. Read `.cursor/rules/no-defensive-coding.mdc` - Defensive patterns to flag
+4. Read `.cursor/rules/async-consistency.mdc` - Async/sync violations
+5. Read `.cursor/rules/no-hardcoded-values.mdc` - Magic number violations
+6. Read `.cursor/rules/type-hints-required.mdc` - Type hint requirements
 
 **Use the Read tool to load each file NOW. Do not proceed until done.**
 
@@ -89,6 +91,34 @@ SEARCH FOR:
 REPORT: File path, violation type, specific code pattern
 ```
 
+### Agent 5: Inheritance Anti-Patterns
+```
+TASK: Find inheritance violations - prefer composition
+
+MANDATORY - READ THESE FIRST:
+- .cursor/rules/composition-over-inheritance.mdc
+
+SEARCH FOR:
+- Class hierarchies more than 2 levels deep (A -> B -> C)
+- Mixin classes (class Foo(MixinA, MixinB))
+- Inheritance used just for code reuse (not true IS-A)
+- Methods that just call super().method() with minor changes
+- isinstance() checks to determine behavior
+- Protected methods (_method) being overridden in subclasses
+
+PATTERNS TO FLAG:
+- class Child(Parent): where Child overrides most Parent methods
+- class Service(DatabaseMixin, LoggingMixin, CacheMixin)
+- Deep hierarchies: BaseProcessor -> EnhancedProcessor -> SpecialProcessor
+
+REPORT: 
+- File path
+- Class name and what it inherits from
+- Depth of hierarchy
+- Why it should be composition instead
+- Proposed fix (inject dependency instead of inherit)
+```
+
 ### Agent 4: Configuration Violations
 ```
 TASK: Find hardcoded values and async issues
@@ -122,6 +152,7 @@ Wait for all agents to complete. Compile findings.
 | **LSP** | Subtype can't substitute parent | NotImplementedError in override |
 | **ISP** | Interface too broad | Unused methods in implementors |
 | **DIP** | Depends on concretions | Direct `Class()` instead of injection |
+| **Inheritance** | Using inheritance for code reuse | >2 level hierarchy, mixins, overrides |
 | **Defensive** | Unnecessary error handling | try/except on required imports |
 | **Hardcoded** | Magic values in code | Numbers, URLs, timeouts inline |
 | **Async** | Blocking in async | sync HTTP/DB/sleep in async fn |

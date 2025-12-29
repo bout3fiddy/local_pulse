@@ -9,22 +9,22 @@ This single implementation replaces ~470 lines of duplicated code.
 
 import json
 import logging
-import re
 from datetime import datetime
 from typing import Any, Optional
 
 import asyncpg
 
+from apps.enrichment.repositories.base_repository import BaseRepository
 from apps.enrichment.utils.date_parser import (
     parse_event_datetime,
     parse_event_datetimes,
 )
-from apps.enrichment.utils.pricing_utils import normalize_pricing
+from apps.enrichment.utils.pricing_utils import parse_raw_pricing
 
 logger = logging.getLogger(__name__)
 
 
-class EventRepository:
+class EventRepository(BaseRepository):
     """
     Repository for event database operations.
 
@@ -36,14 +36,7 @@ class EventRepository:
     - Series linking
     """
 
-    def __init__(self, db_pool: asyncpg.Pool):
-        """
-        Initialize repository with database pool.
-
-        @param db_pool: Database connection pool
-        @type db_pool: asyncpg.Pool
-        """
-        self.db_pool = db_pool
+    # Inherits __init__ from BaseRepository
 
     async def store_events(
         self,
@@ -90,10 +83,9 @@ class EventRepository:
                 await self._insert_event(conn, poster_id, event, existing_series)
 
         # Count total records created
-        async with self.db_pool.acquire() as conn:
-            count = await conn.fetchval(
-                "SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id
-            )
+        count = await self.fetch_value(
+            "SELECT COUNT(*) FROM events WHERE poster_id = $1", poster_id
+        )
 
         logger.info(
             f"Stored {count} event record(s) for poster_id={poster_id} "
@@ -261,54 +253,7 @@ class EventRepository:
         return parse_event_datetimes(event, primary_datetime)
 
     def _normalize_pricing(self, pricing: Any) -> dict[str, Any]:
-        """
-        Normalize pricing to a consistent dict format.
-
-        Handles string, list, and dict inputs.
-
-        @param pricing: Raw pricing data
-        @return: Normalized pricing dict
-        """
-        if isinstance(pricing, str):
-            return {"details": pricing}
-
-        if isinstance(pricing, list):
-            prices = []
-            for price_str in pricing:
-                if isinstance(price_str, str):
-                    match = re.search(r"([€$£]?)\s*(\d+\.?\d*)", price_str)
-                    if match:
-                        prices.append(float(match.group(2)))
-
-            if prices:
-                currency_map = {"€": "EUR", "$": "USD", "£": "GBP"}
-                currency_symbol = re.search(r"([€$£])", pricing[0] if pricing else "€")
-                currency = currency_map.get(
-                    currency_symbol.group(1) if currency_symbol else "€", "EUR"
-                )
-
-                if len(prices) == 1:
-                    result = {
-                        "amount": prices[0],
-                        "currency": currency,
-                        "details": " | ".join(str(p) for p in pricing),
-                    }
-                else:
-                    result = {
-                        "min": min(prices),
-                        "max": max(prices),
-                        "currency": currency,
-                        "details": " | ".join(str(p) for p in pricing),
-                    }
-            else:
-                result = {"details": " | ".join(str(p) for p in pricing)}
-
-            return normalize_pricing(result)
-
-        if isinstance(pricing, dict):
-            return normalize_pricing(pricing)
-
-        return {}
+        return parse_raw_pricing(pricing)
 
     async def link_events_to_series(
         self,

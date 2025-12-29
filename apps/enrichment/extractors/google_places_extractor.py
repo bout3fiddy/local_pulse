@@ -62,7 +62,13 @@ from apps.enrichment.extractors.base_extractor import (
 )
 from apps.enrichment.utils.cost_calculator import APIProvider, CostCalculationError
 from apps.enrichment.utils.embed_url_generator import LocationEmbedGenerator
-from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
+from apps.shared.constants import (
+    GOOGLE_PLACES_API_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+    HTTP_OK,
+    MIN_ARGS_WITH_OPTION,
+)
 
 # Load environment variables
 load_dotenv()
@@ -72,7 +78,6 @@ logger = logging.getLogger(__name__)
 
 # Constants
 GOOGLE_PLACES_BASE_URL = "https://places.googleapis.com/v1/places:searchText"
-DEFAULT_TIMEOUT_SECONDS = 15.0
 # Comprehensive field mask for maximum information
 DEFAULT_FIELD_MASK = (
     "places.displayName,"
@@ -101,7 +106,6 @@ DEFAULT_FIELD_MASK = (
     "places.plusCode,"
     "places.addressComponents"
 )
-DEFAULT_MAX_RESULTS = 20
 
 
 class GooglePlacesExtractorError(Exception):
@@ -131,7 +135,9 @@ class GooglePlacesExtractor(BaseAPIExtractor):
     into structured place data for downstream processing.
     """
 
-    def __init__(self, api_key: Optional[str] = None, timeout: float = DEFAULT_TIMEOUT_SECONDS):
+    def __init__(
+        self, api_key: Optional[str] = None, timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+    ):
         """
         Initialize Google Places extractor.
 
@@ -170,7 +176,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
     def search_places(
         self,
         query: str,
-        max_results: int = DEFAULT_MAX_RESULTS,
+        max_results: int = GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         *,
         include_only_open: bool = False,
@@ -318,7 +324,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
         """
         payload = {
             "textQuery": query,
-            "maxResultCount": min(max_results, 20),  # API maximum
+            "maxResultCount": min(max_results, GOOGLE_PLACES_API_MAX_RESULTS),
         }
 
         # Only add regionCode if provided (for location biasing)

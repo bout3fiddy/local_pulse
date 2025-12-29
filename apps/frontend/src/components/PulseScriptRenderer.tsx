@@ -1,4 +1,5 @@
 import { createMemo, onMount, onCleanup } from 'solid-js';
+import DOMPurify from 'dompurify';
 import { renderDocument } from '@/lib/pulse-script/interpreter';
 
 interface PulseScriptRendererProps {
@@ -17,7 +18,31 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return '';
-    return renderDocument(props.markdown);
+    const rawHtml = renderDocument(props.markdown);
+    // Sanitize HTML to prevent XSS attacks (defense in depth)
+    // Server-side sanitization happens before storage, but marked.parse()
+    // can create new HTML from markdown syntax, requiring client-side sanitization
+    return DOMPurify.sanitize(rawHtml, {
+      USE_PROFILES: { html: true },
+      ALLOWED_TAGS: [
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'div', 'span',
+        'ul', 'ol', 'li',
+        'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'code', 'pre', 'blockquote',
+        'a', 'img',
+        'table', 'thead', 'tbody', 'tr', 'th', 'td',
+        'iframe',
+      ],
+      ALLOWED_ATTR: [
+        'class', 'id', 'title', 'href', 'target', 'rel',
+        'data-entity-type', 'data-entity-name',
+        'src', 'alt', 'width', 'height', 'loading',
+        'style', 'data-origin', 'data-field',
+        'colspan', 'rowspan',
+        'allow', 'allowfullscreen', 'frameborder',
+      ],
+      ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+      ADD_ATTR: ['target'],
+    });
   });
 
   onMount(() => {

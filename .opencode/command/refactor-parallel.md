@@ -1,291 +1,108 @@
 ---
-description: Parallel refactoring - spawn agents for concurrent work
-argument-hint: "ingestion | enrichment [max_concurrent]"
+description: Process multiple refactoring items in one session (batch mode)
+argument-hint: "ingestion | enrichment [batch_size]"
 ---
 
-# Parallel DRY-SOLID Refactoring
+# Batch DRY-SOLID Refactoring
 
-Spawn multiple background agents to refactor items concurrently.
+Process multiple refactoring items sequentially in ONE session. No background agents.
+
+This is just `/refactor-loop` repeated N times in a single invocation.
 
 ---
 
-## Step 0: MANDATORY - Load Rules First
+## Step 0: Load Rules (MANDATORY)
 
-**Read these rule files NOW before any other action:**
-
+Read these files first:
 1. `.cursor/rules/dry-solid-principles.mdc`
-2. `.cursor/rules/no-defensive-coding.mdc`
-3. `.cursor/rules/no-hardcoded-values.mdc`
+2. `.cursor/rules/composition-over-inheritance.mdc`
+3. `.cursor/rules/no-defensive-coding.mdc`
+4. `.cursor/rules/no-hardcoded-values.mdc`
 
 ---
 
 ## Step 1: Parse Arguments & Load Doc
 
 - Arg 1: Module (`ingestion` or `enrichment`, default: `enrichment`)
-- Arg 2: Max concurrent agents (default: 3)
+- Arg 2: Batch size - number of items to process (default: 3)
 
 Load the refactor doc:
-- `ingestion` → `docs/refactor-ingestion-shared.md`
-- `enrichment` → `docs/refactor-enrichment.md`
+- `ingestion` -> `docs/refactor-ingestion-shared.md`
+- `enrichment` -> `docs/refactor-enrichment.md`
 
 ---
 
-## Step 2: Identify Parallelizable Items
+## Step 2: Get Pending Items
 
-Read the doc and extract all `[ ]` (pending) items.
+Parse all `[ ]` (pending) items from the doc.
 
-### Conflict Detection
+Order by:
+1. Priority: 🔴 Critical > 🟠 High > 🟡 Medium > 🟢 Low
+2. Dependencies: Base classes before subclasses, utilities before services
 
-Group items by the files they touch. Items that touch the SAME file cannot run in parallel.
-
-```
-Example:
-- Item 1: combined_processor.py (SRP) ─┐
-- Item 2: combined_processor.py (OCP) ─┼── CONFLICT GROUP A (sequential)
-- Item 3: combined_processor.py (DIP) ─┘
-- Item 4: spotify_extractor.py ──────── INDEPENDENT (can parallelize)
-- Item 5: google_places_extractor.py ── INDEPENDENT (can parallelize)
-- Item 6: event_repository.py ───────── INDEPENDENT (can parallelize)
-```
-
-### Selection Strategy
-
-1. Pick items from DIFFERENT files first (true parallelism)
-2. Prioritize by: 🔴 Critical > 🟠 High > 🟡 Medium > 🟢 Low
-3. Limit to max_concurrent agents
+Select up to N items where N = batch_size.
 
 ---
 
-## Step 3: Spawn Background Agents
+## Step 3: Process Each Item Sequentially
 
-For each selected item, spawn a background agent using `background_task`:
+For each selected item, do the full refactor cycle:
 
-```python
-background_task(
-    agent="general",
-    description=f"Refactor: {item_name}",
-    prompt=REFACTOR_AGENT_PROMPT.format(
-        item=item_details,
-        file_path=file_path,
-        violation_type=violation,
-        proposed_change=proposed_change,
-        test_proposal=test_proposal
-    )
-)
-```
+### For Item 1:
+1. Read the target file
+2. Understand the violation
+3. Implement the fix (minimal changes)
+4. Add tests
+5. Run `lsp_diagnostics` - must be clean
+6. Update doc: `[ ]` → `[x]`
 
-### REFACTOR_AGENT_PROMPT (use this exactly):
+### For Item 2:
+(same steps)
 
-```
-# Refactoring Task: {item_name}
+### For Item 3:
+(same steps)
 
-You are a background refactoring agent. Complete this single refactoring task.
+... continue until batch complete or error.
 
 ---
 
-## MANDATORY FIRST STEP - Read Rules
+## Step 4: Verify All Changes
 
-Before ANY code changes, you MUST read these files using the Read tool:
-
-1. .cursor/rules/dry-solid-principles.mdc - REQUIRED
-2. .cursor/rules/no-defensive-coding.mdc - REQUIRED
-3. .cursor/rules/no-hardcoded-values.mdc - REQUIRED
-
-These define what good code looks like. Do not proceed until you have read them.
-
----
-
-## Your Task
-
-| Attribute | Value |
-|-----------|-------|
-| File | {file_path} |
-| Violation | {violation_type} |
-| Problem | {problem_description} |
-| Proposed Change | {proposed_change} |
-
----
-
-## Instructions
-
-### 1. Read the Target File
-Use Read tool to load `{file_path}` completely.
-
-### 2. Understand the Violation
-Based on the rules you read, identify exactly what violates the principle.
-
-### 3. Implement the Fix
-- Apply the patterns from dry-solid-principles.mdc
-- Make MINIMAL changes - only fix this specific violation
-- Do NOT refactor unrelated code
-- Match existing code style and patterns
-
-### 4. Add Tests (MANDATORY)
-
-You MUST add tests. Follow these rules:
-
-**DO test:**
-- Business logic behavior
-- Edge cases (empty, null, boundaries)
-- Error conditions
-
-**DO NOT test:**
-- Private methods directly
-- Implementation details / internal state
-- Exact mock call counts
-- Trivial getters/setters
-
-Place tests in: `tests/test_{module_name}.py`
-
-### 5. Verify
-Run: `lsp_diagnostics` on all files you changed
-
-### 6. Report Back
-
-Return a JSON report:
-
-```json
-{{
-  "item": "{item_name}",
-  "status": "success" | "failed" | "blocked",
-  "files_changed": ["path/to/file.py", ...],
-  "tests_added": ["test_function_name", ...],
-  "loc_impact": "+/-N lines",
-  "notes": "Any issues or observations",
-  "new_violations_found": []
-}}
-```
-
----
-
-## Hard Rules
-
-1. READ THE RULES FIRST - Non-negotiable
-2. ONE ITEM ONLY - Do not touch other violations
-3. TESTS REQUIRED - No exceptions
-4. MINIMAL CHANGES - Only fix what's assigned
-5. REPORT JSON - Must return structured report
-```
-
----
-
-## Step 4: Monitor Progress
-
-Track spawned agents:
-
-```
-| Task ID | Item | Status |
-|---------|------|--------|
-| task_1  | spotify_extractor DRY | running |
-| task_2  | google_places_extractor DRY | running |
-| task_3  | event_repository SRP | running |
-```
-
-Use `background_output(task_id=...)` to check completion.
-
----
-
-## Step 5: Collect Results
-
-When all agents complete (or timeout after 10 minutes):
-
-1. Collect JSON reports from each agent
-2. Parse success/failure status
-3. Note any conflicts or issues
-
----
-
-## Step 6: Update the Doc
-
-For each successful refactor:
-1. Change `[ ]` to `[x]}` for that item
-2. Add completion note with date
-3. Add any new violations agents discovered
-
-For failed/blocked items:
-1. Keep `[ ]` 
-2. Add note about what went wrong
-
-Update Executive Summary metrics.
-
----
-
-## Step 7: Run Integration Verification
-
-After all agents complete:
+After processing all items:
 
 ```bash
-poetry run pytest tests/ -x -q --tb=short
+lsp_diagnostics on all changed files
 ```
 
-If tests fail, note which agent's changes caused it.
+If any diagnostics fail, fix before proceeding.
 
 ---
 
-## Step 8: Report Summary
+## Step 5: Report Summary
 
 ```
-## Parallel Refactoring Complete
+## Batch Refactoring Complete
 
-**Module**: {module}
-**Agents Spawned**: {count}
-**Successful**: {success_count}
-**Failed**: {failed_count}
-**Blocked**: {blocked_count}
+**Module**: enrichment
+**Items Processed**: 3
+**Successful**: 3
+**Failed**: 0
 
-### Results:
-| Item | Status | Files Changed | Tests Added |
-|------|--------|---------------|-------------|
-| ... | ✅/❌/⚠️ | ... | ... |
+### Completed This Batch:
+1. ✅ venue_resolver.py SRP - Extracted VenueFinder
+2. ✅ enrichment_service.py DRY - Unified stage execution  
+3. ✅ pre_enrichment.py DIP - Added dependency injection
 
-**Total LOC Impact**: {sum}
-**Remaining Items**: {count}
-**Test Suite**: ✅ Passing / ❌ Failing
-
-### New Violations Discovered:
-[List any new issues found during refactoring]
+**Remaining Items**: 9
+**Next Batch**: Run again to continue
 ```
 
 ---
 
-## Conflict Handling
+## Key Points
 
-If two items MUST touch the same file:
-
-1. **Option A**: Run them sequentially (agent 1 finishes, then agent 2)
-2. **Option B**: Assign to single agent as combined task
-3. **Option C**: Skip the conflicting item for this iteration
-
-Default: Option A (sequential for same-file items)
-
----
-
-## Example Execution
-
-```
-Module: enrichment
-Max Concurrent: 3
-Pending Items: 8
-
-Conflict Analysis:
-- pre_enrichment.py: 1 item (can parallelize)
-- spotify_extractor.py: 1 item (can parallelize)  
-- google_places_extractor.py: 1 item (can parallelize)
-- deep_enrichment.py: 1 item (can parallelize)
-- cost_calculator.py: 1 item (can parallelize)
-
-Spawning 3 agents for first batch:
-- Agent 1: pre_enrichment.py SRP
-- Agent 2: spotify_extractor.py DRY
-- Agent 3: deep_enrichment.py SRP
-
-[Wait for completion...]
-
-Spawning 2 agents for second batch:
-- Agent 4: google_places_extractor.py DRY
-- Agent 5: cost_calculator.py SRP
-
-[Wait for completion...]
-
-All done. 5 items refactored, 3 remaining.
-```
+1. **No background agents** - Everything runs in main session
+2. **Sequential processing** - One item at a time, fully complete before next
+3. **Immediate doc updates** - Mark `[x]` after each item
+4. **Stop on failure** - If one item fails, stop and report
+5. **Dependency order** - Process foundations before dependents

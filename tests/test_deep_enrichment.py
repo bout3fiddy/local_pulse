@@ -11,16 +11,24 @@ Test Coverage:
     - LLM-based country code extraction (no hardcoded lists)
     - LLM-as-judge filler text detection
     - Full pipeline integration
+    - DIP: Provider registry injection
+    - OCP: Extensible provider registration
 """
 
 import json
 from datetime import datetime, timedelta
+from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from apps.enrichment.protocols import (
+    EnrichmentData,
+    EnrichmentProviderProtocol,
+    EnrichmentProviderRegistry,
+)
 
 
 @pytest.fixture
@@ -597,3 +605,217 @@ class TestKnownUrlsPassthrough:
                 == "https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb"
             )
             assert result["spotify"].get("source") != "user_provided"
+
+
+class TestEnrichmentProviderRegistry:
+    """Test EnrichmentProviderRegistry for OCP compliance."""
+
+    def test_empty_registry_returns_no_providers(self):
+        """Empty registry returns empty list for any entity type."""
+        registry = EnrichmentProviderRegistry()
+
+        assert len(registry) == 0
+        assert registry.get_providers_for("musical_performer") == []
+        assert registry.get_all_providers() == []
+
+    def test_register_provider_adds_to_registry(self):
+        """Registering a provider adds it to the registry."""
+        registry = EnrichmentProviderRegistry()
+        mock_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        mock_provider.provider_name = "test_provider"
+        mock_provider.can_enrich.return_value = True
+
+        registry.register(mock_provider)
+
+        assert len(registry) == 1
+        assert mock_provider in registry.get_all_providers()
+
+    def test_get_providers_for_filters_by_entity_type(self):
+        """Only returns providers that can handle the entity type."""
+        registry = EnrichmentProviderRegistry()
+
+        music_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        music_provider.provider_name = "music_provider"
+        music_provider.can_enrich.side_effect = lambda t: t == "musical_performer"
+
+        venue_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        venue_provider.provider_name = "venue_provider"
+        venue_provider.can_enrich.side_effect = lambda t: t == "venue"
+
+        registry.register(music_provider)
+        registry.register(venue_provider)
+
+        music_providers = registry.get_providers_for("musical_performer")
+        venue_providers = registry.get_providers_for("venue")
+
+        assert len(music_providers) == 1
+        assert music_providers[0] == music_provider
+        assert len(venue_providers) == 1
+        assert venue_providers[0] == venue_provider
+
+    def test_registry_is_truthy_when_has_providers(self):
+        """Registry bool() returns True when providers registered."""
+        registry = EnrichmentProviderRegistry()
+        assert not registry
+
+        mock_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        registry.register(mock_provider)
+        assert registry
+
+
+class TestDIPProviderInjection:
+    """Test Dependency Inversion Principle for provider injection."""
+
+    def test_accepts_injected_provider_registry(self, mock_db_pool, mock_config):
+        """Processor accepts injected provider registry (DIP)."""
+        registry = EnrichmentProviderRegistry()
+        mock_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        mock_provider.provider_name = "custom_provider"
+        mock_provider.can_enrich.return_value = True
+        registry.register(mock_provider)
+
+        processor = DeepEnrichmentProcessor(
+            mock_db_pool, mock_config, provider_registry=registry
+        )
+
+        assert processor._provider_registry is registry
+        assert len(processor._provider_registry) == 1
+
+    def test_creates_default_registry_when_none_injected(self, mock_db_pool, mock_config):
+        """Processor creates default registry when none injected."""
+        processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+        assert processor._provider_registry is not None
+        assert isinstance(processor._provider_registry, EnrichmentProviderRegistry)
+
+    def test_default_registry_includes_spotify_when_configured(self, mock_db_pool, mock_config):
+        """Default registry includes Spotify when credentials configured."""
+        mock_config.spotify_client_id = "test_id"
+        mock_config.spotify_client_secret = "test_secret"
+
+        with patch(
+            "apps.enrichment.deep_enrichment.SpotifyExtractor"
+        ) as MockSpotifyExtractor:
+            mock_spotify = MagicMock()
+            MockSpotifyExtractor.return_value = mock_spotify
+
+            processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
+
+            assert len(processor._provider_registry) == 1
+            providers = processor._provider_registry.get_providers_for("musical_performer")
+            assert len(providers) == 1
+            assert providers[0].provider_name == "spotify"
+
+    @pytest.mark.asyncio
+    async def test_run_enrichment_uses_registry_providers(self, mock_db_pool, mock_config):
+        """_run_enrichment_providers iterates over registry providers."""
+        registry = EnrichmentProviderRegistry()
+
+        mock_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        mock_provider.provider_name = "spotify"
+        mock_provider.can_enrich.return_value = True
+        mock_provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="Test artist",
+                provider_data={"url": "https://spotify.com/artist/123"},
+                provider_name="spotify",
+            )
+        )
+        registry.register(mock_provider)
+
+        processor = DeepEnrichmentProcessor(
+            mock_db_pool, mock_config, provider_registry=registry
+        )
+
+        entity = {"name": "Test Artist", "entity_type": "musical_performer"}
+        result = await processor._run_enrichment_providers(entity, region="global")
+
+        mock_provider.enrich.assert_called_once()
+        assert result["spotify"]["url"] == "https://spotify.com/artist/123"
+
+    @pytest.mark.asyncio
+    async def test_provider_failure_does_not_crash_enrichment(self, mock_db_pool, mock_config):
+        """Provider exceptions are logged but don't crash enrichment."""
+        registry = EnrichmentProviderRegistry()
+
+        failing_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        failing_provider.provider_name = "failing"
+        failing_provider.can_enrich.return_value = True
+        failing_provider.enrich = AsyncMock(side_effect=Exception("Provider error"))
+        registry.register(failing_provider)
+
+        processor = DeepEnrichmentProcessor(
+            mock_db_pool, mock_config, provider_registry=registry
+        )
+
+        entity = {"name": "Test", "entity_type": "musical_performer"}
+        result = await processor._run_enrichment_providers(entity, region="global")
+
+        # Should return empty enriched data, not raise
+        assert result["spotify"] == {}
+        assert result["description"] == ""
+
+
+class TestOCPProviderExtensibility:
+    """Test Open/Closed Principle - adding providers without modifying code."""
+
+    @pytest.mark.asyncio
+    async def test_multiple_providers_can_coexist(self, mock_db_pool, mock_config):
+        """Multiple providers can be registered and used together."""
+        registry = EnrichmentProviderRegistry()
+
+        spotify_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        spotify_provider.provider_name = "spotify"
+        spotify_provider.can_enrich.return_value = True
+        spotify_provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="",
+                provider_data={"url": "https://spotify.com/artist/123"},
+                provider_name="spotify",
+            )
+        )
+
+        # Simulate future bandcamp provider
+        bandcamp_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        bandcamp_provider.provider_name = "bandcamp"
+        bandcamp_provider.can_enrich.return_value = True
+        bandcamp_provider.enrich = AsyncMock(
+            return_value=EnrichmentData(
+                description="",
+                provider_data={"url": "https://artist.bandcamp.com"},
+                provider_name="bandcamp",
+            )
+        )
+
+        registry.register(spotify_provider)
+        registry.register(bandcamp_provider)
+
+        processor = DeepEnrichmentProcessor(
+            mock_db_pool, mock_config, provider_registry=registry
+        )
+
+        entity = {"name": "Test", "entity_type": "musical_performer"}
+        result = await processor._run_enrichment_providers(entity, region="global")
+
+        spotify_provider.enrich.assert_called_once()
+        bandcamp_provider.enrich.assert_called_once()
+        assert result["spotify"]["url"] == "https://spotify.com/artist/123"
+        assert result["social_media"]["bandcamp"]["url"] == "https://artist.bandcamp.com"
+
+    def test_new_provider_can_be_added_at_runtime(self, mock_db_pool, mock_config):
+        """New providers can be registered after processor creation."""
+        registry = EnrichmentProviderRegistry()
+        processor = DeepEnrichmentProcessor(
+            mock_db_pool, mock_config, provider_registry=registry
+        )
+
+        assert len(processor._provider_registry) == 0
+
+        # Simulate adding a new provider at runtime
+        new_provider = MagicMock(spec=EnrichmentProviderProtocol)
+        new_provider.provider_name = "new_service"
+        new_provider.can_enrich.return_value = True
+        processor._provider_registry.register(new_provider)
+
+        assert len(processor._provider_registry) == 1
+        assert processor._provider_registry.get_providers_for("any_type")[0] == new_provider

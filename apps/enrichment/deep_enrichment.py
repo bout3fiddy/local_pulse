@@ -4,7 +4,7 @@ Deep Enrichment Processor - Stage 3 of the 3-Stage Pipeline (Entity Enrichment)
 Purpose:
     Enriches the Top 5 entities (ranked by vision's importance_score) with:
     - Entity cache lookup (enrich once, never more)
-    - Spotify enrichment (for musical entities)
+    - Extensible provider-based enrichment (Spotify, future providers)
     - Quality filtering (LLM-as-judge approach)
 
     This stage adds Spotify embeds and artist metadata to entities.
@@ -15,7 +15,7 @@ Architecture:
     1. Load vision data (entities with importance_score)
     2. Filter out venues (handled by Google Places in Stage 2)
     3. Sort by importance_score, take top 5
-    4. For each entity: check cache → enrich if miss → store to cache
+    4. For each entity: check cache → enrich via providers if miss → store to cache
     5. Append enrichment data to context_document
     6. Store enriched entities to database
 
@@ -25,6 +25,8 @@ Design Decisions:
     - Context document is updated with enrichment sections for compiler
     - No external web search (removed Exa - cost savings, signal-to-noise)
     - Extends BaseEnrichmentProcessor for DRY compliance
+    - DIP: Accepts EnrichmentProviderRegistry via constructor for testability
+    - OCP: New providers can be added without modifying this file
 """
 
 import json
@@ -38,8 +40,10 @@ from apps.enrichment.config import WorkerConfig
 from apps.enrichment.context import append_spotify_section
 from apps.enrichment.core.base_processor import BaseEnrichmentProcessor
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
+from apps.enrichment.protocols import EnrichmentProviderRegistry
 from apps.enrichment.services.entity_cache import EntityCache
 from apps.enrichment.services.entity_validator import EntityValidator
+from apps.enrichment.services.spotify_provider import SpotifyEnrichmentProvider
 from apps.shared.constants import MIN_MEANINGFUL_DESCRIPTION_LENGTH
 from apps.shared.entity_types import EntityType
 
@@ -75,33 +79,107 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
     Enriches Top 5 entities with caching and quality filtering.
     Extends BaseEnrichmentProcessor for common initialization and process flow.
+
+    Design Principles:
+        - DIP: Accepts EnrichmentProviderRegistry via constructor for testability
+        - OCP: New providers can be added to registry without modifying this class
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+        *,
+        provider_registry: EnrichmentProviderRegistry | None = None,
+        entity_cache: EntityCache | None = None,
+        entity_validator: EntityValidator | None = None,
+    ):
         """
-        Initialize deep enrichment processor.
+        Initialize deep enrichment processor with dependency injection.
+
+        DIP: All dependencies can be injected for testability and flexibility.
+        If not provided, creates default implementations for backward compatibility.
 
         @param db_pool: Database connection pool
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
+        @param provider_registry: Optional provider registry (DIP)
+        @type provider_registry: EnrichmentProviderRegistry | None
+        @param entity_cache: Optional entity cache service (DIP)
+        @type entity_cache: EntityCache | None
+        @param entity_validator: Optional entity validator (DIP)
+        @type entity_validator: EntityValidator | None
         """
         super().__init__(db_pool, config)
 
-        self.entity_cache = EntityCache(db_pool, config.entity_cache_ttl_days)
-        self.entity_validator = EntityValidator()
+        # DIP: Accept injected dependencies or create defaults
+        self.entity_cache = entity_cache or EntityCache(db_pool, config.entity_cache_ttl_days)
+        self.entity_validator = entity_validator or EntityValidator()
 
-        self.spotify_extractor = None
+        # DIP + OCP: Use injected registry or create default with Spotify
+        if provider_registry is not None:
+            self._provider_registry = provider_registry
+        else:
+            self._provider_registry = self._create_default_registry(config)
+
+        # Keep spotify_extractor reference for backward compatibility with tests
+        # that directly access it (will be deprecated)
+        self.spotify_extractor = self._get_spotify_extractor_from_registry()
+
+        provider_names = [p.provider_name for p in self._provider_registry.get_all_providers()]
+        logger.info("🚀 Entity Enrichment Processor initialized")
+        logger.info(f"   Providers: {', '.join(provider_names) if provider_names else 'none'}")
+
+    def _create_default_registry(self, config: WorkerConfig) -> EnrichmentProviderRegistry:
+        """
+        Create default provider registry based on config.
+
+        OCP: New providers can be added here without modifying other methods.
+
+        @param config: Worker configuration with API credentials
+        @type config: WorkerConfig
+        @return: Registry with available providers
+        @rtype: EnrichmentProviderRegistry
+        """
+        registry = EnrichmentProviderRegistry()
+
+        # Register Spotify provider if credentials available
         if config.spotify_client_id and config.spotify_client_secret:
             try:
-                self.spotify_extractor = SpotifyExtractor(
-                    client_id=config.spotify_client_id, client_secret=config.spotify_client_secret
+                extractor = SpotifyExtractor(
+                    client_id=config.spotify_client_id,
+                    client_secret=config.spotify_client_secret,
                 )
+                provider = SpotifyEnrichmentProvider(
+                    spotify_extractor=extractor,
+                    entity_validator=self.entity_validator,
+                )
+                registry.register(provider)
+                logger.info("   Registered Spotify provider")
             except Exception as e:
-                logger.warning(f"Spotify not available: {e}")
+                logger.warning(f"   Spotify not available: {e}")
 
-        logger.info("🚀 Entity Enrichment Processor initialized")
-        logger.info(f"   Spotify: {'✅' if self.spotify_extractor else '❌'}")
+        # OCP: Future providers can be added here:
+        # if config.bandcamp_api_key:
+        #     registry.register(BandcampEnrichmentProvider(...))
+
+        return registry
+
+    def _get_spotify_extractor_from_registry(self) -> SpotifyExtractor | None:
+        """
+        Get SpotifyExtractor from registry for backward compatibility.
+
+        This exists for tests that directly access self.spotify_extractor.
+        Prefer using the provider registry pattern instead.
+
+        @return: SpotifyExtractor instance or None
+        @rtype: SpotifyExtractor | None
+        """
+        for provider in self._provider_registry.get_all_providers():
+            if isinstance(provider, SpotifyEnrichmentProvider):
+                return provider._extractor
+        return None
 
     @property
     def stage_name(self) -> str:
@@ -572,7 +650,10 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         search_context: str = "",  # noqa: ARG002
     ) -> dict[str, Any]:
         """
-        Run enrichment providers (Spotify only - web search removed for cost savings).
+        Run enrichment providers using the registry pattern (OCP compliance).
+
+        OCP: New providers can be added to the registry without modifying this method.
+        The method iterates over all registered providers that can handle the entity type.
 
         @param entity: Entity to enrich
         @type entity: Dict[str, Any]
@@ -581,111 +662,39 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @return: Enriched data dict
         @rtype: Dict[str, Any]
         """
-        entity_name = entity["name"]
-        entity_type = entity["entity_type"]
+        entity_type = entity.get("entity_type", "")
 
         enriched = {"description": "", "spotify": {}, "social_media": {}, "google_places": {}}
 
-        # Spotify for musical entities
-        normalized_type = EntityType.normalize(entity_type)
-        if normalized_type.is_musical and self.spotify_extractor:
-            known_spotify_url = entity.get("known_urls", {}).get("spotify")
-            if known_spotify_url:
-                if self.entity_validator.is_valid_spotify_artist_url(known_spotify_url):
-                    enriched["spotify"] = {"url": known_spotify_url, "source": "user_provided"}
-                    logger.info(f"     🎵 Spotify (user-provided): {known_spotify_url}")
-                    return enriched
-                else:
-                    logger.warning(
-                        f"     ⚠️  Invalid Spotify URL rejected (LLM hallucination?): "
-                        f"{known_spotify_url} - falling back to API search"
-                    )
-                    # Don't return - fall through to API search
+        # OCP: Get all providers that can handle this entity type
+        providers = self._provider_registry.get_providers_for(entity_type)
 
+        for provider in providers:
             try:
-                artists = self.spotify_extractor.search_artists(
-                    entity_name, limit=5, poster_id=poster_id, run_id=run_id, stage=stage
+                result = await provider.enrich(
+                    entity,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
                 )
-                if artists:
-                    # Find best match (exact match preferred)
-                    best_artist = None
-                    entity_name_lower = entity_name.lower().strip()
 
-                    for artist in artists:
-                        artist_name = artist.get("name", "").lower().strip()
-                        if artist_name == entity_name_lower:
-                            best_artist = artist
-                            break
+                if result is not None:
+                    # Map provider results to enriched data structure
+                    if result.provider_name == "spotify":
+                        enriched["spotify"] = result.provider_data
+                    elif result.provider_name == "bandcamp":
+                        # Future: bandcamp provider
+                        enriched["social_media"]["bandcamp"] = result.provider_data
+                    elif result.provider_name == "soundcloud":
+                        # Future: soundcloud provider
+                        enriched["social_media"]["soundcloud"] = result.provider_data
+                    # OCP: New providers can add their data here without modifying this code
 
-                    if not best_artist:
-                        best_artist = artists[0]
+                    if result.description:
+                        enriched["description"] = result.description
 
-                    artist_id = best_artist.get("id", "")
-                    if artist_id:
-                        # Fetch full artist details including top tracks for validation
-                        try:
-                            artist_details = self.spotify_extractor.get_artist_details(
-                                artist_id=artist_id,
-                                include_top_tracks=True,
-                                max_tracks=3,
-                                poster_id=poster_id,
-                                run_id=run_id,
-                                stage=stage,
-                            )
-
-                            # Build Spotify data structure
-                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
-                            spotify_data = {
-                                "url": spotify_url,
-                                "uri": best_artist.get("uri", ""),
-                                "genres": best_artist.get("genres", []),
-                                "followers": artist_details.get("followers", {}).get("total", 0),
-                                "popularity": artist_details.get("popularity", 0),
-                                "name": best_artist.get("name", entity_name),
-                                "top_tracks": artist_details.get("top_tracks", {}).get(
-                                    "tracks", []
-                                ),
-                                "albums": artist_details.get("albums", {}).get("items", []),
-                            }
-
-                            # Validate profile has meaningful content
-                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
-                                enriched["spotify"] = spotify_data
-                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
-                            else:
-                                logger.warning(
-                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
-                                    f"(followers: {spotify_data.get('followers', 0)}, "
-                                    f"popularity: {spotify_data.get('popularity', 0)}, "
-                                    f"tracks: {len(spotify_data.get('top_tracks', []))}, "
-                                    f"albums: {len(spotify_data.get('albums', []))})"
-                                )
-                        except Exception as e:
-                            logger.warning(
-                                f"     ⚠️  Failed to fetch Spotify details for validation: {e}"
-                            )
-                            # Fallback: use basic data and validate
-                            spotify_url = f"https://open.spotify.com/artist/{artist_id}"
-                            spotify_data = {
-                                "url": spotify_url,
-                                "uri": best_artist.get("uri", ""),
-                                "genres": best_artist.get("genres", []),
-                                "followers": best_artist.get("followers", {}).get("total", 0),
-                                "popularity": best_artist.get("popularity", 0),
-                                "name": best_artist.get("name", entity_name),
-                            }
-
-                            if self.spotify_extractor.is_spotify_profile_valid(spotify_data):
-                                enriched["spotify"] = spotify_data
-                                logger.info(f"     🎵 Spotify: {best_artist.get('name')}")
-                            else:
-                                logger.warning(
-                                    f"     ⚠️  Spotify profile rejected (empty): {best_artist.get('name')} "
-                                    f"(followers: {spotify_data.get('followers', 0)}, "
-                                    f"popularity: {spotify_data.get('popularity', 0)})"
-                                )
             except Exception as e:
-                logger.warning(f"     ⚠️  Spotify search failed: {e}")
+                logger.warning(f"     ⚠️  Provider {provider.provider_name} failed: {e}")
 
         return enriched
 

@@ -1,0 +1,135 @@
+"""
+Spotify Token Manager - OAuth Credential and Connection Management
+
+Purpose:
+    Single responsibility: Managing Spotify API credentials, validation,
+    and connection testing. Extracted from SpotifyExtractor for SRP compliance.
+
+Design Principles:
+    - SRP: Only handles credential validation and connection testing
+    - DIP: Can be injected into SpotifyExtractor
+    - Fail-fast: Raises clear errors for invalid configuration
+"""
+
+import logging
+import os
+from typing import Optional
+
+import spotipy
+from dotenv import load_dotenv
+from spotipy.oauth2 import SpotifyClientCredentials
+
+# Spotify API Configuration - Maximum number of retry attempts
+SPOTIFY_MAX_RETRIES = 3
+
+# Load environment variables
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+
+class SpotifyConfigurationError(Exception):
+    """Raised when Spotify API configuration is invalid."""
+
+    pass
+
+
+class SpotifyTokenManager:
+    """
+    Manages Spotify API credentials and client initialization.
+
+    Responsibilities:
+        - Validate client_id and client_secret
+        - Initialize Spotify client with OAuth credentials
+        - Test API connection on initialization
+    """
+
+    def __init__(
+        self,
+        client_id: Optional[str] = None,
+        client_secret: Optional[str] = None,
+        timeout: int = 30,
+    ):
+        """
+        Initialize token manager with credentials.
+
+        @param client_id: Spotify Client ID (defaults to SPOTIFY_CLIENT_ID env var)
+        @type client_id: Optional[str]
+        @param client_secret: Spotify Client Secret (defaults to SPOTIFY_CLIENT_SECRET env var)
+        @type client_secret: Optional[str]
+        @param timeout: Request timeout in seconds
+        @type timeout: int
+        @raises SpotifyConfigurationError: If credentials are invalid or connection fails
+        """
+        self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
+        self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
+        self.timeout = timeout
+
+        self._validate_credentials()
+        self.client = self._create_client()
+        self._test_connection()
+
+        logger.info("Spotify token manager initialized successfully")
+
+    def _validate_credentials(self) -> None:
+        """
+        Validate that required credentials are present.
+
+        @raises SpotifyConfigurationError: If credentials are missing
+        """
+        if not self.client_id:
+            raise SpotifyConfigurationError(
+                "Spotify Client ID is required. Set SPOTIFY_CLIENT_ID environment variable "
+                "or pass client_id parameter."
+            )
+
+        if not self.client_secret:
+            raise SpotifyConfigurationError(
+                "Spotify Client Secret is required. Set SPOTIFY_CLIENT_SECRET environment variable "
+                "or pass client_secret parameter."
+            )
+
+    def _create_client(self) -> spotipy.Spotify:
+        """
+        Create and return an authenticated Spotify client.
+
+        @return: Authenticated Spotify client
+        @rtype: spotipy.Spotify
+        @raises SpotifyConfigurationError: If client creation fails
+        """
+        try:
+            credentials_manager = SpotifyClientCredentials(
+                client_id=self.client_id,
+                client_secret=self.client_secret,
+            )
+
+            return spotipy.Spotify(
+                client_credentials_manager=credentials_manager,
+                requests_timeout=self.timeout,
+                retries=SPOTIFY_MAX_RETRIES,
+            )
+        except Exception as e:
+            logger.exception(f"Failed to create Spotify client: {e}")
+            raise SpotifyConfigurationError(f"Failed to create Spotify client: {e}") from e
+
+    def _test_connection(self) -> None:
+        """
+        Test Spotify API connection with a simple search.
+
+        @raises SpotifyConfigurationError: If connection test fails
+        """
+        try:
+            self.client.search(q="test", type="artist", limit=1)
+            logger.debug("Spotify API connection test successful")
+        except Exception as e:
+            logger.exception(f"Spotify API connection test failed: {e}")
+            raise SpotifyConfigurationError(f"Failed to connect to Spotify API: {e}") from e
+
+    def get_client(self) -> spotipy.Spotify:
+        """
+        Get the authenticated Spotify client.
+
+        @return: Authenticated Spotify client
+        @rtype: spotipy.Spotify
+        """
+        return self.client

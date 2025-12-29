@@ -6,6 +6,7 @@ Test Coverage:
     - Profile validation logic (top tracks, albums, followers/popularity)
     - Input validation (empty queries, limit boundaries)
     - Artist data processing and transformation
+    - SpotifyResultParser (SRP-compliant component)
 
 Design Principles:
     - Tests business logic, not implementation details
@@ -20,6 +21,7 @@ from apps.enrichment.extractors.spotify_extractor import (
     SpotifyAPIError,
     SpotifyExtractor,
 )
+from apps.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from apps.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
 from apps.shared.constants import (
     SPOTIFY_MAX_SEARCH_LIMIT,
@@ -417,6 +419,173 @@ class TestEmbedUrlEdgeCases:
         assert result["spotify_embed"] == f"{SPOTIFY_EMBED_BASE}/artist/{different_id}"
         # But web URL should be preserved as provided
         assert result["spotify_web"] == web_url
+
+
+class TestSpotifyResultParser:
+    """Tests for SpotifyResultParser (extracted for SRP compliance).
+
+    The parser handles data transformation independently of API calls,
+    making it easier to test and maintain.
+    """
+
+    def test_parser_processes_artist_data_without_external(self, sample_artist_data):
+        """Parser extracts core fields without external URLs."""
+        result = SpotifyResultParser.process_artist_data(
+            sample_artist_data, include_external=False
+        )
+
+        assert result["id"] == VALID_ARTIST_ID
+        assert result["name"] == "Band of Horses"
+        assert result["popularity"] == 67
+        assert result["followers"]["total"] == 1234567
+        assert "indie rock" in result["genres"]
+        assert len(result["images"]) == 2
+        assert "external_urls" not in result
+        assert "embed_urls" not in result
+
+    def test_parser_processes_artist_data_with_external(self, sample_artist_data):
+        """Parser includes external URLs and metadata when requested."""
+        result = SpotifyResultParser.process_artist_data(
+            sample_artist_data, include_external=True
+        )
+
+        assert "external_urls" in result
+        assert "embed_urls" in result
+        assert "metadata" in result
+        assert result["external_urls"]["spotify"] == f"{SPOTIFY_WEB_BASE}/artist/{VALID_ARTIST_ID}"
+        assert result["metadata"]["total_followers"] == 1234567
+
+    def test_parser_handles_minimal_data(self, minimal_artist_data):
+        """Parser gracefully handles minimal artist data."""
+        result = SpotifyResultParser.process_artist_data(
+            minimal_artist_data, include_external=False
+        )
+
+        assert result["id"] == VALID_ARTIST_ID
+        assert result["name"] == "Minimal Artist"
+        assert result["popularity"] is None
+        assert result["genres"] == []
+        assert result["images"] == []
+
+    def test_parser_profile_validation_with_top_tracks(self, profile_with_top_tracks):
+        """Parser validates profile with top tracks as valid."""
+        assert SpotifyResultParser.is_profile_valid(profile_with_top_tracks) is True
+
+    def test_parser_profile_validation_with_albums(self, profile_with_albums):
+        """Parser validates profile with albums as valid."""
+        assert SpotifyResultParser.is_profile_valid(profile_with_albums) is True
+
+    def test_parser_profile_validation_with_followers_and_popularity(
+        self, profile_with_followers_and_popularity
+    ):
+        """Parser validates profile with sufficient followers and popularity."""
+        assert SpotifyResultParser.is_profile_valid(profile_with_followers_and_popularity) is True
+
+    def test_parser_profile_validation_empty_is_invalid(self, empty_profile):
+        """Parser correctly identifies empty profiles as invalid."""
+        assert SpotifyResultParser.is_profile_valid(empty_profile) is False
+
+    def test_parser_profile_validation_none_is_invalid(self):
+        """Parser correctly identifies None profiles as invalid."""
+        assert SpotifyResultParser.is_profile_valid(None) is False
+
+    def test_parser_profile_validation_below_thresholds(self, profile_below_thresholds):
+        """Parser correctly identifies profiles below thresholds as invalid."""
+        assert SpotifyResultParser.is_profile_valid(profile_below_thresholds) is False
+
+    def test_parser_timestamp_returns_iso_format(self):
+        """Parser generates valid ISO format timestamps."""
+        timestamp = SpotifyResultParser.get_current_timestamp()
+        assert "T" in timestamp
+        assert len(timestamp) > 10
+
+
+class TestSpotifyResultParserAlbumProcessing:
+    """Tests for album data processing in SpotifyResultParser."""
+
+    @pytest.fixture
+    def sample_album_data(self) -> dict:
+        """Sample raw album data from Spotify API."""
+        return {
+            "id": VALID_ALBUM_ID,
+            "name": "Infinite Arms",
+            "album_type": "album",
+            "release_date": "2010-05-18",
+            "release_date_precision": "day",
+            "total_tracks": 10,
+            "images": [{"url": "https://i.scdn.co/image/album", "height": 640, "width": 640}],
+            "external_urls": {"spotify": f"{SPOTIFY_WEB_BASE}/album/{VALID_ALBUM_ID}"},
+            "available_markets": ["US", "GB"],
+            "uri": f"spotify:album:{VALID_ALBUM_ID}",
+        }
+
+    def test_parser_processes_album_data(self, sample_album_data):
+        """Parser extracts album fields correctly."""
+        result = SpotifyResultParser.process_album_data(sample_album_data)
+
+        assert result["id"] == VALID_ALBUM_ID
+        assert result["name"] == "Infinite Arms"
+        assert result["album_type"] == "album"
+        assert result["release_date"] == "2010-05-18"
+        assert result["total_tracks"] == 10
+        assert "embed_urls" in result
+        assert result["embed_urls"]["spotify_uri"] == f"spotify:album:{VALID_ALBUM_ID}"
+
+
+class TestSpotifyResultParserTrackProcessing:
+    """Tests for track data processing in SpotifyResultParser."""
+
+    @pytest.fixture
+    def sample_track_data(self) -> dict:
+        """Sample raw track data from Spotify API."""
+        return {
+            "id": VALID_TRACK_ID,
+            "name": "The Funeral",
+            "popularity": 75,
+            "duration_ms": 320000,
+            "explicit": False,
+            "preview_url": "https://preview.scdn.co/track",
+            "track_number": 1,
+            "external_urls": {"spotify": f"{SPOTIFY_WEB_BASE}/track/{VALID_TRACK_ID}"},
+            "album": {
+                "id": VALID_ALBUM_ID,
+                "name": "Everything All the Time",
+                "release_date": "2006-03-21",
+                "external_urls": {"spotify": f"{SPOTIFY_WEB_BASE}/album/{VALID_ALBUM_ID}"},
+            },
+            "uri": f"spotify:track:{VALID_TRACK_ID}",
+        }
+
+    def test_parser_processes_track_data(self, sample_track_data):
+        """Parser extracts track fields correctly."""
+        result = SpotifyResultParser.process_track_data(sample_track_data)
+
+        assert result["id"] == VALID_TRACK_ID
+        assert result["name"] == "The Funeral"
+        assert result["popularity"] == 75
+        assert result["duration_ms"] == 320000
+        assert result["explicit"] is False
+        assert "embed_urls" in result
+        assert result["embed_urls"]["spotify_uri"] == f"spotify:track:{VALID_TRACK_ID}"
+        assert result["album"]["id"] == VALID_ALBUM_ID
+        assert result["album"]["name"] == "Everything All the Time"
+
+    def test_parser_processes_track_without_album(self):
+        """Parser handles tracks without album data."""
+        track_no_album = {
+            "id": VALID_TRACK_ID,
+            "name": "Standalone Track",
+            "popularity": 50,
+            "duration_ms": 200000,
+            "explicit": False,
+            "external_urls": {"spotify": f"{SPOTIFY_WEB_BASE}/track/{VALID_TRACK_ID}"},
+            "uri": f"spotify:track:{VALID_TRACK_ID}",
+        }
+
+        result = SpotifyResultParser.process_track_data(track_no_album)
+
+        assert result["id"] == VALID_TRACK_ID
+        assert result["album"] == {}
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ Design Principles:
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional, Protocol
@@ -128,9 +129,12 @@ class EnrichmentService:
         @param db_pool: Database connection pool
         @param config: Worker configuration
         """
+        from apps.enrichment.repositories.poster_repository import PosterRepository
+
         self.db_pool = db_pool
         self.config = config
         self._processor_cache: dict[PipelineStage, Any] = {}
+        self._poster_repository = PosterRepository(db_pool)
 
     def _get_pre_enrichment_processor(self) -> Any:
         """Get or create PreEnrichmentProcessor."""
@@ -176,11 +180,15 @@ class EnrichmentService:
         """
         result = PipelineResult(poster_id=poster_id, success=False)
 
+        # Metadata extractor for enrichment stage
+        def extract_enrichment_metadata(r: Any) -> dict[str, Any]:
+            return {"entities_enriched": getattr(r, "entities_enriched", 0)}
+
         # Stage 1: Vision Analysis & Context Building
-        stage1_result = await self._run_stage(
+        stage1_result = await self._execute_stage(
             PipelineStage.VISION_ANALYSIS,
             poster_id,
-            self._get_pre_enrichment_processor(),
+            self._get_pre_enrichment_processor().process(poster_id),
         )
         result.stage_results[PipelineStage.VISION_ANALYSIS] = stage1_result
 
@@ -195,10 +203,11 @@ class EnrichmentService:
         )
 
         # Stage 2: Entity Enrichment
-        stage2_result = await self._run_stage(
+        stage2_result = await self._execute_stage(
             PipelineStage.ENTITY_ENRICHMENT,
             poster_id,
-            self._get_deep_enrichment_processor(),
+            self._get_deep_enrichment_processor().process(poster_id),
+            metadata_extractor=extract_enrichment_metadata,
         )
         result.stage_results[PipelineStage.ENTITY_ENRICHMENT] = stage2_result
 
@@ -213,11 +222,10 @@ class EnrichmentService:
         )
 
         # Stage 3: PulseScript Compilation
-        compiler = self._get_compiler()
-        stage3_result = await self._run_compilation_stage(
+        stage3_result = await self._execute_stage(
             PipelineStage.COMPILATION,
             poster_id,
-            compiler,
+            self._get_compiler().compile(poster_id, force=True),
         )
         result.stage_results[PipelineStage.COMPILATION] = stage3_result
 
@@ -234,62 +242,36 @@ class EnrichmentService:
         result.success = True
         return result
 
-    async def _run_stage(
+    async def _execute_stage(
         self,
         stage: PipelineStage,
         poster_id: str,
-        processor: Any,
+        process_coro: Awaitable[Any],
+        metadata_extractor: Callable[[Any], dict[str, Any]] | None = None,
     ) -> StageResult:
         """
-        Run a single pipeline stage.
+        Execute a single pipeline stage with unified error handling.
+
+        This method eliminates duplication between stage execution patterns by
+        accepting the processing coroutine and an optional metadata extractor.
 
         @param stage: Stage identifier
         @param poster_id: Poster to process
-        @param processor: Processor instance
-        @return: StageResult
+        @param process_coro: Awaitable that performs the stage processing
+        @param metadata_extractor: Optional function to extract metadata from result
+        @return: StageResult with success, timing, and metadata
         """
         try:
-            result = await processor.process(poster_id)
+            result = await process_coro
+
+            metadata = metadata_extractor(result) if metadata_extractor else {}
 
             return StageResult(
                 stage=stage,
                 success=result.success,
                 processing_time=result.processing_time,
                 error=result.error if not result.success else None,
-                metadata={
-                    "entities_enriched": getattr(result, "entities_enriched", 0),
-                },
-            )
-        except Exception as e:
-            logger.error(f"❌ Stage {stage.value} failed for {poster_id}: {e}", exc_info=True)
-            return StageResult(
-                stage=stage,
-                success=False,
-                error=str(e),
-            )
-
-    async def _run_compilation_stage(
-        self,
-        stage: PipelineStage,
-        poster_id: str,
-        compiler: Any,
-    ) -> StageResult:
-        """
-        Run the compilation stage (has different method signature).
-
-        @param stage: Stage identifier
-        @param poster_id: Poster to process
-        @param compiler: Compiler instance
-        @return: StageResult
-        """
-        try:
-            result = await compiler.compile(poster_id, force=True)
-
-            return StageResult(
-                stage=stage,
-                success=result.success,
-                processing_time=result.processing_time,
-                error=result.error if not result.success else None,
+                metadata=metadata,
             )
         except Exception as e:
             logger.error(f"❌ Stage {stage.value} failed for {poster_id}: {e}", exc_info=True)
@@ -306,18 +288,4 @@ class EnrichmentService:
         @param poster_id: Poster UUID
         @param error_message: Error description
         """
-        try:
-            async with self.db_pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    UPDATE posters
-                    SET status = 'failed', failed_reason = $2
-                    WHERE poster_id = $1
-                    """,
-                    poster_id,
-                    error_message[:500],  # Limit error message length
-                )
-            logger.info(f"⚠️  Marked poster_id={poster_id} as failed")
-        except Exception as e:
-            logger.error(f"❌ Failed to mark poster as failed: {e}")
-            raise
+        await self._poster_repository.mark_failed(poster_id, error_message)
