@@ -17,7 +17,7 @@ Design Principles:
 
 import logging
 import re
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 from apps.shared.constants import (
@@ -51,9 +51,9 @@ class VenueFinder:
     def find_venue_entity(
         self,
         entities: list[dict[str, Any]],
-        location_hint: Optional[str] = None,
-        poster_text: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
+        location_hint: str | None = None,
+        poster_text: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Find venue entity from extracted entities.
 
@@ -104,7 +104,7 @@ class VenueFinder:
         venue_entity: dict[str, Any],
         poster_text: str,
         all_venue_entities: list[dict[str, Any]],
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Validate that extracted venue appears prominently in poster text.
 
@@ -165,10 +165,10 @@ class VenueFinder:
     def extract_venue_from_fallbacks(
         self,
         poster_text: str,
-        user_urls: Optional[list[str]],
-        website_url: Optional[str],
-        location_hint: Optional[str],
-    ) -> Optional[dict[str, Any]]:
+        user_urls: list[str] | None,
+        website_url: str | None,
+        location_hint: str | None,
+    ) -> dict[str, Any] | None:
         """
         Fallback venue extraction when vision analysis doesn't find a venue.
 
@@ -221,7 +221,7 @@ class VenueFinder:
         ]
 
     def _extract_url_venues(
-        self, user_urls: Optional[list[str]], website_url: Optional[str]
+        self, user_urls: list[str] | None, website_url: str | None
     ) -> list[str]:
         """Extract venue names from URL domains."""
         url_venues = []
@@ -249,9 +249,7 @@ class VenueFinder:
 
         return url_venues
 
-    def _match_handle_with_url(
-        self, venue_handles: list[str], url_venues: list[str]
-    ) -> Optional[str]:
+    def _match_handle_with_url(self, venue_handles: list[str], url_venues: list[str]) -> str | None:
         """Match Instagram handles with URL domains for stronger signal."""
         for handle in venue_handles:
             for url_venue in url_venues:
@@ -261,10 +259,10 @@ class VenueFinder:
 
     def _determine_venue_name(
         self,
-        matched_venue: Optional[str],
+        matched_venue: str | None,
         venue_handles: list[str],
         url_venues: list[str],
-    ) -> Optional[str]:
+    ) -> str | None:
         """Determine venue name from available sources."""
         if matched_venue:
             return matched_venue
@@ -277,7 +275,7 @@ class VenueFinder:
     def _build_fallback_venue_entity(
         self,
         venue_name: str,
-        location_hint: Optional[str],
+        location_hint: str | None,
         *,
         from_handle: bool,
     ) -> dict[str, Any]:

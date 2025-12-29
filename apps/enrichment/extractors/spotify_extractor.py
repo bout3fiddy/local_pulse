@@ -59,7 +59,7 @@ Performance Notes:
 import logging
 import os
 import time
-from typing import Any, Optional
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -135,8 +135,8 @@ class SpotifyExtractor(BaseAPIExtractor):
 
     def __init__(
         self,
-        client_id: Optional[str] = None,
-        client_secret: Optional[str] = None,
+        client_id: str | None = None,
+        client_secret: str | None = None,
         timeout: float = SPOTIFY_API_TIMEOUT_SECONDS,
     ):
         """
@@ -219,9 +219,9 @@ class SpotifyExtractor(BaseAPIExtractor):
         market: str = SPOTIFY_DEFAULT_MARKET,
         *,
         include_external: bool = False,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Search for artists using text query.
@@ -323,9 +323,9 @@ class SpotifyExtractor(BaseAPIExtractor):
         market: str = SPOTIFY_DEFAULT_MARKET,
         max_albums: int = 3,
         max_tracks: int = 32,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> dict[str, Any]:
         """
         Get comprehensive details for a specific artist.
@@ -871,7 +871,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         return SpotifyResultParser.get_current_timestamp()
 
     def search_venues_by_artist(
-        self, artist_name: str, location: Optional[str] = None
+        self, artist_name: str, location: str | None = None
     ) -> dict[str, Any]:
         """
         Search for venues associated with an artist (using external data sources).

@@ -7,7 +7,6 @@ Provides consistent error tracking and performance monitoring.
 
 import logging
 import os
-from typing import Optional
 
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
@@ -20,12 +19,12 @@ from apps.shared.gcp_secrets import get_secret
 logger = logging.getLogger(__name__)
 
 
-def _get_sentry_dsn() -> Optional[str]:
+def _get_sentry_dsn() -> str | None:
     """Get Sentry DSN with automatic environment detection."""
     return get_secret("SENTRY_DSN")
 
 
-def init_sentry(service_name: str, dsn: Optional[str] = None) -> None:
+def init_sentry(service_name: str, dsn: str | None = None) -> None:
     """
     Initialize Sentry SDK for error tracking and performance monitoring.
 
@@ -45,7 +44,7 @@ def init_sentry(service_name: str, dsn: Optional[str] = None) -> None:
         event_level=logging.ERROR,
     )
 
-    def _filter_spotify_404_errors(event: dict, hint: dict) -> Optional[dict]:  # noqa: ARG001
+    def _filter_spotify_404_errors(event: dict, hint: dict) -> dict | None:  # noqa: ARG001
         """Filter out expected Spotify 404 errors from Sentry."""
         logger_name = event.get("logger")
         message = event.get("message", "")

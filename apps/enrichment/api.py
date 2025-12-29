@@ -37,7 +37,6 @@ Design Principles:
 import logging
 import os
 import secrets
-from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, Request
 
@@ -226,8 +225,8 @@ app = create_app(
 )
 
 # Global instances
-_worker: Optional[EnrichmentWorker] = None
-_enrichment_service: Optional[EnrichmentService] = None
+_worker: EnrichmentWorker | None = None
+_enrichment_service: EnrichmentService | None = None
 
 
 @app.on_event("startup")

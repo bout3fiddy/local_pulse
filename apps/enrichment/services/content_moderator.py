@@ -17,7 +17,7 @@ Design Principles:
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +27,8 @@ class ModerationResult:
     """Result of content moderation check."""
 
     is_safe: bool
-    rejection_reason: Optional[str] = None
-    rejection_details: Optional[str] = None
+    rejection_reason: str | None = None
+    rejection_details: str | None = None
 
 
 class ContentModerator:

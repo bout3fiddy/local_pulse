@@ -56,7 +56,7 @@ import base64
 import io
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 import requests
@@ -137,8 +137,8 @@ class ImageIngestor:
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model: Optional[str] = None,
+        api_key: str | None = None,
+        model: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         max_image_size: int = DEFAULT_MAX_IMAGE_SIZE,
     ):
@@ -169,15 +169,15 @@ class ImageIngestor:
     def ingest_and_extract(
         self,
         image_source: str,
-        custom_prompt: Optional[str] = None,
-        max_tokens: Optional[int] = None,
+        custom_prompt: str | None = None,
+        max_tokens: int | None = None,
         temperature: float = 0.1,
         *,
         display_progress: bool = False,
         return_structured: bool = False,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
@@ -500,13 +500,13 @@ class ImageIngestor:
         self,
         base64_image: str,
         prompt: str,
-        max_tokens: Optional[int],
+        max_tokens: int | None,
         temperature: float,
         *,
         return_structured: bool = False,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> str:
         """
         Extract text using multimodal model with image input.
@@ -617,7 +617,7 @@ class ImageIngestor:
             raise OpenRouterAPIError(error_msg) from e
 
     def _build_multimodal_payload(
-        self, base64_image: str, prompt: str, max_tokens: Optional[int], temperature: float
+        self, base64_image: str, prompt: str, max_tokens: int | None, temperature: float
     ) -> dict[str, Any]:
         """
         Build multimodal API payload with image and text.

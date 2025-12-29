@@ -12,7 +12,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -49,7 +49,7 @@ class EntityCache:
         self.db_pool = db_pool
         self.ttl_days = ttl_days
 
-    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
         """
         Execute a query and return a single row.
 
@@ -75,7 +75,7 @@ class EntityCache:
         normalized_name: str,
         entity_type: str,
         region: str,
-    ) -> Optional[CachedEntity]:
+    ) -> CachedEntity | None:
         """
         Check entity cache for existing enrichment data.
 

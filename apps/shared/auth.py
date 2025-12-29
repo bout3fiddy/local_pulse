@@ -1,14 +1,14 @@
 """Authentication utilities for FastAPI services."""
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import Header, HTTPException
 
 logger = logging.getLogger(__name__)
 
 
-def get_gcp_identity_token(audience: str) -> Optional[str]:
+def get_gcp_identity_token(audience: str) -> str | None:
     """
     Get Google Cloud identity token for service-to-service authentication.
 
@@ -34,7 +34,7 @@ def get_gcp_identity_token(audience: str) -> Optional[str]:
 
 
 async def get_current_user(
-    authorization: Optional[str] = Header(None, alias="Authorization"),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> dict[str, Any]:
     """
     Verify user authentication via Supabase JWT.
@@ -79,8 +79,8 @@ async def get_current_user(
 
 
 async def get_optional_user(
-    authorization: Optional[str] = Header(None, alias="Authorization"),
-) -> Optional[dict[str, Any]]:
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> dict[str, Any] | None:
     """
     Return user if authenticated, None otherwise (no error).
 

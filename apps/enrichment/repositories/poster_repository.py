@@ -8,7 +8,7 @@ across pre_enrichment.py and deep_enrichment.py.
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -48,7 +48,7 @@ class PosterRepository:
         async with self.db_pool.acquire() as conn:
             return await conn.execute(query, *args)
 
-    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
         """Execute a query and return a single row."""
         async with self.db_pool.acquire() as conn:
             return await conn.fetchrow(query, *args)
@@ -93,7 +93,7 @@ class PosterRepository:
         detail_msg = f" - {rejection_details}" if rejection_details else ""
         logger.info(f"Poster {poster_id} marked as rejected: {rejection_reason}{detail_msg}")
 
-    async def load_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def load_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """
         Load poster metadata from database.
 

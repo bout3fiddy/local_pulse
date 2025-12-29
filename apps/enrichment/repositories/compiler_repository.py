@@ -13,7 +13,7 @@ Design Principles:
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -54,12 +54,12 @@ class CompilerRepository:
         async with self.db_pool.acquire() as conn:
             return await conn.execute(query, *args)
 
-    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
         """Execute a query and return a single row."""
         async with self.db_pool.acquire() as conn:
             return await conn.fetchrow(query, *args)
 
-    async def get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
+    async def get_existing_pulse_script(self, poster_id: str) -> str | None:
         """
         Check if poster already has compiled Pulse Script.
 
@@ -78,7 +78,7 @@ class CompilerRepository:
 
         return row["compiled_pulse_script"] if row else None
 
-    async def load_context_document(self, poster_id: str) -> Optional[str]:
+    async def load_context_document(self, poster_id: str) -> str | None:
         """
         Load context document from vision_analysis.
 

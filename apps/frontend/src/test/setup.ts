@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
  */
 
 // Mock fetch globally
-global.fetch = vi.fn();
+globalThis.fetch = vi.fn();
 
 // Clean up after each test
 afterEach(() => {

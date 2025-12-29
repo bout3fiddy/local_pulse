@@ -18,7 +18,7 @@ Design Decisions:
 
 import logging
 import sys
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 import asyncpg
 from dotenv import load_dotenv
@@ -57,7 +57,7 @@ class EnrichmentWorker:
     def __init__(
         self,
         config: "WorkerConfig",
-        poster_repository: Optional[PosterRepository] = None,
+        poster_repository: PosterRepository | None = None,
     ) -> None:
         """
         Initialize enrichment worker.
@@ -68,8 +68,8 @@ class EnrichmentWorker:
         @type poster_repository: PosterRepository | None
         """
         self.config = config
-        self.db_pool: Optional[asyncpg.Pool] = None
-        self._poster_repository: Optional[PosterRepository] = poster_repository
+        self.db_pool: asyncpg.Pool | None = None
+        self._poster_repository: PosterRepository | None = poster_repository
         self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,

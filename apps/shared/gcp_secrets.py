@@ -16,7 +16,6 @@ Features:
 import logging
 import os
 from functools import lru_cache
-from typing import Optional
 
 from apps.shared.environment import get_gcp_project_id, is_cloud_run
 
@@ -26,7 +25,7 @@ logger = logging.getLogger(__name__)
 _secret_cache: dict[str, str] = {}
 
 
-def _get_secret_from_gcp(secret_name: str, project_id: Optional[str] = None) -> Optional[str]:
+def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str | None:
     """
     Fetch secret from Google Cloud Secret Manager.
 
@@ -83,10 +82,10 @@ def _load_dotenv_once() -> None:
 
 def get_secret(
     secret_name: str,
-    env_var_name: Optional[str] = None,
+    env_var_name: str | None = None,
     *,
     required: bool = False,
-) -> Optional[str]:
+) -> str | None:
     """
     Get secret value with automatic environment detection.
 

@@ -135,8 +135,7 @@ class SpotifyEmbedGenerator:
         return {
             "spotify_embed": f"{SPOTIFY_EMBED_BASE}/track/{spotify_id}",
             "spotify_embed_compact": (
-                f"{SPOTIFY_EMBED_BASE}/track/{spotify_id}"
-                "?utm_source=generator&theme=0&size=compact"
+                f"{SPOTIFY_EMBED_BASE}/track/{spotify_id}?utm_source=generator&theme=0&size=compact"
             ),
         }
 
@@ -146,8 +145,7 @@ class SpotifyEmbedGenerator:
         return {
             "spotify_embed": f"{SPOTIFY_EMBED_BASE}/album/{spotify_id}",
             "spotify_embed_compact": (
-                f"{SPOTIFY_EMBED_BASE}/album/{spotify_id}"
-                "?utm_source=generator&theme=0&size=compact"
+                f"{SPOTIFY_EMBED_BASE}/album/{spotify_id}?utm_source=generator&theme=0&size=compact"
             ),
         }
 

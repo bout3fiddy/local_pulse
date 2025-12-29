@@ -8,7 +8,6 @@ Supports multiple languages (English, Dutch, French, German, Spanish).
 
 import re
 from datetime import datetime
-from typing import Optional
 
 from dateutil import parser as dateutil_parser
 
@@ -232,7 +231,7 @@ def contains_time_info(text: str) -> bool:
     return any(keyword in text_lower for keyword in time_keywords)
 
 
-def separate_schedule_strings(schedule: Optional[list[str]]) -> dict:
+def separate_schedule_strings(schedule: list[str] | None) -> dict:
     """
     Separate schedule strings into date strings and time strings.
 

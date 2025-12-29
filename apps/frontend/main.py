@@ -5,7 +5,6 @@ Local Pulse Frontend Web Application.
 """
 
 import logging
-from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -372,22 +371,22 @@ async def remove_like(poster_id: str, user: dict = Depends(get_current_user)):  
 class EventsQueryParams(BaseModel):
     """Query parameters for SPA events endpoint."""
 
-    city: Optional[str] = Field(None, description="Filter by city name")
-    event_type: Optional[str] = Field(None, description="Filter by event type")
-    genre: Optional[str] = Field(None, description="Filter by genre(s) - comma-separated")
-    venue: Optional[str] = Field(None, description="Filter by venue name")
-    date_bucket: Optional[str] = Field(None, description="Filter by date bucket")
+    city: str | None = Field(None, description="Filter by city name")
+    event_type: str | None = Field(None, description="Filter by event type")
+    genre: str | None = Field(None, description="Filter by genre(s) - comma-separated")
+    venue: str | None = Field(None, description="Filter by venue name")
+    date_bucket: str | None = Field(None, description="Filter by date bucket")
     limit: int = Field(50, ge=1, le=100, description="Maximum events to return")
     offset: int = Field(0, ge=0, description="Offset for pagination")
 
 
 @app.get("/api/events")
 async def get_spa_events(
-    city: Optional[str] = Query(None),
-    event_type: Optional[str] = Query(None),
-    genre: Optional[str] = Query(None),
-    venue: Optional[str] = Query(None),
-    date_bucket: Optional[str] = Query(None),
+    city: str | None = Query(None),
+    event_type: str | None = Query(None),
+    genre: str | None = Query(None),
+    venue: str | None = Query(None),
+    date_bucket: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):

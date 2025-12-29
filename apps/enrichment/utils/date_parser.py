@@ -18,7 +18,7 @@ Design Philosophy:
 import logging
 import re
 from datetime import date, datetime, timezone
-from typing import Any, Optional
+from typing import Any
 
 from dateutil import parser as dateutil_parser
 from dateutil.parser import ParserError
@@ -79,7 +79,7 @@ def safe_isoparse(
 
 def normalize_to_next_occurrence(
     event_datetime: datetime,
-    reference_date: Optional[date] = None,
+    reference_date: date | None = None,
 ) -> datetime:
     """
     Normalize an event date to its NEXT occurrence from the reference date.
@@ -161,8 +161,8 @@ def normalize_to_next_occurrence(
 
 def parse_date_to_iso(
     date_str: str,
-    time_str: Optional[str] = None,
-) -> Optional[str]:
+    time_str: str | None = None,
+) -> str | None:
     """
     Parse a date string to ISO format, optionally with time.
 
@@ -246,7 +246,7 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
     return []
 
 
-def parse_event_datetime(event: dict[str, Any]) -> Optional[datetime]:
+def parse_event_datetime(event: dict[str, Any]) -> datetime | None:
     """
     Parse event_datetime from event dict.
 
@@ -279,7 +279,7 @@ def parse_event_datetime(event: dict[str, Any]) -> Optional[datetime]:
 
 def parse_event_datetimes(
     event: dict[str, Any],
-    primary_datetime: Optional[datetime],
+    primary_datetime: datetime | None,
 ) -> list[datetime]:
     """
     Parse event_datetimes array from event dict.

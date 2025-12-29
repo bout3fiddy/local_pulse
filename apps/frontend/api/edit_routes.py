@@ -11,7 +11,7 @@ import json
 import logging
 import os
 from datetime import datetime
-from typing import Any, Optional, Union
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -37,42 +37,42 @@ class PerformerData(BaseModel):
     """Performer data model for rich editing."""
 
     name: str
-    entity_id: Optional[str] = (
+    entity_id: str | None = (
         None  # Entity ID for updating existing performers (handles name changes)
     )
-    entity_type: Optional[str] = "Performer"
-    description: Optional[str] = None
-    instagram_url: Optional[str] = None
-    facebook_url: Optional[str] = None
-    website_url: Optional[str] = None
-    spotify_url: Optional[str] = None
+    entity_type: str | None = "Performer"
+    description: str | None = None
+    instagram_url: str | None = None
+    facebook_url: str | None = None
+    website_url: str | None = None
+    spotify_url: str | None = None
 
 
 class UpdatePosterRequest(BaseModel):
     """Request model for updating poster data."""
 
-    event_id: Optional[str] = None  # Target specific event for multi-day posters
-    title: Optional[str] = None
-    description: Optional[str] = None
-    event_datetime: Optional[str] = None
-    door_time: Optional[str] = None
-    pricing: Optional[dict[str, Any]] = None
-    is_cancelled: Optional[bool] = None
-    is_sold_out: Optional[bool] = None
-    is_postponed: Optional[bool] = None
-    venue_name: Optional[str] = None
-    venue_address: Optional[str] = None
-    venue_place_id: Optional[str] = None
-    location: Optional[str] = None
-    ticketing_url: Optional[str] = None
-    event_page_url: Optional[str] = None
-    performers_add: Optional[list[Union[dict[str, Any], str]]] = (
+    event_id: str | None = None  # Target specific event for multi-day posters
+    title: str | None = None
+    description: str | None = None
+    event_datetime: str | None = None
+    door_time: str | None = None
+    pricing: dict[str, Any] | None = None
+    is_cancelled: bool | None = None
+    is_sold_out: bool | None = None
+    is_postponed: bool | None = None
+    venue_name: str | None = None
+    venue_address: str | None = None
+    venue_place_id: str | None = None
+    location: str | None = None
+    ticketing_url: str | None = None
+    event_page_url: str | None = None
+    performers_add: list[dict[str, Any] | str] | None = (
         None  # Can be PerformerData objects or simple name strings
     )
-    performers_remove: Optional[list[str]] = None
-    event_type: Optional[str] = None
-    genres: Optional[list[str]] = None
-    art_styles: Optional[list[str]] = None
+    performers_remove: list[str] | None = None
+    event_type: str | None = None
+    genres: list[str] | None = None
+    art_styles: list[str] | None = None
 
 
 class UpdatePulseScriptRequest(BaseModel):
@@ -231,8 +231,8 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
 
 
 async def lookup_and_update_venue(
-    poster_id: str, venue_name: str, venue_address: str, conn, place_id: Optional[str] = None
-) -> Optional[dict[str, Any]]:
+    poster_id: str, venue_name: str, venue_address: str, conn, place_id: str | None = None
+) -> dict[str, Any] | None:
     """
     Lookup venue using Google Places API and update entities table.
 
@@ -561,7 +561,7 @@ async def update_poster(
 
 
 async def _process_performers_add(
-    conn, poster_id: str, performers: list[Union[dict[str, Any], str]]
+    conn, poster_id: str, performers: list[dict[str, Any] | str]
 ) -> list[str]:
     """
     Process performer additions - handles both dict and string formats.

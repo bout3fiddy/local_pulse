@@ -13,7 +13,7 @@ Design Principles:
 
 import logging
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -51,7 +51,7 @@ class BaseRepository:
         async with self.db_pool.acquire() as conn:
             return await conn.execute(query, *args)
 
-    async def fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+    async def fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
         """
         Execute a query and return a single row.
 

@@ -6,7 +6,7 @@ Database access layer.
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -139,7 +139,7 @@ def _safe_int(value: Any, default: int = 0) -> int:
     return default
 
 
-def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
+def _recurring_matches_bucket(recurrence_pattern: str | None, date_bucket: str) -> bool:
     """
     Check if a recurring event pattern matches a date bucket.
 
@@ -209,7 +209,7 @@ class Database:
 
     def __init__(self):
         """Initialize database connection."""
-        self.pool: Optional[asyncpg.Pool] = None
+        self.pool: asyncpg.Pool | None = None
 
     async def connect(self):
         """
@@ -249,7 +249,7 @@ class Database:
             await self.pool.close()
             logger.info("Database connection pool closed")
 
-    def _parse_json(self, json_text: Optional[Any]) -> Optional[dict[str, Any]]:
+    def _parse_json(self, json_text: Any | None) -> dict[str, Any] | None:
         """
         Parse JSON string to dict.
 
@@ -410,11 +410,11 @@ class Database:
     async def get_all_events(
         self,
         limit: int = 50,
-        city: Optional[str] = None,
-        event_type: Optional[str] = None,
-        genre: Optional[str] = None,
-        venue: Optional[str] = None,
-        date_bucket: Optional[str] = None,
+        city: str | None = None,
+        event_type: str | None = None,
+        genre: str | None = None,
+        venue: str | None = None,
+        date_bucket: str | None = None,
     ) -> list[EventSummary]:
         """
         Get all enriched events for landing page with optional filtering.
@@ -693,7 +693,7 @@ class Database:
             )
             return events
 
-    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str) -> EventDetail | None:
         """
         Get complete event details for event page.
 
@@ -777,7 +777,7 @@ class Database:
 
     def _build_event_detail_from_search_blob(
         self, poster_row: asyncpg.Record, entity_rows: list[asyncpg.Record]
-    ) -> Optional[EventDetail]:
+    ) -> EventDetail | None:
         """
         Build EventDetail object from poster + search_blob + entities.
 
@@ -1050,7 +1050,7 @@ class Database:
 
     def _build_event_detail(
         self, event_row: asyncpg.Record, entity_rows: list[asyncpg.Record]
-    ) -> Optional[EventDetail]:
+    ) -> EventDetail | None:
         """
         Build EventDetail object from database rows.
 
@@ -1430,7 +1430,7 @@ class Database:
                 return False
             return owner_email.lower().strip() == user_email.lower().strip()
 
-    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> Optional[EventDetail]:
+    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> EventDetail | None:
         """
         Get event detail by city and event slug.
 
@@ -1688,7 +1688,7 @@ class Database:
     # User Likes Methods (for Supabase integration)
     # =========================================================================
 
-    async def get_like(self, user_id: str, poster_id: str) -> Optional[dict[str, Any]]:
+    async def get_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
         """
         Check if user has liked a poster.
 
@@ -1709,7 +1709,7 @@ class Database:
             )
             return dict(row) if row else None
 
-    async def create_like(self, user_id: str, poster_id: str) -> Optional[dict[str, Any]]:
+    async def create_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
         """
         Create a like for a poster.
 
@@ -1741,9 +1741,7 @@ class Database:
                 return dict(row)
             return None
 
-    async def toggle_like(
-        self, user_id: str, poster_id: str
-    ) -> tuple[bool, Optional[dict[str, Any]]]:
+    async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
         """
         Atomically toggle like status (like if not liked, unlike if already liked).
 
@@ -1901,7 +1899,7 @@ class Database:
             )
             return count or 0
 
-    async def get_user_profile(self, user_id: str) -> Optional[dict[str, Any]]:
+    async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """
         Get user profile from database.
 
@@ -1916,7 +1914,7 @@ class Database:
             return dict(row) if row else None
 
     async def create_or_update_profile(
-        self, user_id: str, email: str, display_name: Optional[str] = None
+        self, user_id: str, email: str, display_name: str | None = None
     ) -> dict[str, Any]:
         """
         Create or update user profile (upsert).

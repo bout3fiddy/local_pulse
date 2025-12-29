@@ -12,7 +12,6 @@ Endpoints:
 import logging
 import time
 from contextlib import asynccontextmanager
-from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -29,8 +28,8 @@ logger = logging.getLogger(__name__)
 
 # Global instances
 config = load_config()
-extractor: Optional[MobileNetExtractor] = None
-db_manager: Optional[DatabaseManager] = None
+extractor: MobileNetExtractor | None = None
+db_manager: DatabaseManager | None = None
 
 
 @asynccontextmanager
@@ -78,7 +77,7 @@ class SimilarPoster(BaseModel):
 
     poster_id: str
     similarity: float
-    file_path: Optional[str] = None
+    file_path: str | None = None
 
 
 class EmbedResponse(BaseModel):
@@ -102,7 +101,7 @@ class HealthResponse(BaseModel):
 class QRDecodeResponse(BaseModel):
     """Response from /decode-qr endpoint."""
 
-    url: Optional[str] = None
+    url: str | None = None
     success: bool
     processing_time: float
 

@@ -12,7 +12,7 @@ Design Principles:
 """
 
 from dataclasses import dataclass
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 from apps.enrichment.services.content_moderator import ModerationResult
 from apps.enrichment.services.vision_processor import VisionAnalysisResult
@@ -26,12 +26,12 @@ class VisionProcessorProtocol(Protocol):
         self,
         image_path: str,
         context_doc: str,
-        location_hint: Optional[str] = None,
-        extra_context: Optional[str] = None,
-        existing_event_types: Optional[list[str]] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        location_hint: str | None = None,
+        extra_context: str | None = None,
+        existing_event_types: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> VisionAnalysisResult:
         """
         Run vision analysis on a poster image.
@@ -70,9 +70,9 @@ class VenueResolverProtocol(Protocol):
     def find_venue_entity(
         self,
         entities: list[dict[str, Any]],
-        location_hint: Optional[str] = None,
-        poster_text: Optional[str] = None,
-    ) -> Optional[dict[str, Any]]:
+        location_hint: str | None = None,
+        poster_text: str | None = None,
+    ) -> dict[str, Any] | None:
         """
         Find venue entity from extracted entities.
 
@@ -86,10 +86,10 @@ class VenueResolverProtocol(Protocol):
     def extract_venue_from_fallbacks(
         self,
         poster_text: str,
-        user_urls: Optional[list[str]],
-        website_url: Optional[str],
-        location_hint: Optional[str],
-    ) -> Optional[dict[str, Any]]:
+        user_urls: list[str] | None,
+        website_url: str | None,
+        location_hint: str | None,
+    ) -> dict[str, Any] | None:
         """
         Fallback venue extraction when vision analysis doesn't find a venue.
 
@@ -104,12 +104,12 @@ class VenueResolverProtocol(Protocol):
     async def resolve_venue_with_fallback(
         self,
         all_venue_entities: list[dict[str, Any]],
-        location_hint: Optional[str],
+        location_hint: str | None,
         poster_text: str,
         poster_id: str,
         run_id: str,
         stage: str,
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Try venue resolution with fallback to alternatives if primary fails.
 
@@ -127,7 +127,7 @@ class VenueResolverProtocol(Protocol):
         self,
         poster_id: str,
         venue_entity: dict[str, Any],
-        venue_data: Optional[dict[str, Any]],
+        venue_data: dict[str, Any] | None,
     ) -> None:
         """
         Store venue as entity for frontend queries.
@@ -239,10 +239,10 @@ class EnrichmentProviderProtocol(Protocol):
         self,
         entity: dict[str, Any],
         *,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
-    ) -> Optional[EnrichmentData]:
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> EnrichmentData | None:
         """
         Enrich an entity with data from this provider.
 
@@ -259,7 +259,7 @@ class EnrichmentProviderProtocol(Protocol):
         """
         ...
 
-    def get_extractor(self) -> Optional[Any]:
+    def get_extractor(self) -> Any | None:
         """
         Get the underlying extractor for this provider (optional).
 

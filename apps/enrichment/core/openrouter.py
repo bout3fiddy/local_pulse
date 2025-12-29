@@ -29,7 +29,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 import requests
 from dotenv import load_dotenv
@@ -195,7 +195,7 @@ class RequestBuilder:
         self,
         query: str,
         model: str,
-        max_tokens: Optional[int],
+        max_tokens: int | None,
         temperature: float,
     ) -> dict[str, Any]:
         """
@@ -243,11 +243,11 @@ class OpenRouterClient:
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model: Optional[str] = None,
+        api_key: str | None = None,
+        model: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        cost_tracker: Optional[CostTrackerProtocol] = None,
-        response_parser: Optional[ResponseParser] = None,
+        cost_tracker: CostTrackerProtocol | None = None,
+        response_parser: ResponseParser | None = None,
     ):
         """
         Initialize OpenRouter client with API configuration.
@@ -298,11 +298,11 @@ class OpenRouterClient:
     def generate_text(
         self,
         query: str,
-        max_tokens: Optional[int] = None,
+        max_tokens: int | None = None,
         temperature: float = 0.7,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> str:
         """
         Generate text response using OpenRouter API.
@@ -341,7 +341,7 @@ class OpenRouterClient:
     def _make_request(
         self,
         query: str,
-        max_tokens: Optional[int],
+        max_tokens: int | None,
         temperature: float,
     ) -> dict[str, Any]:
         """
@@ -391,11 +391,11 @@ class OpenRouterClient:
     def _track_cost(
         self,
         parsed: ParsedResponse,
-        max_tokens: Optional[int],
+        max_tokens: int | None,
         temperature: float,
-        poster_id: Optional[str],
-        run_id: Optional[str],
-        stage: Optional[str],
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
     ) -> None:
         """
         Track API call cost.
@@ -453,7 +453,7 @@ class OpenRouterClient:
 # =============================================================================
 
 
-def generate_text(query: str, model: Optional[str] = None) -> str:
+def generate_text(query: str, model: str | None = None) -> str:
     """
     Convenience function for simple text generation.
 

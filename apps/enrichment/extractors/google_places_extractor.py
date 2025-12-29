@@ -48,7 +48,7 @@ Performance Notes:
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from dotenv import load_dotenv
@@ -130,7 +130,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
     """
 
     def __init__(
-        self, api_key: Optional[str] = None, timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+        self, api_key: str | None = None, timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
     ):
         """
         Initialize Google Places extractor.
@@ -173,10 +173,10 @@ class GooglePlacesExtractor(BaseAPIExtractor):
         field_mask: str = DEFAULT_FIELD_MASK,
         *,
         include_only_open: bool = False,
-        region_code: Optional[str] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        region_code: str | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
@@ -296,7 +296,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
         max_results: int,
         *,
         include_only_open: bool,
-        region_code: Optional[str] = None,
+        region_code: str | None = None,
     ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.

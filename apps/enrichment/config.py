@@ -13,7 +13,6 @@ Purpose:
 import logging
 import os
 from dataclasses import dataclass
-from typing import Optional
 
 from apps.enrichment.secrets import load_all_secrets
 from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
@@ -63,14 +62,14 @@ class WorkerConfig:
     storage_dir: str = "/app/storage/posters"
 
     # Required API keys and models (must be set via environment variables)
-    openrouter_api_key: Optional[str] = None
-    text_model: Optional[str] = None
-    multimodal_model: Optional[str] = None
+    openrouter_api_key: str | None = None
+    text_model: str | None = None
+    multimodal_model: str | None = None
 
     # Optional enrichment API keys
-    google_places_api_key: Optional[str] = None
-    spotify_client_id: Optional[str] = None
-    spotify_client_secret: Optional[str] = None
+    google_places_api_key: str | None = None
+    spotify_client_id: str | None = None
+    spotify_client_secret: str | None = None
 
     # Cache configuration
     entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS

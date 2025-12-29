@@ -15,7 +15,6 @@ Features:
 
 import logging
 from contextlib import asynccontextmanager
-from typing import Optional
 
 import asyncpg
 from asyncpg import Pool
@@ -62,7 +61,7 @@ class DatabasePool:
 
     def __init__(
         self,
-        database_url: Optional[str] = None,
+        database_url: str | None = None,
         min_size: int = 1,
         max_size: int = 10,
         command_timeout: float = 30.0,
@@ -86,7 +85,7 @@ class DatabasePool:
         # Detect Supabase pooler (uses pgbouncer which doesn't support prepared statements)
         self.is_supabase = _is_supabase_url(self.database_url)
 
-        self._pool: Optional[Pool] = None
+        self._pool: Pool | None = None
 
         logger.info(f"DatabasePool configured: {_mask_url(self.database_url)}")
         if self.is_supabase:

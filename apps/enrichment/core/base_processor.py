@@ -23,7 +23,7 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generic, Optional, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
 import asyncpg
 
@@ -59,7 +59,7 @@ class PosterRepositoryProtocol(Protocol):
         """Mark poster as rejected with reason."""
         ...
 
-    async def load_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def load_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """Load poster metadata from database."""
         ...
 
@@ -110,7 +110,7 @@ class EnrichmentResult:
     success: bool
     poster_id: str
     processing_time: float = 0.0
-    error: Optional[str] = None
+    error: str | None = None
 
 
 # TypeVar for generic result types in subclasses
@@ -311,7 +311,7 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
                 processing_time=processing_time,
             )
 
-    async def _load_poster_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+    async def _load_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """
         Load poster metadata from database.
 
