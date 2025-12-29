@@ -2,15 +2,11 @@
 # =============================================================================
 # Continuous Refactoring Loop (Parallel)
 # =============================================================================
-# Finds DRY-SOLID violations and fixes them using parallel background agents.
+# Finds DRY-SOLID violations and fixes them using parallel agents.
 #
 # Usage:
-#   ./scripts/continuous_refactor.sh [module] [max_items] [max_agents]
-#
-# Arguments:
-#   module:     ingestion | enrichment (default: enrichment)
-#   max_items:  how many items to process total (default: 20)
-#   max_agents: parallel agents per batch (default: 4, max: 4)
+#   ./scripts/continuous_refactor.sh              # Interactive mode
+#   ./scripts/continuous_refactor.sh --help       # Show help
 #
 # Flow:
 #   1. Audit: Find violations → write to docs/refactor-{module}.md
@@ -19,19 +15,9 @@
 #   4. Repeat: Until all items done or max reached
 #   5. Re-audit: When done, run fresh audit for new violations
 #   6. Done: When fresh audit finds nothing → module is compliant
-#
-# Examples:
-#   ./scripts/continuous_refactor.sh enrichment 20     # 20 items, 4 agents
-#   ./scripts/continuous_refactor.sh enrichment 50 2   # 50 items, 2 agents
 # =============================================================================
 
 set -e
-
-MODULE="${1:-enrichment}"
-MAX_ITEMS="${2:-20}"
-MAX_AGENTS="${3:-4}"
-PAUSE_BETWEEN="${PAUSE_BETWEEN:-5}"
-MAX_REAUDITS="${MAX_REAUDITS:-5}"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -40,23 +26,109 @@ BLUE='\033[0;34m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
+show_help() {
+    echo "Usage: ./scripts/continuous_refactor.sh [--help]"
+    echo ""
+    echo "Interactive DRY-SOLID refactoring tool."
+    echo ""
+    echo "Options:"
+    echo "  --help    Show this help message"
+    echo ""
+    echo "The script will prompt you for:"
+    echo "  - Folder to refactor (e.g., apps/enrichment)"
+    echo "  - Maximum items to process"
+    echo "  - Number of parallel agents"
+    exit 0
+}
+
+if [ "$1" == "--help" ] || [ "$1" == "-h" ]; then
+    show_help
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-LOG_DIR="$PROJECT_ROOT/logs/refactor"
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-LOG_FILE="$LOG_DIR/refactor_${MODULE}_${TIMESTAMP}.log"
 
-if [ "$MODULE" == "ingestion" ]; then
-    DOC_PATH="$PROJECT_ROOT/docs/refactor-ingestion-shared.md"
-elif [ "$MODULE" == "enrichment" ]; then
-    DOC_PATH="$PROJECT_ROOT/docs/refactor-enrichment.md"
-else
-    echo -e "${RED}Unknown module: $MODULE${NC}"
-    echo "Usage: $0 [ingestion|enrichment] [max_items] [max_agents]"
+echo ""
+echo -e "${BLUE}╔═══════════════════════════════════════════════════════════════╗${NC}"
+echo -e "${BLUE}║         DRY-SOLID REFACTORING (INTERACTIVE)                  ║${NC}"
+echo -e "${BLUE}╚═══════════════════════════════════════════════════════════════╝${NC}"
+echo ""
+
+# Show available folders
+echo -e "${CYAN}Available folders:${NC}"
+echo ""
+for dir in "$PROJECT_ROOT"/apps/*/; do
+    if [ -d "$dir" ]; then
+        basename "$dir" | sed 's/^/  apps\//'
+    fi
+done
+echo ""
+
+# Prompt for folder
+echo -e "${GREEN}Which folder to refactor?${NC}"
+echo -e "${YELLOW}(e.g., apps/enrichment, apps/ingestion, apps/frontend)${NC}"
+read -p "> " TARGET_FOLDER
+
+if [ -z "$TARGET_FOLDER" ]; then
+    TARGET_FOLDER="apps/enrichment"
+    echo -e "Using default: ${CYAN}$TARGET_FOLDER${NC}"
+fi
+
+# Validate folder exists
+if [ ! -d "$PROJECT_ROOT/$TARGET_FOLDER" ]; then
+    echo -e "${RED}Error: Folder '$TARGET_FOLDER' does not exist${NC}"
     exit 1
 fi
 
+# Extract module name for doc naming (e.g., apps/enrichment -> enrichment)
+MODULE=$(basename "$TARGET_FOLDER")
+
+echo ""
+echo -e "${GREEN}Maximum items to process?${NC}"
+echo -e "${YELLOW}(default: 20)${NC}"
+read -p "> " MAX_ITEMS
+MAX_ITEMS="${MAX_ITEMS:-20}"
+
+echo ""
+echo -e "${GREEN}Number of parallel agents?${NC}"
+echo -e "${YELLOW}(default: 4, max: 4)${NC}"
+read -p "> " MAX_AGENTS
+MAX_AGENTS="${MAX_AGENTS:-4}"
+
+# Cap at 4
+if [ "$MAX_AGENTS" -gt 4 ]; then
+    MAX_AGENTS=4
+    echo -e "${YELLOW}Capped at 4 agents${NC}"
+fi
+
+PAUSE_BETWEEN="${PAUSE_BETWEEN:-5}"
+MAX_REAUDITS="${MAX_REAUDITS:-5}"
+
+LOG_DIR="$PROJECT_ROOT/logs/refactor"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+LOG_FILE="$LOG_DIR/refactor_${MODULE}_${TIMESTAMP}.log"
+DOC_PATH="$PROJECT_ROOT/docs/refactor-${MODULE}.md"
+
 mkdir -p "$LOG_DIR"
+
+echo ""
+echo -e "${CYAN}Configuration:${NC}"
+echo -e "  Folder:      ${GREEN}$TARGET_FOLDER${NC}"
+echo -e "  Doc:         ${GREEN}docs/refactor-${MODULE}.md${NC}"
+echo -e "  Max items:   ${GREEN}$MAX_ITEMS${NC}"
+echo -e "  Max agents:  ${GREEN}$MAX_AGENTS${NC}"
+echo ""
+
+read -p "Start refactoring? [y/N] " -n 1 -r
+echo ""
+if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    echo "Aborted."
+    exit 0
+fi
+
+echo ""
+
+
 
 log() {
     local message="$1"
@@ -105,10 +177,10 @@ clear_doc_for_fresh_audit() {
 
 run_audit() {
     log "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
-    log "${YELLOW}Running DRY-SOLID audit for $MODULE...${NC}"
+    log "${YELLOW}Running DRY-SOLID audit for $TARGET_FOLDER...${NC}"
     log "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
     
-    if opencode run "/refactor-audit $MODULE" 2>&1 | tee -a "$LOG_FILE"; then
+    if opencode run "/refactor-audit $TARGET_FOLDER" 2>&1 | tee -a "$LOG_FILE"; then
         log "${GREEN}Audit complete.${NC}"
         return 0
     else
@@ -134,7 +206,7 @@ process_batch() {
         return 1
     fi
     
-    if opencode run "/refactor-parallel $MODULE $MAX_AGENTS" 2>&1 | tee -a "$LOG_FILE"; then
+    if opencode run "/refactor-parallel $TARGET_FOLDER $MAX_AGENTS" 2>&1 | tee -a "$LOG_FILE"; then
         local pending_after=$(count_pending)
         local completed=$((pending_before - pending_after))
         
@@ -283,8 +355,7 @@ if [ "$FINAL_PENDING" -eq 0 ]; then
 else
     log "${YELLOW}⚠️  $FINAL_PENDING items remain${NC}"
     log ""
-    log "To continue:"
-    log "  ./scripts/continuous_refactor.sh $MODULE $MAX_ITEMS $MAX_AGENTS"
+    log "To continue, run the script again."
 fi
 
 log ""

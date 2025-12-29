@@ -21,8 +21,60 @@ from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from dateutil import parser as dateutil_parser
+from dateutil.parser import ParserError
 
 logger = logging.getLogger(__name__)
+
+
+def safe_date_parse(
+    date_string: str,
+    default: datetime | None = None,
+    *,
+    fuzzy: bool = False,
+    dayfirst: bool = False,
+) -> datetime | None:
+    """
+    Parse date string safely, returning default on failure.
+
+    Wraps dateutil_parser.parse() with standardized error handling.
+
+    @param date_string: The date string to parse
+    @type date_string: str
+    @param default: Value to return on parse failure (default: None)
+    @type default: datetime | None
+    @param fuzzy: Whether to use fuzzy parsing
+    @type fuzzy: bool
+    @param dayfirst: Whether to interpret ambiguous dates as day-first
+    @type dayfirst: bool
+    @return: Parsed datetime or default value
+    @rtype: datetime | None
+    """
+    try:
+        return dateutil_parser.parse(date_string, fuzzy=fuzzy, dayfirst=dayfirst)
+    except (ValueError, ParserError, TypeError):
+        return default
+
+
+def safe_isoparse(
+    date_string: str,
+    default: datetime | None = None,
+) -> datetime | None:
+    """
+    Parse ISO format date string safely, returning default on failure.
+
+    Wraps dateutil_parser.isoparse() with standardized error handling.
+
+    @param date_string: The ISO format date string to parse
+    @type date_string: str
+    @param default: Value to return on parse failure (default: None)
+    @type default: datetime | None
+    @return: Parsed datetime or default value
+    @rtype: datetime | None
+    """
+    try:
+        return dateutil_parser.isoparse(date_string)
+    except (ValueError, TypeError):
+        return default
 
 
 def normalize_to_next_occurrence(
@@ -124,19 +176,19 @@ def parse_date_to_iso(
     if not date_str:
         return None
 
-    try:
-        dt = dateutil_parser.parse(date_str, fuzzy=True, dayfirst=True)
-        if time_str:
-            time_match = re.search(r"(\d{1,2}):(\d{2})", time_str)
-            if time_match:
-                dt = dt.replace(
-                    hour=int(time_match.group(1)),
-                    minute=int(time_match.group(2)),
-                )
-        return dt.isoformat()
-    except (ValueError, TypeError) as e:
-        logger.debug(f"Could not parse date '{date_str}': {e}")
+    dt = safe_date_parse(date_str, fuzzy=True, dayfirst=True)
+    if dt is None:
+        logger.debug(f"Could not parse date '{date_str}'")
         return None
+
+    if time_str:
+        time_match = re.search(r"(\d{1,2}):(\d{2})", time_str)
+        if time_match:
+            dt = dt.replace(
+                hour=int(time_match.group(1)),
+                minute=int(time_match.group(2)),
+            )
+    return dt.isoformat()
 
 
 def parse_multi_day_dates(date_str: str) -> list[str]:
@@ -164,11 +216,9 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
         start_day, end_day = int(range_match.group(1)), int(range_match.group(2))
         month, year = range_match.group(3), range_match.group(4)
         for day in range(start_day, end_day + 1):
-            try:
-                dt = dateutil_parser.parse(f"{day} {month} {year}", dayfirst=True)
+            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=True)
+            if dt:
                 dates.append(dt.date().isoformat())
-            except ValueError:
-                continue
         if dates:
             return dates
 
@@ -178,11 +228,9 @@ def parse_multi_day_dates(date_str: str) -> list[str]:
         days = re.findall(r"\d+", list_match.group(1))
         month, year = list_match.group(2), list_match.group(3)
         for day in days:
-            try:
-                dt = dateutil_parser.parse(f"{day} {month} {year}", dayfirst=True)
+            dt = safe_date_parse(f"{day} {month} {year}", dayfirst=True)
+            if dt:
                 dates.append(dt.date().isoformat())
-            except ValueError:
-                continue
         if dates:
             return dates
 
@@ -216,10 +264,9 @@ def parse_event_datetime(event: dict[str, Any]) -> Optional[datetime]:
         return None
 
     if isinstance(event_datetime, str):
-        try:
-            parsed = dateutil_parser.isoparse(event_datetime)
-        except (ValueError, TypeError) as e:
-            logger.warning(f"Failed to parse event_datetime: {event_datetime}, error: {e}")
+        parsed = safe_isoparse(event_datetime)
+        if parsed is None:
+            logger.warning(f"Failed to parse event_datetime: {event_datetime}")
             return None
     elif isinstance(event_datetime, datetime):
         parsed = event_datetime
@@ -251,13 +298,15 @@ def parse_event_datetimes(
 
     if event_datetimes:
         for dt_str in event_datetimes:
-            try:
-                dt = dateutil_parser.isoparse(dt_str) if isinstance(dt_str, str) else dt_str
-                dt = normalize_to_next_occurrence(dt)
-                parsed_datetimes.append(dt)
-            except (ValueError, TypeError) as e:
-                logger.warning(f"Failed to parse datetime in array: {dt_str}, error: {e}")
-                continue
+            if isinstance(dt_str, str):
+                dt = safe_isoparse(dt_str)
+                if dt is None:
+                    logger.warning(f"Failed to parse datetime in array: {dt_str}")
+                    continue
+            else:
+                dt = dt_str
+            dt = normalize_to_next_occurrence(dt)
+            parsed_datetimes.append(dt)
 
     # Add primary datetime if no datetimes parsed
     if primary_datetime and not parsed_datetimes:
@@ -272,6 +321,8 @@ def parse_event_datetimes(
 
 # Export all functions
 __all__ = [
+    "safe_date_parse",
+    "safe_isoparse",
     "normalize_to_next_occurrence",
     "parse_date_to_iso",
     "parse_multi_day_dates",

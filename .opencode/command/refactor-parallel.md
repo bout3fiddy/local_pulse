@@ -13,12 +13,16 @@ Use task agents to refactor multiple files simultaneously. Groups items by file 
 
 ## Step 1: Parse Arguments & Load Doc
 
-- Arg 1: Module (`ingestion` or `enrichment`, default: `enrichment`)
+**Arguments:**
+- Arg 1: Folder path (e.g., `apps/enrichment`, `apps/ingestion`)
 - Arg 2: Max parallel agents (default: 4, max: 4)
 
-Load the refactor doc:
-- `ingestion` -> `docs/refactor-ingestion-shared.md`
-- `enrichment` -> `docs/refactor-enrichment.md`
+**Parse the folder path:**
+- **TARGET_FOLDER** = the full path (e.g., `apps/enrichment`)
+- **MODULE_NAME** = basename (e.g., `enrichment`)
+- **DOC_PATH** = `docs/refactor-{MODULE_NAME}.md`
+
+Example: `apps/enrichment 4` → Read `docs/refactor-enrichment.md`, spawn 4 agents
 
 Read rules first:
 1. `.cursor/rules/dry-solid-principles.mdc`
@@ -46,7 +50,7 @@ Select up to N groups where N = max_agents.
 
 ## Step 3: Spawn Parallel Task Agents
 
-Use the `task` tool with `subagent_type="refactor"` (custom agent at `.opencode/agent/refactor.md`).
+Use the `task` tool with `subagent_type="refactor"` (custom agent at `.claude/agents/refactor.md`).
 
 **Multiple task calls in ONE message run in parallel.**
 
@@ -63,29 +67,35 @@ task(subagent_type="refactor", description="Refactor file4.py", prompt="...")
 ```
 You are refactoring {file_path} for DRY-SOLID compliance.
 
+## Refactor Doc Path:
+{doc_path}  (e.g., docs/refactor-enrichment.md)
+
 ## Items to Fix:
-{list of items from doc for this file}
+{list of items from doc for this file, including item numbers}
 
 ## Rules:
 1. Read the file first using Read tool
 2. Fix each item with MINIMAL changes
 3. Preserve behavior - this is refactoring, not rewriting
 4. Run lsp_diagnostics after your changes
-5. Return summary of what you changed
+5. Run ruff check --fix and ruff format on changed Python files
+6. **UPDATE THE DOC** - Mark each completed item as [x] in the refactor doc
 
 ## Constraints:
 - NO new files unless absolutely necessary
-- NO renaming files
+- NO renaming files  
 - NO changing public interfaces
+- NO git operations
 - If stuck, explain why and move on
 
 ## Expected Output:
 Return a JSON summary:
 {
   "file": "path/to/file.py",
-  "items_completed": ["item 1 description", "item 2 description"],
+  "items_completed": ["Item 7: DIP fix"],
   "items_failed": [],
-  "changes_made": ["Extracted method X", "Removed duplicate Y"]
+  "changes_made": ["Made VenueFinder injectable"],
+  "doc_updated": true
 }
 ```
 
@@ -95,18 +105,36 @@ Return a JSON summary:
 
 Task agents are **synchronous** - they run to completion and return results directly.
 
-When all 4 tasks complete, you'll receive 4 result messages. Parse each for:
-- `items_completed` - mark these `[x]` in doc
-- `items_failed` - leave as `[ ]`, note the failure reason
-- `changes_made` - for the summary report
+When all tasks complete, you'll receive result messages. Parse each for:
+- `items_completed` - which items were fixed
+- `items_failed` - which items couldn't be fixed
+- `changes_made` - what was changed
 
 ---
 
-## Step 5: Update Doc & Report
+## Step 5: Verify Doc Updates
 
-For each completed item, update doc: `[ ]` → `[x]`
+Each agent is responsible for updating the doc after completing their items.
 
-Report:
+**Verify the doc was updated:**
+1. Read the refactor doc
+2. Check that completed items show `- [x] **Status**: Completed`
+3. If any agent failed to update the doc, do it now using Edit
+
+**If an agent didn't update the doc, do it yourself:**
+```
+Edit(
+  filePath="docs/refactor-enrichment.md",
+  oldString="### 7. `venue_resolver.py` — SRP + DIP Violations\n\n- [ ] **Status**: Pending",
+  newString="### 7. `venue_resolver.py` — SRP + DIP Violations\n\n- [x] **Status**: Completed (2025-12-29) — Made dependencies injectable"
+)
+```
+
+---
+
+## Step 6: Report
+
+After updating the doc, report:
 ```
 ## Parallel Refactoring Complete
 
@@ -127,9 +155,9 @@ Report:
 
 ## Key Points
 
-1. **Use `task` with `refactor` agent** - Custom agent at `.opencode/agent/refactor.md`
+1. **Use `task` with `refactor` agent** - Custom agent at `.claude/agents/refactor.md`
 2. **Max 4 agents** - All in ONE message for parallel execution
 3. **One file per agent** - No conflicts between agents
-4. **Prioritize by impact** - 🔴 Critical files first
-5. **Synchronous results** - Tasks complete and return, no polling needed
-6. **Update doc atomically** - All updates in one edit after all agents done
+4. **Agents update doc** - Each agent marks their items `[x]` after completing
+5. **Orchestrator verifies** - Check doc was updated, fix if agents missed it
+6. **Include doc path in prompt** - Agents need to know where to update

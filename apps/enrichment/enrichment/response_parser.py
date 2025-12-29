@@ -16,6 +16,7 @@ import logging
 import re
 from typing import Any
 
+from apps.enrichment.utils.json_utils import safe_json_loads
 from apps.shared.constants import CODE_BLOCK_MIN_LINES
 
 logger = logging.getLogger(__name__)
@@ -69,10 +70,7 @@ class ResponseParser:
         """
         json_match = re.search(r"\{.*\}", text, re.DOTALL)
         if json_match:
-            try:
-                return json.loads(json_match.group())
-            except json.JSONDecodeError:
-                return None
+            return safe_json_loads(json_match.group())
         return None
 
     @staticmethod
@@ -87,10 +85,7 @@ class ResponseParser:
         """
         json_match = re.search(r"\[.*\]", text, re.DOTALL)
         if json_match:
-            try:
-                return json.loads(json_match.group())
-            except json.JSONDecodeError:
-                return None
+            return safe_json_loads(json_match.group())
         return None
 
     def parse_consolidation_response(

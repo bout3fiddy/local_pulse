@@ -40,6 +40,7 @@ Example Usage:
 import json
 import logging
 import threading
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -59,6 +60,96 @@ from apps.shared.constants import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# =============================================================================
+# Firecrawl Operation Cost Calculators (OCP - Strategy Pattern)
+# =============================================================================
+# Each operation type has its own calculator. To add new operation types,
+# create a new class implementing FirecrawlOperationCalculator and register it.
+# No modification to calculate_firecrawl_cost() needed.
+
+
+class FirecrawlOperationCalculator(ABC):
+    """Abstract base class for Firecrawl operation cost calculators."""
+
+    @abstractmethod
+    def calculate(
+        self,
+        pricing: dict[str, Any],
+        pages: int,
+        *,
+        has_pdf: bool = False,
+        pdf_pages: int = 0,
+        stealth_mode: bool = False,
+    ) -> float:
+        """Calculate cost for this operation type."""
+        ...
+
+
+class ScrapeCostCalculator(FirecrawlOperationCalculator):
+    """Cost calculator for Firecrawl scrape operations."""
+
+    def calculate(
+        self,
+        pricing: dict[str, Any],
+        pages: int,
+        *,
+        has_pdf: bool = False,
+        pdf_pages: int = 0,
+        stealth_mode: bool = False,
+    ) -> float:
+        cost = pricing["base_cost"] * pages
+        if has_pdf:
+            cost += pricing["pdf_page_cost"] * pdf_pages
+        if stealth_mode:
+            cost *= pricing["stealth_multiplier"]
+        return cost
+
+
+class ExtractCostCalculator(FirecrawlOperationCalculator):
+    """Cost calculator for Firecrawl extract operations."""
+
+    def calculate(
+        self,
+        pricing: dict[str, Any],
+        pages: int,  # noqa: ARG002
+        *,
+        has_pdf: bool = False,  # noqa: ARG002
+        pdf_pages: int = 0,  # noqa: ARG002
+        stealth_mode: bool = False,  # noqa: ARG002
+    ) -> float:
+        return pricing["base_cost_per_token"] * 1000
+
+
+class SearchCostCalculator(FirecrawlOperationCalculator):
+    """Cost calculator for Firecrawl search operations."""
+
+    def calculate(
+        self,
+        pricing: dict[str, Any],
+        pages: int,
+        *,
+        has_pdf: bool = False,  # noqa: ARG002
+        pdf_pages: int = 0,  # noqa: ARG002
+        stealth_mode: bool = False,
+    ) -> float:
+        cost = pricing["base_cost"] * pages
+        if stealth_mode:
+            cost *= pricing["stealth_multiplier"]
+        return cost
+
+
+# Registry of operation calculators - add new operations here without modifying
+# calculate_firecrawl_cost()
+FIRECRAWL_OPERATION_CALCULATORS: dict[str, FirecrawlOperationCalculator] = {
+    "scrape": ScrapeCostCalculator(),
+    "extract": ExtractCostCalculator(),
+    "search": SearchCostCalculator(),
+}
+
+# Default cost when operation type is unknown
+FIRECRAWL_DEFAULT_COST = 0.005
 
 
 # =============================================================================
@@ -274,6 +365,10 @@ class CostCalculator:
         """
         Calculate Firecrawl API cost.
 
+        Uses strategy pattern via FIRECRAWL_OPERATION_CALCULATORS registry.
+        To add new operation types, create a new FirecrawlOperationCalculator
+        subclass and register it - no modification to this method needed (OCP).
+
         @param operation_type: Type of operation ("scrape", "extract", "search")
         @param pages: Number of pages scraped
         @param has_pdf: Whether PDF parsing was used
@@ -283,27 +378,23 @@ class CostCalculator:
         """
         if operation_type not in FIRECRAWL_PRICING:
             logger.warning(f"Unknown Firecrawl operation: {operation_type}, using default")
-            return 0.005
+            return FIRECRAWL_DEFAULT_COST
 
         pricing = FIRECRAWL_PRICING[operation_type]
 
-        if operation_type == "scrape":
-            cost = pricing["base_cost"] * pages
-            if has_pdf:
-                cost += pricing["pdf_page_cost"] * pdf_pages
-            if stealth_mode:
-                cost *= pricing["stealth_multiplier"]
+        # Use registered calculator (OCP - extend by adding new calculators)
+        calculator = FIRECRAWL_OPERATION_CALCULATORS.get(operation_type)
+        if calculator is None:
+            logger.warning(f"No calculator for operation: {operation_type}, using default")
+            return FIRECRAWL_DEFAULT_COST
 
-        elif operation_type == "extract":
-            cost = pricing["base_cost_per_token"] * 1000
-
-        elif operation_type == "search":
-            cost = pricing["base_cost"] * pages
-            if stealth_mode:
-                cost *= pricing["stealth_multiplier"]
-
-        else:
-            cost = 0.005
+        cost = calculator.calculate(
+            pricing,
+            pages,
+            has_pdf=has_pdf,
+            pdf_pages=pdf_pages,
+            stealth_mode=stealth_mode,
+        )
 
         return round(cost, 6)
 

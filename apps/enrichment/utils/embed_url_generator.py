@@ -89,13 +89,9 @@ class SpotifyEmbedGenerator:
             "spotify_uri": f"spotify:{entity_type}:{spotify_id}",
         }
 
-        # Generate entity-specific embed URLs
-        if entity_type == "artist":
-            embed_urls.update(SpotifyEmbedGenerator._generate_artist_embeds(spotify_id))
-        elif entity_type == "track":
-            embed_urls.update(SpotifyEmbedGenerator._generate_track_embeds(spotify_id))
-        elif entity_type == "album":
-            embed_urls.update(SpotifyEmbedGenerator._generate_album_embeds(spotify_id))
+        generator = _SPOTIFY_ENTITY_GENERATORS.get(entity_type)
+        if generator:
+            embed_urls.update(generator(spotify_id))
 
         return embed_urls
 
@@ -154,6 +150,14 @@ class SpotifyEmbedGenerator:
                 "?utm_source=generator&theme=0&size=compact"
             ),
         }
+
+
+# Registry mapping entity types to their generator methods
+_SPOTIFY_ENTITY_GENERATORS: dict[str, Any] = {
+    "artist": SpotifyEmbedGenerator._generate_artist_embeds,
+    "track": SpotifyEmbedGenerator._generate_track_embeds,
+    "album": SpotifyEmbedGenerator._generate_album_embeds,
+}
 
 
 # =============================================================================
