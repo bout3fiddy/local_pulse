@@ -27,7 +27,7 @@ describe('event utils', () => {
     it('respects max length', () => {
       const longText = 'This is a very long event title that should be truncated';
       const result = createSlug(longText, 20);
-      
+
       expect(result.length).toBeLessThanOrEqual(20);
     });
 
@@ -64,10 +64,10 @@ describe('event utils', () => {
 
   describe('getEventType', () => {
     it('returns event_type from vision_context', () => {
-      const event = { 
-        vision_context: { event_type: 'Concert' } 
+      const event = {
+        vision_context: { event_type: 'Concert' }
       } as EventSummary;
-      
+
       expect(getEventType(event)).toBe('Concert');
     });
 
@@ -86,7 +86,7 @@ describe('event utils', () => {
     it('removes H1 title from markdown', () => {
       const markdown = '# Event Title\n\nSome content here.';
       const result = stripTitleFromMarkdown(markdown);
-      
+
       expect(result).not.toContain('# Event Title');
       expect(result).toContain('Some content here.');
     });
@@ -105,51 +105,51 @@ describe('event utils', () => {
     it('returns consistent color for same event type', () => {
       const color1 = getAccentColor('Electronic');
       const color2 = getAccentColor('Electronic');
-      
+
       expect(color1).toBe(color2);
     });
 
     it('returns different colors for different event types', () => {
       const color1 = getAccentColor('Electronic');
       const color2 = getAccentColor('Jazz');
-      
+
       expect(color1).not.toBe(color2);
     });
 
     it('is case insensitive', () => {
       const color1 = getAccentColor('ELECTRONIC');
       const color2 = getAccentColor('electronic');
-      
+
       expect(color1).toBe(color2);
     });
   });
 
   describe('createEventSlug', () => {
     it('creates slug from title', () => {
-      const event = { 
+      const event = {
         poster_id: 'abc123',
-        title: 'Summer Festival' 
+        title: 'Summer Festival'
       } as EventSummary;
-      
+
       expect(createEventSlug(event)).toBe('summer-festival');
     });
 
     it('includes city when available', () => {
-      const event = { 
+      const event = {
         poster_id: 'abc123',
         title: 'Summer Festival',
         venue_city: 'Amsterdam'
       } as EventSummary;
-      
+
       expect(createEventSlug(event)).toBe('amsterdam-summer-festival');
     });
 
     it('falls back to poster_id when no title', () => {
-      const event = { 
+      const event = {
         poster_id: 'abc123',
-        title: '' 
+        title: ''
       } as EventSummary;
-      
+
       expect(createEventSlug(event)).toBe('abc123');
     });
   });
@@ -162,7 +162,7 @@ describe('event utils', () => {
 
     it('finds event by matching slug', () => {
       const result = findEventBySlug(events, 'amsterdam-event-one');
-      
+
       expect(result?.poster_id).toBe('1');
     });
 

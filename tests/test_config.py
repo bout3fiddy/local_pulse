@@ -4,7 +4,7 @@ Test Suite for WorkerConfig.
 Tests the enrichment worker configuration class and its enabled_providers property.
 
 Example Usage:
-    poetry run pytest tests/test_config.py -v
+    uv run pytest tests/test_config.py -v
 """
 
 import pytest

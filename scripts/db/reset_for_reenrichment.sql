@@ -8,7 +8,7 @@
 -- Clear vision_analysis for all remaining posters
 DELETE FROM vision_analysis WHERE poster_id IN (SELECT poster_id FROM posters);
 
--- Clear entities for all remaining posters  
+-- Clear entities for all remaining posters
 DELETE FROM entities WHERE poster_id IN (SELECT poster_id FROM posters);
 
 -- Clear events for all remaining posters
@@ -20,7 +20,7 @@ DELETE FROM poster_costs WHERE poster_id IN (SELECT poster_id FROM posters);
 
 -- Reset poster status to trigger Stage 2 (pre-enrichment)
 -- Include all statuses: enriched, pending_deep_enrichment, and failed
-UPDATE posters 
+UPDATE posters
 SET status = 'pending_pre_enrichment',
     enriched_at = NULL,
     vision_status = 'pending_vision',
@@ -32,7 +32,7 @@ SET status = 'pending_pre_enrichment',
 WHERE status IN ('enriched', 'pending_deep_enrichment', 'failed');
 
 -- Verify reset
-SELECT 
+SELECT
     status,
     COUNT(*) as count
 FROM posters

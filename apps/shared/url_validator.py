@@ -44,6 +44,7 @@ import socket
 from typing import Optional
 from urllib.parse import urlparse
 
+import httpx
 import requests
 
 from apps.shared.environment import is_cloud_run
@@ -325,3 +326,77 @@ def safe_fetch(
 
         # Not a redirect - return the response
         return response
+
+
+async def async_safe_fetch(
+    url: str,
+    *,
+    timeout: int = DEFAULT_TIMEOUT,
+    max_redirects: int = DEFAULT_MAX_REDIRECTS,
+    headers: Optional[dict] = None,
+) -> httpx.Response:
+    """
+    Async version of safe_fetch using httpx.AsyncClient.
+
+    Fetch URL with comprehensive SSRF protection using async I/O.
+
+    Features:
+    - Validates URL before request
+    - Disables automatic redirects
+    - Manually follows redirects up to max_redirects
+    - Re-validates URL after each redirect
+    - Uses timeout for all requests
+
+    @param url: URL to fetch
+    @param timeout: Request timeout in seconds (default: 10)
+    @param max_redirects: Maximum redirect hops to follow (default: 3)
+    @param headers: Optional additional headers
+    @return: Final httpx.Response object
+    @raises URLValidationError: If URL is unsafe
+    @raises httpx.HTTPError: If request fails
+    """
+    # Build headers
+    request_headers = {"User-Agent": DEFAULT_USER_AGENT}
+    if headers:
+        request_headers.update(headers)
+
+    current_url = url
+    redirect_count = 0
+
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        while True:
+            # Validate current URL
+            validate_url_safe(current_url)
+
+            logger.debug(f"Async fetching URL (redirect {redirect_count}): {current_url[:100]}")
+
+            # Make request with redirects disabled
+            response = await client.get(current_url, headers=request_headers)
+
+            # Check for redirect
+            if response.is_redirect:
+                redirect_count += 1
+
+                if redirect_count > max_redirects:
+                    raise URLValidationError(
+                        f"Too many redirects (max {max_redirects}). Possible redirect loop."
+                    )
+
+                # Get redirect location
+                redirect_url = response.headers.get("Location")
+                if not redirect_url:
+                    raise URLValidationError("Redirect response missing Location header")
+
+                # Handle relative redirects
+                if redirect_url.startswith("/"):
+                    parsed = urlparse(current_url)
+                    redirect_url = f"{parsed.scheme}://{parsed.netloc}{redirect_url}"
+
+                logger.info(
+                    f"Following redirect {redirect_count}/{max_redirects}: {redirect_url[:100]}"
+                )
+                current_url = redirect_url
+                continue
+
+            # Not a redirect - return the response
+            return response

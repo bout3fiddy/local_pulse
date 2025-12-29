@@ -290,8 +290,7 @@ def city_to_color(city: str) -> str:
         "#84cc16",  # Lime
     ]
 
-    # Generate hash from city name
-    hash_value = int(hashlib.md5(city.encode()).hexdigest(), 16)
+    hash_value = int(hashlib.md5(city.encode(), usedforsecurity=False).hexdigest(), 16)
 
     # Select color from palette based on hash
     color_index = hash_value % len(color_palette)

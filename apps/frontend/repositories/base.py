@@ -219,8 +219,8 @@ class PartialUpdateBuilder:
             params.append(value)
             param_idx += 1
 
-        # Construct final query
-        sql = f"UPDATE {self.table_name} SET {', '.join(set_clauses)}"
+        # Query builder: table_name/columns from class definition, values parameterized
+        sql = f"UPDATE {self.table_name} SET {', '.join(set_clauses)}"  # nosec B608
         if where_clauses:
             sql += f" WHERE {' AND '.join(where_clauses)}"
 

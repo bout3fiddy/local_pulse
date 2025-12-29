@@ -106,7 +106,7 @@ class SupabaseStorageBackend:
             logger.info(f"Deleted from Supabase Storage: {file_path}")
             return True
         except Exception as e:
-            logger.error(f"Failed to delete from Supabase Storage: {e}")
+            logger.error(f"Supabase Storage removal failed: {e}")
             return False
 
     def file_exists(self, file_path: str) -> bool:

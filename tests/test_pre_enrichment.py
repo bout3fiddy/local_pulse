@@ -6,7 +6,7 @@ via Protocol types. Focus on behavior: processing logic, service delegation,
 error handling, and result creation.
 
 Example Usage:
-    poetry run pytest tests/test_pre_enrichment.py -v
+    uv run pytest tests/test_pre_enrichment.py -v
 """
 
 from dataclasses import dataclass

@@ -4,7 +4,7 @@ Test Suite for Rich Utilities.
 Tests the rich_utils module for console output and formatting functions.
 
 Example Usage:
-    poetry run pytest tests/test_rich_utils.py -v
+    uv run pytest tests/test_rich_utils.py -v
 """
 
 import logging

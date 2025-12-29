@@ -44,7 +44,7 @@ check_docker() {
 
 start_local_supabase() {
     echo -e "${CYAN}🔌 Checking Supabase...${NC}"
-    
+
     if supabase status 2>/dev/null | grep -q "API URL"; then
         echo -e "${GREEN}✅ Supabase already running${NC}"
     else
@@ -56,21 +56,21 @@ start_local_supabase() {
 get_local_supabase_env() {
     export SUPABASE_URL="http://127.0.0.1:54321"
     export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-    
+
     local status_json=$(supabase status -o json 2>/dev/null)
     local anon_key=$(echo "$status_json" | grep -o '"anon_key":"[^"]*"' | cut -d'"' -f4)
     local service_key=$(echo "$status_json" | grep -o '"service_role_key":"[^"]*"' | cut -d'"' -f4)
-    
+
     if [ -z "$anon_key" ]; then
         anon_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
         service_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
     fi
-    
+
     export SUPABASE_PUBLISHABLE_KEY="$anon_key"
     export SUPABASE_SECRET_KEY="$service_key"
     export SUPABASE_STORAGE_BUCKET="posters"
     export DATABASE_URL="$SUPABASE_DATABASE_URL"
-    
+
     echo -e "${GREEN}✅ Using local Supabase at 127.0.0.1:54321${NC}"
 }
 
@@ -102,7 +102,7 @@ clear_port 8082
 
 echo ""
 echo -e "${CYAN}🧠 Starting model service...${NC}"
-poetry run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
+uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
 MODEL_PID=$!
 sleep 3
 
@@ -112,7 +112,7 @@ if ! kill -0 $MODEL_PID 2>/dev/null; then
 fi
 
 echo -e "${GREEN}📥 Starting ingestion API...${NC}"
-poetry run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
+uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 
@@ -123,7 +123,7 @@ if ! kill -0 $INGESTION_PID 2>/dev/null; then
 fi
 
 echo -e "${YELLOW}🔌 Starting API backend...${NC}"
-poetry run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 

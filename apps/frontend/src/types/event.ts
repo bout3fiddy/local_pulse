@@ -1,6 +1,6 @@
 /**
  * Event-related type definitions.
- * 
+ *
  * These types mirror the Python Pydantic models in apps/frontend/models.py
  * for type-safe API communication.
  */
@@ -190,7 +190,7 @@ export interface FilterOptions {
 
 /**
  * Paginated events response from GET /api/events.
- * 
+ *
  * Uses cursor-based pagination with has_more flag.
  * count = number of events in current response (not total in database).
  */

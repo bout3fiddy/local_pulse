@@ -55,7 +55,7 @@ class Dog(Animal):
 class UserService:
     def __init__(self, repository: UserRepository):
         self.repository = repository  # HAS-A, not IS-A
-    
+
     def save_user(self, user: User) -> None:
         self.repository.save(user)
 
@@ -63,7 +63,7 @@ class UserService:
 class Processor:
     def __init__(self, strategy: ProcessingStrategy):
         self.strategy = strategy
-    
+
     def process(self, data):
         return self.strategy.execute(data)
 
@@ -84,7 +84,7 @@ class PostgresRepository:  # Implements Protocol, doesn't inherit
 1. **Abstract Base Classes (ABCs)** - For defining interfaces only (no implementation)
    ```python
    from abc import ABC, abstractmethod
-   
+
    class Repository(ABC):
        @abstractmethod
        def save(self, entity) -> None: ...
@@ -110,7 +110,7 @@ class BaseProcessor:
     def validate(self, data):
         # validation logic
         pass
-    
+
     def transform(self, data):
         # transformation logic
         pass
@@ -135,7 +135,7 @@ class MyProcessor:
     def __init__(self, validator: Validator, transformer: Transformer):
         self.validator = validator
         self.transformer = transformer
-    
+
     def process(self, data):
         self.validator.validate(data)
         return self.transformer.transform(data)

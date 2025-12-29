@@ -4,25 +4,25 @@
   /* ============================================
      COLOR SYSTEM
      ============================================ */
-  
+
   /* Background colors */
   --color-bg-primary: #0a0e14;
   --color-bg-secondary: #151922;
   --color-bg-tertiary: #1f2430;
-  
+
   /* Foreground colors */
   --color-fg-primary: #e6e1cf;
   --color-fg-secondary: #b8b4a3;
   --color-fg-tertiary: #707a8c;
-  
+
   /* Primary accent: Vibrant Green (#00AD43) */
   --color-accent-primary: #00AD43;
   --color-accent-green: #00AD43;
-  
+
   --color-accent-green-10: rgba(0, 173, 67, 0.1);
   --color-accent-green-30: rgba(0, 173, 67, 0.3);
   --color-accent-green-40: rgba(0, 173, 67, 0.4);
-  
+
   /* Secondary accents */
   --color-accent-yellow: #ffcb6b;
   --color-accent-red: #f07178;
@@ -30,10 +30,10 @@
   --color-accent-cyan: #95e6cb;
   --color-accent-purple: #d4bfff;
   --color-accent-blue: #59c2ff;
-  
+
   /* Utility colors */
   --color-border: #2d3640;
-  
+
   /* Dynamic palette (for event types, tags) */
   --color-palette-cyan: #06b6d4;
   --color-palette-green: #10b981;
@@ -49,12 +49,12 @@
   --color-palette-indigo: #6366f1;
   --color-palette-emerald: #22c55e;
   --color-palette-fuchsia: #d946ef;
-  
+
   /* ============================================
      TYPOGRAPHY
      ============================================ */
   --font-mono: "Berkeley Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  
+
   /* ============================================
      SHADOWS
      ============================================ */
@@ -65,18 +65,18 @@
   --shadow-glow-strong: 0 0 40px var(--color-accent-green-50);
   --shadow-glow-badge: 0 0 10px var(--color-accent-green-40);
   --shadow-glow-badge-hover: 0 0 25px var(--color-accent-green-40);
-  
+
   /* ============================================
      TRANSITIONS
      ============================================ */
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-  
+
   /* Duration tokens */
   --duration-fast: 150ms;
   --duration-normal: 200ms;
   --duration-slow: 300ms;
-  
+
   /* ============================================
      Z-INDEX SCALE
      ============================================ */
@@ -84,7 +84,7 @@
   --z-sticky: 100;
   --z-modal: 9000;
   --z-toast: 9999;
-  
+
   /* ============================================
      TRANSFORMS (for counter-transform math)
      ============================================ */
@@ -94,7 +94,7 @@
   --scale-counter: 0.9709;
   --translate-hover: -6px;
   --translate-counter: 6px;
-  
+
   /* ============================================
      COMPONENT TOKENS
      ============================================ */
@@ -223,35 +223,35 @@
     @apply relative flex flex-col overflow-hidden cursor-pointer crt-scanlines bg-bg-secondary;
     transition: all 0.3s var(--ease-smooth);
   }
-  
+
   .poster-card::before {
     content: '';
     @apply absolute inset-0 pointer-events-none;
-    background: 
+    background:
       radial-gradient(circle at 20% 50%, rgba(0, 173, 67, 0.03) 0%, transparent 50%),
       radial-gradient(circle at 80% 80%, rgba(0, 173, 67, 0.03) 0%, transparent 50%);
   }
-  
+
   .poster-card:hover {
     transform: translateY(var(--translate-hover)) scale(var(--scale-hover));
-    box-shadow: 
+    box-shadow:
       0 12px 40px rgba(0, 0, 0, 0.5),
       0 0 0 2px var(--accent-color),
       0 0 50px rgba(0, 173, 67, 0.35);
     z-index: 20;
   }
-  
+
   .poster-card:hover .poster-card-img {
     transform: scale(1.05);
   }
-  
+
   /* Counter-transform children to keep visually fixed during card hover */
   .poster-card:hover .date-badge,
   .poster-card:hover .venue-badge,
   .poster-card:hover .like-button {
     @apply counter-transform;
   }
-  
+
   .poster-card:hover .type-badge {
     @apply opacity-100 pointer-events-auto counter-transform;
   }
@@ -268,28 +268,28 @@
     transition: all 0.2s ease;
     cursor: pointer;
   }
-  
+
   .date-badge:hover {
     background: var(--accent-color, var(--color-accent-green));
     transform: translate(2px, 2px);
     box-shadow: var(--shadow-brutal-sm), var(--shadow-glow-badge-hover);
   }
-  
+
   .date-badge:hover * {
     color: white;
   }
-  
+
   .date-badge-day {
     @apply font-mono font-bold leading-none;
     font-size: 1.5em;
     color: var(--accent-color, var(--color-accent-green));
     text-shadow: 0 0 8px var(--color-accent-green-40);
   }
-  
+
   .date-badge-month {
     @apply font-mono font-semibold text-fg-secondary text-xs tracking-widest;
   }
-  
+
   .date-badge.has-multiple-dates {
     @apply flex-row items-center gap-3;
   }
@@ -311,7 +311,7 @@
            opacity-0 pointer-events-none;
     transition: all 0.3s var(--ease-smooth);
   }
-  
+
   .type-badge .tag {
     @apply font-mono text-sm font-bold uppercase tracking-widest;
     padding: 0.5em 0.75em;
@@ -323,14 +323,14 @@
     transition: all 0.2s ease;
     cursor: pointer;
   }
-  
+
   .type-badge .tag:hover {
     background: var(--accent-color, var(--color-accent-green));
     transform: translate(2px, 2px);
     box-shadow: var(--shadow-brutal-sm), var(--shadow-glow-badge-hover);
     color: white;
   }
-  
+
   .type-badge .tag-recurring,
   .type-badge .tag-multi-day {
     @apply bg-palette-amber text-white border-palette-amber;
@@ -349,7 +349,7 @@
     box-sizing: content-box;
     transition: transform 0.3s var(--ease-smooth);
   }
-  
+
   .pixel-heart {
     --heart-color: rgba(255, 255, 255, 0.9);
     --heart-glow: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
@@ -366,17 +366,17 @@
     filter: var(--heart-glow);
     transition: filter 0.2s ease;
   }
-  
+
   .like-button:hover:not(.liked) .pixel-heart {
     --heart-color: #ff4757;
     --heart-glow: drop-shadow(0 0 8px rgba(255, 71, 87, 0.6));
   }
-  
+
   .like-button.liked .pixel-heart {
     --heart-color: #ff4757;
     --heart-glow: drop-shadow(0 0 10px rgba(255, 71, 87, 0.8));
   }
-  
+
   .like-button.liked {
     animation: heart-pop 0.3s ease;
   }
@@ -622,7 +622,7 @@
     color: #e4e4e7;
     font-size: 0.85em;
     letter-spacing: 0.04em;
-    box-shadow: 
+    box-shadow:
       2px 2px 4px rgba(0, 0, 0, 0.4),
       -1px -1px 2px rgba(255, 255, 255, 0.04),
       inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -633,7 +633,7 @@
     background: linear-gradient(145deg, #333336, #28282b);
     color: #fff;
     transform: translateY(-1px);
-    box-shadow: 
+    box-shadow:
       3px 3px 6px rgba(0, 0, 0, 0.5),
       -1px -1px 2px rgba(255, 255, 255, 0.06),
       inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -642,7 +642,7 @@
 
   .pulse-script-rendered .expanded-btn:active {
     transform: translateY(1px);
-    box-shadow: 
+    box-shadow:
       inset 2px 2px 4px rgba(0, 0, 0, 0.4),
       inset -1px -1px 2px rgba(255, 255, 255, 0.03);
   }
@@ -650,7 +650,7 @@
   .pulse-script-rendered .expanded-btn--primary {
     background: linear-gradient(145deg, #f97316, #ea580c);
     color: #fff;
-    box-shadow: 
+    box-shadow:
       2px 2px 4px rgba(0, 0, 0, 0.4),
       0 0 12px rgba(249, 115, 22, 0.25);
   }
@@ -658,7 +658,7 @@
   .pulse-script-rendered .expanded-btn--primary:hover {
     background: linear-gradient(145deg, #fb923c, #f97316);
     color: #fff;
-    box-shadow: 
+    box-shadow:
       3px 3px 6px rgba(0, 0, 0, 0.5),
       0 0 16px rgba(249, 115, 22, 0.35);
   }
@@ -1132,7 +1132,7 @@
     padding: 8px 14px;
     background: linear-gradient(145deg, #0c0c0d, #111112);
     color: #52525b;
-    box-shadow: 
+    box-shadow:
       inset 2px 2px 4px rgba(0, 0, 0, 0.8),
       inset -1px -1px 2px rgba(255, 255, 255, 0.02),
       0 1px 0 rgba(255, 255, 255, 0.03);
@@ -1183,49 +1183,49 @@
   .terminal-header {
     @apply sticky top-0 z-50 bg-bg-primary;
   }
-  
+
   .header-statusbar {
     @apply flex flex-wrap w-full font-mono text-base font-bold tracking-wider leading-none;
   }
-  
+
   .status-block {
     @apply px-6 py-5 font-extrabold relative;
     transition: all 0.15s ease;
   }
-  
+
   .status-block-spacer {
     @apply flex-1;
   }
-  
+
   .status-block.block-dark {
     @apply bg-bg-primary text-fg-primary;
   }
-  
+
   .status-block.block-nav {
     @apply bg-bg-secondary text-accent-green cursor-pointer brutal-box;
   }
-  
+
   .status-block.block-nav:hover {
     @apply brutal-pressed;
     filter: brightness(1.1);
   }
-  
+
   .status-block.block-auth {
     @apply bg-bg-tertiary text-fg-secondary cursor-pointer flex items-center gap-2 brutal-box;
   }
-  
+
   .status-block.block-auth:hover {
     @apply text-accent-green brutal-pressed;
   }
-  
+
   .status-block.block-auth-active {
     @apply text-accent-green border-accent-green/30;
   }
-  
+
   .status-block.block-auth-active:hover {
     @apply text-accent-magenta;
   }
-  
+
   .block-label { @apply text-fg-secondary mr-2; }
   .block-value { @apply text-inherit; }
   .block-icon { @apply text-sm; }
@@ -1241,7 +1241,7 @@
     filter: blur(4px) brightness(0.4);
     transform: scale(1.05);
   }
-  
+
   .hero-title {
     @apply font-mono font-bold uppercase mb-6;
     font-size: clamp(2.5rem, 8vw, 5rem);
@@ -1254,14 +1254,14 @@
 /* ============================================
    GLOBAL STYLES
    ============================================ */
-html { 
-  scroll-behavior: smooth; 
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   @apply bg-bg-primary text-fg-primary font-mono antialiased min-h-screen;
 }
 
-body.modal-open { 
-  @apply overflow-hidden; 
+body.modal-open {
+  @apply overflow-hidden;
 }

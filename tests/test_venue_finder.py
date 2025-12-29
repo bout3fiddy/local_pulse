@@ -94,7 +94,7 @@ class TestVenueProminenceValidation:
         Special Guest: DJ Star
         Line 4
         Line 5
-        
+
         After party at Hidden Bar
         """
         all_venues = [low_prominence, high_prominence]
@@ -114,7 +114,7 @@ class TestVenueProminenceValidation:
         Saturday 23:00
         Line 4
         Line 5
-        
+
         Location: Obscure Place
         """
         all_venues = [venue_entity]

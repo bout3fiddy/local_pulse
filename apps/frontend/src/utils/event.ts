@@ -49,7 +49,7 @@ const ACCENT_PALETTE = [
 
 export function getAccentColor(eventType: string | null): string {
   if (!eventType) return 'var(--color-accent-cyan)';
-  
+
   const normalized = eventType.toLowerCase().trim();
   const hash = normalized.split('').reduce(
     (acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0,
@@ -62,7 +62,7 @@ export function getAccentColor(eventType: string | null): string {
 export function createEventSlug(event: EventSummary): string {
   const titleSlug = createSlug(event.title);
   if (!titleSlug) return event.poster_id;
-  
+
   const citySlug = event.venue_city ? createSlug(event.venue_city) : null;
   return citySlug ? `${citySlug}-${titleSlug}` : titleSlug;
 }
@@ -70,7 +70,7 @@ export function createEventSlug(event: EventSummary): string {
 export function updateUrlHash(slug: string | null): void {
   const currentPath = window.location.pathname + window.location.search;
   const newUrl = slug ? `${currentPath}#${slug}` : currentPath;
-  
+
   if (window.location.hash !== (slug ? `#${slug}` : '')) {
     history.replaceState(null, '', newUrl);
   }
@@ -85,6 +85,6 @@ export function findEventBySlug(
   slug: string
 ): EventSummary | null {
   if (!slug) return null;
-  
+
   return events.find((event) => createEventSlug(event) === slug) ?? null;
 }

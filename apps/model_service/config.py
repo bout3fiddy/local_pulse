@@ -21,8 +21,8 @@ class ModelServiceConfig:
     # Database
     database_url: str = ""
 
-    # Server settings
-    host: str = "0.0.0.0"
+    # Server settings (0.0.0.0 required for container networking)
+    host: str = "0.0.0.0"  # nosec B104
     port: int = 8080
 
     @classmethod
@@ -34,7 +34,7 @@ class ModelServiceConfig:
             similarity_threshold=float(os.getenv("SIMILARITY_THRESHOLD", "0.90")),
             top_n_similar=int(os.getenv("TOP_N_SIMILAR", "5")),
             database_url=os.getenv("SUPABASE_DATABASE_URL", ""),
-            host=os.getenv("HOST", "0.0.0.0"),
+            host=os.getenv("HOST", "0.0.0.0"),  # nosec B104
             port=int(os.getenv("PORT", "8080")),
         )
 

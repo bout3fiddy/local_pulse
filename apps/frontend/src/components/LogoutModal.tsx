@@ -18,7 +18,7 @@ function LogoutModal(props: LogoutModalProps) {
     setSigningOut(false);
   };
 
-  const description = profile()?.display_name || profile()?.email 
+  const description = profile()?.display_name || profile()?.email
     ? `You are signed in as ${profile()?.display_name || profile()?.email}. Are you sure you want to sign out?`
     : 'Are you sure you want to sign out?';
 
@@ -33,9 +33,9 @@ function LogoutModal(props: LogoutModalProps) {
           <Button variant="ghost" onClick={() => props.onOpenChange(false)} class="flex-1">
             Cancel
           </Button>
-          <Button 
-            variant="danger" 
-            onClick={handleSignOut} 
+          <Button
+            variant="danger"
+            onClick={handleSignOut}
             disabled={loading() || signingOut()}
             loading={signingOut()}
             class="flex-1"

@@ -31,17 +31,17 @@ function getFriendlyError(error: string): string {
   if (ERROR_MESSAGES[error]) {
     return ERROR_MESSAGES[error];
   }
-  
+
   for (const [key, message] of Object.entries(ERROR_MESSAGES)) {
     if (error.includes(key)) {
       return message;
     }
   }
-  
+
   if (error.toLowerCase().includes('network') || error.toLowerCase().includes('fetch')) {
     return ERROR_MESSAGES['Failed to fetch'];
   }
-  
+
   return error.length > 100 ? `${error.slice(0, 100)}...` : error;
 }
 
@@ -61,11 +61,11 @@ async function checkPosterStatus(posterId: string, token: string): Promise<Poste
       Authorization: `Bearer ${token}`,
     },
   });
-  
+
   if (!response.ok) {
     throw new Error(`Status check failed: ${response.status}`);
   }
-  
+
   return response.json();
 }
 
@@ -93,7 +93,7 @@ function StepProgress(props: StepProgressProps) {
     pollInterval = setInterval(async () => {
       try {
         const status = await checkPosterStatus(posterId, token);
-        
+
         // Update progress based on status
         if (status.status === 'pending_pre_enrichment') {
           props.onUpdate({ progress: 55 });
@@ -106,7 +106,7 @@ function StepProgress(props: StepProgressProps) {
           if (pollInterval) clearInterval(pollInterval);
           setPhase('complete');
           props.onUpdate({ progress: 100, uploading: false });
-          
+
           // Delete draft on successful upload
           if (props.draftId) {
             try {
@@ -115,7 +115,7 @@ function StepProgress(props: StepProgressProps) {
               // Draft deletion failed - not critical
             }
           }
-          
+
           props.onUpdate({ draftId: null });
           props.onNext();
           return;
@@ -200,7 +200,7 @@ function StepProgress(props: StepProgressProps) {
       }
 
       const result = await response.json();
-      
+
       props.onUpdate({
         posterId: result.poster_id,
       });
@@ -246,9 +246,9 @@ function StepProgress(props: StepProgressProps) {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
               </svg>
             </div>
-            
+
             <EnrichmentProgress />
-            
+
             {statusMessage() && (
               <p class="mt-2 font-mono text-xs text-fg-tertiary">{statusMessage()}</p>
             )}

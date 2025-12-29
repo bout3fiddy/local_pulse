@@ -21,7 +21,7 @@ const BASE_CLASSES = 'px-2 py-1 text-xs font-bold uppercase border rounded-sm';
 
 function Badge(props: BadgeProps): JSX.Element {
   const colorClass = () => props.color ? colorClasses[props.color] : '';
-  
+
   return (
     <span class={`${BASE_CLASSES} ${colorClass()} ${props.class ?? ''}`}>
       {props.children}

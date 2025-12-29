@@ -27,13 +27,13 @@ export function renderSpotifyEmbed(url: string): string {
 
   return `
     <div class="expanded-spotify-embed">
-      <iframe 
-        src="${escapeHtml(embedUrl)}" 
-        width="100%" 
-        height="352" 
-        frameborder="0" 
-        allowfullscreen="" 
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" 
+      <iframe
+        src="${escapeHtml(embedUrl)}"
+        width="100%"
+        height="352"
+        frameborder="0"
+        allowfullscreen=""
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
       ></iframe>
     </div>
@@ -47,10 +47,10 @@ export function renderYouTubeEmbed(url: string): string {
   const videoId = match[1];
   return `
     <div class="expanded-media-embed">
-      <iframe 
-        src="https://www.youtube.com/embed/${escapeHtml(videoId)}" 
-        frameborder="0" 
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+      <iframe
+        src="https://www.youtube.com/embed/${escapeHtml(videoId)}"
+        frameborder="0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         allowfullscreen
         loading="lazy"
       ></iframe>

@@ -137,13 +137,13 @@ def profile_below_thresholds() -> dict:
 
 class TestEmbedUrlGeneration:
     """Tests for SpotifyEmbedGenerator.generate() business logic.
-    
+
     The embed URL generator should:
     - Generate correct URLs for artist, track, and album entity types
     - Extract IDs from web URLs when spotify_id is not provided
     - Return empty dict for invalid inputs
     - Include both web and embed variants
-    
+
     NOTE: These tests now use the shared SpotifyEmbedGenerator utility
     after refactoring to follow DRY principles.
     """
@@ -219,7 +219,7 @@ class TestEmbedUrlGeneration:
 
 class TestProfileValidation:
     """Tests for is_spotify_profile_valid() business logic.
-    
+
     A profile is valid if it has:
     - At least one top track, OR
     - At least one album, OR
@@ -305,7 +305,7 @@ class TestProfileValidation:
 
 class TestArtistDataProcessing:
     """Tests for _process_artist_data() business logic.
-    
+
     The processor should:
     - Extract and standardize core artist fields
     - Include external URLs and embed URLs when requested
@@ -378,7 +378,7 @@ class TestArtistDataProcessing:
 
 class TestInputValidation:
     """Tests for input validation in search and query methods.
-    
+
     These tests verify the validation rules are applied correctly
     without requiring actual Spotify API calls.
     """
@@ -411,7 +411,7 @@ class TestEmbedUrlEdgeCases:
         """When both spotify_id and web_url are provided, ID takes precedence for embed."""
         different_id = "differentId12345"
         web_url = f"{SPOTIFY_WEB_BASE}/artist/{VALID_ARTIST_ID}"
-        
+
         result = SpotifyEmbedGenerator.generate(different_id, "artist", web_url)
 
         # Embed should use the provided ID, not the one from URL

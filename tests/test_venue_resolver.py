@@ -75,7 +75,7 @@ class TestFindVenueEntity:
 
     def test_validates_prominence_when_poster_text_provided(self, resolver):
         """Should validate venue prominence when poster_text is provided.
-        
+
         If the highest-scored venue is not in title area, but there's a higher-scored
         alternative that IS in title area, prefer that one.
         """
@@ -87,9 +87,9 @@ class TestFindVenueEntity:
         poster_text = """
         Prominent Venue Presents
         FRIDAY NIGHT PARTY
-        
+
         Featuring DJ Awesome
-        
+
         Some text mentioning Hidden Venue in passing
         """
 
@@ -134,7 +134,7 @@ class TestValidateVenueProminence:
         Special Guest: DJ Star
         Line 4
         Line 5
-        
+
         After party at Hidden Bar
         """
         all_venues = [low_prominence_venue, high_prominence_venue]
@@ -154,7 +154,7 @@ class TestValidateVenueProminence:
         Saturday 23:00
         Line 4
         Line 5
-        
+
         Location: Obscure Place
         """
         all_venues = [venue_entity]

@@ -512,4 +512,3 @@ STRICT RULES:
 - Use entity names EXACTLY as they appear in the ENTITIES list
 - ONLY output entities that have URLs OR substantial biographical info (see ENTITY INCLUSION RULES above)
 - SKIP entities that would just be a name and generic description with no links
-

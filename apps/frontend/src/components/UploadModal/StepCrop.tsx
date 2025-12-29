@@ -33,7 +33,7 @@ function StepCrop(props: StepCropProps) {
     if (!imageRef || cropper || loadingCropper()) return;
 
     setLoadingCropper(true);
-    
+
     try {
       const [{ default: Cropper }] = await Promise.all([
         import('cropperjs'),

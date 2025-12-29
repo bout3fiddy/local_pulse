@@ -33,7 +33,7 @@ function EnrichmentProgress() {
 
     const messageInterval = setInterval(() => {
       setIsExiting(true);
-      
+
       setTimeout(() => {
         setMessageIndex((prev) => (prev + 1) % MESSAGES.length);
         setIsExiting(false);

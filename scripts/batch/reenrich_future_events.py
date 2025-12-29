@@ -38,7 +38,7 @@ load_dotenv()
 def setup_environment(use_prod: bool) -> None:
     """Configure environment for staging or production database."""
     os.environ['LOCAL_MODE'] = 'true'
-    
+
     if use_prod:
         prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
         if not prod_url:
@@ -114,7 +114,7 @@ async def process_poster(
     """
     poster_id = str(poster["poster_id"])
     title = poster.get("title", "Untitled")
-    
+
     try:
         # Step 1: Run deep enrichment (updates context doc)
         if not compile_only and enrichment_processor:
@@ -126,17 +126,17 @@ async def process_poster(
                 f"✅ Enrichment complete: {result.entities_enriched} entities, "
                 f"{result.cache_hits} cache hits"
             )
-        
+
         # Step 2: Compile Pulse Script (compiler fetches context doc itself)
         logger.info(f"🧠 Compiling Pulse Script for: {title}")
         result = await compiler.compile(poster_id, force=True)
         if not result.success:
             return False, f"Pulse Script compilation failed: {result.error}"
-        
+
         logger.info(f"✅ Pulse Script compiled ({result.processing_time:.2f}s)")
-        
+
         return True, None
-        
+
     except Exception as e:
         logger.error(f"Error processing poster {poster_id}: {e}", exc_info=True)
         return False, str(e)
@@ -170,7 +170,7 @@ def get_args() -> argparse.Namespace:
 async def main():
     args = get_args()
     setup_environment(args.prod)
-    
+
     # Lazy import after environment setup
     from apps.ingestion.core.database import get_database_pool
 
@@ -185,24 +185,24 @@ async def main():
         from apps.enrichment.compiler import PulseScriptCompiler
         from apps.enrichment.config import load_config
         from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
-        
+
         # Load configuration
         logger.info("🔍 Loading configuration...")
         config = load_config()
-        
+
         # Initialize processors
         enrichment_processor = None
         if not args.compile_only:
             enrichment_processor = DeepEnrichmentProcessor(db_pool, config)
         compiler = PulseScriptCompiler(db_pool, config)
-        
+
         logger.info("✅ Configuration loaded")
         logger.info("")
 
         # Get future event posters
         logger.info(f"📋 Finding posters with future events (limit: {args.limit})...")
         posters = await get_future_event_posters(db_pool, limit=args.limit)
-        
+
         if not posters:
             logger.warning("⚠️  No future event posters found")
             return 0
@@ -225,7 +225,7 @@ async def main():
         logger.info("=" * 80)
         logger.info("PROCESSING POSTERS")
         logger.info("=" * 80)
-        
+
         success_count = 0
         failure_count = 0
         errors = []
@@ -261,7 +261,7 @@ async def main():
         logger.info("=" * 80)
         logger.info(f"✅ Successfully processed: {success_count}/{len(posters)}")
         logger.info(f"❌ Failed: {failure_count}/{len(posters)}")
-        
+
         if errors:
             logger.info("")
             logger.info("Failed posters:")
@@ -277,4 +277,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-

@@ -57,9 +57,11 @@ Performance Notes:
 import logging
 from urllib.parse import urlparse
 
+import httpx
+
 from apps.enrichment.config import SCRAPER_TEMPERATURE
 from apps.shared.constants import MIN_PATH_PART_LENGTH
-from apps.shared.url_validator import URLValidationError, safe_fetch
+from apps.shared.url_validator import URLValidationError, async_safe_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +70,7 @@ WEBSITE_SCRAPER_TIMEOUT_SECONDS = 10
 MAX_REDIRECTS = 3
 
 
-def _try_fallback_urls(url: str, poster_text: str):
+async def _try_fallback_urls(url: str, poster_text: str) -> httpx.Response | None:
     """
     Try fallback URLs when original fails (URL shorteners, dead links).
 
@@ -87,7 +89,6 @@ def _try_fallback_urls(url: str, poster_text: str):
     parsed = urlparse(url)
     path_parts = parsed.path.strip("/").split("/")
 
-    # Look for domain hints in path (e.g., qr.link/e/Vogelfrei → vogelfrei)
     domain_hint = None
     for part in path_parts:
         if len(part) > MIN_PATH_PART_LENGTH and part.lower() in poster_text.lower():
@@ -98,14 +99,12 @@ def _try_fallback_urls(url: str, poster_text: str):
         logger.debug("No domain hint found in URL path for fallback")
         return None
 
-    # Try common TLDs (global TLDs first, then country-specific)
     for tld in [".com", ".org", ".net", ".io", ".co"]:
         fallback_url = f"https://www.{domain_hint}{tld}"
         logger.info(f"🔄 Trying fallback URL: {fallback_url}")
 
         try:
-            # Use safe_fetch for SSRF protection
-            response = safe_fetch(
+            response = await async_safe_fetch(
                 fallback_url,
                 timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
                 max_redirects=MAX_REDIRECTS,
@@ -116,7 +115,11 @@ def _try_fallback_urls(url: str, poster_text: str):
         except URLValidationError as e:
             logger.debug(f"Fallback URL blocked by security policy: {fallback_url} - {e}")
             continue
-        except Exception:
+        except Exception as e:
+            # Expected: connection failures when trying fallback TLDs that don't exist
+            logger.debug(
+                f"Fallback URL failed (expected for non-existent domains): {fallback_url} - {e}"
+            )
             continue
 
     return None
@@ -187,12 +190,9 @@ async def scrape_and_synthesize_websites(
     @return: Synthesized event context from all URLs combined
     @rtype: str
     """
-    import requests
-
     if not urls:
         return ""
 
-    # Deduplicate URLs (case-insensitive)
     seen = set()
     unique_urls = []
     for url in urls:
@@ -207,16 +207,14 @@ async def scrape_and_synthesize_websites(
 
     logger.info(f"🌐 Batch scraping {len(unique_urls)} website(s)")
 
-    # Step 1: Scrape all URLs (HTTP requests)
-    scraped_contents: list[tuple[str, str]] = []  # List of (url, content) tuples
+    scraped_contents: list[tuple[str, str]] = []
 
     for url in unique_urls:
         try:
             logger.info(f"   Scraping: {url}")
 
-            # Try scraping with SSRF protection
             try:
-                response = safe_fetch(
+                response = await async_safe_fetch(
                     url,
                     timeout=WEBSITE_SCRAPER_TIMEOUT_SECONDS,
                     max_redirects=MAX_REDIRECTS,
@@ -234,10 +232,9 @@ async def scrape_and_synthesize_websites(
                 logger.warning(f"   ⚠️  URL blocked by security policy: {url} - {e}")
                 continue
 
-            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
+            except (httpx.ConnectError, httpx.TimeoutException) as e:
                 logger.warning(f"   ⚠️  Failed to fetch {url}: {e}")
-                # Try fallback for potential URL shorteners
-                response = _try_fallback_urls(url, poster_text or "")
+                response = await _try_fallback_urls(url, poster_text or "")
                 if response:
                     page_text = _extract_and_clean_html(response.content)
                     if page_text:

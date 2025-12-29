@@ -11,6 +11,7 @@ Purpose:
 """
 
 import logging
+import os
 from dataclasses import dataclass
 from typing import Optional
 
@@ -30,9 +31,13 @@ SCRAPER_TEMPERATURE = 0.3
 GCS_URI_PREFIX = "gs://"
 GCS_PUBLIC_URL_PREFIX = "https://storage.googleapis.com/"
 
-# External API URL constants
-GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
-OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
+# External API URL constants (configurable via environment)
+GOOGLE_PLACES_API_URL = os.environ.get(
+    "GOOGLE_PLACES_API_URL", "https://places.googleapis.com/v1/places:searchText"
+)
+OPENROUTER_API_URL = os.environ.get(
+    "OPENROUTER_API_URL", "https://openrouter.ai/api/v1/chat/completions"
+)
 
 
 @dataclass
@@ -114,8 +119,6 @@ def load_config() -> WorkerConfig:
     @return: WorkerConfig instance
     @raises ValueError: If required environment variables are missing
     """
-    import os
-
     # Load all secrets using automatic detection
     secrets = load_all_secrets()
 
@@ -131,6 +134,8 @@ def load_config() -> WorkerConfig:
         google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
         spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
+        # Spotify API timeouts (configurable via environment)
+        spotify_timeout_seconds=int(os.getenv("SPOTIFY_TIMEOUT_SECONDS", "30")),
     )
 
     enabled_providers = config.enabled_providers

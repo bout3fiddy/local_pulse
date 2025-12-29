@@ -110,7 +110,7 @@ function StepMetadata(props: StepMetadataProps) {
     props.state.ticketUrl;
     props.state.locationHint;
     props.state.extraContext;
-    
+
     if (props.state.file) {
       scheduleSave();
     }
@@ -173,10 +173,10 @@ function StepMetadata(props: StepMetadataProps) {
       <Show when={props.state.previewUrl}>
         <div class="mb-6 flex items-start gap-4">
           <div class="w-20 h-28 bg-bg-secondary border border-border flex-shrink-0 overflow-hidden">
-            <img 
-              src={props.state.previewUrl!} 
-              alt="Preview" 
-              class="w-full h-full object-cover" 
+            <img
+              src={props.state.previewUrl!}
+              alt="Preview"
+              class="w-full h-full object-cover"
             />
           </div>
           <div class="flex-1">
@@ -218,8 +218,8 @@ function StepMetadata(props: StepMetadataProps) {
               class="flex-1"
               error={urlInputError() ?? undefined}
             />
-            <Button 
-              variant="secondary" 
+            <Button
+              variant="secondary"
               onClick={addUrl}
               disabled={!urlInput().trim() || !!urlInputError()}
             >

@@ -1,6 +1,6 @@
 /**
  * Authentication store using SolidJS reactive primitives.
- * 
+ *
  * Provides reactive auth state and actions for sign-in/sign-out.
  * Uses Supabase for OAuth authentication with Google.
  */
@@ -57,7 +57,7 @@ function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): v
 /**
  * Initialize authentication.
  * Sets up Supabase client and auth state listener.
- * 
+ *
  * @returns Cleanup function
  */
 export async function initAuth(): Promise<() => void> {
@@ -99,7 +99,7 @@ export async function initAuth(): Promise<() => void> {
 
 /**
  * Sign in with an OAuth provider.
- * 
+ *
  * @param provider - OAuth provider (currently only 'google')
  */
 export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
@@ -180,7 +180,7 @@ export function useAuth(): {
 
 /**
  * Get access token for API requests.
- * 
+ *
  * @returns Access token or null if not authenticated
  */
 export function getAccessToken(): string | null {

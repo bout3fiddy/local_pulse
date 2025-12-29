@@ -33,8 +33,76 @@ from apps.enrichment.repositories.compiler_repository import CompilerRepository
 
 logger = logging.getLogger(__name__)
 
-# Load prompt from file
+# Default prompt path
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
+
+
+class PromptLoader:
+    """
+    Handles loading prompts from filesystem.
+
+    Single responsibility: file I/O for prompt loading.
+    """
+
+    def __init__(self, prompt_path: Path = PROMPT_PATH):
+        """
+        Initialize the prompt loader.
+
+        @param prompt_path: Path to the compiler prompt file
+        @type prompt_path: Path
+        """
+        self.prompt_path = prompt_path
+
+    def load(self) -> str:
+        """
+        Load compiler prompt from file.
+
+        @return: Compiler system prompt
+        @rtype: str
+        @raises FileNotFoundError: If prompt file doesn't exist
+        """
+        if not self.prompt_path.exists():
+            raise FileNotFoundError(f"Compiler prompt not found: {self.prompt_path}")
+
+        return self.prompt_path.read_text(encoding="utf-8")
+
+
+class OutputCleaner:
+    """
+    Handles cleaning LLM output by removing code fences and extra whitespace.
+
+    Single responsibility: text processing for output cleaning.
+    """
+
+    def clean(self, output: str) -> str:
+        """
+        Clean LLM output by removing code fences and extra whitespace.
+
+        Only removes code fences if BOTH opening and closing fences are present.
+        This prevents corrupting valid markdown that legitimately ends with a code block.
+
+        Handles edge cases where LLM returns only code fences without content:
+        - "```" -> ""
+        - "```markdown```" -> ""
+        - "```\\n```" -> ""
+
+        @param output: Raw LLM output
+        @type output: str
+        @return: Cleaned Pulse Script
+        @rtype: str
+        """
+        output = output.strip()
+
+        # Only remove code fences if BOTH opening and closing are present
+        # This prevents corrupting valid markdown that legitimately ends with a code block
+        if output.startswith("```") and output.endswith("```"):
+            # Find the end of the first line (language tag like ```markdown)
+            first_newline = output.find("\n")
+            # Remove opening fence (including language tag) and closing fence if newline found
+            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
+            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
+
+        return output.strip()
 
 
 @dataclass
@@ -106,6 +174,8 @@ class PulseScriptCompiler:
 
     This is Stage 3 of the enrichment pipeline, producing the final
     human-readable event pages from enriched context documents.
+
+    Orchestrates: PromptLoader, OutputCleaner, LLM client, and repository.
     """
 
     def __init__(
@@ -115,6 +185,8 @@ class PulseScriptCompiler:
         *,
         repository: CompilerRepository | None = None,
         llm_client: OpenRouterClient | None = None,
+        prompt_loader: PromptLoader | None = None,
+        output_cleaner: OutputCleaner | None = None,
     ):
         """
         Initialize Pulse Script compiler.
@@ -127,6 +199,10 @@ class PulseScriptCompiler:
         @type repository: CompilerRepository | None
         @param llm_client: Optional LLM client (injected for testing)
         @type llm_client: OpenRouterClient | None
+        @param prompt_loader: Optional prompt loader (injected for testing)
+        @type prompt_loader: PromptLoader | None
+        @param output_cleaner: Optional output cleaner (injected for testing)
+        @type output_cleaner: OutputCleaner | None
         """
         self.db_pool = db_pool
         self.config = config
@@ -137,25 +213,15 @@ class PulseScriptCompiler:
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )
+        self._prompt_loader = prompt_loader or PromptLoader()
+        self._output_cleaner = output_cleaner or OutputCleaner()
 
         # Load compiler prompt
-        self.system_prompt = self._load_prompt()
+        self.system_prompt = self._prompt_loader.load()
 
         logger.info("🎨 Pulse Script Compiler initialized")
         logger.info(f"   Model: {config.text_model}")
         logger.info(f"   Prompt: {len(self.system_prompt)} chars")
-
-    def _load_prompt(self) -> str:
-        """
-        Load compiler prompt from file.
-
-        @return: Compiler system prompt
-        @rtype: str
-        """
-        if not PROMPT_PATH.exists():
-            raise FileNotFoundError(f"Compiler prompt not found: {PROMPT_PATH}")
-
-        return PROMPT_PATH.read_text(encoding="utf-8")
 
     async def compile(
         self,
@@ -222,7 +288,7 @@ class PulseScriptCompiler:
 
             # Clean up output (remove any code fences if present)
             # Must clean BEFORE checking for empty - LLM may return only code fences
-            pulse_script = self._clean_output(pulse_script) if pulse_script else ""
+            pulse_script = self._output_cleaner.clean(pulse_script) if pulse_script else ""
 
             if not pulse_script or not pulse_script.strip():
                 return CompilationResult.create_failure(
@@ -257,36 +323,6 @@ class PulseScriptCompiler:
                 error=str(e),
                 processing_time=time.time() - start_time,
             )
-
-    def _clean_output(self, output: str) -> str:
-        """
-        Clean LLM output by removing code fences and extra whitespace.
-
-        Only removes code fences if BOTH opening and closing fences are present.
-        This prevents corrupting valid markdown that legitimately ends with a code block.
-
-        Handles edge cases where LLM returns only code fences without content:
-        - "```" -> ""
-        - "```markdown```" -> ""
-        - "```\n```" -> ""
-
-        @param output: Raw LLM output
-        @type output: str
-        @return: Cleaned Pulse Script
-        @rtype: str
-        """
-        output = output.strip()
-
-        # Only remove code fences if BOTH opening and closing are present
-        # This prevents corrupting valid markdown that legitimately ends with a code block
-        if output.startswith("```") and output.endswith("```"):
-            # Find the end of the first line (language tag like ```markdown)
-            first_newline = output.find("\n")
-            # Remove opening fence (including language tag) and closing fence if newline found
-            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
-            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
-
-        return output.strip()
 
 
 async def compile_context_document(

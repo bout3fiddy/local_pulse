@@ -34,7 +34,7 @@ load_dotenv()
 def setup_environment(use_prod: bool) -> None:
     """Configure environment for staging or production database."""
     os.environ['LOCAL_MODE'] = 'true'
-    
+
     if use_prod:
         prod_url = os.getenv('SUPABASE_DATABASE_URL_PROD')
         if not prod_url:
@@ -221,7 +221,7 @@ async def rerun_enrichment(poster_id: str, db_pool):
 
         from apps.enrichment.config import load_config
         from apps.enrichment.pre_enrichment import PreEnrichmentProcessor
-        
+
         enrichment_config = load_config()
         pre_enricher = PreEnrichmentProcessor(db_pool, enrichment_config)
 
@@ -346,7 +346,7 @@ async def ingest_if_needed(file_path: str, db_pool) -> tuple[str, bool]:
     logger.info(f"📥 Ingesting image: {image_path}")
     from apps.ingestion.api.dependencies import CombinedConfig
     from apps.ingestion.core.combined_processor import CombinedProcessor
-    
+
     config = CombinedConfig()
     processor = CombinedProcessor(db_pool=db_pool, config=config)
     result = await processor.process_image(str(image_path), metadata={})
@@ -389,9 +389,9 @@ def main():
     if not args.poster_id and not args.file_path:
         print("Error: Provide --poster-id or --file-path")
         sys.exit(1)
-    
+
     setup_environment(args.prod)
-    
+
     # Lazy import after environment setup
     from apps.ingestion.core.database import get_database_pool
 

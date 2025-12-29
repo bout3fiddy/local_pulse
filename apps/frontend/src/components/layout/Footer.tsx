@@ -5,7 +5,7 @@ import { A } from '@solidjs/router';
  */
 function Footer() {
   const currentYear = new Date().getFullYear();
-  
+
   return (
     <footer class="bg-bg-secondary border-t border-border">
       <div class="max-w-7xl mx-auto px-4 py-8">
@@ -16,13 +16,13 @@ function Footer() {
               &copy; {currentYear} Local Pulse
             </span>
           </div>
-          
+
           {/* Links */}
           <nav class="flex items-center gap-6">
             <FooterLink href="/about">About</FooterLink>
             <FooterLink href="/timeline">Timeline</FooterLink>
           </nav>
-          
+
           {/* Tech credits */}
           <div class="text-fg-tertiary text-xs font-mono">
             Built with Solid.js + Tailwind

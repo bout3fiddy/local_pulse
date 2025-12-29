@@ -66,6 +66,10 @@ regex = '''process\.env\.(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|DATABASE
 path = '''apps/frontend/src/.*\.(ts|tsx|js|jsx)$'''
 keywords = ["process.env"]
 
+  [rules.allowlist]
+  # Allow documentation/example references
+  regexes = ['''\.example$''', '''\.md$''']
+
 # ============================================
 # ALLOWLIST - False Positives
 # ============================================
@@ -79,20 +83,20 @@ paths = [
     '''\.secrets\.baseline$''',
     '''\.env\.example$''',
     '''\.env\.local\.example$''',
-    
+
     # Lock files and dependencies
     '''package-lock\.json$''',
     '''yarn\.lock$''',
     '''poetry\.lock$''',
     '''go\.sum$''',
-    
+
     # Binary and generated files
     '''(.*?)(jpg|gif|pdf|png|svg|ico|woff|woff2|ttf|eot)$''',
-    
+
     # Test fixtures
     '''tests/fixtures/''',
     '''__snapshots__/''',
-    
+
     # Build artifacts
     '''dist/''',
     '''build/''',
@@ -105,15 +109,15 @@ paths = [
 regexes = [
     # Allow placeholder/example values
     '''(example|placeholder|your-key-here|xxx|yyy|zzz)''',
-    
+
     # Allow SHA256 hashes (package integrity)
     '''sha256:[a-f0-9]{64}''',
     '''sha512:[a-f0-9]{128}''',
-    
+
     # Allow test credentials explicitly marked
     '''# gitleaks:allow''',
     '''// gitleaks:allow''',
-    
+
     # Allow public Supabase keys (anon/publishable)
     '''SUPABASE_PUBLISHABLE_KEY''',
     '''NEXT_PUBLIC_SUPABASE_ANON_KEY''',
@@ -135,10 +139,3 @@ stopwords = [
     "redacted",
     "REDACTED",
 ]
-
-# ============================================
-# RULE-SPECIFIC ALLOWLISTS
-# ============================================
-
-[rules.allowlist]
-# Per-rule overrides can go here

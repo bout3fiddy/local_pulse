@@ -259,6 +259,19 @@ class EnrichmentProviderProtocol(Protocol):
         """
         ...
 
+    def get_extractor(self) -> Optional[Any]:
+        """
+        Get the underlying extractor for this provider (optional).
+
+        This method exists to avoid isinstance() checks when accessing
+        provider-specific extractors. Providers that don't have an extractor
+        should return None.
+
+        @return: The underlying extractor instance, or None if not applicable
+        @rtype: Optional[Any]
+        """
+        ...
+
 
 class EnrichmentProviderRegistry:
     """

@@ -14,7 +14,7 @@ Design:
     - Tests should not break with minor refactoring
 
 Example Usage:
-    poetry run pytest tests/test_search_blob_extractor.py -v
+    uv run pytest tests/test_search_blob_extractor.py -v
 """
 
 import pytest
@@ -99,9 +99,9 @@ class TestMarkdownFieldExtractor:
     def test_extract_main_content_removes_entity_sections(self, sample_pulse_script: str) -> None:
         """Entity sections should be removed from main content."""
         extractor = MarkdownFieldExtractor()
-        
+
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         assert "=== ENTITY:" not in content
         assert "TivoliVredenburg" in content  # Venue name still in main content
         assert "Some entity data here" not in content
@@ -110,37 +110,37 @@ class TestMarkdownFieldExtractor:
         """Content without entity sections should be returned as-is."""
         extractor = MarkdownFieldExtractor()
         simple_script = "# Event Title\n- **Date:** January 15, 2026"
-        
+
         content = extractor.extract_main_content(simple_script)
-        
+
         assert content == simple_script
 
     def test_extract_title(self, sample_pulse_script: str) -> None:
         """Title should be extracted from H1 heading."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         title = extractor.extract_title(content)
-        
+
         assert title == "Jazz Night at TivoliVredenburg"
 
     def test_extract_title_none_when_missing(self) -> None:
         """None should be returned when no H1 heading exists."""
         extractor = MarkdownFieldExtractor()
-        
+
         title = extractor.extract_title("No heading here")
-        
+
         assert title is None
 
     def test_extract_field_generic(self, sample_pulse_script: str) -> None:
         """Generic field extraction should work for any field."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         date = extractor.extract_field(content, "Date")
         time = extractor.extract_field(content, "Time")
         price = extractor.extract_field(content, "Price")
-        
+
         assert date == "Wednesday, January 15, 2026"
         assert time == "20:00"
         assert price == "€15-25"
@@ -149,9 +149,9 @@ class TestMarkdownFieldExtractor:
         """Field extraction should be case-insensitive."""
         extractor = MarkdownFieldExtractor()
         content = "- **DATE:** January 15\n- **date:** January 16"
-        
+
         result = extractor.extract_field(content, "Date")
-        
+
         # Should match first occurrence regardless of case
         assert result is not None
 
@@ -159,18 +159,18 @@ class TestMarkdownFieldExtractor:
         """None should be returned for non-existent fields."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         result = extractor.extract_field(content, "NonExistentField")
-        
+
         assert result is None
 
     def test_extract_venue_with_link(self, sample_pulse_script: str) -> None:
         """Venue with @venue link should extract name and address."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         venue = extractor.extract_venue(content)
-        
+
         assert venue.name == "TivoliVredenburg"
         assert venue.address is not None
         assert "Vredenburgkade 11" in venue.address
@@ -179,41 +179,41 @@ class TestMarkdownFieldExtractor:
         """Venue without link should fallback to comma split."""
         extractor = MarkdownFieldExtractor()
         content = "- **Venue:** Simple Venue, Some Address"
-        
+
         venue = extractor.extract_venue(content)
-        
+
         assert venue.name == "Simple Venue"
         assert venue.address == "Some Address"
 
     def test_extract_venue_no_match(self) -> None:
         """Empty VenueInfo when no venue found."""
         extractor = MarkdownFieldExtractor()
-        
+
         venue = extractor.extract_venue("No venue here")
-        
+
         assert venue.name is None
         assert venue.address is None
 
     def test_extract_city_from_address_nl_format(self) -> None:
         """Dutch postal format should extract city correctly."""
         extractor = MarkdownFieldExtractor()
-        
+
         city = extractor.extract_city_from_address("Vredenburgkade 11, 3511 WC Utrecht")
-        
+
         assert city == "Utrecht"
 
     def test_extract_city_from_address_filters_country(self) -> None:
         """Country names should be filtered out."""
         extractor = MarkdownFieldExtractor()
-        
+
         city = extractor.extract_city_from_address("Some Street, Berlin, Germany")
-        
+
         assert city == "Berlin"
 
     def test_extract_city_returns_none_for_empty(self) -> None:
         """None for empty or None address."""
         extractor = MarkdownFieldExtractor()
-        
+
         assert extractor.extract_city_from_address(None) is None
         assert extractor.extract_city_from_address("") is None
 
@@ -221,9 +221,9 @@ class TestMarkdownFieldExtractor:
         """Artists with @artist links should be extracted."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         artists = extractor.extract_artists(content)
-        
+
         assert len(artists) == 2
         assert "Chet Baker Tribute Band" in artists
         assert "Amsterdam Jazz Quartet" in artists
@@ -232,18 +232,18 @@ class TestMarkdownFieldExtractor:
         """Duplicate artists should be removed (case-insensitive)."""
         extractor = MarkdownFieldExtractor()
         content = "[Artist One](@artist) and [artist one](@artist) and [Artist Two](@artist)"
-        
+
         artists = extractor.extract_artists(content)
-        
+
         assert len(artists) == 2
 
     def test_extract_tags(self, sample_pulse_script: str) -> None:
         """Tags should be extracted from configured tag fields."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         tags = extractor.extract_tags(content)
-        
+
         assert "jazz" in tags
         assert "fusion" in tags
         assert "intimate" in tags
@@ -253,27 +253,27 @@ class TestMarkdownFieldExtractor:
         """Duplicate tags should be removed."""
         extractor = MarkdownFieldExtractor()
         content = "- **Genre:** Jazz, jazz, JAZZ\n- **Vibe:** Smooth"
-        
+
         tags = extractor.extract_tags(content)
-        
+
         assert tags.count("jazz") == 1
 
     def test_extract_ticketing_url(self, sample_pulse_script: str) -> None:
         """Ticketing URL should be extracted."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
-        
+
         url = extractor.extract_ticketing_url(content)
-        
+
         assert url == "https://tickets.tivolivredenburg.nl/event/123"
 
     def test_build_full_text_strips_markdown(self) -> None:
         """Markdown formatting should be stripped from full text."""
         extractor = MarkdownFieldExtractor()
         content = "# Title\n[Link](@venue)\n**Bold** *italic*\n- Item\nhttps://example.com"
-        
+
         full_text = extractor.build_full_text(content)
-        
+
         assert "#" not in full_text
         assert "**" not in full_text
         assert "(@venue)" not in full_text
@@ -294,47 +294,47 @@ class TestRecurrenceDetector:
     def test_detect_weekday_pattern(self) -> None:
         """Weekday patterns should be detected."""
         detector = RecurrenceDetector()
-        
+
         is_recurring, pattern = detector.detect("Join us every Thursday for jazz")
-        
+
         assert is_recurring is True
         assert pattern == "every_thursday"
 
     def test_detect_frequency_weekly(self) -> None:
         """Weekly frequency should be detected."""
         detector = RecurrenceDetector()
-        
+
         is_recurring, pattern = detector.detect("Weekly jam session at the club")
-        
+
         assert is_recurring is True
         assert pattern == "weekly"
 
     def test_detect_frequency_monthly(self) -> None:
         """Monthly frequency should be detected."""
         detector = RecurrenceDetector()
-        
+
         is_recurring, pattern = detector.detect("Monthly poetry night")
-        
+
         assert is_recurring is True
         assert pattern == "monthly"
 
     def test_detect_no_recurrence(self, sample_pulse_script: str) -> None:
         """Non-recurring events should return False."""
         detector = RecurrenceDetector()
-        
+
         is_recurring, pattern = detector.detect("One-time concert on January 15")
-        
+
         assert is_recurring is False
         assert pattern is None
 
     def test_detect_case_insensitive(self) -> None:
         """Detection should be case-insensitive."""
         detector = RecurrenceDetector()
-        
+
         is_recurring1, _ = detector.detect("EVERY MONDAY")
         is_recurring2, _ = detector.detect("Every Monday")
         is_recurring3, _ = detector.detect("every monday")
-        
+
         assert is_recurring1 is True
         assert is_recurring2 is True
         assert is_recurring3 is True
@@ -351,9 +351,9 @@ class TestSearchBlobBuilder:
     def test_build_complete_extraction(self, sample_pulse_script: str) -> None:
         """Complete extraction should populate all fields."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build(sample_pulse_script)
-        
+
         assert blob.title == "Jazz Night at TivoliVredenburg"
         assert blob.date == "Wednesday, January 15, 2026"
         assert blob.time == "20:00"
@@ -368,9 +368,9 @@ class TestSearchBlobBuilder:
     def test_build_empty_input(self) -> None:
         """Empty input should return empty SearchBlob."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build("")
-        
+
         assert blob.title is None
         assert blob.artists == []
         assert blob.tags == []
@@ -378,26 +378,26 @@ class TestSearchBlobBuilder:
     def test_build_whitespace_only_input(self) -> None:
         """Whitespace-only input should return empty SearchBlob."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build("   \n\t  ")
-        
+
         assert blob.title is None
 
     def test_build_recurring_event(self, recurring_event_script: str) -> None:
         """Recurring events should be detected."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build(recurring_event_script)
-        
+
         assert blob.is_recurring is True
         assert blob.recurrence_pattern == "every_thursday"
 
     def test_build_multi_day_event(self, multi_day_pulse_script: str) -> None:
         """Multi-day events should populate event_datetimes."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build(multi_day_pulse_script)
-        
+
         # Multi-day detection depends on date parser
         assert blob.date is not None
         # If date parser handles range format, is_multi_day should be True
@@ -406,10 +406,10 @@ class TestSearchBlobBuilder:
     def test_build_to_dict_conversion(self, sample_pulse_script: str) -> None:
         """to_dict should produce correct dictionary format."""
         builder = SearchBlobBuilder()
-        
+
         blob = builder.build(sample_pulse_script)
         result = blob.to_dict()
-        
+
         assert isinstance(result, dict)
         assert "title" in result
         assert "artists" in result
@@ -421,10 +421,10 @@ class TestSearchBlobBuilder:
     def test_build_with_minimal_content(self) -> None:
         """Builder should handle minimal content gracefully."""
         builder = SearchBlobBuilder()
-        
+
         # Just a title, no other fields
         blob = builder.build("# Just a Title")
-        
+
         assert blob.title == "Just a Title"
         assert blob.artists == []
         assert blob.tags == []
@@ -434,9 +434,9 @@ class TestSearchBlobBuilder:
         """Date and time should be extracted separately but related."""
         builder = SearchBlobBuilder()
         content = "# Event\n- **Date:** January 15, 2026\n- **Time:** 21:30"
-        
+
         blob = builder.build(content)
-        
+
         assert blob.date == "January 15, 2026"
         assert blob.time == "21:30"
         # event_datetime should combine both if parser works
@@ -456,7 +456,7 @@ class TestExtractSearchBlobFunction:
     def test_extract_search_blob_returns_dict(self, sample_pulse_script: str) -> None:
         """extract_search_blob should return a dictionary."""
         result = extract_search_blob(sample_pulse_script)
-        
+
         assert isinstance(result, dict)
         assert "title" in result
         assert "artists" in result
@@ -464,7 +464,7 @@ class TestExtractSearchBlobFunction:
     def test_extract_search_blob_empty_input(self) -> None:
         """Empty input should return dict with None/empty values."""
         result = extract_search_blob("")
-        
+
         assert isinstance(result, dict)
         assert result["title"] is None
         assert result["artists"] == []
@@ -481,7 +481,7 @@ class TestSearchBlobDataclass:
     def test_default_values(self) -> None:
         """Default values should be correctly initialized."""
         blob = SearchBlob()
-        
+
         assert blob.title is None
         assert blob.artists == []
         assert blob.tags == []
@@ -497,9 +497,9 @@ class TestSearchBlobDataclass:
             is_recurring=True,
             recurrence_pattern="weekly",
         )
-        
+
         result = blob.to_dict()
-        
+
         expected_keys = [
             "title", "date", "time", "price", "event_datetime", "event_datetimes",
             "venue_name", "venue_address", "venue_city", "artists", "tags",

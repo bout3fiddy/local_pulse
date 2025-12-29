@@ -17,7 +17,7 @@ Design Decisions:
     - Test thread-safety of cost tracking
 
 Usage:
-    poetry run pytest tests/test_cost_calculator.py -v
+    uv run pytest tests/test_cost_calculator.py -v
 """
 
 import unittest

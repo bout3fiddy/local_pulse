@@ -28,7 +28,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   } = options;
 
   const url = `${API_BASE}${endpoint}`;
-  
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -57,7 +57,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
       try {
         errorBody = JSON.parse(text);
       } catch {}
-      
+
       throw new ApiError(
         `API request failed: ${response.status} ${response.statusText}`,
         response.status,
@@ -73,15 +73,15 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     return await response.json();
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof ApiError) {
       throw error;
     }
-    
+
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new ApiError('Request timeout', 408);
     }
-    
+
     throw new ApiError(
       error instanceof Error ? error.message : 'Unknown error',
       0

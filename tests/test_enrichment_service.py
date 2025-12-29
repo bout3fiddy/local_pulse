@@ -6,7 +6,7 @@ enrichment pipeline. Focus on business logic: stage orchestration, error
 handling, and result aggregation.
 
 Example Usage:
-    poetry run pytest tests/test_enrichment_service.py -v
+    uv run pytest tests/test_enrichment_service.py -v
 """
 
 from dataclasses import dataclass

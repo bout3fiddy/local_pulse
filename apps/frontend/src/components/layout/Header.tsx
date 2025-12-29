@@ -26,7 +26,7 @@ function Header() {
             <span class="block-label">LOCAL</span>
             <span class="block-value text-accent-cyan">PULSE</span>
           </A>
-          
+
           <A href="/" class="status-block block-nav">
             <span class="block-value">EVENTS</span>
           </A>
@@ -36,9 +36,9 @@ function Header() {
           <A href="/about" class="status-block block-nav">
             <span class="block-value">ABOUT</span>
           </A>
-          
+
           <div class="status-block-spacer" />
-          
+
           <Show
             when={initialized()}
             fallback={

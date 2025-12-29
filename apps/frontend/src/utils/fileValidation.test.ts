@@ -31,7 +31,7 @@ describe('fileValidation', () => {
     it('rejects invalid file type', () => {
       const file = createMockFile('image/gif', 1024);
       const error = validateImageFile(file);
-      
+
       expect(error).not.toBeNull();
       expect(error).toContain('Invalid file type');
     });
@@ -45,7 +45,7 @@ describe('fileValidation', () => {
       const tooLarge = MAX_FILE_SIZE_BYTES + 1;
       const file = createMockFile('image/jpeg', tooLarge);
       const error = validateImageFile(file);
-      
+
       expect(error).not.toBeNull();
       expect(error).toContain('too large');
       expect(error).toContain(String(MAX_FILE_SIZE_MB));

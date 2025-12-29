@@ -27,10 +27,10 @@ function Landing() {
   const openEventFromHash = (): void => {
     const hash = getUrlHash();
     if (!hash) return;
-    
+
     const eventsList = events();
     if (eventsList.length === 0) return;
-    
+
     const event = findEventBySlug(eventsList, hash);
     if (event) {
       setExpandedEvent(event);
@@ -97,15 +97,15 @@ function Landing() {
             Discover underground events, hidden venues, and the pulse of your city's creative scene.
           </p>
           <div class="flex flex-col sm:flex-row gap-4">
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={scrollToEvents}
               class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-cyan border-2 border-accent-cyan bg-transparent shadow-brutal glow-cyan hover:bg-accent-cyan hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
             >
               Explore Events
             </button>
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={handlePublishClick}
               class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-yellow border-2 border-accent-yellow bg-transparent shadow-brutal hover:bg-accent-yellow hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
             >

@@ -99,7 +99,7 @@ run_audit() {
     log "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
     log "${YELLOW}AUDIT PHASE: Finding DRY-SOLID violations...${NC}"
     log "${YELLOW}══════════════════════════════════════════════════════════════${NC}"
-    
+
     if opencode run "/refactor-audit $TARGET_FOLDER" 2>&1 | tee -a "$LOG_FILE"; then
         log "${GREEN}Audit complete.${NC}"
         return 0
@@ -114,7 +114,7 @@ run_refactor() {
     log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     log "${GREEN}REFACTOR PHASE: Fixing $pending items with $MAX_AGENTS agents${NC}"
     log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    
+
     if opencode run "/refactor-parallel $TARGET_FOLDER $MAX_AGENTS" 2>&1 | tee -a "$LOG_FILE"; then
         local after=$(count_pending)
         log "${GREEN}✓ Fixed $((pending - after)) items. $after remaining.${NC}"
@@ -144,57 +144,57 @@ PENDING=$(count_pending)
 if [[ "$PENDING" -gt 0 ]]; then
     log "${YELLOW}Found $PENDING pending items from previous run. Continuing...${NC}"
     log ""
-    
+
     BEFORE=$PENDING
     if ! run_refactor "$PENDING"; then
         log "${RED}Stopping due to refactor failure.${NC}"
         exit 1
     fi
-    
+
     AFTER=$(count_pending)
     TOTAL_FIXED=$((BEFORE - AFTER))
     log "${GREEN}Cleared $TOTAL_FIXED pending items.${NC}"
-    
+
     [[ "$AFTER" -gt 0 ]] && log "${YELLOW}$AFTER items still pending after refactor.${NC}"
-    
+
     sleep "$PAUSE_BETWEEN"
 fi
 
 while [[ $ITERATION -lt $MAX_ITERATIONS ]]; do
     ITERATION=$((ITERATION + 1))
-    
+
     log ""
     log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
     log "${BLUE}              ITERATION $ITERATION of $MAX_ITERATIONS${NC}"
     log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
-    
+
     [[ $ITERATION -gt 1 || $(count_pending) -eq 0 ]] && archive_doc
-    
+
     if ! run_audit; then
         log "${RED}Stopping due to audit failure.${NC}"
         break
     fi
-    
+
     PENDING=$(count_pending)
     log "Found ${CYAN}$PENDING${NC} violations."
-    
+
     if [[ "$PENDING" -eq 0 ]]; then
         log "${GREEN}No violations found! Module is compliant.${NC}"
         break
     fi
-    
+
     BEFORE=$PENDING
     if ! run_refactor "$PENDING"; then
         log "${RED}Stopping due to refactor failure.${NC}"
         break
     fi
-    
+
     AFTER=$(count_pending)
     FIXED=$((BEFORE - AFTER))
     TOTAL_FIXED=$((TOTAL_FIXED + FIXED))
-    
+
     log "${GREEN}Iteration $ITERATION: Fixed $FIXED items${NC}"
-    
+
     [[ $ITERATION -lt $MAX_ITERATIONS ]] && sleep "$PAUSE_BETWEEN"
 done
 
@@ -211,11 +211,11 @@ log "Remaining:   $FINAL"
 log ""
 
 if [[ "$FINAL" -eq 0 ]]; then
-    log "${GREEN}✅ MODULE IS COMPLIANT${NC}"
+    log "${GREEN}[OK] MODULE IS COMPLIANT${NC}"
     log ""
-    log "Next: git diff && poetry run pytest && git commit"
+    log "Next: git diff && uv run pytest && git commit"
 else
-    log "${YELLOW}⚠️  $FINAL items remain${NC}"
+    log "${YELLOW}[!] $FINAL items remain${NC}"
     log ""
     log "Run again to continue."
 fi
