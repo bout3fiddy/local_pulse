@@ -54,24 +54,24 @@ class TestCleanMarkdownFences:
 
     def test_multiline_json_in_fence(self, parser: ResponseParser) -> None:
         """Should handle multiline JSON in code fences."""
-        response = '''```json
+        response = """```json
 {
     "key": "value",
     "nested": {
         "inner": 123
     }
 }
-```'''
+```"""
         result = parser.clean_markdown_fences(response)
         assert '"key": "value"' in result
         assert '"inner": 123' in result
 
     def test_short_response_not_modified(self, parser: ResponseParser) -> None:
         """Responses with fewer than 3 lines should not be modified."""
-        response = '```\n```'  # Only 2 lines
+        response = "```\n```"  # Only 2 lines
         result = parser.clean_markdown_fences(response)
         # Should not strip since there's no actual content
-        assert result == '```\n```'
+        assert result == "```\n```"
 
 
 class TestExtractJsonObject:
@@ -94,7 +94,7 @@ class TestExtractJsonObject:
 
     def test_extracts_nested_object(self, parser: ResponseParser) -> None:
         """Should extract nested JSON object."""
-        text = '''{"outer": {"inner": "value"}, "list": [1, 2, 3]}'''
+        text = """{"outer": {"inner": "value"}, "list": [1, 2, 3]}"""
         result = parser.extract_json_object(text)
         assert result is not None
         assert result["outer"]["inner"] == "value"
@@ -158,7 +158,7 @@ class TestParseConsolidationResponse:
 
     def test_parses_valid_response(self, parser: ResponseParser) -> None:
         """Should parse valid consolidation response."""
-        response = '''```json
+        response = """```json
 {
     "is_relevant": true,
     "confidence": 0.85,
@@ -167,7 +167,7 @@ class TestParseConsolidationResponse:
     "filtered_data": {"spotify": {"url": "https://spotify.com/artist/123"}},
     "domain_match": "music"
 }
-```'''
+```"""
         result = parser.parse_consolidation_response(response, "Test Entity")
         assert result["is_relevant"] is True
         assert result["confidence"] == 0.85
@@ -191,12 +191,12 @@ class TestParseBatchConsolidationResponse:
 
     def test_parses_batch_response(self, parser: ResponseParser) -> None:
         """Should parse batch consolidation response and merge with originals."""
-        response = '''```json
+        response = """```json
 [
     {"index": 0, "is_relevant": true, "confidence": 0.9},
     {"index": 1, "is_relevant": false, "rejection_reason": "Wrong domain"}
 ]
-```'''
+```"""
         original_entities = [
             {"name": "Entity A", "entity_type": "performer"},
             {"name": "Entity B", "entity_type": "venue"},
@@ -245,13 +245,13 @@ class TestParseVisionResponse:
 
     def test_parses_json_in_code_block(self, parser: ResponseParser) -> None:
         """Should parse JSON from ```json ... ``` code block."""
-        response = '''```json
+        response = """```json
 {
     "entities": [{"name": "Artist", "entity_type": "performer"}],
     "events": [{"title": "Concert"}],
     "poster_text": "Live Music Tonight"
 }
-```'''
+```"""
         result = parser.parse_vision_response(response)
         assert len(result["entities"]) == 1
         assert result["entities"][0]["name"] == "Artist"
@@ -259,12 +259,12 @@ class TestParseVisionResponse:
 
     def test_parses_json_in_plain_code_block(self, parser: ResponseParser) -> None:
         """Should parse JSON from ``` ... ``` code block without json specifier."""
-        response = '''```
+        response = """```
 {
     "entities": [],
     "events": [{"title": "Workshop"}]
 }
-```'''
+```"""
         result = parser.parse_vision_response(response)
         assert result["events"][0]["title"] == "Workshop"
 
@@ -276,7 +276,7 @@ class TestParseVisionResponse:
 
     def test_parses_json_with_preamble_text(self, parser: ResponseParser) -> None:
         """Should extract JSON from response with LLM preamble text."""
-        response = '''Here is my analysis of the poster:
+        response = """Here is my analysis of the poster:
 
 ```json
 {
@@ -285,7 +285,7 @@ class TestParseVisionResponse:
 }
 ```
 
-This is a typical club event poster.'''
+This is a typical club event poster."""
         result = parser.parse_vision_response(response)
         assert result["entities"][0]["name"] == "DJ Set"
         assert result["events"][0]["date"] == "2024-12-31"
@@ -305,7 +305,7 @@ This is a typical club event poster.'''
 
     def test_handles_nested_json_structure(self, parser: ResponseParser) -> None:
         """Should handle complex nested vision response."""
-        response = '''```json
+        response = """```json
 {
     "entities": [
         {
@@ -329,7 +329,7 @@ This is a typical club event poster.'''
         "atmosphere_tags": ["outdoor", "summer", "lively"]
     }
 }
-```'''
+```"""
         result = parser.parse_vision_response(response)
         assert result["entities"][0]["confidence"] == 0.95
         assert result["events"][0]["price"]["amount"] == 25.00
@@ -341,7 +341,7 @@ class TestRealWorldLLMResponses:
 
     def test_llm_response_with_preamble(self, parser: ResponseParser) -> None:
         """Should extract JSON from response with LLM preamble text."""
-        response = '''Based on my analysis of the enrichment data, here is the consolidated result:
+        response = """Based on my analysis of the enrichment data, here is the consolidated result:
 
 ```json
 {
@@ -356,7 +356,7 @@ class TestRealWorldLLMResponses:
 }
 ```
 
-I hope this helps with your enrichment process!'''
+I hope this helps with your enrichment process!"""
 
         result = parser.parse_consolidation_response(response, "Test Artist")
         assert result["is_relevant"] is True
@@ -365,19 +365,113 @@ I hope this helps with your enrichment process!'''
 
     def test_llm_response_with_unicode(self, parser: ResponseParser) -> None:
         """Should handle responses with unicode characters."""
-        response = '''```json
+        response = """```json
 {
     "is_relevant": true,
     "consolidated_description": "Café de la Música - a venue in São Paulo known for música brasileira."
 }
-```'''
+```"""
         result = parser.parse_consolidation_response(response, "Café de la Música")
         assert result["is_relevant"] is True
         assert "São Paulo" in result["consolidated_description"]
 
+    def test_extract_json_no_json_plain_text(self, parser: ResponseParser) -> None:
+        """Should return None when response contains no JSON (plain text)."""
+        text = "This is a completely normal sentence with no JSON whatsoever."
+        result = parser.extract_json_object(text)
+        assert result is None
+
+    def test_extract_json_no_json_only_brackets(self, parser: ResponseParser) -> None:
+        """Should return None when response has only square brackets (array, not object)."""
+        text = "Here are the results: [1, 2, 3] - just numbers."
+        result = parser.extract_json_object(text)
+        # extract_json_object looks for {}, not []
+        assert result is None
+
+    def test_extract_json_malformed_missing_closing_brace(self, parser: ResponseParser) -> None:
+        """Should return None for JSON missing closing brace."""
+        text = '{"key": "value", "nested": {"inner": "data"'
+        result = parser.extract_json_object(text)
+        assert result is None
+
+    def test_extract_json_malformed_trailing_comma(self, parser: ResponseParser) -> None:
+        """Should return None for JSON with trailing comma (invalid syntax)."""
+        text = '{"key": "value", "items": [1, 2, 3,],}'
+        result = parser.extract_json_object(text)
+        assert result is None
+
+    def test_extract_json_malformed_unquoted_key(self, parser: ResponseParser) -> None:
+        """Should return None for JSON with unquoted keys."""
+        text = '{key: "value", other: 123}'
+        result = parser.extract_json_object(text)
+        assert result is None
+
+    def test_extract_json_multiple_objects_greedy_match_fails(self, parser: ResponseParser) -> None:
+        """Greedy regex matches from first { to last }, creating invalid JSON."""
+        text = 'First: {"id": 1} Second: {"id": 2}'
+        result = parser.extract_json_object(text)
+        assert result is None
+
+    def test_extract_json_embedded_in_prose_beginning(self, parser: ResponseParser) -> None:
+        """Should extract JSON embedded at beginning of prose."""
+        text = '{"status": "success", "count": 42} The analysis shows positive results.'
+        result = parser.extract_json_object(text)
+        assert result is not None
+        assert result["status"] == "success"
+        assert result["count"] == 42
+
+    def test_extract_json_embedded_in_prose_middle(self, parser: ResponseParser) -> None:
+        """Should extract JSON embedded in middle of prose."""
+        text = 'After careful analysis, the result is: {"confidence": 0.95, "match": true} which indicates high certainty.'
+        result = parser.extract_json_object(text)
+        assert result is not None
+        assert result["confidence"] == 0.95
+        assert result["match"] is True
+
+    def test_extract_json_embedded_in_prose_end(self, parser: ResponseParser) -> None:
+        """Should extract JSON embedded at end of prose."""
+        text = 'Based on my analysis of the data, I conclude: {"verdict": "approved", "score": 87}'
+        result = parser.extract_json_object(text)
+        assert result is not None
+        assert result["verdict"] == "approved"
+        assert result["score"] == 87
+
+    def test_extract_json_array_no_json_plain_text(self, parser: ResponseParser) -> None:
+        """Should return None when no JSON array in plain text."""
+        text = "This text has no arrays or JSON content at all."
+        result = parser.extract_json_array(text)
+        assert result is None
+
+    def test_extract_json_array_only_object(self, parser: ResponseParser) -> None:
+        """Should return None when text contains object but no array."""
+        text = '{"key": "value", "number": 123}'
+        result = parser.extract_json_array(text)
+        # extract_json_array looks for [], not {}
+        assert result is None
+
+    def test_extract_json_array_malformed_unclosed(self, parser: ResponseParser) -> None:
+        """Should return None for malformed array with unclosed bracket."""
+        text = '[{"id": 1}, {"id": 2}'
+        result = parser.extract_json_array(text)
+        assert result is None
+
+    def test_extract_json_array_multiple_greedy_match_fails(self, parser: ResponseParser) -> None:
+        """Greedy regex matches from first [ to last ], creating invalid JSON."""
+        text = 'First: [{"a": 1}] Second: [{"b": 2}]'
+        result = parser.extract_json_array(text)
+        assert result is None
+
+    def test_extract_json_array_embedded_in_prose(self, parser: ResponseParser) -> None:
+        """Should extract JSON array embedded in prose."""
+        text = 'The entities found are: [{"name": "Artist", "type": "performer"}] along with venue data.'
+        result = parser.extract_json_array(text)
+        assert result is not None
+        assert len(result) == 1
+        assert result[0]["name"] == "Artist"
+
     def test_batch_response_with_empty_entities(self, parser: ResponseParser) -> None:
         """Should handle batch response where some entities are filtered out."""
-        response = '''```json
+        response = """```json
 [
     {
         "index": 0,
@@ -392,7 +486,7 @@ I hope this helps with your enrichment process!'''
         "rejection_reason": "This appears to be a chemical compound, not a musical entity."
     }
 ]
-```'''
+```"""
         original_entities = [
             {"name": "Jazz Trio", "entity_type": "performer"},
             {"name": "Chemical Name", "entity_type": "performer"},

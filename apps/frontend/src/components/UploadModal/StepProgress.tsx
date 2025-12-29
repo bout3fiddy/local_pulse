@@ -157,7 +157,22 @@ function StepProgress(props: StepProgressProps) {
     try {
       const formData = new FormData();
 
-      const imageBlob = props.state.croppedBlob || props.state.file;
+      // Get image blob - either from crop, file selection, or fetch from storage (drafts)
+      let imageBlob: Blob | File | null = props.state.croppedBlob || props.state.file;
+
+      // For drafts: if no blob/file but we have a previewUrl (signed storage URL), fetch it
+      if (!imageBlob && props.state.previewUrl && props.state.imageStoragePath) {
+        try {
+          const response = await fetch(props.state.previewUrl);
+          if (!response.ok) {
+            throw new Error('Failed to fetch draft image');
+          }
+          imageBlob = await response.blob();
+        } catch {
+          throw new Error('Failed to load draft image. Please try selecting a new image.');
+        }
+      }
+
       if (!imageBlob) {
         throw new Error('No image to upload');
       }

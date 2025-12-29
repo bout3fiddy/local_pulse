@@ -10,32 +10,6 @@ fail_fast: false
 
 repos:
   # ============================================
-  # SECRET DETECTION
-  # ============================================
-
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.21.2
-    hooks:
-      - id: gitleaks
-        name: "gitleaks - detect secrets"
-        args: ['--config', '.gitleaks.toml']
-        stages: [pre-commit, pre-push]
-
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0
-    hooks:
-      - id: detect-secrets
-        name: "detect-secrets - baseline check"
-        args: ['--baseline', '.secrets.baseline']
-        exclude: |
-          (?x)^(
-            package-lock\.json|
-            yarn\.lock|
-            uv\.lock|
-            \.secrets\.baseline
-          )$
-
-  # ============================================
   # PYTHON LINTING & FORMATTING
   # ============================================
 

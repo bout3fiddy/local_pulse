@@ -142,7 +142,9 @@ def _parse_upload_metadata(
         try:
             urls_list = json.loads(user_provided_urls)
             if not isinstance(urls_list, list):
-                raise ValueError("user_provided_urls must be a JSON array")
+                raise HTTPException(
+                    status_code=400, detail="user_provided_urls must be a JSON array"
+                )
         except json.JSONDecodeError as e:
             raise HTTPException(
                 status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
@@ -227,11 +229,16 @@ async def upload_poster(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
     # Parse and validate metadata
-    metadata = _parse_upload_metadata(
-        user_provided_urls, location_hint, extra_context, ticketing_url
-    )
+    try:
+        metadata = _parse_upload_metadata(
+            user_provided_urls, location_hint, extra_context, ticketing_url
+        )
+    except HTTPException as e:
+        logger.error(f"Metadata validation failed: {e.detail}")
+        raise
 
     try:
+        logger.info(f"Creating temp file with suffix={suffix}, content_length={len(file_content)}")
         async with _temp_file_context(suffix, file_content) as temp_file_path:
             # Run Stage 1 pipeline
             start_time = time.time()
@@ -270,7 +277,8 @@ async def upload_poster(
 
             return response
 
-    except HTTPException:
+    except HTTPException as he:
+        logger.error(f"HTTP {he.status_code} error: {he.detail}")
         raise
     except Exception as e:
         logger.error(f"Stage 1 pipeline failed: {e}", exc_info=True)

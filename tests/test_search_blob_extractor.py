@@ -28,7 +28,6 @@ from apps.enrichment.compiler.search_blob_extractor import (
     extract_search_blob,
 )
 
-
 # =============================================================================
 # Test Fixtures - Sample Pulse Script Content
 # =============================================================================
@@ -501,10 +500,253 @@ class TestSearchBlobDataclass:
         result = blob.to_dict()
 
         expected_keys = [
-            "title", "date", "time", "price", "event_datetime", "event_datetimes",
-            "venue_name", "venue_address", "venue_city", "artists", "tags",
-            "is_recurring", "recurrence_pattern", "is_multi_day", "ticketing_url",
-            "full_text"
+            "title",
+            "date",
+            "time",
+            "price",
+            "event_datetime",
+            "event_datetimes",
+            "venue_name",
+            "venue_address",
+            "venue_city",
+            "artists",
+            "tags",
+            "is_recurring",
+            "recurrence_pattern",
+            "is_multi_day",
+            "ticketing_url",
+            "full_text",
         ]
         for key in expected_keys:
             assert key in result
+
+
+# =============================================================================
+# Edge Case Tests (Item 11 - testing-enrichment.md)
+# =============================================================================
+
+
+class TestSearchBlobExtractorEdgeCases:
+    """Edge case tests for search blob extraction components."""
+
+    def test_extract_city_empty_address_none(self) -> None:
+        """None address should return None."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address(None)
+
+        assert result is None
+
+    def test_extract_city_empty_string(self) -> None:
+        """Empty string address should return None."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("")
+
+        assert result is None
+
+    def test_extract_city_whitespace_only(self) -> None:
+        """Whitespace-only address should return None."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("   ")
+
+        assert result is None
+
+    def test_extract_city_dutch_postal_format(self) -> None:
+        """Dutch postal code format '1234 AB City' should extract city."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("3511 WC Utrecht")
+
+        assert result == "Utrecht"
+
+    def test_extract_city_dutch_postal_with_street(self) -> None:
+        """Full Dutch address with street and postal should extract city."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("Vredenburgkade 11, 3511 WC Utrecht")
+
+        assert result == "Utrecht"
+
+    def test_extract_city_generic_postal_format(self) -> None:
+        """Generic postal format '12345 City' should extract city."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("10115 Berlin")
+
+        assert result == "Berlin"
+
+    def test_extract_city_too_short_address(self) -> None:
+        """Very short address parts (< 3 chars) should be filtered out."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("AB")
+
+        assert result is None
+
+    def test_extract_city_short_but_valid(self) -> None:
+        """Three character city name like 'Ulm' should be accepted."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("89073 Ulm")
+
+        assert result == "Ulm"
+
+    def test_extract_city_filters_street_indicators(self) -> None:
+        """Parts with street indicators like 'straat' should be skipped."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("Jazzstraat 5, Amsterdam")
+
+        assert result == "Amsterdam"
+
+    def test_extract_city_filters_country_name(self) -> None:
+        """Country names should be filtered from city extraction."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("Some Street, Berlin, Germany")
+
+        assert result == "Berlin"
+
+    def test_extract_city_filters_netherlands_variations(self) -> None:
+        """Various Netherlands spellings should be filtered."""
+        extractor = MarkdownFieldExtractor()
+
+        result1 = extractor.extract_city_from_address("Amsterdam, Nederland")
+        assert result1 == "Amsterdam"
+
+        result2 = extractor.extract_city_from_address("Rotterdam, NL")
+        assert result2 == "Rotterdam"
+
+    def test_extract_city_only_country_returns_none(self) -> None:
+        """Address with only country name should return None."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_city_from_address("Netherlands")
+
+        assert result is None
+
+    def test_extract_artists_empty_content(self) -> None:
+        """Empty content should return empty list."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_artists("")
+
+        assert result == []
+
+    def test_extract_artists_no_artist_links(self) -> None:
+        """Content without @artist links should return empty list."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_artists("Some text without artist links")
+
+        assert result == []
+
+    def test_extract_artists_duplicate_names_case_insensitive(self) -> None:
+        """Duplicate artist names should be deduplicated case-insensitively."""
+        extractor = MarkdownFieldExtractor()
+        content = "[DJ Shadow](@artist) and [dj shadow](@artist) and [DJ SHADOW](@artist)"
+
+        result = extractor.extract_artists(content)
+
+        assert len(result) == 1
+        assert result[0] == "DJ Shadow"
+
+    def test_extract_artists_whitespace_handling(self) -> None:
+        """Artist names with extra whitespace should be trimmed."""
+        extractor = MarkdownFieldExtractor()
+        content = "[  Artist Name  ](@artist)"
+
+        result = extractor.extract_artists(content)
+
+        assert len(result) == 1
+        assert result[0] == "Artist Name"
+
+    def test_extract_artists_preserves_order(self) -> None:
+        """Artists should be returned in order of first appearance."""
+        extractor = MarkdownFieldExtractor()
+        content = "[First](@artist), [Second](@artist), [Third](@artist)"
+
+        result = extractor.extract_artists(content)
+
+        assert result == ["First", "Second", "Third"]
+
+    def test_build_empty_pulse_script_returns_empty_blob(self) -> None:
+        """Empty pulse script should return SearchBlob with default values."""
+        builder = SearchBlobBuilder()
+
+        blob = builder.build("")
+
+        assert blob.title is None
+        assert blob.date is None
+        assert blob.time is None
+        assert blob.venue_name is None
+        assert blob.venue_city is None
+        assert blob.artists == []
+        assert blob.tags == []
+        assert blob.is_recurring is False
+        assert blob.is_multi_day is False
+
+    def test_build_none_pulse_script_handled(self) -> None:
+        """Whitespace-only input should return empty SearchBlob."""
+        builder = SearchBlobBuilder()
+
+        blob = builder.build("   \n\t   \n   ")
+
+        assert blob.title is None
+        assert blob.artists == []
+
+    def test_venue_info_default_values(self) -> None:
+        """VenueInfo should initialize with None values."""
+        venue = VenueInfo()
+
+        assert venue.name is None
+        assert venue.address is None
+
+    def test_extract_venue_name_only(self) -> None:
+        """Venue with only name (no comma/address) should work."""
+        extractor = MarkdownFieldExtractor()
+        content = "- **Venue:** Simple Venue Name"
+
+        venue = extractor.extract_venue(content)
+
+        assert venue.name == "Simple Venue Name"
+        assert venue.address is None
+
+    def test_extract_tags_empty_content(self) -> None:
+        """Empty content should return empty tag list."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.extract_tags("")
+
+        assert result == []
+
+    def test_extract_tags_no_tag_fields(self) -> None:
+        """Content without tag fields should return empty list."""
+        extractor = MarkdownFieldExtractor()
+        content = "# Event Title\n- **Date:** January 15"
+
+        result = extractor.extract_tags(content)
+
+        assert result == []
+
+    def test_build_full_text_empty_content(self) -> None:
+        """Empty content should return empty full text."""
+        extractor = MarkdownFieldExtractor()
+
+        result = extractor.build_full_text("")
+
+        assert result == ""
+
+    def test_build_full_text_only_markdown(self) -> None:
+        """Content with only markdown syntax should be stripped."""
+        extractor = MarkdownFieldExtractor()
+        content = "### **Bold Text** and *italic*"
+
+        result = extractor.build_full_text(content)
+
+        assert "###" not in result
+        assert "**" not in result
+        assert "Bold Text" in result
+        assert "italic" in result

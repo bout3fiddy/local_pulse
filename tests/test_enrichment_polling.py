@@ -133,6 +133,43 @@ class TestEnrichmentPoller:
         assert result.event_title == "Concert"
         assert result.venue_name is None
 
+    @pytest.mark.asyncio
+    async def test_returns_incomplete_when_poster_not_found(self, mock_db_pool):
+        """Test that polling returns incomplete when poster doesn't exist in database."""
+        pool, conn = mock_db_pool
+
+        # Poster not found returns None for status query
+        conn.fetchrow.return_value = None
+
+        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+            poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
+            result = await poller.wait_for_completion("nonexistent-poster-id")
+
+        assert result.completed is False
+        assert result.event_title is None
+        assert result.venue_name is None
+
+    @pytest.mark.asyncio
+    async def test_wait_time_tracks_elapsed_time(self, mock_db_pool):
+        """Test that wait_time correctly tracks elapsed polling time."""
+        pool, conn = mock_db_pool
+
+        # Return pending twice, then enriched
+        conn.fetchrow.side_effect = [
+            {"status": "pending_enrichment"},
+            {"status": "pending_enrichment"},
+            {"status": "enriched"},
+            {"title": "Test Event", "venue_name": "Test Venue"},
+        ]
+
+        with patch("apps.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
+            poller = EnrichmentPoller(pool, poll_interval=0.5, timeout=10.0)
+            result = await poller.wait_for_completion("test-poster-id")
+
+        assert result.completed is True
+        # After 2 polls with 0.5 interval, wait_time should be 1.0
+        assert result.wait_time == 1.0
+
 
 class TestEnrichmentConstants:
     """Tests for enrichment polling constants."""
