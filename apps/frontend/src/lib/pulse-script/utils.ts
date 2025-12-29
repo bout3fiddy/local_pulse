@@ -8,6 +8,74 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#039;');
 }
 
+/**
+ * Allowed URL schemes for external links.
+ * Only these schemes are considered safe for href attributes.
+ */
+const ALLOWED_URL_SCHEMES = ['http:', 'https:', 'mailto:', 'tel:'];
+
+/**
+ * Dangerous URL schemes that must be rejected to prevent XSS.
+ * This is an explicit blocklist for defense-in-depth.
+ */
+const DANGEROUS_URL_SCHEMES = ['javascript:', 'data:', 'vbscript:', 'file:'];
+
+/**
+ * Sanitize a URL for safe use in href attributes.
+ * Prevents DOM XSS via javascript:, data:, vbscript:, and other dangerous schemes.
+ *
+ * @param url - The URL to sanitize
+ * @returns Sanitized URL or '#' if the URL is invalid/dangerous
+ */
+export function sanitizeUrl(url: string): string {
+  if (!url) return '#';
+
+  // Trim and normalize
+  const trimmed = url.trim();
+  if (!trimmed) return '#';
+
+  // Decode to catch encoded attacks like javascript%3Aalert(1)
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(trimmed);
+  } catch {
+    // If decoding fails, use original (might have invalid encoding)
+    decoded = trimmed;
+  }
+
+  // Normalize: lowercase for scheme checking, handle whitespace tricks
+  const normalized = decoded.toLowerCase().replace(/\s/g, '');
+
+  // Check for dangerous schemes (defense-in-depth blocklist)
+  for (const scheme of DANGEROUS_URL_SCHEMES) {
+    if (normalized.startsWith(scheme)) {
+      return '#';
+    }
+  }
+
+  // For absolute URLs, verify scheme is in allowlist
+  // Protocol-relative URLs (//example.com) are allowed
+  if (trimmed.includes(':') && !trimmed.startsWith('//')) {
+    const schemeMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9+.-]*:)/);
+    if (schemeMatch) {
+      const scheme = schemeMatch[1].toLowerCase();
+      if (!ALLOWED_URL_SCHEMES.includes(scheme)) {
+        return '#';
+      }
+    }
+  }
+
+  // Relative URLs and protocol-relative URLs are allowed
+  // Fragment-only URLs (#anchor) are allowed
+  return trimmed;
+}
+
+/**
+ * Attributes for external links to prevent reverse tabnabbing.
+ * Always include these when using target="_blank".
+ */
+export const EXTERNAL_LINK_REL = 'noopener noreferrer';
+
 export function highlightNumbers(text: string): string {
   if (!text) return '';
   let result = escapeHtml(text);

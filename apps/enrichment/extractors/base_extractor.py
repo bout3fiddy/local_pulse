@@ -13,13 +13,16 @@ Design Principles:
     - ISP: Minimal abstract interface that subclasses must implement
 
 Usage:
-    from apps.enrichment.extractors.base_extractor import BaseAPIExtractor
+    from apps.enrichment.extractors.base_extractor import (
+        BaseAPIExtractor,
+        DEFAULT_API_TIMEOUT_SECONDS,
+    )
 
     class MyExtractor(BaseAPIExtractor):
         def __init__(self, api_key: str | None = None):
             super().__init__(
                 provider=APIProvider.MY_PROVIDER,
-                timeout=30.0,
+                timeout=DEFAULT_API_TIMEOUT_SECONDS,
             )
             self.api_key = api_key or os.getenv("MY_API_KEY")
 
@@ -41,6 +44,9 @@ from apps.enrichment.utils.cost_calculator import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Default timeout for API requests (in seconds)
+DEFAULT_API_TIMEOUT_SECONDS = 30.0
 
 
 class ExtractorError(Exception):
