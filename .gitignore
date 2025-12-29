@@ -1,5 +1,6 @@
+# =============================================================================
 # Python
-.mypy_cache/
+# =============================================================================
 __pycache__/
 *.py[cod]
 *$py.class
@@ -21,13 +22,19 @@ wheels/
 .installed.cfg
 *.egg
 MANIFEST
+.mypy_cache/
+.ruff_cache/
+.cache
+.python-version
 
-# Environment files
-.env
-.env.*
-!.env.example
+# =============================================================================
+# Node.js
+# =============================================================================
+node_modules/
 
-# Virtual environments
+# =============================================================================
+# Virtual Environments
+# =============================================================================
 .venv
 env/
 venv/
@@ -35,14 +42,27 @@ ENV/
 env.bak/
 venv.bak/
 
-# IDE
+# =============================================================================
+# IDE & Editors
+# =============================================================================
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
+# Cursor - ignore most files but track rules
+.cursor/plans/
+.cursor/commands/
+.cursor/debug.log
+.cursor/*.log
+
+# Claude Code
+.claude/
+
+# =============================================================================
 # OS
+# =============================================================================
 .DS_Store
 .DS_Store?
 ._*
@@ -51,16 +71,57 @@ venv.bak/
 ehthumbs.db
 Thumbs.db
 
-# Project specific - exclude data directories and temp files
-assets/
-gcp/
+# =============================================================================
+# Environment & Secrets
+# =============================================================================
+.env
+.env.*
+!.env.example
 secrets/
-images/
-parsed_events/
-segmented_posters/
-e2e_pipeline_results/
+gcp/
+
+# =============================================================================
+# Testing & Coverage
+# =============================================================================
+.pytest_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
 htmlcov/
-outputs/
+test-results/
+test_results/
+tests/outputs/
+*/tests/outputs
+
+# Test databases
+*.sqlite3
+*.db
+test_*/
+chromadb_data/
+chromadb_*/
+tests/data/chromadb/*.sqlite3
+tests/data/chromadb/*/*.bin
+tests/data/chromadb/*/
+test_*.disabled
+
+# Playwright
+playwright-report/
+playwright/.cache/
+
+# =============================================================================
+# Logs
+# =============================================================================
+*.log
+logs/
+
+# =============================================================================
+# Data & Storage
+# =============================================================================
+*.csv
+*.sql
+*.bak*
 *.json
 !example/*.json
 !greptile.json
@@ -68,56 +129,18 @@ outputs/
 !package-lock.json
 !.eslintrc.json
 batch_results.json
-temp_*
-tmp_*
-debug_*.py
-# Only ignore temporary test files in root, not actual test suites
-/test_*.py
-/export_*.py
-/clean_*.py
 
-# Test databases and temporary test directories
-test_*/
-chromadb_data/
-chromadb_*/
-*.sqlite3
-*.db
-tests/data/chromadb/*.sqlite3
-tests/data/chromadb/*/*.bin
-tests/data/chromadb/*/
-tests/outputs/
-test_results/
-test_*.disabled
+storage/
+assets/
+images/
+outputs/
+parsed_events/
+segmented_posters/
+e2e_pipeline_results/
 
-# Logs
-*.log
-logs/
-
-# Test coverage
-htmlcov/
-.coverage
-.coverage.*
-coverage.xml
-*.cover
-.hypothesis/
-.pytest_cache/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# pyenv
-.python-version
-
-# Railway
-.railway/
-
-# claude code
-.claude/
-
-# logs from tests
-*/tests/outputs
-
-# Licensed fonts - DO NOT COMMIT
+# =============================================================================
+# Fonts (Licensed - DO NOT COMMIT)
+# =============================================================================
 fonts/
 .font_manifest.json
 *.woff
@@ -125,32 +148,31 @@ fonts/
 *.otf
 *.ttf
 
-# ruff
-.ruff_cache/
-.cache
+# =============================================================================
+# Jupyter
+# =============================================================================
+.ipynb_checkpoints
 
-# data
-*.csv
-storage/
-*.bak*
+# =============================================================================
+# Project Specific
+# =============================================================================
+# Temporary files
+temp_*
+tmp_*
+debug_*.py
 
+# Root-level temporary scripts only
+/test_*.py
+/export_*.py
+/clean_*.py
+
+# External services
+.railway/
+supabase/
+
+# Design & Documentation
+design_prototype/
 docs/
 
-# Cursor - ignore most files but track rules
-.cursor/plans/
-.cursor/commands/
-.cursor/debug.log
-.cursor/*.log
-
-# sql stuff
-*.sql
-
-node_modules/
-design_prototype/*
-!design_prototype/pulse_script
-
-# Playwright
-test-results/
-playwright-report/
-playwright/.cache/
-supabase/
+# Task tracking
+.todo

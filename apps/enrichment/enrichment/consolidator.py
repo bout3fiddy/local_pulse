@@ -166,15 +166,21 @@ class EnrichmentConsolidator:
     Filters and consolidates enrichment results using event-type-specific strategies.
     """
 
-    def __init__(self, openrouter_client: Optional[OpenRouterClient] = None):
+    def __init__(
+        self,
+        openrouter_client: Optional[OpenRouterClient] = None,
+        response_parser: Optional[ResponseParser] = None,
+    ):
         """
         Initialize enrichment consolidator.
 
         @param openrouter_client: OpenRouter client for LLM calls
         @type openrouter_client: Optional[OpenRouterClient]
+        @param response_parser: Response parser for LLM outputs (injectable for DIP compliance)
+        @type response_parser: Optional[ResponseParser]
         """
         self.llm = openrouter_client or OpenRouterClient()
-        self.response_parser = ResponseParser()
+        self.response_parser = response_parser or ResponseParser()
         logger.info("Enrichment consolidator initialized")
 
     def consolidate_enrichment(

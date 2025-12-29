@@ -51,6 +51,7 @@ Performance Notes:
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any, Optional
 
 from apps.shared.constants import (
@@ -611,7 +612,17 @@ def build_context_document(
 # =============================================================================
 # These functions append external enrichment data to an existing context document.
 # Called during Stage 2 (Entity Enrichment) after Spotify/Google Places lookups.
+#
+# To add a new enrichment type:
+#   1. Create an appender function: append_<type>_section(context_doc, name, data) -> str
+#   2. Register it: ENRICHMENT_APPENDERS["<type>"] = append_<type>_section
 # =============================================================================
+
+# Type alias for enrichment appender functions
+EnrichmentAppender = Callable[[str, str, dict[str, Any]], str]
+
+# Registry of enrichment type appenders - add new types here (OCP compliant)
+ENRICHMENT_APPENDERS: dict[str, EnrichmentAppender] = {}
 
 
 def append_spotify_section(

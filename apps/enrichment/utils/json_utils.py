@@ -50,6 +50,24 @@ def truncate_text(text: str | None, max_chars: int) -> str:
     return text[:max_chars]
 
 
+def safe_json_loads(text: str) -> dict | list | None:
+    """
+    Safely parse JSON text, returning None on failure.
+
+    Use this for optional JSON parsing where failure is acceptable
+    (e.g., extracting JSON from mixed text content).
+
+    @param text: JSON string to parse
+    @type text: str
+    @return: Parsed JSON (dict or list), or None if parsing fails
+    @rtype: dict | list | None
+    """
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return None
+
+
 # Default truncation limits for enrichment prompts
 MAX_POSTER_TEXT_CHARS = 10_000
 MAX_CONTEXT_DOCUMENT_CHARS = 50_000

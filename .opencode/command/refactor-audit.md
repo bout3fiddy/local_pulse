@@ -1,12 +1,12 @@
 ---
-description: Audit a module for DRY-SOLID violations and update the refactor doc
-argument-hint: "ingestion | enrichment"
+description: Audit a folder for DRY-SOLID violations and update the refactor doc
+argument-hint: "apps/enrichment | apps/ingestion | apps/frontend"
 model: claude-opus-4-5
 ---
 
 # DRY-SOLID Audit Command
 
-Perform a comprehensive audit of the specified module against DRY-SOLID principles.
+Perform a comprehensive audit of the specified folder against DRY-SOLID principles.
 
 ---
 
@@ -23,18 +23,21 @@ Perform a comprehensive audit of the specified module against DRY-SOLID principl
 
 **Use the Read tool to load each file NOW. Do not proceed until done.**
 
-These files contain:
-- Exact definitions of violations
-- Code examples of forbidden vs required patterns
-- Specific rules for this codebase
-
 ---
 
 ## Step 1: Identify Target
 
-Based on the argument:
-- `ingestion` → Audit `apps/ingestion/` and `apps/shared/`, update `docs/refactor-ingestion-shared.md`
-- `enrichment` → Audit `apps/enrichment/`, update `docs/refactor-enrichment.md`
+**Argument format**: `apps/folder_name` (e.g., `apps/enrichment`, `apps/ingestion`, `apps/frontend`)
+
+Parse the argument:
+- **TARGET_FOLDER** = the full path (e.g., `apps/enrichment`)
+- **MODULE_NAME** = the folder name (e.g., `enrichment`)
+- **DOC_PATH** = `docs/refactor-{MODULE_NAME}.md`
+
+Examples:
+- `apps/enrichment` → Audit `apps/enrichment/`, update `docs/refactor-enrichment.md`
+- `apps/ingestion` → Audit `apps/ingestion/`, update `docs/refactor-ingestion.md`
+- `apps/frontend` → Audit `apps/frontend/`, update `docs/refactor-frontend.md`
 
 ---
 
