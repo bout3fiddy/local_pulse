@@ -179,4 +179,4 @@ docs/
 
 !apps/frontend/src/lib
 .opencode/
-./scripts/continuous_refactor.sh
+scripts/continuous_refactor.sh
