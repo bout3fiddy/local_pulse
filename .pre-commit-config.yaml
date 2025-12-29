@@ -128,4 +128,5 @@ ci:
   autoupdate_schedule: weekly
   skip:
     - pip-audit  # Too slow for CI pre-commit
-    - npm-audit  # Too slow for CI pre-commit
+    - npm-audit-root  # Too slow for CI pre-commit
+    - npm-audit-frontend  # Too slow for CI pre-commit

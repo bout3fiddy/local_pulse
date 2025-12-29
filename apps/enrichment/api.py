@@ -61,6 +61,53 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 
 
+def _is_local_development_mode() -> bool:
+    """
+    Check if we're running in local development mode with Pub/Sub emulator.
+
+    Local development mode requires BOTH:
+    1. SKIP_PUBSUB_AUTH=true (explicit opt-in)
+    2. PUBSUB_EMULATOR_HOST is set (proves we're using the emulator)
+
+    This defense-in-depth approach prevents accidental bypass in production:
+    - SKIP_PUBSUB_AUTH alone is not enough (could be accidentally set)
+    - PUBSUB_EMULATOR_HOST is only set in Docker Compose / local dev
+
+    @return: True if in local development mode with emulator
+    """
+    skip_auth = os.getenv("SKIP_PUBSUB_AUTH") == "true"
+    emulator_host = os.getenv("PUBSUB_EMULATOR_HOST")
+    return skip_auth and emulator_host is not None
+
+
+def _validate_auth_bypass_safety() -> None:
+    """
+    Validate that auth bypass is only enabled in safe local environments.
+
+    Called at startup to fail fast if misconfigured.
+
+    @raises RuntimeError: If SKIP_PUBSUB_AUTH=true without PUBSUB_EMULATOR_HOST
+    """
+    skip_auth = os.getenv("SKIP_PUBSUB_AUTH") == "true"
+    emulator_host = os.getenv("PUBSUB_EMULATOR_HOST")
+
+    if skip_auth and not emulator_host:
+        raise RuntimeError(
+            "SECURITY ERROR: SKIP_PUBSUB_AUTH=true is set but PUBSUB_EMULATOR_HOST is not. "
+            "This configuration is not allowed. The auth bypass is only permitted when "
+            "using the Pub/Sub emulator in local development. Either:\n"
+            "  1. Remove SKIP_PUBSUB_AUTH (recommended for production)\n"
+            "  2. Set PUBSUB_EMULATOR_HOST to use the Pub/Sub emulator (local dev only)"
+        )
+
+    if skip_auth and emulator_host:
+        logger.warning(
+            "⚠️  SECURITY WARNING: Pub/Sub authentication bypass is ACTIVE. "
+            "This is only safe in local development with the Pub/Sub emulator. "
+            f"Emulator host: {emulator_host}"
+        )
+
+
 def _get_pubsub_service_account() -> str:
     """
     Get the expected Pub/Sub service account email for OIDC verification.
@@ -113,8 +160,11 @@ async def verify_pubsub_token(
     @return: True if valid
     @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
     """
-    if os.getenv("SKIP_PUBSUB_AUTH") == "true":
-        logger.debug("Skipping Pub/Sub auth (local development mode)")
+    if _is_local_development_mode():
+        logger.debug(
+            "Skipping Pub/Sub auth (local development mode with emulator at %s)",
+            os.getenv("PUBSUB_EMULATOR_HOST"),
+        )
         return True
 
     if not authorization:
@@ -184,6 +234,9 @@ _enrichment_service: Optional[EnrichmentService] = None
 async def startup() -> None:
     """Initialize worker and service on startup."""
     global _worker, _enrichment_service
+
+    # SECURITY: Fail fast if auth bypass is misconfigured
+    _validate_auth_bypass_safety()
 
     logger.info("🚀 Initializing enrichment worker...")
     config = load_config()
