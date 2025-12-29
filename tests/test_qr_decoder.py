@@ -27,7 +27,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
@@ -60,7 +60,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
@@ -105,7 +105,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
             mock_aiofiles.return_value.__aenter__.return_value = mock_file
@@ -127,7 +127,7 @@ class TestDecodeQrCode:
         """Handles missing image file gracefully."""
         with (
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_aiofiles.side_effect = FileNotFoundError("File not found")
@@ -152,7 +152,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
@@ -186,7 +186,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
@@ -216,7 +216,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client
@@ -242,7 +242,7 @@ class TestDecodeQrCode:
         with (
             patch("httpx.AsyncClient") as mock_async_client,
             patch("aiofiles.open") as mock_aiofiles,
-            patch("apps.ingestion.extractors.qr_decoder.get_gcp_auth_headers") as mock_auth,
+            patch("apps.shared.http_client.get_gcp_auth_headers") as mock_auth,
             patch.dict("os.environ", {"MODEL_SERVICE_URL": "http://model-service"}),
         ):
             mock_async_client.return_value.__aenter__.return_value = mock_client

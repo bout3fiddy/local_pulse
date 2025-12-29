@@ -66,6 +66,7 @@ from apps.shared.constants import (
     HTTP_OK,
     MIN_ARGS_WITH_OPTION,
 )
+from apps.shared.http_client import async_http_client
 
 # Load environment variables
 load_dotenv()
@@ -198,61 +199,65 @@ class GooglePlacesExtractor(BaseAPIExtractor):
             return []
 
         try:
-            headers = self._build_request_headers(field_mask)
-            payload = self._build_request_payload(
-                query, max_results, include_only_open=include_only_open, region_code=region_code
-            )
-
-            logger.info(f"Searching places with query: {query[:50]}...")
-
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(GOOGLE_PLACES_API_URL, headers=headers, json=payload)
-
-            if response.status_code != HTTP_OK:
-                error_msg = (
-                    f"API request failed with status {response.status_code}: {response.text}"
-                )
-                logger.error(f"Google Places API ERROR: {error_msg}")
-                raise APIRequestError(error_msg)
-
-            data = response.json()
-
-            # Check for API error in response
-            if "error" in data:
-                logger.error(
-                    f"Google Places API returned error for query '{query}': {data['error']}"
-                )
-                raise APIRequestError(f"Google Places API error: {data['error']}")
-
-            # Warn if response is empty (might indicate query needs more context)
-            if not data or "places" not in data:
-                logger.warning(
-                    f"Google Places API returned empty response for query '{query}'. Consider adding location context."
-                )
-
-            places = self._parse_response(data)
-
-            # Calculate and track cost using base class method (DRY)
-            cost = self.calculate_and_track_cost(
+            with self._cost_tracking_context(
                 operation="text_search",
                 cost_calculator=self.cost_tracker.calculate_google_places_cost,
-                response_time=0.0,  # Not timing individual calls here
                 api_calls=1,
-                metadata={
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            ) as cost_context:
+                headers = self._build_request_headers(field_mask)
+                payload = self._build_request_payload(
+                    query,
+                    max_results,
+                    include_only_open=include_only_open,
+                    region_code=region_code,
+                )
+
+                logger.info(f"Searching places with query: {query[:50]}...")
+
+                async with async_http_client(timeout=self.timeout) as client:
+                    response = await client.post(
+                        GOOGLE_PLACES_API_URL, headers=headers, json=payload
+                    )
+
+                if response.status_code != HTTP_OK:
+                    error_msg = (
+                        f"API request failed with status {response.status_code}: {response.text}"
+                    )
+                    logger.error(f"Google Places API ERROR: {error_msg}")
+                    raise APIRequestError(error_msg)
+
+                data = response.json()
+
+                # Check for API error in response
+                if "error" in data:
+                    logger.error(
+                        f"Google Places API returned error for query '{query}': {data['error']}"
+                    )
+                    raise APIRequestError(f"Google Places API error: {data['error']}")
+
+                # Warn if response is empty (might indicate query needs more context)
+                if not data or "places" not in data:
+                    logger.warning(
+                        f"Google Places API returned empty response for query '{query}'. Consider adding location context."
+                    )
+
+                places = self._parse_response(data)
+
+                cost_context.set_response_time(0.0)
+                cost_context.metadata = {
                     "query": query[:100],  # Truncate for privacy
                     "max_results": max_results,
                     "field_mask": field_mask,
                     "include_only_open": include_only_open,
                     "places_found": len(places),
-                },
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
+                }
 
-            if cost is not None:
+            if cost_context.cost is not None:
                 logger.info(
-                    f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})"
+                    f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost_context.cost:.6f})"
                 )
             else:
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")

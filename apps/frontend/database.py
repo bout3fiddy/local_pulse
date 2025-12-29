@@ -39,6 +39,12 @@ settings = get_settings()
 # Lowered to 0.70 to include supporting artists/DJs that may have slightly lower confidence
 # but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
 CONFIDENCE_THRESHOLD = 0.70
+POSTER_LOOKUP_LIMIT = 1
+POSTER_DELETE_QUERIES = (
+    "DELETE FROM event_likes WHERE poster_id = $1",
+    "DELETE FROM events WHERE poster_id = $1",
+    "DELETE FROM vision_analysis WHERE poster_id = $1",
+)
 
 
 def _deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
@@ -1419,16 +1425,59 @@ class Database:
         @rtype: bool
         @return: True if user owns the poster, False otherwise
         """
+        poster = await self.get_poster_metadata(poster_id)
+        if not poster:
+            return False
+        owner_email = poster.get("uploaded_by")
+        if not owner_email:
+            return False
+        return owner_email.lower().strip() == user_email.lower().strip()
+
+    async def get_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
+        """
+        Fetch poster metadata needed for ownership checks and deletion.
+
+        @type poster_id: str
+        @param poster_id: UUID of the poster
+
+        @rtype: Optional[Dict[str, Any]]
+        @return: Poster metadata or None if not found
+        """
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT uploaded_by FROM posters WHERE poster_id = $1", poster_id
+                """
+                SELECT poster_id, uploaded_by, status, file_path
+                FROM posters
+                WHERE poster_id = $1
+                LIMIT $2
+                """,
+                poster_id,
+                POSTER_LOOKUP_LIMIT,
             )
-            if not row:
-                return False
-            owner_email = row.get("uploaded_by")
-            if not owner_email:
-                return False
-            return owner_email.lower().strip() == user_email.lower().strip()
+            return dict(row) if row else None
+
+    async def delete_poster(self, poster_id: str) -> bool:
+        """
+        Delete a poster and related event data.
+
+        Removes event records, vision analysis, likes, and the poster record.
+        Entities/venues are intentionally preserved.
+
+        @type poster_id: str
+        @param poster_id: UUID of the poster
+
+        @rtype: bool
+        @return: True if poster was deleted, False if not found
+        """
+        async with self.pool.acquire() as conn, conn.transaction():
+            for query in POSTER_DELETE_QUERIES:
+                await conn.execute(query, poster_id)
+
+            result = await conn.execute(
+                "DELETE FROM posters WHERE poster_id = $1",
+                poster_id,
+            )
+            return result == "DELETE 1"
 
     async def get_event_by_slug(self, city_slug: str, event_slug: str) -> EventDetail | None:
         """

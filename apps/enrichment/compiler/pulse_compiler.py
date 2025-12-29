@@ -29,6 +29,7 @@ from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,7 @@ class OutputCleaner:
 
 
 @dataclass
-class CompilationResult:
+class CompilationResult(PosterResultBase):
     """
     Result container for Pulse Script compilation.
 
@@ -116,11 +117,7 @@ class CompilationResult:
     @param error: Error message if failed
     """
 
-    success: bool
-    poster_id: str
     pulse_script: str | None = None
-    processing_time: float = 0.0
-    error: str | None = None
 
     @classmethod
     def create_success(

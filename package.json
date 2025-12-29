@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "typecheck": "npm run typecheck --prefix apps/frontend",
+    "build": "npm run build --prefix apps/frontend",
     "test:visual": "playwright test",
     "test:visual:ui": "playwright test --ui",
     "test:visual:update": "playwright test --update-snapshots"

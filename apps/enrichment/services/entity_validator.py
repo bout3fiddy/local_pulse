@@ -15,6 +15,7 @@ from apps.shared.constants import (
     SPOTIFY_ID_MAX_LENGTH,
     SPOTIFY_ID_MIN_LENGTH,
 )
+from apps.shared.url_validator import extract_id_from_url_prefix
 
 
 class EntityValidator:
@@ -91,7 +92,7 @@ class EntityValidator:
         if not url.startswith(self.SPOTIFY_ARTIST_URL_PREFIX):
             return False
 
-        artist_id = url[len(self.SPOTIFY_ARTIST_URL_PREFIX) :].split("?")[0].split("/")[0]
+        artist_id = extract_id_from_url_prefix(url, self.SPOTIFY_ARTIST_URL_PREFIX)
 
         if (
             not artist_id

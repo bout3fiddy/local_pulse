@@ -18,7 +18,6 @@ Design Principles:
 import logging
 import re
 from typing import Any
-from urllib.parse import urlparse
 
 from apps.shared.constants import (
     MAX_CITY_NAME_LENGTH,
@@ -26,6 +25,7 @@ from apps.shared.constants import (
     MIN_HANDLE_DOMAIN_LENGTH,
 )
 from apps.shared.entity_types import EntityType
+from apps.shared.url_validator import extract_url_domain
 
 logger = logging.getLogger(__name__)
 
@@ -235,8 +235,7 @@ class VenueFinder:
             if not url:
                 continue
             try:
-                parsed = urlparse(url)
-                domain = parsed.netloc or parsed.path.split("/")[0]
+                domain = extract_url_domain(url)
                 domain = domain.replace("www.", "")
                 domain_parts = domain.split(".")
                 if domain_parts:

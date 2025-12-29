@@ -15,6 +15,8 @@ from typing import Any
 
 CURRENCY_SYMBOL_MAP: dict[str, str] = {"€": "EUR", "$": "USD", "£": "GBP"}
 DEFAULT_CURRENCY = "EUR"
+DEFAULT_CURRENCY_SYMBOL = "€"
+PRICE_PATTERN = re.compile(r"([€$£]?)\s*(\d+\.?\d*)")
 
 
 def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
@@ -56,15 +58,23 @@ def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
     return {}
 
 
+def _parse_price_token(value: str) -> tuple[float | None, str | None]:
+    match = PRICE_PATTERN.search(value)
+    if not match:
+        return None, None
+    return float(match.group(2)), match.group(1) or None
+
+
 def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:
     if not pricing_str or not pricing_str.strip():
         return {}
 
-    match = re.search(r"([€$£]?)\s*(\d+\.?\d*)", pricing_str)
-    if match:
-        currency_symbol = match.group(1) or "€"
-        amount = float(match.group(2))
-        currency = CURRENCY_SYMBOL_MAP.get(currency_symbol, DEFAULT_CURRENCY)
+    amount, currency_symbol = _parse_price_token(pricing_str)
+    if amount is not None:
+        currency = CURRENCY_SYMBOL_MAP.get(
+            currency_symbol or DEFAULT_CURRENCY_SYMBOL,
+            DEFAULT_CURRENCY,
+        )
         return normalize_pricing(
             {
                 "amount": amount,
@@ -76,7 +86,7 @@ def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:
     return {"details": pricing_str.strip()}
 
 
-def _parse_list_pricing(pricing_list: list) -> dict[str, Any]:
+def _parse_list_pricing(pricing_list: list[Any]) -> dict[str, Any]:
     if not pricing_list:
         return {}
 
@@ -87,11 +97,11 @@ def _parse_list_pricing(pricing_list: list) -> dict[str, Any]:
         if not isinstance(price_str, str):
             continue
 
-        match = re.search(r"([€$£]?)\s*(\d+\.?\d*)", price_str)
-        if match:
-            prices.append(float(match.group(2)))
-            if match.group(1) and currency is None:
-                currency = CURRENCY_SYMBOL_MAP.get(match.group(1), DEFAULT_CURRENCY)
+        amount, currency_symbol = _parse_price_token(price_str)
+        if amount is not None:
+            prices.append(amount)
+            if currency_symbol and currency is None:
+                currency = CURRENCY_SYMBOL_MAP.get(currency_symbol, DEFAULT_CURRENCY)
 
     details = " | ".join(str(p) for p in pricing_list if p)
 

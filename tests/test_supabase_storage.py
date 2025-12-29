@@ -148,6 +148,24 @@ class TestSupabaseStorageBackendStoreFile:
         finally:
             os.unlink(tmp_path)
 
+    def test_store_file_validates_destination_key(self, mock_supabase_client, env_with_credentials):
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        _ = mock_supabase_client
+
+        with patch.dict(os.environ, env_with_credentials, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+            tmp.write(b"fake image content")
+            tmp_path = tmp.name
+
+        try:
+            with pytest.raises(ValueError, match="path traversal"):
+                backend.store_file(tmp_path, "../etc/passwd")
+        finally:
+            os.unlink(tmp_path)
+
     def test_store_file_content_type_jpg(self, mock_supabase_client, env_with_credentials):
         """Test correct content type for .jpg files."""
         from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
@@ -309,6 +327,18 @@ class TestSupabaseStorageBackendDeleteFile:
         assert result is True
         mock_supabase_client.storage.from_().remove.assert_called_with([TEST_FILE_PATH])
 
+    def test_delete_file_with_public_url(self, mock_supabase_client, env_with_credentials):
+        """Test deletion using a public URL path."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        with patch.dict(os.environ, env_with_credentials, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+        result = backend.delete_file(TEST_PUBLIC_URL)
+
+        assert result is True
+        mock_supabase_client.storage.from_().remove.assert_called_with([TEST_FILE_PATH])
+
     def test_delete_file_failure(self, mock_supabase_client, env_with_credentials):
         """Test handling deletion errors."""
         from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
@@ -319,6 +349,20 @@ class TestSupabaseStorageBackendDeleteFile:
         mock_supabase_client.storage.from_().remove.side_effect = Exception("Deletion failed")
 
         result = backend.delete_file(TEST_FILE_PATH)
+
+        assert result is False
+
+    def test_delete_file_invalid_public_url(self, mock_supabase_client, env_with_credentials):
+        """Test invalid public URL returns False."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        _ = mock_supabase_client
+
+        with patch.dict(os.environ, env_with_credentials, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+        invalid_url = "https://test.supabase.co/storage/v1/object/public/other-bucket/file.jpg"
+        result = backend.delete_file(invalid_url)
 
         assert result is False
 

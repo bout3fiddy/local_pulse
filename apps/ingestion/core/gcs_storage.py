@@ -8,7 +8,10 @@ Purpose:
 import logging
 from typing import TYPE_CHECKING
 
-from apps.ingestion.core.storage_utils import validate_destination_key
+from apps.ingestion.core.storage_utils import (
+    normalize_gcs_storage_path,
+    validate_destination_key,
+)
 
 if TYPE_CHECKING:
     from google.cloud.storage import Bucket, Client
@@ -53,3 +56,25 @@ class GCSStorageBackend:
         if file_path.startswith(f"gs://{self.bucket_name}/"):
             file_path = file_path[len(f"gs://{self.bucket_name}/") :]
         return f"https://storage.googleapis.com/{self.bucket_name}/{file_path}"
+
+    def delete_file(self, file_path: str) -> bool:
+        """Delete a file from GCS if it exists."""
+        try:
+            normalized_path = normalize_gcs_storage_path(file_path, self.bucket_name)
+            normalized_path = validate_destination_key(normalized_path)
+            blob = self.bucket.blob(normalized_path)
+
+            try:
+                blob.delete()
+                logger.info(f"Deleted from GCS: gs://{self.bucket_name}/{normalized_path}")
+                return True
+            except Exception as e:
+                from google.api_core.exceptions import NotFound
+
+                if isinstance(e, NotFound):
+                    return True
+                logger.error(f"GCS removal failed: {e}")
+                return False
+        except Exception as e:
+            logger.error(f"GCS removal failed: {e}")
+            return False

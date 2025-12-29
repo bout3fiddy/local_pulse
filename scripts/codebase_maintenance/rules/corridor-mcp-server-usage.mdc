@@ -1,0 +1,7 @@
+---
+description: Corridor MCP Server Usage
+globs:
+alwaysApply: true
+---
+
+Use the Corridor tool for code reviews or when explicitly requested. Always generate a plan before generating code.

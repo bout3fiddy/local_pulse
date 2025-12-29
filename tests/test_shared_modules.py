@@ -3,7 +3,7 @@ Tests for shared modules - focusing on business logic, not trivial behavior.
 """
 
 import os
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -15,6 +15,15 @@ from apps.shared.constants import (
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
 )
+from apps.shared.entity_types import PosterResultBase
+
+EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20
+EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0
+EXPECTED_SIMILARITY_COUNT = 2
+EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS = 30
+EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT = 20
+EXPECTED_SPOTIFY_MAX_RETRIES = 3
+SIMILARITY_THRESHOLD = 0.90
 
 
 class TestEnvironment:
@@ -83,9 +92,11 @@ class TestGcpSecrets:
             from apps.shared.gcp_secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
-            with patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False):
-                with pytest.raises(ValueError, match="Required secret"):
-                    get_secret("REQUIRED_SECRET", required=True)
+            with (
+                patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False),
+                pytest.raises(ValueError, match="Required secret"),
+            ):
+                get_secret("REQUIRED_SECRET", required=True)
 
     def test_get_secret_uses_custom_env_var_name(self):
         with patch.dict(os.environ, {"CUSTOM_NAME": "custom-value"}):
@@ -123,16 +134,17 @@ class TestDatabasePool:
         assert masked == url
 
     def test_database_pool_configures_supabase_correctly(self):
-        with patch.dict(os.environ, {"SUPABASE_DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"}):
+        with patch.dict(
+            os.environ,
+            {"SUPABASE_DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"},
+        ):
             from apps.shared.gcp_secrets import clear_secret_cache
 
             clear_secret_cache()
 
             from apps.shared.database import DatabasePool
 
-            pool = DatabasePool(
-                database_url="postgresql://user:pass@pooler.supabase.com:6543/db"
-            )
+            pool = DatabasePool(database_url="postgresql://user:pass@pooler.supabase.com:6543/db")
             assert pool.is_supabase is True
 
 
@@ -151,9 +163,6 @@ class TestModelServiceDatabase:
 
     def test_similarity_repository_filters_by_threshold(self):
         """Test that similarity filtering logic works correctly."""
-        from unittest.mock import AsyncMock
-
-        import numpy as np
 
         rows = [
             {"poster_id": "1", "file_path": "/path/1", "similarity": 0.95},
@@ -168,11 +177,11 @@ class TestModelServiceDatabase:
                 "file_path": row["file_path"],
             }
             for row in rows
-            if float(row["similarity"]) >= 0.90
+            if float(row["similarity"]) >= SIMILARITY_THRESHOLD
         ]
 
-        assert len(filtered) == 2
-        assert all(r["similarity"] >= 0.90 for r in filtered)
+        assert len(filtered) == EXPECTED_SIMILARITY_COUNT
+        assert all(r["similarity"] >= SIMILARITY_THRESHOLD for r in filtered)
         assert filtered[0]["poster_id"] == "1"
         assert filtered[1]["poster_id"] == "3"
 
@@ -181,14 +190,16 @@ class TestAPIConstants:
     """Tests for API configuration constants from apps.shared.constants."""
 
     def test_spotify_constants_have_valid_values(self):
-        assert SPOTIFY_DEFAULT_SEARCH_LIMIT == 20
+        assert SPOTIFY_DEFAULT_SEARCH_LIMIT == EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT
         assert SPOTIFY_DEFAULT_MARKET == "US"
-        assert SPOTIFY_API_TIMEOUT_SECONDS == 30
-        assert SPOTIFY_MAX_RETRIES == 3
+        assert SPOTIFY_API_TIMEOUT_SECONDS == EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS
+        assert SPOTIFY_MAX_RETRIES == EXPECTED_SPOTIFY_MAX_RETRIES
 
     def test_google_places_constants_have_valid_values(self):
-        assert GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS == 15.0
-        assert GOOGLE_PLACES_DEFAULT_MAX_RESULTS == 20
+        assert (
+            GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS == EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+        )
+        assert GOOGLE_PLACES_DEFAULT_MAX_RESULTS == EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS
 
     def test_constants_are_used_by_spotify_extractor(self):
         import inspect
@@ -207,3 +218,13 @@ class TestAPIConstants:
         sig = inspect.signature(GooglePlacesExtractor.__init__)
         params = sig.parameters
         assert params["timeout"].default == GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+
+
+class TestPosterResultBase:
+    def test_defaults(self) -> None:
+        result = PosterResultBase(success=True, poster_id="test-id")
+
+        assert result.success is True
+        assert result.poster_id == "test-id"
+        assert result.processing_time == 0.0
+        assert result.error is None

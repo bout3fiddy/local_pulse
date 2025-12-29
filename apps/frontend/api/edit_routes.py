@@ -12,6 +12,7 @@ import logging
 import os
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -31,6 +32,8 @@ from apps.shared.image_validator import ImageValidationError, validate_image_upl
 logger = logging.getLogger(__name__)
 router = APIRouter()
 settings = get_settings()
+PUBLISHED_POSTER_STATUSES = ("compiled",)
+USER_POSTERS_LIMIT = 50
 
 
 class PerformerData(BaseModel):
@@ -120,44 +123,63 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)):
     """
     try:
         async with db.pool.acquire() as conn:
-            # Use DISTINCT ON to prevent duplicate rows from LEFT JOINs
-            # (a poster may have multiple events or venue entities)
-            # Subquery needed to maintain ORDER BY created_at DESC
             rows = await conn.fetch(
                 """
-                SELECT * FROM (
-                    SELECT DISTINCT ON (p.poster_id)
-                        p.poster_id,
-                        p.file_path,
-                        p.status,
-                        p.created_at,
-                        e.title,
-                        ven.name as venue_name,
-                        e.event_datetime as event_date
-                    FROM posters p
-                    LEFT JOIN events e ON p.poster_id = e.poster_id
-                    LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-                        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                    WHERE p.uploaded_by = $1
-                    ORDER BY p.poster_id, p.created_at DESC
-                ) sub
-                ORDER BY sub.created_at DESC
-                LIMIT 50
+                SELECT
+                    p.poster_id,
+                    p.file_path,
+                    p.status,
+                    p.created_at,
+                    p.search_blob
+                FROM posters p
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.uploaded_by = $1
+                    AND p.status = ANY($2)
+                    AND p.search_blob IS NOT NULL
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                ORDER BY p.created_at DESC
+                LIMIT $3
                 """,
                 user_email,
+                list(PUBLISHED_POSTER_STATUSES),
+                USER_POSTERS_LIMIT,
             )
 
             posters = []
             for row in rows:
+                search_blob = row.get("search_blob")
+                if isinstance(search_blob, str):
+                    try:
+                        search_blob = json.loads(search_blob)
+                    except json.JSONDecodeError as e:
+                        logger.warning(
+                            "Failed to parse search_blob for poster_id=%s: %s",
+                            row["poster_id"],
+                            e,
+                        )
+                        search_blob = None
+
+                event_date = None
+                if isinstance(search_blob, dict):
+                    event_date = search_blob.get("event_datetime")
+                    if not event_date:
+                        event_datetimes = search_blob.get("event_datetimes")
+                        if isinstance(event_datetimes, list) and event_datetimes:
+                            event_date = event_datetimes[0]
+
                 posters.append(
                     {
                         "poster_id": str(row["poster_id"]),
                         "poster_url": db.get_poster_url(row["file_path"])
                         if row["file_path"]
                         else None,
-                        "title": row["title"],
-                        "venue_name": row["venue_name"],
-                        "event_date": row["event_date"].isoformat() if row["event_date"] else None,
+                        "title": search_blob.get("title")
+                        if isinstance(search_blob, dict)
+                        else None,
+                        "venue_name": search_blob.get("venue_name")
+                        if isinstance(search_blob, dict)
+                        else None,
+                        "event_date": event_date,
                         "status": row["status"],
                         "created_at": row["created_at"].isoformat() if row["created_at"] else None,
                     }
@@ -228,6 +250,53 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
         raise HTTPException(
             status_code=500, detail=f"Failed to fetch poster status: {str(e)}"
         ) from e
+
+
+@router.delete("/api/poster/{poster_id}")
+async def delete_poster(poster_id: UUID, user_email: str = Depends(verify_auth_token)):
+    """
+    Delete a published poster and related event data.
+
+    Removes poster, embeddings, and event data, while preserving entities/venues.
+    """
+    poster_id_str = str(poster_id)
+    try:
+        poster = await db.get_poster_metadata(poster_id_str)
+        if not poster:
+            raise HTTPException(status_code=404, detail="Poster not found")
+
+        owner_email = poster.get("uploaded_by")
+        if not owner_email or owner_email.lower().strip() != user_email.lower().strip():
+            raise HTTPException(
+                status_code=403, detail="You do not have permission to delete this poster"
+            )
+
+        status = poster.get("status")
+        if status not in PUBLISHED_POSTER_STATUSES:
+            raise HTTPException(status_code=409, detail="Poster is not published yet")
+
+        file_path = poster.get("file_path")
+        if file_path:
+            from apps.ingestion.core.storage import get_storage_backend
+
+            storage_backend = get_storage_backend()
+            deleted_file = storage_backend.delete_file(file_path)
+            if not deleted_file:
+                logger.warning(
+                    "Failed to delete poster file from storage for poster_id=%s",
+                    poster_id_str,
+                )
+
+        deleted = await db.delete_poster(poster_id_str)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Poster not found")
+
+        return JSONResponse(content={"status": "success", "poster_id": poster_id_str})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting poster {poster_id_str}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to delete poster: {str(e)}") from e
 
 
 async def lookup_and_update_venue(

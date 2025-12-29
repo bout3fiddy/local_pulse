@@ -30,6 +30,7 @@ Navigation Guide:
 """
 
 import logging
+from dataclasses import dataclass
 from enum import Enum
 
 logger = logging.getLogger(__name__)
@@ -217,4 +218,13 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
     ),
 }
 
-__all__ = ["EntityType", "TYPE_KEYWORD_MAPPINGS"]
+
+@dataclass
+class PosterResultBase:
+    success: bool
+    poster_id: str
+    processing_time: float = 0.0
+    error: str | None = None
+
+
+__all__ = ["EntityType", "TYPE_KEYWORD_MAPPINGS", "PosterResultBase"]

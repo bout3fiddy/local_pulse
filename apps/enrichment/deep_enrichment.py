@@ -47,7 +47,7 @@ from apps.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
 from apps.shared.constants import MIN_MEANINGFUL_DESCRIPTION_LENGTH
-from apps.shared.entity_types import EntityType
+from apps.shared.entity_types import EntityType, PosterResultBase
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +178,7 @@ class EntityRanker:
 
 
 @dataclass
-class DeepEnrichmentResult:
+class DeepEnrichmentResult(PosterResultBase):
     """
     Result container for Stage 3 deep enrichment processing.
 
@@ -191,13 +191,9 @@ class DeepEnrichmentResult:
     @param error: Error message if failed
     """
 
-    success: bool
-    poster_id: str
     entities_enriched: int = 0
     cache_hits: int = 0
     cache_misses: int = 0
-    processing_time: float = 0.0
-    error: str | None = None
 
 
 class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):

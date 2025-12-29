@@ -58,7 +58,6 @@ Performance Notes:
 
 import logging
 import os
-import time
 from typing import Any
 
 from dotenv import load_dotenv
@@ -249,40 +248,36 @@ class SpotifyExtractor(BaseAPIExtractor):
         )
 
         try:
-            start_time = time.time()
-
-            # Execute artist search
-            results = self.client.search(q=query, type="artist", limit=limit, market=market)
-
-            response_time = time.time() - start_time
-
-            # Extract artists from response
-            artists = results.get("artists", {}).get("items", [])
-
-            # Process and enrich artist data
-            processed_artists = []
-            for artist in artists:
-                processed_artist = self._process_artist_data(
-                    artist, include_external=include_external
-                )
-                processed_artists.append(processed_artist)
-
-            # Calculate and track cost using base class method
-            self.calculate_and_track_cost(
+            with self._cost_tracking_context(
                 operation="search",
                 cost_calculator=self.cost_tracker.calculate_spotify_cost,
-                response_time=response_time,
                 api_calls=1,
-                metadata={
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            ) as cost_context:
+                # Execute artist search
+                results = self.client.search(q=query, type="artist", limit=limit, market=market)
+
+                response_time = cost_context.stop_timing()
+
+                # Extract artists from response
+                artists = results.get("artists", {}).get("items", [])
+
+                # Process and enrich artist data
+                processed_artists = []
+                for artist in artists:
+                    processed_artist = self._process_artist_data(
+                        artist, include_external=include_external
+                    )
+                    processed_artists.append(processed_artist)
+
+                cost_context.metadata = {
                     "query": query[:100],  # Truncate for privacy
                     "limit": limit,
                     "market": market,
                     "results_count": len(processed_artists),
-                },
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
+                }
 
             logger.info(
                 "Spotify artist search completed",
@@ -364,94 +359,97 @@ class SpotifyExtractor(BaseAPIExtractor):
         )
 
         try:
-            start_time = time.time()
-            api_calls = 0
-
-            # Get basic artist information
-            artist = self.client.artist(artist_id)
-            api_calls += 1
-
-            # Process basic artist data
-            artist_details = self._process_artist_data(artist, include_external=True)
-
-            # Add comprehensive metadata
-            artist_details.update(
-                {
-                    "extraction_metadata": {
-                        "timestamp": self._get_current_timestamp(),
-                        "market": market,
-                        "include_albums": include_albums,
-                        "include_top_tracks": include_top_tracks,
-                        "include_related_artists": include_related_artists,
-                        "max_albums": max_albums,
-                        "max_tracks": max_tracks,
-                    }
-                }
-            )
-
-            # Get albums if requested
-            if include_albums:
-                try:
-                    albums_data = self.get_artist_albums(artist_id, market=market, limit=max_albums)
-                    artist_details["albums"] = albums_data
-                    api_calls += 1
-                except Exception as e:
-                    logger.warning(f"Failed to fetch albums for artist {artist_id}: {e}")
-                    artist_details["albums"] = {"error": str(e), "items": []}
-
-            # Get top tracks if requested
-            if include_top_tracks:
-                try:
-                    top_tracks = self.get_artist_top_tracks(
-                        artist_id, market=market, limit=max_tracks
-                    )
-                    artist_details["top_tracks"] = top_tracks
-                    api_calls += 1
-                except Exception as e:
-                    logger.warning(f"Failed to fetch top tracks for artist {artist_id}: {e}")
-                    artist_details["top_tracks"] = {"error": str(e), "tracks": []}
-
-            # Get related artists if requested
-            if include_related_artists:
-                try:
-                    related_artists = self.get_related_artists(artist_id)
-                    artist_details["related_artists"] = related_artists
-                    api_calls += 1
-                except SpotifyAPIError as e:
-                    # Handle SpotifyAPIError specifically
-                    logger.warning(f"Failed to fetch related artists for artist {artist_id}: {e}")
-                    artist_details["related_artists"] = {
-                        "error": str(e),
-                        "artists": [],
-                        "error_type": "SpotifyAPIError",
-                    }
-                    api_calls += 1  # Still count as an API call even if failed
-                except Exception as e:
-                    # Handle other exceptions gracefully
-                    logger.warning(f"Failed to fetch related artists for artist {artist_id}: {e}")
-                    artist_details["related_artists"] = {
-                        "error": str(e),
-                        "artists": [],
-                        "error_type": "GeneralException",
-                    }
-
-            response_time = time.time() - start_time
-
-            # Calculate and track cost using base class method
-            self.calculate_and_track_cost(
+            with self._cost_tracking_context(
                 operation="artist_details",
                 cost_calculator=self.cost_tracker.calculate_spotify_cost,
-                response_time=response_time,
-                api_calls=api_calls,
-                metadata={
-                    "artist_id": artist_id,
-                    "market": market,
-                    "artist_name": artist_details.get("name", "unknown"),
-                },
+                api_calls=0,
                 poster_id=poster_id,
                 run_id=run_id,
                 stage=stage,
-            )
+            ) as cost_context:
+                api_calls = 0
+
+                # Get basic artist information
+                artist = self.client.artist(artist_id)
+                api_calls += 1
+
+                # Process basic artist data
+                artist_details = self._process_artist_data(artist, include_external=True)
+
+                # Add comprehensive metadata
+                artist_details.update(
+                    {
+                        "extraction_metadata": {
+                            "timestamp": self._get_current_timestamp(),
+                            "market": market,
+                            "include_albums": include_albums,
+                            "include_top_tracks": include_top_tracks,
+                            "include_related_artists": include_related_artists,
+                            "max_albums": max_albums,
+                            "max_tracks": max_tracks,
+                        }
+                    }
+                )
+
+                # Get albums if requested
+                if include_albums:
+                    try:
+                        albums_data = self.get_artist_albums(
+                            artist_id, market=market, limit=max_albums
+                        )
+                        artist_details["albums"] = albums_data
+                        api_calls += 1
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch albums for artist {artist_id}: {e}")
+                        artist_details["albums"] = {"error": str(e), "items": []}
+
+                # Get top tracks if requested
+                if include_top_tracks:
+                    try:
+                        top_tracks = self.get_artist_top_tracks(
+                            artist_id, market=market, limit=max_tracks
+                        )
+                        artist_details["top_tracks"] = top_tracks
+                        api_calls += 1
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch top tracks for artist {artist_id}: {e}")
+                        artist_details["top_tracks"] = {"error": str(e), "tracks": []}
+
+                # Get related artists if requested
+                if include_related_artists:
+                    try:
+                        related_artists = self.get_related_artists(artist_id)
+                        artist_details["related_artists"] = related_artists
+                        api_calls += 1
+                    except SpotifyAPIError as e:
+                        # Handle SpotifyAPIError specifically
+                        logger.warning(
+                            f"Failed to fetch related artists for artist {artist_id}: {e}"
+                        )
+                        artist_details["related_artists"] = {
+                            "error": str(e),
+                            "artists": [],
+                            "error_type": "SpotifyAPIError",
+                        }
+                        api_calls += 1  # Still count as an API call even if failed
+                    except Exception as e:
+                        # Handle other exceptions gracefully
+                        logger.warning(
+                            f"Failed to fetch related artists for artist {artist_id}: {e}"
+                        )
+                        artist_details["related_artists"] = {
+                            "error": str(e),
+                            "artists": [],
+                            "error_type": "GeneralException",
+                        }
+
+                cost_context.api_calls = api_calls
+                cost_context.metadata = {
+                    "artist_id": artist_id,
+                    "market": market,
+                    "artist_name": artist_details.get("name", "unknown"),
+                }
+                response_time = cost_context.stop_timing()
 
             logger.info(
                 "Artist details extraction completed",

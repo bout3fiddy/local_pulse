@@ -11,12 +11,14 @@ import os
 import aiofiles
 import httpx
 
-from apps.shared.http_client import get_gcp_auth_headers
+from apps.shared.http_client import async_http_client, upload_file_with_auth
 
 logger = logging.getLogger(__name__)
 
 # Configurable timeout for QR decode requests (default: 30 seconds)
 QR_DECODE_TIMEOUT_SECONDS = float(os.getenv("QR_DECODE_TIMEOUT", "30.0"))
+QR_DECODE_UPLOAD_FILENAME = "poster.jpg"
+QR_DECODE_CONTENT_TYPE = "image/jpeg"
 
 
 async def decode_qr_code(
@@ -33,22 +35,27 @@ async def decode_qr_code(
     @return: Decoded URL or None
     @rtype: Optional[str]
     """
-    url = model_service_url or os.getenv("MODEL_SERVICE_URL")
+    base_url = model_service_url or os.getenv("MODEL_SERVICE_URL")
 
-    if not url:
+    if not base_url:
         logger.warning("MODEL_SERVICE_URL not configured - QR decode skipped")
         return None
 
+    decode_url = f"{base_url}/decode-qr"
     logger.info("Calling model service for QR decode...")
 
     try:
-        headers = get_gcp_auth_headers(url)
-
-        async with httpx.AsyncClient(timeout=QR_DECODE_TIMEOUT_SECONDS) as client:
+        async with async_http_client(timeout=QR_DECODE_TIMEOUT_SECONDS) as client:
             async with aiofiles.open(image_path, "rb") as f:
                 content = await f.read()
-                files = {"file": ("poster.jpg", content, "image/jpeg")}
-                response = await client.post(f"{url}/decode-qr", files=files, headers=headers)
+            response = await upload_file_with_auth(
+                client,
+                decode_url,
+                content,
+                filename=QR_DECODE_UPLOAD_FILENAME,
+                content_type=QR_DECODE_CONTENT_TYPE,
+                target_url=base_url,
+            )
 
             response.raise_for_status()
             data = response.json()

@@ -17,10 +17,16 @@ Design Principles:
 import pytest
 
 from apps.enrichment.utils.embed_url_generator import (
+    SPOTIFY_URL_TOKENS,
     LocationEmbedGenerator,
     SpotifyEmbedGenerator,
 )
-
+from apps.shared.url_validator import (
+    extract_id_from_url_prefix,
+    extract_spotify_id_and_type_from_url,
+    extract_url_domain,
+    extract_url_path_segments,
+)
 
 # =============================================================================
 # Test Constants
@@ -34,6 +40,11 @@ SPOTIFY_WEB_BASE = "https://open.spotify.com"
 SPOTIFY_EMBED_BASE = "https://open.spotify.com/embed"
 
 GOOGLE_MAPS_BASE = "https://maps.google.com/maps"
+
+EXAMPLE_DOMAIN_URL = "https://www.example.com/path"
+EXAMPLE_NO_SCHEME_URL = "example.com/path"
+EXAMPLE_PATH_URL = "https://example.com/a/b?x=1"
+EXAMPLE_ROOT_URL = "https://example.com"
 
 TEST_LATITUDE = 37.7749
 TEST_LONGITUDE = -122.4194
@@ -144,6 +155,12 @@ class TestSpotifyEmbedGenerator:
     def test_returns_empty_for_invalid_url(self):
         """Return empty dict when web_url doesn't contain extractable ID."""
         result = SpotifyEmbedGenerator.generate("", "artist", "https://example.com")
+        assert result == {}
+
+    def test_returns_empty_for_unrecognized_spotify_path(self):
+        """Return empty dict when Spotify URL contains unsupported entity type."""
+        web_url = f"{SPOTIFY_WEB_BASE}/playlist/12345"
+        result = SpotifyEmbedGenerator.generate("", "artist", web_url)
         assert result == {}
 
     def test_id_takes_precedence_over_url_for_embed(self):
@@ -321,6 +338,44 @@ class TestLocationEmbedGenerator:
         # Should have coordinate embeds but no search URL
         assert "google_maps_embed" in result
         assert "google_search_url" not in result
+
+
+class TestUrlParsingHelpers:
+    def test_extract_url_domain_with_scheme(self):
+        assert extract_url_domain(EXAMPLE_DOMAIN_URL) == "www.example.com"
+
+    def test_extract_url_domain_without_scheme(self):
+        assert extract_url_domain(EXAMPLE_NO_SCHEME_URL) == "example.com"
+
+    def test_extract_url_path_segments(self):
+        assert extract_url_path_segments(EXAMPLE_PATH_URL) == ["a", "b"]
+
+    def test_extract_url_path_segments_root(self):
+        assert extract_url_path_segments(EXAMPLE_ROOT_URL) == [""]
+
+    def test_extract_id_from_url_prefix(self):
+        prefix = f"{SPOTIFY_WEB_BASE}/artist/"
+        url = f"{prefix}{VALID_ARTIST_ID}?si=abc123"
+        assert extract_id_from_url_prefix(url, prefix) == VALID_ARTIST_ID
+
+    def test_extract_spotify_id_and_type_from_url(self):
+        url = f"{SPOTIFY_WEB_BASE}/track/{VALID_TRACK_ID}?si=abc123"
+        spotify_id, entity_type = extract_spotify_id_and_type_from_url(
+            url,
+            SPOTIFY_URL_TOKENS,
+            "artist",
+        )
+        assert spotify_id == VALID_TRACK_ID
+        assert entity_type == "track"
+
+    def test_extract_spotify_id_and_type_from_url_fallback(self):
+        spotify_id, entity_type = extract_spotify_id_and_type_from_url(
+            EXAMPLE_DOMAIN_URL,
+            SPOTIFY_URL_TOKENS,
+            "artist",
+        )
+        assert spotify_id == ""
+        assert entity_type == "artist"
 
 
 if __name__ == "__main__":

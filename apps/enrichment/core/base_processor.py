@@ -29,6 +29,7 @@ import asyncpg
 
 from apps.enrichment.config import WorkerConfig
 from apps.enrichment.utils.cost_calculator import get_global_cost_tracker
+from apps.shared.entity_types import PosterResultBase
 
 if TYPE_CHECKING:
     pass
@@ -94,7 +95,7 @@ class EventRepositoryProtocol(Protocol):
 
 
 @dataclass
-class EnrichmentResult:
+class EnrichmentResult(PosterResultBase):
     """
     Base result container for enrichment processing.
 
@@ -107,14 +108,9 @@ class EnrichmentResult:
     @param error: Error message if failed
     """
 
-    success: bool
-    poster_id: str
-    processing_time: float = 0.0
-    error: str | None = None
-
 
 # TypeVar for generic result types in subclasses
-TResult = TypeVar("TResult", bound=EnrichmentResult)
+TResult = TypeVar("TResult", bound=PosterResultBase)
 
 
 class BaseEnrichmentProcessor(ABC, Generic[TResult]):
