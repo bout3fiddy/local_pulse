@@ -4,7 +4,7 @@
  */
 
 import puppeteer from 'puppeteer';
-import { existsSync, unlinkSync, statSync } from 'fs';
+import { existsSync, unlinkSync, statSync, renameSync } from 'fs';
 import { execSync } from 'child_process';
 import path from 'path';
 
@@ -217,9 +217,7 @@ export function compressImage(filePath, maxSizeMB = 5) {
       newStats = statSync(tempPath);
     }
 
-    // Replace original with compressed
-    unlinkSync(filePath);
-    execSync(`mv "${tempPath}" "${filePath}"`, { stdio: 'ignore' });
+    renameSync(tempPath, filePath);
 
     const finalStats = statSync(filePath);
     const ratio = ((1 - finalStats.size / originalSize) * 100).toFixed(2);
