@@ -208,21 +208,22 @@ while [[ $ITERATION -lt $MAX_ITERATIONS ]]; do
     log "Found ${CYAN}$PENDING${NC} untested items."
 
     if [[ "$PENDING" -eq 0 ]]; then
-        log "${GREEN}No untested code found! Module has good coverage.${NC}"
-        break
+        log "${GREEN}Audit found no gaps this iteration.${NC}"
+        # Don't break - continue to next iteration for fresh audit
+        # Fresh eyes might find new gaps
+    else
+        BEFORE=$PENDING
+        if ! run_add_tests "$PENDING"; then
+            log "${RED}Stopping due to test addition failure.${NC}"
+            break
+        fi
+
+        AFTER=$(count_pending)
+        ADDED=$((BEFORE - AFTER))
+        TOTAL_ADDED=$((TOTAL_ADDED + ADDED))
+
+        log "${GREEN}Iteration $ITERATION: Added tests for $ADDED items${NC}"
     fi
-
-    BEFORE=$PENDING
-    if ! run_add_tests "$PENDING"; then
-        log "${RED}Stopping due to test addition failure.${NC}"
-        break
-    fi
-
-    AFTER=$(count_pending)
-    ADDED=$((BEFORE - AFTER))
-    TOTAL_ADDED=$((TOTAL_ADDED + ADDED))
-
-    log "${GREEN}Iteration $ITERATION: Added tests for $ADDED items${NC}"
 
     [[ $ITERATION -lt $MAX_ITERATIONS ]] && sleep "$PAUSE_BETWEEN"
 done

@@ -184,21 +184,22 @@ while [[ $ITERATION -lt $MAX_ITERATIONS ]]; do
     log "Found ${CYAN}$PENDING${NC} violations."
 
     if [[ "$PENDING" -eq 0 ]]; then
-        log "${GREEN}No violations found! Module is compliant.${NC}"
-        break
+        log "${GREEN}Audit found no violations this iteration.${NC}"
+        # Don't break - continue to next iteration for fresh audit
+        # Fresh eyes might find new violations
+    else
+        BEFORE=$PENDING
+        if ! run_refactor "$PENDING"; then
+            log "${RED}Stopping due to refactor failure.${NC}"
+            break
+        fi
+
+        AFTER=$(count_pending)
+        FIXED=$((BEFORE - AFTER))
+        TOTAL_FIXED=$((TOTAL_FIXED + FIXED))
+
+        log "${GREEN}Iteration $ITERATION: Fixed $FIXED items${NC}"
     fi
-
-    BEFORE=$PENDING
-    if ! run_refactor "$PENDING"; then
-        log "${RED}Stopping due to refactor failure.${NC}"
-        break
-    fi
-
-    AFTER=$(count_pending)
-    FIXED=$((BEFORE - AFTER))
-    TOTAL_FIXED=$((TOTAL_FIXED + FIXED))
-
-    log "${GREEN}Iteration $ITERATION: Fixed $FIXED items${NC}"
 
     [[ $ITERATION -lt $MAX_ITERATIONS ]] && sleep "$PAUSE_BETWEEN"
 done

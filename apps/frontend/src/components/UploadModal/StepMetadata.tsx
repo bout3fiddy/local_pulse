@@ -287,8 +287,11 @@ function StepMetadata(props: StepMetadataProps) {
             class="w-full px-3 py-2 bg-bg-secondary border border-border font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-cyan focus:outline-none resize-none"
             rows={3}
           />
-          <p class="mt-1 font-mono text-xs text-fg-tertiary">
-            Artist names, genres, special notes, etc.
+          <p class="mt-1 font-mono text-xs text-fg-tertiary flex justify-between">
+            <span>Artist names, genres, special notes, etc. (max 5000 chars)</span>
+            <span class={props.state.extraContext.length > 5000 ? 'text-accent-red' : ''}>
+              {props.state.extraContext.length}/5000
+            </span>
           </p>
         </div>
       </div>

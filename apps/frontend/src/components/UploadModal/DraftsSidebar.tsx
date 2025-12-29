@@ -2,6 +2,7 @@ import { Show, For, createSignal } from 'solid-js';
 import type { Draft } from '@lib/api/drafts';
 import type { UserPoster } from '@lib/api/events';
 import { Button, Spinner } from '@/components/ui';
+import { signOut } from '@stores/auth';
 import DraftListItem from './DraftListItem';
 import PublishedListItem from './PublishedListItem';
 
@@ -157,6 +158,19 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </div>
           </Show>
         </div>
+      </div>
+
+      <div class="p-4 border-t border-border">
+        <button
+          type="button"
+          onClick={() => signOut()}
+          class="w-full flex items-center justify-center gap-2 px-3 py-2 font-mono text-xs text-fg-secondary hover:text-accent-red hover:bg-bg-tertiary transition-colors"
+        >
+          <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          </svg>
+          Sign Out
+        </button>
       </div>
     </div>
   );
