@@ -1,6 +1,6 @@
 ---
-description: Parallel refactoring with task agents (max 4)
-argument-hint: "ingestion | enrichment [max_agents]"
+description: Parallel refactoring with task agents
+argument-hint: "ingestion | enrichment [num_agents]"
 ---
 
 # Parallel DRY-SOLID Refactoring
@@ -15,14 +15,14 @@ Use task agents to refactor multiple files simultaneously. Groups items by file 
 
 **Arguments:**
 - Arg 1: Folder path (e.g., `apps/enrichment`, `apps/ingestion`)
-- Arg 2: Max parallel agents (default: 4, max: 4)
+- Arg 2: Number of parallel agents (default: 4)
 
 **Parse the folder path:**
 - **TARGET_FOLDER** = the full path (e.g., `apps/enrichment`)
 - **MODULE_NAME** = basename (e.g., `enrichment`)
 - **DOC_PATH** = `docs/refactor-{MODULE_NAME}.md`
 
-Example: `apps/enrichment 4` → Read `docs/refactor-enrichment.md`, spawn 4 agents
+Example: `apps/enrichment 6` → Read `docs/refactor-enrichment.md`, spawn 6 agents
 
 Read rules first:
 1. `.cursor/rules/dry-solid-principles.mdc`
@@ -156,7 +156,7 @@ After updating the doc, report:
 ## Key Points
 
 1. **Use `task` with `refactor` agent** - Custom agent at `.claude/agents/refactor.md`
-2. **Max 4 agents** - All in ONE message for parallel execution
+2. **All agents in ONE message** - Parallel execution, results when all complete
 3. **One file per agent** - No conflicts between agents
 4. **Agents update doc** - Each agent marks their items `[x]` after completing
 5. **Orchestrator verifies** - Check doc was updated, fix if agents missed it

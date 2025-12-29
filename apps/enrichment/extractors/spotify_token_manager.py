@@ -19,13 +19,30 @@ import spotipy
 from dotenv import load_dotenv
 from spotipy.oauth2 import SpotifyClientCredentials
 
-# Spotify API Configuration - Maximum number of retry attempts
-SPOTIFY_MAX_RETRIES = 3
+from apps.enrichment.config import WorkerConfig
 
 # Load environment variables
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+# Default configuration values (used when no config is provided)
+_DEFAULT_CONFIG: WorkerConfig | None = None
+
+
+def _get_default_config() -> WorkerConfig:
+    """
+    Get or create the default configuration singleton.
+
+    @return: Default WorkerConfig instance with Spotify settings
+    """
+    global _DEFAULT_CONFIG
+    if _DEFAULT_CONFIG is None:
+        # Create a minimal config with defaults for standalone usage
+        _DEFAULT_CONFIG = WorkerConfig(
+            database_url=os.getenv("DATABASE_URL", ""),
+        )
+    return _DEFAULT_CONFIG
 
 
 class SpotifyConfigurationError(Exception):
@@ -48,7 +65,8 @@ class SpotifyTokenManager:
         self,
         client_id: Optional[str] = None,
         client_secret: Optional[str] = None,
-        timeout: int = 30,
+        timeout: Optional[int] = None,
+        config: Optional[WorkerConfig] = None,
     ):
         """
         Initialize token manager with credentials.
@@ -57,13 +75,16 @@ class SpotifyTokenManager:
         @type client_id: Optional[str]
         @param client_secret: Spotify Client Secret (defaults to SPOTIFY_CLIENT_SECRET env var)
         @type client_secret: Optional[str]
-        @param timeout: Request timeout in seconds
-        @type timeout: int
+        @param timeout: Request timeout in seconds (defaults to config.spotify_timeout_seconds)
+        @type timeout: Optional[int]
+        @param config: WorkerConfig for retry/timeout settings (uses defaults if not provided)
+        @type config: Optional[WorkerConfig]
         @raises SpotifyConfigurationError: If credentials are invalid or connection fails
         """
+        self._config = config or _get_default_config()
         self.client_id = client_id or os.getenv("SPOTIFY_CLIENT_ID")
         self.client_secret = client_secret or os.getenv("SPOTIFY_CLIENT_SECRET")
-        self.timeout = timeout
+        self.timeout = timeout if timeout is not None else self._config.spotify_timeout_seconds
 
         self._validate_credentials()
         self.client = self._create_client()
@@ -106,7 +127,7 @@ class SpotifyTokenManager:
             return spotipy.Spotify(
                 client_credentials_manager=credentials_manager,
                 requests_timeout=self.timeout,
-                retries=SPOTIFY_MAX_RETRIES,
+                retries=self._config.spotify_max_retries,
             )
         except Exception as e:
             logger.exception(f"Failed to create Spotify client: {e}")

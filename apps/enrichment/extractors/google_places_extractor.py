@@ -53,14 +53,11 @@ from typing import Any, Optional
 import httpx
 from dotenv import load_dotenv
 
-from apps.enrichment.extractors.base_extractor import (
-    APIRequestError as BaseAPIRequestError,
-)
+from apps.enrichment.config import GOOGLE_PLACES_API_URL
 from apps.enrichment.extractors.base_extractor import (
     BaseAPIExtractor,
-    ConfigurationError,
 )
-from apps.enrichment.utils.cost_calculator import APIProvider, CostCalculationError
+from apps.enrichment.utils.cost_calculator import APIProvider
 from apps.enrichment.utils.embed_url_generator import LocationEmbedGenerator
 from apps.shared.constants import (
     GOOGLE_PLACES_API_MAX_RESULTS,
@@ -75,9 +72,6 @@ load_dotenv()
 
 # Configure logging
 logger = logging.getLogger(__name__)
-
-# Constants
-GOOGLE_PLACES_BASE_URL = "https://places.googleapis.com/v1/places:searchText"
 # Comprehensive field mask for maximum information
 DEFAULT_FIELD_MASK = (
     "places.displayName,"
@@ -114,13 +108,13 @@ class GooglePlacesExtractorError(Exception):
     pass
 
 
-class APIKeyMissingError(GooglePlacesExtractorError, ConfigurationError):
+class APIKeyMissingError(GooglePlacesExtractorError):
     """Raised when Google Places API key is not configured."""
 
     pass
 
 
-class APIRequestError(GooglePlacesExtractorError, BaseAPIRequestError):
+class APIRequestError(GooglePlacesExtractorError):
     """Raised when API request fails."""
 
     pass
@@ -212,7 +206,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
             logger.info(f"Searching places with query: {query[:50]}...")
 
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(GOOGLE_PLACES_BASE_URL, headers=headers, json=payload)
+                response = await client.post(GOOGLE_PLACES_API_URL, headers=headers, json=payload)
 
             if response.status_code != HTTP_OK:
                 error_msg = (
@@ -238,36 +232,29 @@ class GooglePlacesExtractor(BaseAPIExtractor):
 
             places = self._parse_response(data)
 
-            # Calculate and track cost
-            try:
-                cost = self.cost_tracker.calculate_google_places_cost(
-                    operation="text_search", requests=1
-                )
+            # Calculate and track cost using base class method (DRY)
+            cost = self.calculate_and_track_cost(
+                operation="text_search",
+                cost_calculator=self.cost_tracker.calculate_google_places_cost,
+                response_time=0.0,  # Not timing individual calls here
+                api_calls=1,
+                metadata={
+                    "query": query[:100],  # Truncate for privacy
+                    "max_results": max_results,
+                    "field_mask": field_mask,
+                    "include_only_open": include_only_open,
+                    "places_found": len(places),
+                },
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
 
-                # Track the API call
-                self.cost_tracker.track_api_call(
-                    provider=APIProvider.GOOGLE_PLACES,
-                    cost=cost,
-                    metadata={
-                        "operation": "text_search",
-                        "query": query[:100],  # Truncate for privacy
-                        "max_results": max_results,
-                        "field_mask": field_mask,
-                        "include_only_open": include_only_open,
-                        "places_found": len(places),
-                    },
-                    success=True,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-
+            if cost is not None:
                 logger.info(
                     f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})"
                 )
-
-            except CostCalculationError as e:
-                logger.warning(f"Failed to calculate Google Places cost: {e}")
+            else:
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")
 
             return places

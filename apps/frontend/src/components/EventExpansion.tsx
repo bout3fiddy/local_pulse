@@ -194,7 +194,7 @@ function EventExpansion(props: EventExpansionProps) {
 
               <div class="w-full my-4 bg-border h-0.5" />
 
-              <div class="flex-1 pulse-script-rendered">
+              <div class="flex-1">
                 <Show
                   when={eventDetail()?.poster?.compiled_pulse_script}
                   fallback={<FallbackEventContent event={eventDetail()!} />}

@@ -119,8 +119,19 @@ function PulseEditor(props: PulseEditorProps) {
             </span>
           </Show>
           <span class="font-mono text-xs text-fg-tertiary hidden sm:inline">
-            CMD+S to save • ESC to close
+            ESC to close
           </span>
+          <button
+            type="button"
+            class="px-4 py-2 bg-accent-cyan text-bg-primary font-mono text-sm font-semibold hover:bg-accent-cyan/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={() => {
+              if (saveTimeout) clearTimeout(saveTimeout);
+              handleSave(content());
+            }}
+            disabled={saveStatus() === 'saving'}
+          >
+            {saveStatus() === 'saving' ? 'SAVING...' : 'SAVE'}
+          </button>
         </div>
       </div>
 

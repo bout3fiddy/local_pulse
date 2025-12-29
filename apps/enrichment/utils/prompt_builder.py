@@ -138,6 +138,22 @@ class PromptBuilder:
     """
 
     @staticmethod
+    def build_section(header: str, fields: dict[str, str]) -> str:
+        """
+        Build a prompt section with header and key-value field list.
+
+        @param header: Section header text (e.g., "POSTER CONTEXT")
+        @type header: str
+        @param fields: Mapping of field labels to values
+        @type fields: dict[str, str]
+        @return: Formatted section with header and field list
+        @rtype: str
+        """
+        lines = [f"{header}:"]
+        lines.extend(f"- {label}: {value}" for label, value in fields.items())
+        return "\n".join(lines)
+
+    @staticmethod
     def build_vision_context_section(ctx: VisionContext) -> str:
         """
         Build POSTER CONTEXT section for prompts.
@@ -147,13 +163,17 @@ class PromptBuilder:
         @return: Formatted poster context section
         @rtype: str
         """
-        return f"""POSTER CONTEXT:
-- Overall Theme: {ctx.overall_theme}
-- Event Type: {ctx.event_type}
-- Atmosphere: {ctx.atmosphere}
-- Genre Hints: {ctx.genre_hints}
-- Movement Tags: {ctx.movement_tags}
-- Art Style Tags: {ctx.art_style_tags}"""
+        return PromptBuilder.build_section(
+            "POSTER CONTEXT",
+            {
+                "Overall Theme": ctx.overall_theme,
+                "Event Type": ctx.event_type,
+                "Atmosphere": ctx.atmosphere,
+                "Genre Hints": ctx.genre_hints,
+                "Movement Tags": ctx.movement_tags,
+                "Art Style Tags": ctx.art_style_tags,
+            },
+        )
 
     @staticmethod
     def build_content_sections(content: TruncatedContent) -> str:
@@ -192,10 +212,14 @@ CONTEXT DOCUMENT (scraped from user-provided URL):
         @return: Formatted entity section
         @rtype: str
         """
-        return f"""ENTITY:
-- Name: {entity_name}
-- Type: {entity_type}
-- Confidence: {confidence}"""
+        return PromptBuilder.build_section(
+            "ENTITY",
+            {
+                "Name": entity_name,
+                "Type": entity_type,
+                "Confidence": str(confidence),
+            },
+        )
 
     @staticmethod
     def build_enrichment_section(data: EnrichmentData) -> str:
@@ -229,13 +253,21 @@ Google Places Data:
         @rtype: str
         """
         if not events:
-            return """EVENT CONTEXT:
-- Event Title: N/A
-- Event Description: N/A
-- Event Location: N/A"""
+            return PromptBuilder.build_section(
+                "EVENT CONTEXT",
+                {
+                    "Event Title": "N/A",
+                    "Event Description": "N/A",
+                    "Event Location": "N/A",
+                },
+            )
 
         event = events[0]
-        return f"""EVENT CONTEXT:
-- Event Title: {event.get("title", "")}
-- Event Description: {event.get("description", "")}
-- Event Location: {event.get("location", "")}"""
+        return PromptBuilder.build_section(
+            "EVENT CONTEXT",
+            {
+                "Event Title": event.get("title", ""),
+                "Event Description": event.get("description", ""),
+                "Event Location": event.get("location", ""),
+            },
+        )

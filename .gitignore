@@ -11,8 +11,7 @@ develop-eggs/
 dist/
 downloads/
 eggs/
-.eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -176,3 +175,6 @@ docs/
 
 # Task tracking
 .todo
+
+
+!apps/frontend/src/lib

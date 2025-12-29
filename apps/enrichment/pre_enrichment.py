@@ -117,7 +117,15 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @param venue_resolver: Optional venue resolver (DIP)
         @param vision_storage: Optional vision storage (DIP)
         """
-        super().__init__(db_pool, config)
+        # DIP: Create repositories for base class
+        from apps.enrichment.repositories import EventRepository, PosterRepository
+
+        super().__init__(
+            db_pool,
+            config,
+            poster_repo=PosterRepository(db_pool),
+            event_repo=EventRepository(db_pool),
+        )
 
         self.openrouter_client = OpenRouterClient(
             api_key=config.openrouter_api_key, model=config.multimodal_model
@@ -210,14 +218,88 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         """
         stage = self.stage_name
 
-        # Step 1: Load poster metadata (use repository - DRY)
-        metadata = await self.poster_repo.load_metadata(poster_id)
+        # Step 1: Load poster metadata
+        metadata = await self._load_metadata(poster_id)
         if not metadata:
             return PreEnrichmentResult(
                 success=False,
                 poster_id=poster_id,
                 error="Poster not found",
             )
+
+        user_urls = self._flatten_urls(metadata.get("user_provided_urls"))
+
+        # Step 2: Scrape website content from URLs
+        scraped_content = await self._scrape_website_content(
+            user_urls=user_urls,
+            qr_url=metadata.get("website_url"),
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            poster_text=metadata.get("extra_context"),
+        )
+
+        # Step 3: Run vision analysis and content moderation
+        vision_result, error = await self._run_vision_analysis(
+            metadata=metadata,
+            scraped_content=scraped_content,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+        if error:
+            return PreEnrichmentResult(success=False, poster_id=poster_id, error=error)
+
+        # Step 4: Check content moderation
+        moderation_error = await self._check_content_moderation(
+            poster_id=poster_id,
+            vision_result=vision_result,
+        )
+        if moderation_error:
+            return PreEnrichmentResult(success=False, poster_id=poster_id, error=moderation_error)
+
+        # Step 5: Build context document
+        context_doc = self._build_context_doc(
+            vision_result=vision_result,
+            scraped_content=scraped_content,
+            metadata=metadata,
+        )
+
+        # Step 6: Resolve venue
+        venue_entity, venue_data = await self._resolve_venue_pipeline(
+            entities=vision_result.get("entities", []),
+            location_hint=metadata.get("location_hint"),
+            poster_text=vision_result.get("poster_text", ""),
+            user_urls=user_urls,
+            website_url=metadata.get("website_url"),
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+
+        if venue_entity:
+            await self.venue_resolver.store_venue_entity(poster_id, venue_entity, venue_data)
+
+        # Step 7: Store results and update status
+        await self._store_results(
+            poster_id=poster_id,
+            vision_result=vision_result,
+            context_doc=context_doc,
+        )
+
+        return PreEnrichmentResult(
+            success=True,
+            poster_id=poster_id,
+            vision_result=vision_result,
+            venue_data=venue_data,
+            context_doc=context_doc,
+        )
+
+    async def _load_metadata(self, poster_id: str) -> Optional[dict[str, Any]]:
+        """Load and log poster metadata."""
+        metadata = await self.poster_repo.load_metadata(poster_id)
+        if not metadata:
+            return None
 
         logger.info(f"   File: {metadata['file_path']}")
         user_urls = self._flatten_urls(metadata.get("user_provided_urls"))
@@ -228,20 +310,23 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         logger.info(f"   QR URL: {metadata.get('website_url', 'None')}")
         logger.info(f"   Location hint: {metadata.get('location_hint', 'None')}")
 
-        # Step 2: Scrape website content from URLs
-        logger.info("🌐 Step 2: Scraping website content...")
-        scraped_content = await self._scrape_website_content(
-            user_urls=user_urls,
-            qr_url=metadata.get("website_url"),
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-            poster_text=metadata.get("extra_context"),
-        )
-        logger.info(f"✅ Scraped content: {len(scraped_content)} characters")
+        return metadata
 
-        # Step 3a: Fetch existing event types for dynamic prompt injection
-        logger.info("📋 Step 3a: Fetching existing event types...")
+    async def _run_vision_analysis(
+        self,
+        metadata: dict[str, Any],
+        scraped_content: str,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+    ) -> tuple[dict[str, Any], Optional[str]]:
+        """
+        Run vision analysis on poster image.
+
+        @return: Tuple of (vision_result, error_message). Error is None on success.
+        """
+        # Fetch existing event types for dynamic prompt injection
+        logger.info("📋 Fetching existing event types...")
         existing_event_types = await self.vision_storage.get_existing_event_types()
         logger.info(
             f"   Found {len(existing_event_types)} existing event types: "
@@ -249,8 +334,8 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             f"{'...' if len(existing_event_types) > MIN_LIST_DISPLAY_LIMIT else ''}"
         )
 
-        # Step 3b: Run vision analysis via VisionProcessor service
-        logger.info("👁️  Step 3b: Running vision analysis...")
+        # Run vision analysis
+        logger.info("👁️  Running vision analysis...")
         vision_analysis = await self.vision_processor.analyze(
             image_path=metadata["file_path"],
             context_doc=scraped_content,
@@ -263,16 +348,25 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
 
         if not vision_analysis.success or not vision_analysis.vision_result:
-            return PreEnrichmentResult(
-                success=False,
-                poster_id=poster_id,
-                error=vision_analysis.error or "Vision analysis failed",
-            )
+            return {}, vision_analysis.error or "Vision analysis failed"
 
-        vision_result = vision_analysis.vision_result
+        logger.info(
+            f"✅ Vision analysis complete: "
+            f"{len(vision_analysis.vision_result.get('entities', []))} entities, "
+            f"{len(vision_analysis.vision_result.get('events', []))} events"
+        )
 
-        # Step 3c: Check content moderation via ContentModerator service
-        logger.info("🛡️  Step 3c: Checking content moderation...")
+        return vision_analysis.vision_result, None
+
+    async def _check_content_moderation(
+        self,
+        poster_id: str,
+        vision_result: dict[str, Any],
+    ) -> Optional[str]:
+        """
+        Check content moderation. Returns error message if rejected, None if safe.
+        """
+        logger.info("🛡️  Checking content moderation...")
         moderation_result = self.content_moderator.check(vision_result)
 
         if not moderation_result.is_safe:
@@ -286,21 +380,19 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 rejection_reason=moderation_result.rejection_reason or "",
                 rejection_details=moderation_result.rejection_details or "",
             )
-            return PreEnrichmentResult(
-                success=False,
-                poster_id=poster_id,
-                error=f"Poster rejected: {moderation_result.rejection_reason}",
-            )
+            return f"Poster rejected: {moderation_result.rejection_reason}"
 
         logger.info("✅ Content moderation passed")
-        logger.info(
-            f"✅ Vision analysis complete: "
-            f"{len(vision_result.get('entities', []))} entities, "
-            f"{len(vision_result.get('events', []))} events"
-        )
+        return None
 
-        # Step 3d: Build comprehensive Context Document
-        logger.info("📋 Step 3d: Building comprehensive Context Document...")
+    def _build_context_doc(
+        self,
+        vision_result: dict[str, Any],
+        scraped_content: str,
+        metadata: dict[str, Any],
+    ) -> str:
+        """Build comprehensive context document from vision results and metadata."""
+        logger.info("📋 Building comprehensive Context Document...")
         from apps.enrichment.context.context_document import build_context_document
 
         context_doc = build_context_document(
@@ -315,28 +407,16 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             extra_context=metadata.get("extra_context"),
         )
         logger.info(f"✅ Context Document built: {len(context_doc)} characters")
+        return context_doc
 
-        # Step 4: Resolve venue via VenueResolver service
-        location_hint = metadata.get("location_hint")
-        poster_text = vision_result.get("poster_text", "")
-
-        venue_entity, venue_data = await self._resolve_venue_pipeline(
-            entities=vision_result.get("entities", []),
-            location_hint=location_hint,
-            poster_text=poster_text,
-            user_urls=user_urls,
-            website_url=metadata.get("website_url"),
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-
-        # Store venue to entities table for frontend queries
-        if venue_entity:
-            await self.venue_resolver.store_venue_entity(poster_id, venue_entity, venue_data)
-
-        # Step 5: Store results via VisionResultStorage service
-        logger.info("💾 Step 5: Storing results...")
+    async def _store_results(
+        self,
+        poster_id: str,
+        vision_result: dict[str, Any],
+        context_doc: str,
+    ) -> None:
+        """Store vision results and update poster status."""
+        logger.info("💾 Storing results...")
         storage_input = VisionStorageInput(
             poster_id=poster_id,
             vision_model=self.config.multimodal_model,
@@ -347,22 +427,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
         await self.vision_storage.store(storage_input)
 
-        # Step 6: Register new event type if created
+        # Register new event type if created
         vision_context = vision_result.get("vision_context", {})
         event_type = vision_context.get("event_type")
         if event_type:
             await self.vision_storage.register_event_type(event_type)
 
-        # Step 7: Update status to 'enriched'
+        # Update status to 'enriched'
         await self.poster_repo.update_status(poster_id, "enriched")
-
-        return PreEnrichmentResult(
-            success=True,
-            poster_id=poster_id,
-            vision_result=vision_result,
-            venue_data=venue_data,
-            context_doc=context_doc,
-        )
 
     def _flatten_urls(self, user_urls: Optional[list[Any]]) -> Optional[list[str]]:
         """Flatten nested URL lists if needed."""

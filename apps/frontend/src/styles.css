@@ -1041,7 +1041,7 @@
   /* === VENUE SECTION (full) === */
   .pulse-script-rendered .expanded-venue-section {
     @apply overflow-hidden;
-    margin: 2rem;
+    margin: 1.5rem 0;
     padding: 1.5rem;
     background: var(--color-bg-tertiary);
     border: 2px solid var(--color-accent-cyan);
@@ -1050,8 +1050,6 @@
 
   .pulse-script-rendered .expanded-venue-section--inline {
     margin: 1rem 0;
-    margin-left: 0;
-    margin-right: 0;
     padding: 1rem;
   }
 
@@ -1153,10 +1151,6 @@
     color: #f97316;
   }
 
-  .pulse-script-rendered {
-    @apply p-3 md:p-4;
-  }
-
   .pulse-script-rendered .expanded-event-title {
     @apply text-2xl md:text-3xl;
   }
@@ -1180,7 +1174,7 @@
   }
 
   .pulse-script-rendered .expanded-entity-card {
-    @apply mx-3 p-4 md:mx-4 md:p-8;
+    @apply p-4 md:p-8;
   }
 
   /* ------------------------------------------

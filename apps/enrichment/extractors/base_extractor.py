@@ -187,3 +187,61 @@ class BaseAPIExtractor(ABC):
         @rtype: float
         """
         return (time.time() - start_time) * 1000
+
+    def calculate_and_track_cost(
+        self,
+        operation: str,
+        cost_calculator: Any,
+        response_time: float,
+        *,
+        api_calls: int = 1,
+        metadata: Optional[dict[str, Any]] = None,
+        poster_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        stage: Optional[str] = None,
+    ) -> Optional[float]:
+        """
+        Calculate cost and track API call in one operation.
+
+        Handles all error handling for cost calculation and tracking,
+        preventing duplication across extractor methods.
+
+        @param operation: Name of the operation (e.g., "search", "artist_details")
+        @type operation: str
+        @param cost_calculator: Callable that takes (operation, requests) and returns cost
+        @type cost_calculator: Callable
+        @param response_time: Response time in seconds
+        @type response_time: float
+        @param api_calls: Number of API calls made
+        @type api_calls: int
+        @param metadata: Additional metadata to log
+        @type metadata: Optional[dict[str, Any]]
+        @param poster_id: Poster ID for tracking
+        @type poster_id: Optional[str]
+        @param run_id: Run ID for tracking
+        @type run_id: Optional[str]
+        @param stage: Processing stage name
+        @type stage: Optional[str]
+        @return: The calculated cost, or None if calculation failed
+        @rtype: Optional[float]
+        """
+        try:
+            cost = cost_calculator(operation=operation, requests=api_calls)
+
+            self.cost_tracker.track_api_call(
+                provider=self.provider,
+                cost=cost,
+                metadata={"operation": operation, **(metadata or {})},
+                duration_ms=response_time * 1000,
+                success=True,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+            logger.info(f"{operation} completed (cost: ${cost:.6f}, {response_time:.2f}s)")
+            return cost
+
+        except (CostCalculationError, AttributeError) as e:
+            logger.warning(f"Failed to calculate {self.provider.value} {operation} cost: {e}")
+            return None

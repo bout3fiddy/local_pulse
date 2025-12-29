@@ -16,9 +16,12 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 import asyncpg
+
+if TYPE_CHECKING:
+    from apps.enrichment.core.base_processor import PosterRepositoryProtocol
 
 logger = logging.getLogger(__name__)
 
@@ -122,19 +125,26 @@ class EnrichmentService:
         self,
         db_pool: asyncpg.Pool,
         config: Any,
+        poster_repository: "PosterRepositoryProtocol | None" = None,
     ):
         """
         Initialize the enrichment service.
 
         @param db_pool: Database connection pool
         @param config: Worker configuration
+        @param poster_repository: Optional poster repository (DIP compliance)
         """
-        from apps.enrichment.repositories.poster_repository import PosterRepository
-
         self.db_pool = db_pool
         self.config = config
         self._processor_cache: dict[PipelineStage, Any] = {}
-        self._poster_repository = PosterRepository(db_pool)
+
+        # DIP: Accept injected repository or create default
+        if poster_repository is not None:
+            self._poster_repository = poster_repository
+        else:
+            from apps.enrichment.repositories.poster_repository import PosterRepository
+
+            self._poster_repository = PosterRepository(db_pool)
 
     def _get_pre_enrichment_processor(self) -> Any:
         """Get or create PreEnrichmentProcessor."""
@@ -180,64 +190,41 @@ class EnrichmentService:
         """
         result = PipelineResult(poster_id=poster_id, success=False)
 
-        # Metadata extractor for enrichment stage
-        def extract_enrichment_metadata(r: Any) -> dict[str, Any]:
-            return {"entities_enriched": getattr(r, "entities_enriched", 0)}
+        # Define pipeline stages with their configurations
+        stages = [
+            (
+                PipelineStage.VISION_ANALYSIS,
+                lambda: self._get_pre_enrichment_processor().process(poster_id),
+                None,
+            ),
+            (
+                PipelineStage.ENTITY_ENRICHMENT,
+                lambda: self._get_deep_enrichment_processor().process(poster_id),
+                lambda r: {"entities_enriched": getattr(r, "entities_enriched", 0)},
+            ),
+            (
+                PipelineStage.COMPILATION,
+                lambda: self._get_compiler().compile(poster_id, force=True),
+                None,
+            ),
+        ]
 
-        # Stage 1: Vision Analysis & Context Building
-        stage1_result = await self._execute_stage(
-            PipelineStage.VISION_ANALYSIS,
-            poster_id,
-            self._get_pre_enrichment_processor().process(poster_id),
-        )
-        result.stage_results[PipelineStage.VISION_ANALYSIS] = stage1_result
+        # Execute each stage sequentially
+        for stage_num, (stage, get_coro, metadata_extractor) in enumerate(stages, 1):
+            stage_result = await self._execute_stage(
+                stage, poster_id, get_coro(), metadata_extractor
+            )
+            result.stage_results[stage] = stage_result
 
-        if not stage1_result.success:
-            result.final_error = stage1_result.error
-            return result
+            if not stage_result.success:
+                result.final_error = stage_result.error
+                return result
 
-        result.stages_completed.append(PipelineStage.VISION_ANALYSIS)
-        logger.info(
-            f"✅ Stage 1 (vision_analysis) completed for {poster_id} "
-            f"({stage1_result.processing_time:.2f}s)"
-        )
-
-        # Stage 2: Entity Enrichment
-        stage2_result = await self._execute_stage(
-            PipelineStage.ENTITY_ENRICHMENT,
-            poster_id,
-            self._get_deep_enrichment_processor().process(poster_id),
-            metadata_extractor=extract_enrichment_metadata,
-        )
-        result.stage_results[PipelineStage.ENTITY_ENRICHMENT] = stage2_result
-
-        if not stage2_result.success:
-            result.final_error = stage2_result.error
-            return result
-
-        result.stages_completed.append(PipelineStage.ENTITY_ENRICHMENT)
-        logger.info(
-            f"✅ Stage 2 (entity_enrichment) completed for {poster_id} "
-            f"({stage2_result.processing_time:.2f}s)"
-        )
-
-        # Stage 3: PulseScript Compilation
-        stage3_result = await self._execute_stage(
-            PipelineStage.COMPILATION,
-            poster_id,
-            self._get_compiler().compile(poster_id, force=True),
-        )
-        result.stage_results[PipelineStage.COMPILATION] = stage3_result
-
-        if not stage3_result.success:
-            result.final_error = stage3_result.error
-            return result
-
-        result.stages_completed.append(PipelineStage.COMPILATION)
-        logger.info(
-            f"✅ Stage 3 (compilation) completed for {poster_id} "
-            f"({stage3_result.processing_time:.2f}s)"
-        )
+            result.stages_completed.append(stage)
+            logger.info(
+                f"✅ Stage {stage_num} ({stage.value}) completed for {poster_id} "
+                f"({stage_result.processing_time:.2f}s)"
+            )
 
         result.success = True
         return result

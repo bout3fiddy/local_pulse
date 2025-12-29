@@ -78,16 +78,11 @@ except ImportError:
     SpotifyException = Exception
 
 from apps.enrichment.extractors.base_extractor import (
-    APIRequestError as BaseAPIRequestError,
-)
-from apps.enrichment.extractors.base_extractor import (
     BaseAPIExtractor,
-    ConfigurationError,
 )
 from apps.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from apps.enrichment.utils.cost_calculator import (
     APIProvider,
-    CostCalculationError,
 )
 from apps.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
 from apps.shared.constants import (
@@ -98,6 +93,8 @@ from apps.shared.constants import (
     MIN_ARGS_WITH_OPTION,
     MIN_ARGS_WITH_VALUE,
     SPOTIFY_API_TIMEOUT_SECONDS,
+    SPOTIFY_CLI_QUICK_SEARCH_LIMIT,
+    SPOTIFY_CLI_SEARCH_LIMIT,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RELATED_ARTISTS,
@@ -105,6 +102,7 @@ from apps.shared.constants import (
     SPOTIFY_MAX_SEARCH_LIMIT,
     SPOTIFY_OBSCURE_FOLLOWERS,
     SPOTIFY_OBSCURE_POPULARITY,
+    SPOTIFY_RECOMMENDATIONS_LIMIT,
 )
 
 # Load environment variables
@@ -120,13 +118,13 @@ class SpotifyAPIError(Exception):
     pass
 
 
-class SpotifyConfigurationError(SpotifyAPIError, ConfigurationError):
+class SpotifyConfigurationError(SpotifyAPIError):
     """Raised when Spotify API configuration is invalid."""
 
     pass
 
 
-class SpotifyRequestError(SpotifyAPIError, BaseAPIRequestError):
+class SpotifyRequestError(SpotifyAPIError):
     """Raised when Spotify API request fails."""
 
     pass
@@ -276,31 +274,22 @@ class SpotifyExtractor(BaseAPIExtractor):
                 )
                 processed_artists.append(processed_artist)
 
-            # Calculate and track cost
-            try:
-                cost = self.cost_tracker.calculate_spotify_cost(operation="search", requests=1)
-
-                self.cost_tracker.track_api_call(
-                    provider=APIProvider.SPOTIFY,
-                    cost=cost,
-                    metadata={
-                        "operation": "search_artists",
-                        "query": query[:100],  # Truncate for privacy
-                        "limit": limit,
-                        "market": market,
-                        "results_count": len(processed_artists),
-                    },
-                    duration_ms=response_time * 1000,
-                    success=True,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-
-                logger.info(f"Artist search completed (cost: ${cost:.6f}, {response_time:.2f}s)")
-
-            except (CostCalculationError, AttributeError) as e:
-                logger.warning(f"Failed to calculate Spotify search cost: {e}")
+            # Calculate and track cost using base class method
+            self.calculate_and_track_cost(
+                operation="search",
+                cost_calculator=self.cost_tracker.calculate_spotify_cost,
+                response_time=response_time,
+                api_calls=1,
+                metadata={
+                    "query": query[:100],  # Truncate for privacy
+                    "limit": limit,
+                    "market": market,
+                    "results_count": len(processed_artists),
+                },
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
 
             logger.info(
                 "Spotify artist search completed",
@@ -455,35 +444,21 @@ class SpotifyExtractor(BaseAPIExtractor):
 
             response_time = time.time() - start_time
 
-            # Calculate and track cost
-            try:
-                cost = self.cost_tracker.calculate_spotify_cost(
-                    operation="artist_details", requests=api_calls
-                )
-
-                self.cost_tracker.track_api_call(
-                    provider=APIProvider.SPOTIFY,
-                    cost=cost,
-                    metadata={
-                        "operation": "get_artist_details",
-                        "artist_id": artist_id,
-                        "api_calls": api_calls,
-                        "market": market,
-                        "artist_name": artist_details.get("name", "unknown"),
-                    },
-                    duration_ms=response_time * 1000,
-                    success=True,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
-
-                logger.info(
-                    f"Artist details extraction completed (cost: ${cost:.6f}, {response_time:.2f}s)"
-                )
-
-            except (CostCalculationError, AttributeError) as e:
-                logger.warning(f"Failed to calculate Spotify cost: {e}")
+            # Calculate and track cost using base class method
+            self.calculate_and_track_cost(
+                operation="artist_details",
+                cost_calculator=self.cost_tracker.calculate_spotify_cost,
+                response_time=response_time,
+                api_calls=api_calls,
+                metadata={
+                    "artist_id": artist_id,
+                    "market": market,
+                    "artist_name": artist_details.get("name", "unknown"),
+                },
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
 
             logger.info(
                 "Artist details extraction completed",
@@ -676,172 +651,23 @@ class SpotifyExtractor(BaseAPIExtractor):
         try:
             logger.debug(f"Fetching related artists for artist {artist_id} using recommendations")
 
-            # First validate that the artist exists by getting basic info
-            try:
-                artist_info = self.client.artist(artist_id)
-                logger.debug(f"Artist {artist_id} validated: {artist_info.get('name', 'Unknown')}")
+            # Validate artist exists and has sufficient data
+            validation_result = self._validate_artist_for_recommendations(artist_id)
+            if validation_result is not None:
+                return validation_result
 
-                # Check if artist has sufficient data for recommendations
-                popularity = artist_info.get("popularity", 0)
-                followers = artist_info.get("followers", {}).get("total", 0)
+            # Try recommendations API first
+            recommendations_response = self._fetch_recommendations(artist_id)
 
-                # Skip recommendations for very obscure artists (less than 100 followers or popularity < 10)
-                if followers < SPOTIFY_OBSCURE_FOLLOWERS or popularity < SPOTIFY_OBSCURE_POPULARITY:
-                    logger.info(
-                        f"Artist {artist_id} too obscure for recommendations (popularity: {popularity}, followers: {followers})"
-                    )
-                    return {
-                        "artists": [],
-                        "count": 0,
-                        "metadata": {
-                            "extraction_timestamp": self._get_current_timestamp(),
-                            "error": "Artist too obscure for recommendations",
-                            "popularity": popularity,
-                            "followers": followers,
-                            "method": "insufficient_data",
-                        },
-                    }
+            # If recommendations failed, try top tracks fallback
+            if recommendations_response is None:
+                return self._try_top_tracks_fallback(artist_id)
 
-            except Exception as e:
-                logger.warning(f"Artist {artist_id} not found or not accessible: {e}")
-                return {
-                    "artists": [],
-                    "count": 0,
-                    "metadata": {
-                        "extraction_timestamp": self._get_current_timestamp(),
-                        "error": f"Artist not found: {e}",
-                    },
-                }
-
-            # Use recommendations API to get tracks by this artist, then extract artists from those tracks
-            # Note: This might fail for less popular artists or those without sufficient data
-            try:
-                recommendations_response = self.client.recommendations(
-                    seed_artists=[artist_id], limit=20
-                )
-            except SpotifyException as rec_e:
-                # Suppress 404 errors from recommendations API only - this is called AFTER we've
-                # already found artists, so 404s mean insufficient data for recommendations (expected)
-                http_status = getattr(rec_e, "http_status", None)
-                if http_status == HTTP_NOT_FOUND:
-                    if sentry_sdk:
-                        with sentry_sdk.configure_scope() as scope:
-                            scope.set_tag("spotify_404_expected", "true")
-                            scope.level = "info"  # Downgrade to info level
-                    logger.info(
-                        f"Recommendations API returned 404 for artist {artist_id} (insufficient data for recommendations, will use fallback): {rec_e}"
-                    )
-                else:
-                    logger.info(f"Recommendations API failed for artist {artist_id}: {rec_e}")
-            except Exception as rec_e:
-                logger.info(f"Recommendations API failed for artist {artist_id}: {rec_e}")
-                # Try to get top tracks and extract artists from there
-                try:
-                    top_tracks = self.client.artist_top_tracks(artist_id)
-                    # Extract artists from top tracks
-                    seen_artists = set()
-                    related_artists = []
-
-                    for track in top_tracks.get("tracks", [])[:20]:  # Limit to 20 tracks
-                        track_artist = track.get("artists", [{}])[0]
-                        artist_id_from_track = track_artist.get("id")
-
-                        if (
-                            artist_id_from_track
-                            and artist_id_from_track != artist_id
-                            and artist_id_from_track not in seen_artists
-                        ):
-                            seen_artists.add(artist_id_from_track)
-
-                            try:
-                                artist_details = self.client.artist(artist_id_from_track)
-                                processed_artist = self._process_artist_data(
-                                    artist_details, include_external=False
-                                )
-                                related_artists.append(processed_artist)
-
-                                if len(related_artists) >= SPOTIFY_MAX_RELATED_ARTISTS:
-                                    break
-                            except Exception as track_e:
-                                logger.debug(
-                                    f"Failed to get details for artist {artist_id_from_track}: {track_e}"
-                                )
-                                continue
-
-                    if related_artists:
-                        return {
-                            "artists": related_artists,
-                            "count": len(related_artists),
-                            "metadata": {
-                                "extraction_timestamp": self._get_current_timestamp(),
-                                "method": "top_tracks_fallback",
-                                "note": "Used top tracks fallback due to recommendations API failure",
-                            },
-                        }
-                    else:
-                        # Both methods failed - return empty result instead of raising
-                        logger.info(
-                            f"Both recommendations and top tracks failed for artist {artist_id}: {rec_e}"
-                        )
-                        return {
-                            "artists": [],
-                            "count": 0,
-                            "metadata": {
-                                "extraction_timestamp": self._get_current_timestamp(),
-                                "error": f"Both recommendations and top tracks failed: {rec_e}",
-                                "method": "complete_failure",
-                                "note": "Artist may be too new or have insufficient data",
-                            },
-                        }
-
-                except Exception as fallback_e:
-                    # This is expected for artists without sufficient data - not a bug
-                    logger.info(
-                        f"Artist {artist_id} lacks sufficient data for recommendations (expected for some artists): {fallback_e}"
-                    )
-                    return {
-                        "artists": [],
-                        "count": 0,
-                        "metadata": {
-                            "extraction_timestamp": self._get_current_timestamp(),
-                            "error": f"Artist lacks sufficient data for recommendations: {fallback_e}",
-                            "method": "insufficient_data",
-                            "note": "Some artists don't have enough listening data for Spotify recommendations",
-                        },
-                    }
-
-            # Extract unique artists from the recommended tracks
-            seen_artists = set()
-            related_artists = []
-
-            for track in recommendations_response.get("tracks", []):
-                # Get the main artist for this track
-                track_artist = track.get("artists", [{}])[0]
-                artist_id_from_track = track_artist.get("id")
-
-                if (
-                    artist_id_from_track
-                    and artist_id_from_track != artist_id
-                    and artist_id_from_track not in seen_artists
-                ):
-                    seen_artists.add(artist_id_from_track)
-
-                    # Get detailed artist information
-                    try:
-                        artist_details = self.client.artist(artist_id_from_track)
-                        processed_artist = self._process_artist_data(
-                            artist_details, include_external=False
-                        )
-                        related_artists.append(processed_artist)
-
-                        # Limit to 5 related artists to avoid too many API calls
-                        if len(related_artists) >= SPOTIFY_MAX_RELATED_ARTISTS:
-                            break
-                    except Exception as e:
-                        logger.debug(
-                            f"Failed to get details for artist {artist_id_from_track}: {e}"
-                        )
-                        continue
+            # Extract artists from recommendations
+            related_artists = self._extract_artists_from_tracks(
+                tracks=recommendations_response.get("tracks", []),
+                exclude_artist_id=artist_id,
+            )
 
             return {
                 "artists": related_artists,
@@ -851,6 +677,174 @@ class SpotifyExtractor(BaseAPIExtractor):
 
         except SpotifyException as e:
             raise SpotifyAPIError(f"Failed to get related artists: {e}") from e
+
+    def _validate_artist_for_recommendations(self, artist_id: str) -> dict[str, Any] | None:
+        """
+        Validate that an artist exists and has sufficient data for recommendations.
+
+        @param artist_id: Spotify artist ID
+        @return: Error response dict if validation fails, None if valid
+        """
+        try:
+            artist_info = self.client.artist(artist_id)
+            logger.debug(f"Artist {artist_id} validated: {artist_info.get('name', 'Unknown')}")
+
+            popularity = artist_info.get("popularity", 0)
+            followers = artist_info.get("followers", {}).get("total", 0)
+
+            if followers < SPOTIFY_OBSCURE_FOLLOWERS or popularity < SPOTIFY_OBSCURE_POPULARITY:
+                logger.info(
+                    f"Artist {artist_id} too obscure for recommendations "
+                    f"(popularity: {popularity}, followers: {followers})"
+                )
+                return {
+                    "artists": [],
+                    "count": 0,
+                    "metadata": {
+                        "extraction_timestamp": self._get_current_timestamp(),
+                        "error": "Artist too obscure for recommendations",
+                        "popularity": popularity,
+                        "followers": followers,
+                        "method": "insufficient_data",
+                    },
+                }
+            return None
+
+        except Exception as e:
+            logger.warning(f"Artist {artist_id} not found or not accessible: {e}")
+            return {
+                "artists": [],
+                "count": 0,
+                "metadata": {
+                    "extraction_timestamp": self._get_current_timestamp(),
+                    "error": f"Artist not found: {e}",
+                },
+            }
+
+    def _fetch_recommendations(self, artist_id: str) -> dict[str, Any] | None:
+        """
+        Fetch recommendations from Spotify API.
+
+        @param artist_id: Spotify artist ID to seed recommendations
+        @return: Recommendations response or None if failed
+        """
+        try:
+            return self.client.recommendations(
+                seed_artists=[artist_id], limit=SPOTIFY_RECOMMENDATIONS_LIMIT
+            )
+        except SpotifyException as rec_e:
+            http_status = getattr(rec_e, "http_status", None)
+            if http_status == HTTP_NOT_FOUND:
+                if sentry_sdk:
+                    with sentry_sdk.configure_scope() as scope:
+                        scope.set_tag("spotify_404_expected", "true")
+                        scope.level = "info"
+                logger.info(
+                    f"Recommendations API returned 404 for artist {artist_id} "
+                    f"(insufficient data, will use fallback): {rec_e}"
+                )
+            else:
+                logger.info(f"Recommendations API failed for artist {artist_id}: {rec_e}")
+            return None
+        except Exception as rec_e:
+            logger.info(f"Recommendations API failed for artist {artist_id}: {rec_e}")
+            return None
+
+    def _extract_artists_from_tracks(
+        self,
+        tracks: list[dict[str, Any]],
+        exclude_artist_id: str,
+    ) -> list[dict[str, Any]]:
+        """
+        Extract unique artists from a list of tracks.
+
+        @param tracks: List of track dictionaries from Spotify API
+        @param exclude_artist_id: Artist ID to exclude (the seed artist)
+        @return: List of processed artist data dictionaries
+        """
+        seen_artists: set[str] = set()
+        related_artists: list[dict[str, Any]] = []
+
+        for track in tracks:
+            track_artist = track.get("artists", [{}])[0]
+            artist_id_from_track = track_artist.get("id")
+
+            if (
+                artist_id_from_track
+                and artist_id_from_track != exclude_artist_id
+                and artist_id_from_track not in seen_artists
+            ):
+                seen_artists.add(artist_id_from_track)
+
+                try:
+                    artist_details = self.client.artist(artist_id_from_track)
+                    processed_artist = self._process_artist_data(
+                        artist_details, include_external=False
+                    )
+                    related_artists.append(processed_artist)
+
+                    if len(related_artists) >= SPOTIFY_MAX_RELATED_ARTISTS:
+                        break
+                except Exception as e:
+                    logger.debug(f"Failed to get details for artist {artist_id_from_track}: {e}")
+                    continue
+
+        return related_artists
+
+    def _try_top_tracks_fallback(self, artist_id: str) -> dict[str, Any]:
+        """
+        Try to get related artists from top tracks as fallback.
+
+        @param artist_id: Spotify artist ID
+        @return: Related artists result dictionary
+        """
+        try:
+            top_tracks = self.client.artist_top_tracks(artist_id)
+            tracks = top_tracks.get("tracks", [])[:SPOTIFY_RECOMMENDATIONS_LIMIT]
+
+            related_artists = self._extract_artists_from_tracks(
+                tracks=tracks,
+                exclude_artist_id=artist_id,
+            )
+
+            if related_artists:
+                return {
+                    "artists": related_artists,
+                    "count": len(related_artists),
+                    "metadata": {
+                        "extraction_timestamp": self._get_current_timestamp(),
+                        "method": "top_tracks_fallback",
+                        "note": "Used top tracks fallback due to recommendations API failure",
+                    },
+                }
+
+            logger.info(f"Both recommendations and top tracks failed for artist {artist_id}")
+            return {
+                "artists": [],
+                "count": 0,
+                "metadata": {
+                    "extraction_timestamp": self._get_current_timestamp(),
+                    "error": "Both recommendations and top tracks failed",
+                    "method": "complete_failure",
+                    "note": "Artist may be too new or have insufficient data",
+                },
+            }
+
+        except Exception as fallback_e:
+            logger.info(
+                f"Artist {artist_id} lacks sufficient data for recommendations "
+                f"(expected for some artists): {fallback_e}"
+            )
+            return {
+                "artists": [],
+                "count": 0,
+                "metadata": {
+                    "extraction_timestamp": self._get_current_timestamp(),
+                    "error": f"Artist lacks sufficient data: {fallback_e}",
+                    "method": "insufficient_data",
+                    "note": "Some artists don't have enough data for Spotify recommendations",
+                },
+            }
 
     def _process_artist_data(
         self, artist: dict[str, Any], *, include_external: bool = False
@@ -949,21 +943,11 @@ def display_rich_artist_results(artist_data: dict[str, Any]) -> None:
 
     @param artist_data: Artist information dictionary
     """
+    from rich.table import Table
 
-    from apps.enrichment.utils.rich_utils import get_console
+    from apps.enrichment.utils.rich_utils import get_console, print_panel
 
     console = get_console()
-    if not console:
-        # Fallback to simple display
-        print(f"\nArtist: {artist_data.get('name', 'Unknown')}")
-        print(f"Popularity: {artist_data.get('popularity', 0)}/100")
-        print(f"Followers: {artist_data.get('followers', {}).get('total', 0):,}")
-        print(f"Genres: {', '.join(artist_data.get('genres', []))}")
-        return
-
-    # Rich display
-    from rich.panel import Panel
-    from rich.table import Table
 
     name = artist_data.get("name", "Unknown Artist")
     popularity = artist_data.get("popularity", 0)
@@ -981,7 +965,7 @@ def display_rich_artist_results(artist_data: dict[str, Any]) -> None:
         f"📺 [bold]Embed URL:[/bold] {embed_urls.get('spotify_embed', 'N/A')}"
     )
 
-    console.print(Panel(artist_text, title="🎤 Artist Information", border_style="green"))
+    print_panel(artist_text, title="🎤 Artist Information", style="green")
 
     # Albums table if available
     if artist_data.get("albums") and artist_data["albums"].get("items"):
@@ -1043,7 +1027,7 @@ def display_rich_artist_results(artist_data: dict[str, Any]) -> None:
                 for artist in artist_data["related_artists"]["artists"][:5]
             ]
         )
-        console.print(Panel(related_text, title="🤝 Related Artists", border_style="blue"))
+        print_panel(related_text, title="🤝 Related Artists", style="blue")
 
 
 def main():
@@ -1081,7 +1065,7 @@ def main():
             query = " ".join(sys.argv[2:])
             print(f"\n🔍 Searching for artists: {query}")
 
-            artists = extractor.search_artists(query, limit=10)
+            artists = extractor.search_artists(query, limit=SPOTIFY_CLI_SEARCH_LIMIT)
 
             if not artists:
                 print("No artists found.")
@@ -1109,7 +1093,7 @@ def main():
             artist_name = " ".join(sys.argv[1:])
             print(f"\n🎵 Searching for artist: {artist_name}")
 
-            artists = extractor.search_artists(artist_name, limit=5)
+            artists = extractor.search_artists(artist_name, limit=SPOTIFY_CLI_QUICK_SEARCH_LIMIT)
 
             if not artists:
                 print("No artists found.")

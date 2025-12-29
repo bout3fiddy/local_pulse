@@ -27,14 +27,11 @@ from typing import Optional
 import asyncpg
 
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
-from apps.enrichment.config import WorkerConfig
+from apps.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.repositories.compiler_repository import CompilerRepository
 
 logger = logging.getLogger(__name__)
-
-# Compiler uses config.text_model (default: google/gemini-3-flash-preview)
-COMPILER_TEMPERATURE = 0.3
 
 # Load prompt from file
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
@@ -58,6 +55,50 @@ class CompilationResult:
     processing_time: float = 0.0
     error: Optional[str] = None
 
+    @classmethod
+    def create_success(
+        cls,
+        poster_id: str,
+        pulse_script: str,
+        processing_time: float,
+    ) -> "CompilationResult":
+        """
+        Factory method for successful compilation result.
+
+        @param poster_id: UUID of compiled poster
+        @param pulse_script: Generated Pulse Script markdown
+        @param processing_time: Total processing time in seconds
+        @return: CompilationResult with success=True
+        """
+        return cls(
+            success=True,
+            poster_id=poster_id,
+            pulse_script=pulse_script,
+            processing_time=processing_time,
+        )
+
+    @classmethod
+    def create_failure(
+        cls,
+        poster_id: str,
+        error: str,
+        processing_time: float,
+    ) -> "CompilationResult":
+        """
+        Factory method for failed compilation result.
+
+        @param poster_id: UUID of compiled poster
+        @param error: Error message describing the failure
+        @param processing_time: Total processing time in seconds
+        @return: CompilationResult with success=False
+        """
+        return cls(
+            success=False,
+            poster_id=poster_id,
+            error=error,
+            processing_time=processing_time,
+        )
+
 
 class PulseScriptCompiler:
     """
@@ -67,7 +108,14 @@ class PulseScriptCompiler:
     human-readable event pages from enriched context documents.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+        *,
+        repository: CompilerRepository | None = None,
+        llm_client: OpenRouterClient | None = None,
+    ):
         """
         Initialize Pulse Script compiler.
 
@@ -75,15 +123,17 @@ class PulseScriptCompiler:
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
+        @param repository: Optional compiler repository (injected for testing)
+        @type repository: CompilerRepository | None
+        @param llm_client: Optional LLM client (injected for testing)
+        @type llm_client: OpenRouterClient | None
         """
         self.db_pool = db_pool
         self.config = config
 
-        # Initialize repository for database operations
-        self.repository = CompilerRepository(db_pool)
-
-        # Initialize LLM client with text model from config
-        self.openrouter_client = OpenRouterClient(
+        # Use injected dependencies or create defaults
+        self.repository = repository or CompilerRepository(db_pool)
+        self.openrouter_client = llm_client or OpenRouterClient(
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )
@@ -140,8 +190,7 @@ class PulseScriptCompiler:
                 existing = await self.repository.get_existing_pulse_script(poster_id)
                 if existing:
                     logger.info("   Already compiled, skipping (use force=True to recompile)")
-                    return CompilationResult(
-                        success=True,
+                    return CompilationResult.create_success(
                         poster_id=poster_id,
                         pulse_script=existing,
                         processing_time=time.time() - start_time,
@@ -150,8 +199,7 @@ class PulseScriptCompiler:
             # Load context document
             context_doc = await self.repository.load_context_document(poster_id)
             if not context_doc:
-                return CompilationResult(
-                    success=False,
+                return CompilationResult.create_failure(
                     poster_id=poster_id,
                     error="No context document found - run enrichment first",
                     processing_time=time.time() - start_time,
@@ -177,8 +225,7 @@ class PulseScriptCompiler:
             pulse_script = self._clean_output(pulse_script) if pulse_script else ""
 
             if not pulse_script or not pulse_script.strip():
-                return CompilationResult(
-                    success=False,
+                return CompilationResult.create_failure(
                     poster_id=poster_id,
                     error="LLM returned empty response (or only code fences)",
                     processing_time=time.time() - start_time,
@@ -197,8 +244,7 @@ class PulseScriptCompiler:
             processing_time = time.time() - start_time
             logger.info(f"✅ Compilation complete ({processing_time:.2f}s)")
 
-            return CompilationResult(
-                success=True,
+            return CompilationResult.create_success(
                 poster_id=poster_id,
                 pulse_script=pulse_script,
                 processing_time=processing_time,
@@ -206,8 +252,7 @@ class PulseScriptCompiler:
 
         except Exception as e:
             logger.error(f"❌ Compilation failed: {e}", exc_info=True)
-            return CompilationResult(
-                success=False,
+            return CompilationResult.create_failure(
                 poster_id=poster_id,
                 error=str(e),
                 processing_time=time.time() - start_time,
