@@ -8,12 +8,14 @@ across pre_enrichment.py and deep_enrichment.py.
 import logging
 from typing import Any, Optional
 
-from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdateMixin
+import asyncpg
+
+from apps.enrichment.repositories.base_repository import BaseRepository, StatusUpdater
 
 logger = logging.getLogger(__name__)
 
 
-class PosterRepository(BaseRepository, StatusUpdateMixin):
+class PosterRepository(BaseRepository):
     """
     Repository for poster database operations.
 
@@ -22,6 +24,18 @@ class PosterRepository(BaseRepository, StatusUpdateMixin):
     - Poster metadata loading
     - Rejection handling
     """
+
+    def __init__(self, db_pool: asyncpg.Pool, status_updater: StatusUpdater | None = None):
+        """
+        Initialize repository with database pool and status updater.
+
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        @param status_updater: Optional status updater service (created if not provided)
+        @type status_updater: StatusUpdater | None
+        """
+        super().__init__(db_pool)
+        self._status_updater = status_updater or StatusUpdater(db_pool)
 
     async def update_status(self, poster_id: str, status: str) -> None:
         """
@@ -32,7 +46,7 @@ class PosterRepository(BaseRepository, StatusUpdateMixin):
         @param status: New status value (e.g., 'enriched', 'rejected', 'failed')
         @type status: str
         """
-        await self.update_poster_status(poster_id, status)
+        await self._status_updater.update_poster_status(poster_id, status)
 
     async def mark_rejected(
         self, poster_id: str, rejection_reason: str, rejection_details: str = ""

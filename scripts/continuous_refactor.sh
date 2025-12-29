@@ -1,32 +1,35 @@
 #!/bin/bash
 # =============================================================================
-# Continuous Refactoring Loop
+# Continuous Refactoring Loop (Parallel)
 # =============================================================================
-# Finds DRY-SOLID violations and fixes them one by one.
+# Finds DRY-SOLID violations and fixes them using parallel background agents.
 #
 # Usage:
-#   ./scripts/continuous_refactor.sh [module] [max_items]
+#   ./scripts/continuous_refactor.sh [module] [max_items] [max_agents]
 #
 # Arguments:
-#   module:    ingestion | enrichment (default: enrichment)
-#   max_items: how many items to process (default: 20)
+#   module:     ingestion | enrichment (default: enrichment)
+#   max_items:  how many items to process total (default: 20)
+#   max_agents: parallel agents per batch (default: 4, max: 4)
 #
-# What it does:
+# Flow:
 #   1. Audit: Find violations → write to docs/refactor-{module}.md
-#   2. Fix: Process items one by one until done or max reached
-#   3. Re-audit: When all items done, run fresh audit
-#   4. Repeat: If fresh audit finds more → fix those too
-#   5. Done: When fresh audit finds nothing → module is compliant
+#   2. Batch: Group items by file, spawn up to 4 parallel agents
+#   3. Wait: Collect results from all agents
+#   4. Repeat: Until all items done or max reached
+#   5. Re-audit: When done, run fresh audit for new violations
+#   6. Done: When fresh audit finds nothing → module is compliant
 #
 # Examples:
-#   ./scripts/continuous_refactor.sh enrichment 10   # Fix up to 10 items
-#   ./scripts/continuous_refactor.sh enrichment 50   # Fix up to 50 items
+#   ./scripts/continuous_refactor.sh enrichment 20     # 20 items, 4 agents
+#   ./scripts/continuous_refactor.sh enrichment 50 2   # 50 items, 2 agents
 # =============================================================================
 
 set -e
 
 MODULE="${1:-enrichment}"
 MAX_ITEMS="${2:-20}"
+MAX_AGENTS="${3:-4}"
 PAUSE_BETWEEN="${PAUSE_BETWEEN:-5}"
 MAX_REAUDITS="${MAX_REAUDITS:-5}"
 
@@ -41,7 +44,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 LOG_DIR="$PROJECT_ROOT/logs/refactor"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-LOG_FILE="$LOG_DIR/refactor_${MODULE}_${MODE}_${TIMESTAMP}.log"
+LOG_FILE="$LOG_DIR/refactor_${MODULE}_${TIMESTAMP}.log"
 
 if [ "$MODULE" == "ingestion" ]; then
     DOC_PATH="$PROJECT_ROOT/docs/refactor-ingestion-shared.md"
@@ -49,7 +52,7 @@ elif [ "$MODULE" == "enrichment" ]; then
     DOC_PATH="$PROJECT_ROOT/docs/refactor-enrichment.md"
 else
     echo -e "${RED}Unknown module: $MODULE${NC}"
-    echo "Usage: $0 [ingestion|enrichment] [max_iterations] [sequential|parallel]"
+    echo "Usage: $0 [ingestion|enrichment] [max_items] [max_agents]"
     exit 1
 fi
 
@@ -114,34 +117,36 @@ run_audit() {
     fi
 }
 
-process_one_item() {
-    local item_num=$1
-    local total=$2
+process_batch() {
+    local batch_num=$1
+    local pending=$2
     
     log ""
     log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    log "${GREEN}Processing item $item_num of $total${NC}"
+    log "${GREEN}Batch $batch_num: Processing up to $MAX_AGENTS files in parallel${NC}"
+    log "${CYAN}$pending items remaining${NC}"
     log "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     
-    local pending_before=$(count_pending)
+    local pending_before=$pending
     
     if [ "$pending_before" -eq 0 ]; then
         log "${GREEN}All items done!${NC}"
         return 1
     fi
     
-    if opencode run "/refactor-loop $MODULE" 2>&1 | tee -a "$LOG_FILE"; then
+    if opencode run "/refactor-parallel $MODULE $MAX_AGENTS" 2>&1 | tee -a "$LOG_FILE"; then
         local pending_after=$(count_pending)
+        local completed=$((pending_before - pending_after))
         
         if [ "$pending_after" -lt "$pending_before" ]; then
-            log "${GREEN}✓ Done. $pending_after items remaining.${NC}"
+            log "${GREEN}✓ Completed $completed items. $pending_after remaining.${NC}"
             return 0
         else
-            log "${YELLOW}Item not completed (may need manual fix).${NC}"
+            log "${YELLOW}No items completed this batch.${NC}"
             return 0
         fi
     else
-        log "${RED}Failed to process item.${NC}"
+        log "${RED}Batch failed.${NC}"
         return 2
     fi
 }
@@ -150,13 +155,13 @@ process_one_item() {
 
 log ""
 log "${BLUE}╔═══════════════════════════════════════════════════════════════╗${NC}"
-log "${BLUE}║         DRY-SOLID REFACTORING                                ║${NC}"
+log "${BLUE}║         DRY-SOLID REFACTORING (PARALLEL)                     ║${NC}"
 log "${BLUE}╚═══════════════════════════════════════════════════════════════╝${NC}"
 log ""
-log "Module:     $MODULE"
-log "Max items:  $MAX_ITEMS"
-log "Doc:        $DOC_PATH"
-log "Log:        $LOG_FILE"
+log "Module:      $MODULE"
+log "Max items:   $MAX_ITEMS"
+log "Max agents:  $MAX_AGENTS"
+log "Doc:         $DOC_PATH"
 log ""
 
 if ! command -v opencode &> /dev/null; then
@@ -181,16 +186,9 @@ if [ "$TOTAL_ITEMS" -eq 0 ]; then
     exit 0
 fi
 
-echo ""
-echo -e "Will process up to ${CYAN}$MAX_ITEMS${NC} items."
-echo ""
-read -p "Start? [y/N] " -n 1 -r
-echo ""
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    log "Aborted."
-    exit 0
-fi
+log "Processing up to $MAX_ITEMS items..."
 
+BATCHES_DONE=0
 ITEMS_DONE=0
 STALL_COUNT=0
 REAUDIT_COUNT=0
@@ -232,10 +230,10 @@ while true; do
         break
     fi
     
-    ITEMS_DONE=$((ITEMS_DONE + 1))
+    BATCHES_DONE=$((BATCHES_DONE + 1))
     PENDING_BEFORE=$PENDING
     
-    process_one_item $ITEMS_DONE $TOTAL_ITEMS
+    process_batch $BATCHES_DONE $PENDING
     RESULT=$?
     
     case $RESULT in
@@ -247,10 +245,13 @@ while true; do
     esac
     
     PENDING_AFTER=$(count_pending)
+    ITEMS_THIS_BATCH=$((PENDING_BEFORE - PENDING_AFTER))
+    ITEMS_DONE=$((ITEMS_DONE + ITEMS_THIS_BATCH))
+    
     if [ "$PENDING_AFTER" -eq "$PENDING_BEFORE" ]; then
         STALL_COUNT=$((STALL_COUNT + 1))
         if [ $STALL_COUNT -ge 3 ]; then
-            log "${RED}3 items failed in a row. Stopping.${NC}"
+            log "${RED}3 batches failed in a row. Stopping.${NC}"
             break
         fi
     else
@@ -260,42 +261,31 @@ while true; do
     sleep $PAUSE_BETWEEN
 done
 
-# =============================================================================
-# Summary
-# =============================================================================
-
 FINAL_PENDING=$(count_pending)
-FINAL_COMPLETED=$(count_completed)
 
 log ""
 log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
-log "${BLUE}                    REFACTORING SUMMARY                        ${NC}"
+log "${BLUE}                         DONE                                  ${NC}"
 log "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
 log ""
-log "Module:              $MODULE"
-log "Mode:                $MODE"
-log "Audit Cycles:        $AUDIT_CYCLE"
-log "Total Iterations:    $ITERATION"
-log "Items Refactored:    $TOTAL_ITEMS_DONE (this session)"
-log "Remaining:           $FINAL_PENDING"
+log "Batches run:      $BATCHES_DONE"
+log "Items processed:  $ITEMS_DONE"
+log "Items remaining:  $FINAL_PENDING"
 log ""
 
 if [ "$FINAL_PENDING" -eq 0 ]; then
-    log "${GREEN}✅ MODULE IS DRY-SOLID COMPLIANT!${NC}"
+    log "${GREEN}✅ MODULE IS COMPLIANT${NC}"
     log ""
-    log "The audit found no more violations after $AUDIT_CYCLE cycle(s)."
-    log ""
-    log "Next steps:"
-    log "  1. Review changes: git diff"
-    log "  2. Run full test suite: poetry run pytest"
-    log "  3. Commit: git add -A && git commit -m 'refactor: DRY-SOLID compliance for $MODULE'"
+    log "Next:"
+    log "  git diff"
+    log "  poetry run pytest"
+    log "  git add -A && git commit"
 else
-    log "${YELLOW}⚠️  Refactoring incomplete. $FINAL_PENDING items remain.${NC}"
+    log "${YELLOW}⚠️  $FINAL_PENDING items remain${NC}"
     log ""
     log "To continue:"
-    log "  ./scripts/continuous_refactor.sh $MODULE $MAX_ITERATIONS $MODE"
+    log "  ./scripts/continuous_refactor.sh $MODULE $MAX_ITEMS $MAX_AGENTS"
 fi
 
 log ""
-log "Full log: $LOG_FILE"
-log "Archived docs: $PROJECT_ROOT/docs/archive/"
+log "Log: $LOG_FILE"

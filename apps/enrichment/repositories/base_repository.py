@@ -134,13 +134,22 @@ class BaseRepository:
             yield conn
 
 
-class StatusUpdateMixin:
+class StatusUpdater:
     """
-    Mixin providing common status update operations for poster-related tables.
+    Service for updating poster status in database.
 
-    Use with BaseRepository subclasses to add status update functionality.
-    Requires the class to also inherit from BaseRepository (for execute method).
+    Provides status update functionality via composition rather than inheritance.
+    Injected into repositories that need status update capability.
     """
+
+    def __init__(self, db_pool: asyncpg.Pool):
+        """
+        Initialize status updater with database pool.
+
+        @param db_pool: Database connection pool
+        @type db_pool: asyncpg.Pool
+        """
+        self.db_pool = db_pool
 
     async def update_poster_status(self, poster_id: str, status: str) -> None:
         """
@@ -159,7 +168,11 @@ class StatusUpdateMixin:
             WHERE poster_id = $2
         """
 
-        # Uses BaseRepository.execute() - mixin expects to be used with BaseRepository
-        await self.execute(query, status, poster_id)  # type: ignore[attr-defined]
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, status, poster_id)
 
         logger.info(f"Poster status updated to: {status}")
+
+
+# Keep StatusUpdateMixin as deprecated alias for backward compatibility during migration
+StatusUpdateMixin = StatusUpdater

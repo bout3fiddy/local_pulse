@@ -83,17 +83,21 @@ class VenueResolver:
         self,
         db_pool: asyncpg.Pool,
         places_extractor: Optional[Any] = None,
+        finder: Optional[VenueFinder] = None,
+        normalizer: Optional[VenueNameNormalizer] = None,
     ):
         """
         Initialize venue resolver.
 
         @param db_pool: Database connection pool
         @param places_extractor: Google Places extractor (optional)
+        @param finder: VenueFinder instance for venue finding (optional, creates default if not provided)
+        @param normalizer: VenueNameNormalizer instance for name normalization (optional, creates default if not provided)
         """
         self.db_pool = db_pool
         self.places_extractor = places_extractor
-        self._finder = VenueFinder()
-        self._normalizer = VenueNameNormalizer()
+        self._finder = finder or VenueFinder()
+        self._normalizer = normalizer or VenueNameNormalizer()
 
     # =========================================================================
     # Delegated Methods - Forward to VenueFinder
@@ -200,7 +204,7 @@ class VenueResolver:
             logger.debug(f"   Using location context in query: {location_hint}")
 
         try:
-            results = self.places_extractor.search_places(
+            results = await self.places_extractor.search_places(
                 query,
                 max_results=1,
                 poster_id=poster_id,
