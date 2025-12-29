@@ -5,13 +5,12 @@ Uses shared database utilities for connection pooling.
 """
 
 from contextlib import asynccontextmanager
-from typing import Optional
 
 from asyncpg import Pool
 
 from apps.shared.database import DatabasePool
 
-_db_pool: Optional[DatabasePool] = None
+_db_pool: DatabasePool | None = None
 
 
 async def get_database_pool() -> Pool:

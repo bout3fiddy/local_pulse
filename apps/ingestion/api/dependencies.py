@@ -35,6 +35,9 @@ from apps.ingestion.api.state import (
     shutdown_app_state,
 )
 
+# Re-export database utilities for backward compatibility
+from apps.ingestion.core.database import get_database_pool
+
 # Public API - all exports for backward compatibility
 __all__ = [
     # Config
@@ -52,4 +55,6 @@ __all__ = [
     "shutdown_app_state",
     "get_db_pool",
     "get_combined_processor",
+    # Database (re-export for backward compatibility)
+    "get_database_pool",
 ]

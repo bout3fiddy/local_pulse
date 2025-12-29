@@ -8,9 +8,10 @@ QReader (heavy ML) moved to model service for lightweight ingestion.
 import logging
 import os
 
+import aiofiles
 import httpx
 
-from apps.shared.auth import get_gcp_identity_token
+from apps.shared.http_client import get_gcp_auth_headers
 
 logger = logging.getLogger(__name__)
 
@@ -38,27 +39,25 @@ async def decode_qr_code(
         logger.warning("MODEL_SERVICE_URL not configured - QR decode skipped")
         return None
 
-    logger.info("🔍 Calling model service for QR decode...")
+    logger.info("Calling model service for QR decode...")
 
     try:
-        headers = {}
-        token = get_gcp_identity_token(url)
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        headers = get_gcp_auth_headers(url)
 
         async with httpx.AsyncClient(timeout=QR_DECODE_TIMEOUT_SECONDS) as client:
-            with open(image_path, "rb") as f:
-                files = {"file": ("poster.jpg", f, "image/jpeg")}
+            async with aiofiles.open(image_path, "rb") as f:
+                content = await f.read()
+                files = {"file": ("poster.jpg", content, "image/jpeg")}
                 response = await client.post(f"{url}/decode-qr", files=files, headers=headers)
 
             response.raise_for_status()
             data = response.json()
 
             if data.get("url"):
-                logger.info(f"✅ QR decoded: {data['url']}")
+                logger.info(f"QR decoded: {data['url']}")
                 return data["url"]
 
-            logger.info("ℹ️  No QR code detected")
+            logger.info("No QR code detected")
             return None
 
     except httpx.RequestError as e:

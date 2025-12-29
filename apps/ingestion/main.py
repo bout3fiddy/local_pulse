@@ -5,17 +5,18 @@ Purpose:
     FastAPI service exposing poster ingestion pipeline via REST API.
 
 Usage:
-    Local development (port 8001):
+    Local development:
         ./scripts/local/start_ingestion.sh
         # or
-        uv run uvicorn apps.ingestion.main:app --reload --port 8001
+        uv run uvicorn apps.ingestion.main:app --reload --port $PORT
 
-    Production/default (port 8000):
-        uv run uvicorn apps.ingestion.main:app --reload --port 8000
+    Port configuration via PORT environment variable (default: 8000).
+    See .env.example for configuration options.
 """
 
 from dotenv import load_dotenv
 
+from apps.ingestion import __version__
 from apps.ingestion.api.dependencies import init_app_state, shutdown_app_state
 from apps.ingestion.api.routes import router
 from apps.shared.fastapi_app import configure_logging, create_app
@@ -30,7 +31,7 @@ configure_logging()
 app = create_app(
     title="Local Pulse Ingestion API",
     description="Poster ingestion service with SSCD deduplication and QR decoding. Provides /upload endpoint for authenticated poster uploads.",
-    version="2.0.0",
+    version=__version__,
     service_name="ingestion-api",
     enable_cors=True,
 )
@@ -59,7 +60,7 @@ async def root():
     """Root endpoint with API information."""
     return {
         "service": "Local Pulse Ingestion API",
-        "version": "2.0.0",
+        "version": __version__,
         "endpoints": {
             "upload": "POST /api/v1/upload - Stage 1 pipeline (SSCD dedupe + QR decode)",
             "health": "GET /api/v1/health",

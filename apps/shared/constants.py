@@ -1,5 +1,10 @@
 """Shared constants for the application."""
 
+import os
+
+# Site Configuration
+SITE_URL = os.getenv("SITE_URL", "https://www.localpulse.nl")
+
 # HTTP Status Codes
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404

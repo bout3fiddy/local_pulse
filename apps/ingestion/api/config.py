@@ -10,6 +10,10 @@ Purpose:
 import os
 from dataclasses import dataclass, field
 
+# Default batch size for processing posters. Set to 40 to balance throughput
+# with memory usage and API rate limits during concurrent enrichment operations.
+DEFAULT_BATCH_SIZE = 40
+
 
 @dataclass
 class CombinedConfig:
@@ -33,7 +37,9 @@ class CombinedConfig:
     similarity_threshold: float = field(
         default_factory=lambda: float(os.getenv("SSCD_THRESHOLD", "0.90"))
     )
-    batch_size: int = field(default_factory=lambda: int(os.getenv("BATCH_SIZE", "40")))
+    batch_size: int = field(
+        default_factory=lambda: int(os.getenv("BATCH_SIZE", str(DEFAULT_BATCH_SIZE)))
+    )
     gcs_bucket: str = field(
         default_factory=lambda: os.getenv("GCS_BUCKET_NAME", "localpulse-posters")
     )

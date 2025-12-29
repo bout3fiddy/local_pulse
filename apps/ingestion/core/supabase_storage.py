@@ -8,24 +8,46 @@ Purpose:
 
 import logging
 import os
-from typing import Optional
 
 from supabase import Client, create_client
 
 logger = logging.getLogger(__name__)
 
+# OCP-compliant content type mapping - add new formats without modifying code
+CONTENT_TYPE_MAP: dict[str, str] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".tiff": "image/tiff",
+    ".tif": "image/tiff",
+}
+
+DEFAULT_CONTENT_TYPE = "image/jpeg"
+
 
 class SupabaseStorageBackend:
     """Supabase Storage backend for poster files."""
 
-    def __init__(self, bucket_name: str = "posters"):
+    def __init__(self, bucket_name: str | None = None):
         """
         Initialize Supabase Storage backend.
 
-        @param bucket_name: Name of the storage bucket
+        @param bucket_name: Name of the storage bucket (defaults to SUPABASE_STORAGE_BUCKET env var)
         """
-        self.bucket_name = bucket_name
-        self._client: Optional[Client] = None
+        # Use provided bucket name or get from environment
+        if bucket_name is not None:
+            self.bucket_name = bucket_name
+        else:
+            env_bucket = os.getenv("SUPABASE_STORAGE_BUCKET")
+            if not env_bucket:
+                raise ValueError(
+                    "SUPABASE_STORAGE_BUCKET environment variable is required when bucket_name not provided"
+                )
+            self.bucket_name = env_bucket
+        self._client: Client | None = None
 
         # Get Supabase credentials from environment
         self.supabase_url = os.getenv("SUPABASE_URL", "")
@@ -36,7 +58,7 @@ class SupabaseStorageBackend:
                 "SUPABASE_URL and SUPABASE_SECRET_KEY environment variables are required"
             )
 
-        logger.info(f"Supabase Storage initialized: bucket={bucket_name}")
+        logger.info(f"Supabase Storage initialized: bucket={self.bucket_name}")
 
     @property
     def client(self) -> Client:
@@ -57,12 +79,9 @@ class SupabaseStorageBackend:
             with open(source_path, "rb") as f:
                 file_data = f.read()
 
-            # Determine content type
-            content_type = "image/jpeg"
-            if source_path.lower().endswith(".png"):
-                content_type = "image/png"
-            elif source_path.lower().endswith(".webp"):
-                content_type = "image/webp"
+            # Determine content type from extension using OCP-compliant mapping
+            ext = os.path.splitext(source_path.lower())[1]
+            content_type = CONTENT_TYPE_MAP.get(ext, DEFAULT_CONTENT_TYPE)
 
             # Upload to Supabase Storage
             self.client.storage.from_(self.bucket_name).upload(
