@@ -26,6 +26,9 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+# Test configuration
+SPOTIFY_TEST_SEARCH_LIMIT = 1  # Limit for connection test search
+
 # Default configuration values (used when no config is provided)
 _DEFAULT_CONFIG: WorkerConfig | None = None
 
@@ -140,7 +143,7 @@ class SpotifyTokenManager:
         @raises SpotifyConfigurationError: If connection test fails
         """
         try:
-            self.client.search(q="test", type="artist", limit=1)
+            self.client.search(q="test", type="artist", limit=SPOTIFY_TEST_SEARCH_LIMIT)
             logger.debug("Spotify API connection test successful")
         except Exception as e:
             logger.exception(f"Spotify API connection test failed: {e}")

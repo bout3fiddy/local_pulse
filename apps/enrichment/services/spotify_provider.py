@@ -23,6 +23,9 @@ from apps.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
 
+# Spotify enrichment configuration
+SPOTIFY_ENRICHMENT_LIMIT = 5  # Number of artists to search when enriching entities
+
 
 class SpotifyEnrichmentProvider:
     """
@@ -122,7 +125,11 @@ class SpotifyEnrichmentProvider:
         # Search Spotify API
         try:
             artists = self._extractor.search_artists(
-                entity_name, limit=5, poster_id=poster_id, run_id=run_id, stage=stage
+                entity_name,
+                limit=SPOTIFY_ENRICHMENT_LIMIT,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
             )
             if not artists:
                 return None

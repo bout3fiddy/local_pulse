@@ -59,6 +59,27 @@ class VisionResultStorage:
         """
         self.db_pool = db_pool
 
+    async def _execute(self, query: str, *args: Any) -> None:
+        """
+        Execute a database query that doesn't return data.
+
+        @param query: SQL query string with positional parameters
+        @param args: Query arguments
+        """
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, *args)
+
+    async def _fetch_all(self, query: str, *args: Any) -> list[asyncpg.Record]:
+        """
+        Execute a database query and fetch all results.
+
+        @param query: SQL query string with positional parameters
+        @param args: Query arguments
+        @return: List of database records
+        """
+        async with self.db_pool.acquire() as conn:
+            return await conn.fetch(query, *args)
+
     async def store(self, input_data: VisionStorageInput) -> None:
         """
         Store vision analysis result to database.
@@ -111,24 +132,23 @@ class VisionResultStorage:
                 updated_at = NOW()
         """
 
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(
-                query,
-                input_data.poster_id,
-                input_data.vision_model,
-                PROMPT_VERSION,
-                json.dumps(vision_result),
-                poster_text,
-                json.dumps(entities),
-                json.dumps(events),
-                json.dumps(vision_context),
-                event_type,
-                input_data.context_doc,
-                input_data.processing_time,
-                input_data.is_safe,
-                input_data.rejection_reason,
-                input_data.rejection_details,
-            )
+        await self._execute(
+            query,
+            input_data.poster_id,
+            input_data.vision_model,
+            PROMPT_VERSION,
+            json.dumps(vision_result),
+            poster_text,
+            json.dumps(entities),
+            json.dumps(events),
+            json.dumps(vision_context),
+            event_type,
+            input_data.context_doc,
+            input_data.processing_time,
+            input_data.is_safe,
+            input_data.rejection_reason,
+            input_data.rejection_details,
+        )
 
         if input_data.is_safe:
             logger.info("✅ Results stored to vision_analysis table")
@@ -169,33 +189,32 @@ class VisionResultStorage:
         if not event_type:
             return
 
-        async with self.db_pool.acquire() as conn:
-            # Try event_types_registry first, fallback to event_types
+        # Try event_types_registry first, fallback to event_types
+        try:
+            await self._execute(
+                """
+                INSERT INTO event_types_registry (event_type, display_name, created_at)
+                VALUES ($1, $1, NOW())
+                ON CONFLICT (event_type) DO NOTHING
+                """,
+                event_type,
+            )
+        except Exception:
+            # Fallback to event_types table if registry doesn't exist
             try:
-                await conn.execute(
+                await self._execute(
                     """
-                    INSERT INTO event_types_registry (event_type, display_name, created_at)
-                    VALUES ($1, $1, NOW())
-                    ON CONFLICT (event_type) DO NOTHING
+                    INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
+                    VALUES ($1, 1, NOW(), NOW())
+                    ON CONFLICT (event_type) DO UPDATE SET
+                        usage_count = event_types.usage_count + 1,
+                        updated_at = NOW()
                     """,
                     event_type,
                 )
-            except Exception:
-                # Fallback to event_types table
-                try:
-                    await conn.execute(
-                        """
-                        INSERT INTO event_types (event_type, usage_count, created_at, updated_at)
-                        VALUES ($1, 1, NOW(), NOW())
-                        ON CONFLICT (event_type) DO UPDATE SET
-                            usage_count = event_types.usage_count + 1,
-                            updated_at = NOW()
-                        """,
-                        event_type,
-                    )
-                except Exception as e:
-                    logger.warning(f"Could not register event type {event_type}: {e}")
-                    return
+            except Exception as e:
+                logger.warning(f"Could not register event type {event_type}: {e}")
+                return
 
         logger.debug(f"📝 Registered event type: {event_type}")
 
@@ -207,13 +226,12 @@ class VisionResultStorage:
 
         @return: List of existing event type strings
         """
-        async with self.db_pool.acquire() as conn:
-            rows = await conn.fetch(
-                """
-                SELECT DISTINCT event_type
-                FROM vision_analysis
-                WHERE event_type IS NOT NULL
-                ORDER BY event_type
-                """
-            )
-            return [row["event_type"] for row in rows]
+        rows = await self._fetch_all(
+            """
+            SELECT DISTINCT event_type
+            FROM vision_analysis
+            WHERE event_type IS NOT NULL
+            ORDER BY event_type
+            """
+        )
+        return [row["event_type"] for row in rows]

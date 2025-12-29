@@ -67,9 +67,18 @@ class VisionProcessor:
         response_parser: ResponseParser | None = None,
     ):
         """
-        Initialize vision processor.
+        Initialize vision processor with injected dependencies.
 
-        @param image_ingestor: Image ingestor for vision analysis
+        Initialization Pattern:
+            - Required dependencies: Passed as positional/required parameters
+            - Optional dependencies: Accept as optional with sensible defaults
+            - No db_pool: This service is stateless, delegates to ImageIngestor
+            - No logger setup: Uses module-level logger for consistency
+
+        This follows DIP (Dependency Inversion Principle) by accepting
+        abstractions as parameters, making the service testable and flexible.
+
+        @param image_ingestor: Image ingestor for vision analysis (required)
         @param response_parser: Parser for LLM responses (defaults to new instance)
         """
         self.image_ingestor = image_ingestor

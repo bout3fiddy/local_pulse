@@ -130,9 +130,18 @@ class EnrichmentService:
         """
         Initialize the enrichment service.
 
-        @param db_pool: Database connection pool
-        @param config: Worker configuration
-        @param poster_repository: Optional poster repository (DIP compliance)
+        Follows the standard service initialization pattern:
+        - Required: db_pool (database connection pool)
+        - Required: config (worker configuration)
+        - Optional: Dependency injection for testability (poster_repository)
+
+        Dependencies are accepted as optional parameters with sensible defaults,
+        enabling both production use (with defaults) and testing (with mocks).
+
+        @param db_pool: Database connection pool for async database operations
+        @param config: Worker configuration containing processing settings
+        @param poster_repository: Optional poster repository for DIP compliance.
+            If None, creates default PosterRepository(db_pool).
         """
         self.db_pool = db_pool
         self.config = config

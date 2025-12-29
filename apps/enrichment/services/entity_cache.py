@@ -49,6 +49,27 @@ class EntityCache:
         self.db_pool = db_pool
         self.ttl_days = ttl_days
 
+    async def _fetch_one(self, query: str, *args: Any) -> Optional[asyncpg.Record]:
+        """
+        Execute a query and return a single row.
+
+        @param query: SQL query with positional parameters
+        @param args: Query parameters
+        @return: Single record or None
+        """
+        async with self.db_pool.acquire() as conn:
+            return await conn.fetchrow(query, *args)
+
+    async def _execute(self, query: str, *args: Any) -> None:
+        """
+        Execute a query without returning results.
+
+        @param query: SQL query with positional parameters
+        @param args: Query parameters
+        """
+        async with self.db_pool.acquire() as conn:
+            await conn.execute(query, *args)
+
     async def get(
         self,
         normalized_name: str,
@@ -69,8 +90,7 @@ class EntityCache:
             WHERE normalized_name = $1 AND entity_type = $2 AND region = $3
         """
 
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, normalized_name, entity_type, region)
+        row = await self._fetch_one(query, normalized_name, entity_type, region)
 
         if not row:
             return None
@@ -111,10 +131,7 @@ class EntityCache:
                 enrichment_version = EXCLUDED.enrichment_version
         """
 
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(
-                query, normalized_name, entity_type, region, json.dumps(data), version
-            )
+        await self._execute(query, normalized_name, entity_type, region, json.dumps(data), version)
 
     async def increment_hit_count(self, cache_id: str) -> None:
         """
@@ -128,8 +145,7 @@ class EntityCache:
             WHERE id = $1
         """
 
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, cache_id)
+        await self._execute(query, cache_id)
 
     def is_fresh(self, last_enriched_at: datetime) -> bool:
         """

@@ -1,4 +1,4 @@
-import { escapeHtml, isCTA } from './utils';
+import { escapeHtml, isCTA, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { SOCIAL_PATTERNS, SOCIAL_EMOJIS } from './embeds';
 
 const ENTITY_PATTERN = /\[([^\]]+)\]\(@(\w+)\)/g;
@@ -16,19 +16,19 @@ export function processEntities(text: string): string {
     if (url.startsWith('@')) return match;
 
     const escapedText = escapeHtml(linkText);
-    const escapedUrl = escapeHtml(url);
+    const safeUrl = sanitizeUrl(url);
 
     if (isCTA(linkText)) {
-      return `<a href="${escapedUrl}" target="_blank" class="expanded-btn expanded-btn--primary">🎟 ${escapedText}</a>`;
+      return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${escapedText}</a>`;
     }
 
     for (const [platform, pattern] of Object.entries(SOCIAL_PATTERNS)) {
       if (pattern.test(url)) {
-        return `<a href="${escapedUrl}" target="_blank" class="expanded-social-icon-link" title="${platform}"><span class="social-icon">${SOCIAL_EMOJIS[platform]}</span></a>`;
+        return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${platform}"><span class="social-icon">${SOCIAL_EMOJIS[platform]}</span></a>`;
       }
     }
 
-    return `<a href="${escapedUrl}" target="_blank" class="expanded-btn">${escapedText}</a>`;
+    return `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn">${escapedText}</a>`;
   });
 
   return result;
@@ -67,7 +67,7 @@ export function renderInlineVenueCard(name: string, addressPart: string | null):
 
   if (address) {
     const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(address)}`;
-    html += `<a class="expanded-venue-address-link" href="${escapeHtml(mapsUrl)}" target="_blank">${escapeHtml(address)}</a>`;
+    html += `<a class="expanded-venue-address-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}">${escapeHtml(address)}</a>`;
   }
 
   html += `</div></span></div>`;

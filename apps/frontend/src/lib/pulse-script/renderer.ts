@@ -1,5 +1,5 @@
 import type { Tokens, Renderer } from 'marked';
-import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN } from './utils';
+import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_EMOJIS, PLATFORM_EMOJIS } from './embeds';
 import { processEntities, renderTags, renderInlineVenueCard } from './entities';
 
@@ -33,7 +33,7 @@ export function createRenderer(): Partial<Renderer> {
           if (embed.type === 'spotify') return renderSpotifyEmbed(trimmed);
           if (embed.type === 'youtube') return renderYouTubeEmbed(trimmed);
         }
-        return `<div class="url-marquee"><a href="${escapeHtml(trimmed)}" target="_blank">${escapeHtml(trimmed)}</a></div>`;
+        return `<div class="url-marquee"><a href="${escapeHtml(sanitizeUrl(trimmed))}" target="_blank" rel="${EXTERNAL_LINK_REL}">${escapeHtml(trimmed)}</a></div>`;
       }
 
       const processed = processEntities(text);
@@ -116,11 +116,12 @@ export function createRenderer(): Partial<Renderer> {
               `.trim();
             } else if (keyLower === 'ticketing' || keyLower === 'tickets') {
               const urlValue = value.trim();
+              const safeTicketUrl = sanitizeUrl(urlValue);
               html += `
                 <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
                   <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
                   <span class="expanded-info-value">
-                    <a href="${escapeHtml(urlValue)}" target="_blank" class="expanded-info-link">${escapeHtml(urlValue)}</a>
+                    <a href="${escapeHtml(safeTicketUrl)}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-info-link">${escapeHtml(urlValue)}</a>
                   </span>
                 </div>
               `.trim();
@@ -199,7 +200,7 @@ export function createRenderer(): Partial<Renderer> {
       const embed = detectEmbed(href);
       if (embed) {
         if (PLATFORM_EMOJIS[embed.type]) {
-          return `<a href="${escapeHtml(href)}" target="_blank" class="expanded-social-icon-link" title="${escapeHtml(embed.type)}"><span class="social-icon">${PLATFORM_EMOJIS[embed.type]}</span></a>`;
+          return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(embed.type)}"><span class="social-icon">${PLATFORM_EMOJIS[embed.type]}</span></a>`;
         }
       }
 
@@ -212,16 +213,16 @@ export function createRenderer(): Partial<Renderer> {
 
       for (const [platform, pattern] of Object.entries(socialPatternsForLink)) {
         if (pattern.test(href)) {
-          return `<a href="${escapeHtml(href)}" target="_blank" class="expanded-social-icon-link" title="${escapeHtml(platform)}"><span class="social-icon">${socialEmojisForLink[platform]}</span></a>`;
+          return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(platform)}"><span class="social-icon">${socialEmojisForLink[platform]}</span></a>`;
         }
       }
 
       if (isCTA(text)) {
-        return `<a href="${escapeHtml(href)}" target="_blank" class="expanded-btn expanded-btn--primary">🎟 ${escapeHtml(text)}</a>`;
+        return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${escapeHtml(text)}</a>`;
       }
 
       const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-      return `<a href="${escapeHtml(href)}" target="_blank" class="expanded-btn"${titleAttr}>${escapeHtml(text)}</a>`;
+      return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn"${titleAttr}>${escapeHtml(text)}</a>`;
     },
 
     blockquote({ text }: Tokens.Blockquote): string {

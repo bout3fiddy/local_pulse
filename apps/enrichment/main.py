@@ -54,16 +54,22 @@ class EnrichmentWorker:
     Business logic is delegated to EnrichmentService.
     """
 
-    def __init__(self, config: "WorkerConfig") -> None:
+    def __init__(
+        self,
+        config: "WorkerConfig",
+        poster_repository: Optional[PosterRepository] = None,
+    ) -> None:
         """
         Initialize enrichment worker.
 
         @param config: WorkerConfig instance
         @type config: WorkerConfig
+        @param poster_repository: Optional injected PosterRepository for DI
+        @type poster_repository: PosterRepository | None
         """
         self.config = config
         self.db_pool: Optional[asyncpg.Pool] = None
-        self._poster_repository: Optional[PosterRepository] = None
+        self._poster_repository: Optional[PosterRepository] = poster_repository
         self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,
