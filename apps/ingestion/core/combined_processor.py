@@ -39,7 +39,26 @@ from apps.shared.auth import get_gcp_identity_token
 
 logger = logging.getLogger(__name__)
 
+# =============================================================================
+# Configuration Constants
+# =============================================================================
 
+# Timeouts (configurable via environment variables)
+MODEL_SERVICE_TIMEOUT = float(os.getenv("MODEL_SERVICE_TIMEOUT", "60.0"))
+PUBSUB_TIMEOUT = float(os.getenv("PUBSUB_TIMEOUT", "2.0"))
+
+# Status strings for poster processing states
+STATUS_PENDING = "pending"
+STATUS_PENDING_PRE_ENRICHMENT = "pending_pre_enrichment"
+
+# Embedding model and region defaults
+DEFAULT_EMBEDDING_MODEL = "mobilenet_v3_large"
+DEFAULT_REGION = os.getenv("DEFAULT_REGION", "NL")
+
+# Storage path prefixes
+ACCEPTED_POSTERS_PREFIX = "accepted"
+
+# Free tier providers (no cost tracking)
 FREE_TIER_PROVIDERS = frozenset({"google_places", "spotify"})
 
 
@@ -496,7 +515,7 @@ class CombinedProcessor:
             if token:
                 headers["Authorization"] = f"Bearer {token}"
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=MODEL_SERVICE_TIMEOUT) as client:
                 with open(image_path, "rb") as f:
                     files = {"file": ("poster.jpg", f, "image/jpeg")}
                     response = await client.post(
@@ -557,7 +576,7 @@ class CombinedProcessor:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         file_extension = Path(image_path).suffix
         filename = f"{timestamp}_{embedding_hash}{file_extension}"
-        destination_key = f"accepted/{filename}"
+        destination_key = f"{ACCEPTED_POSTERS_PREFIX}/{filename}"
 
         return self.storage_backend.store_file(str(image_path), destination_key)
 

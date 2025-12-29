@@ -5,8 +5,6 @@ Purpose:
     Pydantic models for API request validation and response serialization.
 """
 
-from typing import Optional
-
 from pydantic import BaseModel, field_validator
 
 from apps.shared.constants import (
@@ -28,9 +26,9 @@ class IngestionResponse(BaseModel):
     """
 
     accepted: bool
-    is_event_poster: Optional[bool] = None
-    rejection_reason: Optional[str] = None
-    poster_id: Optional[str] = None
+    is_event_poster: bool | None = None
+    rejection_reason: str | None = None
+    poster_id: str | None = None
     processing_time: float
 
 
@@ -46,7 +44,7 @@ class ErrorResponse(BaseModel):
     """Error response model."""
 
     error: str
-    detail: Optional[str] = None
+    detail: str | None = None
 
 
 class UploadRequest(BaseModel):
@@ -61,14 +59,31 @@ class UploadRequest(BaseModel):
     @param ticketing_url: Ticketing/purchase URL (max 2000 chars, HTTP/HTTPS only)
     """
 
-    user_provided_urls: Optional[list[str]] = None
-    location_hint: Optional[str] = None
-    extra_context: Optional[str] = None
-    ticketing_url: Optional[str] = None
+    user_provided_urls: list[str] | None = None
+    location_hint: str | None = None
+    extra_context: str | None = None
+    ticketing_url: str | None = None
+
+    @staticmethod
+    def _validate_single_url(url: str) -> str:
+        """Validate a single URL is HTTP/HTTPS and within length limits.
+
+        @param url: URL string to validate (must be pre-stripped)
+        @return: Validated URL string
+        @raises ValueError: If URL fails validation
+        """
+        if len(url) > MAX_URL_LENGTH:
+            raise ValueError("URL must be 2000 characters or less")
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise ValueError("URL must start with http:// or https://")
+        # Block localhost and file:// for security
+        if "localhost" in url.lower() or "127.0.0.1" in url or url.startswith("file://"):
+            raise ValueError("Localhost and file:// URLs are not allowed")
+        return url
 
     @field_validator("user_provided_urls")
     @classmethod
-    def validate_urls(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+    def validate_urls(cls, v: list[str] | None) -> list[str] | None:
         """Validate URL list fields are HTTP/HTTPS and within length limits."""
         if v is None:
             return v
@@ -79,34 +94,20 @@ class UploadRequest(BaseModel):
             url = url.strip()
             if not url:
                 continue
-            if len(url) > MAX_URL_LENGTH:
-                raise ValueError("URL must be 2000 characters or less")
-            if not (url.startswith("http://") or url.startswith("https://")):
-                raise ValueError("URL must start with http:// or https://")
-            # Block localhost and file:// for security
-            if "localhost" in url.lower() or "127.0.0.1" in url or url.startswith("file://"):
-                raise ValueError("Localhost and file:// URLs are not allowed")
-            validated.append(url)
+            validated.append(cls._validate_single_url(url))
         return validated if validated else None
 
     @field_validator("ticketing_url")
     @classmethod
-    def validate_url(cls, v: Optional[str]) -> Optional[str]:
+    def validate_url(cls, v: str | None) -> str | None:
         """Validate URL fields are HTTP/HTTPS and within length limits."""
         if v is None:
             return v
-        if len(v) > MAX_URL_LENGTH:
-            raise ValueError("URL must be 2000 characters or less")
-        if not (v.startswith("http://") or v.startswith("https://")):
-            raise ValueError("URL must start with http:// or https://")
-        # Block localhost and file:// for security
-        if "localhost" in v.lower() or "127.0.0.1" in v or v.startswith("file://"):
-            raise ValueError("Localhost and file:// URLs are not allowed")
-        return v
+        return cls._validate_single_url(v)
 
     @field_validator("location_hint")
     @classmethod
-    def validate_location_hint(cls, v: Optional[str]) -> Optional[str]:
+    def validate_location_hint(cls, v: str | None) -> str | None:
         """Validate location_hint is within length limit."""
         if v is None:
             return v
@@ -116,7 +117,7 @@ class UploadRequest(BaseModel):
 
     @field_validator("extra_context")
     @classmethod
-    def validate_extra_context(cls, v: Optional[str]) -> Optional[str]:
+    def validate_extra_context(cls, v: str | None) -> str | None:
         """Validate extra_context is within length limit."""
         if v is None:
             return v
@@ -146,14 +147,14 @@ class UploadResponse(BaseModel):
 
     success: bool = True
     accepted: bool = True
-    poster_id: Optional[str] = None
-    poster_url: Optional[str] = None
-    event_url: Optional[str] = None
-    existing_event_url: Optional[str] = None
-    event_title: Optional[str] = None
-    venue_name: Optional[str] = None
+    poster_id: str | None = None
+    poster_url: str | None = None
+    event_url: str | None = None
+    existing_event_url: str | None = None
+    event_title: str | None = None
+    venue_name: str | None = None
     is_duplicate: bool = False
-    duplicate_similarity: Optional[float] = None
+    duplicate_similarity: float | None = None
     processing_time: float = 0.0
     vision_completed: bool = False
     message: str = ""

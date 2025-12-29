@@ -1,12 +1,10 @@
 #!/bin/bash
-# Build and push shared base image for Local Pulse services
-# Run this when shared dependencies change (fastapi, asyncpg, etc.)
-# Services (frontend, ingestion, enrichment) inherit from this base
-
 set -e
 
-PROJECT_ID="localpulse-469114"
-IMAGE_NAME="gcr.io/${PROJECT_ID}/base:python-3.11"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/config.sh"
+
+IMAGE_NAME="${BASE_IMAGE}"
 
 echo "=========================================="
 echo "Building Shared Base Image"

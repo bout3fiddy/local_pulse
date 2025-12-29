@@ -11,7 +11,7 @@ import logging
 import os
 import tempfile
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -32,9 +32,9 @@ from apps.shared.image_validator import ImageValidationError, validate_image_upl
 
 logger = logging.getLogger(__name__)
 
-# Constants
-ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
-ENRICHMENT_TIMEOUT_SECONDS = 60.0
+# Polling configuration (configurable via environment)
+ENRICHMENT_POLL_INTERVAL_SECONDS = float(os.getenv("ENRICHMENT_POLL_INTERVAL", "0.5"))
+ENRICHMENT_TIMEOUT_SECONDS = float(os.getenv("ENRICHMENT_TIMEOUT", "60.0"))
 
 
 @dataclass
@@ -96,6 +96,82 @@ async def wait_for_enrichment(poster_id: str, db_pool: Pool) -> EnrichmentResult
 router = APIRouter()
 
 
+def _parse_upload_metadata(
+    user_provided_urls: str | None,
+    location_hint: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+) -> UploadRequest:
+    """
+    Parse and validate upload metadata from form fields.
+
+    @param user_provided_urls: JSON string of URLs or None
+    @param location_hint: Location hint string or None
+    @param extra_context: Extra context string or None
+    @param ticketing_url: Ticketing URL string or None
+    @return: Validated UploadRequest
+    @raises HTTPException: If JSON parsing or validation fails
+    """
+    urls_list = None
+    if user_provided_urls:
+        try:
+            urls_list = json.loads(user_provided_urls)
+            if not isinstance(urls_list, list):
+                raise ValueError("user_provided_urls must be a JSON array")
+        except json.JSONDecodeError as e:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
+            ) from e
+
+    try:
+        return UploadRequest(
+            user_provided_urls=urls_list,
+            location_hint=location_hint,
+            extra_context=extra_context,
+            ticketing_url=ticketing_url,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+def _build_upload_response(
+    result: Any,  # ProcessingResult from CombinedProcessor
+    processing_time: float,
+    event_title: str | None,
+    venue_name: str | None,
+) -> UploadResponse:
+    """
+    Build the upload response from processing result.
+
+    @param result: Processing result from CombinedProcessor
+    @param processing_time: Time taken to process the image
+    @param event_title: Event title (may be updated from enrichment)
+    @param venue_name: Venue name (may be updated from enrichment)
+    @return: UploadResponse with all fields populated
+    """
+    # Build event URL
+    event_url = None
+    if result.poster_id:
+        site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
+        event_url = f"{site_url}/event/{result.poster_id}/"
+
+    return UploadResponse(
+        success=result.accepted,
+        accepted=result.accepted,
+        poster_id=result.poster_id,
+        poster_url=result.poster_url,
+        event_url=event_url,
+        existing_event_url=result.existing_event_url,
+        event_title=event_title,
+        venue_name=venue_name,
+        is_duplicate=result.is_duplicate,
+        duplicate_similarity=result.duplicate_similarity,
+        processing_time=processing_time,
+        vision_completed=result.vision_completed,
+        message=result.message,
+    )
+
+
 @router.post("/upload", response_model=UploadResponse)
 async def upload_poster(
     file: UploadFile = File(...),  # noqa: B008
@@ -129,28 +205,10 @@ async def upload_poster(
     except ImageValidationError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
-    # Parse URLs from JSON string
-    urls_list = None
-    if user_provided_urls:
-        try:
-            urls_list = json.loads(user_provided_urls)
-            if not isinstance(urls_list, list):
-                raise ValueError("user_provided_urls must be a JSON array")
-        except json.JSONDecodeError as e:
-            raise HTTPException(
-                status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
-            ) from e
-
-    # Validate and prepare metadata
-    try:
-        metadata = UploadRequest(
-            user_provided_urls=urls_list,
-            location_hint=location_hint,
-            extra_context=extra_context,
-            ticketing_url=ticketing_url,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    # Parse and validate metadata
+    metadata = _parse_upload_metadata(
+        user_provided_urls, location_hint, extra_context, ticketing_url
+    )
 
     temp_file_path = None
     try:
@@ -180,7 +238,6 @@ async def upload_poster(
         processing_time = time.time() - start_time
 
         # In LOCAL_MODE, wait for enrichment to complete before returning
-        event_url = None
         event_title = result.event_title
         venue_name = result.venue_name
 
@@ -201,27 +258,8 @@ async def upload_poster(
                     f"after {ENRICHMENT_TIMEOUT_SECONDS}s"
                 )
 
-        # Build event URL
-        if result.poster_id:
-            site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
-            event_url = f"{site_url}/event/{result.poster_id}/"
-
-        # Build response - duplicates are now success=True
-        response = UploadResponse(
-            success=result.accepted,
-            accepted=result.accepted,
-            poster_id=result.poster_id,
-            poster_url=result.poster_url,
-            event_url=event_url,
-            existing_event_url=result.existing_event_url,
-            event_title=event_title,
-            venue_name=venue_name,
-            is_duplicate=result.is_duplicate,
-            duplicate_similarity=result.duplicate_similarity,
-            processing_time=processing_time,
-            vision_completed=result.vision_completed,
-            message=result.message,
-        )
+        # Build and return response
+        response = _build_upload_response(result, processing_time, event_title, venue_name)
 
         logger.info(
             f"✅ Upload by {user_email} complete: "

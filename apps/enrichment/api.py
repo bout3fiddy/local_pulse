@@ -113,6 +113,10 @@ async def verify_pubsub_token(
     @return: True if valid
     @raises HTTPException: 401 if invalid or missing, 403 if unauthorized, 503 if misconfigured
     """
+    if os.getenv("SKIP_PUBSUB_AUTH") == "true":
+        logger.debug("Skipping Pub/Sub auth (local development mode)")
+        return True
+
     if not authorization:
         logger.warning("Missing Pub/Sub Authorization header")
         raise HTTPException(status_code=401, detail="Missing Authorization header")
