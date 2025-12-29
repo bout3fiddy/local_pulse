@@ -66,10 +66,6 @@ regex = '''process\.env\.(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY|DATABASE
 path = '''apps/frontend/src/.*\.(ts|tsx|js|jsx)$'''
 keywords = ["process.env"]
 
-  [rules.allowlist]
-  # Allow documentation/example references
-  regexes = ['''\.example$''', '''\.md$''']
-
 # ============================================
 # ALLOWLIST - False Positives
 # ============================================

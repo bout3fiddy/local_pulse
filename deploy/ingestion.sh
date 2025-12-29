@@ -1,35 +1,28 @@
 #!/bin/bash
-# Deploy Ingestion API to Cloud Run
-# Lightweight service - ML processing moved to model_service
-#
-# PREREQUISITE: Build base image first if not already done:
-#   ./deploy/base.sh
-#
-# This service inherits from gcr.io/localpulse-469114/base:python-3.11
-
 set -e
 
-PROJECT_ID="localpulse-469114"
-SERVICE_NAME="ingestion-api"
-REGION="europe-west1"
-IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/config.sh"
+
+SERVICE_NAME="${INGESTION_SERVICE}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
 echo "Building and deploying Ingestion API..."
-echo "   Model Service URL will be loaded from Secret Manager"
 
-# Build and push image
 docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.ingestion . --push --provenance=false
 
 echo "Deploying to Cloud Run..."
 
-# Deploy to Cloud Run
+INGESTION_SA_TO_USE=$(get_service_account "$INGESTION_SA")
+
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
   --allow-unauthenticated \
+  --service-account="${INGESTION_SA_TO_USE}" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,UPLOAD_ALLOWED_EMAILS=UPLOAD_ALLOWED_EMAILS:latest,MODEL_SERVICE_URL=MODEL_SERVICE_URL:latest" \
-  --set-env-vars="SUPABASE_STORAGE_BUCKET=posters,GCP_PROJECT_ID=localpulse-469114,ENRICHMENT_TOPIC=poster-enrichment,SIMILARITY_THRESHOLD=0.90" \
+  --set-env-vars="SUPABASE_STORAGE_BUCKET=${SUPABASE_STORAGE_BUCKET},GCP_PROJECT_ID=${PROJECT_ID},ENRICHMENT_TOPIC=poster-enrichment,SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD}" \
   --memory 512Mi \
   --cpu 1 \
   --timeout 300 \
@@ -38,12 +31,10 @@ gcloud run deploy ${SERVICE_NAME} \
   --cpu-boost \
   --project=${PROJECT_ID}
 
-echo "Ingestion API deployed!"
-echo "   Memory reduced: 2Gi -> 512Mi (no torch)"
-echo "   ML processing via: MODEL_SERVICE_URL (from Secret Manager)"
-echo "   Storage: Supabase Storage (bucket: posters)"
+echo "✅ Ingestion API deployed!"
+echo "   Auth: Public endpoint with UPLOAD_ALLOWED_EMAILS whitelist"
 
-# Cleanup local Docker resources to reclaim disk space
+echo ""
 echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling
+docker builder prune -af

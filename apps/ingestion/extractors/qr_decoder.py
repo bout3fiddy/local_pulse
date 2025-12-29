@@ -7,7 +7,6 @@ QReader (heavy ML) moved to model service for lightweight ingestion.
 
 import logging
 import os
-from typing import Optional
 
 import httpx
 
@@ -15,11 +14,14 @@ from apps.shared.auth import get_gcp_identity_token
 
 logger = logging.getLogger(__name__)
 
+# Configurable timeout for QR decode requests (default: 30 seconds)
+QR_DECODE_TIMEOUT_SECONDS = float(os.getenv("QR_DECODE_TIMEOUT", "30.0"))
+
 
 async def decode_qr_code(
     image_path: str,
-    model_service_url: Optional[str] = None,
-) -> Optional[str]:
+    model_service_url: str | None = None,
+) -> str | None:
     """
     Decode QR code by calling model service.
 
@@ -44,7 +46,7 @@ async def decode_qr_code(
         if token:
             headers["Authorization"] = f"Bearer {token}"
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=QR_DECODE_TIMEOUT_SECONDS) as client:
             with open(image_path, "rb") as f:
                 files = {"file": ("poster.jpg", f, "image/jpeg")}
                 response = await client.post(f"{url}/decode-qr", files=files, headers=headers)
@@ -60,14 +62,24 @@ async def decode_qr_code(
             return None
 
     except httpx.RequestError as e:
-        # SAFE TO CONTINUE: QR detection failures are non-fatal
-        logger.warning(f"Model service request failed: {e}")
+        # QR detection is optional - network failures are recoverable
+        logger.warning(
+            "QR decode skipped: model service request failed",
+            extra={"error_type": type(e).__name__, "error": str(e), "image_path": image_path},
+        )
         return None
     except httpx.HTTPStatusError as e:
-        # SAFE TO CONTINUE: QR detection failures are non-fatal
-        logger.warning(f"Model service returned error: {e.response.status_code}")
+        # QR detection is optional - HTTP errors are recoverable
+        logger.warning(
+            "QR decode skipped: model service returned error",
+            extra={"status_code": e.response.status_code, "image_path": image_path},
+        )
         return None
     except Exception as e:
-        # SAFE TO CONTINUE: QR detection failures are non-fatal
-        logger.warning(f"QR decode failed: {e}")
+        # Unexpected errors should be logged at ERROR level for observability
+        logger.error(
+            "QR decode failed with unexpected error",
+            extra={"error_type": type(e).__name__, "error": str(e), "image_path": image_path},
+            exc_info=True,
+        )
         return None
