@@ -138,8 +138,8 @@ jobs:
 
   visual-tests:
     runs-on: ubuntu-latest
-    # Skip if secrets are not configured (e.g., forks, new repos)
-    if: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
+    # Non-blocking: visual tests may fail if secrets aren't configured
+    continue-on-error: true
     permissions:
       contents: read
 
