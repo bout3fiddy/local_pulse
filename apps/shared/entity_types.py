@@ -30,6 +30,7 @@ Navigation Guide:
 """
 
 import logging
+from dataclasses import dataclass
 from enum import Enum
 
 logger = logging.getLogger(__name__)
@@ -87,13 +88,16 @@ class EntityType(str, Enum):
         Handles all 76+ variations currently in the database from legacy
         LLM outputs that didn't have constrained entity types.
 
+        Uses TYPE_KEYWORD_MAPPINGS for extensibility - new types can be added
+        by updating the mapping without modifying this method (OCP compliant).
+
         Examples:
             >>> EntityType.normalize("Venue")
             <EntityType.VENUE: 'venue'>
             >>> EntityType.normalize("musician/band")
-            <EntityType.BAND: 'band'>
+            <EntityType.MUSICAL_PERFORMER: 'musical_performer'>
             >>> EntityType.normalize("DJ/Performer")
-            <EntityType.DJ: 'dj'>
+            <EntityType.MUSICAL_PERFORMER: 'musical_performer'>
 
         @type raw_type: str
         @param raw_type: Raw entity type string from vision/enrichment
@@ -107,98 +111,10 @@ class EntityType(str, Enum):
         # Normalize to lowercase for matching
         normalized = raw_type.lower().strip()
 
-        # Venue variations
-        # Examples: venue, Venue, Venue/Location, venue/brand, Location, club, bar, etc.
-        if any(
-            keyword in normalized
-            for keyword in [
-                "venue",
-                "location",
-                "club",
-                "bar",
-                "museum",
-                "gallery",
-                "theater",
-                "theatre",
-                "brewpub",
-                "pub",
-                "cafe",
-            ]
-        ):
-            return cls.VENUE
-
-        # Musical Performer variations (consolidates band, dj, musician)
-        # Examples: band, Band, DJ, musician, Musician/Band, ensemble, musical performer, etc.
-        if any(
-            keyword in normalized
-            for keyword in [
-                "band",
-                "dj",
-                "musician",
-                "musical",
-                "ensemble",
-                "rapper",
-                "singer",
-                "vocalist",
-                "mc",
-            ]
-        ):
-            return cls.MUSICAL_PERFORMER
-
-        # Visual Artist variations (consolidates performer, artist, illustrator)
-        # Examples: performer, artist, illustrator, designer, photographer, etc.
-        if any(
-            keyword in normalized
-            for keyword in [
-                "performer",
-                "artist",
-                "illustrator",
-                "designer",
-                "photographer",
-                "visual",
-                "creator",
-                "act",
-            ]
-        ):
-            return cls.VISUAL_ARTIST
-
-        # Organization variations (consolidates organization, collective, sponsor)
-        # Examples: organization, collective, NGO, sponsor, funder, foundation, etc.
-        if any(
-            keyword in normalized
-            for keyword in [
-                "organization",
-                "collective",
-                "company",
-                "group",
-                "agency",
-                "foundation",
-                "studio",
-                "body",
-                "sponsor",
-                "funder",
-                "funding",
-                "ngo",
-            ]
-        ):
-            return cls.ORGANIZATION
-
-        # Event variations
-        # Examples: event, festival, series, program, promoter, brand, etc.
-        if any(
-            keyword in normalized
-            for keyword in [
-                "event",
-                "festival",
-                "series",
-                "program",
-                "promoter",
-                "brand",
-                "presenter",
-                "organizer",
-            ]
-        ):
-            return cls.EVENT
+        # Check each entity type's keywords (order matters - more specific first)
+        for entity_type, keywords in TYPE_KEYWORD_MAPPINGS.items():
+            if any(keyword in normalized for keyword in keywords):
+                return entity_type
 
         # Fallback for unrecognized types
         logger.warning(f"Unknown entity type encountered: '{raw_type}' - defaulting to UNKNOWN")
@@ -241,5 +157,74 @@ class EntityType(str, Enum):
         return self in (EntityType.MUSICAL_PERFORMER, EntityType.VISUAL_ARTIST)
 
 
-# Export for easy imports
-__all__ = ["EntityType"]
+TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
+    EntityType.VENUE: (
+        "venue",
+        "location",
+        "club",
+        "bar",
+        "museum",
+        "gallery",
+        "theater",
+        "theatre",
+        "brewpub",
+        "pub",
+        "cafe",
+    ),
+    EntityType.MUSICAL_PERFORMER: (
+        "band",
+        "dj",
+        "musician",
+        "musical",
+        "ensemble",
+        "rapper",
+        "singer",
+        "vocalist",
+        "mc",
+    ),
+    EntityType.VISUAL_ARTIST: (
+        "performer",
+        "artist",
+        "illustrator",
+        "designer",
+        "photographer",
+        "visual",
+        "creator",
+        "act",
+    ),
+    EntityType.ORGANIZATION: (
+        "organization",
+        "collective",
+        "company",
+        "group",
+        "agency",
+        "foundation",
+        "studio",
+        "body",
+        "sponsor",
+        "funder",
+        "funding",
+        "ngo",
+    ),
+    EntityType.EVENT: (
+        "event",
+        "festival",
+        "series",
+        "program",
+        "promoter",
+        "brand",
+        "presenter",
+        "organizer",
+    ),
+}
+
+
+@dataclass
+class PosterResultBase:
+    success: bool
+    poster_id: str
+    processing_time: float = 0.0
+    error: str | None = None
+
+
+__all__ = ["EntityType", "TYPE_KEYWORD_MAPPINGS", "PosterResultBase"]

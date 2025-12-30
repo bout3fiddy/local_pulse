@@ -102,11 +102,11 @@ class UserManager:
     def create_user(self, email: str, name: str) -> User:
         # User creation logic
         pass
-    
+
     def send_email(self, user: User, message: str) -> None:
         # Email sending logic
         pass
-    
+
     def generate_report(self, users: list[User]) -> str:
         # Report generation logic
         pass
@@ -225,11 +225,11 @@ class Worker(ABC):
     @abstractmethod
     def work(self) -> None:
         pass
-    
+
     @abstractmethod
     def eat(self) -> None:
         pass
-    
+
     @abstractmethod
     def sleep(self) -> None:
         pass
@@ -237,10 +237,10 @@ class Worker(ABC):
 class Robot(Worker):  # Robot doesn't need eat() or sleep()
     def work(self) -> None:
         pass
-    
+
     def eat(self) -> None:
         raise NotImplementedError  # Forced to implement
-    
+
     def sleep(self) -> None:
         raise NotImplementedError  # Forced to implement
 ```
@@ -267,10 +267,10 @@ class Sleepable(ABC):
 class Human(Workable, Eatable, Sleepable):
     def work(self) -> None:
         pass
-    
+
     def eat(self) -> None:
         pass
-    
+
     def sleep(self) -> None:
         pass
 
@@ -290,7 +290,7 @@ class Robot(Workable):  # Only implements what it needs
 class UserService:
     def __init__(self):
         self.db = PostgreSQLDatabase()  # Concrete dependency
-    
+
     def get_user(self, user_id: str) -> User:
         return self.db.query(f"SELECT * FROM users WHERE id = {user_id}")
 ```
@@ -309,7 +309,7 @@ class Database(ABC):
 class UserService:
     def __init__(self, db: Database):  # Depend on abstraction
         self.db = db
-    
+
     def get_user(self, user_id: str) -> User:
         return self.db.query(f"SELECT * FROM users WHERE id = {user_id}")
 

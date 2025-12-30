@@ -31,7 +31,6 @@ import io
 import logging
 import os
 from pathlib import Path
-from typing import Optional
 
 from fastapi import UploadFile
 from PIL import Image
@@ -58,7 +57,7 @@ class ImageValidationError(Exception):
     pass
 
 
-def sanitize_filename(filename: Optional[str]) -> str:
+def sanitize_filename(filename: str | None) -> str:
     """
     Sanitize filename to prevent path traversal attacks.
 

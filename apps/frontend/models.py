@@ -5,7 +5,7 @@ Data models for frontend.
 """
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -45,15 +45,15 @@ class Entity(BaseModel):
     entity_id: Any  # Can be int or UUID
     name: str
     entity_type: str
-    confidence: Optional[float] = None
+    confidence: float | None = None
     is_musical: bool = False
-    description: Optional[str] = None  # Event-agnostic biography
-    event_role: Optional[str] = None  # Event-specific role
-    social_media: Optional[Any] = None  # JSONB can come as dict or string
-    google_places: Optional[Any] = None  # JSONB can come as dict or string
-    spotify: Optional[Any] = None  # JSONB can come as dict or string
-    google_kg: Optional[Any] = None  # JSONB can come as dict or string
-    enriched_at: Optional[datetime] = None
+    description: str | None = None  # Event-agnostic biography
+    event_role: str | None = None  # Event-specific role
+    social_media: Any | None = None  # JSONB can come as dict or string
+    google_places: Any | None = None  # JSONB can come as dict or string
+    spotify: Any | None = None  # JSONB can come as dict or string
+    google_kg: Any | None = None  # JSONB can come as dict or string
+    enriched_at: datetime | None = None
 
     class Config:
         arbitrary_types_allowed = True
@@ -120,22 +120,22 @@ class Event(BaseModel):
 
     event_id: Any  # Can be int or UUID depending on schema
     title: str
-    description: Optional[str] = None
-    schedule: Optional[list[str]] = None
-    event_datetime: Optional[datetime] = None
-    event_datetimes: Optional[list[datetime]] = None
-    location: Optional[str] = None
-    performers: Optional[list[str]] = None
-    pricing: Optional[Any] = None  # Can be dict, list, or string
-    event_page_url: Optional[str] = None
+    description: str | None = None
+    schedule: list[str] | None = None
+    event_datetime: datetime | None = None
+    event_datetimes: list[datetime] | None = None
+    location: str | None = None
+    performers: list[str] | None = None
+    pricing: Any | None = None  # Can be dict, list, or string
+    event_page_url: str | None = None
     is_recurring: bool = False
-    recurrence_pattern: Optional[str] = None
+    recurrence_pattern: str | None = None
     is_cancelled: bool = False
     is_sold_out: bool = False
     is_postponed: bool = False
     is_multi_day: bool = False
     is_series_instance: bool = False
-    series_name: Optional[str] = None
+    series_name: str | None = None
 
     class Config:
         arbitrary_types_allowed = True
@@ -173,15 +173,15 @@ class VisionContext(BaseModel):
     @ivar notable_clues: Notable visual clues from poster
     """
 
-    event_type: Optional[str] = None
-    overall_theme: Optional[str] = None
-    visual_style: Optional[str] = None
-    atmosphere_tags: Optional[list[str]] = None
-    audience_tags: Optional[list[str]] = None
-    genre_hints: Optional[list[str]] = None
-    movement_tags: Optional[list[str]] = None
-    art_style_tags: Optional[list[str]] = None
-    notable_clues: Optional[list[str]] = None
+    event_type: str | None = None
+    overall_theme: str | None = None
+    visual_style: str | None = None
+    atmosphere_tags: list[str] | None = None
+    audience_tags: list[str] | None = None
+    genre_hints: list[str] | None = None
+    movement_tags: list[str] | None = None
+    art_style_tags: list[str] | None = None
+    notable_clues: list[str] | None = None
 
 
 class Poster(BaseModel):
@@ -234,22 +234,22 @@ class Poster(BaseModel):
     poster_id: str
     file_path: str
     status: str
-    poster_text: Optional[str] = None
-    overall_theme: Optional[str] = None
-    visual_style: Optional[str] = None
-    atmosphere: Optional[str] = None
-    atmosphere_tags: Optional[list[str]] = None
-    target_audience: Optional[str] = None
-    audience_tags: Optional[list[str]] = None
-    website_url: Optional[str] = None
-    website_source: Optional[str] = None
-    user_provided_urls: Optional[list[str]] = None
-    ticketing_url: Optional[str] = None
-    vision_status: Optional[str] = None
-    vision_completed_at: Optional[datetime] = None
-    enriched_at: Optional[datetime] = None
-    uploaded_by: Optional[str] = None
-    compiled_pulse_script: Optional[str] = None
+    poster_text: str | None = None
+    overall_theme: str | None = None
+    visual_style: str | None = None
+    atmosphere: str | None = None
+    atmosphere_tags: list[str] | None = None
+    target_audience: str | None = None
+    audience_tags: list[str] | None = None
+    website_url: str | None = None
+    website_source: str | None = None
+    user_provided_urls: list[str] | None = None
+    ticketing_url: str | None = None
+    vision_status: str | None = None
+    vision_completed_at: datetime | None = None
+    enriched_at: datetime | None = None
+    uploaded_by: str | None = None
+    compiled_pulse_script: str | None = None
 
 
 class EventDetail(BaseModel):
@@ -278,9 +278,9 @@ class EventDetail(BaseModel):
     poster: Poster
     event: Event
     performers: list[Entity]
-    venue: Optional[Entity] = None
+    venue: Entity | None = None
     poster_url: str
-    vision_context: Optional[VisionContext] = None
+    vision_context: VisionContext | None = None
 
 
 class EventSummary(BaseModel):
@@ -353,26 +353,26 @@ class EventSummary(BaseModel):
 
     poster_id: str
     title: str
-    schedule: Optional[list[str]] = None
-    event_datetime: Optional[datetime] = None
-    event_datetimes: Optional[list[datetime]] = None
-    location: Optional[str] = None
-    venue_name: Optional[str] = None
-    venue_city: Optional[str] = None
-    performers: Optional[list[str]] = None
-    overall_theme: Optional[str] = None
-    atmosphere: Optional[str] = None
-    atmosphere_tags: Optional[list[str]] = None
+    schedule: list[str] | None = None
+    event_datetime: datetime | None = None
+    event_datetimes: list[datetime] | None = None
+    location: str | None = None
+    venue_name: str | None = None
+    venue_city: str | None = None
+    performers: list[str] | None = None
+    overall_theme: str | None = None
+    atmosphere: str | None = None
+    atmosphere_tags: list[str] | None = None
     poster_url: str
-    vision_context: Optional[VisionContext] = None
+    vision_context: VisionContext | None = None
     is_recurring: bool = False
-    recurrence_pattern: Optional[str] = None
+    recurrence_pattern: str | None = None
     is_multi_day: bool = False
     is_series_instance: bool = False
-    series_name: Optional[str] = None
+    series_name: str | None = None
     is_rejected: bool = False
-    rejection_reason: Optional[str] = None
-    rejection_details: Optional[str] = None
+    rejection_reason: str | None = None
+    rejection_details: str | None = None
 
 
 class FilterOptions(BaseModel):

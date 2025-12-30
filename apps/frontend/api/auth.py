@@ -5,7 +5,6 @@ Provides token verification for edit endpoints.
 """
 
 import logging
-from typing import Optional
 
 from fastapi import Header, HTTPException
 
@@ -15,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 async def verify_auth_token(
-    authorization: Optional[str] = Header(None, alias="Authorization"),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> str:
     """
     Verify Supabase JWT token and return user email.

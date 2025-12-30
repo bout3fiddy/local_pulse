@@ -3,18 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "typecheck": "npm run typecheck --prefix apps/frontend",
+    "build": "npm run build --prefix apps/frontend",
     "test:visual": "playwright test",
     "test:visual:ui": "playwright test --ui",
-    "test:visual:update": "playwright test --update-snapshots",
-    "lint:js": "eslint 'apps/frontend/static/js/**/*.js'",
-    "lint:js:fix": "eslint 'apps/frontend/static/js/**/*.js' --fix",
-    "lint:css": "stylelint 'apps/frontend/static/css/**/*.css'",
-    "lint:css:fix": "stylelint 'apps/frontend/static/css/**/*.css' --fix"
+    "test:visual:update": "playwright test --update-snapshots"
   },
   "devDependencies": {
-    "@playwright/test": "^1.40.0",
-    "eslint": "^8.57.0",
-    "stylelint": "^16.0.0",
-    "stylelint-config-standard": "^36.0.0"
+    "@playwright/test": "^1.40.0"
   }
 }

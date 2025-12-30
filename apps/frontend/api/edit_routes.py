@@ -11,7 +11,8 @@ import json
 import logging
 import os
 from datetime import datetime
-from typing import Any, Optional, Union
+from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -31,48 +32,50 @@ from apps.shared.image_validator import ImageValidationError, validate_image_upl
 logger = logging.getLogger(__name__)
 router = APIRouter()
 settings = get_settings()
+PUBLISHED_POSTER_STATUSES = ("compiled",)
+USER_POSTERS_LIMIT = 50
 
 
 class PerformerData(BaseModel):
     """Performer data model for rich editing."""
 
     name: str
-    entity_id: Optional[str] = (
+    entity_id: str | None = (
         None  # Entity ID for updating existing performers (handles name changes)
     )
-    entity_type: Optional[str] = "Performer"
-    description: Optional[str] = None
-    instagram_url: Optional[str] = None
-    facebook_url: Optional[str] = None
-    website_url: Optional[str] = None
-    spotify_url: Optional[str] = None
+    entity_type: str | None = "Performer"
+    description: str | None = None
+    instagram_url: str | None = None
+    facebook_url: str | None = None
+    website_url: str | None = None
+    spotify_url: str | None = None
 
 
 class UpdatePosterRequest(BaseModel):
     """Request model for updating poster data."""
 
-    event_id: Optional[str] = None  # Target specific event for multi-day posters
-    title: Optional[str] = None
-    description: Optional[str] = None
-    event_datetime: Optional[str] = None
-    door_time: Optional[str] = None
-    pricing: Optional[dict[str, Any]] = None
-    is_cancelled: Optional[bool] = None
-    is_sold_out: Optional[bool] = None
-    is_postponed: Optional[bool] = None
-    venue_name: Optional[str] = None
-    venue_address: Optional[str] = None
-    venue_place_id: Optional[str] = None
-    location: Optional[str] = None
-    ticketing_url: Optional[str] = None
-    event_page_url: Optional[str] = None
-    performers_add: Optional[list[Union[dict[str, Any], str]]] = (
+    event_id: str | None = None  # Target specific event for multi-day posters
+    title: str | None = None
+    description: str | None = None
+    event_datetime: str | None = None
+    door_time: str | None = None
+    pricing: dict[str, Any] | None = None
+    is_cancelled: bool | None = None
+    is_sold_out: bool | None = None
+    is_postponed: bool | None = None
+    venue_name: str | None = None
+    venue_address: str | None = None
+    venue_place_id: str | None = None
+    location: str | None = None
+    ticketing_url: str | None = None
+    event_page_url: str | None = None
+    performers_add: list[dict[str, Any] | str] | None = (
         None  # Can be PerformerData objects or simple name strings
     )
-    performers_remove: Optional[list[str]] = None
-    event_type: Optional[str] = None
-    genres: Optional[list[str]] = None
-    art_styles: Optional[list[str]] = None
+    performers_remove: list[str] | None = None
+    event_type: str | None = None
+    genres: list[str] | None = None
+    art_styles: list[str] | None = None
 
 
 class UpdatePulseScriptRequest(BaseModel):
@@ -111,9 +114,200 @@ async def can_edit_poster(poster_id: str, user_email: str = Depends(verify_auth_
         ) from e
 
 
+@router.get("/api/my-posters")
+async def get_my_posters(user_email: str = Depends(verify_auth_token)):
+    """
+    Get all posters uploaded by the current user.
+
+    Returns list of poster summaries for the upload modal's published events view.
+    """
+    try:
+        async with db.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT
+                    p.poster_id,
+                    p.file_path,
+                    p.status,
+                    p.created_at,
+                    p.search_blob
+                FROM posters p
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.uploaded_by = $1
+                    AND p.status = ANY($2)
+                    AND p.search_blob IS NOT NULL
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                ORDER BY p.created_at DESC
+                LIMIT $3
+                """,
+                user_email,
+                list(PUBLISHED_POSTER_STATUSES),
+                USER_POSTERS_LIMIT,
+            )
+
+            posters = []
+            for row in rows:
+                search_blob = row.get("search_blob")
+                if isinstance(search_blob, str):
+                    try:
+                        search_blob = json.loads(search_blob)
+                    except json.JSONDecodeError as e:
+                        logger.warning(
+                            "Failed to parse search_blob for poster_id=%s: %s",
+                            row["poster_id"],
+                            e,
+                        )
+                        search_blob = None
+
+                event_date = None
+                if isinstance(search_blob, dict):
+                    event_date = search_blob.get("event_datetime")
+                    if not event_date:
+                        event_datetimes = search_blob.get("event_datetimes")
+                        if isinstance(event_datetimes, list) and event_datetimes:
+                            event_date = event_datetimes[0]
+
+                posters.append(
+                    {
+                        "poster_id": str(row["poster_id"]),
+                        "poster_url": db.get_poster_url(row["file_path"])
+                        if row["file_path"]
+                        else None,
+                        "title": search_blob.get("title")
+                        if isinstance(search_blob, dict)
+                        else None,
+                        "venue_name": search_blob.get("venue_name")
+                        if isinstance(search_blob, dict)
+                        else None,
+                        "event_date": event_date,
+                        "status": row["status"],
+                        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                    }
+                )
+
+            return JSONResponse(content=posters)
+    except Exception as e:
+        logger.error(f"Error fetching user posters: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to fetch posters: {str(e)}") from e
+
+
+@router.get("/api/poster/{poster_id}/status")
+async def get_poster_status(poster_id: str, user_email: str = Depends(verify_auth_token)):
+    """
+    Get the enrichment status of a poster.
+
+    Used by upload modal to poll until enrichment completes.
+    Returns status and whether poster is ready to view.
+
+    Status flow: pending_pre_enrichment → pending_enrichment → enriched → compiled
+    """
+    # Validate UUID format before database query
+    try:
+        UUID(poster_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid poster ID format") from None
+
+    try:
+        async with db.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    p.poster_id,
+                    p.status,
+                    p.uploaded_by,
+                    e.title,
+                    va.is_safe,
+                    va.rejection_reason
+                FROM posters p
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
+                WHERE p.poster_id = $1
+                """,
+                poster_id,
+            )
+
+            if not row:
+                raise HTTPException(status_code=404, detail="Poster not found")
+
+            # Check ownership
+            if row["uploaded_by"] != user_email:
+                raise HTTPException(status_code=403, detail="Not authorized to view this poster")
+
+            status = row["status"]
+            is_ready = status in ("enriched", "compiled")
+            is_processing = status in ("pending_pre_enrichment", "pending_enrichment")
+            is_rejected = row["is_safe"] is False
+
+            return JSONResponse(
+                content={
+                    "poster_id": poster_id,
+                    "status": status,
+                    "is_ready": is_ready,
+                    "is_processing": is_processing,
+                    "is_rejected": is_rejected,
+                    "rejection_reason": row["rejection_reason"] if is_rejected else None,
+                    "title": row["title"],
+                }
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error fetching poster status: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail=f"Failed to fetch poster status: {str(e)}"
+        ) from e
+
+
+@router.delete("/api/poster/{poster_id}")
+async def delete_poster(poster_id: UUID, user_email: str = Depends(verify_auth_token)):
+    """
+    Delete a published poster and related event data.
+
+    Removes poster, embeddings, and event data, while preserving entities/venues.
+    """
+    poster_id_str = str(poster_id)
+    try:
+        poster = await db.get_poster_metadata(poster_id_str)
+        if not poster:
+            raise HTTPException(status_code=404, detail="Poster not found")
+
+        owner_email = poster.get("uploaded_by")
+        if not owner_email or owner_email.lower().strip() != user_email.lower().strip():
+            raise HTTPException(
+                status_code=403, detail="You do not have permission to delete this poster"
+            )
+
+        status = poster.get("status")
+        if status not in PUBLISHED_POSTER_STATUSES:
+            raise HTTPException(status_code=409, detail="Poster is not published yet")
+
+        file_path = poster.get("file_path")
+        if file_path:
+            from apps.ingestion.core.storage import get_storage_backend
+
+            storage_backend = get_storage_backend()
+            deleted_file = storage_backend.delete_file(file_path)
+            if not deleted_file:
+                logger.warning(
+                    "Failed to delete poster file from storage for poster_id=%s",
+                    poster_id_str,
+                )
+
+        deleted = await db.delete_poster(poster_id_str)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Poster not found")
+
+        return JSONResponse(content={"status": "success", "poster_id": poster_id_str})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting poster {poster_id_str}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to delete poster: {str(e)}") from e
+
+
 async def lookup_and_update_venue(
-    poster_id: str, venue_name: str, venue_address: str, conn, place_id: Optional[str] = None
-) -> Optional[dict[str, Any]]:
+    poster_id: str, venue_name: str, venue_address: str, conn, place_id: str | None = None
+) -> dict[str, Any] | None:
     """
     Lookup venue using Google Places API and update entities table.
 
@@ -155,7 +349,7 @@ async def lookup_and_update_venue(
             return None
 
         # Search for venue
-        places = extractor.search_places(
+        places = await extractor.search_places(
             query=query,
             max_results=1,
             region_code="NL",  # Netherlands
@@ -318,35 +512,32 @@ async def update_poster(
                     place_id=request.venue_place_id,
                 )
 
-                # Update events.location with formatted address if available
-                # Ensure we only update the specific event if event_id is provided
-                where_clause = "WHERE poster_id = $2"
-                params = [
+                location_value = (
                     venue_data["address"]
                     if venue_data and venue_data.get("address")
-                    else request.venue_name,
-                    poster_id,
-                ]
-
-                if request.event_id is not None:
-                    event_id = request.event_id
-                    try:
-                        if isinstance(event_id, str) and event_id.isdigit():
-                            event_id = int(event_id)
-                    except (ValueError, TypeError):
-                        pass
-                    where_clause += " AND event_id = $3"
-                    params.append(event_id)
+                    else request.venue_name
+                )
 
                 if (venue_data and venue_data.get("address")) or request.venue_name:
-                    await conn.execute(
-                        f"""
-                            UPDATE events
-                            SET location = $1
-                            {where_clause}
-                        """,
-                        *params,
-                    )
+                    if request.event_id is not None:
+                        event_id = request.event_id
+                        try:
+                            if isinstance(event_id, str) and event_id.isdigit():
+                                event_id = int(event_id)
+                        except (ValueError, TypeError):
+                            pass
+                        await conn.execute(
+                            "UPDATE events SET location = $1 WHERE poster_id = $2 AND event_id = $3",
+                            location_value,
+                            poster_id,
+                            event_id,
+                        )
+                    else:
+                        await conn.execute(
+                            "UPDATE events SET location = $1 WHERE poster_id = $2",
+                            location_value,
+                            poster_id,
+                        )
 
             # Handle performers using repository
             if request.performers_add:
@@ -445,7 +636,7 @@ async def update_poster(
 
 
 async def _process_performers_add(
-    conn, poster_id: str, performers: list[Union[dict[str, Any], str]]
+    conn, poster_id: str, performers: list[dict[str, Any] | str]
 ) -> list[str]:
     """
     Process performer additions - handles both dict and string formats.
@@ -557,12 +748,15 @@ async def replace_poster_image(
         # Create temp file with context manager to ensure cleanup
         temp_file_path = None
         try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp") as temp_file:
+            with tempfile.NamedTemporaryFile(
+                delete=False, suffix=suffix, dir=tempfile.gettempdir()
+            ) as temp_file:
                 temp_file.write(content)
                 temp_file_path = temp_file.name
 
             # Generate new file path (keep same structure)
-            embedding_hash = hashlib.md5(content).hexdigest()[:8]
+            # MD5 used only for filename generation, not security
+            embedding_hash = hashlib.md5(content, usedforsecurity=False).hexdigest()[:8]
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"{timestamp}_{embedding_hash}{suffix}"
             destination_key = f"accepted/{filename}"

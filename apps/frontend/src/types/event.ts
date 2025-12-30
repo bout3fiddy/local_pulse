@@ -1,0 +1,214 @@
+/**
+ * Event-related type definitions.
+ *
+ * These types mirror the Python Pydantic models in apps/frontend/models.py
+ * for type-safe API communication.
+ */
+
+/**
+ * Vision context from AI analysis of the poster.
+ */
+export interface VisionContext {
+  event_type: string | null;
+  overall_theme: string | null;
+  visual_style: string | null;
+  atmosphere_tags: string[] | null;
+  audience_tags: string[] | null;
+  genre_hints: string[] | null;
+  movement_tags: string[] | null;
+  art_style_tags: string[] | null;
+  notable_clues: string[] | null;
+  genres?: string[] | null;
+  moods?: string[] | null;
+}
+
+/**
+ * Entity (performer or venue) with enrichment data.
+ */
+export interface Entity {
+  entity_id: string | number;
+  name: string;
+  entity_type: string;
+  confidence: number | null;
+  is_musical: boolean;
+  description: string | null;
+  event_role: string | null;
+  social_media: Record<string, string> | null;
+  google_places: GooglePlacesData | null;
+  spotify: SpotifyData | null;
+  google_kg: Record<string, unknown> | null;
+  enriched_at: string | null;
+}
+
+/**
+ * Google Places data for venues.
+ */
+export interface GooglePlacesData {
+  place_id?: string;
+  name?: string;
+  formatted_address?: string;
+  city?: string;
+  country?: string;
+  website?: string;
+  rating?: number;
+  user_ratings_total?: number;
+  opening_hours?: {
+    weekday_text?: string[];
+  };
+  geometry?: {
+    location?: {
+      lat: number;
+      lng: number;
+    };
+  };
+}
+
+/**
+ * Spotify data for performers.
+ */
+export interface SpotifyData {
+  spotify_id?: string;
+  name?: string;
+  genres?: string[];
+  popularity?: number;
+  followers?: number;
+  images?: Array<{
+    url: string;
+    width: number;
+    height: number;
+  }>;
+  external_urls?: {
+    spotify?: string;
+  };
+  top_tracks?: Array<{
+    name: string;
+    preview_url?: string;
+  }>;
+}
+
+/**
+ * Event information.
+ */
+export interface Event {
+  event_id: string | number;
+  title: string;
+  description: string | null;
+  schedule: string[] | null;
+  event_datetime: string | null;
+  event_datetimes: string[] | null;
+  location: string | null;
+  performers: string[] | null;
+  pricing: unknown;
+  event_page_url: string | null;
+  is_recurring: boolean;
+  recurrence_pattern: string | null;
+  is_cancelled: boolean;
+  is_sold_out: boolean;
+  is_postponed: boolean;
+  is_multi_day: boolean;
+  is_series_instance: boolean;
+  series_name: string | null;
+  overall_theme?: string | null;
+  genres?: string[] | null;
+  moods?: string[] | null;
+}
+
+/**
+ * Poster with vision analysis.
+ */
+export interface Poster {
+  poster_id: string;
+  file_path: string;
+  status: string;
+  poster_text: string | null;
+  overall_theme: string | null;
+  visual_style: string | null;
+  atmosphere: string | null;
+  atmosphere_tags: string[] | null;
+  target_audience: string | null;
+  audience_tags: string[] | null;
+  website_url: string | null;
+  website_source: string | null;
+  user_provided_urls: string[] | null;
+  ticketing_url: string | null;
+  vision_status: string | null;
+  vision_completed_at: string | null;
+  enriched_at: string | null;
+  uploaded_by: string | null;
+  compiled_pulse_script: string | null;
+}
+
+/**
+ * Complete event details for the event detail page.
+ */
+export interface EventDetail {
+  poster: Poster;
+  event: Event;
+  performers: Entity[];
+  venue: Entity | null;
+  poster_url: string;
+  vision_context: VisionContext | null;
+}
+
+/**
+ * Event summary for landing page listing (poster cards).
+ */
+export interface EventSummary {
+  poster_id: string;
+  title: string;
+  schedule: string[] | null;
+  event_datetime: string | null;
+  event_datetimes: string[] | null;
+  location: string | null;
+  venue_name: string | null;
+  venue_city: string | null;
+  performers: string[] | null;
+  overall_theme: string | null;
+  atmosphere: string | null;
+  atmosphere_tags: string[] | null;
+  poster_url: string;
+  vision_context: VisionContext | null;
+  is_recurring: boolean;
+  recurrence_pattern: string | null;
+  is_multi_day: boolean;
+  is_series_instance: boolean;
+  series_name: string | null;
+  is_rejected: boolean;
+  rejection_reason: string | null;
+  rejection_details: string | null;
+}
+
+/**
+ * Filter options for event listing.
+ */
+export interface FilterOptions {
+  cities: string[];
+  event_types: string[];
+  genres: string[];
+  venues: string[];
+}
+
+/**
+ * Paginated events response from GET /api/events.
+ *
+ * Uses cursor-based pagination with has_more flag.
+ * count = number of events in current response (not total in database).
+ */
+export interface EventsResponse {
+  events: EventSummary[];
+  count: number;
+  has_more: boolean;
+}
+
+/**
+ * Query parameters for GET /api/events.
+ */
+export interface EventsQuery {
+  city?: string;
+  event_type?: string;
+  genre?: string;
+  venue?: string;
+  date_bucket?: string;
+  limit?: number;
+  offset?: number;
+}

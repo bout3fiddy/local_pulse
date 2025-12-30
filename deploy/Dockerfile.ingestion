@@ -1,65 +1,46 @@
-# Optimized Dockerfile for Local Pulse Ingestion API (Minimal Dependencies)
-# Build time: ~3-5 minutes (vs 10+ with full poetry install)
+# Ingestion Service - Poster upload and deduplication
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f deploy/Dockerfile.ingestion .
+# Requires: Base image must be built first (./deploy/base.sh)
 
-# ====================================================================================
-# STAGE 1: Builder - Install minimal dependencies
-# ====================================================================================
-FROM python:3.11-slim as builder
+FROM gcr.io/localpulse-469114/base:python-3.11
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-
-# Copy minimal requirements (only what ingestion API needs)
+# Install ingestion-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
 COPY apps/ingestion/requirements.txt ./
+RUN pip install --no-cache-dir \
+    # Core processing
+    numpy>=1.24.3 \
+    pillow>=10.0.0 \
+    python-multipart>=0.0.6 \
+    # HTTP clients
+    requests>=2.31.0 \
+    aiohttp>=3.9.0 \
+    httpx>=0.27.0 \
+    beautifulsoup4>=4.12.0 \
+    lxml>=5.0.0 \
+    # Database extensions
+    pgvector>=0.4.1 \
+    # Google Cloud services
+    google-cloud-pubsub>=2.18.0 \
+    google-auth>=2.0.0 \
+    # Utilities
+    pyyaml>=6.0.0 \
+    supabase>=2.0.0
 
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Copy application code (selective - only what ingestion needs)
+COPY apps/__init__.py ./apps/
+COPY apps/shared/ ./apps/shared/
+COPY apps/ingestion/ ./apps/ingestion/
 
-# Copy application source code (only ingestion, NOT enrichment)
-COPY apps/ ./apps/
+# Create storage directories and set ownership
+# Note: Using root temporarily for directory creation, then switching to appuser
+USER root
+RUN mkdir -p /app/storage/posters \
+    && chown -R appuser:appuser /app
+USER appuser
 
-# ====================================================================================
-# STAGE 2: Runtime - Slim production image
-# ====================================================================================
-FROM python:3.11-slim
+EXPOSE 8080
 
-WORKDIR /app
-
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy Python packages from builder
-COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
-
-# Copy application code
-COPY --from=builder /app /app
-
-# Note: Running as root because Railway volume mounts are owned by root
-# and we need write permissions to create subdirectories in /app/storage
-# The volume mount happens at runtime, so we can't pre-create directories
-# as a non-root user
-
-# Expose port (Railway dynamically assigns PORT)
-EXPOSE ${PORT:-8080}
-
-# Health check (Railway uses PORT env var, defaults to 8080)
-HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/api/v1/health || exit 1
-
-# Run the application (use shell form for variable expansion)
-CMD sh -c "python -m uvicorn apps.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"
-
+CMD ["sh", "-c", "python -m uvicorn apps.ingestion.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

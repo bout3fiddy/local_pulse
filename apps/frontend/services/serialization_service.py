@@ -81,7 +81,12 @@ def vision_context_to_dict(vc: Any) -> dict[str, Any] | None:
         return None
     return {
         "event_type": vc.event_type,
+        "overall_theme": vc.overall_theme,
+        "visual_style": vc.visual_style,
+        "atmosphere_tags": vc.atmosphere_tags,
+        "audience_tags": vc.audience_tags,
         "genre_hints": vc.genre_hints,
-        "art_style_tags": vc.art_style_tags,
         "movement_tags": vc.movement_tags,
+        "art_style_tags": vc.art_style_tags,
+        "notable_clues": vc.notable_clues,
     }

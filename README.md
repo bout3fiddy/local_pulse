@@ -1,79 +1,94 @@
 # Local Pulse - Event Poster Analysis Platform
 
-A comprehensive cloud-native platform for event poster ingestion, analysis, entity extraction, and multi-source enrichment. Send poster images via Telegram, and they automatically appear on your website with full event details, artist information, venue data, and more!
-
-## 🚀 Quick Start: Send Your First Poster
-
-The easiest way to add events to Local Pulse:
-
-1. **Open Telegram** and search for your bot
-2. **Send a poster image** (event flyer, concert poster, etc.)
-3. **Get instant confirmation**: "✅ Image received! Processing will take about a minute..."
-4. **Wait ~60 seconds** for AI analysis and enrichment
-5. **Refresh your website** to see the new event with full details!
-
-That's it! The entire pipeline runs automatically in the cloud.
+A cloud-native platform for event poster ingestion, AI-powered analysis, entity extraction, and multi-source enrichment. Upload poster images and they automatically appear on your website with full event details, artist information, venue data, and more.
 
 ## Architecture
 
-### Production Deployment (GCP)
+### System Overview
 
-Local Pulse uses a **two-stage pipeline** architecture deployed on Google Cloud Platform:
+Local Pulse uses a multi-stage pipeline architecture with clear separation between Python backend services and a TypeScript frontend SPA:
 
-**Stage 1: Combined Detection + Vision (Cloud Run)**
+```
+                                    Python Ecosystem
+    +------------------------------------------------------------------+
+    |                                                                  |
+    |   +---------------+     +---------------+     +---------------+  |
+    |   |   Ingestion   |---->|    Model      |---->|  Enrichment   |  |
+    |   |   Service     |     |   Service     |     |   Service     |  |
+    |   | (FastAPI)     |     | (ML/Embed)    |     | (FastAPI)     |  |
+    |   +---------------+     +---------------+     +---------------+  |
+    |          |                                           |           |
+    |          v                                           v           |
+    |   +--------------------------------------------------+          |
+    |   |              Supabase PostgreSQL                 |          |
+    |   +--------------------------------------------------+          |
+    |                              |                                   |
+    |   +---------------+          |                                   |
+    |   |   Frontend    |<---------+                                   |
+    |   |   API         |                                              |
+    |   | (FastAPI)     |                                              |
+    |   +-------+-------+                                              |
+    |           |                                                      |
+    +-----------|----------------------------------------------------- +
+                | JSON API
+                v
+    +-------------------+
+    |   Frontend SPA    |
+    |   (SolidJS/TS)    |
+    +-------------------+
+```
 
-- Poster detection, cropping, SSCD deduplication
-- QR code decoding and vision analysis
-- Entity extraction with vision context
-- Writes to Cloud SQL with `status='pending_enrichment'`
+### Services
 
-**Stage 2: Enrichment (Cloud Run)**
+**Ingestion Service** (`apps/ingestion`)
+- SSCD deduplication with visual similarity detection
+- QR code decoding for event URLs
+- Poster storage to GCS
+- Triggers downstream enrichment
 
+**Model Service** (`apps/model_service`)
+- ML embedding extraction using MobileNetV3 Large
+- Separated for independent scaling
+- Endpoints: `/embed`, `/health`
+
+**Enrichment Service** (`apps/enrichment`)
 - Website scraping from QR codes
-- Context-aware smart query generation
+- Smart query generation with context
 - Multi-provider API enrichment (Spotify, Google Places, Google KG)
 - LLM-based relevance filtering and consolidation
-- Updates to `status='enriched'`
 
-**Frontend (Local/Cloud Run)**
+**Frontend** (`apps/frontend`)
+- **Backend**: FastAPI serving JSON APIs
+- **Frontend**: SolidJS Single Page Application (TypeScript)
+- **Styling**: Tailwind CSS v4 with terminal aesthetic
+- **Auth**: Supabase Auth with Google OAuth
+- **Build**: Vite for development and production bundling
 
-- FastAPI web server with Jinja2 templates
-- Displays enriched events from Supabase PostgreSQL
-- Serves poster images from Google Cloud Storage
-- Supabase Auth for user authentication (Google OAuth)
-- Terminal-style UI with Berkeley Mono font
+### Why Python + TypeScript?
 
-**Infrastructure**
+The architecture deliberately uses:
+- **Python** for all backend services - shares types/utilities with ML pipelines in enrichment and model_service
+- **TypeScript/SolidJS** for the browser - reactive UI, client-side routing, optimal UX
 
-- **Telegram Bot** (Cloud Run): Webhook service for receiving images, spam isolation
-- **Ingestion Worker** (Cloud Run): Combined detection and vision processing
-- **Enrichment Worker** (Cloud Run): Multi-provider entity enrichment
-- **Frontend** (Cloud Run): Public-facing event discovery website
-- **Database**: Supabase PostgreSQL (Cloud SQL compatible) for structured data storage
-- **Storage**: Google Cloud Storage for poster images
-- **Secrets**: Google Secret Manager for secure credential management
-- **Auth**: Supabase Auth for frontend authentication
+The split happens at the browser boundary. Server-side stays Python (shared ecosystem), client-side stays TypeScript.
 
 ### Key Features
 
-- 📱 **Telegram Bot**: Send poster images directly via Telegram for instant ingestion
-- 🎨 **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
-- 🎭 **Entity Extraction**: Automatic identification of performers, venues, events, and organizers
-- 🎵 **Spotify Integration**: Rich music metadata (popularity, followers, genres, discography)
-- 📍 **Google Places**: Venue enrichment (address, phone, ratings, hours, accessibility)
-- 🔍 **Google Knowledge Graph**: Structured entity information with relationships
-- 🌐 **Google Custom Search**: Intelligent web research for additional context
-- 📱 **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok profiles
-- 🔒 **Security**: All credentials in Google Secret Manager, no hardcoded secrets
-- 🔄 **Deduplication**: SSCD embeddings for visual similarity detection
-- 🛡️ **Spam Isolation**: Telegram bot runs in separate container to protect core APIs
+- **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
+- **Entity Extraction**: Automatic identification of performers, venues, events, organizers
+- **Spotify Integration**: Music metadata (popularity, followers, genres, discography)
+- **Google Places**: Venue enrichment (address, phone, ratings, hours)
+- **Google Knowledge Graph**: Structured entity information with relationships
+- **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok
+- **Security**: All credentials in Google Secret Manager
+- **Deduplication**: SSCD embeddings for visual similarity detection (95%+ threshold)
 
 ## Quick Start
 
 ### Prerequisites
 
 - Python 3.11+
-- Poetry for dependency management
+- uv for dependency management (`pip install uv` or `brew install uv`)
 - Google Cloud SDK (`gcloud`) configured
 - Access to Local Pulse GCP project (`localpulse-469114`)
 
@@ -85,7 +100,7 @@ git clone <repository-url>
 cd local_pulse
 
 # Install dependencies
-poetry install
+uv sync
 
 # Set up environment variables
 cp env.local.example .env
@@ -154,101 +169,47 @@ POSTER_STORAGE_DIR=storage/posters
 
 **Note:** The frontend uses Supabase for both database and authentication. Make sure to configure all Supabase variables before running the frontend.
 
-## 📱 Complete Usage Guide
+## Usage Guide
 
-### The Automatic Pipeline: How It Works
-
-When you send an image to the Telegram bot, here's the complete flow:
+### Pipeline Overview
 
 ```
-User sends image via Telegram
-          ↓
-┌───────────────────────────────┐
-│      Telegram Bot             │  Receives webhook → Downloads image → Forwards
-│      (Cloud Run)              │  Returns: "✅ Image received!"
-└───────────┬───────────────────┘
-            ↓
-┌───────────────────────────────┐
-│  Stage 1: Detection + Vision  │  Detects poster → Crops → Deduplicates
-│  (Cloud Run)                  │  QR decode → Vision LLM → Entity extract
-│                               │  Stores in GCS → Saves to DB
-│  Status: pending_enrichment   │
-└───────────┬───────────────────┘
-            ↓ (Pub/Sub message in production, HTTP POST in local mode)
-┌───────────────────────────────┐
-│  Stage 2: Enrichment          │  Website scrape → Smart queries
-│  (Cloud Run)                  │  Multi-provider APIs → LLM consolidation
-│                               │  Updates DB with enriched data
-│  Status: enriched             │
-└───────────┬───────────────────┘
-            ↓
-┌───────────────────────────────┐
-│       Frontend                │  Reads enriched events from Cloud SQL
-│  (Local/Cloud Run)            │  Serves poster images from GCS
-│                               │  Terminal-style event discovery UI
-└───────────────────────────────┘
+Image Upload (API)
+        |
+        v
++---------------------------+
+|  Stage 1: Ingestion       |  SSCD deduplication, QR decode
+|  (Cloud Run)              |  Store in GCS, save to DB
+|  Status: pending          |
++------------+--------------+
+             |
+             v
++---------------------------+
+|  Stage 2: Model Service   |  ML embedding extraction
+|  (Cloud Run)              |  MobileNetV3 Large
++------------+--------------+
+             |
+             v
++---------------------------+
+|  Stage 3: Enrichment      |  Website scrape, smart queries
+|  (Cloud Run)              |  Multi-provider APIs, LLM consolidation
+|  Status: enriched         |
++------------+--------------+
+             |
+             v
++---------------------------+
+|  Frontend                 |  Reads enriched events
+|  (Cloud Run)              |  SolidJS SPA with FastAPI backend
++---------------------------+
 ```
 
 **Processing Time**: ~60 seconds from upload to website
 
-### Step-by-Step: Sending Your First Poster
+### Deduplication Behavior
 
-#### 1. Find Your Telegram Bot
-
-- Open Telegram (mobile or desktop)
-- Search for your bot or use the creation link
-- Start a chat
-
-#### 2. Send a Poster Image
-
-- Photo of event poster/flyer
-- Any image format (JPEG, PNG, etc.)
-- Max size: 20MB
-- **Only images** - text messages are ignored
-
-#### 3. Get Confirmation
-
-Within seconds:
-
-```
-✅ Image received! Processing will take about a minute. Check back soon.
-```
-
-#### 4. Wait for Processing
-
-- **Ingestion**: ~5-10 seconds
-- **Enrichment**: ~30-60 seconds
-- **Total**: ~1 minute
-
-#### 5. View on Website
-
-Refresh your website to see the new event with:
-
-- 🎨 Poster image
-- 🎭 Event details
-- 👥 Artist/performer bios
-- 📍 Venue information
-- 🔗 Social media links
-
-### What Happens If...
-
-#### ❌ Duplicate Image?
-
-- Detected via SSCD visual similarity (95%+ threshold)
-- Not processed (saves costs)
-- Prevents duplicate events
-
-#### ❌ Not a Poster?
-
-- Non-posters are filtered out during processing
-- Selfies, landscapes, etc. filtered out
-- Saves processing time
-
-#### ✅ Multiple Events on One Poster?
-
-- All events extracted separately
-- Each gets own page
-- Entities linked across events
+- **Duplicate images**: Detected via SSCD visual similarity (95%+ threshold), not reprocessed
+- **Non-posters**: Filtered out during processing
+- **Multiple events on one poster**: All events extracted separately
 
 ### Testing Cloud Pipeline from Local Machine
 
@@ -317,34 +278,7 @@ python scripts/validate_setup.py
 - Google Cloud SDK authenticated
 - Access to `localpulse-469114` project
 
-### Deploy Telegram Bot
-
-```bash
-# Setup secrets (one-time)
-bash deploy/setup_telegram_secrets.sh
-
-# Build and deploy
-bash deploy/deploy_telegram.sh
-```
-
-Service URL: `https://telegram-bot-adwymjh2pa-ew.a.run.app`
-
-**Features:**
-
-- Receives images via Telegram webhook
-- Automatically registers webhook URL on startup
-- Forwards only images to ingestion API
-- Sends confirmation messages to users
-- Isolates spam traffic from core APIs
-- Lightweight container (512Mi RAM, scales to zero)
-
-**Testing:**
-
-1. Send an image to your Telegram bot
-2. Receive confirmation: "✅ Image received! Processing will take about a minute..."
-3. Check ingestion API logs to verify forwarding
-
-### Deploy Ingestion API
+### Deploy Ingestion Service
 
 The ingestion API handles poster deduplication and storage. It also triggers the enrichment worker via HTTP.
 
@@ -439,8 +373,9 @@ This script:
 
 All sensitive credentials are stored in Google Secret Manager:
 
-- `TELEGRAM_BOT_TOKEN`: Telegram Bot API token
-- `DATABASE_URL`: Cloud SQL connection string
+- `DATABASE_URL`: Supabase PostgreSQL connection string
+- `SUPABASE_URL`: Supabase project URL
+- `SUPABASE_SECRET_KEY`: Supabase service role key
 - `OPENROUTER_API_KEY`: OpenRouter API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
 - `GOOGLE_CSE_API_KEY`: Google Custom Search API key
@@ -455,24 +390,7 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 ## API Endpoints
 
-### Telegram Bot
-
-**POST** `/webhook`
-
-- Receives Telegram webhook updates
-- Filters for photo messages only
-- Downloads and forwards images to ingestion API
-- Sends confirmation to users
-
-**GET** `/health`
-
-- Health check endpoint
-
-**GET** `/`
-
-- Service information and webhook status
-
-### Ingestion API
+### Ingestion Service
 
 **POST** `/api/v1/ingest`
 
@@ -483,7 +401,19 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 - Health check endpoint
 
-### Enrichment Worker
+### Model Service
+
+**POST** `/embed`
+
+- Extract embedding from poster image
+- Find similar posters in database
+- Returns: Embedding vector, similar poster IDs
+
+**GET** `/health`
+
+- Health check endpoint
+
+### Enrichment Service
 
 **POST** `/process`
 
@@ -496,73 +426,91 @@ Services automatically fetch secrets on startup using Google Secret Manager.
 
 **POST** `/admin/update-statuses`
 
-- Admin endpoint to update poster statuses to pending_enrichment
+- Admin endpoint to update poster statuses
 
 ## Development
 
 ## Frontend
 
-### Running the Frontend Locally
+### Architecture
 
-The frontend displays enriched events from Supabase PostgreSQL with a terminal-style UI and Supabase authentication.
+The frontend uses a decoupled architecture:
+
+- **Backend**: FastAPI (Python) serving JSON APIs on port 8000
+- **Frontend**: SolidJS SPA (TypeScript) with Vite dev server on port 3000
+- **Styling**: Tailwind CSS v4 with terminal-style aesthetic
+- **Build**: Vite compiles TypeScript and bundles for production
+
+In development, Vite proxies `/api/*` requests to FastAPI. In production, both are deployed together.
+
+### Running the Frontend Locally
 
 **Prerequisites:**
 
-- Google Cloud SDK authenticated (`gcloud auth application-default login`) - for Secret Manager access
-- Supabase project configured (see Environment Variables section)
-- All Supabase environment variables set in `.env` file
+- Node.js 18+ and npm
+- Python 3.11+
+- Google Cloud SDK authenticated (`gcloud auth application-default login`)
+- Supabase environment variables configured in `.env`
 
-**Start the frontend:**
+**Start the backend (FastAPI):**
 
 ```bash
 cd apps/frontend
 ./start.sh
 ```
 
-This script automatically:
+This launches the FastAPI API server on port 8000.
 
-1. Loads Supabase configuration from environment variables or Secret Manager
-2. Launches FastAPI server on port 8000
+**Start the frontend (SolidJS SPA):**
 
-**Access the frontend:**
+```bash
+cd apps/frontend
+npm install
+npm run dev
+```
 
-- Landing page: http://localhost:8000
+This launches Vite dev server on port 3000 with hot module replacement.
+
+**Access the application:**
+
+- Frontend SPA: http://localhost:3000
+- API endpoints: http://localhost:8000/api/*
 - Health check: http://localhost:8000/health
-- Event details: http://localhost:8000/event/{poster_id}
 
-**Features:**
+### Frontend Features
 
-- 🎨 Poster images from GCS with signed URLs
-- 🎭 Conditional rendering for different event types
-- 🎵 Spotify embeds when available
-- 📍 Venue details with Google Maps
-- 🏷️ Atmosphere and genre tags
-- 📱 Responsive design (mobile, tablet, desktop)
-- 🔐 Supabase Auth with Google OAuth for user authentication
-- ❤️ Like/unlike functionality for authenticated users
+- Poster images from Supabase Storage
+- Reactive UI with SolidJS signals and stores
+- Client-side routing with lazy-loaded pages
+- Spotify embeds when available
+- Venue details with location data
+- Atmosphere and genre tags
+- Responsive design (mobile, tablet, desktop)
+- Supabase Auth with Google OAuth
+- Like/unlike functionality for authenticated users
 
-**Authentication:**
+### Authentication
 
-The frontend uses Supabase Auth for user authentication:
+The frontend uses Supabase Auth:
 
-- **Google OAuth**: Users can sign in with their Google account
-- **JWT Tokens**: Authentication tokens are managed by Supabase SDK
+- **Google OAuth**: Users sign in with their Google account
+- **JWT Tokens**: Managed by Supabase SDK on the client
 - **Protected Routes**: Like/unlike endpoints require authentication
-- **Session Management**: Automatic token refresh and session persistence
+- **Session Management**: Automatic token refresh and persistence
 
-To enable authentication, configure Supabase in your `.env` file (see Environment Variables section).
+Configure Supabase in your `.env` file (see Environment Variables section).
 
 ### Running Tests
 
 ```bash
 # Run all tests
-poetry run pytest
+uv run pytest
 
 # Run specific test file
-poetry run pytest tests/test_ingestion.py -v
+uv run pytest tests/test_ingestion.py -v
 
 # Run with coverage
-poetry run pytest --cov=apps tests/
+uv run pytest --cov=apps tests/
 ```
 
 ### Code Quality
@@ -589,34 +537,73 @@ The project follows strict code quality standards:
 ```
 local_pulse/
 ├── apps/
-│   ├── telegram_bot/       # Telegram Bot (Cloud Run)
-│   │   ├── main.py        # FastAPI webhook app
-│   │   ├── webhook.py     # Telegram webhook handler
-│   │   ├── config.py      # Configuration loader
-│   │   └── requirements.txt # Minimal dependencies
-│   ├── ingestion/          # Ingestion API (Cloud Run)
-│   │   ├── api/           # FastAPI routes and dependencies
-│   │   ├── core/          # Pipeline, database, storage
-│   │   └── extractors/    # SSCD
-│   ├── enrichment_worker/  # Enrichment Worker (Cloud Run)
-│   │   ├── main.py        # Worker polling logic
-│   │   ├── api.py         # FastAPI endpoints
-│   │   ├── config.py      # Configuration loader
-│   │   └── secrets.py     # Secret Manager integration
-│   └── de_onderbuik/      # Core enrichment pipeline
-│       ├── scrapers/      # Extraction and enrichment
-│       ├── enrichment/    # Provider integrations
-│       └── extractors/    # Entity extraction
-├── deploy/            # Docker and deployment scripts
-│   ├── Dockerfile.telegram      # Telegram bot container
-│   ├── deploy_telegram.sh       # Telegram bot deployment
-│   └── setup_telegram_secrets.sh # Secret Manager setup
-├── migrations/           # Database schema migrations
-├── scripts/             # Utility scripts
-├── tests/              # Test suite
-│   └── test_telegram_bot.py # Telegram bot tests (18 tests)
-├── outputs/            # Generated JSON outputs
-└── storage/           # Local poster storage
+│   ├── ingestion/              # Ingestion Service (Cloud Run)
+│   │   ├── main.py             # FastAPI application entry point
+│   │   ├── api/                # Web layer (routes, models, dependencies)
+│   │   ├── core/               # Business logic (pipeline, database, storage)
+│   │   └── extractors/         # SSCD deduplication, QR decoding
+│   │
+│   ├── model_service/          # ML Embedding Service (Cloud Run)
+│   │   ├── main.py             # FastAPI entry point
+│   │   └── extractors/         # MobileNetV3 embedding extraction
+│   │
+│   ├── enrichment/             # Enrichment Service (Cloud Run)
+│   │   ├── main.py             # FastAPI service entry point
+│   │   ├── api.py              # HTTP endpoints
+│   │   ├── config.py           # Configuration management
+│   │   ├── secrets.py          # Secret Manager integration
+│   │   ├── core/               # OpenRouter LLM client
+│   │   ├── enrichment/         # Smart search, consolidation
+│   │   ├── extractors/         # Spotify, Google Places, Google CSE
+│   │   ├── scrapers/           # Website scraping and synthesis
+│   │   └── utils/              # Cost tracking, Rich UI utilities
+│   │
+│   ├── frontend/               # Frontend Application
+│   │   ├── main.py             # FastAPI backend (JSON APIs)
+│   │   ├── database.py         # Database connection and queries
+│   │   ├── services/           # Business logic (event, city, date services)
+│   │   ├── repositories/       # Data access layer
+│   │   ├── api/                # API routes (auth, edit)
+│   │   ├── validators/         # Input validation
+│   │   │
+│   │   ├── src/                # SolidJS SPA (TypeScript)
+│   │   │   ├── index.tsx       # SPA entry point
+│   │   │   ├── App.tsx         # Router and layout
+│   │   │   ├── components/     # Reusable UI components
+│   │   │   ├── pages/          # Page components (Landing, Timeline, About)
+│   │   │   ├── stores/         # State management (auth, toast)
+│   │   │   ├── hooks/          # Custom hooks (useFilters, useImageLoader)
+│   │   │   ├── lib/            # API client, Supabase, pulse-script
+│   │   │   ├── types/          # TypeScript type definitions
+│   │   │   └── utils/          # Utility functions
+│   │   │
+│   │   ├── public/             # Static assets (fonts)
+│   │   ├── index.html          # SPA HTML shell
+│   │   ├── vite.config.ts      # Vite build configuration
+│   │   ├── package.json        # Node.js dependencies
+│   │   └── tailwind.config.js  # Tailwind CSS configuration
+│   │
+│   └── shared/                 # Shared utilities across services
+│       ├── entity_types.py     # Common entity type definitions
+│       ├── auth.py             # Authentication utilities
+│       ├── html_sanitizer.py   # Security utilities
+│       └── sentry_config.py    # Error tracking configuration
+│
+├── deploy/                     # Docker and deployment scripts
+│   ├── Dockerfile.ingestion    # Ingestion service container
+│   ├── Dockerfile.enrichment   # Enrichment service container
+│   ├── Dockerfile.model_service # Model service container
+│   ├── Dockerfile.frontend     # Frontend container
+│   ├── ingestion.sh            # Ingestion deployment script
+│   ├── enrichment.sh           # Enrichment deployment script
+│   ├── model_service.sh        # Model service deployment script
+│   └── frontend.sh             # Frontend deployment script
+│
+├── migrations/                 # Database schema migrations
+├── scripts/                    # Utility scripts
+├── tests/                      # Test suite
+├── outputs/                    # Generated JSON outputs
+└── storage/                    # Local poster storage
 ```
 
 ## Database Schema
@@ -653,37 +640,33 @@ local_pulse/
 ### Check Service Status
 
 ```bash
-# Telegram Bot
-curl https://telegram-bot-adwymjh2pa-ew.a.run.app/health
-
-# Ingestion API
+# Ingestion Service
 curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
 
-# Enrichment Worker
+# Model Service
+curl https://model-service-940133235587.europe-west1.run.app/health
+
+# Enrichment Service
 curl https://enrichment-worker-940133235587.europe-west1.run.app/health
+
+# Frontend
+curl https://frontend-940133235587.europe-west1.run.app/health
 ```
 
 ### View Logs
 
 ```bash
-# Telegram Bot logs
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=telegram-bot" --project=localpulse-469114 --limit=50
-
-# Ingestion API logs
+# Ingestion Service logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=ingestion-api" --project=localpulse-469114 --limit=50
 
-# Enrichment Worker logs
+# Model Service logs
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=model-service" --project=localpulse-469114 --limit=50
+
+# Enrichment Service logs
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=enrichment-worker" --project=localpulse-469114 --limit=50
-```
 
-### Check Telegram Webhook
-
-```bash
-# Verify webhook is registered with Telegram
-curl "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getWebhookInfo"
-
-# Or check via bot service
-curl https://telegram-bot-adwymjh2pa-ew.a.run.app/ | jq .webhook
+# Frontend logs
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=frontend" --project=localpulse-469114 --limit=50
 ```
 
 ### Database Queries
@@ -696,38 +679,13 @@ gcloud sql connect de-onderbuik-db --user=postgres --project=localpulse-469114
 SELECT status, COUNT(*) FROM posters GROUP BY status;
 ```
 
-## 🔧 Troubleshooting
+## Troubleshooting
 
-### Telegram Bot Issues
+### Ingestion Issues
 
-#### **Bot doesn't respond to images**
+#### Image upload fails
 
-1. **Check webhook is configured**:
-
-   ```bash
-   curl https://telegram-bot-adwymjh2pa-ew.a.run.app/ | jq .webhook
-   ```
-
-   Should show: `"configured": true`
-
-2. **Check bot logs**:
-
-   ```bash
-   gcloud logging read "resource.labels.service_name=telegram-bot" \
-     --project=localpulse-469114 --limit=20
-   ```
-
-   Look for: "📸 Received photo from chat_id=..."
-
-3. **Verify webhook with Telegram**:
-   ```bash
-   curl "https://api.telegram.org/bot<YOUR_TOKEN>/getWebhookInfo"
-   ```
-   Should show your webhook URL
-
-#### **Bot receives image but ingestion fails**
-
-1. **Check ingestion API health**:
+1. **Check ingestion service health**:
 
    ```bash
    curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
@@ -740,11 +698,10 @@ SELECT status, COUNT(*) FROM posters GROUP BY status;
      --project=localpulse-469114 --limit=20
    ```
 
-   Look for errors after "📥 Received poster upload"
-
 3. **Common causes**:
    - Database connection issue
    - Image too large (>20MB)
+   - GCS storage permissions
 
 ### Enrichment Issues
 
@@ -783,7 +740,7 @@ This means enrichment hasn't run or failed.
      --project=localpulse-469114 --limit=20
    ```
 
-   Look for: "✅ Enrichment complete"
+   Look for: "Enrichment complete"
 
 4. **Common causes**:
    - API keys expired (Spotify, Google Places, etc.)
@@ -895,27 +852,28 @@ If you're still stuck:
 1. **Collect logs from all services**:
 
    ```bash
-   # Create a log bundle
    mkdir -p debug_logs
-   gcloud logging read "resource.labels.service_name=telegram-bot" \
-     --limit=50 > debug_logs/telegram.log
    gcloud logging read "resource.labels.service_name=ingestion-api" \
      --limit=50 > debug_logs/ingestion.log
+   gcloud logging read "resource.labels.service_name=model-service" \
+     --limit=50 > debug_logs/model.log
    gcloud logging read "resource.labels.service_name=enrichment-worker" \
      --limit=50 > debug_logs/enrichment.log
+   gcloud logging read "resource.labels.service_name=frontend" \
+     --limit=50 > debug_logs/frontend.log
    ```
 
 2. **Check service status**:
 
    ```bash
-   curl https://telegram-bot-adwymjh2pa-ew.a.run.app/health
    curl https://ingestion-api-940133235587.europe-west1.run.app/api/v1/health
+   curl https://model-service-940133235587.europe-west1.run.app/health
    curl https://enrichment-worker-940133235587.europe-west1.run.app/health
+   curl https://frontend-940133235587.europe-west1.run.app/health
    ```
 
 3. **Database state**:
    ```sql
-   -- Check poster counts by status
    SELECT processing_date IS NOT NULL as processed,
           enriched_at IS NOT NULL as enriched,
           COUNT(*)

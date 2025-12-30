@@ -6,10 +6,125 @@ Purpose:
     to ensure consistent storage and display across the application.
 
 Functions:
+    - parse_raw_pricing: Parses raw pricing strings/lists into structured dicts
     - normalize_pricing: Removes null values and normalizes pricing objects
 """
 
+import re
 from typing import Any
+
+CURRENCY_SYMBOL_MAP: dict[str, str] = {"€": "EUR", "$": "USD", "£": "GBP"}
+DEFAULT_CURRENCY = "EUR"
+DEFAULT_CURRENCY_SYMBOL = "€"
+PRICE_PATTERN = re.compile(r"([€$£]?)\s*(\d+\.?\d*)")
+
+
+def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
+    """
+    Parse raw pricing data into a structured dict format.
+
+    Handles various input formats:
+    - String: "€12.50" → {"amount": 12.50, "currency": "EUR", "details": "€12.50"}
+    - List: ["€10", "€15"] → {"min": 10, "max": 15, "currency": "EUR", "details": "€10 | €15"}
+    - Dict: Passed through to normalize_pricing
+
+    This function extracts numeric values and currency from strings,
+    then delegates final cleanup to normalize_pricing.
+
+    @param pricing: Raw pricing data (string, list, dict, or None)
+    @type pricing: Any
+    @return: Normalized pricing dictionary
+    @rtype: dict[str, Any]
+
+    Examples:
+        >>> parse_raw_pricing("€12.50")
+        {"amount": 12.50, "currency": "EUR", "details": "€12.50"}
+
+        >>> parse_raw_pricing(["€10", "€15", "€20"])
+        {"min": 10.0, "max": 20.0, "currency": "EUR", "details": "€10 | €15 | €20"}
+
+        >>> parse_raw_pricing({"amount": 10, "currency": "EUR"})
+        {"amount": 10, "currency": "EUR"}
+    """
+    if isinstance(pricing, str):
+        return _parse_string_pricing(pricing)
+
+    if isinstance(pricing, list):
+        return _parse_list_pricing(pricing)
+
+    if isinstance(pricing, dict):
+        return normalize_pricing(pricing)
+
+    return {}
+
+
+def _parse_price_token(value: str) -> tuple[float | None, str | None]:
+    match = PRICE_PATTERN.search(value)
+    if not match:
+        return None, None
+    return float(match.group(2)), match.group(1) or None
+
+
+def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:
+    if not pricing_str or not pricing_str.strip():
+        return {}
+
+    amount, currency_symbol = _parse_price_token(pricing_str)
+    if amount is not None:
+        currency = CURRENCY_SYMBOL_MAP.get(
+            currency_symbol or DEFAULT_CURRENCY_SYMBOL,
+            DEFAULT_CURRENCY,
+        )
+        return normalize_pricing(
+            {
+                "amount": amount,
+                "currency": currency,
+                "details": pricing_str.strip(),
+            }
+        )
+
+    return {"details": pricing_str.strip()}
+
+
+def _parse_list_pricing(pricing_list: list[Any]) -> dict[str, Any]:
+    if not pricing_list:
+        return {}
+
+    prices: list[float] = []
+    currency: str | None = None
+
+    for price_str in pricing_list:
+        if not isinstance(price_str, str):
+            continue
+
+        amount, currency_symbol = _parse_price_token(price_str)
+        if amount is not None:
+            prices.append(amount)
+            if currency_symbol and currency is None:
+                currency = CURRENCY_SYMBOL_MAP.get(currency_symbol, DEFAULT_CURRENCY)
+
+    details = " | ".join(str(p) for p in pricing_list if p)
+
+    if not prices:
+        return {"details": details} if details else {}
+
+    final_currency = currency or DEFAULT_CURRENCY
+
+    if len(prices) == 1:
+        result = {
+            "amount": prices[0],
+            "currency": final_currency,
+            "details": details,
+        }
+    else:
+        result = {
+            "min": min(prices),
+            "max": max(prices),
+            "currency": final_currency,
+            "details": details,
+        }
+
+    return normalize_pricing(result)
 
 
 def normalize_pricing(pricing: Any) -> dict[str, Any]:

@@ -1,23 +1,41 @@
-FROM python:3.11-slim
+# Frontend Service - FastAPI + SolidJS SPA
+# Inherits from shared base image for consistency and faster builds
+#
+# Build: docker buildx build -f deploy/Dockerfile.frontend .
+# Requires: Base image must be built first (./deploy/base.sh)
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+FROM gcr.io/localpulse-469114/base:python-3.11
 
-WORKDIR /app
-
+# Install frontend-specific Python dependencies
+# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, etc.)
 COPY apps/frontend/requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir \
+    # Only install what's NOT in base image
+    python-multipart>=0.0.6 \
+    jinja2>=3.1.2 \
+    supabase>=2.26.0 \
+    requests>=2.31.0 \
+    Pillow>=10.0.0 \
+    bleach>=6.0.0
 
+# Copy application code (selective - only what frontend needs)
 COPY apps/__init__.py ./apps/__init__.py
 COPY apps/shared/ ./apps/shared/
-COPY apps/frontend/ ./apps/frontend/
-# Copy enrichment modules needed by edit routes (GooglePlacesExtractor)
+
+# Copy enrichment modules needed by edit routes (GooglePlacesExtractor, SpotifyExtractor)
+# TODO: Refactor to move shared extractors to apps/shared/extractors/ to remove this coupling
 COPY apps/enrichment/__init__.py ./apps/enrichment/__init__.py
 COPY apps/enrichment/extractors/ ./apps/enrichment/extractors/
 COPY apps/enrichment/utils/ ./apps/enrichment/utils/
 
+# Copy frontend application
+COPY apps/frontend/ ./apps/frontend/
+
+# Ensure correct ownership (base image creates appuser)
+USER root
+RUN chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8080
 
 CMD ["python", "-m", "uvicorn", "apps.frontend.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]
-

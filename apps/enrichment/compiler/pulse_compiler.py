@@ -18,30 +18,95 @@ Design Decisions:
     - Output is raw Markdown that the frontend interpreter renders
 """
 
-import json
 import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import asyncpg
 
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
-from apps.enrichment.config import WorkerConfig
+from apps.enrichment.config import COMPILER_TEMPERATURE, WorkerConfig
 from apps.enrichment.core.openrouter import OpenRouterClient
+from apps.enrichment.repositories.compiler_repository import CompilerRepository
+from apps.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 
-# Compiler uses config.text_model (default: google/gemini-3-flash-preview)
-COMPILER_TEMPERATURE = 0.3
-
-# Load prompt from file
+# Default prompt path
 PROMPT_PATH = Path(__file__).parent / "prompts" / "compiler_agent_prompt.md"
 
 
+class PromptLoader:
+    """
+    Handles loading prompts from filesystem.
+
+    Single responsibility: file I/O for prompt loading.
+    """
+
+    def __init__(self, prompt_path: Path = PROMPT_PATH):
+        """
+        Initialize the prompt loader.
+
+        @param prompt_path: Path to the compiler prompt file
+        @type prompt_path: Path
+        """
+        self.prompt_path = prompt_path
+
+    def load(self) -> str:
+        """
+        Load compiler prompt from file.
+
+        @return: Compiler system prompt
+        @rtype: str
+        @raises FileNotFoundError: If prompt file doesn't exist
+        """
+        if not self.prompt_path.exists():
+            raise FileNotFoundError(f"Compiler prompt not found: {self.prompt_path}")
+
+        return self.prompt_path.read_text(encoding="utf-8")
+
+
+class OutputCleaner:
+    """
+    Handles cleaning LLM output by removing code fences and extra whitespace.
+
+    Single responsibility: text processing for output cleaning.
+    """
+
+    def clean(self, output: str) -> str:
+        """
+        Clean LLM output by removing code fences and extra whitespace.
+
+        Only removes code fences if BOTH opening and closing fences are present.
+        This prevents corrupting valid markdown that legitimately ends with a code block.
+
+        Handles edge cases where LLM returns only code fences without content:
+        - "```" -> ""
+        - "```markdown```" -> ""
+        - "```\\n```" -> ""
+
+        @param output: Raw LLM output
+        @type output: str
+        @return: Cleaned Pulse Script
+        @rtype: str
+        """
+        output = output.strip()
+
+        # Only remove code fences if BOTH opening and closing are present
+        # This prevents corrupting valid markdown that legitimately ends with a code block
+        if output.startswith("```") and output.endswith("```"):
+            # Find the end of the first line (language tag like ```markdown)
+            first_newline = output.find("\n")
+            # Remove opening fence (including language tag) and closing fence if newline found
+            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
+            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
+
+        return output.strip()
+
+
 @dataclass
-class CompilationResult:
+class CompilationResult(PosterResultBase):
     """
     Result container for Pulse Script compilation.
 
@@ -52,11 +117,51 @@ class CompilationResult:
     @param error: Error message if failed
     """
 
-    success: bool
-    poster_id: str
-    pulse_script: Optional[str] = None
-    processing_time: float = 0.0
-    error: Optional[str] = None
+    pulse_script: str | None = None
+
+    @classmethod
+    def create_success(
+        cls,
+        poster_id: str,
+        pulse_script: str,
+        processing_time: float,
+    ) -> "CompilationResult":
+        """
+        Factory method for successful compilation result.
+
+        @param poster_id: UUID of compiled poster
+        @param pulse_script: Generated Pulse Script markdown
+        @param processing_time: Total processing time in seconds
+        @return: CompilationResult with success=True
+        """
+        return cls(
+            success=True,
+            poster_id=poster_id,
+            pulse_script=pulse_script,
+            processing_time=processing_time,
+        )
+
+    @classmethod
+    def create_failure(
+        cls,
+        poster_id: str,
+        error: str,
+        processing_time: float,
+    ) -> "CompilationResult":
+        """
+        Factory method for failed compilation result.
+
+        @param poster_id: UUID of compiled poster
+        @param error: Error message describing the failure
+        @param processing_time: Total processing time in seconds
+        @return: CompilationResult with success=False
+        """
+        return cls(
+            success=False,
+            poster_id=poster_id,
+            error=error,
+            processing_time=processing_time,
+        )
 
 
 class PulseScriptCompiler:
@@ -65,9 +170,20 @@ class PulseScriptCompiler:
 
     This is Stage 3 of the enrichment pipeline, producing the final
     human-readable event pages from enriched context documents.
+
+    Orchestrates: PromptLoader, OutputCleaner, LLM client, and repository.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, config: WorkerConfig):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        config: WorkerConfig,
+        *,
+        repository: CompilerRepository | None = None,
+        llm_client: OpenRouterClient | None = None,
+        prompt_loader: PromptLoader | None = None,
+        output_cleaner: OutputCleaner | None = None,
+    ):
         """
         Initialize Pulse Script compiler.
 
@@ -75,42 +191,41 @@ class PulseScriptCompiler:
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
+        @param repository: Optional compiler repository (injected for testing)
+        @type repository: CompilerRepository | None
+        @param llm_client: Optional LLM client (injected for testing)
+        @type llm_client: OpenRouterClient | None
+        @param prompt_loader: Optional prompt loader (injected for testing)
+        @type prompt_loader: PromptLoader | None
+        @param output_cleaner: Optional output cleaner (injected for testing)
+        @type output_cleaner: OutputCleaner | None
         """
         self.db_pool = db_pool
         self.config = config
 
-        # Initialize LLM client with text model from config
-        self.openrouter_client = OpenRouterClient(
+        # Use injected dependencies or create defaults
+        self.repository = repository or CompilerRepository(db_pool)
+        self.openrouter_client = llm_client or OpenRouterClient(
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )
+        self._prompt_loader = prompt_loader or PromptLoader()
+        self._output_cleaner = output_cleaner or OutputCleaner()
 
         # Load compiler prompt
-        self.system_prompt = self._load_prompt()
+        self.system_prompt = self._prompt_loader.load()
 
         logger.info("🎨 Pulse Script Compiler initialized")
         logger.info(f"   Model: {config.text_model}")
         logger.info(f"   Prompt: {len(self.system_prompt)} chars")
-
-    def _load_prompt(self) -> str:
-        """
-        Load compiler prompt from file.
-
-        @return: Compiler system prompt
-        @rtype: str
-        """
-        if not PROMPT_PATH.exists():
-            raise FileNotFoundError(f"Compiler prompt not found: {PROMPT_PATH}")
-
-        return PROMPT_PATH.read_text(encoding="utf-8")
 
     async def compile(
         self,
         poster_id: str,
         *,
         force: bool = False,
-        poster_id_for_tracking: Optional[str] = None,
-        run_id: Optional[str] = None,
+        poster_id_for_tracking: str | None = None,
+        run_id: str | None = None,
     ) -> CompilationResult:
         """
         Compile a poster's context document into Pulse Script.
@@ -134,21 +249,19 @@ class PulseScriptCompiler:
         try:
             # Check if already compiled (unless force)
             if not force:
-                existing = await self._get_existing_pulse_script(poster_id)
+                existing = await self.repository.get_existing_pulse_script(poster_id)
                 if existing:
                     logger.info("   Already compiled, skipping (use force=True to recompile)")
-                    return CompilationResult(
-                        success=True,
+                    return CompilationResult.create_success(
                         poster_id=poster_id,
                         pulse_script=existing,
                         processing_time=time.time() - start_time,
                     )
 
             # Load context document
-            context_doc = await self._load_context_document(poster_id)
+            context_doc = await self.repository.load_context_document(poster_id)
             if not context_doc:
-                return CompilationResult(
-                    success=False,
+                return CompilationResult.create_failure(
                     poster_id=poster_id,
                     error="No context document found - run enrichment first",
                     processing_time=time.time() - start_time,
@@ -161,7 +274,7 @@ class PulseScriptCompiler:
 
             # Call LLM
             logger.info("   Calling LLM compiler...")
-            pulse_script = self.openrouter_client.generate_text(
+            pulse_script = await self.openrouter_client.generate_text_async(
                 query=full_prompt,
                 temperature=COMPILER_TEMPERATURE,
                 poster_id=tracking_poster_id,
@@ -171,11 +284,10 @@ class PulseScriptCompiler:
 
             # Clean up output (remove any code fences if present)
             # Must clean BEFORE checking for empty - LLM may return only code fences
-            pulse_script = self._clean_output(pulse_script) if pulse_script else ""
+            pulse_script = self._output_cleaner.clean(pulse_script) if pulse_script else ""
 
             if not pulse_script or not pulse_script.strip():
-                return CompilationResult(
-                    success=False,
+                return CompilationResult.create_failure(
                     poster_id=poster_id,
                     error="LLM returned empty response (or only code fences)",
                     processing_time=time.time() - start_time,
@@ -183,15 +295,18 @@ class PulseScriptCompiler:
 
             logger.info(f"   Generated Pulse Script: {len(pulse_script)} chars")
 
-            await self._store_pulse_script(poster_id, pulse_script)
-            await self._store_search_blob(poster_id, pulse_script)
-            await self._update_poster_status(poster_id, "compiled")
+            await self.repository.store_pulse_script(poster_id, pulse_script)
+
+            # Extract and store search blob for event discovery
+            search_blob = extract_search_blob(pulse_script)
+            await self.repository.store_search_blob(poster_id, search_blob)
+
+            await self.repository.update_poster_status(poster_id, "compiled")
 
             processing_time = time.time() - start_time
             logger.info(f"✅ Compilation complete ({processing_time:.2f}s)")
 
-            return CompilationResult(
-                success=True,
+            return CompilationResult.create_success(
                 poster_id=poster_id,
                 pulse_script=pulse_script,
                 processing_time=processing_time,
@@ -199,145 +314,11 @@ class PulseScriptCompiler:
 
         except Exception as e:
             logger.error(f"❌ Compilation failed: {e}", exc_info=True)
-            return CompilationResult(
-                success=False,
+            return CompilationResult.create_failure(
                 poster_id=poster_id,
                 error=str(e),
                 processing_time=time.time() - start_time,
             )
-
-    def _clean_output(self, output: str) -> str:
-        """
-        Clean LLM output by removing code fences and extra whitespace.
-
-        Only removes code fences if BOTH opening and closing fences are present.
-        This prevents corrupting valid markdown that legitimately ends with a code block.
-
-        Handles edge cases where LLM returns only code fences without content:
-        - "```" -> ""
-        - "```markdown```" -> ""
-        - "```\n```" -> ""
-
-        @param output: Raw LLM output
-        @type output: str
-        @return: Cleaned Pulse Script
-        @rtype: str
-        """
-        output = output.strip()
-
-        # Only remove code fences if BOTH opening and closing are present
-        # This prevents corrupting valid markdown that legitimately ends with a code block
-        if output.startswith("```") and output.endswith("```"):
-            # Find the end of the first line (language tag like ```markdown)
-            first_newline = output.find("\n")
-            # Remove opening fence (including language tag) and closing fence if newline found
-            # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
-            output = output[first_newline + 1 : -3] if first_newline > 0 else ""
-
-        return output.strip()
-
-    async def _get_existing_pulse_script(self, poster_id: str) -> Optional[str]:
-        """
-        Check if poster already has compiled Pulse Script.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Existing Pulse Script or None
-        @rtype: Optional[str]
-        """
-        query = """
-            SELECT compiled_pulse_script
-            FROM posters
-            WHERE poster_id = $1 AND compiled_pulse_script IS NOT NULL
-        """
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
-
-        return row["compiled_pulse_script"] if row else None
-
-    async def _load_context_document(self, poster_id: str) -> Optional[str]:
-        """
-        Load context document from vision_analysis.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Context document string or None
-        @rtype: Optional[str]
-        """
-        query = """
-            SELECT context_document
-            FROM vision_analysis
-            WHERE poster_id = $1
-        """
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
-
-        if not row or not row["context_document"]:
-            return None
-
-        return row["context_document"]
-
-    async def _store_pulse_script(self, poster_id: str, pulse_script: str) -> None:
-        """
-        Store compiled Pulse Script to posters table.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param pulse_script: Compiled Pulse Script markdown
-        @type pulse_script: str
-        """
-        query = """
-            UPDATE posters
-            SET compiled_pulse_script = $1,
-                compiled_at = NOW(),
-                updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, pulse_script, poster_id)
-
-        logger.debug(f"Stored Pulse Script for poster_id={poster_id}")
-
-    async def _store_search_blob(self, poster_id: str, pulse_script: str) -> None:
-        search_blob = extract_search_blob(pulse_script)
-        if not search_blob or not search_blob.get("title"):
-            logger.warning(f"Could not extract search_blob for poster_id={poster_id}")
-            return
-
-        query = """
-            UPDATE posters
-            SET search_blob = $1::jsonb, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, json.dumps(search_blob), poster_id)
-
-        logger.info(
-            f"   Stored search_blob: title='{search_blob.get('title')}', city='{search_blob.get('venue_city')}'"
-        )
-
-    async def _update_poster_status(self, poster_id: str, status: str) -> None:
-        """
-        Update poster status in database.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param status: New status value
-        @type status: str
-        """
-        query = """
-            UPDATE posters
-            SET status = $1, updated_at = NOW()
-            WHERE poster_id = $2
-        """
-
-        async with self.db_pool.acquire() as conn:
-            await conn.execute(query, status, poster_id)
-
-        logger.info(f"   Status updated to: {status}")
 
 
 async def compile_context_document(

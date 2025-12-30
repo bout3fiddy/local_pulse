@@ -7,7 +7,7 @@ with proper partial update support to prevent data loss.
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from apps.frontend.repositories.base import PartialUpdateBuilder
 
@@ -24,7 +24,7 @@ class PerformerRepository:
     """
 
     @staticmethod
-    def build_social_media_dict(performer_data: dict[str, Any]) -> Optional[dict[str, Any]]:
+    def build_social_media_dict(performer_data: dict[str, Any]) -> dict[str, Any] | None:
         """
         Build social media dictionary from performer data.
 
@@ -46,7 +46,7 @@ class PerformerRepository:
         return social_media if social_media else None
 
     @staticmethod
-    def build_spotify_dict(performer_data: dict[str, Any]) -> Optional[dict[str, Any]]:
+    def build_spotify_dict(performer_data: dict[str, Any]) -> dict[str, Any] | None:
         """
         Build Spotify dictionary from performer data.
 
@@ -61,7 +61,7 @@ class PerformerRepository:
         return None
 
     @staticmethod
-    async def get_existing_entity(conn, entity_id: Any, poster_id: str) -> Optional[dict[str, Any]]:
+    async def get_existing_entity(conn, entity_id: Any, poster_id: str) -> dict[str, Any] | None:
         """
         Fetch existing entity data for partial updates.
 

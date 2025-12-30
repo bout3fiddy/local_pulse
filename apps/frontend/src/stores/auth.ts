@@ -1,0 +1,188 @@
+/**
+ * Authentication store using SolidJS reactive primitives.
+ *
+ * Provides reactive auth state and actions for sign-in/sign-out.
+ * Uses Supabase for OAuth authentication with Google.
+ */
+
+import { createSignal } from 'solid-js';
+import type { User, Session, AuthChangeEvent } from '@supabase/auth-js';
+import { initSupabase, getSupabase } from '@lib/supabase';
+import { api } from '@lib/api';
+import type { UserProfile, OAuthProvider } from '@/types/auth';
+
+const [user, setUser] = createSignal<User | null>(null);
+const [session, setSession] = createSignal<Session | null>(null);
+const [profile, setProfile] = createSignal<UserProfile | null>(null);
+const [loading, setLoading] = createSignal(true);
+const [initialized, setInitialized] = createSignal(false);
+const [error, setError] = createSignal<string | null>(null);
+
+/**
+ * Fetch user profile from the backend.
+ */
+async function fetchProfile(): Promise<UserProfile | null> {
+  const currentSession = session();
+  if (!currentSession) return null;
+
+  try {
+    return await api.get<UserProfile>('/users/me', {
+      headers: {
+        Authorization: `Bearer ${currentSession.access_token}`,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Handle auth state changes from Supabase.
+ */
+function handleAuthChange(event: AuthChangeEvent, newSession: Session | null): void {
+  setSession(newSession);
+  setUser(newSession?.user ?? null);
+
+  if (newSession) {
+    fetchProfile().then(setProfile);
+  } else {
+    setProfile(null);
+  }
+
+  if (event === 'SIGNED_OUT') {
+    setError(null);
+  }
+}
+
+/**
+ * Initialize authentication.
+ * Sets up Supabase client and auth state listener.
+ *
+ * @returns Cleanup function
+ */
+export async function initAuth(): Promise<() => void> {
+  if (initialized()) {
+    return () => {};
+  }
+
+  setLoading(true);
+  setError(null);
+
+  try {
+    const supabase = await initSupabase();
+
+    const { data: { session: currentSession } } = await supabase.auth.getSession();
+    setSession(currentSession);
+    setUser(currentSession?.user ?? null);
+
+    if (currentSession) {
+      const userProfile = await fetchProfile();
+      setProfile(userProfile);
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthChange);
+
+    setInitialized(true);
+    setLoading(false);
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to initialize auth';
+    setError(message);
+    setLoading(false);
+    setInitialized(true);
+    return () => {};
+  }
+}
+
+/**
+ * Sign in with an OAuth provider.
+ *
+ * @param provider - OAuth provider (currently only 'google')
+ */
+export async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) {
+    setError('Auth not initialized');
+    return;
+  }
+
+  setLoading(true);
+  setError(null);
+
+  try {
+    const { error: authError } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (authError) {
+      throw authError;
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Sign in failed';
+    setError(message);
+    setLoading(false);
+  }
+}
+
+/**
+ * Sign out the current user.
+ */
+export async function signOut(): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) {
+    return;
+  }
+
+  setLoading(true);
+  setError(null);
+
+  try {
+    const { error: authError } = await supabase.auth.signOut();
+    if (authError) {
+      throw authError;
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Sign out failed';
+    setError(message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+/**
+ * Get current auth state as a reactive object.
+ */
+export function useAuth(): {
+  user: typeof user;
+  session: typeof session;
+  profile: typeof profile;
+  loading: typeof loading;
+  initialized: typeof initialized;
+  error: typeof error;
+  isAuthenticated: () => boolean;
+} {
+  return {
+    user,
+    session,
+    profile,
+    loading,
+    initialized,
+    error,
+    isAuthenticated: () => !!user(),
+  };
+}
+
+/**
+ * Get access token for API requests.
+ *
+ * @returns Access token or null if not authenticated
+ */
+export function getAccessToken(): string | null {
+  return session()?.access_token ?? null;
+}

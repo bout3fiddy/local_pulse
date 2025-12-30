@@ -179,4 +179,3 @@ poetry run ruff check . --select=PLR2004
 poetry run ruff check . --select=FBT001,FBT002,FBT003
 poetry run ruff check . --select=B904
 ```
-

@@ -1,15 +1,40 @@
-"""Supabase auth dependency for FastAPI."""
+"""Authentication utilities for FastAPI services."""
 
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import Header, HTTPException
 
 logger = logging.getLogger(__name__)
 
 
+def get_gcp_identity_token(audience: str) -> str | None:
+    """
+    Get Google Cloud identity token for service-to-service authentication.
+
+    Used for authenticated calls between Cloud Run services.
+    Returns None in local development (services are unauthenticated locally).
+
+    @param audience: Target service URL (e.g., model service URL)
+    @return: Identity token or None if not in Cloud Run
+    """
+    try:
+        import google.auth.transport.requests
+        from google.auth import default
+        from google.oauth2 import id_token
+
+        credentials, _ = default()
+        request = google.auth.transport.requests.Request()
+
+        token = id_token.fetch_id_token(request, audience)
+        return token
+    except Exception as e:
+        logger.debug(f"Could not get identity token (expected in local dev): {e}")
+        return None
+
+
 async def get_current_user(
-    authorization: Optional[str] = Header(None, alias="Authorization"),
+    authorization: str | None = Header(None, alias="Authorization"),
 ) -> dict[str, Any]:
     """
     Verify user authentication via Supabase JWT.
@@ -54,8 +79,8 @@ async def get_current_user(
 
 
 async def get_optional_user(
-    authorization: Optional[str] = Header(None, alias="Authorization"),
-) -> Optional[dict[str, Any]]:
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> dict[str, Any] | None:
     """
     Return user if authenticated, None otherwise (no error).
 

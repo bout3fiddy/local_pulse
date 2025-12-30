@@ -1,7 +1,7 @@
 -- Diagnose venue resolution issue for poster 86fc06c2-b9cc-4052-94d3-cc0204cc7482
 
 -- Check poster metadata
-SELECT 
+SELECT
     poster_id,
     location_hint,
     status,
@@ -10,7 +10,7 @@ FROM posters
 WHERE poster_id = '86fc06c2-b9cc-4052-94d3-cc0204cc7482';
 
 -- Check vision_analysis for extracted entities
-SELECT 
+SELECT
     poster_id,
     jsonb_array_length(extracted_entities) as entity_count,
     jsonb_pretty(extracted_entities) as entities
@@ -18,7 +18,7 @@ FROM vision_analysis
 WHERE poster_id = '86fc06c2-b9cc-4052-94d3-cc0204cc7482';
 
 -- Check if any venue entities exist
-SELECT 
+SELECT
     e.name,
     e.entity_type,
     e.confidence,
@@ -30,7 +30,7 @@ WHERE e.poster_id = '86fc06c2-b9cc-4052-94d3-cc0204cc7482'
 
 -- Compare with working Taalcafe poster (if you know its ID)
 -- Replace 'TAALCAFE_POSTER_ID' with the actual ID
--- SELECT 
+-- SELECT
 --     p.poster_id,
 --     p.location_hint,
 --     e.name as venue_name,

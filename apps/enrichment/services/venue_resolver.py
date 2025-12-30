@@ -1,0 +1,580 @@
+"""
+Venue Resolution Service - Orchestrates venue resolution and storage.
+
+Purpose:
+    Coordinates venue finding, resolution via Google Places, and storage.
+    Acts as the main entry point for venue operations.
+
+Responsibilities:
+    - Orchestrate venue finding via VenueFinder
+    - Resolve venues via Google Places API
+    - Store venue entities to database
+    - Handle caching of Google Places data
+
+Design Principles:
+    - SRP: Orchestration, resolution, and storage (closely coupled operations)
+    - DIP: Accepts GooglePlacesExtractor abstraction
+    - Composition: Uses VenueFinder and VenueNameNormalizer for delegated work
+"""
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+import asyncpg
+
+from apps.enrichment.services.venue_finder import VenueFinder
+from apps.enrichment.services.venue_name_normalizer import VenueNameNormalizer
+
+logger = logging.getLogger(__name__)
+
+
+# Constants for venue resolution
+DEFAULT_VENUE_CONFIDENCE = 0.9
+
+# Generic venue words that shouldn't be used for cache lookups
+GENERIC_VENUE_WORDS = frozenset(
+    {
+        "cafe",
+        "café",
+        "bar",
+        "restaurant",
+        "hotel",
+        "theater",
+        "theatre",
+        "club",
+        "hall",
+        "venue",
+        "pub",
+        "tavern",
+        "lounge",
+        "bistro",
+    }
+)
+
+# Dutch articles to skip when extracting main venue word
+DUTCH_ARTICLES = frozenset({"de", "het", "'t", "een"})
+
+
+@dataclass
+class VenueResolutionResult:
+    """Result of venue resolution attempt."""
+
+    venue_entity: dict[str, Any] | None
+    venue_data: dict[str, Any] | None  # Google Places data
+    source: str  # "vision", "fallback", "cache"
+
+
+class VenueResolver:
+    """
+    Service for resolving and storing venue entities.
+
+    Orchestrates the complete venue resolution flow:
+    1. Find venue entity (delegated to VenueFinder)
+    2. Resolve via Google Places
+    3. Store entity to database
+
+    For venue finding and fallback extraction, delegates to VenueFinder.
+    For name normalization, delegates to VenueNameNormalizer.
+    """
+
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        places_extractor: Any | None = None,
+        finder: VenueFinder | None = None,
+        normalizer: VenueNameNormalizer | None = None,
+    ):
+        """
+        Initialize venue resolver.
+
+        @param db_pool: Database connection pool
+        @param places_extractor: Google Places extractor (optional)
+        @param finder: VenueFinder instance for venue finding (optional, creates default if not provided)
+        @param normalizer: VenueNameNormalizer instance for name normalization (optional, creates default if not provided)
+        """
+        self._db_pool = db_pool
+        self.places_extractor = places_extractor
+        self._finder = finder or VenueFinder()
+        self._normalizer = normalizer or VenueNameNormalizer()
+
+    # =========================================================================
+    # Database Helper Methods - DRY pattern for DB operations
+    # =========================================================================
+
+    async def _execute(self, query: str, *args: Any) -> str:
+        """
+        Execute a query and return status.
+
+        @param query: SQL query with positional parameters
+        @param args: Query parameters
+        @return: Status string from execute
+        """
+        async with self._db_pool.acquire() as conn:
+            return await conn.execute(query, *args)
+
+    async def _fetch_one(self, query: str, *args: Any) -> asyncpg.Record | None:
+        """
+        Fetch a single row from the database.
+
+        @param query: SQL query with positional parameters
+        @param args: Query parameters
+        @return: Single record or None
+        """
+        async with self._db_pool.acquire() as conn:
+            return await conn.fetchrow(query, *args)
+
+    # =========================================================================
+    # Delegated Methods - Forward to VenueFinder
+    # =========================================================================
+
+    def find_venue_entity(
+        self,
+        entities: list[dict[str, Any]],
+        location_hint: str | None = None,
+        poster_text: str | None = None,
+    ) -> dict[str, Any] | None:
+        """
+        Find venue entity from extracted entities.
+
+        Delegates to VenueFinder for the actual finding logic.
+
+        @param entities: List of extracted entities
+        @param location_hint: User-provided location hint for disambiguation
+        @param poster_text: Extracted poster text for validation
+        @return: Venue entity dict or None
+        """
+        return self._finder.find_venue_entity(entities, location_hint, poster_text)
+
+    def extract_venue_from_fallbacks(
+        self,
+        poster_text: str,
+        user_urls: list[str] | None,
+        website_url: str | None,
+        location_hint: str | None,
+    ) -> dict[str, Any] | None:
+        """
+        Fallback venue extraction when vision analysis doesn't find a venue.
+
+        Delegates to VenueFinder for the actual extraction logic.
+
+        @param poster_text: Extracted poster text
+        @param user_urls: List of user-provided URLs
+        @param website_url: QR-detected website URL
+        @param location_hint: User-provided location hint
+        @return: Venue entity dict or None
+        """
+        return self._finder.extract_venue_from_fallbacks(
+            poster_text, user_urls, website_url, location_hint
+        )
+
+    # =========================================================================
+    # Delegated Methods - Forward to VenueNameNormalizer
+    # =========================================================================
+
+    def normalize_venue_name(self, name: str) -> str:
+        """
+        Normalize venue name for comparison.
+
+        Delegates to VenueNameNormalizer.
+
+        @param name: Raw venue name
+        @return: Normalized lowercase venue name
+        """
+        return self._normalizer.normalize_venue_name(name)
+
+    def extract_city_from_place(self, venue_result: dict[str, Any]) -> str | None:
+        """
+        Extract city name from venue result (Google Places).
+
+        Delegates to VenueNameNormalizer.
+
+        @param venue_result: Venue result dict from Google Places
+        @return: City name or None
+        """
+        return self._normalizer.extract_city_from_place(venue_result)
+
+    # =========================================================================
+    # Resolution Methods - Core responsibility
+    # =========================================================================
+
+    async def resolve_venue(
+        self,
+        venue_entity: dict[str, Any],
+        location_hint: str | None,
+        _poster_text: str = "",  # noqa: ARG002 - Reserved for future city extraction
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> dict[str, Any] | None:
+        """
+        Resolve venue via Google Places with dynamic location.
+
+        @param venue_entity: Venue entity from vision extraction
+        @param location_hint: Location hint for disambiguation
+        @param _poster_text: Reserved for future city context extraction
+        @param poster_id: Poster UUID for logging
+        @param run_id: Run UUID for logging
+        @param stage: Stage name for logging
+        @return: Resolved venue data or None
+        """
+        if not self.places_extractor:
+            return None
+
+        query = venue_entity["name"]
+
+        # Add location context for better disambiguation
+        if location_hint:
+            query = f"{venue_entity['name']} {location_hint}"
+            logger.debug(f"   Using location context in query: {location_hint}")
+
+        try:
+            results = await self.places_extractor.search_places(
+                query,
+                max_results=1,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+            if results and len(results) > 0:
+                place = results[0]
+                place_name = self._get_place_name(place)
+                logger.info(
+                    f"✅ Venue resolved via Google Places: '{venue_entity['name']}' → '{place_name}'"
+                )
+                return self._build_venue_result(place, venue_entity)
+        except Exception as e:
+            logger.warning(f"⚠️  Venue resolution failed for '{venue_entity['name']}': {e}")
+
+        return None
+
+    async def resolve_venue_with_fallback(
+        self,
+        all_venue_entities: list[dict[str, Any]],
+        location_hint: str | None,
+        poster_text: str,
+        poster_id: str,
+        run_id: str,
+        stage: str,
+    ) -> dict[str, Any] | None:
+        """
+        Try venue resolution with fallback to alternatives if primary fails.
+
+        Sorts venues by importance_score and tries each until one succeeds.
+
+        @param all_venue_entities: All venue entities from vision extraction
+        @param location_hint: Location hint for disambiguation
+        @param poster_text: Extracted poster text for validation
+        @param poster_id: Poster UUID for logging
+        @param run_id: Run UUID for logging
+        @param stage: Stage name for logging
+        @return: Resolved venue data or None
+        """
+        if not all_venue_entities:
+            return None
+
+        sorted_venues = sorted(
+            all_venue_entities, key=lambda e: e.get("importance_score", 0), reverse=True
+        )
+
+        logger.info(
+            f"   Trying venue resolution for {len(sorted_venues)} venue candidates "
+            f"(sorted by importance_score)"
+        )
+
+        failure_reasons = []
+        for i, venue_entity in enumerate(sorted_venues, 1):
+            venue_name = venue_entity.get("name", "Unknown")
+            importance_score = venue_entity.get("importance_score", 0)
+            logger.info(
+                f"   [{i}/{len(sorted_venues)}] Trying venue: {venue_name} "
+                f"(importance_score: {importance_score:.2f})"
+            )
+
+            venue_data = await self.resolve_venue(
+                venue_entity, location_hint, poster_text, poster_id, run_id, stage
+            )
+
+            if venue_data:
+                logger.info(f"   ✅ Venue '{venue_name}' resolved successfully")
+                return venue_data
+            else:
+                failure_reasons.append(
+                    f"'{venue_name}' resolution failed (no results from Google Places)"
+                )
+                logger.warning(
+                    f"   ⚠️  Venue '{venue_name}' resolution failed, trying next candidate"
+                )
+
+        failure_summary = "; ".join(failure_reasons) if failure_reasons else "unknown reasons"
+        logger.warning(
+            f"   ⚠️  All {len(sorted_venues)} venue candidate(s) failed resolution. "
+            f"Reasons: {failure_summary}. "
+            f"Location hint: {location_hint or 'none'}."
+        )
+        return None
+
+    # =========================================================================
+    # Storage Methods - Core responsibility
+    # =========================================================================
+
+    async def store_venue_entity(
+        self,
+        poster_id: str,
+        venue_entity: dict[str, Any],
+        venue_data: dict[str, Any] | None,
+    ) -> None:
+        """
+        Store venue as entity for frontend queries.
+
+        @param poster_id: UUID of poster
+        @param venue_entity: Venue entity from vision extraction
+        @param venue_data: Resolved venue data from Google Places (can be None)
+        """
+        venue_name = self._determine_venue_name(venue_entity, venue_data)
+        google_places_json = json.dumps(venue_data) if venue_data else None
+
+        # Clean up existing venue entities before inserting
+        await self._delete_existing_venue_entities(poster_id, venue_name, venue_entity, venue_data)
+
+        # Check for existing entity and update or insert
+        existing = await self._fetch_existing_venue_entity(poster_id, venue_name)
+
+        if existing:
+            await self._update_existing_venue_entity(existing, venue_entity, google_places_json)
+        else:
+            await self._insert_new_venue_entity(
+                poster_id, venue_name, venue_entity, google_places_json
+            )
+
+        self._log_venue_storage(venue_name, venue_data)
+
+    def _determine_venue_name(
+        self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None
+    ) -> str:
+        """Determine the canonical venue name from entity or resolved data."""
+        if venue_data:
+            return venue_data.get("name", venue_entity["name"])
+        return venue_entity["name"]
+
+    async def _delete_existing_venue_entities(
+        self,
+        poster_id: str,
+        venue_name: str,
+        venue_entity: dict[str, Any],
+        venue_data: dict[str, Any] | None,
+    ) -> None:
+        """Delete existing venue entities for this poster to avoid duplicates."""
+        await self._execute(
+            """
+            DELETE FROM entities
+            WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+            """,
+            poster_id,
+            "venue",
+            venue_name,
+        )
+
+        # Also delete by vision name if different from resolved name
+        if venue_data and venue_entity["name"] != venue_name:
+            await self._execute(
+                """
+                DELETE FROM entities
+                WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+                """,
+                poster_id,
+                "venue",
+                venue_entity["name"],
+            )
+
+    async def _fetch_existing_venue_entity(
+        self,
+        poster_id: str,
+        venue_name: str,
+    ) -> asyncpg.Record | None:
+        """Fetch existing venue entity for this poster if it exists."""
+        return await self._fetch_one(
+            """
+            SELECT entity_id, google_places FROM entities
+            WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+            """,
+            poster_id,
+            "venue",
+            venue_name,
+        )
+
+    def _log_venue_storage(self, venue_name: str, venue_data: dict[str, Any] | None) -> None:
+        """Log venue storage result."""
+        if venue_data:
+            logger.info(f"💾 Stored venue entity with Google Places: {venue_name}")
+        else:
+            logger.info(f"💾 Stored venue entity (no Google Places): {venue_name}")
+
+    async def _update_existing_venue_entity(
+        self,
+        existing: asyncpg.Record,
+        venue_entity: dict[str, Any],
+        google_places_json: str | None,
+    ) -> None:
+        """Update existing venue entity."""
+        if google_places_json or existing["google_places"] is None:
+            await self._execute(
+                """
+                UPDATE entities SET
+                    confidence = $1,
+                    google_places = COALESCE($2::jsonb, google_places),
+                    enriched_at = NOW(),
+                    updated_at = NOW()
+                WHERE entity_id = $3
+                """,
+                venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
+                google_places_json,
+                existing["entity_id"],
+            )
+        else:
+            await self._execute(
+                """
+                UPDATE entities SET
+                    confidence = $1,
+                    updated_at = NOW()
+                WHERE entity_id = $2
+                """,
+                venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
+                existing["entity_id"],
+            )
+
+    async def _insert_new_venue_entity(
+        self,
+        poster_id: str,
+        venue_name: str,
+        venue_entity: dict[str, Any],
+        google_places_json: str | None,
+    ) -> None:
+        """Insert new venue entity with optional cache reuse."""
+        # Check for cached Google Places data from other posters
+        final_google_places = await self._get_cached_google_places(venue_name, google_places_json)
+
+        await self._execute(
+            """
+            INSERT INTO entities (
+                poster_id, name, entity_type, confidence,
+                google_places, enriched_at
+            ) VALUES ($1, $2, $3, $4, $5, NOW())
+            """,
+            poster_id,
+            venue_name,
+            "venue",
+            venue_entity.get("confidence", DEFAULT_VENUE_CONFIDENCE),
+            final_google_places,
+        )
+
+    async def _get_cached_google_places(
+        self,
+        venue_name: str,
+        google_places_json: str | None,
+    ) -> str | None:
+        """
+        Get cached Google Places data from other posters if available.
+
+        Uses first-word matching for fuzzy venue name matching.
+        """
+        venue_words = venue_name.lower().split()
+        first_word = venue_words[0] if venue_words else venue_name.lower()
+
+        # Skip common articles to get the actual venue name
+        if first_word in DUTCH_ARTICLES:
+            first_word = venue_words[1] if len(venue_words) > 1 else first_word
+
+        # Skip cache lookup for generic venue terms
+        if first_word.lower() in GENERIC_VENUE_WORDS:
+            logger.debug(
+                f"⚠️  Skipping first-word cache lookup for generic venue term: '{first_word}'"
+            )
+            return google_places_json
+
+        # Look for cached venue where name starts with same first word
+        cached_venue = await self._fetch_one(
+            """
+            SELECT google_places FROM entities
+            WHERE entity_type = $1
+              AND google_places IS NOT NULL
+              AND (
+                  LOWER(name) LIKE $2 || ' %'
+                  OR LOWER(name) = $2
+              )
+            ORDER BY enriched_at DESC
+            LIMIT 1
+            """,
+            "venue",
+            first_word,
+        )
+
+        if cached_venue and cached_venue["google_places"]:
+            cached_data = cached_venue["google_places"]
+            final = json.dumps(cached_data) if isinstance(cached_data, dict) else cached_data
+            logger.info(
+                f"📋 Reusing cached Google Places data for venue '{venue_name}' "
+                f"(matched on first word: '{first_word}')"
+            )
+            return final
+
+        return google_places_json
+
+    # =========================================================================
+    # Helper Methods
+    # =========================================================================
+
+    def _get_place_name(self, place: dict[str, Any]) -> str:
+        """Extract display name from Google Places result."""
+        display_name = place.get("displayName", {})
+        if isinstance(display_name, dict):
+            return display_name.get("text", "") or place.get("name", "")
+        return str(display_name) or place.get("name", "")
+
+    def _build_venue_result(
+        self, place: dict[str, Any], venue_entity: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Build venue result dict from Google Places data."""
+        display_name = place.get("displayName", {})
+        if isinstance(display_name, dict):
+            name = display_name.get("text", venue_entity["name"])
+        else:
+            name = str(display_name) or venue_entity["name"]
+
+        return {
+            "name": name,
+            "address": place.get("address") or place.get("formattedAddress"),
+            "rating": place.get("rating"),
+            "google_maps_uri": place.get("googleMapsUri") or place.get("google_maps_uri"),
+            "phone": place.get("internationalPhoneNumber") or place.get("phone_international"),
+            "website": place.get("websiteUri") or place.get("website"),
+            "addressComponents": place.get("addressComponents", [])
+            or place.get("address_components", []),
+            "editorial_summary": (
+                place.get("editorialSummary", {}).get("text", "")
+                if isinstance(place.get("editorialSummary"), dict)
+                else (place.get("editorial_summary") or "")
+            ),
+            "user_rating_count": place.get("userRatingCount") or place.get("user_rating_count"),
+        }
+
+    # =========================================================================
+    # Deprecated Methods - Kept for backward compatibility
+    # =========================================================================
+
+    def _validate_venue_prominence(
+        self,
+        venue_entity: dict[str, Any],
+        poster_text: str,
+        all_venue_entities: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        """
+        Validate that extracted venue appears prominently in poster text.
+
+        DEPRECATED: Use VenueFinder._validate_venue_prominence instead.
+        This method is kept for backward compatibility with existing tests.
+        """
+        return self._finder._validate_venue_prominence(
+            venue_entity, poster_text, all_venue_entities
+        )
