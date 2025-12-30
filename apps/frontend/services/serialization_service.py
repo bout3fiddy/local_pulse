@@ -1,13 +1,13 @@
 """
 Serialization Service - JSON serialization helpers for API responses.
 
-Pure functions for converting domain objects (Entity, Venue, VisionContext)
+Pure functions for converting domain objects (Entity, Venue)
 to JSON-serializable dictionaries.
 """
 
 from typing import Any
 
-__all__ = ["entity_to_dict", "venue_to_dict", "vision_context_to_dict"]
+__all__ = ["entity_to_dict", "venue_to_dict"]
 
 
 def entity_to_dict(entity: Any) -> dict[str, Any]:
@@ -64,29 +64,4 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
         }
         if gp
         else None,
-    }
-
-
-def vision_context_to_dict(vc: Any) -> dict[str, Any] | None:
-    """
-    Convert VisionContext to dict.
-
-    @type vc: Optional[VisionContext]
-    @param vc: Vision context object or None
-
-    @rtype: Optional[dict[str, Any]]
-    @return: JSON-serializable dictionary or None
-    """
-    if not vc:
-        return None
-    return {
-        "event_type": vc.event_type,
-        "overall_theme": vc.overall_theme,
-        "visual_style": vc.visual_style,
-        "atmosphere_tags": vc.atmosphere_tags,
-        "audience_tags": vc.audience_tags,
-        "genre_hints": vc.genre_hints,
-        "movement_tags": vc.movement_tags,
-        "art_style_tags": vc.art_style_tags,
-        "notable_clues": vc.notable_clues,
     }

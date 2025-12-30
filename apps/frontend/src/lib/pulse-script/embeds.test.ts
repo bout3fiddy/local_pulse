@@ -1,0 +1,123 @@
+import { describe, it, expect } from 'vitest';
+import { buildSpotifyEmbedUrl, detectEmbed, EMBED_PATTERNS } from './embeds';
+
+describe('buildSpotifyEmbedUrl', () => {
+  it('returns embed URL for artist link', () => {
+    const url = 'https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBe('https://open.spotify.com/embed/artist/0k17h0D3J5VfsdmQ1iZtE9?utm_source=generator&theme=0');
+  });
+
+  it('returns embed URL for track link', () => {
+    const url = 'https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBe('https://open.spotify.com/embed/track/4cOdK2wGLETKBW3PvgPWqT?utm_source=generator&theme=0');
+  });
+
+  it('returns embed URL for album link', () => {
+    const url = 'https://open.spotify.com/album/5Z9iiGl2FcIfa3BMiv6OIw';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBe('https://open.spotify.com/embed/album/5Z9iiGl2FcIfa3BMiv6OIw?utm_source=generator&theme=0');
+  });
+
+  it('returns embed URL for playlist link', () => {
+    const url = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBe('https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M?utm_source=generator&theme=0');
+  });
+
+  it('handles URLs without https://', () => {
+    const url = 'open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBe('https://open.spotify.com/embed/artist/0k17h0D3J5VfsdmQ1iZtE9?utm_source=generator&theme=0');
+  });
+
+  it('supports dark theme parameter', () => {
+    const url = 'https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9';
+    const result = buildSpotifyEmbedUrl(url, '1');
+
+    expect(result).toBe('https://open.spotify.com/embed/artist/0k17h0D3J5VfsdmQ1iZtE9?utm_source=generator&theme=1');
+  });
+
+  it('returns null for invalid Spotify URL', () => {
+    const url = 'https://youtube.com/watch?v=abc123';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBeNull();
+  });
+
+  it('returns null for malformed Spotify URL', () => {
+    const url = 'https://open.spotify.com/invalid/123';
+    const result = buildSpotifyEmbedUrl(url);
+
+    expect(result).toBeNull();
+  });
+
+  it('returns null for empty string', () => {
+    const result = buildSpotifyEmbedUrl('');
+
+    expect(result).toBeNull();
+  });
+});
+
+describe('detectEmbed', () => {
+  it('detects Spotify artist URL', () => {
+    const result = detectEmbed('https://open.spotify.com/artist/0k17h0D3J5VfsdmQ1iZtE9');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('spotify');
+  });
+
+  it('detects YouTube URL', () => {
+    const result = detectEmbed('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('youtube');
+  });
+
+  it('detects YouTube short URL', () => {
+    const result = detectEmbed('https://youtu.be/dQw4w9WgXcQ');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('youtube');
+  });
+
+  it('detects SoundCloud URL', () => {
+    const result = detectEmbed('https://soundcloud.com/artist-name/track-name');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('soundcloud');
+  });
+
+  it('detects Bandcamp URL', () => {
+    const result = detectEmbed('https://artist.bandcamp.com');
+
+    expect(result).not.toBeNull();
+    expect(result?.type).toBe('bandcamp');
+  });
+
+  it('returns null for non-embed URL', () => {
+    const result = detectEmbed('https://example.com/page');
+
+    expect(result).toBeNull();
+  });
+});
+
+describe('EMBED_PATTERNS', () => {
+  it('spotify pattern matches valid URLs', () => {
+    expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/artist/abc123')).toBe(true);
+    expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/track/abc123')).toBe(true);
+    expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/album/abc123')).toBe(true);
+    expect(EMBED_PATTERNS.spotify.test('https://open.spotify.com/playlist/abc123')).toBe(true);
+  });
+
+  it('youtube pattern matches valid URLs', () => {
+    expect(EMBED_PATTERNS.youtube.test('https://www.youtube.com/watch?v=abc123')).toBe(true);
+    expect(EMBED_PATTERNS.youtube.test('https://youtu.be/abc123')).toBe(true);
+  });
+});

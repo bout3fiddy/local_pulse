@@ -3,6 +3,7 @@ import { PostgrestClient } from '@supabase/postgrest-js';
 import { StorageClient } from '@supabase/storage-js';
 import type { AuthConfig } from '@/types/auth';
 import { api } from './api';
+import { addPreconnect } from '@/utils/resourceHints';
 
 export interface SupabaseLiteClient {
   auth: GoTrueClient;
@@ -32,6 +33,8 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
     if (!config.supabase_url || !config.supabase_anon_key) {
       throw new Error('Invalid auth configuration: missing Supabase credentials');
     }
+
+    addPreconnect(config.supabase_url);
 
     const headers = {
       apikey: config.supabase_anon_key,
