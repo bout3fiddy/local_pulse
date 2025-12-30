@@ -44,7 +44,7 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      "cd apps/frontend && python -m uvicorn main:app --host 0.0.0.0 --port 8000",
+      "cd apps/frontend && uv run python -m uvicorn main:app --host 0.0.0.0 --port 8000",
     url: "http://localhost:8000",
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
