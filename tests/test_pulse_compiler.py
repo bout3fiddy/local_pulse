@@ -79,7 +79,7 @@ def mock_repository() -> MagicMock:
 def mock_llm_client() -> MagicMock:
     """Mock LLM client that returns valid Pulse Script."""
     client = MagicMock()
-    client.generate_text = MagicMock(return_value="# Event Title\n\nCompiled event content.")
+    client.generate_text_async = AsyncMock(return_value="# Event Title\n\nCompiled event content.")
     return client
 
 
@@ -335,7 +335,7 @@ class TestPulseScriptCompilerCompile:
         assert result.success is True
         assert result.pulse_script == existing_script
         # LLM should not be called
-        mock_llm_client.generate_text.assert_not_called()
+        mock_llm_client.generate_text_async.assert_not_called()
         # Storage should not be called again
         mock_repository.store_pulse_script.assert_not_called()
 
@@ -349,13 +349,13 @@ class TestPulseScriptCompilerCompile:
         """Compile should recompile when force=True even if already compiled."""
         existing_script = "# Already Compiled Script"
         mock_repository.get_existing_pulse_script.return_value = existing_script
-        mock_llm_client.generate_text.return_value = "# Newly Compiled Script"
+        mock_llm_client.generate_text_async.return_value = "# Newly Compiled Script"
 
         result = await compiler.compile("test-poster-123", force=True)
 
         assert result.success is True
         # LLM should be called for recompilation
-        mock_llm_client.generate_text.assert_called_once()
+        mock_llm_client.generate_text_async.assert_called_once()
         # Storage should be called with new script
         mock_repository.store_pulse_script.assert_called_once()
 
@@ -373,7 +373,7 @@ class TestPulseScriptCompilerCompile:
 
         assert result.success is False
         assert result.error == "No context document found - run enrichment first"
-        mock_llm_client.generate_text.assert_not_called()
+        mock_llm_client.generate_text_async.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_compile_empty_llm_response_returns_failure(
@@ -384,7 +384,7 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if LLM returns empty response."""
-        mock_llm_client.generate_text.return_value = ""
+        mock_llm_client.generate_text_async.return_value = ""
         mock_output_cleaner.clean.return_value = ""
 
         result = await compiler.compile("test-poster-123")
@@ -400,7 +400,7 @@ class TestPulseScriptCompilerCompile:
         mock_llm_client: MagicMock,
     ) -> None:
         """Compile should handle and report LLM exceptions."""
-        mock_llm_client.generate_text.side_effect = RuntimeError("LLM API error")
+        mock_llm_client.generate_text_async.side_effect = RuntimeError("LLM API error")
 
         result = await compiler.compile("test-poster-123")
 
@@ -415,7 +415,7 @@ class TestPulseScriptCompilerCompile:
         mock_llm_client: MagicMock,
     ) -> None:
         """Compile should store search blob after successful compilation."""
-        mock_llm_client.generate_text.return_value = "# Test Event\n\nEvent content."
+        mock_llm_client.generate_text_async.return_value = "# Test Event\n\nEvent content."
 
         with patch(
             "apps.enrichment.compiler.pulse_compiler.extract_search_blob",
@@ -439,8 +439,8 @@ class TestPulseScriptCompilerCompile:
             run_id="run-456",
         )
 
-        mock_llm_client.generate_text.assert_called_once()
-        call_kwargs = mock_llm_client.generate_text.call_args[1]
+        mock_llm_client.generate_text_async.assert_called_once()
+        call_kwargs = mock_llm_client.generate_text_async.call_args[1]
         assert call_kwargs["poster_id"] == "tracking-id"
         assert call_kwargs["run_id"] == "run-456"
         assert call_kwargs["stage"] == "compile"
@@ -454,7 +454,7 @@ class TestPulseScriptCompilerCompile:
     ) -> None:
         """Compile should use output cleaner on LLM response."""
         raw_output = "```markdown\n# Clean Me\n```"
-        mock_llm_client.generate_text.return_value = raw_output
+        mock_llm_client.generate_text_async.return_value = raw_output
         mock_output_cleaner.clean.return_value = "# Clean Me"
 
         await compiler.compile("test-poster-123")
@@ -469,7 +469,7 @@ class TestPulseScriptCompilerCompile:
         mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if cleaned output is only whitespace."""
-        mock_llm_client.generate_text.return_value = "   \n\n   "
+        mock_llm_client.generate_text_async.return_value = "   \n\n   "
         mock_output_cleaner.clean.return_value = "   \n\n   "
 
         result = await compiler.compile("test-poster-123")
