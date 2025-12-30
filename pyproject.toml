@@ -206,6 +206,7 @@ known-first-party = ["apps"]
 "__init__.py" = ["F401"]
 "apps/**/contracts/*.py" = ["F401"]
 "scripts/**/*.py" = ["E402"]
+"apps/ingestion/core/supabase_storage.py" = ["I001"]  # CI/local ruff discrepancy
 
 # Vulture configuration
 [tool.vulture]
