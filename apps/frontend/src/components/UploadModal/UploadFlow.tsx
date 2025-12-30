@@ -16,6 +16,8 @@ interface UploadFlowProps {
   onSkipCrop: () => void;
   onChangeImage: () => void;
   onDraftSaved: () => void;
+  onDraftRemoved: (draftId: string) => void;
+  onViewPoster: () => void;
   draftId: string | null;
 }
 
@@ -65,10 +67,14 @@ function UploadFlow(props: UploadFlowProps) {
             />
           </Match>
           <Match when={props.step === 'progress'}>
-            <StepProgress {...stepProps()} draftId={props.draftId} />
+            <StepProgress
+              {...stepProps()}
+              draftId={props.draftId}
+              onDraftRemoved={props.onDraftRemoved}
+            />
           </Match>
           <Match when={props.step === 'success'}>
-            <StepSuccess {...stepProps()} />
+            <StepSuccess {...stepProps()} onViewPoster={props.onViewPoster} />
           </Match>
         </Switch>
       </div>

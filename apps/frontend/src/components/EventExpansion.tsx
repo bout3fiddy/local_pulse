@@ -1,5 +1,5 @@
 import { Show, For, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@/types/event';
 import { fetchEventDetail, checkCanEdit } from '@/lib/api';
 import { formatCompactDate, formatTime2Digit } from '@/utils/date';
 import { getDisplayLocation, getEventType, createEventSlug, stripTitleFromMarkdown } from '@/utils/event';
@@ -11,6 +11,7 @@ import { DateBadge, Button, Spinner } from '@/components/ui';
 interface EventExpansionProps {
   event: EventSummary;
   onClose: () => void;
+  detail?: EventDetail | null;
 }
 
 function EventExpansion(props: EventExpansionProps) {
@@ -19,9 +20,11 @@ function EventExpansion(props: EventExpansionProps) {
   const [canEdit, setCanEdit] = createSignal(false);
 
   const [eventDetail] = createResource(
-    () => props.event.poster_id,
-    fetchEventDetail
+    () => (props.detail ? null : props.event.poster_id),
+    async (posterId) => (posterId ? fetchEventDetail(posterId) : null)
   );
+  const resolvedDetail = createMemo(() => props.detail ?? eventDetail());
+  const detailLoading = createMemo(() => !props.detail && eventDetail.loading);
 
   createEffect(() => {
     if (isAuthenticated() && props.event.poster_id) {
@@ -73,9 +76,17 @@ function EventExpansion(props: EventExpansionProps) {
   };
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
+  const resolvedTitle = createMemo(() => resolvedDetail()?.event.title ?? props.event.title);
+  const resolvedPosterUrl = createMemo(() => resolvedDetail()?.poster_url ?? props.event.poster_url);
+  const resolvedEventDatetime = createMemo(
+    () => resolvedDetail()?.event.event_datetime ?? props.event.event_datetime
+  );
+  const resolvedEventDatetimes = createMemo(
+    () => resolvedDetail()?.event.event_datetimes ?? props.event.event_datetimes
+  );
 
   const genreTags = createMemo(() => {
-    const detail = eventDetail();
+    const detail = resolvedDetail();
     if (!detail) return [];
 
     const tags: string[] = [];
@@ -87,7 +98,7 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   const moodTags = createMemo(() => {
-    const detail = eventDetail();
+    const detail = resolvedDetail();
     if (!detail) return [];
 
     const tags: string[] = [];
@@ -99,7 +110,7 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   const eventType = createMemo(() => {
-    const detail = eventDetail();
+    const detail = resolvedDetail();
     return detail?.vision_context?.event_type ??
            detail?.event.overall_theme ??
            getEventType(props.event);
@@ -124,14 +135,14 @@ function EventExpansion(props: EventExpansionProps) {
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
               <img
-                src={props.event.poster_url}
-                alt={props.event.title}
+                src={resolvedPosterUrl()}
+                alt={resolvedTitle()}
                 class="w-full h-full object-cover"
               />
 
               <DateBadge
-                datetime={props.event.event_datetime}
-                datetimes={props.event.event_datetimes}
+                datetime={resolvedEventDatetime()}
+                datetimes={resolvedEventDatetimes()}
               />
 
               <Show when={displayLocation()}>
@@ -144,7 +155,7 @@ function EventExpansion(props: EventExpansionProps) {
 
           <div class="flex flex-col p-8 overflow-y-auto max-h-[90vh]">
             <Show
-              when={!eventDetail.loading && eventDetail()}
+              when={!detailLoading() && resolvedDetail()}
               fallback={
                 <div class="flex flex-col items-center justify-center py-20 gap-4">
                   <Spinner size="md" />
@@ -152,7 +163,7 @@ function EventExpansion(props: EventExpansionProps) {
                 </div>
               }
             >
-              <h1 class="font-mono text-2xl font-bold leading-tight mb-4 text-accent-yellow tracking-wide">{props.event.title.toUpperCase()}</h1>
+              <h1 class="font-mono text-2xl font-bold leading-tight mb-4 text-accent-yellow tracking-wide">{resolvedTitle().toUpperCase()}</h1>
 
               <div class="flex items-center gap-3 mb-4">
                 <Button variant="ghost" size="sm" onClick={handleShare} class="bg-bg-tertiary">
@@ -196,11 +207,11 @@ function EventExpansion(props: EventExpansionProps) {
 
               <div class="flex-1">
                 <Show
-                  when={eventDetail()?.poster?.compiled_pulse_script}
-                  fallback={<FallbackEventContent event={eventDetail()!} />}
+                  when={resolvedDetail()?.poster?.compiled_pulse_script}
+                  fallback={<FallbackEventContent event={resolvedDetail()!} />}
                 >
                   <PulseScriptRenderer
-                    markdown={stripTitleFromMarkdown(eventDetail()!.poster!.compiled_pulse_script!)}
+                    markdown={stripTitleFromMarkdown(resolvedDetail()!.poster!.compiled_pulse_script!)}
                   />
                 </Show>
               </div>
@@ -209,10 +220,10 @@ function EventExpansion(props: EventExpansionProps) {
         </div>
       </div>
 
-      <Show when={showEditor() && eventDetail()?.poster?.compiled_pulse_script}>
+      <Show when={showEditor() && resolvedDetail()?.poster?.compiled_pulse_script}>
         <PulseEditor
           posterId={props.event.poster_id}
-          initialContent={eventDetail()!.poster!.compiled_pulse_script!}
+          initialContent={resolvedDetail()!.poster!.compiled_pulse_script!}
           onClose={() => setShowEditor(false)}
         />
       </Show>
