@@ -238,3 +238,8 @@ module = [
     "aiohttp.*",
 ]
 ignore_missing_imports = true
+
+# Bandit configuration (security linter)
+[tool.bandit]
+exclude_dirs = ["tests", "scripts", ".venv", "migrations"]
+skips = ["B101"]  # Skip assert warnings (used in tests)
