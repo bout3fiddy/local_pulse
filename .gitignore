@@ -127,6 +127,7 @@ logs/
 !package.json
 !package-lock.json
 !.eslintrc.json
+!**/tsconfig.json
 batch_results.json
 
 storage/

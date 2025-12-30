@@ -318,8 +318,17 @@ class CombinedProcessor:
             self.stats["accepted"] += 1
             self.stats["total_processed"] += 1
 
-            # Step 6: Trigger enrichment
-            await self._trigger_enrichment(poster_id)
+            # Step 6: Trigger enrichment (in LOCAL_MODE, runs synchronously)
+            enrichment_success = await self._trigger_enrichment(poster_id)
+
+            if not enrichment_success:
+                # Clean up - enrichment failed, don't leave stuck poster
+                await self._delete_poster(poster_id)
+                return ProcessingResult(
+                    accepted=False,
+                    message="Enrichment failed - poster not saved",
+                    processing_time=time.time() - start_time,
+                )
 
             # Get public URL for the stored poster
             poster_url = stored_path  # Already a public URL if using Supabase Storage
@@ -524,25 +533,35 @@ class CombinedProcessor:
             logger.error(f"Failed to register pgvector adapter: {e}")
             raise
 
-    async def _trigger_enrichment(self, poster_id: str) -> None:
+    async def _delete_poster(self, poster_id: str) -> None:
+        """Delete a poster row from the database (cleanup after failed enrichment)."""
+        async with self.db_pool.acquire() as conn:
+            await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
+        logger.info(f"Deleted stuck poster: {poster_id}")
+
+    async def _trigger_enrichment(self, poster_id: str) -> bool:
         """
         Trigger enrichment pipeline via appropriate method.
 
         Uses Pub/Sub when ENRICHMENT_TOPIC is configured (production),
         otherwise runs synchronous enrichment (local development).
+
+        @return: True if enrichment succeeded (or was triggered async), False if local sync failed
         """
         use_pubsub = os.getenv("ENRICHMENT_TOPIC") and os.getenv("GCP_PROJECT_ID")
 
         if use_pubsub:
             self._publish_to_pubsub(poster_id)
-        else:
-            await self._run_sync_enrichment(poster_id)
+            return True  # Pub/Sub is fire-and-forget
+        return await self._run_sync_enrichment(poster_id)
 
-    async def _run_sync_enrichment(self, poster_id: str) -> None:
+    async def _run_sync_enrichment(self, poster_id: str) -> bool:
         """
         Run enrichment pipeline synchronously (local development mode).
 
         Executes pre-enrichment, deep enrichment, and pulse compilation in sequence.
+
+        @return: True if all stages succeeded, False otherwise
         """
         logger.info(f"Running enrichment pipeline for poster {poster_id}")
         try:
@@ -557,22 +576,27 @@ class CombinedProcessor:
             pre_result = await pre_processor.process(poster_id)
 
             if not pre_result.success:
-                logger.warning(f"Pre-enrichment failed: {pre_result.error}")
-                return
+                logger.error(f"Pre-enrichment failed: {pre_result.error}")
+                return False
 
             logger.info(f"Pre-enrichment completed ({pre_result.processing_time:.2f}s)")
 
-            # Stage 3: Deep enrichment
-            await self._run_deep_enrichment(poster_id, enrichment_config, PulseScriptCompiler)
+            # Stage 3 & 4: Deep enrichment + compilation
+            return await self._run_deep_enrichment(
+                poster_id, enrichment_config, PulseScriptCompiler
+            )
 
         except Exception as e:
-            # Local-mode enrichment is best-effort; keep uploads responsive.
-            logger.error(f"Failed to run enrichment pipeline: {e}")
+            logger.error(f"Failed to run enrichment pipeline: {e}", exc_info=True)
+            return False
 
     async def _run_deep_enrichment(
         self, poster_id: str, enrichment_config, pulse_compiler_class
-    ) -> None:
-        """Run deep enrichment and pulse compilation."""
+    ) -> bool:
+        """Run deep enrichment and pulse compilation.
+
+        @return: True if succeeded, False otherwise
+        """
         from apps.enrichment.deep_enrichment import DeepEnrichmentProcessor
 
         try:
@@ -580,34 +604,43 @@ class CombinedProcessor:
             deep_result = await deep_processor.process(poster_id)
 
             if not deep_result.success:
-                return
+                logger.error(f"Deep enrichment failed: {deep_result.error}")
+                return False
 
             logger.info(f"Deep enrichment completed ({deep_result.processing_time:.2f}s)")
 
             # Stage 4: Pulse compilation
-            await self._run_pulse_compilation(poster_id, enrichment_config, pulse_compiler_class)
+            if not await self._run_pulse_compilation(
+                poster_id, enrichment_config, pulse_compiler_class
+            ):
+                return False
 
             # Log cost summary
             await self._log_cost_summary(poster_id)
+            return True
 
         except Exception as e:
-            # Local-mode enrichment is best-effort; allow upstream flow to continue.
-            logger.warning(f"Deep enrichment error: {e}")
+            logger.error(f"Deep enrichment error: {e}", exc_info=True)
+            return False
 
     async def _run_pulse_compilation(
         self, poster_id: str, enrichment_config, pulse_compiler_class
-    ) -> None:
-        """Run pulse script compilation (generates search_blob)."""
+    ) -> bool:
+        """Run pulse script compilation (generates search_blob).
+
+        @return: True if succeeded, False otherwise
+        """
         try:
             compiler = pulse_compiler_class(self.db_pool, enrichment_config)
             compile_result = await compiler.compile(poster_id)
             if compile_result.success:
                 logger.info(f"Pulse compilation completed ({compile_result.processing_time:.2f}s)")
-            else:
-                logger.warning(f"Pulse compilation failed: {compile_result.error}")
+                return True
+            logger.error(f"Pulse compilation failed: {compile_result.error}")
+            return False
         except Exception as e:
-            # Local-mode enrichment is best-effort; allow upload to complete.
-            logger.warning(f"Pulse compilation error: {e}")
+            logger.error(f"Pulse compilation error: {e}", exc_info=True)
+            return False
 
     def _publish_to_pubsub(self, poster_id: str) -> None:
         """
