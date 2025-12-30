@@ -1,12 +1,11 @@
 import type { StepProps } from './types';
 import { Button } from '@/components/ui';
 
-function StepSuccess(props: StepProps) {
-  const viewPoster = () => {
-    if (props.state.posterId) {
-      window.location.href = `/event/${props.state.posterId}`;
-    }
-  };
+interface StepSuccessProps extends StepProps {
+  onViewPoster: () => void;
+}
+
+function StepSuccess(props: StepSuccessProps) {
 
   return (
     <div class="p-6">
@@ -31,7 +30,7 @@ function StepSuccess(props: StepProps) {
           </Button>
 
           {props.state.posterId && (
-            <Button variant="primary" onClick={viewPoster}>
+            <Button variant="primary" onClick={props.onViewPoster}>
               View Poster
             </Button>
           )}

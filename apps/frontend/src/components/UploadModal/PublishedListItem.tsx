@@ -6,6 +6,7 @@ import { formatShortDate } from '@/utils/date';
 interface PublishedListItemProps {
   poster: UserPoster;
   onDelete: () => Promise<void>;
+  onSelect: () => void;
 }
 
 function PublishedListItem(props: PublishedListItemProps) {
@@ -13,7 +14,7 @@ function PublishedListItem(props: PublishedListItemProps) {
   const [deleting, setDeleting] = createSignal(false);
 
   const handleClick = () => {
-    window.location.href = `/event/${props.poster.poster_id}`;
+    props.onSelect();
   };
 
   const handleDeleteClick = (event: MouseEvent) => {

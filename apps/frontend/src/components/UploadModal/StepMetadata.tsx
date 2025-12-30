@@ -19,6 +19,7 @@ function StepMetadata(props: StepMetadataProps) {
   const [urlTouched, setUrlTouched] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [lastSaved, setLastSaved] = createSignal<Date | null>(null);
+  const [dirty, setDirty] = createSignal(false);
 
   let saveTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -87,12 +88,25 @@ function StepMetadata(props: StepMetadataProps) {
       }
 
       setLastSaved(new Date());
+      setDirty(false);
       props.onDraftSaved();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save draft';
       showError(message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const canSave = createMemo(() => {
+    if (saving()) return false;
+    if (!props.draftId) return true;
+    return dirty();
+  });
+
+  const markDirty = () => {
+    if (!dirty()) {
+      setDirty(true);
     }
   };
 
@@ -125,6 +139,7 @@ function StepMetadata(props: StepMetadataProps) {
   const addUrl = () => {
     const url = urlInput().trim();
     if (url && isValidUrl(url) && !props.state.urls.includes(url)) {
+      markDirty();
       props.onUpdate({ urls: [...props.state.urls, url] });
       setUrlInput('');
       setUrlTouched(false);
@@ -132,6 +147,7 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   const removeUrl = (index: number) => {
+    markDirty();
     props.onUpdate({ urls: props.state.urls.filter((_, i) => i !== index) });
   };
 
@@ -162,11 +178,22 @@ function StepMetadata(props: StepMetadataProps) {
           <Show when={saving()}>
             <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
           </Show>
+          <Show when={!saving() && dirty()}>
+            <span class="font-mono text-xs text-accent-yellow">Unsaved changes</span>
+          </Show>
           <Show when={!saving() && lastSaved()}>
             <span class="font-mono text-xs text-fg-tertiary">
               Saved at {formatLastSaved()}
             </span>
           </Show>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={saveDraft}
+            disabled={!canSave()}
+          >
+            Save Draft
+          </Button>
         </div>
       </div>
 
@@ -255,7 +282,10 @@ function StepMetadata(props: StepMetadataProps) {
             type="url"
             label="Ticket URL"
             value={props.state.ticketUrl}
-            onInput={(e) => props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value })}
+            onInput={(e) => {
+              markDirty();
+              props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
+            }}
             placeholder="https://eventbrite.com/..."
             hint={ticketUrlError() ? undefined : "Eventbrite, Ticketmaster, or direct ticket purchase link"}
             error={ticketUrlError() ?? undefined}
@@ -270,7 +300,10 @@ function StepMetadata(props: StepMetadataProps) {
           type="text"
           label="Location Hint"
           value={props.state.locationHint}
-          onInput={(e) => props.onUpdate({ locationHint: (e.target as HTMLInputElement).value })}
+          onInput={(e) => {
+            markDirty();
+            props.onUpdate({ locationHint: (e.target as HTMLInputElement).value });
+          }}
           placeholder="Amsterdam, NL"
           hint="City or neighborhood to help find the venue"
         />
@@ -282,7 +315,10 @@ function StepMetadata(props: StepMetadataProps) {
           <textarea
             id="extra-context"
             value={props.state.extraContext}
-            onInput={(e) => props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value })}
+            onInput={(e) => {
+              markDirty();
+              props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
+            }}
             placeholder="Any extra info about the event..."
             class="w-full px-3 py-2 bg-bg-secondary border border-border font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-cyan focus:outline-none resize-none"
             rows={3}

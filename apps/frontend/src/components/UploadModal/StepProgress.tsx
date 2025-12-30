@@ -7,6 +7,7 @@ import { deleteDraft } from '@lib/api/drafts';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
+  onDraftRemoved: (draftId: string) => void;
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -114,6 +115,7 @@ function StepProgress(props: StepProgressProps) {
             } catch {
               // Draft deletion failed - not critical
             }
+            props.onDraftRemoved(props.draftId);
           }
 
           props.onUpdate({ draftId: null });

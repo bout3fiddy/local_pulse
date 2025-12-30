@@ -13,6 +13,7 @@ interface DraftsSidebarProps {
   publishedLoading: boolean;
   selectedDraftId: string | null;
   onSelectDraft: (draft: Draft) => void;
+  onSelectPublished: (poster: UserPoster) => void;
   onDeleteDraft: (draftId: string) => void;
   onDeletePublished: (posterId: string) => Promise<void>;
   onNewUpload: () => void;
@@ -155,6 +156,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
                     {(poster) => (
                       <PublishedListItem
                         poster={poster}
+                        onSelect={() => props.onSelectPublished(poster)}
                         onDelete={() => props.onDeletePublished(poster.poster_id)}
                       />
                     )}
