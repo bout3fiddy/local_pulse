@@ -43,7 +43,7 @@ tavily-python>=0.7.12,<1.0.0
 # opencv-python-headless and imagehash belong in ingestion service, NOT here
 # pytesseract removed - using vision model for text extraction
 
-# Text processing  
+# Text processing
 python-dateutil>=2.8.2,<3.0.0
 
 # YAML for strategy loading
@@ -56,4 +56,3 @@ rich>=13.0.0,<14.0.0
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
 # QR code detection belongs in ingestion service, NOT here
-

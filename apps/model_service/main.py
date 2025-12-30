@@ -9,10 +9,10 @@ Endpoints:
     GET /health - Health check
 """
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
-from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -21,22 +21,17 @@ from pydantic import BaseModel
 from apps.model_service.config import load_config
 from apps.model_service.database import DatabaseManager
 from apps.model_service.extractors.mobilenet_extractor import MobileNetExtractor
-from apps.shared.sentry_config import init_sentry
+from apps.shared.fastapi_app import configure_logging, create_app
+from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+# Configure logging with standardized format
+configure_logging()
 logger = logging.getLogger(__name__)
-
-# Initialize Sentry for error tracking and performance monitoring
-init_sentry(service_name="model-service")
 
 # Global instances
 config = load_config()
-extractor: Optional[MobileNetExtractor] = None
-db_manager: Optional[DatabaseManager] = None
+extractor: MobileNetExtractor | None = None
+db_manager: DatabaseManager | None = None
 
 
 @asynccontextmanager
@@ -68,10 +63,12 @@ async def lifespan(_app: FastAPI):
     logger.info("Model Service stopped")
 
 
-app = FastAPI(
+# Create FastAPI app with Sentry and lifespan manager
+app = create_app(
     title="Local Pulse Model Service",
     description="Embedding extraction and similarity search for poster deduplication",
     version="1.0.0",
+    service_name="model-service",
     lifespan=lifespan,
 )
 
@@ -82,7 +79,7 @@ class SimilarPoster(BaseModel):
 
     poster_id: str
     similarity: float
-    file_path: Optional[str] = None
+    file_path: str | None = None
 
 
 class EmbedResponse(BaseModel):
@@ -106,9 +103,84 @@ class HealthResponse(BaseModel):
 class QRDecodeResponse(BaseModel):
     """Response from /decode-qr endpoint."""
 
-    url: Optional[str] = None
+    url: str | None = None
     success: bool
     processing_time: float
+
+
+def build_qr_response(
+    start_time: float,
+    url: str | None = None,
+    *,
+    success: bool,
+) -> QRDecodeResponse:
+    """
+    Build a QR decode response with consistent timing.
+
+    @param start_time: Request start timestamp (time.time())
+    @param url: Decoded URL, if any
+    @param success: Whether processing succeeded
+    @return: QRDecodeResponse with processing time
+    """
+    return QRDecodeResponse(
+        url=url,
+        success=success,
+        processing_time=time.time() - start_time,
+    )
+
+
+def _log_unexpected_error(message: str) -> None:
+    logger.error(message, exc_info=True)
+
+
+def _raise_http_500(message: str, exc: Exception) -> None:
+    _log_unexpected_error(message)
+    raise HTTPException(status_code=500, detail=message) from exc
+
+
+def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
+    import tempfile
+
+    import cv2
+    from qreader import QReader
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        tmp.write(image_bytes)
+        tmp_path = tmp.name
+
+    try:
+        image = cv2.imread(tmp_path)
+        if image is None:
+            return False, None
+
+        qreader = QReader()
+        result = qreader.detect_and_decode(image=image)
+
+        url = result[0] if result and result[0] else None
+        return True, url
+    finally:
+        import os
+
+        os.unlink(tmp_path)
+
+
+async def read_image_upload(file: UploadFile) -> bytes:
+    """
+    Validate and read uploaded image bytes.
+
+    Uses the shared upload validator (validate_image_upload) for filename
+    sanitization, extension allowlist, size limits, and Pillow-based content verification.
+
+    @param file: Uploaded file
+    @return: Raw image bytes
+    @raises HTTPException: If validation fails
+    """
+    try:
+        _suffix, content = await validate_image_upload(file)
+    except ImageValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return content
 
 
 @app.post("/embed", response_model=EmbedResponse)
@@ -123,16 +195,11 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
     if not extractor:
         raise HTTPException(status_code=503, detail="Model not initialized")
 
-    # Validate file type
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File must be an image")
-
     try:
-        # Read image bytes
-        image_bytes = await file.read()
+        image_bytes = await read_image_upload(file)
 
         # Extract embedding
-        result = extractor.extract_embedding(image_bytes)
+        result = await asyncio.to_thread(extractor.extract_embedding, image_bytes)
         embedding = result.embedding.tolist()
 
         # Find similar posters
@@ -142,6 +209,7 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
                 result.embedding,
                 threshold=config.similarity_threshold,
                 top_n=config.top_n_similar,
+                expected_dim=config.embedding_dim,
             )
             similar_posters = [
                 SimilarPoster(
@@ -161,9 +229,10 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
             model_version=f"{config.model_name}_v1",
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Embedding extraction failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Extraction failed: {str(e)}") from e
+        _raise_http_500(f"Extraction failed: {e}", e)
 
 
 @app.post("/decode-qr", response_model=QRDecodeResponse)
@@ -175,67 +244,23 @@ async def decode_qr(file: UploadFile = File(...)):  # noqa: B008
     """
     start_time = time.time()
 
-    # Validate file type
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File must be an image")
-
     try:
-        import tempfile
+        image_bytes = await read_image_upload(file)
 
-        import cv2
-        from qreader import QReader
+        success, url = await asyncio.to_thread(_decode_qr_sync, image_bytes)
+        if url:
+            logger.info(f"✅ QR decoded: {url}")
 
-        # Save to temp file (QReader needs file path or numpy array)
-        image_bytes = await file.read()
+        return build_qr_response(start_time, url=url, success=success)
 
-        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-            tmp.write(image_bytes)
-            tmp_path = tmp.name
-
-        try:
-            # Load image
-            image = cv2.imread(tmp_path)
-            if image is None:
-                return QRDecodeResponse(
-                    url=None,
-                    success=False,
-                    processing_time=time.time() - start_time,
-                )
-
-            # Decode QR code
-            qreader = QReader()
-            result = qreader.detect_and_decode(image=image)
-
-            url = None
-            if result and result[0]:
-                url = result[0]
-                logger.info(f"✅ QR decoded: {url}")
-
-            return QRDecodeResponse(
-                url=url,
-                success=True,
-                processing_time=time.time() - start_time,
-            )
-        finally:
-            # Cleanup temp file
-            import os
-
-            os.unlink(tmp_path)
-
+    except HTTPException:
+        raise
     except ImportError as e:
         logger.warning(f"QReader import failed: {e}")
-        return QRDecodeResponse(
-            url=None,
-            success=False,
-            processing_time=time.time() - start_time,
-        )
+        return build_qr_response(start_time, success=False)
     except Exception as e:
-        logger.error(f"QR decode failed: {e}", exc_info=True)
-        return QRDecodeResponse(
-            url=None,
-            success=False,
-            processing_time=time.time() - start_time,
-        )
+        _log_unexpected_error(f"QR decode failed: {e}")
+        return build_qr_response(start_time, success=False)
 
 
 @app.get("/health", response_model=HealthResponse)

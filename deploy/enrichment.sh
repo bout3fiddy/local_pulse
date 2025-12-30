@@ -1,39 +1,27 @@
 #!/bin/bash
-# Deploy Enrichment Worker to Cloud Run
-
 set -e
 
-PROJECT_ID="localpulse-469114"
-SERVICE_NAME="enrichment-worker"
-REGION="europe-west1"
-IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/config.sh"
 
-echo "=========================================="
-echo "Building and deploying Enrichment Worker"
-echo "=========================================="
-echo ""
+SERVICE_NAME="${ENRICHMENT_SERVICE}"
+IMAGE_NAME="${REGISTRY}/${SERVICE_NAME}:latest"
 
-# Build and push image (explicitly for linux/amd64 platform for Cloud Run)
-echo "📦 Step 1: Building Docker image..."
-echo "   Platform: linux/amd64"
-echo "   Image: ${IMAGE_NAME}"
+echo "Building and deploying Enrichment Worker..."
+
 docker buildx build --platform linux/amd64 -t ${IMAGE_NAME} -f deploy/Dockerfile.enrichment . --push --provenance=false
 
-echo ""
-echo "🚀 Step 2: Deploying to Cloud Run..."
-echo "   Service: ${SERVICE_NAME}"
-echo "   Region: ${REGION}"
-echo "   Secrets will be fetched directly from Secret Manager by the application"
-echo ""
+echo "Deploying to Cloud Run (authenticated - internal service only)..."
 
-# Deploy to Cloud Run (as a continuously running service, not a job)
-# No secrets in deployment - application fetches them from Secret Manager
+ENRICHMENT_SA_TO_USE=$(get_service_account "$ENRICHMENT_SA")
+
 gcloud run deploy ${SERVICE_NAME} \
   --image ${IMAGE_NAME} \
   --platform managed \
   --region ${REGION} \
-  --allow-unauthenticated \
-  --set-env-vars="GCS_BUCKET_NAME=localpulse-posters,STORAGE_DIR=/app/storage/posters" \
+  --no-allow-unauthenticated \
+  --service-account="${ENRICHMENT_SA_TO_USE}" \
+  --set-env-vars="GCS_BUCKET_NAME=${GCS_BUCKET_NAME},STORAGE_DIR=${STORAGE_DIR}" \
   --set-secrets="SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL:latest,BATCH_SIZE=BATCH_SIZE:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest,GOOGLE_PLACES_API_KEY=GOOGLE_PLACES_API_KEY:latest" \
   --memory 4Gi \
   --cpu 2 \
@@ -43,21 +31,22 @@ gcloud run deploy ${SERVICE_NAME} \
   --project=${PROJECT_ID}
 
 echo ""
-echo "✅ Enrichment Worker deployed with Supabase!"
-echo ""
-echo "📋 Service Details:"
+echo "✅ Enrichment Worker deployed (authenticated)"
+
 ENRICHMENT_URL=$(gcloud run services describe ${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID} --format='value(status.url)')
 echo "   URL: ${ENRICHMENT_URL}"
-echo ""
-echo "🔍 View logs:"
-echo "   gcloud logs tail --service=${SERVICE_NAME} --region=${REGION} --project=${PROJECT_ID}"
-echo ""
-echo "📊 Trigger re-enrichment:"
-echo "   ./scripts/trigger_reenrichment.sh"
-echo ""
 
-# Cleanup local Docker resources to reclaim disk space
+echo ""
+echo "Adding IAM binding for ingestion service to invoke enrichment..."
+INGESTION_SA_TO_USE=$(get_service_account "$INGESTION_SA")
+gcloud run services add-iam-policy-binding ${SERVICE_NAME} \
+  --member="serviceAccount:${INGESTION_SA_TO_USE}" \
+  --role="roles/run.invoker" \
+  --region=${REGION} \
+  --project=${PROJECT_ID} \
+  --quiet || echo "Note: IAM binding may already exist"
+
+echo ""
 echo "🧹 Cleaning up local Docker resources..."
 docker image prune -af --filter "label!=keep"
-docker builder prune -af  # --all flag removes ALL unused build cache, not just dangling
-
+docker builder prune -af

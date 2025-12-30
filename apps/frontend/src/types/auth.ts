@@ -1,0 +1,42 @@
+/**
+ * Authentication-related type definitions.
+ */
+
+import type { User as SupabaseUser, Session } from '@supabase/auth-js';
+
+/**
+ * Auth configuration from /api/auth/config endpoint.
+ */
+export interface AuthConfig {
+  provider: 'supabase';
+  supabase_url: string;
+  supabase_anon_key: string;
+}
+
+/**
+ * User profile from /api/users/me endpoint.
+ */
+export interface UserProfile {
+  id: string;
+  email: string;
+  display_name: string | null;
+  likes_count: number;
+  likes: string[];
+}
+
+/**
+ * Auth state for the application.
+ */
+export interface AuthState {
+  user: SupabaseUser | null;
+  session: Session | null;
+  profile: UserProfile | null;
+  loading: boolean;
+  initialized: boolean;
+  error: string | null;
+}
+
+/**
+ * Supported OAuth providers.
+ */
+export type OAuthProvider = 'google';

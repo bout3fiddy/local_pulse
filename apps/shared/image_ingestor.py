@@ -56,7 +56,6 @@ import base64
 import io
 import logging
 import os
-from typing import Any, Optional
 from urllib.parse import urlparse
 
 import requests
@@ -64,7 +63,6 @@ from dotenv import load_dotenv
 from PIL import Image
 
 from apps.enrichment.core.openrouter import (
-    OpenRouterAPIError,
     OpenRouterClient,
 )
 from apps.enrichment.utils.rich_utils import (
@@ -76,7 +74,6 @@ from apps.enrichment.utils.rich_utils import (
     print_warning,
     progress_context,
 )
-from apps.shared.constants import HTTP_OK
 from apps.shared.url_validator import URLValidationError, validate_url_safe
 
 # Load environment variables
@@ -137,8 +134,8 @@ class ImageIngestor:
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model: Optional[str] = None,
+        api_key: str | None = None,
+        model: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         max_image_size: int = DEFAULT_MAX_IMAGE_SIZE,
     ):
@@ -169,15 +166,14 @@ class ImageIngestor:
     def ingest_and_extract(
         self,
         image_source: str,
-        custom_prompt: Optional[str] = None,
-        max_tokens: Optional[int] = None,
+        custom_prompt: str | None = None,
+        max_tokens: int | None = None,
         temperature: float = 0.1,
         *,
         display_progress: bool = False,
-        return_structured: bool = False,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> str:
         """
         Ingest image and extract text using multimodal OCR.
@@ -234,7 +230,6 @@ class ImageIngestor:
                         prompt,
                         max_tokens,
                         temperature,
-                        return_structured=return_structured,
                         poster_id=poster_id,
                         run_id=run_id,
                         stage=stage,
@@ -247,7 +242,6 @@ class ImageIngestor:
                     prompt,
                     max_tokens,
                     temperature,
-                    return_structured=return_structured,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
@@ -259,6 +253,8 @@ class ImageIngestor:
 
             return extracted_text
 
+        except ImageIngestionError:
+            raise
         except Exception as e:
             error_msg = f"Failed to process image '{image_source[:50]}...': {e}"
             print_error(str(e))
@@ -500,16 +496,18 @@ class ImageIngestor:
         self,
         base64_image: str,
         prompt: str,
-        max_tokens: Optional[int],
+        max_tokens: int | None,
         temperature: float,
         *,
-        return_structured: bool = False,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> str:
         """
         Extract text using multimodal model with image input.
+
+        Delegates to OpenRouterClient.generate_multimodal() which handles
+        HTTP requests, response parsing, and cost tracking.
 
         @param base64_image: Base64 encoded image
         @param prompt: OCR prompt
@@ -521,130 +519,14 @@ class ImageIngestor:
         @return: Extracted text
         @raises: OpenRouterAPIError if API call fails
         """
-        import time
+        logger.info(f"Extracting text using multimodal model: {self.openrouter_client.model}")
 
-        from apps.enrichment.utils.cost_calculator import APIProvider, get_global_cost_tracker
-
-        start_time = time.time()
-        try:
-            # Build multimodal payload
-            payload = self._build_multimodal_payload(base64_image, prompt, max_tokens, temperature)
-
-            # Make API request
-            headers = self.openrouter_client._build_request_headers()
-
-            logger.info(f"Extracting text using multimodal model: {self.openrouter_client.model}")
-
-            response = self.openrouter_client.session.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=self.openrouter_client.timeout,
-            )
-
-            if response.status_code != HTTP_OK:
-                error_msg = f"Multimodal API request failed with status {response.status_code}: {response.text}"
-                logger.error(error_msg)
-                raise OpenRouterAPIError(error_msg)
-
-            data = response.json()
-            extracted_text = self.openrouter_client._parse_response(data)
-
-            # Extract usage data and track cost
-            usage_data = data.get("usage", {})
-            actual_input_tokens = usage_data.get("prompt_tokens", 0)
-            actual_output_tokens = usage_data.get("completion_tokens", 0)
-            actual_cost = usage_data.get("total_cost", 0.0)
-            duration_ms = (time.time() - start_time) * 1000
-
-            cost_tracker = get_global_cost_tracker()
-            if actual_cost > 0:
-                cost = actual_cost
-            else:
-                cost = cost_tracker.calculate_openrouter_cost(
-                    model=self.openrouter_client.model,
-                    input_tokens=actual_input_tokens,
-                    output_tokens=actual_output_tokens,
-                    images=1,  # One image in multimodal call
-                )
-
-            cost_tracker.track_api_call(
-                provider=APIProvider.OPENROUTER,
-                cost=cost,
-                metadata={
-                    "model": self.openrouter_client.model,
-                    "input_tokens": actual_input_tokens,
-                    "output_tokens": actual_output_tokens,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
-                    "actual_cost": actual_cost,
-                    "generation_id": data.get("id", "unknown"),
-                    "operation": "multimodal_vision",
-                    "images": 1,
-                },
-                duration_ms=duration_ms,
-                success=True,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-
-            if return_structured:
-                return data
-
-            return extracted_text
-
-        except Exception as e:
-            duration_ms = (time.time() - start_time) * 1000
-            cost_tracker = get_global_cost_tracker()
-            cost_tracker.track_api_call(
-                provider=APIProvider.OPENROUTER,
-                cost=0.0,
-                metadata={
-                    "model": self.openrouter_client.model,
-                    "operation": "multimodal_vision",
-                    "images": 1,
-                },
-                duration_ms=duration_ms,
-                success=False,
-                error_message=str(e),
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            )
-            error_msg = f"Failed to extract text with multimodal model: {e}"
-            logger.exception(error_msg)
-            raise OpenRouterAPIError(error_msg) from e
-
-    def _build_multimodal_payload(
-        self, base64_image: str, prompt: str, max_tokens: Optional[int], temperature: float
-    ) -> dict[str, Any]:
-        """
-        Build multimodal API payload with image and text.
-
-        @param base64_image: Base64 encoded image
-        @param prompt: Text prompt
-        @param max_tokens: Maximum tokens (None = no limit)
-        @param temperature: Sampling temperature
-        @return: API payload dictionary
-        """
-        payload: dict[str, Any] = {
-            "model": self.openrouter_client.model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
-                        },
-                    ],
-                }
-            ],
-            "temperature": temperature,
-            "stream": False,
-        }
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
-        return payload
+        return self.openrouter_client.generate_multimodal(
+            prompt=prompt,
+            base64_image=base64_image,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )

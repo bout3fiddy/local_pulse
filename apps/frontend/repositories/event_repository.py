@@ -10,7 +10,6 @@ import logging
 from typing import Any
 
 from apps.frontend.repositories.base import NOT_PROVIDED, PartialUpdateBuilder
-from apps.shared.constants import TUPLE_MIN_LENGTH
 
 logger = logging.getLogger(__name__)
 
@@ -213,51 +212,63 @@ class EventRepository:
         if not performer_names:
             return
 
-        # Build base WHERE clause
-        where_clause = "WHERE poster_id = $2"
-        params = [performer_names, poster_id]
-
-        # Add event_id to WHERE if provided
-        if event_id is not NOT_PROVIDED and event_id is not None:
+        has_event_id = event_id is not NOT_PROVIDED and event_id is not None
+        if has_event_id:
             try:
                 if isinstance(event_id, str) and event_id.isdigit():
                     event_id = int(event_id)
             except (ValueError, TypeError):
                 pass
-            where_clause += " AND event_id = $3"
-            params.append(event_id)
 
         if action == "add":
-            # Use COALESCE to handle NULL performers column - without it,
-            # NULL || $1 returns NULL due to PostgreSQL's NULL propagation
-            await conn.execute(
-                f"""
-                UPDATE events
-                SET performers = array(
-                    SELECT DISTINCT unnest(COALESCE(performers, ARRAY[]::text[]) || $1)
+            if has_event_id:
+                await conn.execute(
+                    """
+                    UPDATE events
+                    SET performers = array(
+                        SELECT DISTINCT unnest(COALESCE(performers, ARRAY[]::text[]) || $1)
+                    )
+                    WHERE poster_id = $2 AND event_id = $3
+                    """,
+                    performer_names,
+                    poster_id,
+                    event_id,
                 )
-                {where_clause}
-            """,
-                *params,
-            )
-            logger.debug(
-                f"Added {len(performer_names)} performers to event {poster_id} (event_id: {event_id})"
-            )
+            else:
+                await conn.execute(
+                    """
+                    UPDATE events
+                    SET performers = array(
+                        SELECT DISTINCT unnest(COALESCE(performers, ARRAY[]::text[]) || $1)
+                    )
+                    WHERE poster_id = $2
+                    """,
+                    performer_names,
+                    poster_id,
+                )
+            logger.debug(f"Added {len(performer_names)} performers to event {poster_id}")
+
         elif action == "remove":
             for name in performer_names:
-                # Re-build params for each name
-                current_params = [name, poster_id]
-                if len(params) > TUPLE_MIN_LENGTH:
-                    current_params.append(params[2])
-
-                await conn.execute(
-                    f"""
-                    UPDATE events
-                    SET performers = array_remove(performers, $1)
-                    {where_clause}
-                """,
-                    *current_params,
-                )
-            logger.debug(
-                f"Removed {len(performer_names)} performers from event {poster_id} (event_id: {event_id})"
-            )
+                if has_event_id:
+                    await conn.execute(
+                        """
+                        UPDATE events
+                        SET performers = array_remove(performers, $1)
+                        WHERE poster_id = $2 AND event_id = $3
+                        """,
+                        name,
+                        poster_id,
+                        event_id,
+                    )
+                else:
+                    await conn.execute(
+                        """
+                        UPDATE events
+                        SET performers = array_remove(performers, $1)
+                        WHERE poster_id = $2
+                        """,
+                        name,
+                        poster_id,
+                    )
+            logger.debug(f"Removed {len(performer_names)} performers from event {poster_id}")

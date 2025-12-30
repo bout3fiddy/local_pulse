@@ -1,18 +1,19 @@
-[tool.poetry]
+[project]
 name = "local-pulse"
 version = "3.0.0"
 description = "Simple, database-free event poster analysis module using OpenRouter and Replicate APIs"
-authors = ["Local Pulse Team <team@localpulse.ai>"]
 readme = "README.md"
 license = "MIT"
-packages = [{include = "apps"}]
+requires-python = ">=3.10"
+authors = [
+    { name = "Local Pulse Team", email = "team@localpulse.ai" }
+]
 keywords = ["ai", "computer-vision", "ocr", "poster", "event-extraction", "openrouter", "replicate", "simple"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -20,121 +21,85 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Multimedia :: Graphics :: Graphics Conversion",
 ]
+dependencies = [
+    # Web framework
+    "fastapi>=0.110.0",
+    "uvicorn>=0.23.2",
+    "httpx>=0.27.0",
+    "python-multipart>=0.0.6",
+    "jinja2>=3.1.2",
+    "pydantic-settings>=2.0.0",
+    "requests>=2.31.0",
+    # Database
+    "asyncpg>=0.30.0",
+    "pgvector>=0.4.1",
+    "supabase>=2.26.0",
+    # GCP
+    "google-cloud-tasks>=2.14.0",
+    "google-cloud-secret-manager>=2.16.0",
+    "google-cloud-pubsub>=2.31.1",
+    "google-cloud-storage>=3.4.0",
+    # ML/Vision (model_service)
+    "torch==2.6.0",
+    "torchvision==0.21.0",
+    "opencv-python-headless>=4.8.1",
+    "numpy>=1.24.3",
+    "pillow>=10.0.0",
+    # QR code reading
+    "qreader>=3.16",
+    # Scraping & parsing
+    "beautifulsoup4>=4.12.0",
+    "bleach>=6.0.0",
+    # Enrichment APIs
+    "spotipy>=2.25.1",
+    # Utilities
+    "python-dotenv>=1.0.0",
+    "python-dateutil>=2.8.2",
+    "rich>=14.0.0",
+    # Monitoring
+    "sentry-sdk[fastapi]>=2.48.0",
+    "aiofiles>=25.1.0",
+]
 
-[tool.poetry.dependencies]
-python = "^3.9"
-opencv-python-headless = "^4.8.1"
-numpy = "^1.24.3"
-aiohttp = "^3.9.0"
-imagehash = "^4.3.1"
-pillow = "^10.0.0"
-python-dotenv = "^1.0.0"
-replicate = "^0.25.0"
-scikit-learn = "^1.3.0"
-fastapi = ">=0.110.0"
-uvicorn = "^0.23.2"
-twilio = "^8.0.0"
-pydantic-settings = "^2.0.0"
-requests = "^2.31.0"
-httpx = "^0.27.0"
-python-multipart = "^0.0.6"
-tavily-python = "^0.7.12"
-exa-py = "^1.0.0"
-google-cloud-tasks = "^2.14.0"
-google-cloud-secret-manager = "^2.16.0"
-# ChromaDB for vector storage with built-in embeddings
-chromadb = "^1.0.20"
-# Direct OpenRouter API for structured extraction with JSON mode
-# (langextract removed - using aiohttp for OpenRouter calls instead)
-# LangChain and LangGraph for agent architecture
-langgraph = "^0.6.7"
-# Core dependencies for simple poster analysis:
-# - OpenCV for image processing
-# - NumPy for array operations  
-# - aiohttp for OpenRouter API calls
-# - replicate for Replicate API calls
-# - python-dotenv for loading .env files
-# WhatsApp integration dependencies:
-# - FastAPI for web server
-# - Uvicorn for ASGI server
-# - Twilio for WhatsApp integration
-# - Google Cloud libraries for storage and database
-# - Pydantic settings for configuration management
-# - requests for HTTP client
-aiofiles = "^24.1.0"
-python-dateutil = "^2.8.2"
-agno = "^1.8.1"
-# Phase 1 Foundation dependencies
-pinecone-client = "^3.0.0"
-structlog = "^23.2.0"
-textstat = "^0.7.10"
-pytz = "^2025.2"
-# Phase 6 Caching dependencies
-cachetools = "^5.3.0"
-croniter = "^1.4.0"
-prometheus-client = "^0.19.0"
-# Phase 7 Web Interface dependencies
-bleach = "^6.0.0"
-jinja2 = "^3.1.2"
-mem0ai = "^0.1.117"
-langchain = "^0.3.27"
-langchain-core = "^0.3.0"
-langgraph-checkpoint-sqlite = "^2.0.11"
-python-magic = "^0.4.27"
-faker = "^37.6.0"
-rich = "^14.1.0"
-spotipy = "^2.25.1"
-firecrawl-py = "^4.3.6"
-beautifulsoup4 = "^4.12.0"
-lxml = "^5.0.0"
-qrcode = {extras = ["pil"], version = "^8.2"}
-google-api-python-client = "^2.143.0"
-# pytesseract removed - using vision model for text extraction
-asyncpg = "^0.30.0"
-psycopg2-binary = "^2.9.10"
-alembic = "^1.16.5"
-sqlalchemy = "^2.0.43"
-transformers = "^4.56.2"
-torch = "2.6.0"
-scipy = "1.13.1"
-torchvision = "0.21.0"
-pgvector = "^0.4.1"
-# paddleocr and paddlepaddle removed - not needed for vision-only pipeline
-qreader = "^3.16"
-google-cloud-pubsub = "^2.31.1"
-supabase = "^2.26.0"
-google-cloud-storage = "^3.4.0"
-sentry-sdk = {extras = ["fastapi"], version = "^2.48.0"}
+[dependency-groups]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.1.0",
+    "black>=23.0.0",
+    "isort>=5.12.0",
+    "flake8>=6.0.0",
+    "mypy>=1.5.0",
+    "pre-commit>=3.4.0",
+    "jupyter>=1.0.0",
+    "ipykernel>=6.25.0",
+    "ruff>=0.13.0",
+    "vulture>=2.14",
+    "autoflake>=2.3.1",
+    "bandit>=1.7.0",
+    "pip-audit>=2.10.0",
 
-[tool.poetry.group.dev.dependencies]
-pytest = "^7.4.0"
-pytest-asyncio = "^0.21.0"
-pytest-cov = "^4.1.0"
-black = "^23.0.0"
-isort = "^5.12.0"
-flake8 = "^6.0.0"
-mypy = "^1.5.0"
-pre-commit = "^3.4.0"
-jupyter = "^1.0.0"
-ipykernel = "^6.25.0"
-ruff = "^0.13.0"
-vulture = "^2.14"
-autoflake = "^2.3.1"
-
-[tool.poetry.group.docs.dependencies]
-mkdocs = "^1.5.0"
-mkdocs-material = "^9.2.0"
-mkdocstrings = {extras = ["python"], version = "^0.22.0"}
-
-
+    "checkov>=3.2.0",
+    "deptry>=0.24.0",
+    "pytest-mock>=3.15.1",
+]
+docs = [
+    "mkdocs>=1.5.0",
+    "mkdocs-material>=9.2.0",
+    "mkdocstrings[python]>=0.22.0",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["apps"]
+
 # Black configuration
 [tool.black]
 line-length = 100
-target-version = ['py39']
+target-version = ['py310']
 include = '\.pyi?$'
 extend-exclude = '''
 /(
@@ -155,7 +120,7 @@ extend-exclude = '''
 profile = "black"
 multi_line_output = 3
 line_length = 100
-known_first_party = ["src"]
+known_first_party = ["apps"]
 
 # pytest configuration
 [tool.pytest.ini_options]
@@ -197,16 +162,16 @@ exclude_lines = [
 # Ruff configuration
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py310"
 extend-exclude = [
     "migrations",
     "__pycache__",
     "chromadb_data",
     "chromadb_data_test",
-    "tests",  # Exclude all test files from linting
-    "**/test_*.py",  # Exclude test files anywhere
-    "**/*_test.py",  # Exclude test files with _test suffix
-    "scripts",  # Exclude scripts folder from linting
+    "tests",
+    "**/test_*.py",
+    "**/*_test.py",
+    "scripts",
 ]
 
 [tool.ruff.lint]
@@ -234,10 +199,15 @@ ignore = [
     "E501",     # Line too long (ignored - can be fixed incrementally)
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["apps"]
+
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]  # Allow unused imports in __init__.py files
-"apps/**/contracts/*.py" = ["F401"]  # Allow unused imports in contract files
-"scripts/**/*.py" = ["E402"]  # Allow imports after sys.path manipulation in scripts
+"__init__.py" = ["F401"]
+"apps/**/contracts/*.py" = ["F401"]
+"scripts/**/*.py" = ["E402"]
+"apps/ingestion/core/supabase_storage.py" = ["I001"]  # CI/local ruff discrepancy
+
 # Vulture configuration
 [tool.vulture]
 min_confidence = 80
@@ -247,7 +217,7 @@ ignore_names = ["_*", "test_*", "setUp", "tearDown"]
 
 # MyPy configuration
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 check_untyped_defs = true
 disallow_any_generics = true
 disallow_incomplete_defs = true
@@ -269,3 +239,7 @@ module = [
 ]
 ignore_missing_imports = true
 
+# Bandit configuration (security linter)
+[tool.bandit]
+exclude_dirs = ["tests", "scripts", ".venv", "migrations"]
+skips = ["B101"]  # Skip assert warnings (used in tests)

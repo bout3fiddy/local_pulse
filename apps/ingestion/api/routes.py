@@ -5,18 +5,28 @@ Purpose:
     API endpoints for poster ingestion service.
 """
 
+import contextlib
 import json
 import logging
 import os
 import tempfile
+import time
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass
+from typing import Any
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from apps.ingestion.api.dependencies import (
     get_combined_processor,
+    get_database_pool,
     get_db_pool,
     verify_upload_token,
+)
+from apps.ingestion.api.enrichment_poller import (
+    ENRICHMENT_TIMEOUT_SECONDS,
+    EnrichmentPoller,
 )
 from apps.ingestion.api.models import (
     HealthResponse,
@@ -24,11 +34,165 @@ from apps.ingestion.api.models import (
     UploadResponse,
 )
 from apps.ingestion.core.combined_processor import CombinedProcessor
+from apps.shared.constants import SITE_URL
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+# =============================================================================
+# Data Classes for Intermediate Results
+# =============================================================================
+
+
+@dataclass
+class EnrichmentResult:
+    """Result from enrichment polling in LOCAL_MODE."""
+
+    event_title: str | None
+    venue_name: str | None
+
+
+# =============================================================================
+# Helper Functions (SRP Extraction)
+# =============================================================================
+
+
+@contextlib.asynccontextmanager
+async def _temp_file_context(suffix: str, file_content: bytes) -> AsyncGenerator[str, None]:
+    """
+    Context manager for temporary file lifecycle.
+
+    Creates a temp file, yields its path, and ensures cleanup.
+
+    @param suffix: File extension suffix
+    @param file_content: Content to write to the temp file
+    @yield: Path to the temporary file
+    """
+    temp_file_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=suffix, dir=tempfile.gettempdir()
+        ) as temp_file:
+            temp_file.write(file_content)
+            temp_file_path = temp_file.name
+
+        logger.info(f"Saved to temp file: {temp_file_path}")
+        yield temp_file_path
+    finally:
+        if temp_file_path and os.path.exists(temp_file_path):
+            os.remove(temp_file_path)
+            logger.debug(f"Deleted temp file: {temp_file_path}")
+
+
+async def _poll_enrichment_if_local_mode(
+    poster_id: str, event_title: str | None, venue_name: str | None
+) -> EnrichmentResult:
+    """
+    Poll for enrichment completion in LOCAL_MODE.
+
+    In LOCAL_MODE, waits for enrichment to complete before returning.
+    In production, returns immediately with original values.
+
+    @param poster_id: ID of the poster to poll for
+    @param event_title: Original event title from processing result
+    @param venue_name: Original venue name from processing result
+    @return: EnrichmentResult with potentially updated title/venue
+    """
+    if os.getenv("LOCAL_MODE") != "true":
+        return EnrichmentResult(event_title=event_title, venue_name=venue_name)
+
+    db_pool = await get_database_pool()
+    poller = EnrichmentPoller(db_pool)
+    enrichment_result = await poller.wait_for_completion(poster_id)
+
+    if enrichment_result.completed:
+        logger.info(
+            f"Enrichment completed for {poster_id} (waited {enrichment_result.wait_time:.1f}s)"
+        )
+        return EnrichmentResult(
+            event_title=enrichment_result.event_title,
+            venue_name=enrichment_result.venue_name,
+        )
+
+    logger.warning(f"Enrichment timeout for {poster_id} after {ENRICHMENT_TIMEOUT_SECONDS}s")
+    return EnrichmentResult(event_title=event_title, venue_name=venue_name)
+
+
+def _parse_upload_metadata(
+    user_provided_urls: str | None,
+    location_hint: str | None,
+    extra_context: str | None,
+    ticketing_url: str | None,
+) -> UploadRequest:
+    """
+    Parse and validate upload metadata from form fields.
+
+    @param user_provided_urls: JSON string of URLs or None
+    @param location_hint: Location hint string or None
+    @param extra_context: Extra context string or None
+    @param ticketing_url: Ticketing URL string or None
+    @return: Validated UploadRequest
+    @raises HTTPException: If JSON parsing or validation fails
+    """
+    urls_list = None
+    if user_provided_urls:
+        try:
+            urls_list = json.loads(user_provided_urls)
+            if not isinstance(urls_list, list):
+                raise HTTPException(
+                    status_code=400, detail="user_provided_urls must be a JSON array"
+                )
+        except json.JSONDecodeError as e:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
+            ) from e
+
+    try:
+        return UploadRequest(
+            user_provided_urls=urls_list,
+            location_hint=location_hint,
+            extra_context=extra_context,
+            ticketing_url=ticketing_url,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+def _build_upload_response(
+    result: Any,  # ProcessingResult from CombinedProcessor
+    processing_time: float,
+    event_title: str | None,
+    venue_name: str | None,
+) -> UploadResponse:
+    """
+    Build the upload response from processing result.
+
+    @param result: Processing result from CombinedProcessor
+    @param processing_time: Time taken to process the image
+    @param event_title: Event title (may be updated from enrichment)
+    @param venue_name: Venue name (may be updated from enrichment)
+    @return: UploadResponse with all fields populated
+    """
+    event_url = f"{SITE_URL}/event/{result.poster_id}/" if result.poster_id else None
+
+    return UploadResponse(
+        success=result.accepted,
+        accepted=result.accepted,
+        poster_id=result.poster_id,
+        poster_url=result.poster_url,
+        event_url=event_url,
+        existing_event_url=result.existing_event_url,
+        event_title=event_title,
+        venue_name=venue_name,
+        is_duplicate=result.is_duplicate,
+        duplicate_similarity=result.duplicate_similarity,
+        processing_time=processing_time,
+        vision_completed=result.vision_completed,
+        message=result.message,
+    )
 
 
 @router.post("/upload", response_model=UploadResponse)
@@ -40,7 +204,7 @@ async def upload_poster(
     ticketing_url: str = Form(None),
     processor: CombinedProcessor = Depends(get_combined_processor),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
-):
+) -> UploadResponse:
     """
     Upload and process a poster through Stage 1 ingestion pipeline.
 
@@ -56,7 +220,7 @@ async def upload_poster(
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
-    logger.info(f"📥 Received upload from {user_email}: {file.filename}")
+    logger.info(f"Received upload from {user_email}: {file.filename}")
 
     # Validate image upload (filename sanitization, extension allowlist, content verification)
     try:
@@ -64,151 +228,61 @@ async def upload_poster(
     except ImageValidationError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
-    # Parse URLs from JSON string
-    urls_list = None
-    if user_provided_urls:
-        try:
-            urls_list = json.loads(user_provided_urls)
-            if not isinstance(urls_list, list):
-                raise ValueError("user_provided_urls must be a JSON array")
-        except json.JSONDecodeError as e:
-            raise HTTPException(
-                status_code=400, detail=f"Invalid JSON in user_provided_urls: {e}"
-            ) from e
-
-    # Validate and prepare metadata
+    # Parse and validate metadata
     try:
-        metadata = UploadRequest(
-            user_provided_urls=urls_list,
-            location_hint=location_hint,
-            extra_context=extra_context,
-            ticketing_url=ticketing_url,
+        metadata = _parse_upload_metadata(
+            user_provided_urls, location_hint, extra_context, ticketing_url
         )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
+    except HTTPException as e:
+        logger.error(f"Metadata validation failed: {e.detail}")
+        raise
 
-    temp_file_path = None
     try:
-        # Create temp file with validated extension (suffix and file_content from validate_image_upload)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir="/tmp") as temp_file:
-            # Write validated file content
-            temp_file.write(file_content)
-            temp_file_path = temp_file.name
+        logger.info(f"Creating temp file with suffix={suffix}, content_length={len(file_content)}")
+        async with _temp_file_context(suffix, file_content) as temp_file_path:
+            # Run Stage 1 pipeline
+            start_time = time.time()
+            result = await processor.process_image(
+                temp_file_path,
+                metadata={
+                    "user_provided_urls": metadata.user_provided_urls,
+                    "location_hint": metadata.location_hint,
+                    "extra_context": metadata.extra_context,
+                    "ticketing_url": metadata.ticketing_url,
+                    "uploaded_by": user_email,
+                },
+            )
+            processing_time = time.time() - start_time
 
-        logger.info(f"💾 Saved to temp file: {temp_file_path}")
+            # Poll enrichment if in LOCAL_MODE
+            enrichment = EnrichmentResult(
+                event_title=result.event_title, venue_name=result.venue_name
+            )
+            if result.accepted and result.poster_id:
+                enrichment = await _poll_enrichment_if_local_mode(
+                    result.poster_id, result.event_title, result.venue_name
+                )
 
-        # Run Stage 1 pipeline
-        import time
+            # Build and return response
+            response = _build_upload_response(
+                result, processing_time, enrichment.event_title, enrichment.venue_name
+            )
 
-        start_time = time.time()
-        result = await processor.process_image(
-            temp_file_path,
-            metadata={
-                "user_provided_urls": metadata.user_provided_urls,
-                "location_hint": metadata.location_hint,
-                "extra_context": metadata.extra_context,
-                "ticketing_url": metadata.ticketing_url,
-                "uploaded_by": user_email,
-            },
-        )
-        processing_time = time.time() - start_time
+            logger.info(
+                f"Upload by {user_email} complete: "
+                f"accepted={result.accepted}, "
+                f"duplicate={result.is_duplicate}, "
+                f"time={processing_time:.2f}s"
+            )
 
-        # In LOCAL_MODE, wait for enrichment to complete before returning
-        # Check poster status to see if enrichment is done
-        event_url = None
-        event_title = result.event_title
-        venue_name = result.venue_name
+            return response
 
-        if result.accepted and result.poster_id and os.getenv("LOCAL_MODE") == "true":
-            # Wait for enrichment to complete (check status every 0.5s, max 60s)
-            import asyncio
-
-            from apps.ingestion.api.dependencies import get_database_pool
-
-            max_wait = 60.0
-            check_interval = 0.5
-            waited = 0.0
-
-            db_pool = await get_database_pool()
-            async with db_pool.acquire() as conn:
-                while waited < max_wait:
-                    status_row = await conn.fetchrow(
-                        "SELECT status FROM posters WHERE poster_id = $1", result.poster_id
-                    )
-
-                    if status_row and status_row["status"] == "enriched":
-                        # Enrichment complete! Get event details
-                        event_row = await conn.fetchrow(
-                            """
-                            SELECT e.title, ven.name as venue_name
-                            FROM posters p
-                            LEFT JOIN events e ON p.poster_id = e.poster_id
-                            LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-                                AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
-                            WHERE p.poster_id = $1
-                            ORDER BY ven.confidence DESC NULLS LAST
-                            LIMIT 1
-                        """,
-                            result.poster_id,
-                        )
-
-                        if event_row:
-                            event_title = event_row.get("title")
-                            venue_name = event_row.get("venue_name")
-                        break
-
-                    await asyncio.sleep(check_interval)
-                    waited += check_interval
-
-                if waited >= max_wait:
-                    logger.warning(
-                        f"⏱️  Enrichment timeout for {result.poster_id} after {max_wait}s"
-                    )
-                else:
-                    logger.info(
-                        f"✅ Enrichment completed for {result.poster_id} (waited {waited:.1f}s)"
-                    )
-
-        # Build event URL
-        if result.poster_id:
-            site_url = os.getenv("SITE_URL", "https://www.localpulse.nl")
-            event_url = f"{site_url}/event/{result.poster_id}/"
-
-        # Build response - duplicates are now success=True
-        response = UploadResponse(
-            success=result.accepted,
-            accepted=result.accepted,
-            poster_id=result.poster_id,
-            poster_url=result.poster_url,
-            event_url=event_url,
-            existing_event_url=result.existing_event_url,
-            event_title=event_title,
-            venue_name=venue_name,
-            is_duplicate=result.is_duplicate,
-            duplicate_similarity=result.duplicate_similarity,
-            processing_time=processing_time,
-            vision_completed=result.vision_completed,
-            message=result.message,
-        )
-
-        logger.info(
-            f"✅ Upload by {user_email} complete: "
-            f"accepted={result.accepted}, "
-            f"duplicate={result.is_duplicate}, "
-            f"time={processing_time:.2f}s"
-        )
-
-        return response
-
+    except HTTPException as he:
+        logger.error(f"HTTP {he.status_code} error: {he.detail}")
+        raise
     except Exception as e:
-        logger.error(f"❌ Stage 1 pipeline failed: {e}", exc_info=True)
+        logger.error(f"Stage 1 pipeline failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Pipeline failed: {str(e)}") from e
-
-    finally:
-        # Cleanup temp file
-        if temp_file_path and os.path.exists(temp_file_path):
-            os.remove(temp_file_path)
-            logger.debug(f"🗑️  Deleted temp file: {temp_file_path}")
 
 
 @router.get("/health", response_model=HealthResponse)

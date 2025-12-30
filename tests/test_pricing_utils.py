@@ -16,7 +16,7 @@ Test Coverage:
     - Edge cases (empty dicts, None, invalid types)
 """
 
-from apps.enrichment.utils.pricing_utils import normalize_pricing
+from apps.enrichment.utils.pricing_utils import normalize_pricing, parse_raw_pricing
 
 
 class TestNormalizePricing:
@@ -220,3 +220,110 @@ class TestNormalizePricing:
         pricing = {"min": 0, "max": 0, "currency": "€"}
         result = normalize_pricing(pricing)
         assert result == {"min": 0, "max": 0, "currency": "€"}
+
+
+class TestParseRawPricing:
+    """Test suite for parse_raw_pricing function - parses raw strings/lists into dicts."""
+
+    def test_euro_string_with_amount(self):
+        """Parse €12.50 to structured dict."""
+        result = parse_raw_pricing("€12.50")
+        assert result["amount"] == 12.50
+        assert result["currency"] == "EUR"
+        assert "€12.50" in result["details"]
+
+    def test_dollar_string_with_amount(self):
+        """Parse $25 to structured dict."""
+        result = parse_raw_pricing("$25")
+        assert result["amount"] == 25.0
+        assert result["currency"] == "USD"
+
+    def test_pound_string_with_amount(self):
+        """Parse £15 to structured dict."""
+        result = parse_raw_pricing("£15")
+        assert result["amount"] == 15.0
+        assert result["currency"] == "GBP"
+
+    def test_string_no_currency_symbol(self):
+        """String without currency symbol defaults to EUR."""
+        result = parse_raw_pricing("10")
+        assert result["amount"] == 10.0
+        assert result["currency"] == "EUR"
+
+    def test_string_no_numeric_value(self):
+        """String without numeric value becomes details-only."""
+        result = parse_raw_pricing("Free entry")
+        assert result == {"details": "Free entry"}
+
+    def test_empty_string(self):
+        """Empty string returns empty dict."""
+        assert parse_raw_pricing("") == {}
+
+    def test_whitespace_string(self):
+        """Whitespace-only string returns empty dict."""
+        assert parse_raw_pricing("   ") == {}
+
+    def test_list_single_price(self):
+        """List with single price extracts amount."""
+        result = parse_raw_pricing(["€10"])
+        assert result["amount"] == 10.0
+        assert result["currency"] == "EUR"
+        assert result["details"] == "€10"
+
+    def test_list_multiple_prices_creates_range(self):
+        """List with multiple prices creates min/max range."""
+        result = parse_raw_pricing(["€10", "€15", "€20"])
+        assert result["min"] == 10.0
+        assert result["max"] == 20.0
+        assert result["currency"] == "EUR"
+        assert "€10" in result["details"]
+        assert "€15" in result["details"]
+        assert "€20" in result["details"]
+
+    def test_list_no_numeric_values(self):
+        """List without numeric values becomes details-only."""
+        result = parse_raw_pricing(["Free", "Donation"])
+        assert result == {"details": "Free | Donation"}
+
+    def test_list_empty(self):
+        """Empty list returns empty dict."""
+        assert parse_raw_pricing([]) == {}
+
+    def test_dict_passed_to_normalize(self):
+        """Dict input is passed to normalize_pricing."""
+        result = parse_raw_pricing({"amount": 10, "currency": "EUR"})
+        assert result == {"amount": 10, "currency": "EUR"}
+
+    def test_none_returns_empty(self):
+        """None returns empty dict."""
+        assert parse_raw_pricing(None) == {}
+
+    def test_invalid_type_returns_empty(self):
+        """Invalid type returns empty dict."""
+        assert parse_raw_pricing(12345) == {}
+
+    def test_list_mixed_currencies_uses_first(self):
+        """List with mixed currencies uses first currency found."""
+        result = parse_raw_pricing(["€10", "$15", "£20"])
+        assert result["currency"] == "EUR"
+        assert result["min"] == 10.0
+        assert result["max"] == 20.0
+
+    def test_list_currency_symbol_found_late(self):
+        """List uses the first explicit currency symbol encountered."""
+        result = parse_raw_pricing(["10", "$15"])
+        assert result["currency"] == "USD"
+        assert result["min"] == 10.0
+        assert result["max"] == 15.0
+
+    def test_list_with_non_string_items(self):
+        """List with non-string items filters them out."""
+        result = parse_raw_pricing(["€10", None, 123, "€20"])
+        assert result["min"] == 10.0
+        assert result["max"] == 20.0
+
+    def test_string_with_spaces(self):
+        """String with spaces around currency and amount."""
+        result = parse_raw_pricing("€ 12.50")
+        assert result["amount"] == 12.50
+        assert result["currency"] == "EUR"

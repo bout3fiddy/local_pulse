@@ -25,6 +25,10 @@ Dependencies:
 import logging
 
 from apps.enrichment.enrichment.consolidator import EnrichmentConsolidator
+from apps.enrichment.enrichment.response_parser import (
+    ResponseParseError,
+    ResponseParser,
+)
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -34,6 +38,9 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 __all__ = [
-    # Legacy - kept for backwards compatibility but no longer used in pipeline
+    # Core components
     "EnrichmentConsolidator",
+    # Response parsing utilities
+    "ResponseParser",
+    "ResponseParseError",
 ]

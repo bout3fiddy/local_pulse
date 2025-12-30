@@ -6,7 +6,7 @@ Database access layer.
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import asyncpg
 
@@ -39,6 +39,12 @@ settings = get_settings()
 # Lowered to 0.70 to include supporting artists/DJs that may have slightly lower confidence
 # but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
 CONFIDENCE_THRESHOLD = 0.70
+POSTER_LOOKUP_LIMIT = 1
+POSTER_DELETE_QUERIES = (
+    "DELETE FROM event_likes WHERE poster_id = $1",
+    "DELETE FROM events WHERE poster_id = $1",
+    "DELETE FROM vision_analysis WHERE poster_id = $1",
+)
 
 
 def _deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
@@ -139,7 +145,7 @@ def _safe_int(value: Any, default: int = 0) -> int:
     return default
 
 
-def _recurring_matches_bucket(recurrence_pattern: Optional[str], date_bucket: str) -> bool:
+def _recurring_matches_bucket(recurrence_pattern: str | None, date_bucket: str) -> bool:
     """
     Check if a recurring event pattern matches a date bucket.
 
@@ -209,7 +215,7 @@ class Database:
 
     def __init__(self):
         """Initialize database connection."""
-        self.pool: Optional[asyncpg.Pool] = None
+        self.pool: asyncpg.Pool | None = None
 
     async def connect(self):
         """
@@ -249,7 +255,7 @@ class Database:
             await self.pool.close()
             logger.info("Database connection pool closed")
 
-    def _parse_json(self, json_text: Optional[Any]) -> Optional[dict[str, Any]]:
+    def _parse_json(self, json_text: Any | None) -> dict[str, Any] | None:
         """
         Parse JSON string to dict.
 
@@ -410,11 +416,11 @@ class Database:
     async def get_all_events(
         self,
         limit: int = 50,
-        city: Optional[str] = None,
-        event_type: Optional[str] = None,
-        genre: Optional[str] = None,
-        venue: Optional[str] = None,
-        date_bucket: Optional[str] = None,
+        city: str | None = None,
+        event_type: str | None = None,
+        genre: str | None = None,
+        venue: str | None = None,
+        date_bucket: str | None = None,
     ) -> list[EventSummary]:
         """
         Get all enriched events for landing page with optional filtering.
@@ -693,7 +699,7 @@ class Database:
             )
             return events
 
-    async def get_event_detail(self, poster_id: str) -> Optional[EventDetail]:
+    async def get_event_detail(self, poster_id: str) -> EventDetail | None:
         """
         Get complete event details for event page.
 
@@ -777,7 +783,7 @@ class Database:
 
     def _build_event_detail_from_search_blob(
         self, poster_row: asyncpg.Record, entity_rows: list[asyncpg.Record]
-    ) -> Optional[EventDetail]:
+    ) -> EventDetail | None:
         """
         Build EventDetail object from poster + search_blob + entities.
 
@@ -1050,7 +1056,7 @@ class Database:
 
     def _build_event_detail(
         self, event_row: asyncpg.Record, entity_rows: list[asyncpg.Record]
-    ) -> Optional[EventDetail]:
+    ) -> EventDetail | None:
         """
         Build EventDetail object from database rows.
 
@@ -1419,18 +1425,61 @@ class Database:
         @rtype: bool
         @return: True if user owns the poster, False otherwise
         """
+        poster = await self.get_poster_metadata(poster_id)
+        if not poster:
+            return False
+        owner_email = poster.get("uploaded_by")
+        if not owner_email:
+            return False
+        return owner_email.lower().strip() == user_email.lower().strip()
+
+    async def get_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
+        """
+        Fetch poster metadata needed for ownership checks and deletion.
+
+        @type poster_id: str
+        @param poster_id: UUID of the poster
+
+        @rtype: Optional[Dict[str, Any]]
+        @return: Poster metadata or None if not found
+        """
         async with self.pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT uploaded_by FROM posters WHERE poster_id = $1", poster_id
+                """
+                SELECT poster_id, uploaded_by, status, file_path
+                FROM posters
+                WHERE poster_id = $1
+                LIMIT $2
+                """,
+                poster_id,
+                POSTER_LOOKUP_LIMIT,
             )
-            if not row:
-                return False
-            owner_email = row.get("uploaded_by")
-            if not owner_email:
-                return False
-            return owner_email.lower().strip() == user_email.lower().strip()
+            return dict(row) if row else None
 
-    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> Optional[EventDetail]:
+    async def delete_poster(self, poster_id: str) -> bool:
+        """
+        Delete a poster and related event data.
+
+        Removes event records, vision analysis, likes, and the poster record.
+        Entities/venues are intentionally preserved.
+
+        @type poster_id: str
+        @param poster_id: UUID of the poster
+
+        @rtype: bool
+        @return: True if poster was deleted, False if not found
+        """
+        async with self.pool.acquire() as conn, conn.transaction():
+            for query in POSTER_DELETE_QUERIES:
+                await conn.execute(query, poster_id)
+
+            result = await conn.execute(
+                "DELETE FROM posters WHERE poster_id = $1",
+                poster_id,
+            )
+            return result == "DELETE 1"
+
+    async def get_event_by_slug(self, city_slug: str, event_slug: str) -> EventDetail | None:
         """
         Get event detail by city and event slug.
 
@@ -1688,7 +1737,7 @@ class Database:
     # User Likes Methods (for Supabase integration)
     # =========================================================================
 
-    async def get_like(self, user_id: str, poster_id: str) -> Optional[dict[str, Any]]:
+    async def get_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
         """
         Check if user has liked a poster.
 
@@ -1709,7 +1758,7 @@ class Database:
             )
             return dict(row) if row else None
 
-    async def create_like(self, user_id: str, poster_id: str) -> Optional[dict[str, Any]]:
+    async def create_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
         """
         Create a like for a poster.
 
@@ -1741,9 +1790,7 @@ class Database:
                 return dict(row)
             return None
 
-    async def toggle_like(
-        self, user_id: str, poster_id: str
-    ) -> tuple[bool, Optional[dict[str, Any]]]:
+    async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
         """
         Atomically toggle like status (like if not liked, unlike if already liked).
 
@@ -1901,7 +1948,7 @@ class Database:
             )
             return count or 0
 
-    async def get_user_profile(self, user_id: str) -> Optional[dict[str, Any]]:
+    async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """
         Get user profile from database.
 
@@ -1916,7 +1963,7 @@ class Database:
             return dict(row) if row else None
 
     async def create_or_update_profile(
-        self, user_id: str, email: str, display_name: Optional[str] = None
+        self, user_id: str, email: str, display_name: str | None = None
     ) -> dict[str, Any]:
         """
         Create or update user profile (upsert).

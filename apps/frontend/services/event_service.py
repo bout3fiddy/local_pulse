@@ -8,7 +8,7 @@ of the web framework. Extracts business logic from route handlers.
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from apps.frontend.models import EventSummary
@@ -59,13 +59,13 @@ class ActiveFilters:
     @ivar has_active: Whether any filter is active
     """
 
-    filters: dict[str, Optional[str]]
+    filters: dict[str, str | None]
     has_active: bool
 
 
 def classify_event_timing(
     event: EventSummary,
-    reference_time: Optional[datetime] = None,
+    reference_time: datetime | None = None,
 ) -> EventTiming:
     """
     Classify an event as upcoming or past based on its datetime.
@@ -108,7 +108,7 @@ def classify_event_timing(
 
 def sort_events_by_recency(
     events: list[EventSummary],
-    reference_time: Optional[datetime] = None,
+    reference_time: datetime | None = None,
 ) -> list[EventSummary]:
     """
     Sort events by recency: soonest upcoming first, then most recent past.
@@ -159,11 +159,11 @@ def sort_events_by_recency(
 
 
 def build_active_filters(
-    city: Optional[str] = None,
-    event_type: Optional[str] = None,
-    genre: Optional[str] = None,
-    venue: Optional[str] = None,
-    date_bucket: Optional[str] = None,
+    city: str | None = None,
+    event_type: str | None = None,
+    genre: str | None = None,
+    venue: str | None = None,
+    date_bucket: str | None = None,
 ) -> ActiveFilters:
     """
     Build active filters dictionary from query parameters.
@@ -236,7 +236,7 @@ def get_week_bounds(
 def matches_date_bucket(
     event: EventSummary,
     date_bucket: str,
-    reference_time: Optional[datetime] = None,
+    reference_time: datetime | None = None,
 ) -> bool:
     """
     Check if an event matches a date bucket filter.
@@ -297,7 +297,7 @@ def matches_date_bucket(
 
 
 def _recurring_matches_bucket(
-    recurrence_pattern: Optional[str],
+    recurrence_pattern: str | None,
     date_bucket: str,
     reference_time: datetime,
 ) -> bool:
@@ -356,7 +356,7 @@ def filter_events_by_timing(
     *,
     include_upcoming: bool = True,
     include_past: bool = True,
-    reference_time: Optional[datetime] = None,
+    reference_time: datetime | None = None,
 ) -> list[EventSummary]:
     """
     Filter events by their timing (upcoming vs past).
@@ -393,7 +393,7 @@ def filter_events_by_timing(
 
 def count_events_by_timing(
     events: list[EventSummary],
-    reference_time: Optional[datetime] = None,
+    reference_time: datetime | None = None,
 ) -> dict[str, int]:
     """
     Count events by their timing classification.

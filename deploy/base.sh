@@ -1,0 +1,38 @@
+#!/bin/bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/config.sh"
+
+IMAGE_NAME="${BASE_IMAGE}"
+
+echo "=========================================="
+echo "Building Shared Base Image"
+echo "=========================================="
+echo ""
+echo "This image contains:"
+echo "  - Python 3.11"
+echo "  - FastAPI, Uvicorn, AsyncPG"
+echo "  - Sentry SDK, Google Cloud Secret Manager"
+echo "  - Non-root user (appuser)"
+echo ""
+
+# Build and push image
+echo "📦 Building base image..."
+docker buildx build --platform linux/amd64 \
+  -t ${IMAGE_NAME} \
+  -f deploy/Dockerfile.base . \
+  --push --provenance=false
+
+echo ""
+echo "✅ Base image pushed: ${IMAGE_NAME}"
+echo ""
+echo "Services using this base:"
+echo "  - frontend (Dockerfile.frontend)"
+echo "  - ingestion (Dockerfile.ingestion)"
+echo "  - enrichment (Dockerfile.enrichment)"
+echo ""
+echo "NOTE: Model Service does NOT use this base (has torch/torchvision)"
+echo ""
+echo "Run this script when you update shared dependencies."
+echo "Then redeploy services to pick up the new base."

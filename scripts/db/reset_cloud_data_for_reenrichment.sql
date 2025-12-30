@@ -5,7 +5,7 @@
 DELETE FROM events;
 
 -- Step 2: Clear enrichment data from entities (keep entity names/types for dedup)
-UPDATE entities SET 
+UPDATE entities SET
     social_media = NULL,
     spotify = NULL,
     google_places = NULL,
@@ -18,7 +18,7 @@ UPDATE entities SET
     enrichment_version = NULL;
 
 -- Step 3: Reset all posters to pending_enrichment
-UPDATE posters 
+UPDATE posters
 SET status = 'pending_enrichment',
     enriched_at = NULL,
     atmosphere_tags = NULL,
@@ -26,9 +26,8 @@ SET status = 'pending_enrichment',
 WHERE status = 'enriched';
 
 -- Verify reset
-SELECT 
+SELECT
     COUNT(*) FILTER (WHERE status = 'pending_enrichment') as pending_count,
     COUNT(*) FILTER (WHERE status = 'enriched') as enriched_count,
     COUNT(*) as total_posters
 FROM posters;
-

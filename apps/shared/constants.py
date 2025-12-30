@@ -1,5 +1,10 @@
 """Shared constants for the application."""
 
+import os
+
+# Site Configuration
+SITE_URL = os.getenv("SITE_URL", "https://www.localpulse.nl")
+
 # HTTP Status Codes
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
@@ -87,3 +92,20 @@ MIN_LIST_DISPLAY_LIMIT = 5
 # Tuple/List length checks
 TUPLE_MIN_LENGTH = 2
 BEARER_TOKEN_PARTS = 2
+
+# Entity Cache Configuration
+ENTITY_CACHE_TTL_DAYS = 30
+
+# Spotify API Configuration
+SPOTIFY_DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search
+SPOTIFY_DEFAULT_MARKET = "US"  # Default market for searches
+SPOTIFY_API_TIMEOUT_SECONDS = 30  # Request timeout in seconds
+SPOTIFY_MAX_RETRIES = 3  # Maximum number of retry attempts
+SPOTIFY_RECOMMENDATIONS_LIMIT = 20  # Recommendations API result limit
+SPOTIFY_CLI_SEARCH_LIMIT = 10  # CLI --search command result limit
+SPOTIFY_CLI_QUICK_SEARCH_LIMIT = 5  # CLI default artist search limit
+
+# Google Places API Configuration
+GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0  # Request timeout in seconds
+GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20  # Maximum results per search
+GOOGLE_PLACES_API_MAX_RESULTS = 20  # Maximum allowed by Google Places API

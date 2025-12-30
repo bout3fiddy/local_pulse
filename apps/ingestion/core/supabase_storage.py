@@ -8,24 +8,50 @@ Purpose:
 
 import logging
 import os
-from typing import Optional
 
+from apps.ingestion.core.storage_utils import (
+    normalize_supabase_storage_path,
+    validate_destination_key,
+)
 from supabase import Client, create_client
 
 logger = logging.getLogger(__name__)
+
+# OCP-compliant content type mapping - add new formats without modifying code
+CONTENT_TYPE_MAP: dict[str, str] = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".bmp": "image/bmp",
+    ".tiff": "image/tiff",
+    ".tif": "image/tiff",
+}
+
+DEFAULT_CONTENT_TYPE = "image/jpeg"
 
 
 class SupabaseStorageBackend:
     """Supabase Storage backend for poster files."""
 
-    def __init__(self, bucket_name: str = "posters"):
+    def __init__(self, bucket_name: str | None = None):
         """
         Initialize Supabase Storage backend.
 
-        @param bucket_name: Name of the storage bucket
+        @param bucket_name: Name of the storage bucket (defaults to SUPABASE_STORAGE_BUCKET env var)
         """
-        self.bucket_name = bucket_name
-        self._client: Optional[Client] = None
+        # Use provided bucket name or get from environment
+        if bucket_name is not None:
+            self.bucket_name = bucket_name
+        else:
+            env_bucket = os.getenv("SUPABASE_STORAGE_BUCKET")
+            if not env_bucket:
+                raise ValueError(
+                    "SUPABASE_STORAGE_BUCKET environment variable is required when bucket_name not provided"
+                )
+            self.bucket_name = env_bucket
+        self._client: Client | None = None
 
         # Get Supabase credentials from environment
         self.supabase_url = os.getenv("SUPABASE_URL", "")
@@ -36,7 +62,7 @@ class SupabaseStorageBackend:
                 "SUPABASE_URL and SUPABASE_SECRET_KEY environment variables are required"
             )
 
-        logger.info(f"Supabase Storage initialized: bucket={bucket_name}")
+        logger.info(f"Supabase Storage initialized: bucket={self.bucket_name}")
 
     @property
     def client(self) -> Client:
@@ -53,35 +79,35 @@ class SupabaseStorageBackend:
         @param destination_key: Destination path in bucket (e.g., "accepted/filename.jpg")
         @return: Public URL of the uploaded file
         """
+        normalized_key = destination_key
         try:
+            normalized_key = validate_destination_key(destination_key)
+
             with open(source_path, "rb") as f:
                 file_data = f.read()
 
-            # Determine content type
-            content_type = "image/jpeg"
-            if source_path.lower().endswith(".png"):
-                content_type = "image/png"
-            elif source_path.lower().endswith(".webp"):
-                content_type = "image/webp"
+            # Determine content type from extension using OCP-compliant mapping
+            ext = os.path.splitext(source_path.lower())[1]
+            content_type = CONTENT_TYPE_MAP.get(ext, DEFAULT_CONTENT_TYPE)
 
             # Upload to Supabase Storage
             self.client.storage.from_(self.bucket_name).upload(
-                destination_key,
+                normalized_key,
                 file_data,
                 {"content-type": content_type},
             )
 
             # Return the public URL
-            public_url = self.get_public_url(destination_key)
-            logger.info(f"Uploaded to Supabase Storage: {destination_key}")
+            public_url = self.get_public_url(normalized_key)
+            logger.info(f"Uploaded to Supabase Storage: {normalized_key}")
 
             return public_url
 
         except Exception as e:
             # Check if file already exists (duplicate upload)
             if "Duplicate" in str(e) or "already exists" in str(e).lower():
-                logger.warning(f"File already exists in storage: {destination_key}")
-                return self.get_public_url(destination_key)
+                logger.warning(f"File already exists in storage: {normalized_key}")
+                return self.get_public_url(normalized_key)
             logger.error(f"Failed to upload to Supabase Storage: {e}")
             raise
 
@@ -102,11 +128,12 @@ class SupabaseStorageBackend:
         @return: True if deleted successfully
         """
         try:
-            self.client.storage.from_(self.bucket_name).remove([file_path])
-            logger.info(f"Deleted from Supabase Storage: {file_path}")
+            normalized_path = normalize_supabase_storage_path(file_path, self.bucket_name)
+            self.client.storage.from_(self.bucket_name).remove([normalized_path])
+            logger.info(f"Deleted from Supabase Storage: {normalized_path}")
             return True
         except Exception as e:
-            logger.error(f"Failed to delete from Supabase Storage: {e}")
+            logger.error(f"Supabase Storage removal failed: {e}")
             return False
 
     def file_exists(self, file_path: str) -> bool:

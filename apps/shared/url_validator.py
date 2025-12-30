@@ -39,13 +39,49 @@ Future Enhancement:
 
 import ipaddress
 import logging
+import os
 import socket
-from typing import Optional
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
+import httpx
 import requests
 
+from apps.shared.environment import is_cloud_run
+from apps.shared.http_client import async_http_client
+
 logger = logging.getLogger(__name__)
+
+
+def _is_local_urls_allowed() -> bool:
+    """
+    Check if localhost URLs should be allowed.
+
+    SECURITY: This is ONLY allowed when BOTH conditions are met:
+    1. ALLOW_LOCAL_URLS environment variable is explicitly set to true
+    2. NOT running in Cloud Run (production)
+
+    This defense-in-depth approach ensures that even if ALLOW_LOCAL_URLS is
+    accidentally set in production, the flag is ignored in Cloud Run.
+
+    @return: True if localhost URLs should be allowed (local dev only)
+    """
+    env_allows_local = os.environ.get("ALLOW_LOCAL_URLS", "").lower() in ("true", "1", "yes")
+
+    # CRITICAL: Never allow localhost in production (Cloud Run)
+    if is_cloud_run():
+        if env_allows_local:
+            logger.warning(
+                "SECURITY: ALLOW_LOCAL_URLS is set but ignored in Cloud Run. "
+                "Localhost URLs are ALWAYS blocked in production."
+            )
+        return False
+
+    return env_allows_local
+
+
+# Evaluate once at module load (cached by is_cloud_run)
+ALLOW_LOCAL_URLS = _is_local_urls_allowed()
 
 # Blocked IP networks (RFC 1918 private, loopback, link-local, cloud metadata)
 BLOCKED_IP_NETWORKS = [
@@ -103,6 +139,62 @@ class URLValidationError(Exception):
     """
 
     pass
+
+
+def extract_url_domain(url: str) -> str:
+    """
+    Extract domain from a URL.
+
+    @param url: URL to parse
+    @return: Domain portion or path root when no netloc
+    """
+    parsed = urlparse(url)
+    return parsed.netloc or parsed.path.split("/")[0]
+
+
+def extract_url_path_segments(url: str) -> list[str]:
+    """
+    Extract path segments from a URL.
+
+    @param url: URL to parse
+    @return: List of path segments (may include empty string for root path)
+    """
+    parsed = urlparse(url)
+    return parsed.path.strip("/").split("/")
+
+
+def extract_id_from_url_prefix(url: str, prefix: str) -> str:
+    """
+    Extract an ID from a URL prefix.
+
+    Assumes the URL starts with the prefix.
+
+    @param url: URL containing the ID
+    @param prefix: Prefix to strip before extracting the ID
+    @return: Extracted ID (without query params or trailing path segments)
+    """
+    return url[len(prefix) :].split("?", 1)[0].split("/", 1)[0]
+
+
+def extract_spotify_id_and_type_from_url(
+    web_url: str,
+    entity_tokens: Mapping[str, str],
+    default_entity_type: str,
+) -> tuple[str, str]:
+    """
+    Extract a Spotify ID and entity type from a Spotify web URL.
+
+    @param web_url: Spotify web URL
+    @param entity_tokens: Mapping of entity type to URL token
+    @param default_entity_type: Fallback entity type when not found
+    @return: Tuple of (spotify_id, entity_type)
+    """
+    for entity_type, token in entity_tokens.items():
+        if token in web_url:
+            spotify_id = web_url.split(token, 1)[1].split("?", 1)[0]
+            return spotify_id, entity_type
+
+    return "", default_entity_type
 
 
 def _is_ip_blocked(ip_str: str) -> bool:
@@ -183,6 +275,10 @@ def validate_url_safe(url: str) -> str:
     try:
         ip = ipaddress.ip_address(hostname)
         if _is_ip_blocked(str(ip)):
+            # Allow localhost in local development mode
+            if ALLOW_LOCAL_URLS and str(ip).startswith("127."):
+                logger.debug(f"Allowing localhost URL in dev mode: {hostname}")
+                return url
             logger.warning(f"Blocked IP address in URL: {hostname}")
             raise URLValidationError("URL points to a restricted IP address")
         return url
@@ -202,6 +298,10 @@ def validate_url_safe(url: str) -> str:
     # Check all resolved IPs
     for ip in resolved_ips:
         if _is_ip_blocked(ip):
+            # Allow localhost in local development mode
+            if ALLOW_LOCAL_URLS and ip.startswith("127."):
+                logger.debug(f"Allowing localhost resolution in dev mode: {hostname} -> {ip}")
+                continue
             logger.warning(f"Hostname {hostname} resolves to blocked IP: {ip}")
             raise URLValidationError("URL resolves to a restricted IP address")
 
@@ -214,7 +314,7 @@ def safe_fetch(
     *,
     timeout: int = DEFAULT_TIMEOUT,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    headers: Optional[dict] = None,
+    headers: dict | None = None,
 ) -> requests.Response:
     """
     Fetch URL with comprehensive SSRF protection.
@@ -283,3 +383,77 @@ def safe_fetch(
 
         # Not a redirect - return the response
         return response
+
+
+async def async_safe_fetch(
+    url: str,
+    *,
+    timeout: int = DEFAULT_TIMEOUT,
+    max_redirects: int = DEFAULT_MAX_REDIRECTS,
+    headers: dict | None = None,
+) -> httpx.Response:
+    """
+    Async version of safe_fetch using httpx.AsyncClient.
+
+    Fetch URL with comprehensive SSRF protection using async I/O.
+
+    Features:
+    - Validates URL before request
+    - Disables automatic redirects
+    - Manually follows redirects up to max_redirects
+    - Re-validates URL after each redirect
+    - Uses timeout for all requests
+
+    @param url: URL to fetch
+    @param timeout: Request timeout in seconds (default: 10)
+    @param max_redirects: Maximum redirect hops to follow (default: 3)
+    @param headers: Optional additional headers
+    @return: Final httpx.Response object
+    @raises URLValidationError: If URL is unsafe
+    @raises httpx.HTTPError: If request fails
+    """
+    # Build headers
+    request_headers = {"User-Agent": DEFAULT_USER_AGENT}
+    if headers:
+        request_headers.update(headers)
+
+    current_url = url
+    redirect_count = 0
+
+    async with async_http_client(timeout=timeout, follow_redirects=False) as client:
+        while True:
+            # Validate current URL
+            validate_url_safe(current_url)
+
+            logger.debug(f"Async fetching URL (redirect {redirect_count}): {current_url[:100]}")
+
+            # Make request with redirects disabled
+            response = await client.get(current_url, headers=request_headers)
+
+            # Check for redirect
+            if response.is_redirect:
+                redirect_count += 1
+
+                if redirect_count > max_redirects:
+                    raise URLValidationError(
+                        f"Too many redirects (max {max_redirects}). Possible redirect loop."
+                    )
+
+                # Get redirect location
+                redirect_url = response.headers.get("Location")
+                if not redirect_url:
+                    raise URLValidationError("Redirect response missing Location header")
+
+                # Handle relative redirects
+                if redirect_url.startswith("/"):
+                    parsed = urlparse(current_url)
+                    redirect_url = f"{parsed.scheme}://{parsed.netloc}{redirect_url}"
+
+                logger.info(
+                    f"Following redirect {redirect_count}/{max_redirects}: {redirect_url[:100]}"
+                )
+                current_url = redirect_url
+                continue
+
+            # Not a redirect - return the response
+            return response

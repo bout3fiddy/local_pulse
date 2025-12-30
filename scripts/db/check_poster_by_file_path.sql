@@ -1,7 +1,7 @@
 -- Check if poster exists and get its poster_id
 -- File: gs://localpulse-posters/storage/posters/accepted/20251203_134701_ac0d05fc.jpg
 
-SELECT 
+SELECT
     poster_id,
     file_path,
     status,
@@ -11,4 +11,3 @@ SELECT
     (SELECT COUNT(*) FROM vision_analysis WHERE poster_id = p.poster_id) as vision_count
 FROM posters p
 WHERE file_path = 'gs://localpulse-posters/storage/posters/accepted/20251203_134701_ac0d05fc.jpg';
-

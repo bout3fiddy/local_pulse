@@ -12,8 +12,9 @@ Design Philosophy:
     - Full-text search blob for flexible querying
 
 Architecture:
-    Input: Compiled Pulse Script markdown string
-    Output: SearchBlob dictionary with extracted fields
+    - DateParser: Handles all date parsing and normalization (SRP)
+    - MarkdownFieldExtractor: Extracts structured fields from markdown (SRP)
+    - SearchBlobBuilder: Orchestrates extraction and builds final blob (SRP)
 
 SearchBlob Structure:
     {
@@ -37,307 +38,409 @@ SearchBlob Structure:
 
 import logging
 import re
-from datetime import datetime
-from typing import Any, Optional
+from dataclasses import dataclass, field
+from typing import Any
 
-from dateutil import parser as date_parser
+from apps.enrichment.utils.date_parser import (
+    parse_date_to_iso,
+)
+from apps.enrichment.utils.date_parser import (
+    parse_multi_day_dates as shared_parse_multi_day_dates,
+)
 
 logger = logging.getLogger(__name__)
+
+
+class DateParser:
+    """
+    Adapter for shared date parsing utilities.
+
+    Wraps the shared date_parser module functions to maintain backwards
+    compatibility with the class-based interface used by SearchBlobBuilder.
+    """
+
+    def parse_to_iso(self, date_str: str, time_str: str | None = None) -> str | None:
+        """Delegate to shared parse_date_to_iso."""
+        return parse_date_to_iso(date_str, time_str)
+
+    def parse_multi_day_dates(self, date_str: str) -> list[str]:
+        """Delegate to shared parse_multi_day_dates."""
+        return shared_parse_multi_day_dates(date_str)
+
+
+# =============================================================================
+# MarkdownFieldExtractor - Single Responsibility: Extract fields from markdown
+# =============================================================================
+
+
+@dataclass
+class VenueInfo:
+    """Venue information extracted from markdown."""
+
+    name: str | None = None
+    address: str | None = None
+
+
+class MarkdownFieldExtractor:
+    """
+    Extracts structured fields from Pulse Script markdown.
+
+    Single Responsibility: Markdown parsing and field extraction.
+    Open/Closed: New field types can be extracted via the generic extract_field method.
+    """
+
+    # Configurable tag fields (OCP: add new tags without modifying code)
+    TAG_FIELDS = ("Genre", "Vibe", "Style", "Mood", "Type")
+
+    # Country names to filter from city extraction
+    COUNTRY_NAMES = frozenset(
+        {"netherlands", "nederland", "nl", "germany", "deutschland", "belgium"}
+    )
+
+    # Street indicators for city extraction
+    STREET_INDICATORS = frozenset(
+        {"straat", "weg", "laan", "plein", "kade", "gracht", "street", "road", "avenue"}
+    )
+
+    ENTITY_SEPARATOR = "=== ENTITY:"
+    TITLE_PATTERN = re.compile(r"^#\s+(.+)$", re.MULTILINE)
+    VENUE_PATTERN = re.compile(r"-\s+\*\*Venue:\*\*\s*(.+)$", re.MULTILINE | re.IGNORECASE)
+    VENUE_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(@venue\)")
+    ARTIST_PATTERN = re.compile(r"\[([^\]]+)\]\(@artist\)")
+    URL_PATTERN = re.compile(
+        r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)", re.MULTILINE | re.IGNORECASE
+    )
+    POSTAL_PATTERN_NL = re.compile(r"^\d{4}\s*[A-Z]{2}\s+(.+)$")
+    POSTAL_PATTERN_GENERIC = re.compile(r"^\d{4,5}\s+(.+)$")
+
+    def extract_main_content(self, pulse_script: str) -> str:
+        """Extract main content, excluding entity sections."""
+        if self.ENTITY_SEPARATOR in pulse_script:
+            return pulse_script.split(self.ENTITY_SEPARATOR)[0].strip()
+        return pulse_script.strip()
+
+    def extract_title(self, content: str) -> str | None:
+        """Extract title from H1 heading."""
+        match = self.TITLE_PATTERN.search(content)
+        return match.group(1).strip() if match else None
+
+    def extract_field(self, content: str, field_name: str) -> str | None:
+        """
+        Extract a field value from markdown info block.
+
+        Generic method - follows OCP by allowing any field extraction.
+
+        @param content: Markdown content
+        @param field_name: Field name (e.g., "Date", "Time", "Price")
+        @return: Field value or None
+        """
+        pattern = rf"-\s+\*\*{re.escape(field_name)}:\*\*\s*(.+)$"
+        match = re.search(pattern, content, re.MULTILINE | re.IGNORECASE)
+        return match.group(1).strip() if match else None
+
+    def extract_venue(self, content: str) -> VenueInfo:
+        """Extract venue name and address."""
+        match = self.VENUE_PATTERN.search(content)
+        if not match:
+            return VenueInfo()
+
+        venue_line = match.group(1).strip()
+        link_match = self.VENUE_LINK_PATTERN.search(venue_line)
+
+        if link_match:
+            venue_name = link_match.group(1).strip()
+            address_part = venue_line[link_match.end() :].strip()
+            address_part = re.sub(r"^,\s*", "", address_part)
+            return VenueInfo(name=venue_name, address=address_part or None)
+
+        # Fallback: split on comma
+        parts = venue_line.split(",", 1)
+        return VenueInfo(
+            name=parts[0].strip(), address=parts[1].strip() if len(parts) > 1 else None
+        )
+
+    def extract_city_from_address(self, address: str | None) -> str | None:
+        """Extract city name from address string."""
+        if not address:
+            return None
+
+        parts = [p.strip() for p in address.split(",")]
+
+        for part in reversed(parts):
+            city = self._extract_city_from_part(part)
+            if city:
+                return city
+
+        return None
+
+    def _extract_city_from_part(self, part: str) -> str | None:
+        """Try to extract city name from a single address part."""
+        if not part or part.lower() in self.COUNTRY_NAMES:
+            return None
+
+        # Try Dutch postal format: "1234 AB Utrecht"
+        match = self.POSTAL_PATTERN_NL.match(part)
+        if match:
+            city = match.group(1).strip()
+            if city and len(city) > 1:
+                return city
+
+        # Try generic postal format: "12345 Berlin"
+        match = self.POSTAL_PATTERN_GENERIC.match(part)
+        if match:
+            city = match.group(1).strip()
+            if city and len(city) > 1:
+                return city
+
+        # Check if it's likely a city (not a street, not too short)
+        words = part.lower().split()
+        has_digits = any(any(c.isdigit() for c in word) for word in words)
+        has_street_indicator = any(word in self.STREET_INDICATORS for word in words)
+        min_city_name_length = 3
+
+        if has_digits or has_street_indicator or len(part) < min_city_name_length:
+            return None
+
+        return part
+
+    def extract_artists(self, content: str) -> list[str]:
+        """Extract unique artist names from @artist links."""
+        artists = []
+        seen: set[str] = set()
+
+        for match in self.ARTIST_PATTERN.finditer(content):
+            artist_name = match.group(1).strip()
+            if artist_name.lower() not in seen:
+                artists.append(artist_name)
+                seen.add(artist_name.lower())
+
+        return artists
+
+    def extract_tags(self, content: str) -> list[str]:
+        """Extract tags from configurable tag fields."""
+        tags = []
+        seen: set[str] = set()
+
+        for field_name in self.TAG_FIELDS:
+            value = self.extract_field(content, field_name)
+            if value:
+                for tag in value.split(","):
+                    tag = tag.strip().lower()
+                    if tag and tag not in seen:
+                        tags.append(tag)
+                        seen.add(tag)
+
+        return tags
+
+    def extract_ticketing_url(self, content: str) -> str | None:
+        """Extract ticketing URL."""
+        match = self.URL_PATTERN.search(content)
+        return match.group(1).strip() if match else None
+
+    def build_full_text(self, content: str) -> str:
+        """Build full-text search blob by stripping markdown."""
+        text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", content)  # Links
+        text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)  # Bold/italic
+        text = re.sub(r"^#+\s*", "", text, flags=re.MULTILINE)  # Headers
+        text = re.sub(r"^\s*[-*]\s+", "", text, flags=re.MULTILINE)  # List items
+        text = re.sub(r"https?://\S+", "", text)  # URLs
+        text = re.sub(r"\s+", " ", text)  # Whitespace
+        return text.strip()
+
+
+# =============================================================================
+# RecurrenceDetector - Single Responsibility: Detect recurring patterns
+# =============================================================================
+
+
+class RecurrenceDetector:
+    """Detects recurring event patterns in content."""
+
+    WEEKDAY_PATTERN = re.compile(
+        r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", re.IGNORECASE
+    )
+    FREQUENCY_PATTERN = re.compile(r"\b(weekly|bi-weekly|monthly)\b", re.IGNORECASE)
+
+    def detect(self, content: str) -> tuple[bool, str | None]:
+        """
+        Detect if content describes a recurring event.
+
+        @return: Tuple of (is_recurring, pattern_name)
+        """
+        match = self.WEEKDAY_PATTERN.search(content)
+        if match:
+            return True, f"every_{match.group(1).lower()}"
+
+        match = self.FREQUENCY_PATTERN.search(content)
+        if match:
+            return True, match.group(1).lower()
+
+        return False, None
+
+
+# =============================================================================
+# SearchBlobBuilder - Orchestrates extraction (Facade pattern)
+# =============================================================================
+
+
+@dataclass
+class SearchBlob:
+    """Search blob data structure."""
+
+    title: str | None = None
+    date: str | None = None
+    time: str | None = None
+    price: str | None = None
+    event_datetime: str | None = None
+    event_datetimes: list[str] = field(default_factory=list)
+    venue_name: str | None = None
+    venue_address: str | None = None
+    venue_city: str | None = None
+    artists: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)
+    is_recurring: bool = False
+    recurrence_pattern: str | None = None
+    is_multi_day: bool = False
+    ticketing_url: str | None = None
+    full_text: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert to dictionary."""
+        return {
+            "title": self.title,
+            "date": self.date,
+            "time": self.time,
+            "price": self.price,
+            "event_datetime": self.event_datetime,
+            "event_datetimes": self.event_datetimes,
+            "venue_name": self.venue_name,
+            "venue_address": self.venue_address,
+            "venue_city": self.venue_city,
+            "artists": self.artists,
+            "tags": self.tags,
+            "is_recurring": self.is_recurring,
+            "recurrence_pattern": self.recurrence_pattern,
+            "is_multi_day": self.is_multi_day,
+            "ticketing_url": self.ticketing_url,
+            "full_text": self.full_text,
+        }
+
+
+class SearchBlobBuilder:
+    """
+    Builds SearchBlob from Pulse Script markdown.
+
+    Follows Single Responsibility: Orchestrates extraction components.
+    Uses Dependency Injection: Accepts extractors as dependencies.
+    """
+
+    def __init__(
+        self,
+        field_extractor: MarkdownFieldExtractor | None = None,
+        date_parser: DateParser | None = None,
+        recurrence_detector: RecurrenceDetector | None = None,
+    ):
+        """
+        Initialize with optional dependency injection.
+
+        @param field_extractor: Markdown field extractor
+        @param date_parser: Date parser
+        @param recurrence_detector: Recurrence pattern detector
+        """
+        self.field_extractor = field_extractor or MarkdownFieldExtractor()
+        self.date_parser = date_parser or DateParser()
+        self.recurrence_detector = recurrence_detector or RecurrenceDetector()
+
+    def build(self, pulse_script: str) -> SearchBlob:
+        """
+        Build SearchBlob from Pulse Script.
+
+        @param pulse_script: Compiled Pulse Script markdown
+        @return: SearchBlob with extracted fields
+        """
+        if not pulse_script or not pulse_script.strip():
+            logger.warning("Empty pulse script provided to build search blob")
+            return SearchBlob()
+
+        main_content = self.field_extractor.extract_main_content(pulse_script)
+
+        # Extract basic fields
+        title = self.field_extractor.extract_title(main_content)
+        date = self.field_extractor.extract_field(main_content, "Date")
+        time = self.field_extractor.extract_field(main_content, "Time")
+        price = self.field_extractor.extract_field(main_content, "Price")
+
+        # Extract venue info
+        venue_info = self.field_extractor.extract_venue(main_content)
+        venue_city = self.field_extractor.extract_city_from_address(venue_info.address)
+
+        # Extract collections
+        artists = self.field_extractor.extract_artists(main_content)
+        tags = self.field_extractor.extract_tags(main_content)
+        ticketing_url = self.field_extractor.extract_ticketing_url(main_content)
+        full_text = self.field_extractor.build_full_text(main_content)
+
+        # Parse dates
+        event_datetime = self.date_parser.parse_to_iso(date, time) if date else None
+        event_datetimes = self.date_parser.parse_multi_day_dates(date) if date else []
+        is_multi_day = len(event_datetimes) > 1
+
+        # Detect recurrence
+        is_recurring, recurrence_pattern = self.recurrence_detector.detect(main_content)
+
+        blob = SearchBlob(
+            title=title,
+            date=date,
+            time=time,
+            price=price,
+            event_datetime=event_datetime,
+            event_datetimes=event_datetimes,
+            venue_name=venue_info.name,
+            venue_address=venue_info.address,
+            venue_city=venue_city,
+            artists=artists,
+            tags=tags,
+            is_recurring=is_recurring,
+            recurrence_pattern=recurrence_pattern,
+            is_multi_day=is_multi_day,
+            ticketing_url=ticketing_url,
+            full_text=full_text,
+        )
+
+        logger.info(
+            f"📋 Extracted search_blob: title='{title}', venue='{venue_info.name}', "
+            f"city='{venue_city}', artists={len(artists)}, tags={len(tags)}, "
+            f"recurring={is_recurring}, multi_day={is_multi_day}"
+        )
+
+        return blob
+
+
+# =============================================================================
+# Public API - Backwards compatible function
+# =============================================================================
 
 
 def extract_search_blob(pulse_script: str) -> dict[str, Any]:
     """
     Extract searchable metadata from compiled Pulse Script.
 
-    Parses the markdown structure to extract raw text values for search
-    and filtering. Does NOT infer categories or event types - only extracts
-    what's explicitly present in the Pulse Script.
+    This is the main public API, maintained for backwards compatibility.
 
     @param pulse_script: Compiled Pulse Script markdown
-    @type pulse_script: str
     @return: Dictionary with extracted search fields
-    @rtype: dict[str, Any]
     """
-    if not pulse_script or not pulse_script.strip():
-        logger.warning("Empty pulse script provided to extract_search_blob")
-        return _empty_search_blob()
-
-    # Split off entity sections - we only search the main event document
-    main_content = _extract_main_content(pulse_script)
-
-    title = _extract_title(main_content)
-    date = _extract_info_field(main_content, "Date")
-    time = _extract_info_field(main_content, "Time")
-    price = _extract_info_field(main_content, "Price")
-    venue_name, venue_address = _extract_venue(main_content)
-    venue_city = _extract_city_from_address(venue_address)
-    artists = _extract_artists(main_content)
-    tags = _extract_tags(main_content)
-    full_text = _build_full_text(main_content)
-
-    event_datetime = _parse_date_to_iso(date, time) if date else None
-    event_datetimes = _parse_multi_day_dates(date) if date else []
-    is_multi_day = len(event_datetimes) > 1
-    is_recurring, recurrence_pattern = _detect_recurring_pattern(main_content)
-    ticketing_url = _extract_ticketing_url(main_content)
-
-    search_blob = {
-        "title": title,
-        "date": date,
-        "time": time,
-        "price": price,
-        "event_datetime": event_datetime,
-        "event_datetimes": event_datetimes,
-        "venue_name": venue_name,
-        "venue_address": venue_address,
-        "venue_city": venue_city,
-        "artists": artists,
-        "tags": tags,
-        "is_recurring": is_recurring,
-        "recurrence_pattern": recurrence_pattern,
-        "is_multi_day": is_multi_day,
-        "ticketing_url": ticketing_url,
-        "full_text": full_text,
-    }
-
-    logger.info(
-        f"📋 Extracted search_blob: title='{title}', venue='{venue_name}', "
-        f"city='{venue_city}', artists={len(artists)}, tags={len(tags)}, "
-        f"recurring={is_recurring}, multi_day={is_multi_day}"
-    )
-
-    return search_blob
-
-
-def _empty_search_blob() -> dict[str, Any]:
-    return {
-        "title": None,
-        "date": None,
-        "time": None,
-        "price": None,
-        "event_datetime": None,
-        "event_datetimes": [],
-        "venue_name": None,
-        "venue_address": None,
-        "venue_city": None,
-        "artists": [],
-        "tags": [],
-        "is_recurring": False,
-        "recurrence_pattern": None,
-        "is_multi_day": False,
-        "ticketing_url": None,
-        "full_text": "",
-    }
-
-
-def _extract_main_content(pulse_script: str) -> str:
-    entity_separator = "=== ENTITY:"
-    if entity_separator in pulse_script:
-        main_content = pulse_script.split(entity_separator)[0]
-    else:
-        main_content = pulse_script
-    return main_content.strip()
-
-
-def _parse_date_to_iso(date_str: str, time_str: Optional[str] = None) -> Optional[str]:
-    if not date_str:
-        return None
-    try:
-        dt = date_parser.parse(date_str, fuzzy=True, dayfirst=True)
-        if time_str:
-            time_match = re.search(r"(\d{1,2}):(\d{2})", time_str)
-            if time_match:
-                dt = dt.replace(hour=int(time_match.group(1)), minute=int(time_match.group(2)))
-        return dt.isoformat()
-    except (ValueError, TypeError) as e:
-        logger.debug(f"Could not parse date '{date_str}': {e}")
-        return None
-
-
-def _parse_multi_day_dates(date_str: str) -> list[str]:
-    if not date_str:
-        return []
-    dates = []
-
-    # Range pattern: "15-17 January 2025"
-    range_match = re.match(r"(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(\w+)\s+(\d{4})", date_str)
-    if range_match:
-        start_day, end_day = int(range_match.group(1)), int(range_match.group(2))
-        month, year = range_match.group(3), range_match.group(4)
-        for day in range(start_day, end_day + 1):
-            try:
-                dt = date_parser.parse(f"{day} {month} {year}", dayfirst=True)
-                dates.append(dt.date().isoformat())
-            except ValueError:
-                continue
-        if dates:
-            return dates
-
-    # List pattern: "15, 16 January 2025" or "15 & 17 January 2025"
-    list_match = re.match(r"([\d,\s&]+)\s+(\w+)\s+(\d{4})", date_str)
-    if list_match:
-        days = re.findall(r"\d+", list_match.group(1))
-        month, year = list_match.group(2), list_match.group(3)
-        for day in days:
-            try:
-                dt = date_parser.parse(f"{day} {month} {year}", dayfirst=True)
-                dates.append(dt.date().isoformat())
-            except ValueError:
-                continue
-        if dates:
-            return dates
-
-    # Single date fallback
-    parsed = _parse_date_to_iso(date_str)
-    if parsed:
-        try:
-            dt = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
-            return [dt.date().isoformat()]
-        except ValueError:
-            return [parsed.split("T")[0]]
-    return []
-
-
-def _detect_recurring_pattern(content: str) -> tuple[bool, Optional[str]]:
-    weekday_match = re.search(
-        r"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
-        content,
-        re.IGNORECASE,
-    )
-    if weekday_match:
-        return True, f"every_{weekday_match.group(1).lower()}"
-
-    if re.search(r"\b(weekly|bi-weekly|monthly)\b", content, re.IGNORECASE):
-        match = re.search(r"\b(weekly|bi-weekly|monthly)\b", content, re.IGNORECASE)
-        return True, match.group(1).lower() if match else None
-
-    return False, None
-
-
-def _extract_ticketing_url(content: str) -> Optional[str]:
-    pattern = r"-\s+\*\*Ticketing:\*\*\s*(https?://\S+)"
-    match = re.search(pattern, content, re.MULTILINE | re.IGNORECASE)
-    return match.group(1).strip() if match else None
-
-
-def _extract_title(content: str) -> Optional[str]:
-    match = re.search(r"^#\s+(.+)$", content, re.MULTILINE)
-    return match.group(1).strip() if match else None
-
-
-def _extract_info_field(content: str, field_name: str) -> Optional[str]:
-    pattern = rf"-\s+\*\*{re.escape(field_name)}:\*\*\s*(.+)$"
-    match = re.search(pattern, content, re.MULTILINE | re.IGNORECASE)
-    return match.group(1).strip() if match else None
-
-
-def _extract_venue(content: str) -> tuple[Optional[str], Optional[str]]:
-    pattern = r"-\s+\*\*Venue:\*\*\s*(.+)$"
-    match = re.search(pattern, content, re.MULTILINE | re.IGNORECASE)
-    if not match:
-        return None, None
-
-    venue_line = match.group(1).strip()
-    link_match = re.search(r"\[([^\]]+)\]\(@venue\)", venue_line)
-
-    if link_match:
-        venue_name = link_match.group(1).strip()
-        address_part = venue_line[link_match.end() :].strip()
-        address_part = re.sub(r"^,\s*", "", address_part)
-        venue_address = address_part if address_part else None
-    else:
-        parts = venue_line.split(",", 1)
-        venue_name = parts[0].strip()
-        venue_address = parts[1].strip() if len(parts) > 1 else None
-
-    return venue_name, venue_address
-
-
-def _extract_city_from_address(address: Optional[str]) -> Optional[str]:
-    if not address:
-        return None
-
-    parts = [p.strip() for p in address.split(",")]
-    country_names = {"netherlands", "nederland", "nl", "germany", "deutschland", "belgium"}
-    street_indicators = {
-        "straat",
-        "weg",
-        "laan",
-        "plein",
-        "kade",
-        "gracht",
-        "street",
-        "road",
-        "avenue",
-    }
-
-    for part in reversed(parts):
-        if not part or part.lower() in country_names:
-            continue
-
-        # Dutch postal format: "1234 AB Utrecht"
-        postal_match = re.match(r"^\d{4}\s*[A-Z]{2}\s+(.+)$", part)
-        if postal_match:
-            city = postal_match.group(1).strip()
-            if city and len(city) > 1:
-                return city
-
-        # Generic postal format: "12345 Berlin"
-        postal_match_generic = re.match(r"^\d{4,5}\s+(.+)$", part)
-        if postal_match_generic:
-            city = postal_match_generic.group(1).strip()
-            if city and len(city) > 1:
-                return city
-
-        words = part.lower().split()
-        has_digits = any(any(c.isdigit() for c in word) for word in words)
-        has_street_indicator = any(word in street_indicators for word in words)
-
-        min_city_name_length = 3
-        if has_digits or has_street_indicator or len(part) < min_city_name_length:
-            continue
-
-        return part
-
-    return None
-
-
-def _extract_artists(content: str) -> list[str]:
-    artists = []
-    seen = set()
-    for match in re.finditer(r"\[([^\]]+)\]\(@artist\)", content):
-        artist_name = match.group(1).strip()
-        if artist_name.lower() not in seen:
-            artists.append(artist_name)
-            seen.add(artist_name.lower())
-    return artists
-
-
-def _extract_tags(content: str) -> list[str]:
-    tags = []
-    seen = set()
-    tag_fields = ["Genre", "Vibe", "Style", "Mood", "Type"]
-
-    for field in tag_fields:
-        value = _extract_info_field(content, field)
-        if value:
-            for tag in value.split(","):
-                tag = tag.strip().lower()
-                if tag and tag not in seen:
-                    tags.append(tag)
-                    seen.add(tag)
-    return tags
-
-
-def _build_full_text(content: str) -> str:
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", content)
-    text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)
-    text = re.sub(r"^#+\s*", "", text, flags=re.MULTILINE)
-    text = re.sub(r"^\s*[-*]\s+", "", text, flags=re.MULTILINE)
-    text = re.sub(r"https?://\S+", "", text)
-    text = re.sub(r"\s+", " ", text)
-    return text.strip()
+    builder = SearchBlobBuilder()
+    blob = builder.build(pulse_script)
+    return blob.to_dict()
 
 
 # Export main function
-__all__ = ["extract_search_blob"]
+__all__ = [
+    "extract_search_blob",
+    "SearchBlobBuilder",
+    "SearchBlob",
+    "MarkdownFieldExtractor",
+    "DateParser",
+    "RecurrenceDetector",
+]

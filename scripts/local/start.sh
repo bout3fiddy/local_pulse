@@ -1,0 +1,208 @@
+#!/bin/bash
+set -e
+
+cd "$(dirname "$0")/../.."
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+NC='\033[0m'
+
+prefix_logs() {
+    local prefix="$1"
+    local color="$2"
+    while IFS= read -r line; do
+        echo -e "${color}[${prefix}]${NC} $line"
+    done
+}
+
+stream_supabase_logs() {
+    local containers="supabase_db_local_pulse supabase_storage_local_pulse supabase_auth_local_pulse"
+
+    for container in $containers; do
+        if docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
+            local short_name="${container#supabase_}"
+            short_name="${short_name%_local_pulse}"
+            short_name=$(echo "$short_name" | tr '[:lower:]' '[:upper:]')
+            (docker logs --tail 0 -f "$container" 2>&1 | while IFS= read -r line; do
+                if echo "$line" | grep -qiE "(error|warn|fatal|fail|exception|violates)"; then
+                    echo -e "${RED}[SUPA:${short_name}]${NC} $line"
+                fi
+            done) &
+        fi
+    done
+}
+
+clear_port() {
+    local port=$1
+    local pid=$(lsof -ti:$port 2>/dev/null || echo "")
+    if [ ! -z "$pid" ]; then
+        kill -9 $pid 2>/dev/null || true
+        sleep 1
+    fi
+}
+
+check_supabase_cli() {
+    if ! command -v supabase &> /dev/null; then
+        echo -e "${RED}❌ Supabase CLI not found. Install it:${NC}"
+        echo "   brew install supabase/tap/supabase"
+        exit 1
+    fi
+}
+
+check_docker() {
+    if ! docker info &> /dev/null; then
+        echo -e "${RED}❌ Docker is not running. Please start Docker Desktop.${NC}"
+        exit 1
+    fi
+}
+
+start_local_supabase() {
+    echo -e "${CYAN}🔌 Checking Supabase...${NC}"
+
+    if supabase status 2>/dev/null | grep -q "API URL"; then
+        echo -e "${GREEN}✅ Supabase already running${NC}"
+    else
+        echo -e "${YELLOW}⏳ Starting Supabase...${NC}"
+        supabase start
+    fi
+}
+
+ensure_storage_buckets() {
+    echo -e "${CYAN}📦 Ensuring storage buckets exist...${NC}"
+    psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c \
+        "INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES
+         ('posters', 'posters', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif']),
+         ('drafts', 'drafts', true, 10485760, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/gif'])
+         ON CONFLICT (id) DO NOTHING;" 2>/dev/null
+    echo -e "${GREEN}✅ Storage buckets ready${NC}"
+}
+
+get_local_supabase_env() {
+    export SUPABASE_URL="http://127.0.0.1:54321"
+    export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+
+    # Get keys from supabase status JSON (keys are UPPERCASE in output)
+    local status_json=$(supabase status -o json 2>/dev/null)
+    local anon_key=$(echo "$status_json" | grep -o '"ANON_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
+    local service_key=$(echo "$status_json" | grep -o '"SERVICE_ROLE_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
+
+    # Fallback to hardcoded local Supabase demo keys if extraction fails
+    if [ -z "$anon_key" ]; then
+        echo -e "${YELLOW}⚠️  Could not extract keys from supabase status, using defaults${NC}"
+        anon_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+        service_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
+    fi
+
+    export SUPABASE_PUBLISHABLE_KEY="$anon_key"
+    export SUPABASE_SECRET_KEY="$service_key"
+    export SUPABASE_STORAGE_BUCKET="posters"
+    export DATABASE_URL="$SUPABASE_DATABASE_URL"
+
+    echo -e "${GREEN}✅ Using local Supabase at 127.0.0.1:54321${NC}"
+    echo -e "${GREEN}   Service key: ${service_key:0:20}...${NC}"
+}
+
+echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}  LOCAL PULSE - Development Mode${NC}"
+echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+# Load .env but will override with local values
+if [ -f ".env" ]; then
+    set -a
+    source .env
+    set +a
+fi
+
+check_supabase_cli
+check_docker
+start_local_supabase
+ensure_storage_buckets
+get_local_supabase_env
+
+echo -e "${CYAN}📋 Streaming Supabase error logs...${NC}"
+stream_supabase_logs
+
+export MODEL_SERVICE_URL="http://localhost:8082"
+export INGESTION_API_URL="http://localhost:8001"
+export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storage
+
+clear_port 3000
+clear_port 8000
+clear_port 8001
+clear_port 8082
+
+echo ""
+echo -e "${CYAN}🧠 Starting model service...${NC}"
+uv run python -m uvicorn apps.model_service.main:app --reload --host 0.0.0.0 --port 8082 2>&1 | prefix_logs "MODEL" "$CYAN" &
+MODEL_PID=$!
+sleep 3
+
+if ! kill -0 $MODEL_PID 2>/dev/null; then
+    echo -e "${RED}❌ Model service failed to start${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}📥 Starting ingestion API...${NC}"
+uv run python -m uvicorn apps.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
+INGESTION_PID=$!
+sleep 2
+
+if ! kill -0 $INGESTION_PID 2>/dev/null; then
+    echo -e "${RED}❌ Ingestion API failed to start${NC}"
+    kill $MODEL_PID 2>/dev/null || true
+    exit 1
+fi
+
+echo -e "${YELLOW}🔌 Starting API backend...${NC}"
+uv run python -m uvicorn apps.frontend.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+API_PID=$!
+sleep 2
+
+if ! kill -0 $API_PID 2>/dev/null; then
+    echo -e "${RED}❌ API backend failed to start${NC}"
+    kill $MODEL_PID $INGESTION_PID 2>/dev/null || true
+    exit 1
+fi
+
+echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
+cd apps/frontend && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+SPA_PID=$!
+cd - > /dev/null
+sleep 2
+
+if ! kill -0 $SPA_PID 2>/dev/null; then
+    echo -e "${RED}❌ Frontend dev server failed to start${NC}"
+    kill $MODEL_PID $INGESTION_PID $API_PID 2>/dev/null || true
+    exit 1
+fi
+
+cleanup() {
+    echo ""
+    echo -e "${YELLOW}🛑 Stopping services...${NC}"
+    kill $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    pkill -f "docker logs -f supabase_" 2>/dev/null || true
+    wait $SPA_PID $API_PID $INGESTION_PID $MODEL_PID 2>/dev/null || true
+    echo -e "${GREEN}✅ Services stopped${NC}"
+    echo -e "${YELLOW}ℹ️  Supabase still running. To stop: supabase stop${NC}"
+    exit
+}
+trap cleanup EXIT INT TERM
+
+echo ""
+echo "════════════════════════════════════════════════════════"
+echo -e "  ${GREEN}All Services Ready${NC}"
+echo "════════════════════════════════════════════════════════"
+echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
+echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
+echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
+echo -e "  🧠 Model:     ${CYAN}http://localhost:8082${NC}"
+echo ""
+echo "  Press Ctrl+C to stop all services"
+echo "════════════════════════════════════════════════════════"
+echo ""
+
+wait

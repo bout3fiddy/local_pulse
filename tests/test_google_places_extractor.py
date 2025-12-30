@@ -12,10 +12,10 @@ Test Coverage:
 
 import os
 import sys
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
+import httpx
 import pytest
-import requests
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -148,30 +148,31 @@ class TestGooglePlacesExtractorInit:
 
         assert "Google Places API key required" in str(exc_info.value)
 
-    def test_init_creates_session(self, extractor_with_mock_key):
-        """Test that initialization creates requests session."""
-        assert hasattr(extractor_with_mock_key, "session")
-        assert extractor_with_mock_key.session is not None
+    def test_init_sets_api_key_and_timeout(self, extractor_with_mock_key, mock_api_key):
+        """Test that initialization sets API key and timeout correctly."""
+        assert extractor_with_mock_key.api_key == mock_api_key
+        assert extractor_with_mock_key.timeout == GOOGLE_PLACES_TIMEOUT
 
 
 class TestSearchPlaces:
     """Test search_places method functionality."""
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_success(
-        self, mock_post, extractor_with_mock_key, sample_places_response
+    @pytest.mark.asyncio
+    async def test_search_places_success(
+        self, extractor_with_mock_key, sample_places_response
     ):
         """Test successful place search."""
-        # Arrange
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = sample_places_response
-        mock_post.return_value = mock_response
 
-        # Act
-        result = extractor_with_mock_key.search_places("coffee shops in San Francisco")
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Assert
+            result = await extractor_with_mock_key.search_places("coffee shops in San Francisco")
+
         assert len(result) == EXPECTED_RESULT_COUNT_2
         assert result[0]["name"] == "Blue Bottle Coffee"
         assert result[0]["address"] == "1 Ferry Building, San Francisco, CA 94111, USA"
@@ -181,7 +182,6 @@ class TestSearchPlaces:
         assert result[0]["location"]["longitude"] == TEST_LONGITUDE
         assert "cafe" in result[0]["types"]
 
-        # Test new comprehensive fields
         assert result[0]["id"] == "ChIJN1t_tDeuEmsRUsoyG83frY4"
         assert result[0]["website"] == "https://bluebottlecoffee.com"
         assert result[0]["phone_international"] == "+1 415-394-7601"
@@ -199,103 +199,107 @@ class TestSearchPlaces:
         assert result[0]["payment_options"]["acceptsCreditCards"]
         assert result[0]["accessibility_options"]["wheelchairAccessibleEntrance"]
 
-    def test_search_places_empty_query_returns_empty_list(self, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_empty_query_returns_empty_list(self, extractor_with_mock_key):
         """Test that empty query returns empty results."""
-        result = extractor_with_mock_key.search_places("")
+        result = await extractor_with_mock_key.search_places("")
         assert result == []
 
-        result = extractor_with_mock_key.search_places("   ")
+        result = await extractor_with_mock_key.search_places("   ")
         assert result == []
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_api_error_raises_exception(self, mock_post, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_api_error_raises_exception(self, extractor_with_mock_key):
         """Test that API errors raise APIRequestError."""
-        # Arrange
         mock_response = Mock()
         mock_response.status_code = 400
         mock_response.text = "Bad Request: Invalid query"
-        mock_post.return_value = mock_response
 
-        # Act & Assert
-        with pytest.raises(APIRequestError) as exc_info:
-            extractor_with_mock_key.search_places("invalid query")
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            with pytest.raises(APIRequestError) as exc_info:
+                await extractor_with_mock_key.search_places("invalid query")
 
         assert "API request failed with status 400" in str(exc_info.value)
         assert "Bad Request: Invalid query" in str(exc_info.value)
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_timeout_raises_exception(self, mock_post, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_timeout_raises_exception(self, extractor_with_mock_key):
         """Test that request timeout raises APIRequestError."""
-        # Arrange
-        mock_post.side_effect = requests.exceptions.Timeout("Request timed out")
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.side_effect = httpx.TimeoutException("Request timed out")
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Act & Assert
-        with pytest.raises(APIRequestError) as exc_info:
-            extractor_with_mock_key.search_places("coffee shops")
+            with pytest.raises(APIRequestError) as exc_info:
+                await extractor_with_mock_key.search_places("coffee shops")
 
         assert "API request timeout" in str(exc_info.value)
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_network_error_raises_exception(self, mock_post, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_network_error_raises_exception(self, extractor_with_mock_key):
         """Test that network errors raise APIRequestError."""
-        # Arrange
-        mock_post.side_effect = requests.exceptions.ConnectionError("Network unreachable")
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.side_effect = httpx.HTTPStatusError(
+                "Network error", request=Mock(), response=Mock()
+            )
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Act & Assert
-        with pytest.raises(APIRequestError) as exc_info:
-            extractor_with_mock_key.search_places("coffee shops")
+            with pytest.raises(APIRequestError) as exc_info:
+                await extractor_with_mock_key.search_places("coffee shops")
 
         assert "API request failed for query" in str(exc_info.value)
-        assert "Network unreachable" in str(exc_info.value)
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_with_custom_parameters(self, mock_post, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_with_custom_parameters(self, extractor_with_mock_key):
         """Test search with custom parameters."""
-        # Arrange
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = {"places": []}
-        mock_post.return_value = mock_response
 
-        # Act
-        extractor_with_mock_key.search_places(
-            "restaurants",
-            max_results=10,
-            field_mask="places.displayName,places.rating",
-            include_only_open=True,
-        )
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Assert
-        mock_post.assert_called_once()
-        call_args = mock_post.call_args
+            await extractor_with_mock_key.search_places(
+                "restaurants",
+                max_results=10,
+                field_mask="places.displayName,places.rating",
+                include_only_open=True,
+            )
 
-        # Check headers
-        headers = call_args[1]["headers"]
-        assert headers["X-Goog-FieldMask"] == "places.displayName,places.rating"
+            mock_client.post.assert_called_once()
+            call_args = mock_client.post.call_args
 
-        # Check payload
-        payload = call_args[1]["json"]
-        assert payload["textQuery"] == "restaurants"
-        assert payload["maxResultCount"] == DEFAULT_PAGE_SIZE
-        assert payload["openNow"] is True
+            headers = call_args[1]["headers"]
+            assert headers["X-Goog-FieldMask"] == "places.displayName,places.rating"
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_max_results_capped_at_api_limit(
-        self, mock_post, extractor_with_mock_key
-    ):
+            payload = call_args[1]["json"]
+            assert payload["textQuery"] == "restaurants"
+            assert payload["maxResultCount"] == DEFAULT_PAGE_SIZE
+            assert payload["openNow"] is True
+
+    @pytest.mark.asyncio
+    async def test_search_places_max_results_capped_at_api_limit(self, extractor_with_mock_key):
         """Test that max_results is capped at API maximum."""
-        # Arrange
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = {"places": []}
-        mock_post.return_value = mock_response
 
-        # Act
-        extractor_with_mock_key.search_places("restaurants", max_results=50)
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Assert
-        payload = mock_post.call_args[1]["json"]
-        assert payload["maxResultCount"] == API_MAX_RESULTS  # API maximum
+            await extractor_with_mock_key.search_places("restaurants", max_results=50)
+
+            payload = mock_client.post.call_args[1]["json"]
+            assert payload["maxResultCount"] == API_MAX_RESULTS
 
 
 class TestResponseParsing:
@@ -480,10 +484,9 @@ class TestRichDisplayFunctionality:
 class TestPerformanceAndEdgeCases:
     """Test performance boundaries and edge cases."""
 
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_large_response_handling(self, mock_post, extractor_with_mock_key):
+    @pytest.mark.asyncio
+    async def test_search_places_large_response_handling(self, extractor_with_mock_key):
         """Test handling of large API responses."""
-        # Create response with maximum number of places
         large_response = {
             "places": [
                 {
@@ -495,52 +498,56 @@ class TestPerformanceAndEdgeCases:
                     "businessStatus": "OPERATIONAL",
                     "location": {"latitude": 37.7 + i / 1000, "longitude": -122.4 + i / 1000},
                 }
-                for i in range(20)  # API maximum
+                for i in range(20)
             ]
         }
 
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = large_response
-        mock_post.return_value = mock_response
 
-        # Act
-        result = extractor_with_mock_key.search_places("test query")
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
 
-        # Assert
+            result = await extractor_with_mock_key.search_places("test query")
+
         assert len(result) == EXPECTED_RESULT_COUNT_20
         assert all(place["name"].startswith("Place") for place in result)
 
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "query_length,expected_success",
         [
-            ("a", True),  # Very short query
-            ("a" * 100, True),  # Long query
-            (
-                "coffee shops in San Francisco with outdoor seating and wifi",
-                True,
-            ),  # Descriptive query
+            ("a", True),
+            ("a" * 100, True),
+            ("coffee shops in San Francisco with outdoor seating and wifi", True),
         ],
     )
-    @patch("apps.enrichment.extractors.google_places_extractor.requests.post")
-    def test_search_places_various_query_lengths(
-        self, mock_post, extractor_with_mock_key, query_length, expected_success
+    async def test_search_places_various_query_lengths(
+        self, extractor_with_mock_key, query_length, expected_success
     ):
         """Test search with various query lengths."""
         mock_response = Mock()
         mock_response.status_code = 200
         mock_response.json.return_value = {"places": []}
-        mock_post.return_value = mock_response
 
-        if expected_success:
-            result = extractor_with_mock_key.search_places(query_length)
-            assert isinstance(result, list)
-        else:
-            with pytest.raises(APIRequestError):
-                extractor_with_mock_key.search_places(query_length)
+        with patch("httpx.AsyncClient") as mock_client_class:
+            mock_client = AsyncMock()
+            mock_client.post.return_value = mock_response
+            mock_client_class.return_value.__aenter__.return_value = mock_client
+
+            if expected_success:
+                result = await extractor_with_mock_key.search_places(query_length)
+                assert isinstance(result, list)
+            else:
+                with pytest.raises(APIRequestError):
+                    await extractor_with_mock_key.search_places(query_length)
 
 
-def test_main_function_with_valid_query():
+@pytest.mark.asyncio
+async def test_main_function_with_valid_query():
     """Test main function CLI interface with valid query."""
     test_args = ["apps/enrichment/extractors/google_places_extractor.py", "test coffee shop"]
 
@@ -551,7 +558,7 @@ def test_main_function_with_valid_query():
         ) as mock_extractor_class,
     ):
         mock_extractor = Mock()
-        mock_extractor.search_places.return_value = [
+        mock_search = AsyncMock(return_value=[
             {
                 "name": "Test Coffee Shop",
                 "address": "123 Test St",
@@ -562,7 +569,8 @@ def test_main_function_with_valid_query():
                 "location": {"latitude": 37.7749, "longitude": -122.4194},
                 "website": "https://testcoffeeshop.com",
             }
-        ]
+        ])
+        mock_extractor.search_places = mock_search
         mock_extractor_class.return_value = mock_extractor
 
         with (
@@ -572,11 +580,10 @@ def test_main_function_with_valid_query():
             mock_console = Mock()
             mock_get_console.return_value = mock_console
 
-            from apps.enrichment.extractors.google_places_extractor import main
+            from apps.enrichment.extractors.google_places_extractor import async_main
 
-            main()
+            await async_main()
 
-            # Verify rich components used for output
             assert mock_print_panel.call_count >= 2
             assert mock_get_console.call_count >= 1
             assert mock_console.print.call_count >= 1

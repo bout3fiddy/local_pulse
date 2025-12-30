@@ -8,7 +8,6 @@ needed to render a specific template.
 
 import logging
 from dataclasses import dataclass
-from typing import Optional
 
 from apps.frontend.models import (
     Entity,
@@ -108,7 +107,7 @@ class LandingPageContext:
     events: list[EventSummary]
     resolved_slugs: dict[str, str]
     filter_options: FilterOptions
-    active_filters: dict[str, Optional[str]]
+    active_filters: dict[str, str | None]
     has_active_filters: bool
     base: BaseTemplateContext
 
@@ -163,9 +162,9 @@ class EventPageContext:
     poster: Poster
     event: Event
     performers: list[Entity]
-    venue: Optional[Entity]
+    venue: Entity | None
     poster_url: str
-    vision_context: Optional[VisionContext]
+    vision_context: VisionContext | None
     canonical_url: str
     base: BaseTemplateContext
 

@@ -11,7 +11,6 @@ Uses bleach for HTML sanitization with a strict allowlist approach.
 
 import logging
 import re
-from typing import Optional
 
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
@@ -119,7 +118,7 @@ def is_content_suspicious(content: str) -> bool:
     return any(pattern.search(content) for pattern in DANGEROUS_PATTERNS)
 
 
-def sanitize_pulse_script(content: Optional[str], log_context: str = "") -> Optional[str]:
+def sanitize_pulse_script(content: str | None, log_context: str = "") -> str | None:
     """
     Sanitize compiled Pulse Script content to prevent XSS.
 

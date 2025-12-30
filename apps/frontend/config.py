@@ -2,7 +2,6 @@
 
 import logging
 import os
-from typing import Optional
 
 # Load .env file BEFORE any os.getenv() calls
 from dotenv import load_dotenv
@@ -17,7 +16,7 @@ logger = logging.getLogger(__name__)
 PROJECT_ID = "localpulse-469114"
 
 
-def get_secret_from_gcp(secret_name: str, project_id: str = PROJECT_ID) -> Optional[str]:
+def get_secret_from_gcp(secret_name: str, project_id: str = PROJECT_ID) -> str | None:
     """
     Fetch secret from Google Cloud Secret Manager.
 
@@ -42,7 +41,7 @@ def get_secret_from_gcp(secret_name: str, project_id: str = PROJECT_ID) -> Optio
         return None
 
 
-def get_supabase_url() -> Optional[str]:
+def get_supabase_url() -> str | None:
     """
     Get Supabase URL (from env or Secret Manager).
 
@@ -55,7 +54,7 @@ def get_supabase_url() -> Optional[str]:
     return url
 
 
-def get_supabase_anon_key() -> Optional[str]:
+def get_supabase_anon_key() -> str | None:
     """
     Get Supabase publishable/anon key for frontend (from env or Secret Manager).
 
@@ -68,7 +67,7 @@ def get_supabase_anon_key() -> Optional[str]:
     return key
 
 
-def get_supabase_secret_key() -> Optional[str]:
+def get_supabase_secret_key() -> str | None:
     """
     Get Supabase service role key for backend (from env or Secret Manager).
 
@@ -81,7 +80,7 @@ def get_supabase_secret_key() -> Optional[str]:
     return key
 
 
-def get_supabase_database_url() -> Optional[str]:
+def get_supabase_database_url() -> str | None:
     """
     Get Supabase database URL (from env or Secret Manager).
 
@@ -103,7 +102,7 @@ class Settings(BaseSettings):
     """
 
     # Database configuration (Supabase)
-    database_url: Optional[str] = None
+    database_url: str | None = None
 
     # Application
     app_name: str = "Local Pulse"
@@ -120,7 +119,7 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 
-def get_google_places_api_key() -> Optional[str]:
+def get_google_places_api_key() -> str | None:
     """
     Get Google Places API key (from env or Secret Manager).
 

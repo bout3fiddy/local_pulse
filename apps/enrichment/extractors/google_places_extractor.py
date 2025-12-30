@@ -20,8 +20,9 @@ Navigation Guide:
     5. Error handling and logging throughout all methods
 
 Design Decisions:
+    - Inherits from BaseAPIExtractor for shared cost tracking and error handling
     - Uses Google Places API (New) v1 with HTTP POST requests
-    - Synchronous requests for simplicity and reliability in standalone utility
+    - Async requests using httpx.AsyncClient for non-blocking I/O
     - Comprehensive error handling with graceful degradation
     - Structured response format for consistent downstream usage
     - Configurable field masks to optimize API usage and costs
@@ -29,12 +30,12 @@ Design Decisions:
 
 Dependencies:
     - Used by: Venue enrichment services, location discovery pipelines
-    - Depends on: requests, python-dotenv, logging
+    - Depends on: BaseAPIExtractor, httpx, python-dotenv, logging
     - External: Google Places API (New) v1 (requires API key with Places API enabled)
 
 Example Usage:
     extractor = GooglePlacesExtractor()
-    places = extractor.search_places("coffee shops in Amsterdam")
+    places = await extractor.search_places("coffee shops in Amsterdam")
     # Returns list of structured place dictionaries with names, addresses, ratings
 
 Performance Notes:
@@ -47,27 +48,31 @@ Performance Notes:
 
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
-import requests
+import httpx
 from dotenv import load_dotenv
 
-from apps.enrichment.utils.cost_calculator import (
-    APIProvider,
-    CostCalculationError,
-    get_global_cost_tracker,
+from apps.enrichment.config import GOOGLE_PLACES_API_URL
+from apps.enrichment.extractors.base_extractor import (
+    BaseAPIExtractor,
 )
-from apps.shared.constants import HTTP_OK, MIN_ARGS_WITH_OPTION
+from apps.enrichment.utils.cost_calculator import APIProvider
+from apps.enrichment.utils.embed_url_generator import LocationEmbedGenerator
+from apps.shared.constants import (
+    GOOGLE_PLACES_API_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+    HTTP_OK,
+    MIN_ARGS_WITH_OPTION,
+)
+from apps.shared.http_client import async_http_client
 
 # Load environment variables
 load_dotenv()
 
 # Configure logging
 logger = logging.getLogger(__name__)
-
-# Constants
-GOOGLE_PLACES_BASE_URL = "https://places.googleapis.com/v1/places:searchText"
-DEFAULT_TIMEOUT_SECONDS = 15.0
 # Comprehensive field mask for maximum information
 DEFAULT_FIELD_MASK = (
     "places.displayName,"
@@ -96,7 +101,6 @@ DEFAULT_FIELD_MASK = (
     "places.plusCode,"
     "places.addressComponents"
 )
-DEFAULT_MAX_RESULTS = 20
 
 
 class GooglePlacesExtractorError(Exception):
@@ -117,15 +121,18 @@ class APIRequestError(GooglePlacesExtractorError):
     pass
 
 
-class GooglePlacesExtractor:
+class GooglePlacesExtractor(BaseAPIExtractor):
     """
     Google Places API (New) extractor for location-based search.
 
+    Inherits from BaseAPIExtractor for shared cost tracking and error handling.
     Handles querying Google's Places API (New) v1 and parsing responses
     into structured place data for downstream processing.
     """
 
-    def __init__(self, api_key: Optional[str] = None, timeout: float = DEFAULT_TIMEOUT_SECONDS):
+    def __init__(
+        self, api_key: str | None = None, timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+    ):
         """
         Initialize Google Places extractor.
 
@@ -135,32 +142,42 @@ class GooglePlacesExtractor:
         @type timeout: float
         @raises APIKeyMissingError: If API key is not provided or found in environment
         """
+        # Initialize base class with provider and timeout
+        super().__init__(
+            provider=APIProvider.GOOGLE_PLACES,
+            timeout=timeout,
+        )
+
         self.api_key = api_key or os.getenv("GOOGLE_PLACES_API_KEY")
+
+        # Validate configuration
+        self._validate_config()
+
+        logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
+
+    def _validate_config(self) -> None:
+        """
+        Validate extractor configuration.
+
+        @raises APIKeyMissingError: If API key is not provided
+        """
         if not self.api_key:
             raise APIKeyMissingError(
                 "Google Places API key required. Set GOOGLE_PLACES_API_KEY environment variable "
                 "or pass api_key parameter."
             )
 
-        self.timeout = timeout
-        self.session = requests.Session()
-
-        # Initialize cost tracking
-        self.cost_tracker = get_global_cost_tracker()
-
-        logger.info(f"Initialized Google Places extractor with timeout: {timeout}s")
-
-    def search_places(
+    async def search_places(
         self,
         query: str,
-        max_results: int = DEFAULT_MAX_RESULTS,
+        max_results: int = GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
         field_mask: str = DEFAULT_FIELD_MASK,
         *,
         include_only_open: bool = False,
-        region_code: Optional[str] = None,
-        poster_id: Optional[str] = None,
-        run_id: Optional[str] = None,
-        stage: Optional[str] = None,
+        region_code: str | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Search for places using Google Places API (New) text search.
@@ -182,81 +199,77 @@ class GooglePlacesExtractor:
             return []
 
         try:
-            headers = self._build_request_headers(field_mask)
-            payload = self._build_request_payload(
-                query, max_results, include_only_open=include_only_open, region_code=region_code
-            )
-
-            logger.info(f"Searching places with query: {query[:50]}...")
-
-            response = requests.post(
-                GOOGLE_PLACES_BASE_URL, headers=headers, json=payload, timeout=self.timeout
-            )
-
-            if response.status_code != HTTP_OK:
-                error_msg = (
-                    f"API request failed with status {response.status_code}: {response.text}"
-                )
-                logger.error(f"Google Places API ERROR: {error_msg}")
-                raise APIRequestError(error_msg)
-
-            data = response.json()
-
-            # Check for API error in response
-            if "error" in data:
-                logger.error(
-                    f"Google Places API returned error for query '{query}': {data['error']}"
-                )
-                raise APIRequestError(f"Google Places API error: {data['error']}")
-
-            # Warn if response is empty (might indicate query needs more context)
-            if not data or "places" not in data:
-                logger.warning(
-                    f"Google Places API returned empty response for query '{query}'. Consider adding location context."
+            with self._cost_tracking_context(
+                operation="text_search",
+                cost_calculator=self.cost_tracker.calculate_google_places_cost,
+                api_calls=1,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            ) as cost_context:
+                headers = self._build_request_headers(field_mask)
+                payload = self._build_request_payload(
+                    query,
+                    max_results,
+                    include_only_open=include_only_open,
+                    region_code=region_code,
                 )
 
-            places = self._parse_response(data)
+                logger.info(f"Searching places with query: {query[:50]}...")
 
-            # Calculate and track cost
-            try:
-                cost = self.cost_tracker.calculate_google_places_cost(
-                    operation="text_search", requests=1
-                )
+                async with async_http_client(timeout=self.timeout) as client:
+                    response = await client.post(
+                        GOOGLE_PLACES_API_URL, headers=headers, json=payload
+                    )
 
-                # Track the API call
-                self.cost_tracker.track_api_call(
-                    provider=APIProvider.GOOGLE_PLACES,
-                    cost=cost,
-                    metadata={
-                        "operation": "text_search",
-                        "query": query[:100],  # Truncate for privacy
-                        "max_results": max_results,
-                        "field_mask": field_mask,
-                        "include_only_open": include_only_open,
-                        "places_found": len(places),
-                    },
-                    success=True,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
+                if response.status_code != HTTP_OK:
+                    error_msg = (
+                        f"API request failed with status {response.status_code}: {response.text}"
+                    )
+                    logger.error(f"Google Places API ERROR: {error_msg}")
+                    raise APIRequestError(error_msg)
 
+                data = response.json()
+
+                # Check for API error in response
+                if "error" in data:
+                    logger.error(
+                        f"Google Places API returned error for query '{query}': {data['error']}"
+                    )
+                    raise APIRequestError(f"Google Places API error: {data['error']}")
+
+                # Warn if response is empty (might indicate query needs more context)
+                if not data or "places" not in data:
+                    logger.warning(
+                        f"Google Places API returned empty response for query '{query}'. Consider adding location context."
+                    )
+
+                places = self._parse_response(data)
+
+                cost_context.set_response_time(0.0)
+                cost_context.metadata = {
+                    "query": query[:100],  # Truncate for privacy
+                    "max_results": max_results,
+                    "field_mask": field_mask,
+                    "include_only_open": include_only_open,
+                    "places_found": len(places),
+                }
+
+            if cost_context.cost is not None:
                 logger.info(
-                    f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost:.6f})"
+                    f"Successfully found {len(places)} places for query: {query[:30]}... (cost: ${cost_context.cost:.6f})"
                 )
-
-            except CostCalculationError as e:
-                logger.warning(f"Failed to calculate Google Places cost: {e}")
+            else:
                 logger.info(f"Successfully found {len(places)} places for query: {query[:30]}...")
 
             return places
 
-        except requests.exceptions.Timeout:
+        except httpx.TimeoutException:
             error_msg = f"API request timeout ({self.timeout}s) for query: {query}"
             logger.error(error_msg)
             raise APIRequestError(error_msg) from None
 
-        except requests.exceptions.RequestException as e:
+        except httpx.HTTPStatusError as e:
             error_msg = f"API request failed for query '{query}': {e}"
             logger.error(error_msg)
             raise APIRequestError(error_msg) from e
@@ -288,7 +301,7 @@ class GooglePlacesExtractor:
         max_results: int,
         *,
         include_only_open: bool,
-        region_code: Optional[str] = None,
+        region_code: str | None = None,
     ) -> dict[str, Any]:
         """
         Build request payload for Google Places API text search.
@@ -301,7 +314,7 @@ class GooglePlacesExtractor:
         """
         payload = {
             "textQuery": query,
-            "maxResultCount": min(max_results, 20),  # API maximum
+            "maxResultCount": min(max_results, GOOGLE_PLACES_API_MAX_RESULTS),
         }
 
         # Only add regionCode if provided (for location biasing)
@@ -346,7 +359,7 @@ class GooglePlacesExtractor:
                     },
                     "plus_code": place_data.get("plusCode", {}),
                     "google_maps_uri": place_data.get("googleMapsUri", ""),
-                    "embed_urls": self._generate_location_embed_urls(place_data),
+                    "embed_urls": LocationEmbedGenerator.generate_from_place_data(place_data),
                     # Rating and reviews
                     "rating": place_data.get("rating", 0.0),
                     "user_rating_count": place_data.get("userRatingCount", 0),
@@ -377,61 +390,6 @@ class GooglePlacesExtractor:
                 continue
 
         return places
-
-    def _generate_location_embed_urls(self, place_data: dict[str, Any]) -> dict[str, str]:
-        """
-        Generate embeddable URLs for location-based content.
-
-        @param place_data: Raw place data from Google Places API
-        @type place_data: Dict[str, Any]
-        @return: Dictionary of embed URLs for location content
-        @rtype: Dict[str, str]
-        """
-        embed_urls = {}
-
-        # Google Maps embed URL (without API key - uses public embedding)
-        location = place_data.get("location", {})
-        if location.get("latitude") and location.get("longitude"):
-            lat = location["latitude"]
-            lng = location["longitude"]
-            # Public embed URL without API key
-            embed_urls["google_maps_embed"] = (
-                f"https://maps.google.com/maps?q={lat},{lng}&output=embed"
-            )
-
-            # Static map embed (without API key - limited functionality)
-            embed_urls["google_maps_static_embed"] = (
-                f"https://maps.googleapis.com/maps/api/staticmap?center={lat},{lng}&zoom=15&size=400x300&markers=color:red%7C{lat},{lng}"
-            )
-
-        # Google Places embed (if place ID available)
-        place_id = place_data.get("id")
-        if place_id:
-            # Public embed URL using place ID
-            embed_urls["google_places_embed"] = (
-                f"https://maps.google.com/maps?cid={place_id}&output=embed"
-            )
-
-        # Street view embed (basic version without API key)
-        if location.get("latitude") and location.get("longitude"):
-            lat = location["latitude"]
-            lng = location["longitude"]
-            embed_urls["google_street_view_embed"] = (
-                f"https://maps.google.com/maps?q=&layer=c&cbll={lat},{lng}&output=embed"
-            )
-
-        # Directions and search URLs for webpage integration
-        name = place_data.get("displayName", {}).get("text", "")
-        address = place_data.get("formattedAddress", "")
-        if name and address:
-            embed_urls["google_directions_url"] = (
-                f"https://www.google.com/maps/dir/?api=1&destination={name.replace(' ', '+')}"
-            )
-            embed_urls["google_search_url"] = (
-                f"https://www.google.com/maps/search/{name.replace(' ', '+')}"
-            )
-
-        return embed_urls
 
 
 def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
@@ -637,9 +595,9 @@ def display_places_rich(places: list[dict[str, Any]], query: str) -> None:
             console.print()
 
 
-def main():
+async def async_main() -> None:
     """
-    CLI entry point for standalone usage with Rich formatting.
+    Async CLI entry point for standalone usage with Rich formatting.
 
     Usage: python google_places_extractor.py "query string"
     """
@@ -665,7 +623,7 @@ def main():
         print_panel(f"Searching for: '{query}'", title="🔍 Google Places Search", style="blue")
 
         extractor = GooglePlacesExtractor()
-        places = extractor.search_places(query)
+        places = await extractor.search_places(query)
 
         display_places_rich(places, query)
 
@@ -678,6 +636,13 @@ def main():
     except Exception as e:
         print_error(f"Unexpected error: {e}")
         sys.exit(1)
+
+
+def main() -> None:
+    """Sync wrapper for CLI entry point."""
+    import asyncio
+
+    asyncio.run(async_main())
 
 
 if __name__ == "__main__":

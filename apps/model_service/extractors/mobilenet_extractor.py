@@ -19,7 +19,6 @@ import logging
 import time
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Optional, Union
 
 import numpy as np
 import torch
@@ -53,7 +52,7 @@ class MobileNetExtractor:
     photographic variations (angle, lighting, distance, quality).
     """
 
-    def __init__(self, model_name: str = "mobilenet_v3_large", device: Optional[str] = None):
+    def __init__(self, model_name: str = "mobilenet_v3_large", device: str | None = None):
         """
         Initialize MobileNet extractor.
 
@@ -125,7 +124,7 @@ class MobileNetExtractor:
 
         logger.info(f"Model loaded: {self.model_name} on {self._device} (960-dim embeddings)")
 
-    def extract_embedding(self, image_source: Union[str, bytes, BytesIO]) -> EmbeddingResult:
+    def extract_embedding(self, image_source: str | bytes | BytesIO) -> EmbeddingResult:
         """
         Extract embedding from an image.
 
@@ -135,6 +134,13 @@ class MobileNetExtractor:
         self._initialize_model()
 
         start_time = time.time()
+
+        if isinstance(image_source, str) and not image_source.strip():
+            raise ValueError("Image path cannot be empty")
+        if isinstance(image_source, bytes) and not image_source:
+            raise ValueError("Image bytes cannot be empty")
+        if isinstance(image_source, BytesIO) and image_source.getbuffer().nbytes == 0:
+            raise ValueError("Image buffer is empty")
 
         try:
             # Load image from various sources
