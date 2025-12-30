@@ -171,7 +171,6 @@ class ImageIngestor:
         temperature: float = 0.1,
         *,
         display_progress: bool = False,
-        return_structured: bool = False,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
@@ -231,7 +230,6 @@ class ImageIngestor:
                         prompt,
                         max_tokens,
                         temperature,
-                        _return_structured=return_structured,
                         poster_id=poster_id,
                         run_id=run_id,
                         stage=stage,
@@ -244,7 +242,6 @@ class ImageIngestor:
                     prompt,
                     max_tokens,
                     temperature,
-                    _return_structured=return_structured,
                     poster_id=poster_id,
                     run_id=run_id,
                     stage=stage,
@@ -502,7 +499,6 @@ class ImageIngestor:
         max_tokens: int | None,
         temperature: float,
         *,
-        _return_structured: bool = False,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
@@ -517,7 +513,6 @@ class ImageIngestor:
         @param prompt: OCR prompt
         @param max_tokens: Maximum tokens to generate (None = no limit)
         @param temperature: Sampling temperature
-        @param _return_structured: Unused, kept for backwards compatibility
         @param poster_id: Optional poster ID for cost tracking
         @param run_id: Optional run ID for cost tracking
         @param stage: Optional stage name for cost tracking
