@@ -181,3 +181,4 @@ docs/
 !apps/frontend/src/lib
 .opencode/
 scripts/codebase_maintenance
+scripts/sandbox

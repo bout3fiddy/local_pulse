@@ -18,8 +18,8 @@ from apps.frontend.models import (
     EventSummary,
     FilterOptions,
     Poster,
-    VisionContext,
 )
+from apps.frontend.services.poster_urls import build_poster_url
 from apps.shared.constants import (
     HEX_ID_LENGTH,
     SLUG_MIN_PARTS,
@@ -143,6 +143,60 @@ def _safe_int(value: Any, default: int = 0) -> int:
     # Invalid type
     logger.debug(f"_safe_int: Invalid type {type(value).__name__}, returning default {default}")
     return default
+
+
+def _get_search_blob_list(search_blob: dict[str, Any], key: str) -> list[str]:
+    """
+    Get a list field from search_blob, normalized to a list of strings.
+
+    @type search_blob: Dict[str, Any]
+    @param search_blob: Parsed search_blob payload
+
+    @type key: str
+    @param key: Field name to extract
+
+    @rtype: list[str]
+    @return: List of string values (empty if missing)
+    """
+    value = search_blob.get(key)
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str) and item]
+    return []
+
+
+def _extract_event_type(search_blob: dict[str, Any]) -> str | None:
+    """
+    Extract event type from search_blob, falling back to type tags.
+
+    @type search_blob: Dict[str, Any]
+    @param search_blob: Parsed search_blob payload
+
+    @rtype: Optional[str]
+    @return: Event type derived from pulse script tags
+    """
+    event_type = search_blob.get("event_type")
+    if isinstance(event_type, str) and event_type:
+        return event_type
+    type_tags = _get_search_blob_list(search_blob, "type_tags")
+    return type_tags[0] if type_tags else None
+
+
+def _extract_atmosphere_tags(search_blob: dict[str, Any]) -> list[str]:
+    """
+    Extract atmosphere-related tags from search_blob.
+
+    @type search_blob: Dict[str, Any]
+    @param search_blob: Parsed search_blob payload
+
+    @rtype: list[str]
+    @return: Combined vibe/mood/style tags (or legacy tags)
+    """
+    atmosphere_tags: list[str] = []
+    for key in ("vibe_tags", "mood_tags", "style_tags"):
+        atmosphere_tags.extend(_get_search_blob_list(search_blob, key))
+    if atmosphere_tags:
+        return list(dict.fromkeys(atmosphere_tags))
+    return _get_search_blob_list(search_blob, "tags")
 
 
 def _recurring_matches_bucket(recurrence_pattern: str | None, date_bucket: str) -> bool:
@@ -305,20 +359,7 @@ class Database:
         @return: Public URL or static file path
         """
         try:
-            if not file_path:
-                return ""
-
-            # Supabase Storage URLs - already public, pass through
-            if file_path.startswith("https://") or file_path.startswith("http://"):
-                return file_path
-
-            # Local path - serve via mounted static files
-            # Extract filename from path like "storage/posters/accepted/file.jpg"
-            from pathlib import Path
-
-            filename = Path(file_path).name
-            return f"/static/posters/{filename}"
-
+            return build_poster_url(file_path)
         except Exception as e:
             logger.error(f"Failed to generate URL for {file_path}: {e}")
             return ""
@@ -327,9 +368,9 @@ class Database:
         """
         Get unique filter options from all compiled posters, sorted by event count.
 
-        Aggregates distinct values from search_blob JSONB for cities, venues, and tags.
-        Event types still come from vision_context. Sorted by popularity (event count)
-        to show most relevant options first.
+        Aggregates distinct values from search_blob JSONB for cities, venues, genres,
+        and event types. Sorted by popularity (event count) to show most relevant
+        options first.
 
         @rtype: FilterOptions
         @return: FilterOptions with unique values for each filter category, sorted by event count
@@ -340,8 +381,7 @@ class Database:
                 """
                 SELECT
                     p.poster_id,
-                    p.search_blob,
-                    v.vision_context
+                    p.search_blob
                 FROM posters p
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.status = 'compiled'
@@ -378,21 +418,17 @@ class Database:
                 if venue_name:
                     venues_count[venue_name] = venues_count.get(venue_name, 0) + 1
 
-                # Extract tags (genres) from search_blob
-                tags = search_blob.get("tags", [])
-                if tags and isinstance(tags, list):
-                    for tag in tags:
-                        if tag:
-                            genres_count[tag] = genres_count.get(tag, 0) + 1
+                # Extract genre tags from search_blob
+                genre_tags = _get_search_blob_list(search_blob, "genre_tags")
+                for tag in genre_tags:
+                    genres_count[tag] = genres_count.get(tag, 0) + 1
 
-                # Extract event type from vision_context (not in search_blob)
-                vc_raw = row.get("vision_context")
-                if vc_raw:
-                    vc_data = self._parse_json(vc_raw)
-                    if vc_data and isinstance(vc_data, dict):
-                        event_type = vc_data.get("event_type")
-                        if event_type:
-                            event_types_count[event_type] = event_types_count.get(event_type, 0) + 1
+                # Extract event type from search_blob
+                event_type_value = _extract_event_type(search_blob)
+                if event_type_value:
+                    event_types_count[event_type_value] = (
+                        event_types_count.get(event_type_value, 0) + 1
+                    )
 
             # Sort by count (descending), then alphabetically for ties
             cities_sorted = sorted(cities_count.keys(), key=lambda x: (-cities_count[x], x.lower()))
@@ -452,7 +488,7 @@ class Database:
         """
         async with self.pool.acquire() as conn:
             # Query posters with search_blob - no JOINs to events/entities
-            # Keep vision_analysis JOIN for is_safe filter and vision_context
+            # Keep vision_analysis JOIN for is_safe filter
             rows = await conn.fetch(
                 """
                 SELECT
@@ -460,10 +496,8 @@ class Database:
                     p.file_path,
                     p.overall_theme,
                     p.atmosphere,
-                    p.atmosphere_tags,
                     p.enriched_at,
                     p.search_blob,
-                    v.vision_context,
                     v.is_safe,
                     v.rejection_reason,
                     v.rejection_details
@@ -501,19 +535,9 @@ class Database:
                 venue_name = search_blob.get("venue_name")
                 venue_city = search_blob.get("venue_city")
                 performers = search_blob.get("artists", [])
-                tags = search_blob.get("tags", [])
-
-                # Parse vision_context for additional filtering
-                vision_context = None
-                vc_data = None
-                vc_raw = row.get("vision_context")
-                if vc_raw:
-                    vc_data = self._parse_json(vc_raw)
-                    if vc_data and isinstance(vc_data, dict):
-                        try:
-                            vision_context = VisionContext(**vc_data)
-                        except Exception as e:
-                            logger.warning(f"Failed to parse vision_context in summary: {e}")
+                genre_tags = _get_search_blob_list(search_blob, "genre_tags")
+                event_type_value = _extract_event_type(search_blob)
+                atmosphere_tags = _extract_atmosphere_tags(search_blob)
 
                 # Apply filters (case-insensitive matching)
                 # Filter by city
@@ -524,23 +548,21 @@ class Database:
                 if venue and (not venue_name or venue.lower() != venue_name.lower()):
                     continue
 
-                # Filter by event type from vision_context
-                if event_type:
-                    if not vc_data:
-                        continue
-                    vc_event_type = vc_data.get("event_type", "")
-                    if not vc_event_type or event_type.lower() != vc_event_type.lower():
-                        continue
+                # Filter by event type from search_blob
+                if event_type and (
+                    not event_type_value or event_type.lower() != event_type_value.lower()
+                ):
+                    continue
 
-                # Filter by genre from search_blob.tags (supports multi-select)
+                # Filter by genre from search_blob.genre_tags (supports multi-select)
                 if genre:
-                    if not tags:
+                    if not genre_tags:
                         continue
                     # Support comma-separated genres (multi-select)
                     requested_genres = [g.strip().lower() for g in genre.split(",")]
                     # Event must match at least one requested genre
-                    tags_lower = [t.lower() for t in tags]
-                    if not any(req_genre in tags_lower for req_genre in requested_genres):
+                    genre_tags_lower = [t.lower() for t in genre_tags]
+                    if not any(req_genre in genre_tags_lower for req_genre in requested_genres):
                         continue
 
                 # Parse event_datetime from search_blob
@@ -662,7 +684,7 @@ class Database:
                         if not matches_bucket:
                             continue
 
-                # Build EventSummary from search_blob + vision_context
+                # Build EventSummary from search_blob
                 events.append(
                     EventSummary(
                         poster_id=str(row["poster_id"]),
@@ -676,9 +698,9 @@ class Database:
                         performers=performers if performers else None,
                         overall_theme=row.get("overall_theme"),
                         atmosphere=row.get("atmosphere"),
-                        atmosphere_tags=row.get("atmosphere_tags") or tags,
+                        atmosphere_tags=atmosphere_tags or None,
+                        event_type=event_type_value,
                         poster_url=poster_url,
-                        vision_context=vision_context,
                         is_recurring=is_recurring,
                         recurrence_pattern=recurrence_pattern,
                         is_multi_day=is_multi_day,
@@ -708,7 +730,6 @@ class Database:
         performer/venue details with social media, Spotify embeds, etc.
 
         Filters entities by confidence >= 0.80 to show only high-quality data.
-        Includes vision_context for rich tagging and categorization.
 
         @type poster_id: str
         @param poster_id: Poster UUID
@@ -724,13 +745,12 @@ class Database:
                     p.poster_id, p.file_path, p.status,
                     p.poster_text, p.overall_theme, p.visual_style,
                     p.target_audience, p.atmosphere,
-                    p.atmosphere_tags, p.audience_tags,
+                    p.audience_tags,
                     p.website_url, p.website_source,
                     p.user_provided_urls, p.ticketing_url,
                     p.enriched_at, p.uploaded_by,
                     p.compiled_pulse_script,
-                    p.search_blob,
-                    v.vision_context
+                    p.search_blob
                 FROM posters p
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.poster_id = $1
@@ -839,7 +859,7 @@ class Database:
             overall_theme=poster_row.get("overall_theme"),
             visual_style=poster_row.get("visual_style"),
             atmosphere=poster_row.get("atmosphere"),
-            atmosphere_tags=poster_row.get("atmosphere_tags") or search_blob.get("tags"),
+            atmosphere_tags=_extract_atmosphere_tags(search_blob) or None,
             target_audience=poster_row.get("target_audience"),
             audience_tags=poster_row.get("audience_tags"),
             website_url=poster_row.get("website_url"),
@@ -850,27 +870,6 @@ class Database:
             uploaded_by=poster_row.get("uploaded_by"),
             compiled_pulse_script=poster_row.get("compiled_pulse_script"),
         )
-
-        # Parse vision_context
-        vision_context = None
-        vc_raw = poster_row.get("vision_context")
-        if vc_raw:
-            vc_data = self._parse_json(vc_raw)
-            if vc_data and isinstance(vc_data, dict):
-                try:
-                    vision_context = VisionContext(
-                        event_type=vc_data.get("event_type"),
-                        overall_theme=vc_data.get("overall_theme"),
-                        visual_style=vc_data.get("visual_style"),
-                        atmosphere_tags=vc_data.get("atmosphere_tags"),
-                        audience_tags=vc_data.get("audience_tags"),
-                        genre_hints=vc_data.get("genre_hints"),
-                        movement_tags=vc_data.get("movement_tags"),
-                        art_style_tags=vc_data.get("art_style_tags"),
-                        notable_clues=vc_data.get("notable_clues"),
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to parse vision_context: {e}, data: {vc_data}")
 
         # Build Event object from search_blob
         title = search_blob.get("title") or "Event"
@@ -1051,7 +1050,6 @@ class Database:
             performers=performers,
             venue=venues[0] if venues else None,
             poster_url=poster_url,
-            vision_context=vision_context,
         )
 
     def _build_event_detail(
@@ -1115,27 +1113,6 @@ class Database:
 
         # Parse pricing
         pricing_value = self._parse_json(event_row.get("pricing"))
-
-        # Parse vision_context
-        vision_context = None
-        vc_raw = event_row.get("vision_context")
-        if vc_raw:
-            vc_data = self._parse_json(vc_raw)
-            if vc_data and isinstance(vc_data, dict):
-                try:
-                    vision_context = VisionContext(
-                        event_type=vc_data.get("event_type"),
-                        overall_theme=vc_data.get("overall_theme"),
-                        visual_style=vc_data.get("visual_style"),
-                        atmosphere_tags=vc_data.get("atmosphere_tags"),
-                        audience_tags=vc_data.get("audience_tags"),
-                        genre_hints=vc_data.get("genre_hints"),
-                        movement_tags=vc_data.get("movement_tags"),
-                        art_style_tags=vc_data.get("art_style_tags"),
-                        notable_clues=vc_data.get("notable_clues"),
-                    )
-                except Exception as e:
-                    logger.warning(f"Failed to parse vision_context: {e}, data: {vc_data}")
 
         # Build Event object
         event = None
@@ -1318,7 +1295,6 @@ class Database:
             performers=performers,
             venue=venues[0] if venues else None,
             poster_url=poster_url,
-            vision_context=vision_context,
         )
 
     async def get_events_batch(self, poster_ids: list[str]) -> dict[str, EventDetail]:
@@ -1356,8 +1332,7 @@ class Database:
                     p.user_provided_urls, p.ticketing_url,
                     p.enriched_at, p.uploaded_by,
                     p.compiled_pulse_script,
-                    p.search_blob,
-                    v.vision_context
+                    p.search_blob
                 FROM posters p
                 LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.poster_id = ANY($1)

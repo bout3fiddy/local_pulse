@@ -16,7 +16,6 @@ from apps.frontend.models import (
     EventSummary,
     FilterOptions,
     Poster,
-    VisionContext,
 )
 from apps.frontend.services.event_service import ActiveFilters
 
@@ -149,9 +148,6 @@ class EventPageContext:
     @type poster_url: str
     @ivar poster_url: URL to the poster image
 
-    @type vision_context: Optional[VisionContext]
-    @ivar vision_context: Vision analysis context
-
     @type canonical_url: str
     @ivar canonical_url: Canonical URL for SEO
 
@@ -164,7 +160,6 @@ class EventPageContext:
     performers: list[Entity]
     venue: Entity | None
     poster_url: str
-    vision_context: VisionContext | None
     canonical_url: str
     base: BaseTemplateContext
 
@@ -178,7 +173,6 @@ class EventPageContext:
                 "performers": self.performers,
                 "venue": self.venue,
                 "poster_url": self.poster_url,
-                "vision_context": self.vision_context,
                 "canonical_url": self.canonical_url,
             }
         )
@@ -212,7 +206,6 @@ class EventPageContext:
             performers=event_detail.performers,
             venue=event_detail.venue,
             poster_url=event_detail.poster_url,
-            vision_context=event_detail.vision_context,
             canonical_url=canonical_url,
             base=base,
         )

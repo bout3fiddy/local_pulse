@@ -6,23 +6,6 @@
  */
 
 /**
- * Vision context from AI analysis of the poster.
- */
-export interface VisionContext {
-  event_type: string | null;
-  overall_theme: string | null;
-  visual_style: string | null;
-  atmosphere_tags: string[] | null;
-  audience_tags: string[] | null;
-  genre_hints: string[] | null;
-  movement_tags: string[] | null;
-  art_style_tags: string[] | null;
-  notable_clues: string[] | null;
-  genres?: string[] | null;
-  moods?: string[] | null;
-}
-
-/**
  * Entity (performer or venue) with enrichment data.
  */
 export interface Entity {
@@ -69,6 +52,8 @@ export interface GooglePlacesData {
 export interface SpotifyData {
   spotify_id?: string;
   name?: string;
+  url?: string;
+  uri?: string;
   genres?: string[];
   popularity?: number;
   followers?: number;
@@ -83,6 +68,10 @@ export interface SpotifyData {
   top_tracks?: Array<{
     name: string;
     preview_url?: string;
+  }>;
+  albums?: Array<{
+    id: string;
+    name: string;
   }>;
 }
 
@@ -138,21 +127,14 @@ export interface Poster {
   compiled_pulse_script: string | null;
 }
 
-/**
- * Complete event details for the event detail page.
- */
 export interface EventDetail {
   poster: Poster;
   event: Event;
   performers: Entity[];
   venue: Entity | null;
   poster_url: string;
-  vision_context: VisionContext | null;
 }
 
-/**
- * Event summary for landing page listing (poster cards).
- */
 export interface EventSummary {
   poster_id: string;
   title: string;
@@ -166,8 +148,8 @@ export interface EventSummary {
   overall_theme: string | null;
   atmosphere: string | null;
   atmosphere_tags: string[] | null;
+  event_type: string | null;
   poster_url: string;
-  vision_context: VisionContext | null;
   is_recurring: boolean;
   recurrence_pattern: string | null;
   is_multi_day: boolean;

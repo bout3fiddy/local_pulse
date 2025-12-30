@@ -37,7 +37,7 @@ function PublishedListItem(props: PublishedListItemProps) {
       <div
         role="button"
         tabIndex={0}
-      onClick={handleClick}
+        onClick={handleClick}
         onKeyDown={(event) => event.key === 'Enter' && handleClick()}
         class="w-full flex items-center gap-3 p-3 text-left transition-all border-l-2 border-transparent hover:bg-bg-tertiary hover:border-fg-tertiary cursor-pointer"
       >

@@ -99,18 +99,9 @@ function PulseEditor(props: PulseEditorProps) {
     >
       {/* Header */}
       <div class="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-secondary">
-        <div class="flex items-center gap-4">
-          <button
-            type="button"
-            class="px-4 py-2 bg-bg-tertiary border border-border text-fg-primary font-mono text-sm font-semibold hover:border-accent-cyan hover:text-accent-cyan transition-colors"
-            onClick={props.onClose}
-          >
-            ← BACK
-          </button>
-          <h2 class="font-mono text-sm font-bold text-fg-secondary uppercase tracking-wider">
-            PULSE SCRIPT EDITOR
-          </h2>
-        </div>
+        <h2 class="font-mono text-sm font-bold text-fg-secondary uppercase tracking-wider">
+          PULSE SCRIPT EDITOR
+        </h2>
 
         <div class="flex items-center gap-4">
           <Show when={statusDisplay().text}>
@@ -132,6 +123,12 @@ function PulseEditor(props: PulseEditorProps) {
           >
             {saveStatus() === 'saving' ? 'SAVING...' : 'SAVE'}
           </button>
+          <button
+            type="button"
+            class="close-btn"
+            onClick={props.onClose}
+            aria-label="Close"
+          />
         </div>
       </div>
 

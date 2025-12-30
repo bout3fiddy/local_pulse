@@ -18,12 +18,17 @@ export function detectEmbed(url: string): EmbedMatch | null {
   return null;
 }
 
-export function renderSpotifyEmbed(url: string): string {
+export function buildSpotifyEmbedUrl(url: string, theme: '0' | '1' = '0'): string | null {
   const match = url.match(EMBED_PATTERNS.spotify);
-  if (!match) return '';
+  if (!match) return null;
 
   const [, type, id] = match;
-  const embedUrl = `https://open.spotify.com/embed/${type}/${id}?utm_source=generator`;
+  return `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=${theme}`;
+}
+
+export function renderSpotifyEmbed(url: string): string {
+  const embedUrl = buildSpotifyEmbedUrl(url);
+  if (!embedUrl) return '';
 
   return `
     <div class="expanded-spotify-embed">

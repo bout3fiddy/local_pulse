@@ -4,6 +4,7 @@ import type { StepProps } from './types';
 import { Button } from '@/components/ui';
 import EnrichmentProgress from './EnrichmentProgress';
 import { deleteDraft } from '@lib/api/drafts';
+import { dispatchPosterPublished } from '@/utils/posterEvents';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;
@@ -102,11 +103,15 @@ function StepProgress(props: StepProgressProps) {
         } else if (status.status === 'pending_enrichment') {
           props.onUpdate({ progress: 70 });
           setStatusMessage('enriching event data...');
-        } else if (status.is_ready) {
+        } else if (status.status === 'enriched') {
+          props.onUpdate({ progress: 90 });
+          setStatusMessage('finalizing poster card...');
+        } else if (status.status === 'compiled') {
           // Success!
           if (pollInterval) clearInterval(pollInterval);
           setPhase('complete');
           props.onUpdate({ progress: 100, uploading: false });
+          dispatchPosterPublished(status.poster_id);
 
           // Delete draft on successful upload
           if (props.draftId) {

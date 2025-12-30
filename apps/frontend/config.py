@@ -45,12 +45,36 @@ def get_supabase_url() -> str | None:
     """
     Get Supabase URL (from env or Secret Manager).
 
+    This is the internal URL used by backend services. In Docker environments,
+    this may be a Docker-internal hostname (e.g., http://supabase-kong:8000).
+
     @rtype: Optional[str]
     @return: Supabase project URL
     """
     url = os.getenv("SUPABASE_URL")
     if not url:
         url = get_secret_from_gcp("SUPABASE_URL")
+    return url
+
+
+def get_supabase_browser_url() -> str | None:
+    """
+    Get Supabase URL for browser clients (from env or fallback to SUPABASE_URL).
+
+    In Docker environments, browsers cannot resolve Docker-internal hostnames
+    like 'supabase-kong'. This function returns the browser-accessible URL
+    (e.g., http://localhost:54321) for use in frontend auth configuration.
+
+    Falls back to SUPABASE_URL if SUPABASE_BROWSER_URL is not set, which works
+    correctly in non-Docker environments (local dev or production).
+
+    @rtype: Optional[str]
+    @return: Browser-accessible Supabase URL
+    """
+    url = os.getenv("SUPABASE_BROWSER_URL")
+    if not url:
+        # Fall back to standard SUPABASE_URL (works for non-Docker environments)
+        url = get_supabase_url()
     return url
 
 
@@ -91,6 +115,16 @@ def get_supabase_database_url() -> str | None:
     if not url:
         url = get_secret_from_gcp("SUPABASE_DATABASE_URL")
     return url
+
+
+def get_poster_storage_dir() -> str:
+    """
+    Get local poster storage directory for serving poster images.
+
+    @rtype: str
+    @return: Poster storage directory path
+    """
+    return os.getenv("POSTER_STORAGE_DIR", "storage/posters")
 
 
 class Settings(BaseSettings):
