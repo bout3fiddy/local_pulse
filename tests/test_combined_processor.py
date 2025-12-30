@@ -402,6 +402,41 @@ class TestProcessImageFailures:
                             assert result.qr_url is None
                             assert result.poster_id == "new-poster-uuid"
 
+    @pytest.mark.asyncio
+    async def test_process_image_enrichment_failure_deletes_poster(
+        self, processor, sample_model_response, tmp_path
+    ):
+        """Test enrichment failure deletes poster and returns failure."""
+        image_path = tmp_path / "test_poster.jpg"
+        image_path.write_bytes(b"fake image content")
+
+        with patch.object(processor, "_call_model_service", new_callable=AsyncMock) as mock_model:
+            with patch.object(processor, "_store_poster") as mock_store:
+                with patch.object(
+                    processor, "_store_to_database", new_callable=AsyncMock
+                ) as mock_db:
+                    with patch.object(
+                        processor, "_trigger_enrichment", new_callable=AsyncMock
+                    ) as mock_trigger:
+                        with patch.object(
+                            processor, "_delete_poster", new_callable=AsyncMock
+                        ) as mock_delete:
+                            with patch(
+                                "apps.ingestion.core.combined_processor.decode_qr_code",
+                                new_callable=AsyncMock,
+                            ) as mock_qr:
+                                mock_model.return_value = sample_model_response
+                                mock_store.return_value = "https://storage.example.com/poster.jpg"
+                                mock_db.return_value = "new-poster-uuid"
+                                mock_qr.return_value = None
+                                mock_trigger.return_value = False  # Enrichment failed
+
+                                result = await processor.process_image(str(image_path))
+
+                                assert result.accepted is False
+                                assert "enrichment failed" in result.message.lower()
+                                mock_delete.assert_called_once_with("new-poster-uuid")
+
 
 # =============================================================================
 # Tests for CombinedProcessor.get_stats

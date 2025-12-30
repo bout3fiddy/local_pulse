@@ -201,6 +201,12 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
 
     Status flow: pending_pre_enrichment → pending_enrichment → enriched → compiled
     """
+    # Validate UUID format before database query
+    try:
+        UUID(poster_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid poster ID format") from None
+
     try:
         async with db.pool.acquire() as conn:
             row = await conn.fetchrow(

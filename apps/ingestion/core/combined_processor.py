@@ -546,13 +546,12 @@ class CombinedProcessor:
         Uses Pub/Sub when ENRICHMENT_TOPIC is configured (production),
         otherwise runs synchronous enrichment (local development).
 
-        @return: True if enrichment succeeded (or was triggered async), False if local sync failed
+        @return: True if enrichment triggered/succeeded, False if failed
         """
         use_pubsub = os.getenv("ENRICHMENT_TOPIC") and os.getenv("GCP_PROJECT_ID")
 
         if use_pubsub:
-            self._publish_to_pubsub(poster_id)
-            return True  # Pub/Sub is fire-and-forget
+            return self._publish_to_pubsub(poster_id)
         return await self._run_sync_enrichment(poster_id)
 
     async def _run_sync_enrichment(self, poster_id: str) -> bool:
@@ -642,15 +641,19 @@ class CombinedProcessor:
             logger.error(f"Pulse compilation error: {e}", exc_info=True)
             return False
 
-    def _publish_to_pubsub(self, poster_id: str) -> None:
+    def _publish_to_pubsub(self, poster_id: str) -> bool:
         """
         Publish enrichment message to Pub/Sub (production mode).
 
         @param poster_id: UUID of poster to enrich
+        @return: True if publish succeeded, False otherwise
         """
         message_id = publish_to_pubsub(poster_id)
         if message_id:
             logger.info(f"Published to Pub/Sub: message_id={message_id}")
+            return True
+        logger.error(f"Failed to publish to Pub/Sub for poster {poster_id}")
+        return False
 
     def get_stats(self) -> dict:
         """Get processing statistics."""
