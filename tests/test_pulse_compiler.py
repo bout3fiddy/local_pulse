@@ -28,6 +28,7 @@ from apps.enrichment.compiler.pulse_compiler import (
     PromptLoader,
     PulseScriptCompiler,
 )
+from apps.enrichment.repositories.compiler_repository import CompilerRepository
 
 # --- Fixtures ---
 
@@ -64,7 +65,7 @@ def mock_config() -> MagicMock:
 @pytest.fixture
 def mock_repository() -> MagicMock:
     """Mock compiler repository with default successful responses."""
-    repo = MagicMock()
+    repo = MagicMock(spec=CompilerRepository)
     repo.get_existing_pulse_script = AsyncMock(return_value=None)
     repo.load_context_document = AsyncMock(
         return_value="# Test Context Document\n\nEvent details here."

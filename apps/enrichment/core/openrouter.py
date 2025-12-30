@@ -219,6 +219,46 @@ class RequestBuilder:
             payload["max_tokens"] = max_tokens
         return payload
 
+    def build_multimodal_payload(
+        self,
+        prompt: str,
+        base64_image: str,
+        model: str,
+        max_tokens: int | None,
+        temperature: float,
+    ) -> dict[str, Any]:
+        """
+        Build multimodal request payload with image and text.
+
+        @param prompt: Text prompt
+        @param base64_image: Base64 encoded image data
+        @param model: Model name
+        @param max_tokens: Maximum tokens to generate (None = no limit)
+        @param temperature: Sampling temperature
+        @return: Request payload dictionary
+        """
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
+                        },
+                    ],
+                }
+            ],
+            "temperature": temperature,
+            "stream": False,
+            "usage": {"include": True},
+        }
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
+        return payload
+
 
 # =============================================================================
 # OpenRouter Client - Orchestrates API calls
@@ -376,6 +416,166 @@ class OpenRouterClient:
         )
 
         return parsed.content
+
+    def generate_multimodal(
+        self,
+        prompt: str,
+        base64_image: str,
+        max_tokens: int | None = None,
+        temperature: float = 0.7,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> str:
+        """
+        Generate text response from image using OpenRouter multimodal API.
+
+        @param prompt: Text prompt describing what to extract/analyze
+        @param base64_image: Base64 encoded image data
+        @param max_tokens: Maximum tokens to generate (None = no limit)
+        @param temperature: Sampling temperature (0.0 to 1.0)
+        @param poster_id: Optional poster ID for cost tracking
+        @param run_id: Optional run ID for cost tracking
+        @param stage: Optional stage name for cost tracking
+        @return: Generated text response
+        @raises OpenRouterAPIError: If API request fails
+        """
+        if not prompt or not prompt.strip():
+            logger.warning("Empty prompt provided to generate_multimodal")
+            return ""
+
+        if not base64_image:
+            raise OpenRouterAPIError("base64_image is required for multimodal generation")
+
+        logger.info(f"Generating multimodal response with model {self.model}")
+
+        # Make API request with multimodal payload
+        response_data = self._make_multimodal_request(prompt, base64_image, max_tokens, temperature)
+
+        # Parse response
+        parsed = self._response_parser.parse(response_data)
+
+        # Track cost (with image count for accurate pricing)
+        self._track_multimodal_cost(parsed, max_tokens, temperature, poster_id, run_id, stage)
+
+        logger.info(
+            f"Successfully generated {len(parsed.content)} characters from image "
+            f"(tokens: {parsed.input_tokens} input + {parsed.output_tokens} output)"
+        )
+
+        return parsed.content
+
+    def _make_multimodal_request(
+        self,
+        prompt: str,
+        base64_image: str,
+        max_tokens: int | None,
+        temperature: float,
+    ) -> dict[str, Any]:
+        """
+        Make HTTP request to OpenRouter API with multimodal payload.
+
+        @param prompt: Text prompt
+        @param base64_image: Base64 encoded image
+        @param max_tokens: Maximum tokens to generate
+        @param temperature: Sampling temperature
+        @return: Raw API response data
+        @raises OpenRouterAPIError: If request fails
+        """
+        headers = self._request_builder.build_headers()
+        payload = self._request_builder.build_multimodal_payload(
+            prompt, base64_image, self.model, max_tokens, temperature
+        )
+
+        try:
+            response = self._session.post(
+                OPENROUTER_API_URL,
+                headers=headers,
+                json=payload,
+                timeout=self.timeout,
+            )
+
+            if response.status_code != HTTP_OK:
+                error_msg = f"Multimodal API request failed with status {response.status_code}: {response.text}"
+                logger.error(error_msg)
+                raise OpenRouterAPIError(error_msg)
+
+            return response.json()
+
+        except requests.exceptions.Timeout:
+            error_msg = f"Multimodal API request timeout ({self.timeout}s)"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from None
+
+        except requests.exceptions.RequestException as e:
+            error_msg = f"Multimodal API request failed: {e}"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
+
+        except json.JSONDecodeError as e:
+            error_msg = f"Invalid JSON response from multimodal API: {e}"
+            logger.error(error_msg)
+            raise OpenRouterAPIError(error_msg) from e
+
+    def _track_multimodal_cost(
+        self,
+        parsed: ParsedResponse,
+        max_tokens: int | None,
+        temperature: float,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> None:
+        """
+        Track multimodal API call cost.
+
+        @param parsed: Parsed response with usage data
+        @param max_tokens: Max tokens setting used
+        @param temperature: Temperature setting used
+        @param poster_id: Optional poster ID
+        @param run_id: Optional run ID
+        @param stage: Optional stage name
+        """
+        from apps.enrichment.utils.cost_calculator import APIProvider, CostCalculationError
+
+        try:
+            # Use actual cost from OpenRouter if available
+            if parsed.actual_cost > 0:
+                cost = parsed.actual_cost
+                logger.debug(f"Using actual cost from OpenRouter: ${cost:.6f}")
+            else:
+                # Fallback to calculation (include 1 image)
+                cost = self.cost_tracker.calculate_openrouter_cost(
+                    model=self.model,
+                    input_tokens=parsed.input_tokens,
+                    output_tokens=parsed.output_tokens,
+                    images=1,
+                )
+                logger.debug(f"Calculated multimodal cost: ${cost:.6f}")
+
+            self.cost_tracker.track_api_call(
+                provider=APIProvider.OPENROUTER,
+                cost=cost,
+                metadata={
+                    "model": self.model,
+                    "input_tokens": parsed.input_tokens,
+                    "output_tokens": parsed.output_tokens,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "actual_cost": parsed.actual_cost,
+                    "generation_id": parsed.generation_id,
+                    "operation": "multimodal_vision",
+                    "images": 1,
+                },
+                success=True,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+        except CostCalculationError as e:
+            logger.error(f"Failed to calculate multimodal cost: {e}")
+            raise
 
     def _make_request(
         self,

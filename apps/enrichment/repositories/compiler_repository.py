@@ -145,3 +145,7 @@ class CompilerRepository:
             f"   Stored search_blob: title='{search_blob.get('title')}', "
             f"city='{search_blob.get('venue_city')}'"
         )
+
+    async def update_poster_status(self, poster_id: str, status: str) -> None:
+        """Update poster status (delegates to status updater)."""
+        await self._status_updater.update_poster_status(poster_id, status)

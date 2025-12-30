@@ -301,9 +301,7 @@ class TestOpenRouterClientGenerateText:
 
     def test_generate_text_timeout(self, client: OpenRouterClient) -> None:
         """Timeout should raise OpenRouterAPIError."""
-        with patch.object(
-            client._session, "post", side_effect=requests.exceptions.Timeout()
-        ):
+        with patch.object(client._session, "post", side_effect=requests.exceptions.Timeout()):
             with pytest.raises(OpenRouterAPIError, match="timeout"):
                 client.generate_text("Test prompt")
 
@@ -396,3 +394,164 @@ class TestOpenRouterClientCostTracking:
 
         call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["cost"] == 0.005
+
+
+class TestRequestBuilderMultimodal:
+    """Tests for RequestBuilder multimodal methods."""
+
+    def test_build_multimodal_payload_basic(self) -> None:
+        """Multimodal payload should include image and text content."""
+        builder = RequestBuilder(api_key="test-key")
+
+        payload = builder.build_multimodal_payload(
+            prompt="Describe this image",
+            base64_image="dGVzdGltYWdl",
+            model="test-model",
+            max_tokens=100,
+            temperature=0.7,
+        )
+
+        assert payload["model"] == "test-model"
+        assert payload["temperature"] == 0.7
+        assert payload["max_tokens"] == 100
+        assert payload["stream"] is False
+
+        # Check message structure
+        messages = payload["messages"]
+        assert len(messages) == 1
+        content = messages[0]["content"]
+        assert len(content) == 2
+        assert content[0]["type"] == "text"
+        assert content[0]["text"] == "Describe this image"
+        assert content[1]["type"] == "image_url"
+        assert "base64,dGVzdGltYWdl" in content[1]["image_url"]["url"]
+
+    def test_build_multimodal_payload_no_max_tokens(self) -> None:
+        """max_tokens=None should omit the field."""
+        builder = RequestBuilder(api_key="test-key")
+
+        payload = builder.build_multimodal_payload(
+            prompt="Test",
+            base64_image="dGVzdA==",
+            model="test-model",
+            max_tokens=None,
+            temperature=0.5,
+        )
+
+        assert "max_tokens" not in payload
+
+
+class TestOpenRouterClientMultimodal:
+    """Tests for OpenRouterClient.generate_multimodal method."""
+
+    @pytest.fixture
+    def client(self) -> OpenRouterClient:
+        """Create client with mocked cost tracker."""
+        mock_tracker = MagicMock()
+        mock_tracker.calculate_openrouter_cost.return_value = 0.001
+        return OpenRouterClient(
+            api_key="test-key",
+            model="test-model",
+            cost_tracker=mock_tracker,
+        )
+
+    def test_generate_multimodal_success(self, client: OpenRouterClient) -> None:
+        """Successful multimodal API call should return content."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": "gen-123",
+            "choices": [{"message": {"content": "Image shows a cat"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_cost": 0.001},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            result = client.generate_multimodal(
+                prompt="Describe this image",
+                base64_image="dGVzdGltYWdl",
+            )
+
+        assert result == "Image shows a cat"
+
+    def test_generate_multimodal_empty_prompt(self, client: OpenRouterClient) -> None:
+        """Empty prompt should return empty string."""
+        result = client.generate_multimodal(prompt="", base64_image="dGVzdA==")
+        assert result == ""
+
+    def test_generate_multimodal_empty_image_raises(self, client: OpenRouterClient) -> None:
+        """Empty base64_image should raise error."""
+        from apps.enrichment.core.openrouter import OpenRouterAPIError
+
+        with pytest.raises(OpenRouterAPIError, match="base64_image is required"):
+            client.generate_multimodal(prompt="Describe", base64_image="")
+
+    def test_generate_multimodal_api_error(self, client: OpenRouterClient) -> None:
+        """API error should raise OpenRouterAPIError."""
+        mock_response = MagicMock()
+        mock_response.status_code = 500
+        mock_response.text = "Internal Server Error"
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            with pytest.raises(OpenRouterAPIError, match="Multimodal API request failed"):
+                client.generate_multimodal(
+                    prompt="Describe",
+                    base64_image="dGVzdA==",
+                )
+
+    def test_generate_multimodal_timeout(self, client: OpenRouterClient) -> None:
+        """Timeout should raise OpenRouterAPIError."""
+        with patch.object(client._session, "post", side_effect=requests.exceptions.Timeout()):
+            with pytest.raises(OpenRouterAPIError, match="timeout"):
+                client.generate_multimodal(
+                    prompt="Describe",
+                    base64_image="dGVzdA==",
+                )
+
+    def test_generate_multimodal_tracks_cost_with_image(self, client: OpenRouterClient) -> None:
+        """Cost tracking should include image count."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "id": "gen-123",
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_cost": 0.002},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response):
+            client.generate_multimodal(
+                prompt="Describe",
+                base64_image="dGVzdA==",
+                poster_id="poster-123",
+            )
+
+        client._cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        assert call_kwargs["metadata"]["images"] == 1
+        assert call_kwargs["metadata"]["operation"] == "multimodal_vision"
+        assert call_kwargs["poster_id"] == "poster-123"
+
+    def test_generate_multimodal_passes_parameters(self, client: OpenRouterClient) -> None:
+        """Parameters should be passed to request builder."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "choices": [{"message": {"content": "test"}}],
+            "usage": {},
+        }
+
+        with patch.object(client._session, "post", return_value=mock_response) as mock_post:
+            client.generate_multimodal(
+                prompt="Describe this",
+                base64_image="dGVzdGltYWdl",
+                max_tokens=500,
+                temperature=0.3,
+            )
+
+        call_kwargs = mock_post.call_args
+        payload = call_kwargs.kwargs["json"]
+        assert payload["max_tokens"] == 500
+        assert payload["temperature"] == 0.3
+        # Verify multimodal content structure
+        content = payload["messages"][0]["content"]
+        assert content[0]["text"] == "Describe this"
+        assert "dGVzdGltYWdl" in content[1]["image_url"]["url"]
