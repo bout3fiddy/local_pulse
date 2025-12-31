@@ -144,11 +144,14 @@ jobs:
       contents: read
 
     env:
+      # Visual test mode uses mock data, no database required
+      VISUAL_TEST_MODE: "true"
+      SITE_URL: http://localhost:8000
+      # Supabase secrets are optional - app uses mock data when VISUAL_TEST_MODE=true
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
       SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
-      SITE_URL: http://localhost:8000
 
     steps:
       - uses: actions/checkout@v4

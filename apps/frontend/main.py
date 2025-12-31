@@ -179,10 +179,16 @@ async def startup_event():
     """
     Initialize database connection on startup.
 
-    @raise Exception: If database connection fails
+    In visual test mode, skips database connection and uses mock data.
+
+    @raise Exception: If database connection fails (not in visual test mode)
     """
     logger.info(f"🚀 Starting {settings.app_name}...")
-    logger.info(f"📊 Database: {settings.database_url}")
+
+    if settings.visual_test_mode:
+        logger.info("🧪 VISUAL_TEST_MODE: Starting without database (mock data)")
+    else:
+        logger.info(f"📊 Database: {settings.database_url}")
 
     try:
         await db.connect()
