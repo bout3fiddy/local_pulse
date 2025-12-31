@@ -40,11 +40,14 @@ fi
 mkdir -p \
   "$HOME/.opencode" \
   "$HOME/.config/opencode" \
+  "$HOME/.config/gh" \
   "$HOME/.claude" \
   "$HOME/.cursor" \
   "$HOME/.codex" \
   "$HOME/.local/share/opencode" \
   "$HOME/.local/state"
+
+touch "$HOME/.gitconfig" 2>/dev/null || true
 
 up_args=(--workspace-folder "$WORKSPACE" --config "$CONFIG_PATH")
 if [[ "$RESET_CONTAINER" == "1" ]]; then
