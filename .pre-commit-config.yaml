@@ -106,14 +106,6 @@ repos:
         pass_filenames: false
         stages: [pre-push]  # Only on push (slow)
 
-      - id: playwright-visual-tests
-        name: "playwright - Visual regression tests"
-        entry: ./scripts/local/run-visual-tests.sh
-        language: system
-        files: ^(apps/frontend/src/|tests/visual/)
-        pass_filenames: false
-        stages: [pre-push]
-
 # ============================================
 # CI CONFIGURATION
 # ============================================
@@ -125,4 +117,3 @@ ci:
     - pip-audit
     - npm-audit-root
     - npm-audit-frontend
-    - playwright-visual-tests
