@@ -84,7 +84,7 @@ export default function FeaturedCarousel(props: FeaturedCarouselProps) {
                     alt={event.title}
                     class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
-                  <div class="absolute inset-0 bg-gradient-to-t from-bg-card/90 via-bg-card/20 to-transparent" />
+                  <div class="absolute inset-0 bg-bg-card/40" />
 
                   <div class="absolute top-3 left-3 bg-accent text-white px-3 py-2 rounded-[--radius-sm] text-center shadow-lg">
                     <span class="block text-[10px] font-bold uppercase tracking-wide">
@@ -135,9 +135,8 @@ export default function FeaturedCarousel(props: FeaturedCarouselProps) {
           </For>
         </div>
 
-        {/* Fade edges */}
-        <div class="absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-bg to-transparent pointer-events-none z-10" />
-        <div class="absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-bg to-transparent pointer-events-none z-10" />
+        <div class="absolute inset-y-0 left-0 w-8 bg-bg pointer-events-none z-10 opacity-80" />
+        <div class="absolute inset-y-0 right-0 w-8 bg-bg pointer-events-none z-10 opacity-80" />
       </div>
     </div>
   );

@@ -31,8 +31,8 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
               alt={props.event.title}
               class="w-full h-full object-cover"
             />
-            <div class="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-bg-featured/80 hidden md:block" />
-            <div class="absolute inset-0 bg-gradient-to-t from-bg-featured/80 to-transparent md:hidden" />
+            <div class="absolute inset-0 bg-bg-featured/30 hidden md:block" />
+            <div class="absolute inset-0 bg-bg-featured/40 md:hidden" />
 
             <div class="absolute top-4 left-4 bg-accent text-white px-3 py-2 rounded-[--radius-sm] text-center shadow-[--shadow-glow]">
               <span class="block text-[10px] font-bold uppercase tracking-wide">
