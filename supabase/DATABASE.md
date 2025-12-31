@@ -475,17 +475,13 @@ Defined in `supabase/config.toml`:
 
 ### Storage Policies
 
-Storage uses RLS on `storage.objects`. These policies are defined in the schema:
+Storage uses RLS on `storage.objects`. Backend services use service_role which bypasses RLS.
 
 | Policy | Operation | Buckets | Access |
 |--------|-----------|---------|--------|
-| `Allow public read` | SELECT | All | Anyone can read/download files |
-| `Allow uploads to posters` | INSERT | posters | Public can upload |
-| `Allow uploads to drafts` | INSERT | drafts | Public can upload |
-| `Allow updates to drafts` | UPDATE | posters, drafts | Public can update |
-| `Allow deletes from drafts` | DELETE | posters, drafts | Public can delete |
+| `Allow public read` | SELECT | posters, drafts | Anyone can read/download files |
 
-**Note:** Backend services using the secret key bypass all storage RLS policies.
+**Write access:** No public INSERT/UPDATE/DELETE policies. All uploads go through backend services which use service_role (bypasses RLS). This prevents anonymous uploads, overwrites, and deletions.
 
 ---
 

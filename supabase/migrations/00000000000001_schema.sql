@@ -548,21 +548,19 @@ CREATE POLICY "Users can delete own likes" ON event_likes
 -- ============================================================================
 -- STORAGE BUCKET POLICIES
 -- ============================================================================
+-- NOTE: Backend services use service_role which bypasses RLS entirely.
+-- These policies only affect direct Supabase client access.
+-- Public read is allowed for serving images; writes are restricted.
 
+-- Public can read images (for serving on website)
 CREATE POLICY "Allow public read" ON storage.objects
-    FOR SELECT TO public USING (true);
+    FOR SELECT TO public USING (bucket_id IN ('drafts', 'posters'));
 
-CREATE POLICY "Allow uploads to posters" ON storage.objects
-    FOR INSERT TO public WITH CHECK (bucket_id = 'posters');
-
-CREATE POLICY "Allow uploads to drafts" ON storage.objects
-    FOR INSERT TO public WITH CHECK (bucket_id = 'drafts');
-
-CREATE POLICY "Allow updates to drafts" ON storage.objects
-    FOR UPDATE TO public USING (bucket_id IN ('drafts', 'posters'));
-
-CREATE POLICY "Allow deletes from drafts" ON storage.objects
-    FOR DELETE TO public USING (bucket_id IN ('drafts', 'posters'));
+-- No public write access. All uploads go through backend services
+-- which use service_role (bypasses RLS). This prevents:
+-- - Anonymous spam uploads
+-- - Overwriting production images
+-- - Deleting images (DoS)
 
 -- ============================================================================
 -- END OF SCHEMA
