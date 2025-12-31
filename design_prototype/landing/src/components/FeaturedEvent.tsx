@@ -3,9 +3,14 @@ import type { EventData } from '../data';
 
 interface FeaturedEventProps {
   event: EventData;
+  onClick?: (event: EventData) => void;
 }
 
 export default function FeaturedEvent(props: FeaturedEventProps) {
+  const handleClick = () => {
+    props.onClick?.(props.event);
+  };
+
   return (
     <div>
       <div class="flex items-center gap-3 mb-6">
@@ -15,7 +20,10 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
         </h2>
       </div>
 
-      <article class="bg-bg-featured rounded-[--radius-lg] overflow-hidden shadow-[--shadow-hover] border border-border-subtle">
+      <article
+        class="bg-bg-featured rounded-[--radius-lg] overflow-hidden shadow-[--shadow-hover] border border-border-subtle cursor-pointer hover:shadow-[--shadow-glow] transition-shadow"
+        onClick={handleClick}
+      >
         <div class="grid grid-cols-1 md:grid-cols-[1fr_1.2fr]">
           <div class="relative aspect-[4/3] md:aspect-auto overflow-hidden">
             <img

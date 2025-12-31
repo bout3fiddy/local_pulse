@@ -3,6 +3,7 @@ import type { EventData } from '../data';
 
 interface PosterCardProps {
   event: EventData;
+  onClick?: (event: EventData) => void;
 }
 
 export default function PosterCard(props: PosterCardProps) {
@@ -13,8 +14,15 @@ export default function PosterCard(props: PosterCardProps) {
     setLiked(!liked());
   };
 
+  const handleClick = () => {
+    props.onClick?.(props.event);
+  };
+
   return (
-    <article class="group bg-bg-card rounded-[--radius-md] overflow-hidden shadow-[--shadow-card] border border-border-subtle hover:shadow-[--shadow-hover] hover:border-border hover:-translate-y-1 transition-all duration-300 cursor-pointer">
+    <article
+      class="group bg-bg-card rounded-[--radius-md] overflow-hidden shadow-[--shadow-card] border border-border-subtle hover:shadow-[--shadow-hover] hover:border-border hover:-translate-y-1 transition-all duration-300 cursor-pointer"
+      onClick={handleClick}
+    >
       <div class="relative aspect-poster overflow-hidden bg-bg-subtle">
         <img
           src={props.event.image}
