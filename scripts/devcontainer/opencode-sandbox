@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEVCONTAINER_CMD=()
+if command -v devcontainer >/dev/null 2>&1; then
+  DEVCONTAINER_CMD=(devcontainer)
+elif command -v npx >/dev/null 2>&1; then
+  DEVCONTAINER_CMD=(npx -y @devcontainers/cli)
+else
+  echo "devcontainer CLI not found. Install with: npm install -g @devcontainers/cli"
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not running."
+  exit 1
+fi
+
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+if command -v python3 >/dev/null 2>&1; then
+  SCRIPT_PATH="$(python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$SCRIPT_PATH")"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+CONFIG_PATH="${OPENCODE_SANDBOX_CONFIG:-$SCRIPT_DIR/devcontainer.json}"
+WORKSPACE="${OPENCODE_SANDBOX_WORKSPACE:-$PWD}"
+RESET_CONTAINER="${OPENCODE_SANDBOX_RESET:-0}"
+
+if [[ ! -f "$CONFIG_PATH" ]]; then
+  echo "Missing devcontainer config at $CONFIG_PATH"
+  exit 1
+fi
+
+AUTH_FILE="$HOME/.local/share/opencode/auth.json"
+if [[ ! -f "$AUTH_FILE" ]]; then
+  echo "Missing $AUTH_FILE. Run opencode on the host once to create it."
+  exit 1
+fi
+
+mkdir -p \
+  "$HOME/.opencode" \
+  "$HOME/.config/opencode" \
+  "$HOME/.claude" \
+  "$HOME/.cursor" \
+  "$HOME/.codex" \
+  "$HOME/.local/share/opencode" \
+  "$HOME/.local/state"
+
+up_args=(--workspace-folder "$WORKSPACE" --config "$CONFIG_PATH")
+if [[ "$RESET_CONTAINER" == "1" ]]; then
+  up_args+=(--remove-existing-container)
+fi
+
+"${DEVCONTAINER_CMD[@]}" up "${up_args[@]}"
+
+if [[ $# -eq 0 ]]; then
+  "${DEVCONTAINER_CMD[@]}" exec --workspace-folder "$WORKSPACE" --config "$CONFIG_PATH" opencode
+else
+  "${DEVCONTAINER_CMD[@]}" exec --workspace-folder "$WORKSPACE" --config "$CONFIG_PATH" "$@"
+fi

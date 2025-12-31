@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('/fonts/BerkeleyMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Berkeley Mono';
+  src: url('/fonts/BerkeleyMono-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-mono: "Berkeley Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Berkeley Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Berkeley Mono", ui-monospace, monospace;
+
+  --color-bg: #0a0a0f;
+  --color-bg-subtle: #111118;
+  --color-bg-card: #16161f;
+  --color-bg-featured: #1a1a2e;
+
+  --color-text: #e8e8ed;
+  --color-text-muted: #8b8b9a;
+  --color-text-light: #ffffff;
+
+  --color-accent: #e85d04;
+  --color-accent-hover: #ff6b1a;
+  --color-accent-soft: rgba(232, 93, 4, 0.15);
+  --color-secondary: #5d7fa3;
+
+  --color-border: #2a2a35;
+  --color-border-subtle: #1f1f28;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+
+  --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.5);
+  --shadow-hover: 0 8px 30px rgba(232, 93, 4, 0.15);
+  --shadow-glow: 0 0 40px rgba(232, 93, 4, 0.1);
+
+  --aspect-poster: 2 / 3;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-mono);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+  }
+}
+
+@utility aspect-poster {
+  aspect-ratio: var(--aspect-poster);
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+}
+
+@utility font-mono {
+  font-family: var(--font-mono);
+}
