@@ -7,6 +7,7 @@ Local Pulse Frontend Web Application.
 import logging
 import os
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -27,10 +28,12 @@ from apps.frontend.services.serialization_service import (
     venue_to_dict,
 )
 from apps.shared.auth import get_current_user, get_optional_user
+from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS
 from apps.shared.fastapi_app import configure_logging
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.path_utils import normalize_storage_key
 from apps.shared.sentry_config import init_sentry
+from apps.shared.supabase_client import create_signed_storage_url
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -366,6 +369,62 @@ async def get_current_user_profile(user: dict = Depends(get_current_user)):  # n
         "display_name": profile.get("display_name") if profile else None,
         "likes_count": len(likes),
         "likes": likes,
+    }
+
+
+@app.get("/api/drafts/{draft_id}/image-url")
+async def get_draft_image_url(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+):
+    """
+    Get a signed URL for a user's draft image.
+
+    @type draft_id: UUID
+    @param draft_id: Draft ID (UUID)
+
+    @type user: dict
+    @param user: Authenticated user from auth dependency
+
+    @rtype: dict
+    @return: Signed URL payload
+    """
+    user_email = user.get("email")
+    if not user_email:
+        raise HTTPException(status_code=401, detail="Token missing email claim")
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT image_storage_path
+            FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            LIMIT 1
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row or not row["image_storage_path"]:
+        raise HTTPException(status_code=404, detail="Draft image not found")
+
+    try:
+        signed_url = await create_signed_storage_url("drafts", row["image_storage_path"])
+    except Exception as e:
+        logger.error(
+            "Failed to create signed draft URL for %s",
+            draft_id,
+            exc_info=True,
+        )
+        raise HTTPException(status_code=500, detail="Failed to create signed URL") from e
+
+    return {
+        "signed_url": signed_url,
+        "expires_in": DRAFT_SIGNED_URL_TTL_SECONDS,
     }
 
 

@@ -57,9 +57,9 @@ function ConfirmDialog(props: ConfirmDialogProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm" />
+        <Dialog.Overlay class="fixed inset-0 bg-black/70 backdrop-blur-sm" style={{ "z-index": "var(--z-modal-nested)" }} />
 
-        <div class="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal-nested)" }}>
           <Dialog.Content
             class={`w-full max-w-sm border-2 bg-bg-primary shadow-brutal p-6 ${borderColor()}`}
           >

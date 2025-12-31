@@ -183,3 +183,4 @@ docs/
 .opencode/
 scripts/codebase_maintenance
 scripts/sandbox
+*.png
