@@ -45,12 +45,36 @@ def get_supabase_url() -> str | None:
     """
     Get Supabase URL (from env or Secret Manager).
 
+    This is the internal URL used by backend services. In Docker environments,
+    this may be a Docker-internal hostname (e.g., http://supabase-kong:8000).
+
     @rtype: Optional[str]
     @return: Supabase project URL
     """
     url = os.getenv("SUPABASE_URL")
     if not url:
         url = get_secret_from_gcp("SUPABASE_URL")
+    return url
+
+
+def get_supabase_browser_url() -> str | None:
+    """
+    Get Supabase URL for browser clients (from env or fallback to SUPABASE_URL).
+
+    In Docker environments, browsers cannot resolve Docker-internal hostnames
+    like 'supabase-kong'. This function returns the browser-accessible URL
+    (e.g., http://localhost:54321) for use in frontend auth configuration.
+
+    Falls back to SUPABASE_URL if SUPABASE_BROWSER_URL is not set, which works
+    correctly in non-Docker environments (local dev or production).
+
+    @rtype: Optional[str]
+    @return: Browser-accessible Supabase URL
+    """
+    url = os.getenv("SUPABASE_BROWSER_URL")
+    if not url:
+        # Fall back to standard SUPABASE_URL (works for non-Docker environments)
+        url = get_supabase_url()
     return url
 
 
@@ -93,6 +117,20 @@ def get_supabase_database_url() -> str | None:
     return url
 
 
+def get_poster_storage_dir() -> str:
+    """
+    Get local poster storage directory for serving poster images.
+
+    @rtype: str
+    @return: Poster storage directory path
+    """
+    return os.getenv("POSTER_STORAGE_DIR", "storage/posters")
+
+
+def is_visual_test_mode() -> bool:
+    return os.getenv("VISUAL_TEST_MODE", "false").lower() == "true"
+
+
 class Settings(BaseSettings):
     """
     Application settings.
@@ -112,6 +150,7 @@ class Settings(BaseSettings):
         "https://ingestion-api-940133235587.europe-west1.run.app",  # Production default
     )
     debug: bool = os.getenv("DEBUG", "false").lower() == "true"
+    visual_test_mode: bool = is_visual_test_mode()
 
     class Config:
         env_file = ".env"
@@ -156,6 +195,9 @@ def get_settings() -> Settings:
         )
 
     if not settings.database_url:
+        if settings.visual_test_mode:
+            logger.warning("⚠️ VISUAL_TEST_MODE: Running without database (mock data)")
+            return settings
         raise ValueError(
             "SUPABASE_DATABASE_URL not found. "
             "Set it in .env (local) or GCP Secret Manager (production)."

@@ -31,7 +31,6 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
@@ -55,7 +54,6 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Claude DRY-SOLID & Bloat Review
         uses: anthropics/claude-code-action@v1
@@ -65,7 +63,11 @@ jobs:
           prompt: |
             You are a strict code reviewer focused on detecting DRY/SOLID violations and bloated code.
 
-            Review all changes in this PR against our coding standards defined in CLAUDE.md.
+            First, read the coding standards:
+            1. Read `CLAUDE.md` for project-specific standards
+            2. Read all files in `.cursor/rules/*.mdc` for mandatory coding constraints
+
+            Then review all changes in this PR against these standards.
 
             ## Your Review Checklist
 
@@ -107,10 +109,10 @@ jobs:
 
             ## Review Instructions
 
-            1. Focus ONLY on the changed files in this PR
-            2. Be specific: cite file paths and line numbers
+            1. Focus ONLY on changed files under the `apps/` folder - skip tests/, scripts/, config files, and other directories
+            2. DO NOT write or suggest code fixes - only report violations with file paths and line numbers
             3. Categorize each issue as: CRITICAL, WARNING, or SUGGESTION
-            4. For each issue, provide a concrete fix recommendation
+            4. Describe what the violation is and which rule it breaks
             5. If the code is clean, acknowledge good practices
 
             ## Output Format
@@ -122,3 +124,124 @@ jobs:
             --max-turns 10
             --model claude-sonnet-4-5-20250929
             --allowedTools Read,Grep,Glob,bash(git diff),bash(git show)
+
+  # Database documentation sync check
+  claude-database-check:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check for database-related changes
+        id: check-db
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          DB_CHANGES=$(git diff --name-only "origin/${BASE_REF}...HEAD" | grep -E '(database|supabase|\.sql|repository|_repository)' || true)
+          if [ -n "$DB_CHANGES" ]; then
+            echo "has_db_changes=true" >> $GITHUB_OUTPUT
+            echo "Database-related files changed:"
+            echo "$DB_CHANGES"
+          else
+            echo "has_db_changes=false" >> $GITHUB_OUTPUT
+            echo "No database-related files changed, skipping check"
+          fi
+
+      - name: Claude Database Documentation Check
+        if: steps.check-db.outputs.has_db_changes == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            You are a database documentation auditor. Your job is to ensure database schema, code, and documentation stay in sync.
+
+            ## Files to Analyze
+
+            1. **Schema**: `supabase/migrations/00000000000001_schema.sql`
+            2. **Documentation**: `supabase/DATABASE.md`
+            3. **Code**: `apps/` folder (Python files that interact with database)
+
+            ## Your Audit Process
+
+            ### Step 1: Extract Schema Tables and Columns
+            Read the schema SQL file and list all:
+            - Table names
+            - Column names per table
+            - Storage bucket policies
+
+            ### Step 2: Scan Code for Database References
+            Search the codebase for database interactions:
+            ```
+            grep -r "SELECT\|INSERT\|UPDATE\|DELETE\|FROM\s" apps/ --include="*.py"
+            grep -r "\.from_\|\.table\|\.select\|\.insert\|\.update" apps/ --include="*.py"
+            grep -r "fetch\|fetchrow\|fetchval\|execute" apps/ --include="*.py"
+            ```
+
+            Look for:
+            - Table names referenced in queries
+            - Column names used in SELECT, INSERT, UPDATE
+            - Any tables/columns in code but NOT in schema
+
+            ### Step 3: Compare with Documentation
+            Check if DATABASE.md accurately describes:
+            - All tables from the schema
+            - Key columns mentioned in the code
+            - Storage buckets and their policies
+            - "Written by" and "Read by" sections match actual code
+
+            ## Report Format
+
+            ### Summary
+            - Tables in schema: X
+            - Tables documented: Y
+            - Tables referenced in code: Z
+
+            ### Issues Found
+
+            **CRITICAL** (blocks PR):
+            - Table/column in code but not in schema
+            - Table/column in schema but not documented
+
+            **WARNING** (should fix):
+            - Documentation outdated (wrong "Written by" info)
+            - Missing column descriptions
+            - Schema comments don't match docs
+
+            **INFO** (nice to know):
+            - Unused tables (in schema but not in code)
+            - Documentation improvements
+
+            ### Recommendations
+            List specific files and lines to update.
+
+            ## Critical Constraints
+
+            **YOU MUST NOT:**
+            - Write, edit, or modify any code files
+            - Create commits or push changes
+            - Use any write tools (Write, Edit, bash commands that modify files)
+
+            **YOU CAN ONLY:**
+            - Read files to analyze them
+            - Search/grep the codebase
+            - Add comments to the GitHub PR with your findings
+
+            ## Important Notes
+            - Focus only on database-related discrepancies
+            - Do NOT review code quality (that's done in another job)
+            - Be concise - list issues with file:line references
+            - If everything is in sync, say so clearly
+            - Your output is PR comments ONLY - never code changes
+
+          claude_args: |
+            --max-turns 8
+            --model claude-sonnet-4-5-20250929
+            --allowedTools Read,Grep,Glob

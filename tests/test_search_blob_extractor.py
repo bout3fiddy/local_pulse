@@ -361,6 +361,12 @@ class TestSearchBlobBuilder:
         assert blob.venue_city == "Utrecht"
         assert len(blob.artists) == 2
         assert len(blob.tags) >= 4
+        assert "jazz" in blob.genre_tags
+        assert "fusion" in blob.genre_tags
+        assert "intimate" in blob.vibe_tags
+        assert "sophisticated" in blob.vibe_tags
+        assert blob.type_tags == []
+        assert blob.event_type is None
         assert blob.ticketing_url is not None
         assert blob.full_text != ""
 
@@ -484,6 +490,12 @@ class TestSearchBlobDataclass:
         assert blob.title is None
         assert blob.artists == []
         assert blob.tags == []
+        assert blob.genre_tags == []
+        assert blob.vibe_tags == []
+        assert blob.style_tags == []
+        assert blob.mood_tags == []
+        assert blob.type_tags == []
+        assert blob.event_type is None
         assert blob.is_recurring is False
         assert blob.is_multi_day is False
         assert blob.full_text == ""
@@ -511,6 +523,12 @@ class TestSearchBlobDataclass:
             "venue_city",
             "artists",
             "tags",
+            "genre_tags",
+            "vibe_tags",
+            "style_tags",
+            "mood_tags",
+            "type_tags",
+            "event_type",
             "is_recurring",
             "recurrence_pattern",
             "is_multi_day",

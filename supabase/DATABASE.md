@@ -1,0 +1,630 @@
+# Local Pulse Database Documentation
+
+> **Data Dictionary** for the Local Pulse event poster platform.
+> Last updated: 2025-12-31
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Data Flow](#data-flow)
+- [Quick Reference](#quick-reference)
+- [Tables](#tables)
+- [Storage Buckets](#storage-buckets)
+- [Row Level Security (RLS)](#row-level-security-rls)
+- [Data Lifecycle](#data-lifecycle)
+- [Setting Up a New Database](#setting-up-a-new-database)
+
+---
+
+## Overview
+
+Local Pulse uses **Supabase** (PostgreSQL) as its database. The system processes event posters through an AI pipeline that extracts event information.
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                         LOCAL PULSE                                  │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│   ┌──────────────┐    ┌──────────────┐    ┌──────────────┐         │
+│   │  INGESTION   │───▶│  ENRICHMENT  │───▶│   FRONTEND   │         │
+│   │   Service    │    │   Service    │    │   Service    │         │
+│   └──────────────┘    └──────────────┘    └──────────────┘         │
+│          │                   │                   │                  │
+│          ▼                   ▼                   ▼                  │
+│   ┌─────────────────────────────────────────────────────┐          │
+│   │                    SUPABASE                          │          │
+│   │  ┌─────────┐ ┌────────┐ ┌──────────┐ ┌───────────┐ │          │
+│   │  │ posters │ │ events │ │ entities │ │  storage  │ │          │
+│   │  └─────────┘ └────────┘ └──────────┘ └───────────┘ │          │
+│   └─────────────────────────────────────────────────────┘          │
+│                                                                      │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Services
+
+| Service | Location | Purpose | Database Access |
+|---------|----------|---------|-----------------|
+| **Ingestion** | `apps/ingestion/` | Receives poster uploads, validates images | WRITE: posters |
+| **Enrichment** | `apps/enrichment/` | AI processing, entity extraction | READ/WRITE: all core tables |
+| **Frontend** | `apps/frontend/` | Web app, user interactions | READ: most tables, WRITE: user data |
+| **Model Service** | `apps/model_service/` | ML embeddings | READ/WRITE: posters (embeddings) |
+
+---
+
+## Data Flow
+
+```
+USER UPLOADS POSTER IMAGE
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 1. INGESTION                                                 │
+│    - Image saved to storage bucket "posters"                │
+│    - Row created in `posters` table (status: pending)       │
+│    - Written by: apps/ingestion/core/combined_processor.py  │
+└─────────────────────────────────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 2. PRE-ENRICHMENT (Vision AI)                               │
+│    - AI analyzes poster image                               │
+│    - Results saved to `vision_analysis` table               │
+│    - Written by: apps/enrichment/pre_enrichment.py          │
+└─────────────────────────────────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 3. DEEP ENRICHMENT                                          │
+│    - Entities extracted → `entities` table                  │
+│    - Events extracted → `events` table                      │
+│    - External APIs called (Spotify, Google Places, etc.)    │
+│    - API costs tracked in `api_call_metrics`                │
+│    - Written by: apps/enrichment/deep_enrichment.py         │
+└─────────────────────────────────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 4. COMPILATION                                              │
+│    - Pulse Script generated (markdown summary)              │
+│    - `posters.compiled_pulse_script` updated                │
+│    - `posters.search_blob` updated for search               │
+│    - Written by: apps/enrichment/compiler/pulse_compiler.py │
+└─────────────────────────────────────────────────────────────┘
+         │
+         ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 5. FRONTEND DISPLAYS                                        │
+│    - Reads from posters, events, entities                   │
+│    - User can like events → `event_likes`                   │
+│    - User can save drafts → `poster_drafts`                 │
+│    - Read by: apps/frontend/database.py                     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Quick Reference
+
+### Tables Summary
+
+| Table | Purpose | Written By | Read By |
+|-------|---------|------------|---------|
+| `posters` | Main poster records | ingestion, enrichment | all services |
+| `events` | Extracted event data | enrichment | frontend |
+| `entities` | Artists, venues, promoters | enrichment | frontend |
+| `vision_analysis` | AI vision results | enrichment | frontend |
+| `poster_drafts` | User upload drafts | frontend | frontend |
+| `event_likes` | User saved events | frontend | frontend |
+| `user_profiles` | User accounts | frontend | frontend |
+| `api_call_metrics` | API call costs | enrichment | - |
+| `poster_costs` | Cost per poster | enrichment | - |
+| `entity_cache` | Cached entity lookups | enrichment | enrichment |
+| `event_types_registry` | Event type definitions | enrichment | enrichment |
+
+### Foreign Key Relationships
+
+```
+posters (poster_id)
+    │
+    ├──── events.poster_id
+    ├──── entities.poster_id
+    ├──── vision_analysis.poster_id
+    ├──── api_call_metrics.poster_id
+    ├──── poster_costs.poster_id
+    └──── event_likes.poster_id
+
+user_profiles (id)
+    │
+    └──── event_likes.user_id
+```
+
+---
+
+## Tables
+
+### `posters`
+
+> **The main table.** Every uploaded poster has one row here.
+
+**Written by:**
+- `apps/ingestion/core/combined_processor.py` - Creates initial record
+- `apps/enrichment/pre_enrichment.py` - Updates vision status
+- `apps/enrichment/deep_enrichment.py` - Updates enrichment status
+- `apps/enrichment/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
+- `apps/model_service/database.py` - Writes embeddings
+
+**Read by:**
+- `apps/frontend/database.py` - Main queries for display
+- All enrichment services
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `poster_id` | UUID (PK) | Unique identifier |
+| `text_hash` | VARCHAR(64) | Hash of extracted text (deduplication) |
+| `file_path` | TEXT | Path in storage bucket |
+| `status` | TEXT | `pending_enrichment` → `enriched` → `compiled` |
+| `vision_status` | TEXT | `pending_vision` → `completed` |
+| `extracted_text` | TEXT | OCR text from poster |
+| `compiled_pulse_script` | TEXT | Final markdown summary |
+| `search_blob` | JSONB | Searchable metadata for landing page |
+| `embedding_mobilenet` | VECTOR(960) | Image embedding for similarity |
+| `uploaded_by` | VARCHAR(255) | User email who uploaded |
+| `created_at` | TIMESTAMPTZ | Upload time |
+| `enriched_at` | TIMESTAMPTZ | When enrichment completed |
+| `compiled_at` | TIMESTAMP | When compilation completed |
+
+**Status Values:**
+- `pending_enrichment` - Just uploaded, waiting for processing
+- `enriched` - AI processing complete
+- `compiled` - Pulse script generated, ready to display
+- `failed` - Processing failed (see `failed_reason`)
+
+---
+
+### `events`
+
+> **Extracted event data.** One poster can have multiple events (recurring, multi-day).
+
+**Written by:**
+- `apps/enrichment/repositories/event_repository.py`
+- `apps/enrichment/services/vision_storage.py`
+
+**Read by:**
+- `apps/frontend/database.py`
+- `apps/frontend/repositories/event_repository.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `event_id` | SERIAL (PK) | Auto-incrementing ID |
+| `poster_id` | UUID (FK) | Links to posters table |
+| `title` | TEXT | Event name |
+| `description` | TEXT | Event description |
+| `event_datetime` | TIMESTAMPTZ | Primary event date/time |
+| `event_datetimes` | TIMESTAMPTZ[] | Multiple dates (recurring) |
+| `location` | TEXT | Venue name/address |
+| `performers` | TEXT[] | List of performer names |
+| `pricing` | JSONB | Ticket prices |
+| `is_recurring` | BOOLEAN | Has multiple dates? |
+| `is_multi_day` | BOOLEAN | Festival/multi-day event? |
+| `series_id` | UUID | Links recurring events |
+
+---
+
+### `entities`
+
+> **Extracted entities.** Artists, venues, promoters, etc.
+
+**Written by:**
+- `apps/enrichment/services/vision_storage.py`
+- `apps/enrichment/deep_enrichment.py`
+- `apps/enrichment/services/entity_validator.py`
+
+**Read by:**
+- `apps/frontend/repositories/performer_repository.py`
+- `apps/frontend/database.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `entity_id` | SERIAL (PK) | Auto-incrementing ID |
+| `poster_id` | UUID (FK) | Links to posters table |
+| `name` | TEXT | Entity name |
+| `entity_type` | TEXT | `performer`, `venue`, `promoter`, `dj`, etc. |
+| `is_musical` | BOOLEAN | Is this a musical act? |
+| `spotify` | JSONB | Spotify data (artist ID, genres, etc.) |
+| `google_places` | JSONB | Venue data (address, coords, etc.) |
+| `social_media` | JSONB | Social links |
+| `confidence` | NUMERIC | AI confidence score (0-1) |
+
+**Entity Types:**
+- `performer` - Musical artist, DJ, band
+- `venue` - Event location
+- `promoter` - Event organizer
+- `dj` - Specifically a DJ
+- `headliner` - Main act
+- `support` - Opening act
+
+---
+
+### `vision_analysis`
+
+> **AI vision results.** Raw output from GPT-4 Vision analysis.
+
+**Written by:**
+- `apps/enrichment/services/vision_storage.py`
+- `apps/enrichment/pre_enrichment.py`
+
+**Read by:**
+- `apps/enrichment/compiler/pulse_compiler.py`
+- `apps/frontend/api/edit_routes.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `poster_id` | UUID (PK, FK) | One-to-one with posters |
+| `vision_model` | TEXT | Model used (e.g., `gpt-4-vision`) |
+| `vision_result` | JSONB | Raw AI response |
+| `vision_context` | JSONB | Structured extracted data |
+| `extracted_events` | JSONB | Events found by vision |
+| `extracted_entities` | JSONB | Entities found by vision |
+| `context_document` | TEXT | Assembled context for LLM |
+| `event_type` | TEXT | Event category |
+| `is_safe` | BOOLEAN | Content moderation passed? |
+| `rejection_reason` | TEXT | Why rejected (if applicable) |
+
+---
+
+### `poster_drafts`
+
+> **Upload drafts.** Saves user progress before submission.
+
+**Written by:**
+- `apps/frontend/src/lib/api/drafts.ts` (frontend TypeScript)
+
+**Read by:**
+- `apps/frontend/src/lib/api/drafts.ts`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Draft ID |
+| `user_email` | VARCHAR(255) | Owner's email |
+| `image_storage_path` | TEXT | Path in drafts bucket |
+| `urls` | JSONB | User-provided URLs |
+| `ticket_url` | TEXT | Ticket link |
+| `location_hint` | TEXT | User-provided location |
+| `extra_context` | TEXT | Additional info |
+| `created_at` | TIMESTAMPTZ | When draft created |
+| `updated_at` | TIMESTAMPTZ | Last modification |
+
+---
+
+### `event_likes`
+
+> **User saved events.** Tracks which events users have liked/saved.
+
+**Written by:**
+- `apps/frontend/database.py`
+
+**Read by:**
+- `apps/frontend/database.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Like record ID |
+| `user_id` | UUID (FK) | Supabase auth user ID |
+| `poster_id` | UUID (FK) | Which poster was liked |
+| `created_at` | TIMESTAMPTZ | When liked |
+
+---
+
+### `user_profiles`
+
+> **User accounts.** Extended profile data for authenticated users.
+
+**Written by:**
+- `apps/frontend/database.py`
+
+**Read by:**
+- `apps/frontend/database.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Matches Supabase auth.users.id |
+| `email` | TEXT | User email |
+| `display_name` | TEXT | Public name |
+| `avatar_url` | TEXT | Profile picture URL |
+| `created_at` | TIMESTAMPTZ | Account creation |
+| `updated_at` | TIMESTAMPTZ | Last profile update |
+
+---
+
+### `api_call_metrics`
+
+> **API cost tracking.** Every external API call is logged here.
+
+**Written by:**
+- `apps/enrichment/utils/cost_calculator.py`
+- `apps/ingestion/core/combined_processor.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Metric record ID |
+| `poster_id` | UUID (FK) | Which poster this was for |
+| `run_id` | UUID | Processing run identifier |
+| `stage` | TEXT | `vision`, `enrichment`, `compilation` |
+| `provider` | TEXT | `openai`, `google`, `spotify`, etc. |
+| `model` | TEXT | Specific model used |
+| `tokens_input` | INTEGER | Input tokens consumed |
+| `tokens_output` | INTEGER | Output tokens generated |
+| `cost_usd` | NUMERIC | Cost in USD |
+| `duration_ms` | NUMERIC | Call duration |
+| `success` | BOOLEAN | Did call succeed? |
+| `error_message` | TEXT | Error details if failed |
+
+---
+
+### `poster_costs`
+
+> **Aggregated costs per poster.** Summary of all API costs.
+
+**Written by:**
+- `apps/enrichment/utils/cost_calculator.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `poster_id` | UUID (PK, FK) | One-to-one with posters |
+| `total_cost_usd` | NUMERIC | Total cost |
+| `llm_cost_usd` | NUMERIC | LLM API costs |
+| `cse_cost_usd` | NUMERIC | Google Custom Search costs |
+| `places_cost_usd` | NUMERIC | Google Places costs |
+| `spotify_cost_usd` | NUMERIC | Spotify API costs (free) |
+| `tokens_input_total` | INTEGER | Total input tokens |
+| `tokens_output_total` | INTEGER | Total output tokens |
+
+---
+
+### `entity_cache`
+
+> **Entity lookup cache.** Avoids re-fetching known entities.
+
+**Written by:**
+- `apps/enrichment/services/entity_cache.py`
+
+**Read by:**
+- `apps/enrichment/services/entity_cache.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | UUID (PK) | Cache entry ID |
+| `normalized_name` | TEXT | Lowercase, normalized entity name |
+| `entity_type` | TEXT | `performer`, `venue`, etc. |
+| `region` | TEXT | Region code (e.g., `NL`) |
+| `data` | JSONB | Cached enrichment data |
+| `hit_count` | INTEGER | Times this cache was used |
+| `created_at` | TIMESTAMPTZ | When cached |
+| `last_enriched_at` | TIMESTAMPTZ | Last refresh |
+
+**Unique constraint:** `(normalized_name, entity_type, region)`
+
+---
+
+### `event_types_registry`
+
+> **Event type definitions.** Registry of event categories.
+
+**Written by:**
+- `apps/enrichment/services/vision_storage.py`
+
+**Columns:**
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `event_type` | TEXT (PK) | Type identifier |
+| `display_name` | TEXT | Human-readable name |
+| `description` | TEXT | What this type means |
+| `icon` | TEXT | Emoji or icon |
+| `category` | TEXT | Grouping category |
+
+---
+
+## Storage Buckets
+
+Defined in `supabase/config.toml`:
+
+### `posters`
+
+> **Production poster images.** Final uploaded images.
+
+- **Public:** Yes (images served directly)
+- **Max size:** 10 MB
+- **Allowed types:** PNG, JPEG, WebP, GIF
+- **Written by:** Ingestion service
+- **Path format:** `{poster_id}.{ext}`
+
+### `drafts`
+
+> **Draft images.** Temporary storage before submission.
+
+- **Public:** No (signed URLs for preview)
+- **Max size:** 10 MB
+- **Allowed types:** PNG, JPEG, WebP, GIF
+- **Written by:** Frontend (user upload)
+- **Path format:** `{user_id}/{timestamp}-{filename}`
+- **Cleanup:** Deleted when draft is submitted or deleted
+
+### Storage Policies
+
+Storage uses RLS on `storage.objects`. Backend services use service_role which bypasses RLS.
+
+| Policy | Operation | Buckets | Access |
+|--------|-----------|---------|--------|
+| `Allow public read` | SELECT | posters | Anyone can read/download files |
+| `Users can view own draft files` | SELECT | drafts | Authenticated users (own folder) |
+| `Users can upload own draft files` | INSERT | drafts | Authenticated users (own folder) |
+| `Users can update own draft files` | UPDATE | drafts | Authenticated users (own folder) |
+| `Users can delete own draft files` | DELETE | drafts | Authenticated users (own folder) |
+
+**Write access:** Posters are written by backend services (service_role). Draft uploads/deletes require authenticated users and owner-scoped storage policies.
+
+---
+
+## Row Level Security (RLS)
+
+All tables have RLS enabled. Policies control who can read/write.
+
+### Public Read Access
+
+These tables allow anyone to read:
+- `posters` (only where status = 'enriched' or 'compiled')
+- `events` (all)
+- `entities` (all)
+- `vision_analysis` (all)
+
+### Service Write Access
+
+Backend services (using service role key) can write to all tables. Policies:
+- `Service can insert posters`
+- `Service can update posters`
+- `Service can insert events`
+- etc.
+
+### User-Scoped Access
+
+Users can only access their own data:
+
+| Table | User Access |
+|-------|-------------|
+| `poster_drafts` | Own drafts only (matched by email) |
+| `event_likes` | Own likes only (matched by user_id) |
+| `user_profiles` | Own profile only (matched by id) |
+
+**Example Policy:**
+```sql
+CREATE POLICY "Users can view own drafts" ON poster_drafts
+  FOR SELECT USING (auth.jwt() ->> 'email' = user_email);
+```
+
+---
+
+## Data Lifecycle
+
+### How Long Data Stays
+
+| Table | Retention | Cleanup Method |
+|-------|-----------|----------------|
+| `posters` | Forever | Manual deletion only |
+| `events` | Forever | Cascade deleted with poster |
+| `entities` | Forever | Cascade deleted with poster |
+| `vision_analysis` | Forever | Cascade deleted with poster |
+| `poster_drafts` | Until submitted/deleted | User action or 30-day cleanup |
+| `event_likes` | Forever | User can unlike |
+| `api_call_metrics` | Forever | Could add archival |
+| `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
+
+### Cascade Deletes
+
+When a poster is deleted, these are automatically deleted:
+- All `events` for that poster
+- All `entities` for that poster
+- The `vision_analysis` record
+- All `api_call_metrics` for that poster
+- The `poster_costs` record
+- All `event_likes` for that poster
+
+### Cleanup Scripts
+
+- `scripts/db/cleanup_past_events.py` - Remove old events
+- `scripts/db/delete_event_by_slug.py` - Delete specific event
+- `scripts/db/clean_database.py` - Full cleanup (development only)
+
+---
+
+## Setting Up a New Database
+
+### Option 1: Using Supabase CLI (Recommended)
+
+```bash
+# 1. Create a new Supabase project
+supabase projects create my-project --org-id <org-id> --region eu-west-1
+
+# 2. Link to it
+supabase link --project-ref <project-ref>
+
+# 3. Push the schema
+supabase db push
+
+# 4. Get credentials
+supabase status
+```
+
+### Option 2: Manual Setup
+
+1. Create project at https://supabase.com/dashboard
+2. Run the schema file: `supabase/migrations/00000000000001_schema.sql`
+3. Configure storage buckets in dashboard
+4. Set up auth providers (Google OAuth)
+
+### Required Environment Variables
+
+```bash
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_PUBLISHABLE_KEY=eyJ...   # Public key (safe for frontend)
+SUPABASE_SECRET_KEY=eyJ...        # Secret key (backend only!)
+SUPABASE_DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres
+```
+
+**Note:** Use the pooler connection (port 6543) for serverless/CI environments.
+
+---
+
+## Appendix: Extensions
+
+The database uses these PostgreSQL extensions:
+
+| Extension | Schema | Purpose |
+|-----------|--------|---------|
+| `uuid-ossp` | public | UUID generation |
+| `vector` | extensions | Vector embeddings for similarity search |
+| `pg_graphql` | graphql | GraphQL API (Supabase managed) |
+| `pgcrypto` | extensions | Cryptographic functions |
+
+**Note:** The `vector` extension is installed in the `extensions` schema (not `public`) per Supabase security best practices.
+
+---
+
+## Appendix: Indexes
+
+Key indexes for query performance:
+
+| Index | Table | Columns | Purpose |
+|-------|-------|---------|---------|
+| `idx_posters_status` | posters | status | Filter by processing status |
+| `idx_posters_search_blob` | posters | search_blob (GIN) | Full-text search |
+| `idx_events_poster_id` | events | poster_id | Join with posters |
+| `idx_entities_poster_id` | entities | poster_id | Join with posters |
+| `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
+
+---
+
+*This documentation is auto-generated. See `DATABASE.md` for updates.*

@@ -1,30 +1,30 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
 import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_EMOJIS, PLATFORM_EMOJIS } from './embeds';
-import { processEntities, renderTags, renderInlineVenueCard } from './entities';
+import { renderTags, renderInlineVenueCard } from './entities';
 
 export function createRenderer(): Partial<Renderer> {
   return {
-    heading({ depth, text }: Tokens.Heading): string {
-      const content = processEntities(text);
+    heading(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Heading): string {
+      const content = this.parser.parseInline(token.tokens);
 
-      if (depth === 1) {
+      if (token.depth === 1) {
         return `<h2 class="expanded-event-title">${content}</h2>`;
       }
 
-      if (depth === 2) {
+      if (token.depth === 2) {
         return `<span class="expanded-section-header">[ ${content.toUpperCase()} ]</span>`;
       }
 
-      if (depth === 3) {
+      if (token.depth === 3) {
         return `<div class="expanded-event-subtitle">${content}</div>`;
       }
 
-      return `<h${depth}>${content}</h${depth}>`;
+      return `<h${token.depth}>${content}</h${token.depth}>`;
     },
 
-    paragraph({ text }: Tokens.Paragraph): string {
-      const trimmed = text.trim();
+    paragraph(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Paragraph): string {
+      const trimmed = token.text.trim();
 
       const bareUrlPattern = /^https?:\/\/[^\s]+$/;
       if (bareUrlPattern.test(trimmed)) {
@@ -36,12 +36,15 @@ export function createRenderer(): Partial<Renderer> {
         return `<div class="url-marquee"><a href="${escapeHtml(sanitizeUrl(trimmed))}" target="_blank" rel="${EXTERNAL_LINK_REL}">${escapeHtml(trimmed)}</a></div>`;
       }
 
-      const processed = processEntities(text);
-      const longClass = text.length > 200 ? ' expanded-event-description--long' : '';
-      return `<div class="expanded-event-description${longClass}">${processed}</div>`;
+      const content = this.parser.parseInline(token.tokens);
+      const longClass = token.text.length > 200 ? ' expanded-event-description--long' : '';
+      return `<div class="expanded-event-description${longClass}">${content}</div>`;
     },
 
-    list({ ordered, items }: Tokens.List): string {
+    list(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.List): string {
+      const { ordered, items } = token;
+      const parseInline = this.parser.parseInline.bind(this.parser);
+
       const hasKeyValue = items.some(item => {
         const text = item.text || '';
         return KEY_VALUE_PATTERN.test(text.trim());
@@ -135,7 +138,7 @@ export function createRenderer(): Partial<Renderer> {
                 html += `
                   <div class="expanded-info-row" data-field="venue">
                     <span class="expanded-info-label">VENUE</span>
-                    <span class="expanded-info-value">${processEntities(value)}</span>
+                    <span class="expanded-info-value">${item.tokens ? parseInline(item.tokens) : escapeHtml(value)}</span>
                   </div>
                 `.trim();
               }
@@ -143,7 +146,7 @@ export function createRenderer(): Partial<Renderer> {
               const shouldHighlightNumbers = ['time', 'price', 'date'].includes(keyLower);
               const processedValue = shouldHighlightNumbers
                 ? highlightNumbers(value)
-                : processEntities(value);
+                : (item.tokens ? parseInline(item.tokens) : escapeHtml(value));
               html += `
                 <div class="expanded-info-row" data-field="${escapeHtml(keyLower)}">
                   <span class="expanded-info-label">${escapeHtml(key.toUpperCase())}</span>
@@ -152,7 +155,7 @@ export function createRenderer(): Partial<Renderer> {
               `.trim();
             }
           } else {
-            const processed = processEntities(text);
+            const processed = item.tokens ? parseInline(item.tokens) : escapeHtml(text);
             html += `<div class="expanded-info-value">${processed}</div>`;
           }
         });
@@ -167,8 +170,7 @@ export function createRenderer(): Partial<Renderer> {
 
       if (isLineup) {
         const lineupNames = items.map(item => {
-          const text = (item.text || '').trim();
-          return processEntities(text);
+          return item.tokens ? parseInline(item.tokens) : escapeHtml(item.text || '');
         });
         const lineupText = lineupNames.join(', ');
         return `<div class="expanded-event-description expanded-lineup-paragraph">${lineupText}</div>`;
@@ -176,24 +178,28 @@ export function createRenderer(): Partial<Renderer> {
 
       const tag = ordered ? 'ol' : 'ul';
       const itemsHtml = items.map(item =>
-        `<li>${processEntities(item.text || '')}</li>`
+        `<li>${item.tokens ? parseInline(item.tokens) : escapeHtml(item.text || '')}</li>`
       ).join('');
       return `<${tag}>${itemsHtml}</${tag}>`;
     },
 
-    listitem({ text }: Tokens.ListItem): string {
-      return `<li>${processEntities(text)}</li>`;
+    listitem(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.ListItem): string {
+      const content = token.tokens ? this.parser.parseInline(token.tokens) : escapeHtml(token.text);
+      return `<li>${content}</li>`;
     },
 
-    link({ href, text, title }: Tokens.Link): string {
+    link(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Link): string {
+      const { href, title } = token;
+      const text = token.tokens ? this.parser.parseInline(token.tokens) : escapeHtml(token.text);
+
       if (href.startsWith('@')) {
         const entityType = href.substring(1);
-        const anchorId = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        return `<a href="#entity-${escapeHtml(anchorId)}" class="entity-ref" data-entity-type="${escapeHtml(entityType)}" data-entity-name="${escapeHtml(text)}">${escapeHtml(text)}</a>`;
+        const anchorId = token.text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        return `<a href="#entity-${escapeHtml(anchorId)}" class="entity-ref" data-entity-type="${escapeHtml(entityType)}" data-entity-name="${escapeHtml(token.text)}">${text}</a>`;
       }
 
       const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
-      if (spotifyMatch && text.toLowerCase() === 'spotify') {
+      if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
         return renderSpotifyEmbed(href);
       }
 
@@ -217,24 +223,27 @@ export function createRenderer(): Partial<Renderer> {
         }
       }
 
-      if (isCTA(text)) {
-        return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${escapeHtml(text)}</a>`;
+      if (isCTA(token.text)) {
+        return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn expanded-btn--primary">🎟 ${text}</a>`;
       }
 
       const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-      return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn"${titleAttr}>${escapeHtml(text)}</a>`;
+      return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-btn"${titleAttr}>${text}</a>`;
     },
 
-    blockquote({ text }: Tokens.Blockquote): string {
-      return `<blockquote class="expanded-event-description expanded-event-description--quote">${text}</blockquote>`;
+    blockquote(this: { parser: { parse: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Blockquote): string {
+      const content = token.tokens ? this.parser.parse(token.tokens) : token.text;
+      return `<blockquote class="expanded-event-description expanded-event-description--quote">${content}</blockquote>`;
     },
 
-    strong({ text }: Tokens.Strong): string {
-      return `<strong>${processEntities(text)}</strong>`;
+    strong(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Strong): string {
+      const content = token.tokens ? this.parser.parseInline(token.tokens) : escapeHtml(token.text);
+      return `<span class="pulse-inline-tag">${content}</span>`;
     },
 
-    em({ text }: Tokens.Em): string {
-      return `<em>${processEntities(text)}</em>`;
+    em(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Em): string {
+      const content = token.tokens ? this.parser.parseInline(token.tokens) : escapeHtml(token.text);
+      return `<span class="pulse-inline-italic">${content}</span>`;
     },
 
     codespan({ text }: Tokens.Codespan): string {

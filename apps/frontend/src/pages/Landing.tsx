@@ -1,22 +1,41 @@
-import { createResource, Show, createMemo, createSignal, onMount, onCleanup, createEffect } from 'solid-js';
+import { createResource, Show, createMemo, createSignal, onMount, onCleanup, createEffect, lazy, Suspense } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
 import type { EventsResponse, EventSummary } from '@/types/event';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
-import EventExpansion from '@/components/EventExpansion';
 import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
 import { useAuth } from '@/stores/auth';
 import { createEventSlug, updateUrlHash, getUrlHash, findEventBySlug } from '@/utils/event';
+import { consumeAuthIntent, setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
+import { onPosterPublished } from '@/utils/posterEvents';
+import { prefetchEventDetailsBatch } from '@/lib/cache/eventDetails';
+import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
+import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
+import { Spinner } from '@/components/ui';
+
+const INITIAL_PREFETCH_COUNT = 8;
+const EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS = 2000;
+const EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS = 0;
+
+const loadEventExpansion = () => import('@/components/EventExpansion');
+const EventExpansion = lazy(loadEventExpansion);
 
 function Landing() {
   const { user } = useAuth();
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
   const [showLoginModal, setShowLoginModal] = createSignal(false);
   const [showUploadModal, setShowUploadModal] = createSignal(false);
+  const [prefetchedInitialDetails, setPrefetchedInitialDetails] = createSignal(false);
+  const [prefetchedExpansionChunk, setPrefetchedExpansionChunk] = createSignal(false);
+
+  const cachedEvents = readEventListCache();
 
   const [eventsData, { refetch }] = createResource(
     async (): Promise<EventsResponse> => {
       return await fetchEvents({ limit: 50 });
+    },
+    {
+      initialValue: cachedEvents ?? undefined,
     }
   );
 
@@ -43,6 +62,69 @@ function Landing() {
     }
   });
 
+  createEffect(() => {
+    const data = eventsData();
+    if (!eventsData.loading && data) {
+      writeEventListCache(data);
+    }
+  });
+
+  createEffect(() => {
+    if (prefetchedInitialDetails()) {
+      return;
+    }
+
+    if (eventsData.loading || events().length === 0) {
+      return;
+    }
+
+    if (!shouldPrefetch(getNavigatorConnection())) {
+      return;
+    }
+
+    const posterIds = events()
+      .slice(0, INITIAL_PREFETCH_COUNT)
+      .map((event) => event.poster_id);
+
+    const schedulePrefetch = () => {
+      void prefetchEventDetailsBatch(posterIds);
+      setPrefetchedInitialDetails(true);
+    };
+
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => schedulePrefetch());
+    } else {
+      setTimeout(() => schedulePrefetch(), 0);
+    }
+  });
+
+  createEffect(() => {
+    if (prefetchedExpansionChunk()) {
+      return;
+    }
+
+    if (eventsData.loading || events().length === 0) {
+      return;
+    }
+
+    if (!shouldPrefetch(getNavigatorConnection())) {
+      return;
+    }
+
+    const prefetchChunk = () => {
+      void loadEventExpansion().catch(() => {
+        // Chunk prefetch failures are non-critical and should not block the UI.
+      });
+      setPrefetchedExpansionChunk(true);
+    };
+
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(prefetchChunk, { timeout: EVENT_EXPANSION_PREFETCH_IDLE_TIMEOUT_MS });
+    } else {
+      setTimeout(prefetchChunk, EVENT_EXPANSION_PREFETCH_FALLBACK_DELAY_MS);
+    }
+  });
+
   const handleHashChange = (): void => {
     const hash = getUrlHash();
     if (!hash) {
@@ -54,10 +136,14 @@ function Landing() {
 
   onMount(() => {
     window.addEventListener('hashchange', handleHashChange);
-  });
+    const cleanupPosterListener = onPosterPublished(() => {
+      refetch();
+    });
 
-  onCleanup(() => {
-    window.removeEventListener('hashchange', handleHashChange);
+    onCleanup(() => {
+      window.removeEventListener('hashchange', handleHashChange);
+      cleanupPosterListener();
+    });
   });
 
   const handleEventClick = (event: EventSummary): void => {
@@ -78,14 +164,25 @@ function Landing() {
     if (user()) {
       setShowUploadModal(true);
     } else {
+      setAuthIntent('upload');
       setShowLoginModal(true);
     }
   };
 
-  const handleLoginSuccess = () => {
-    setShowLoginModal(false);
-    setShowUploadModal(true);
+  const handleLoginModalChange = (open: boolean) => {
+    setShowLoginModal(open);
+    if (!open && !user()) {
+      clearAuthIntent();
+    }
   };
+
+  createEffect(() => {
+    if (!user()) return;
+    const intent = consumeAuthIntent();
+    if (intent === 'upload') {
+      setShowUploadModal(true);
+    }
+  });
 
   return (
     <div class="relative min-h-screen">
@@ -146,13 +243,23 @@ function Landing() {
       </section>
 
       <Show when={expandedEvent()}>
-        <EventExpansion
-          event={expandedEvent()!}
-          onClose={handleCloseExpansion}
-        />
+        <Suspense
+          fallback={(
+            <div class="modal-backdrop">
+              <div class="flex items-center justify-center w-full h-full">
+                <Spinner size="md" />
+              </div>
+            </div>
+          )}
+        >
+          <EventExpansion
+            event={expandedEvent()!}
+            onClose={handleCloseExpansion}
+          />
+        </Suspense>
       </Show>
 
-      <LoginModal open={showLoginModal()} onOpenChange={setShowLoginModal} />
+      <LoginModal open={showLoginModal()} onOpenChange={handleLoginModalChange} />
       <UploadModal open={showUploadModal()} onOpenChange={setShowUploadModal} />
     </div>
   );

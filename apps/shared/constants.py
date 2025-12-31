@@ -95,6 +95,7 @@ BEARER_TOKEN_PARTS = 2
 
 # Entity Cache Configuration
 ENTITY_CACHE_TTL_DAYS = 30
+DRAFT_SIGNED_URL_TTL_SECONDS = 900
 
 # Spotify API Configuration
 SPOTIFY_DEFAULT_SEARCH_LIMIT = 20  # Maximum results per search

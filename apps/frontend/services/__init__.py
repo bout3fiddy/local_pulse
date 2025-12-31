@@ -25,7 +25,6 @@ from apps.frontend.services.event_service import (
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
     venue_to_dict,
-    vision_context_to_dict,
 )
 from apps.frontend.services.slug_service import compute_resolved_slugs, create_slug
 from apps.frontend.services.view_models import (
@@ -58,7 +57,6 @@ __all__ = [
     # Serialization service
     "entity_to_dict",
     "venue_to_dict",
-    "vision_context_to_dict",
     # Slug service
     "create_slug",
     "compute_resolved_slugs",
