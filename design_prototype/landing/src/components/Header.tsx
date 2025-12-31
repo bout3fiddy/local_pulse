@@ -13,7 +13,7 @@ export default function Header(props: HeaderProps) {
         <div class="flex items-center justify-between h-16">
           <a href="/" class="flex items-center gap-2">
             <span class="font-display text-xl font-bold text-text-light">
-              Local<span class="text-accent">Pulse</span>
+              local<span class="text-accent text-glow">Pulse</span>
             </span>
           </a>
 
@@ -36,7 +36,8 @@ export default function Header(props: HeaderProps) {
             <button
               type="button"
               onClick={props.onPublish}
-              class="px-4 py-2 bg-accent text-white text-sm font-semibold rounded-[--radius-sm] hover:bg-accent-hover transition-colors"
+              class="px-4 py-2 bg-accent text-white text-sm font-bold border-2 border-black hover:bg-accent-hover transition-colors"
+              style={{ "box-shadow": "var(--shadow-brutal-sm)" }}
             >
               Submit Event
             </button>
@@ -69,7 +70,8 @@ export default function Header(props: HeaderProps) {
               <button
                 type="button"
                 onClick={props.onPublish}
-                class="px-4 py-2 bg-accent text-white text-sm font-semibold rounded-[--radius-sm] w-full"
+                class="px-4 py-2 bg-accent text-white text-sm font-bold border-2 border-black w-full"
+                style={{ "box-shadow": "var(--shadow-brutal-sm)" }}
               >
                 Submit Event
               </button>

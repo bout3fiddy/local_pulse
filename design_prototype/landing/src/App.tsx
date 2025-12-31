@@ -2,8 +2,10 @@ import { createSignal, createMemo } from 'solid-js';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import FeaturedCarousel from './components/FeaturedCarousel';
+import HowItWorks from './components/HowItWorks';
 import PaginatedGrid from './components/PaginatedGrid';
-import FilterPills from './components/FilterPills';
+import FilterSection from './components/FilterSection';
+import PulseScriptShowcase from './components/PulseScriptShowcase';
 import Newsletter from './components/Newsletter';
 import Footer from './components/Footer';
 import EventModal from './components/EventModal';
@@ -43,7 +45,9 @@ export default function App() {
       <Header onPublish={handlePublish} />
       <Hero onExplore={scrollToEvents} onPublish={handlePublish} />
 
-      <section class="py-8">
+      <HowItWorks />
+
+      <section class="py-16">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <FeaturedCarousel events={featuredEvents} onClick={handleEventClick} />
         </div>
@@ -55,23 +59,19 @@ export default function App() {
           <section class="w-full">
             <div class="flex flex-col gap-4 mb-8">
               <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <h2 class="text-xl font-bold text-text-light">Upcoming Events</h2>
+                <h2 class="section-header">Upcoming Events</h2>
                 <span class="text-sm text-text-muted">
                   {filteredEvents().length} event{filteredEvents().length !== 1 ? 's' : ''}
                 </span>
               </div>
-              <div class="flex flex-wrap gap-4">
-                <FilterPills
-                  options={typeFilters}
-                  selected={selectedType()}
-                  onSelect={setSelectedType}
-                />
-                <FilterPills
-                  options={cityFilters}
-                  selected={selectedCity()}
-                  onSelect={setSelectedCity}
-                />
-              </div>
+              <FilterSection
+                typeFilters={typeFilters}
+                cityFilters={cityFilters}
+                selectedType={selectedType()}
+                selectedCity={selectedCity()}
+                onTypeSelect={setSelectedType}
+                onCitySelect={setSelectedCity}
+              />
             </div>
 
             <PaginatedGrid
@@ -83,6 +83,7 @@ export default function App() {
         </div>
       </main>
 
+      <PulseScriptShowcase />
       <Newsletter />
       <Footer />
 

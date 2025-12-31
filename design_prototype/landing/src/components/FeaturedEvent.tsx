@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js';
 import type { EventData } from '../data';
+import { handleImageError } from '../utils/imageFallback';
 
 interface FeaturedEventProps {
   event: EventData;
@@ -30,6 +31,8 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
               src={props.event.image}
               alt={props.event.title}
               class="w-full h-full object-cover"
+              onError={handleImageError}
+              loading="lazy"
             />
             <div class="absolute inset-0 bg-bg-featured/30 hidden md:block" />
             <div class="absolute inset-0 bg-bg-featured/40 md:hidden" />
@@ -48,17 +51,17 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
             </span>
           </div>
 
-            <div class="p-6 md:p-8 lg:p-10 text-text-light flex flex-col justify-between h-full">
-            <div>
-              <h3 class="font-bold text-2xl md:text-3xl mb-3 leading-tight">
+          <div class="p-6 md:p-8 lg:p-10 text-text-light flex flex-col h-full min-h-[280px]">
+            <div class="flex-1">
+              <h3 class="font-bold text-2xl md:text-3xl mb-3 leading-tight line-clamp-2">
                 {props.event.title}
               </h3>
 
-              <p class="text-text-muted text-sm mb-4">
+              <p class="text-text-muted text-sm mb-4 line-clamp-1">
                 {props.event.venue} · {props.event.city}
               </p>
 
-              <p class="text-text text-sm leading-relaxed hidden md:block">
+              <p class="text-text text-sm leading-relaxed hidden md:block line-clamp-2">
                 An unmissable night of cutting-edge electronic music featuring top-tier artists and an immersive audiovisual experience.
               </p>
             </div>
@@ -66,10 +69,10 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
             <Show when={props.event.performers && props.event.performers.length > 0}>
               <div class="my-6">
                 <p class="text-xs uppercase tracking-widest text-text-muted mb-3">Lineup</p>
-                <div class="flex flex-wrap gap-2">
-                  <For each={props.event.performers}>
+                <div class="flex flex-wrap gap-2 max-h-[72px] overflow-hidden">
+                  <For each={props.event.performers?.slice(0, 6)}>
                     {(performer) => (
-                      <span class="bg-accent-soft text-accent px-3 py-1.5 rounded-[--radius-sm] text-xs font-medium">
+                      <span class="bg-accent-soft text-accent px-3 py-1.5 rounded-[--radius-sm] text-xs font-medium whitespace-nowrap truncate max-w-[140px]">
                         {performer}
                       </span>
                     )}
@@ -80,7 +83,7 @@ export default function FeaturedEvent(props: FeaturedEventProps) {
 
             <button
               type="button"
-              class="w-full md:w-auto md:self-start bg-accent text-white px-8 py-3 rounded-[--radius-sm] font-semibold hover:bg-accent-hover hover:shadow-[--shadow-glow] transition-all duration-200 active:translate-y-0.5"
+              class="w-full md:w-auto md:self-start bg-accent text-white px-8 py-3 rounded-[--radius-sm] font-semibold hover:bg-accent-hover hover:shadow-[--shadow-glow] transition-all duration-200 active:translate-y-0.5 mt-auto flex-shrink-0"
             >
               Get Tickets
             </button>

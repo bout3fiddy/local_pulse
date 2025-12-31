@@ -1,5 +1,6 @@
 import { Show, For, createSignal, createEffect, onCleanup } from 'solid-js';
 import type { EventData } from '../data';
+import { handleImageError } from '../utils/imageFallback';
 
 interface EventModalProps {
   event: EventData | null;
@@ -64,6 +65,8 @@ export default function EventModal(props: EventModalProps) {
                 src={event().image}
                 alt={event().title}
                 class="w-full h-full object-cover"
+                onError={handleImageError}
+                loading="lazy"
               />
               <div class="absolute inset-0 bg-bg-card/40" />
 

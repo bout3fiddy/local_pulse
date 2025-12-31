@@ -274,7 +274,7 @@ def city_to_color(city: str) -> str:
     if not city:
         return "#64748b"  # Default gray
 
-    # Curated palette of distinct, vibrant colors for terminal theme
+    # Curated palette of distinct, vibrant colors
     color_palette = [
         "#8b5cf6",  # Purple (like music tag)
         "#06b6d4",  # Cyan (like art tag)

@@ -60,7 +60,7 @@ Local Pulse uses a multi-stage pipeline architecture with clear separation betwe
 **Frontend** (`apps/frontend`)
 - **Backend**: FastAPI serving JSON APIs
 - **Frontend**: SolidJS Single Page Application (TypeScript)
-- **Styling**: Tailwind CSS v4 with terminal aesthetic
+- **Styling**: Tailwind CSS v4
 - **Auth**: Supabase Auth with Google OAuth
 - **Build**: Vite for development and production bundling
 
@@ -438,7 +438,7 @@ The frontend uses a decoupled architecture:
 
 - **Backend**: FastAPI (Python) serving JSON APIs on port 8000
 - **Frontend**: SolidJS SPA (TypeScript) with Vite dev server on port 3000
-- **Styling**: Tailwind CSS v4 with terminal-style aesthetic
+- **Styling**: Tailwind CSS v4
 - **Build**: Vite compiles TypeScript and bundles for production
 
 In development, Vite proxies `/api/*` requests to FastAPI. In production, both are deployed together.
