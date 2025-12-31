@@ -58,6 +58,7 @@ function UploadModal(props: UploadModalProps) {
   const [lastPublishedPosterId, setLastPublishedPosterId] = createSignal<string | null>(null);
   const [optimisticDeletedPosters, setOptimisticDeletedPosters] = createSignal<string[]>([]);
   const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
+  const [sidebarExpandedSection, setSidebarExpandedSection] = createSignal<'drafts' | 'published' | null>('drafts');
   let fileInputRef: HTMLInputElement | undefined;
 
   const [drafts, { refetch: refetchDrafts }] = createResource(
@@ -192,7 +193,7 @@ function UploadModal(props: UploadModalProps) {
     let previewUrl: string | null = null;
     if (draft.image_storage_path) {
       try {
-        previewUrl = await getDraftImageUrl(draft.image_storage_path);
+        previewUrl = await getDraftImageUrl(draft.id);
       } catch {
         // Failed to get image URL - continue without it
       }
@@ -440,6 +441,8 @@ function UploadModal(props: UploadModalProps) {
                           onDeletePublished={handleDeletePublished}
                           onNewUpload={handleNewUpload}
                           isNewUpload={viewMode() === 'new'}
+                          expandedSection={sidebarExpandedSection}
+                          onExpandedSectionChange={setSidebarExpandedSection}
                         />
                       </div>
                     </Show>

@@ -16,10 +16,10 @@ function DraftListItem(props: DraftListItemProps) {
   const [deleting, setDeleting] = createSignal(false);
 
   const [imageUrl] = createResource(
-    () => props.draft.image_storage_path,
-    async (path) => {
-      if (!path) return null;
-      return getDraftImageUrl(path);
+    () => (props.draft.image_storage_path ? props.draft.id : null),
+    async (draftId) => {
+      if (!draftId) return null;
+      return getDraftImageUrl(draftId);
     }
   );
 

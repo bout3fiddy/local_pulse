@@ -83,6 +83,7 @@
   --z-dropdown: 50;
   --z-sticky: 100;
   --z-modal: 9000;
+  --z-modal-nested: 9100; /* For dialogs that appear on top of modals (e.g., ConfirmDialog) */
   --z-toast: 9999;
 
   /* ============================================
@@ -950,6 +951,77 @@
     color: var(--color-accent-red);
   }
 
+  /* === INLINE TAGS (bold **text**) === */
+  .pulse-script-rendered .pulse-inline-tag {
+    @apply inline-block font-mono font-semibold uppercase whitespace-nowrap;
+    padding: 0.15em 0.45em;
+    margin: 0 0.15em;
+    font-size: 0.85em;
+    border: 1px solid;
+    vertical-align: baseline;
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+1) {
+    background: color-mix(in srgb, var(--color-accent-cyan) 15%, transparent);
+    border-color: var(--color-accent-cyan);
+    color: var(--color-accent-cyan);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+2) {
+    background: color-mix(in srgb, var(--color-accent-purple) 15%, transparent);
+    border-color: var(--color-accent-purple);
+    color: var(--color-accent-purple);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+3) {
+    background: color-mix(in srgb, var(--color-accent-green) 15%, transparent);
+    border-color: var(--color-accent-green);
+    color: var(--color-accent-green);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+4) {
+    background: color-mix(in srgb, var(--color-accent-yellow) 15%, transparent);
+    border-color: var(--color-accent-yellow);
+    color: var(--color-accent-yellow);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+5) {
+    background: color-mix(in srgb, var(--color-accent-blue) 15%, transparent);
+    border-color: var(--color-accent-blue);
+    color: var(--color-accent-blue);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+6) {
+    background: color-mix(in srgb, var(--color-accent-red) 15%, transparent);
+    border-color: var(--color-accent-red);
+    color: var(--color-accent-red);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n+7) {
+    background: color-mix(in srgb, var(--color-palette-orange) 15%, transparent);
+    border-color: var(--color-palette-orange);
+    color: var(--color-palette-orange);
+  }
+
+  .pulse-script-rendered .pulse-inline-tag:nth-of-type(8n) {
+    background: color-mix(in srgb, var(--color-palette-pink) 15%, transparent);
+    border-color: var(--color-palette-pink);
+    color: var(--color-palette-pink);
+  }
+
+  /* === INLINE ITALIC (_text_) === */
+  .pulse-script-rendered .pulse-inline-italic {
+    @apply font-semibold;
+    font-style: normal;
+  }
+
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n+1) { color: var(--color-accent-cyan); }
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n+2) { color: var(--color-accent-purple); }
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n+3) { color: var(--color-accent-green); }
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n+4) { color: var(--color-accent-yellow); }
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n+5) { color: var(--color-accent-blue); }
+  .pulse-script-rendered .pulse-inline-italic:nth-of-type(6n) { color: var(--color-accent-red); }
+
   /* === URL MARQUEE === */
   .pulse-script-rendered .url-marquee {
     @apply font-mono overflow-hidden whitespace-nowrap;
@@ -1016,6 +1088,11 @@
   }
 
   .pulse-script-rendered strong {
+    @apply font-bold;
+    color: var(--color-fg-primary);
+  }
+
+  .pulse-script-rendered b {
     @apply font-bold;
     color: var(--color-fg-primary);
   }

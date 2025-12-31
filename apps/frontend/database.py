@@ -798,6 +798,70 @@ class Database:
             )
             return events
 
+    def _get_mock_event_detail(self, poster_id: str) -> EventDetail:
+        """
+        Return mock event detail for visual testing.
+
+        @type poster_id: str
+        @param poster_id: Poster UUID (used in mock data)
+
+        @rtype: EventDetail
+        @return: Mock event detail for visual testing
+        """
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+
+        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
+
+        poster = Poster(
+            poster_id=poster_id,
+            file_path="/mock/poster.jpg",
+            status="compiled",
+            poster_text="Mock poster text",
+            overall_theme="Music",
+            visual_style="Modern",
+            atmosphere="Energetic",
+            atmosphere_tags=["electronic", "dance"],
+            target_audience="Young adults",
+            audience_tags=["18+"],
+            website_url=None,
+            website_source=None,
+            user_provided_urls=None,
+            ticketing_url=None,
+            enriched_at=now,
+            uploaded_by=None,
+            compiled_pulse_script=None,
+        )
+
+        event = Event(
+            event_id=poster_id,
+            title="Visual Test Event",
+            description="This is a mock event for visual testing.",
+            schedule=None,
+            event_datetime=now + timedelta(days=1),
+            event_datetimes=None,
+            location="Test Venue, Amsterdam",
+            performers=["Test Artist 1", "Test Artist 2"],
+            pricing={"details": "€10"},
+            event_page_url=None,
+            is_recurring=False,
+            recurrence_pattern=None,
+            is_multi_day=False,
+            is_series_instance=False,
+            series_name=None,
+            is_cancelled=False,
+            is_sold_out=False,
+            is_postponed=False,
+        )
+
+        return EventDetail(
+            poster=poster,
+            event=event,
+            performers=[],
+            venue=None,
+            poster_url="/api/posters/mock-poster.jpg",
+        )
+
     async def get_event_detail(self, poster_id: str) -> EventDetail | None:
         """
         Get complete event details for event page.
@@ -814,6 +878,10 @@ class Database:
         @rtype: Optional[EventDetail]
         @return: Complete event data or None if not found
         """
+        if self._visual_test_mode:
+            logger.info(f"🧪 VISUAL_TEST_MODE: Returning mock event detail for {poster_id}")
+            return self._get_mock_event_detail(poster_id)
+
         async with self.pool.acquire() as conn:
             # First, fetch poster data with search_blob (no events JOIN needed for compiled posters)
             poster_row = await conn.fetchrow(
@@ -1394,6 +1462,12 @@ class Database:
 
         # Limit batch size to prevent abuse
         poster_ids = poster_ids[:10]
+
+        if self._visual_test_mode:
+            logger.info(
+                f"🧪 VISUAL_TEST_MODE: Returning mock events batch for {len(poster_ids)} posters"
+            )
+            return {pid: self._get_mock_event_detail(pid) for pid in poster_ids}
 
         async with self.pool.acquire() as conn:
             # Fetch all posters and vision data in one query (no events table JOIN)

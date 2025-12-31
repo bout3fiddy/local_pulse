@@ -94,7 +94,8 @@ function PulseEditor(props: PulseEditorProps) {
 
   return (
     <div
-      class="fixed inset-0 z-[200] bg-bg-primary flex flex-col"
+      class="fixed inset-0 bg-bg-primary flex flex-col"
+      style={{ "z-index": "var(--z-modal)" }}
       onKeyDown={handleKeyDown}
     >
       {/* Header */}

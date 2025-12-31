@@ -13,6 +13,7 @@ export interface SupabaseLiteClient {
 
 let client: SupabaseLiteClient | null = null;
 let initPromise: Promise<SupabaseLiteClient> | null = null;
+let clientConfig: AuthConfig | null = null;
 
 async function fetchAuthConfig(): Promise<AuthConfig> {
   return api.get<AuthConfig>('/auth/config');
@@ -34,6 +35,7 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
       throw new Error('Invalid auth configuration: missing Supabase credentials');
     }
 
+    clientConfig = config;
     addPreconnect(config.supabase_url);
 
     const headers = {
@@ -69,6 +71,17 @@ export async function initSupabase(): Promise<SupabaseLiteClient> {
 
 export function getSupabase(): SupabaseLiteClient | null {
   return client;
+}
+
+export function getSupabaseConfig(): AuthConfig | null {
+  return clientConfig;
+}
+
+export function requireSupabaseConfig(): AuthConfig {
+  if (!clientConfig) {
+    throw new Error('Supabase config not initialized. Call initSupabase() first.');
+  }
+  return clientConfig;
 }
 
 export function requireSupabase(): SupabaseLiteClient {

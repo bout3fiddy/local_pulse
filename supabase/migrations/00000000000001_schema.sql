@@ -554,13 +554,35 @@ CREATE POLICY "Users can delete own likes" ON event_likes
 
 -- Public can read images (for serving on website)
 CREATE POLICY "Allow public read" ON storage.objects
-    FOR SELECT TO public USING (bucket_id IN ('drafts', 'posters'));
+    FOR SELECT TO public USING (bucket_id = 'posters');
 
--- No public write access. All uploads go through backend services
--- which use service_role (bypasses RLS). This prevents:
--- - Anonymous spam uploads
--- - Overwriting production images
--- - Deleting images (DoS)
+CREATE POLICY "Users can view own draft files" ON storage.objects
+    FOR SELECT TO authenticated
+    USING (
+        bucket_id = 'drafts'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can upload own draft files" ON storage.objects
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'drafts'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can update own draft files" ON storage.objects
+    FOR UPDATE TO authenticated
+    USING (
+        bucket_id = 'drafts'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can delete own draft files" ON storage.objects
+    FOR DELETE TO authenticated
+    USING (
+        bucket_id = 'drafts'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
 
 -- ============================================================================
 -- END OF SCHEMA

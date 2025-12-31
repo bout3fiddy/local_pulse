@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2024-12-31
+> Last updated: 2025-12-31
 
 ## Table of Contents
 
@@ -466,7 +466,7 @@ Defined in `supabase/config.toml`:
 
 > **Draft images.** Temporary storage before submission.
 
-- **Public:** Yes
+- **Public:** No (signed URLs for preview)
 - **Max size:** 10 MB
 - **Allowed types:** PNG, JPEG, WebP, GIF
 - **Written by:** Frontend (user upload)
@@ -479,9 +479,13 @@ Storage uses RLS on `storage.objects`. Backend services use service_role which b
 
 | Policy | Operation | Buckets | Access |
 |--------|-----------|---------|--------|
-| `Allow public read` | SELECT | posters, drafts | Anyone can read/download files |
+| `Allow public read` | SELECT | posters | Anyone can read/download files |
+| `Users can view own draft files` | SELECT | drafts | Authenticated users (own folder) |
+| `Users can upload own draft files` | INSERT | drafts | Authenticated users (own folder) |
+| `Users can update own draft files` | UPDATE | drafts | Authenticated users (own folder) |
+| `Users can delete own draft files` | DELETE | drafts | Authenticated users (own folder) |
 
-**Write access:** No public INSERT/UPDATE/DELETE policies. All uploads go through backend services which use service_role (bypasses RLS). This prevents anonymous uploads, overwrites, and deletions.
+**Write access:** Posters are written by backend services (service_role). Draft uploads/deletes require authenticated users and owner-scoped storage policies.
 
 ---
 

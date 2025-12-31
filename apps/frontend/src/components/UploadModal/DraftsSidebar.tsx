@@ -1,10 +1,12 @@
-import { Show, For, createSignal } from 'solid-js';
+import { Show, For } from 'solid-js';
 import type { Draft } from '@lib/api/drafts';
 import type { UserPoster } from '@lib/api/events';
 import { Button, Spinner } from '@/components/ui';
 import { signOut } from '@stores/auth';
 import DraftListItem from './DraftListItem';
 import PublishedListItem from './PublishedListItem';
+
+type ExpandedSection = 'drafts' | 'published' | null;
 
 interface DraftsSidebarProps {
   drafts: Draft[];
@@ -18,13 +20,13 @@ interface DraftsSidebarProps {
   onDeletePublished: (posterId: string) => Promise<void>;
   onNewUpload: () => void;
   isNewUpload: boolean;
+  expandedSection: () => ExpandedSection;
+  onExpandedSectionChange: (section: ExpandedSection) => void;
 }
 
 function DraftsSidebar(props: DraftsSidebarProps) {
-  const [expandedSection, setExpandedSection] = createSignal<'drafts' | 'published'>('drafts');
-
   const toggleSection = (section: 'drafts' | 'published') => {
-    setExpandedSection(section);
+    props.onExpandedSectionChange(props.expandedSection() === section ? null : section);
   };
 
   return (
@@ -63,7 +65,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </span>
             <svg
               class="size-4 transition-transform"
-              classList={{ 'rotate-180': expandedSection() === 'drafts' }}
+              classList={{ 'rotate-180': props.expandedSection() === 'drafts' }}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -72,7 +74,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </svg>
           </button>
 
-          <Show when={expandedSection() === 'drafts'}>
+          <Show when={props.expandedSection() === 'drafts'}>
             <div class="pb-2">
               <Show
                 when={!props.draftsLoading}
@@ -125,7 +127,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </span>
             <svg
               class="size-4 transition-transform"
-              classList={{ 'rotate-180': expandedSection() === 'published' }}
+              classList={{ 'rotate-180': props.expandedSection() === 'published' }}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -134,7 +136,7 @@ function DraftsSidebar(props: DraftsSidebarProps) {
             </svg>
           </button>
 
-          <Show when={expandedSection() === 'published'}>
+          <Show when={props.expandedSection() === 'published'}>
             <div class="pb-2">
               <Show
                 when={!props.publishedLoading}
