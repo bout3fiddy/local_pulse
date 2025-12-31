@@ -1,4 +1,5 @@
 import { buildSpotifyEmbedUrl } from './embeds';
+import { escapeHtml } from './utils';
 import type { Entity } from '@/types/event';
 
 export function normalizeToAnchorId(name: string): string {
@@ -23,15 +24,16 @@ export function createSpotifyEmbedElement(spotifyUrl: string, performerName: str
 
   const embedContainer = document.createElement('div');
   embedContainer.className = 'expanded-spotify-embed';
+  // Escape both embedUrl and performerName to prevent XSS via attribute injection
   embedContainer.innerHTML = `
     <iframe
-      src="${embedUrl}"
+      src="${escapeHtml(embedUrl)}"
       width="100%"
       height="152"
       frameborder="0"
       allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
       loading="lazy"
-      title="Spotify - ${performerName}"
+      title="Spotify - ${escapeHtml(performerName)}"
     ></iframe>
   `.trim();
 
