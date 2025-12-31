@@ -141,49 +141,6 @@ class Event(BaseModel):
         arbitrary_types_allowed = True
 
 
-class VisionContext(BaseModel):
-    """
-    Vision context from vision_analysis table.
-
-    @type event_type: Optional[str]
-    @ivar event_type: Event type (music/art/activism/etc)
-
-    @type overall_theme: Optional[str]
-    @ivar overall_theme: Overall theme description
-
-    @type visual_style: Optional[str]
-    @ivar visual_style: Visual style description
-
-    @type atmosphere_tags: Optional[List[str]]
-    @ivar atmosphere_tags: Atmosphere descriptors
-
-    @type audience_tags: Optional[List[str]]
-    @ivar audience_tags: Target audience descriptors
-
-    @type genre_hints: Optional[List[str]]
-    @ivar genre_hints: Musical genre hints (for music events)
-
-    @type movement_tags: Optional[List[str]]
-    @ivar movement_tags: Movement tags (for activism events)
-
-    @type art_style_tags: Optional[List[str]]
-    @ivar art_style_tags: Art style tags (for art events)
-
-    @type notable_clues: Optional[List[str]]
-    @ivar notable_clues: Notable visual clues from poster
-    """
-
-    event_type: str | None = None
-    overall_theme: str | None = None
-    visual_style: str | None = None
-    atmosphere_tags: list[str] | None = None
-    audience_tags: list[str] | None = None
-    genre_hints: list[str] | None = None
-    movement_tags: list[str] | None = None
-    art_style_tags: list[str] | None = None
-    notable_clues: list[str] | None = None
-
-
 class Poster(BaseModel):
     """
     Poster with vision analysis.
@@ -270,9 +227,6 @@ class EventDetail(BaseModel):
 
     @type poster_url: str
     @ivar poster_url: Signed GCS URL for poster image
-
-    @type vision_context: Optional[VisionContext]
-    @ivar vision_context: Vision analysis context
     """
 
     poster: Poster
@@ -280,7 +234,6 @@ class EventDetail(BaseModel):
     performers: list[Entity]
     venue: Entity | None = None
     poster_url: str
-    vision_context: VisionContext | None = None
 
 
 class EventSummary(BaseModel):
@@ -320,11 +273,11 @@ class EventSummary(BaseModel):
     @type atmosphere_tags: Optional[List[str]]
     @ivar atmosphere_tags: Atmosphere tags
 
+    @type event_type: Optional[str]
+    @ivar event_type: Event type derived from pulse script tags
+
     @type poster_url: str
     @ivar poster_url: Signed GCS URL
-
-    @type vision_context: Optional[VisionContext]
-    @ivar vision_context: Vision analysis context
 
     @type is_recurring: bool
     @ivar is_recurring: Whether the event is recurring
@@ -363,8 +316,8 @@ class EventSummary(BaseModel):
     overall_theme: str | None = None
     atmosphere: str | None = None
     atmosphere_tags: list[str] | None = None
+    event_type: str | None = None
     poster_url: str
-    vision_context: VisionContext | None = None
     is_recurring: bool = False
     recurrence_pattern: str | None = None
     is_multi_day: bool = False
@@ -385,10 +338,10 @@ class FilterOptions(BaseModel):
     @ivar cities: Unique city names from venue data
 
     @type event_types: List[str]
-    @ivar event_types: Unique event types (music, art, activism, etc.)
+    @ivar event_types: Unique event types from pulse script tags
 
     @type genres: List[str]
-    @ivar genres: Unique genre hints from vision context
+    @ivar genres: Unique genre tags from pulse script search_blob
 
     @type venues: List[str]
     @ivar venues: Unique venue names

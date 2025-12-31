@@ -120,6 +120,8 @@ logs/
 # =============================================================================
 *.csv
 *.sql
+!supabase/*.sql
+!supabase/**/*.sql
 *.bak*
 *.json
 !example/*.json
@@ -168,7 +170,6 @@ debug_*.py
 
 # External services
 .railway/
-supabase/
 
 # Design & Documentation
 design_prototype/
@@ -181,3 +182,5 @@ docs/
 !apps/frontend/src/lib
 .opencode/
 scripts/codebase_maintenance
+scripts/sandbox
+*.png

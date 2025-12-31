@@ -179,6 +179,9 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)):
                         "venue_name": search_blob.get("venue_name")
                         if isinstance(search_blob, dict)
                         else None,
+                        "venue_city": search_blob.get("venue_city")
+                        if isinstance(search_blob, dict)
+                        else None,
                         "event_date": event_date,
                         "status": row["status"],
                         "created_at": row["created_at"].isoformat() if row["created_at"] else None,

@@ -28,6 +28,12 @@ SearchBlob Structure:
         "venue_city": "Utrecht",
         "artists": ["Artist 1", "Artist 2"],
         "tags": ["jazz", "fusion", "intimate"],
+        "genre_tags": ["jazz", "fusion"],
+        "vibe_tags": ["intimate"],
+        "style_tags": [],
+        "mood_tags": [],
+        "type_tags": ["concert"],
+        "event_type": "concert",
         "is_recurring": false,
         "recurrence_pattern": null,
         "is_multi_day": false,
@@ -89,8 +95,14 @@ class MarkdownFieldExtractor:
     Open/Closed: New field types can be extracted via the generic extract_field method.
     """
 
-    # Configurable tag fields (OCP: add new tags without modifying code)
-    TAG_FIELDS = ("Genre", "Vibe", "Style", "Mood", "Type")
+    TAG_FIELD_MAP = {
+        "genre_tags": "Genre",
+        "vibe_tags": "Vibe",
+        "style_tags": "Style",
+        "mood_tags": "Mood",
+        "type_tags": "Type",
+    }
+    TAG_FIELDS = tuple(TAG_FIELD_MAP.values())
 
     # Country names to filter from city extraction
     COUNTRY_NAMES = frozenset(
@@ -216,21 +228,48 @@ class MarkdownFieldExtractor:
 
         return artists
 
-    def extract_tags(self, content: str) -> list[str]:
-        """Extract tags from configurable tag fields."""
-        tags = []
-        seen: set[str] = set()
+    def _split_tags(self, value: str | None) -> list[str]:
+        """Split comma-separated tags into normalized, deduplicated list."""
+        if not value:
+            return []
 
-        for field_name in self.TAG_FIELDS:
-            value = self.extract_field(content, field_name)
-            if value:
-                for tag in value.split(","):
-                    tag = tag.strip().lower()
-                    if tag and tag not in seen:
-                        tags.append(tag)
-                        seen.add(tag)
+        tags: list[str] = []
+        seen: set[str] = set()
+        for raw in value.split(","):
+            tag = raw.strip().lower()
+            if tag and tag not in seen:
+                tags.append(tag)
+                seen.add(tag)
 
         return tags
+
+    def extract_tag_groups(self, content: str) -> dict[str, list[str]]:
+        """Extract tag groups keyed by field name (Genre/Vibe/Style/Mood/Type)."""
+        tag_groups: dict[str, list[str]] = {}
+
+        for group_key, field_name in self.TAG_FIELD_MAP.items():
+            value = self.extract_field(content, field_name)
+            tag_groups[group_key] = self._split_tags(value)
+
+        return tag_groups
+
+    def flatten_tag_groups(self, tag_groups: dict[str, list[str]]) -> list[str]:
+        """Flatten tag groups into a single deduplicated list."""
+        tags: list[str] = []
+        seen: set[str] = set()
+
+        for group in tag_groups.values():
+            for tag in group:
+                if tag and tag not in seen:
+                    tags.append(tag)
+                    seen.add(tag)
+
+        return tags
+
+    def extract_tags(self, content: str) -> list[str]:
+        """Extract tags from configured tag fields."""
+        tag_groups = self.extract_tag_groups(content)
+        return self.flatten_tag_groups(tag_groups)
 
     def extract_ticketing_url(self, content: str) -> str | None:
         """Extract ticketing URL."""
@@ -298,6 +337,12 @@ class SearchBlob:
     venue_city: str | None = None
     artists: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    genre_tags: list[str] = field(default_factory=list)
+    vibe_tags: list[str] = field(default_factory=list)
+    style_tags: list[str] = field(default_factory=list)
+    mood_tags: list[str] = field(default_factory=list)
+    type_tags: list[str] = field(default_factory=list)
+    event_type: str | None = None
     is_recurring: bool = False
     recurrence_pattern: str | None = None
     is_multi_day: bool = False
@@ -318,6 +363,12 @@ class SearchBlob:
             "venue_city": self.venue_city,
             "artists": self.artists,
             "tags": self.tags,
+            "genre_tags": self.genre_tags,
+            "vibe_tags": self.vibe_tags,
+            "style_tags": self.style_tags,
+            "mood_tags": self.mood_tags,
+            "type_tags": self.type_tags,
+            "event_type": self.event_type,
             "is_recurring": self.is_recurring,
             "recurrence_pattern": self.recurrence_pattern,
             "is_multi_day": self.is_multi_day,
@@ -376,7 +427,10 @@ class SearchBlobBuilder:
 
         # Extract collections
         artists = self.field_extractor.extract_artists(main_content)
-        tags = self.field_extractor.extract_tags(main_content)
+        tag_groups = self.field_extractor.extract_tag_groups(main_content)
+        tags = self.field_extractor.flatten_tag_groups(tag_groups)
+        type_tags = tag_groups.get("type_tags", [])
+        event_type = type_tags[0] if type_tags else None
         ticketing_url = self.field_extractor.extract_ticketing_url(main_content)
         full_text = self.field_extractor.build_full_text(main_content)
 
@@ -400,6 +454,12 @@ class SearchBlobBuilder:
             venue_city=venue_city,
             artists=artists,
             tags=tags,
+            genre_tags=tag_groups.get("genre_tags", []),
+            vibe_tags=tag_groups.get("vibe_tags", []),
+            style_tags=tag_groups.get("style_tags", []),
+            mood_tags=tag_groups.get("mood_tags", []),
+            type_tags=type_tags,
+            event_type=event_type,
             is_recurring=is_recurring,
             recurrence_pattern=recurrence_pattern,
             is_multi_day=is_multi_day,

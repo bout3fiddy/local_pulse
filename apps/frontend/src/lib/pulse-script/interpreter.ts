@@ -34,14 +34,13 @@ export function renderDocument(markdown: string): string {
     const origin = extractOrigin(entity.content);
 
     const nameMatch = entity.content.match(/^#\s*(.+)$/m);
-    const entityName = nameMatch ? nameMatch[1].trim() : entity.name;
-
-    const anchorId = entityName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const displayName = nameMatch ? nameMatch[1].trim() : entity.name;
+    const anchorId = entity.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
     html += `<div class="expanded-entity-card" id="entity-${escapeHtml(anchorId)}">`;
 
     html += `<div class="expanded-entity-title-row">`;
-    html += `<h2 class="expanded-event-title">◆ ${escapeHtml(entityName.toUpperCase())}</h2>`;
+    html += `<h2 class="expanded-event-title">◆ ${escapeHtml(displayName.toUpperCase())}</h2>`;
     if (origin) {
       html += `<span class="expanded-entity-location">• ${escapeHtml(origin)}</span>`;
     }

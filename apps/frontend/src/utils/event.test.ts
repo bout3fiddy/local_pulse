@@ -3,12 +3,14 @@ import {
   getDisplayLocation,
   getEventType,
   createSlug,
-  stripTitleFromMarkdown,
   getAccentColor,
   createEventSlug,
   findEventBySlug,
+  createEventSummaryFallback,
+  createEventSummaryFromUserPoster,
 } from './event';
 import type { EventSummary } from '@/types/event';
+import type { UserPoster } from '@/lib/api/events';
 
 describe('event utils', () => {
   describe('createSlug', () => {
@@ -63,37 +65,14 @@ describe('event utils', () => {
   });
 
   describe('getEventType', () => {
-    it('returns event_type from vision_context', () => {
-      const event = {
-        vision_context: { event_type: 'Concert' }
-      } as EventSummary;
-
+    it('returns event_type when available', () => {
+      const event = { event_type: 'Concert' } as EventSummary;
       expect(getEventType(event)).toBe('Concert');
-    });
-
-    it('falls back to overall_theme', () => {
-      const event = { overall_theme: 'Electronic Music' } as EventSummary;
-      expect(getEventType(event)).toBe('Electronic Music');
     });
 
     it('returns null when no type available', () => {
       const event = {} as EventSummary;
       expect(getEventType(event)).toBeNull();
-    });
-  });
-
-  describe('stripTitleFromMarkdown', () => {
-    it('removes H1 title from markdown', () => {
-      const markdown = '# Event Title\n\nSome content here.';
-      const result = stripTitleFromMarkdown(markdown);
-
-      expect(result).not.toContain('# Event Title');
-      expect(result).toContain('Some content here.');
-    });
-
-    it('preserves content when no title', () => {
-      const markdown = 'Just some content.';
-      expect(stripTitleFromMarkdown(markdown)).toBe('Just some content.');
     });
   });
 
@@ -172,6 +151,61 @@ describe('event utils', () => {
 
     it('returns null for empty slug', () => {
       expect(findEventBySlug(events, '')).toBeNull();
+    });
+  });
+
+  describe('createEventSummaryFallback', () => {
+    it('creates a summary with defaults', () => {
+      const summary = createEventSummaryFallback({
+        posterId: 'poster-1',
+        posterUrl: 'https://example.com/poster.jpg',
+      });
+
+      expect(summary.poster_id).toBe('poster-1');
+      expect(summary.poster_url).toBe('https://example.com/poster.jpg');
+      expect(summary.title).toBe('Untitled');
+      expect(summary.event_datetime).toBeNull();
+      expect(summary.venue_city).toBeNull();
+      expect(summary.is_recurring).toBe(false);
+    });
+
+    it('uses provided title and event date when available', () => {
+      const summary = createEventSummaryFallback({
+        posterId: 'poster-2',
+        title: 'City Beats',
+        eventDate: '2025-12-01',
+        venueName: 'Warehouse',
+        venueCity: 'Utrecht',
+      });
+
+      expect(summary.title).toBe('City Beats');
+      expect(summary.event_datetime).toBe('2025-12-01');
+      expect(summary.venue_name).toBe('Warehouse');
+      expect(summary.venue_city).toBe('Utrecht');
+    });
+  });
+
+  describe('createEventSummaryFromUserPoster', () => {
+    it('maps user poster fields to event summary', () => {
+      const poster: UserPoster = {
+        poster_id: 'poster-3',
+        poster_url: 'https://example.com/poster-3.jpg',
+        title: null,
+        venue_name: 'Night Hall',
+        venue_city: 'Amsterdam',
+        event_date: '2025-12-20',
+        status: 'published',
+        created_at: '2025-12-01T00:00:00Z',
+      };
+
+      const summary = createEventSummaryFromUserPoster(poster);
+
+      expect(summary.poster_id).toBe('poster-3');
+      expect(summary.poster_url).toBe('https://example.com/poster-3.jpg');
+      expect(summary.title).toBe('Untitled');
+      expect(summary.event_datetime).toBe('2025-12-20');
+      expect(summary.venue_name).toBe('Night Hall');
+      expect(summary.venue_city).toBe('Amsterdam');
     });
   });
 });

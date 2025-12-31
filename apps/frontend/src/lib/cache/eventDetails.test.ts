@@ -1,0 +1,143 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import type { EventDetail } from '@/types/event';
+import {
+  clearEventDetailCache,
+  fetchEventDetailCached,
+  getCachedEventDetail,
+  prefetchEventDetailsBatch,
+  setCachedEventDetail,
+} from './eventDetails';
+import { fetchEventDetail, fetchEventDetailsBatch } from '@/lib/api/events';
+
+vi.mock('@/lib/api/events', () => ({
+  fetchEventDetail: vi.fn(),
+  fetchEventDetailsBatch: vi.fn(),
+}));
+
+const POSTER_ID = 'poster-1';
+const POSTER_ID_2 = 'poster-2';
+const EVENT_ID = 'event-1';
+const DETAIL_TITLE = 'Sample Event';
+const DETAIL_TITLE_2 = 'Another Event';
+const SAMPLE_POSTER_PATH = 'storage/posters/sample.jpg';
+const SAMPLE_POSTER_URL = 'https://example.com/poster.jpg';
+
+function createDetail(posterId: string, title: string = DETAIL_TITLE): EventDetail {
+  return {
+    poster: {
+      poster_id: posterId,
+      file_path: SAMPLE_POSTER_PATH,
+      status: 'compiled',
+      poster_text: null,
+      overall_theme: null,
+      visual_style: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      target_audience: null,
+      audience_tags: null,
+      website_url: null,
+      website_source: null,
+      user_provided_urls: null,
+      ticketing_url: null,
+      vision_status: null,
+      vision_completed_at: null,
+      enriched_at: null,
+      uploaded_by: null,
+      compiled_pulse_script: null,
+    },
+    event: {
+      event_id: EVENT_ID,
+      title,
+      description: null,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      performers: null,
+      pricing: null,
+      event_page_url: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+    },
+    performers: [],
+    venue: null,
+    poster_url: SAMPLE_POSTER_URL,
+  };
+}
+
+const fetchEventDetailMock = vi.mocked(fetchEventDetail);
+const fetchEventDetailsBatchMock = vi.mocked(fetchEventDetailsBatch);
+
+beforeEach(() => {
+  clearEventDetailCache();
+  fetchEventDetailMock.mockReset();
+  fetchEventDetailsBatchMock.mockReset();
+});
+
+afterEach(() => {
+  clearEventDetailCache();
+});
+
+describe('event detail cache', () => {
+  it('dedupes concurrent fetches for the same poster', async () => {
+    const detail = createDetail(POSTER_ID);
+    let resolvePromise: (value: EventDetail) => void = () => undefined;
+
+    const pending = new Promise<EventDetail>((resolve) => {
+      resolvePromise = resolve;
+    });
+
+    fetchEventDetailMock.mockReturnValueOnce(pending);
+
+    const firstRequest = fetchEventDetailCached(POSTER_ID);
+    const secondRequest = fetchEventDetailCached(POSTER_ID);
+
+    expect(fetchEventDetailMock).toHaveBeenCalledTimes(1);
+
+    resolvePromise(detail);
+
+    await expect(firstRequest).resolves.toEqual(detail);
+    await expect(secondRequest).resolves.toEqual(detail);
+  });
+
+  it('returns cached detail without refetching', async () => {
+    const detail = createDetail(POSTER_ID);
+    fetchEventDetailMock.mockResolvedValueOnce(detail);
+
+    const first = await fetchEventDetailCached(POSTER_ID);
+    const second = await fetchEventDetailCached(POSTER_ID);
+
+    expect(first).toEqual(detail);
+    expect(second).toEqual(detail);
+    expect(fetchEventDetailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores batch results in cache', async () => {
+    const detail = createDetail(POSTER_ID);
+    const detail2 = createDetail(POSTER_ID_2, DETAIL_TITLE_2);
+
+    fetchEventDetailsBatchMock.mockResolvedValueOnce({
+      [POSTER_ID]: detail,
+      [POSTER_ID_2]: detail2,
+    });
+
+    await prefetchEventDetailsBatch([POSTER_ID, POSTER_ID_2]);
+
+    expect(getCachedEventDetail(POSTER_ID)).toEqual(detail);
+    expect(getCachedEventDetail(POSTER_ID_2)).toEqual(detail2);
+  });
+
+  it('keeps cached detail when already present', () => {
+    const detail = createDetail(POSTER_ID);
+    setCachedEventDetail(POSTER_ID, detail);
+
+    const cached = getCachedEventDetail(POSTER_ID);
+    expect(cached).toEqual(detail);
+  });
+});

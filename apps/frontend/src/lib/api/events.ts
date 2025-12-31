@@ -11,6 +11,16 @@ export async function fetchEventDetail(posterId: string): Promise<EventDetail | 
   return api.get<EventDetail>(`/events/${posterId}`);
 }
 
+export type BatchEventDetailResponse = Record<string, EventDetail>;
+
+export async function fetchEventDetailsBatch(
+  posterIds: string[]
+): Promise<BatchEventDetailResponse> {
+  return api.post<BatchEventDetailResponse>('/events/batch', {
+    poster_ids: posterIds,
+  });
+}
+
 export async function fetchFilterOptions(): Promise<FilterOptions> {
   return api.get<FilterOptions>('/filters');
 }
@@ -54,6 +64,7 @@ export interface UserPoster {
   poster_url: string;
   title: string | null;
   venue_name: string | null;
+  venue_city: string | null;
   event_date: string | null;
   status: string;
   created_at: string;

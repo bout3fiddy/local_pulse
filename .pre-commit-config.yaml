@@ -114,6 +114,6 @@ ci:
   autofix_prs: false
   autoupdate_schedule: weekly
   skip:
-    - pip-audit  # Too slow for CI pre-commit
-    - npm-audit-root  # Too slow for CI pre-commit
-    - npm-audit-frontend  # Too slow for CI pre-commit
+    - pip-audit
+    - npm-audit-root
+    - npm-audit-frontend

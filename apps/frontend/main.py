@@ -5,29 +5,35 @@ Local Pulse Frontend Web Application.
 """
 
 import logging
+import os
+from pathlib import Path
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from apps.frontend.api import edit_routes
 from apps.frontend.config import (
+    get_poster_storage_dir,
     get_settings,
     get_supabase_anon_key,
-    get_supabase_url,
+    get_supabase_browser_url,
 )
 from apps.frontend.database import db
 from apps.frontend.services.event_service import sort_events_by_recency
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
     venue_to_dict,
-    vision_context_to_dict,
 )
 from apps.shared.auth import get_current_user, get_optional_user
+from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS
 from apps.shared.fastapi_app import configure_logging
 from apps.shared.html_sanitizer import sanitize_pulse_script
+from apps.shared.path_utils import normalize_storage_key
 from apps.shared.sentry_config import init_sentry
+from apps.shared.supabase_client import create_signed_storage_url
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -62,12 +68,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # frame-src allows Spotify embeds, Google Sign-In popup, and Supabase Auth
         # connect-src allows Google APIs, Cloud Run services (ingestion API), Supabase, and localhost for dev
         connect_src = "'self' https://*.googleapis.com https://*.run.app https://apis.google.com https://*.supabase.co http://localhost:* ws://localhost:* http://127.0.0.1:*"
+        img_src = "'self' data: https: blob:"
+        if os.getenv("LOCAL_MODE") == "true":
+            img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
 
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "script-src 'self' https://cdnjs.cloudflare.com https://unpkg.com https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
-            "img-src 'self' data: https: blob:; "
+            f"img-src {img_src}; "
             "frame-src https://open.spotify.com https://accounts.google.com https://*.supabase.co; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self';"
@@ -85,6 +94,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # Enable XSS filter in browsers that support it (legacy, but doesn't hurt)
         response.headers["X-XSS-Protection"] = "1; mode=block"
 
+        if (
+            request.url.path.startswith(STATIC_PATH_PREFIXES)
+            and "Cache-Control" not in response.headers
+        ):
+            response.headers["Cache-Control"] = STATIC_CACHE_CONTROL
+
         return response
 
 
@@ -96,6 +111,32 @@ logger = logging.getLogger(__name__)
 init_sentry(service_name="frontend")
 
 settings = get_settings()
+
+EVENTS_CACHE_MAX_AGE_SECONDS = 60
+EVENTS_CACHE_SWR_SECONDS = 300
+FILTERS_CACHE_MAX_AGE_SECONDS = 600
+FILTERS_CACHE_SWR_SECONDS = 3600
+STATIC_CACHE_MAX_AGE_SECONDS = 31536000
+STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
+STATIC_PATH_PREFIXES = ("/static/", "/fonts/", "/assets/")
+POSTER_STORAGE_DIR = Path(get_poster_storage_dir()).resolve()
+
+
+def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
+    """
+    Build Cache-Control header value for public endpoints.
+
+    @type max_age_seconds: int
+    @param max_age_seconds: Browser cache max-age in seconds
+
+    @type swr_seconds: int
+    @param swr_seconds: Stale-while-revalidate window in seconds
+
+    @rtype: str
+    @return: Cache-Control header value
+    """
+    return f"public, max-age={max_age_seconds}, stale-while-revalidate={swr_seconds}"
+
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -109,15 +150,48 @@ app.add_middleware(SecurityHeadersMiddleware)
 # Poster images are served from Supabase Storage
 
 
+@app.get("/api/posters/{poster_path:path}")
+async def get_local_poster(poster_path: str):
+    """
+    Serve locally stored poster images during development.
+
+    Validates path to prevent traversal and only serves from POSTER_STORAGE_DIR.
+    """
+    try:
+        safe_key = normalize_storage_key(poster_path)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid poster path") from None
+
+    file_path = (POSTER_STORAGE_DIR / safe_key).resolve()
+    # Use is_relative_to() for proper path containment check.
+    # startswith() is vulnerable to prefix collision (e.g., /posters vs /posters2)
+    if not file_path.is_relative_to(POSTER_STORAGE_DIR):
+        raise HTTPException(status_code=400, detail="Invalid poster path")
+
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Poster not found")
+
+    return FileResponse(
+        file_path,
+        headers={"Cache-Control": STATIC_CACHE_CONTROL},
+    )
+
+
 @app.on_event("startup")
 async def startup_event():
     """
     Initialize database connection on startup.
 
-    @raise Exception: If database connection fails
+    In visual test mode, skips database connection and uses mock data.
+
+    @raise Exception: If database connection fails (not in visual test mode)
     """
     logger.info(f"🚀 Starting {settings.app_name}...")
-    logger.info(f"📊 Database: {settings.database_url}")
+
+    if settings.visual_test_mode:
+        logger.info("🧪 VISUAL_TEST_MODE: Starting without database (mock data)")
+    else:
+        logger.info(f"📊 Database: {settings.database_url}")
 
     try:
         await db.connect()
@@ -213,12 +287,19 @@ async def get_events_batch(request: BatchEventsRequest):
                 },
                 "venue": venue_to_dict(event_detail.venue),
                 "performers": [entity_to_dict(p) for p in filtered_performers],
-                "vision_context": vision_context_to_dict(event_detail.vision_context),
                 "poster_url": event_detail.poster_url,
             }
 
         logger.info(f"📦 Batch API: Returning {len(result)} events")
-        return JSONResponse(content=result)
+        return JSONResponse(
+            content=result,
+            headers={
+                "Cache-Control": build_cache_control(
+                    EVENTS_CACHE_MAX_AGE_SECONDS,
+                    EVENTS_CACHE_SWR_SECONDS,
+                )
+            },
+        )
 
     except Exception as e:
         logger.error(f"Error in batch fetch: {e}", exc_info=True)
@@ -258,7 +339,7 @@ async def get_auth_config():
     """
     return {
         "provider": "supabase",
-        "supabase_url": get_supabase_url(),
+        "supabase_url": get_supabase_browser_url(),
         "supabase_anon_key": get_supabase_anon_key(),
     }
 
@@ -288,6 +369,62 @@ async def get_current_user_profile(user: dict = Depends(get_current_user)):  # n
         "display_name": profile.get("display_name") if profile else None,
         "likes_count": len(likes),
         "likes": likes,
+    }
+
+
+@app.get("/api/drafts/{draft_id}/image-url")
+async def get_draft_image_url(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+):
+    """
+    Get a signed URL for a user's draft image.
+
+    @type draft_id: UUID
+    @param draft_id: Draft ID (UUID)
+
+    @type user: dict
+    @param user: Authenticated user from auth dependency
+
+    @rtype: dict
+    @return: Signed URL payload
+    """
+    user_email = user.get("email")
+    if not user_email:
+        raise HTTPException(status_code=401, detail="Token missing email claim")
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT image_storage_path
+            FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            LIMIT 1
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row or not row["image_storage_path"]:
+        raise HTTPException(status_code=404, detail="Draft image not found")
+
+    try:
+        signed_url = await create_signed_storage_url("drafts", row["image_storage_path"])
+    except Exception as e:
+        logger.error(
+            "Failed to create signed draft URL for %s",
+            draft_id,
+            exc_info=True,
+        )
+        raise HTTPException(status_code=500, detail="Failed to create signed URL") from e
+
+    return {
+        "signed_url": signed_url,
+        "expires_in": DRAFT_SIGNED_URL_TTL_SECONDS,
     }
 
 
@@ -449,21 +586,6 @@ async def get_spa_events(
         # Serialize events for JSON response
         events_json = []
         for event in events:
-            # Convert VisionContext to dict if present
-            vision_context_dict = None
-            if event.vision_context:
-                vision_context_dict = {
-                    "event_type": event.vision_context.event_type,
-                    "overall_theme": event.vision_context.overall_theme,
-                    "visual_style": event.vision_context.visual_style,
-                    "atmosphere_tags": event.vision_context.atmosphere_tags,
-                    "audience_tags": event.vision_context.audience_tags,
-                    "genre_hints": event.vision_context.genre_hints,
-                    "movement_tags": event.vision_context.movement_tags,
-                    "art_style_tags": event.vision_context.art_style_tags,
-                    "notable_clues": event.vision_context.notable_clues,
-                }
-
             events_json.append(
                 {
                     "poster_id": event.poster_id,
@@ -482,8 +604,8 @@ async def get_spa_events(
                     "overall_theme": event.overall_theme,
                     "atmosphere": event.atmosphere,
                     "atmosphere_tags": event.atmosphere_tags,
+                    "event_type": event.event_type,
                     "poster_url": event.poster_url,
-                    "vision_context": vision_context_dict,
                     "is_recurring": event.is_recurring,
                     "recurrence_pattern": event.recurrence_pattern,
                     "is_multi_day": event.is_multi_day,
@@ -507,7 +629,13 @@ async def get_spa_events(
                 "events": events_json,
                 "count": len(events_json),
                 "has_more": has_more,
-            }
+            },
+            headers={
+                "Cache-Control": build_cache_control(
+                    EVENTS_CACHE_MAX_AGE_SECONDS,
+                    EVENTS_CACHE_SWR_SECONDS,
+                )
+            },
         )
 
     except Exception as e:
@@ -580,22 +708,6 @@ async def get_spa_event_detail(poster_id: str):
                 "enriched_at": v.enriched_at.isoformat() if v.enriched_at else None,
             }
 
-        # Serialize vision context
-        vision_context_json = None
-        if event_detail.vision_context:
-            vc = event_detail.vision_context
-            vision_context_json = {
-                "event_type": vc.event_type,
-                "overall_theme": vc.overall_theme,
-                "visual_style": vc.visual_style,
-                "atmosphere_tags": vc.atmosphere_tags,
-                "audience_tags": vc.audience_tags,
-                "genre_hints": vc.genre_hints,
-                "movement_tags": vc.movement_tags,
-                "art_style_tags": vc.art_style_tags,
-                "notable_clues": vc.notable_clues,
-            }
-
         # Sanitize pulse script
         sanitized_pulse_script = sanitize_pulse_script(
             event_detail.poster.compiled_pulse_script,
@@ -656,14 +768,21 @@ async def get_spa_event_detail(poster_id: str):
             "performers": performers_json,
             "venue": venue_json,
             "poster_url": event_detail.poster_url,
-            "vision_context": vision_context_json,
         }
 
         logger.info(
             f"📡 SPA API: Returning event detail for {poster_id} ({len(performers_json)} performers)"
         )
 
-        return JSONResponse(content=response_data)
+        return JSONResponse(
+            content=response_data,
+            headers={
+                "Cache-Control": build_cache_control(
+                    EVENTS_CACHE_MAX_AGE_SECONDS,
+                    EVENTS_CACHE_SWR_SECONDS,
+                )
+            },
+        )
 
     except HTTPException:
         raise
@@ -694,7 +813,13 @@ async def get_spa_filter_options():
                 "event_types": filter_options.event_types,
                 "genres": filter_options.genres,
                 "venues": filter_options.venues,
-            }
+            },
+            headers={
+                "Cache-Control": build_cache_control(
+                    FILTERS_CACHE_MAX_AGE_SECONDS,
+                    FILTERS_CACHE_SWR_SECONDS,
+                )
+            },
         )
     except Exception as e:
         logger.error(f"Error fetching filter options: {e}", exc_info=True)

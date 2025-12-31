@@ -1,4 +1,61 @@
-import type { EventSummary, VisionContext } from '@/types/event';
+import type { EventSummary } from '@/types/event';
+import type { UserPoster } from '@/lib/api/events';
+
+const UNTITLED_EVENT_TITLE = 'Untitled';
+const EMPTY_POSTER_URL = '';
+
+const DEFAULT_EVENT_SUMMARY_FIELDS = {
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+} satisfies Omit<EventSummary, 'poster_id' | 'title' | 'poster_url'>;
+
+export function createEventSummaryFallback(input: {
+  posterId: string;
+  title?: string | null;
+  posterUrl?: string | null;
+  eventDate?: string | null;
+  venueName?: string | null;
+  venueCity?: string | null;
+}): EventSummary {
+  const trimmedTitle = input.title?.trim();
+  return {
+    ...DEFAULT_EVENT_SUMMARY_FIELDS,
+    poster_id: input.posterId,
+    title: trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : UNTITLED_EVENT_TITLE,
+    poster_url: input.posterUrl ?? EMPTY_POSTER_URL,
+    event_datetime: input.eventDate ?? null,
+    venue_name: input.venueName ?? null,
+    venue_city: input.venueCity ?? null,
+  };
+}
+
+export function createEventSummaryFromUserPoster(poster: UserPoster): EventSummary {
+  return createEventSummaryFallback({
+    posterId: poster.poster_id,
+    title: poster.title,
+    posterUrl: poster.poster_url,
+    eventDate: poster.event_date,
+    venueName: poster.venue_name,
+    venueCity: poster.venue_city,
+  });
+}
 
 export function getDisplayLocation(event: EventSummary): string | null {
   if (event.venue_city) return event.venue_city.toUpperCase();
@@ -12,7 +69,7 @@ export function getDisplayLocation(event: EventSummary): string | null {
 }
 
 export function getEventType(event: EventSummary): string | null {
-  return event.vision_context?.event_type || event.overall_theme || null;
+  return event.event_type || null;
 }
 
 export function createSlug(text: string, maxLength: number = 50): string {
@@ -24,10 +81,6 @@ export function createSlug(text: string, maxLength: number = 50): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, maxLength);
-}
-
-export function stripTitleFromMarkdown(markdown: string): string {
-  return markdown.replace(/^#\s+.+$/m, '').trim();
 }
 
 const ACCENT_PALETTE = [
