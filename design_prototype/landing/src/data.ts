@@ -25,7 +25,7 @@ export const featuredEvent: EventData = {
   day: '03',
   type: 'Techno',
   performers: ['DJ Stingray', 'Helena Hauff', 'Umfang'],
-  image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&h=1200&fit=crop',
+  image: 'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800&h=1200&fit=crop',
 };
 
 export const featuredEvents: EventData[] = [
@@ -39,7 +39,7 @@ export const featuredEvents: EventData[] = [
     day: '03',
     type: 'Techno',
     performers: ['DJ Stingray', 'Helena Hauff', 'Umfang'],
-    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800&h=1200&fit=crop',
+    image: 'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800&h=1200&fit=crop',
   },
   {
     id: 'featured-2',
@@ -51,7 +51,7 @@ export const featuredEvents: EventData[] = [
     day: '04',
     type: 'House',
     performers: ['Palms Trax', 'Young Marco', 'Hunee'],
-    image: 'https://images.unsplash.com/photo-1571266028243-e4733b0f0bb0?w=800&h=1200&fit=crop',
+    image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&h=1200&fit=crop',
   },
   {
     id: 'featured-3',
@@ -63,7 +63,7 @@ export const featuredEvents: EventData[] = [
     day: '10',
     type: 'Techno',
     performers: ['Objekt', 'Call Super', 'Avalon Emerson'],
-    image: 'https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?w=800&h=1200&fit=crop',
+    image: 'https://images.unsplash.com/photo-1429962714451-bb934ecdc4ec?w=800&h=1200&fit=crop',
   },
   {
     id: 'featured-4',
@@ -75,7 +75,7 @@ export const featuredEvents: EventData[] = [
     day: '11',
     type: 'Jazz',
     performers: ['Makaya McCraven', 'Shabaka Hutchings'],
-    image: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=800&h=1200&fit=crop',
+    image: 'https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?w=800&h=1200&fit=crop',
   },
 ];
 
@@ -110,7 +110,7 @@ export const events: EventData[] = [
     time: '20:00 - 00:00',
     price: '€18 - €22',
     address: 'Raampoortstraat 26, Rotterdam',
-    image: 'https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=600&h=900&fit=crop',
   },
   {
     id: '3',
@@ -126,7 +126,7 @@ export const events: EventData[] = [
     time: '21:00 - 01:00',
     price: '€15',
     address: 'Bemuurde Weerd WZ 3, Utrecht',
-    image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1504680177321-2e6a879aac86?w=600&h=900&fit=crop',
   },
   {
     id: '4',
@@ -142,7 +142,7 @@ export const events: EventData[] = [
     time: '22:00 - 05:00',
     price: '€17.50',
     address: 'Prinsegracht 12, The Hague',
-    image: 'https://images.unsplash.com/photo-1563841930606-67e2bce48b78?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&h=900&fit=crop',
   },
   {
     id: '5',
@@ -158,7 +158,7 @@ export const events: EventData[] = [
     time: '06:00 - 14:00',
     price: '€12',
     address: 'Doctor Jan van Breemenstraat 1, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=600&h=900&fit=crop',
   },
   {
     id: '6',
@@ -174,7 +174,7 @@ export const events: EventData[] = [
     time: '20:00 - 01:00',
     price: '€25 - €30',
     address: 'Dommelstraat 2, Eindhoven',
-    image: 'https://images.unsplash.com/photo-1598387993441-a364f854c3e1?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1504704911898-68304a7d2807?w=600&h=900&fit=crop',
   },
   {
     id: '7',
@@ -185,12 +185,12 @@ export const events: EventData[] = [
     month: 'Jan',
     day: '18',
     type: 'Techno',
-    performers: ['I Hate Models', 'VTSS', 'Héctor Oaks'],
+    performers: ['I Hate Models', 'VTSS', 'Hector Oaks'],
     description: 'Industrial techno at its finest. The concrete walls of Radion will shake as three of the scene\'s most uncompromising artists take control.',
     time: '23:00 - 08:00',
     price: '€22.50',
     address: 'Louwesweg 1, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1571266028243-e4733b0f0bb0?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=600&h=900&fit=crop',
   },
   {
     id: '8',
@@ -206,7 +206,7 @@ export const events: EventData[] = [
     time: '19:30 - 23:00',
     price: '€35 - €42',
     address: 'Weteringsschans 6, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1499364615650-ec38552f4f34?w=600&h=900&fit=crop',
   },
   {
     id: '9',
@@ -222,7 +222,7 @@ export const events: EventData[] = [
     time: '23:00 - 07:00',
     price: '€18',
     address: 'KNSM-laan 143, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&h=900&fit=crop',
   },
   {
     id: '10',
@@ -238,7 +238,7 @@ export const events: EventData[] = [
     time: '22:00 - 04:00',
     price: '€15',
     address: 'Rembrandtplein 17, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?w=600&h=900&fit=crop',
   },
   {
     id: '11',
@@ -254,7 +254,7 @@ export const events: EventData[] = [
     time: '20:00 - 23:30',
     price: '€28',
     address: 'Otto Reuchlinweg 996, Rotterdam',
-    image: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1514320291840-2e0a9bf2a9ae?w=600&h=900&fit=crop',
   },
   {
     id: '12',
@@ -270,7 +270,7 @@ export const events: EventData[] = [
     time: '23:00 - 06:00',
     price: '€16',
     address: 'Rotsoord 1, Utrecht',
-    image: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?w=600&h=900&fit=crop',
   },
   {
     id: '13',
@@ -286,7 +286,7 @@ export const events: EventData[] = [
     time: '23:00 - 07:00',
     price: '€30',
     address: 'Orlyplein 76, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1549834125-82d3c48159a3?w=600&h=900&fit=crop',
   },
   {
     id: '14',
@@ -302,7 +302,7 @@ export const events: EventData[] = [
     time: '19:00 - 23:00',
     price: '€25',
     address: 'Boomgaardsstraat 71, Rotterdam',
-    image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1506157786151-b8491531f063?w=600&h=900&fit=crop',
   },
   {
     id: '15',
@@ -318,7 +318,7 @@ export const events: EventData[] = [
     time: '23:00 - 06:00',
     price: '€18',
     address: 'Gedempt Hamerkanaal 231, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1571266028243-e4733b0f0bb0?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&h=900&fit=crop',
   },
   {
     id: '16',
@@ -334,7 +334,7 @@ export const events: EventData[] = [
     time: '20:00 - 00:00',
     price: '€32',
     address: 'Vredenburgkade 11, Utrecht',
-    image: 'https://images.unsplash.com/photo-1598387993441-a364f854c3e1?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1533174072545-7a4b6ad7a6c3?w=600&h=900&fit=crop',
   },
   {
     id: '17',
@@ -350,7 +350,7 @@ export const events: EventData[] = [
     time: '22:00 - 04:00',
     price: '€20',
     address: 'Lijnbaansgracht 234a, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1563841930606-67e2bce48b78?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&h=900&fit=crop',
   },
   {
     id: '18',
@@ -366,7 +366,7 @@ export const events: EventData[] = [
     time: '22:00 - 04:00',
     price: '€22',
     address: 'Groenewoudseweg 322, Nijmegen',
-    image: 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?w=600&h=900&fit=crop',
   },
   {
     id: '19',
@@ -382,7 +382,7 @@ export const events: EventData[] = [
     time: '22:00 - 10:00',
     price: '€28',
     address: 'Jan van Galenstraat 6, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1508854710579-5cecc3a9ff17?w=600&h=900&fit=crop',
   },
   {
     id: '20',
@@ -398,7 +398,7 @@ export const events: EventData[] = [
     time: '20:00 - 23:30',
     price: '€35',
     address: 'Zijlsingel 2, Haarlem',
-    image: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=600&h=900&fit=crop',
   },
   {
     id: '21',
@@ -414,7 +414,7 @@ export const events: EventData[] = [
     time: '22:00 - 08:00',
     price: '€25',
     address: 'NDSM-Plein 102, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1446057032654-9d8885db76c6?w=600&h=900&fit=crop',
   },
   {
     id: '22',
@@ -430,7 +430,7 @@ export const events: EventData[] = [
     time: '22:00 - 04:00',
     price: '€30',
     address: 'Weteringsschans 6, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1547355253-ff0740f6e8c1?w=600&h=900&fit=crop',
   },
   {
     id: '23',
@@ -441,12 +441,12 @@ export const events: EventData[] = [
     month: 'Feb',
     day: '23',
     type: 'Electronic',
-    performers: ['Nils Frahm', 'Ólafur Arnalds'],
+    performers: ['Nils Frahm', 'Olafur Arnalds'],
     description: 'Neo-classical meets electronic in a seated performance. Intimate, immersive, unforgettable.',
     time: '20:00 - 22:30',
     price: '€45',
     address: 'Piet Heinkade 1, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1598387993441-a364f854c3e1?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1563841930606-67e2bce48b78?w=600&h=900&fit=crop',
   },
   {
     id: '24',
@@ -462,7 +462,7 @@ export const events: EventData[] = [
     time: '23:00 - 05:00',
     price: '€18',
     address: 'Reguliersdwarsstraat 42, Amsterdam',
-    image: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&h=900&fit=crop',
+    image: 'https://images.unsplash.com/photo-1485120750507-a3bf477acd63?w=600&h=900&fit=crop',
   },
 ];
 
@@ -472,3 +472,91 @@ const uniqueCities = [...new Set(events.map(e => e.city))].sort();
 export const typeFilters = ['All Types', ...uniqueTypes];
 export const cityFilters = ['All Cities', ...uniqueCities];
 export const filterOptions = ['All', ...uniqueTypes.slice(0, 4), 'Amsterdam'];
+
+// Mock Pulse Script Examples - These demonstrate how event information
+// is formatted in the Pulse Script markdown format
+export const pulseScriptExamples = [
+  {
+    id: 'ps-1',
+    title: 'Techno Night Format',
+    description: 'Deep warehouse techno event with full artist lineup',
+    markdown: `# Resonance: Deep Frequencies
+
+A relentless night of hypnotic, industrial techno descending into the depths of Shelter.
+
+## Details
+
+- **Date:** Saturday, January 4th 2025
+- **Time:** 23:00 - 07:00
+- **Venue:** [Shelter](@venue), Overhoeksplein 3, Amsterdam
+- **Price:** €20 - €25
+
+## Lineup
+
+1. [Blawan](@performer)
+2. [Dax J](@performer)
+3. [SPFDJ](@performer)
+
+## Vibe
+
+- **Genre:** Techno, Industrial, Warehouse
+- **Mood:** Dark, Hypnotic, Relentless
+
+[Get Tickets](https://example.com/tickets)`,
+  },
+  {
+    id: 'ps-2',
+    title: 'Jazz Evening Format',
+    description: 'Contemporary jazz showcase with detailed artist info',
+    markdown: `# Jazz Nights: Winter Sessions
+
+An intimate evening of contemporary jazz featuring two of the genre's most innovative voices.
+
+## Details
+
+- **Date:** Sunday, January 5th 2025
+- **Time:** 20:00 - 00:00
+- **Venue:** [Bird](@venue), Raampoortstraat 26, Rotterdam
+- **Price:** €18 - €22
+
+## Artists
+
+1. [Jazzmeia Horn](@performer)
+2. [Christian Scott](@performer)
+
+## Vibe
+
+- **Genre:** Jazz, Neo-Soul, Avant-Garde
+- **Mood:** Intimate, Virtuosic, Boundary-pushing
+
+[RSVP Now](https://example.com/rsvp)`,
+  },
+  {
+    id: 'ps-3',
+    title: 'Festival Format',
+    description: 'Multi-day festival with stages and schedule',
+    markdown: `# Dekmantel Festival 2025
+
+The annual gathering of electronic music's finest minds returns to Amsterdamse Bos.
+
+## Schedule
+
+- **Day 1:** Friday, August 1st
+- **Day 2:** Saturday, August 2nd
+- **Day 3:** Sunday, August 3rd
+
+## Details
+
+- **Location:** Amsterdamse Bos, Amsterdam
+- **Time:** 12:00 - 23:00 daily
+- **Price:** €189 (weekend pass)
+
+## Vibe
+
+- **Genre:** House, Techno, Experimental, Ambient
+- **Type:** Festival
+- **Mood:** Eclectic, Community, Discovery
+
+[Buy Festival Pass](https://example.com/festival)`,
+  },
+];

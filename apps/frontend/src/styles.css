@@ -1335,9 +1335,9 @@
   }
 
   /* ------------------------------------------
-     TERMINAL HEADER
+     SITE HEADER
      ------------------------------------------ */
-  .terminal-header {
+  .site-header {
     @apply sticky top-0 z-50 bg-bg-primary;
   }
 

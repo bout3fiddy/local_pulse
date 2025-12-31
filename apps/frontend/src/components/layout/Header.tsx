@@ -20,7 +20,7 @@ function Header() {
 
   return (
     <>
-      <header class="terminal-header">
+      <header class="site-header">
         <div class="header-statusbar">
           <A href="/" class="status-block block-dark">
             <span class="block-label">LOCAL</span>
