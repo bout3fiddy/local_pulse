@@ -127,6 +127,10 @@ def get_poster_storage_dir() -> str:
     return os.getenv("POSTER_STORAGE_DIR", "storage/posters")
 
 
+def is_visual_test_mode() -> bool:
+    return os.getenv("VISUAL_TEST_MODE", "false").lower() == "true"
+
+
 class Settings(BaseSettings):
     """
     Application settings.
@@ -146,6 +150,7 @@ class Settings(BaseSettings):
         "https://ingestion-api-940133235587.europe-west1.run.app",  # Production default
     )
     debug: bool = os.getenv("DEBUG", "false").lower() == "true"
+    visual_test_mode: bool = is_visual_test_mode()
 
     class Config:
         env_file = ".env"
@@ -190,6 +195,9 @@ def get_settings() -> Settings:
         )
 
     if not settings.database_url:
+        if settings.visual_test_mode:
+            logger.warning("⚠️ VISUAL_TEST_MODE: Running without database (mock data)")
+            return settings
         raise ValueError(
             "SUPABASE_DATABASE_URL not found. "
             "Set it in .env (local) or GCP Secret Manager (production)."

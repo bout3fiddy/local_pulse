@@ -270,13 +270,23 @@ class Database:
     def __init__(self):
         """Initialize database connection."""
         self.pool: asyncpg.Pool | None = None
+        self._visual_test_mode = settings.visual_test_mode
 
     async def connect(self):
         """
         Create connection pool to PostgreSQL.
 
-        @raise Exception: If connection fails
+        In visual test mode, skips database connection and uses mock data.
+
+        @raise Exception: If connection fails (not in visual test mode)
         """
+        if self._visual_test_mode:
+            logger.info("🧪 VISUAL_TEST_MODE: Skipping database connection (using mock data)")
+            return
+
+        if not settings.database_url:
+            raise ValueError("SUPABASE_DATABASE_URL not configured")
+
         try:
             # Supabase uses pgbouncer which doesn't support prepared statements
             # Detect Supabase by checking for specific Supabase domain patterns
@@ -308,6 +318,65 @@ class Database:
         if self.pool:
             await self.pool.close()
             logger.info("Database connection pool closed")
+
+    def _get_mock_events(self) -> list[EventSummary]:
+        """
+        Return mock events for visual testing.
+
+        Provides minimal data needed to render the poster grid in visual tests.
+
+        @rtype: list[EventSummary]
+        @return: List of mock event summaries for visual testing
+        """
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+
+        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
+        mock_events = []
+
+        for i in range(6):
+            mock_events.append(
+                EventSummary(
+                    poster_id=f"mock-poster-{i}",
+                    title=f"Visual Test Event {i + 1}",
+                    schedule=None,
+                    event_datetime=now + timedelta(days=i),
+                    event_datetimes=None,
+                    location="Test Venue, Amsterdam",
+                    venue_name="Test Venue",
+                    venue_city="Amsterdam",
+                    performers=["Test Artist"],
+                    overall_theme="Music",
+                    atmosphere="Energetic",
+                    atmosphere_tags=["electronic", "dance"],
+                    event_type="music",
+                    poster_url="/api/posters/mock-poster.jpg",
+                    is_recurring=False,
+                    recurrence_pattern=None,
+                    is_multi_day=False,
+                    is_series_instance=False,
+                    series_name=None,
+                    is_rejected=False,
+                    rejection_reason=None,
+                    rejection_details=None,
+                )
+            )
+
+        return mock_events
+
+    def _get_mock_filter_options(self) -> FilterOptions:
+        """
+        Return mock filter options for visual testing.
+
+        @rtype: FilterOptions
+        @return: Mock filter options for visual testing
+        """
+        return FilterOptions(
+            cities=["Amsterdam", "Utrecht", "Rotterdam"],
+            event_types=["music", "art", "workshop"],
+            genres=["electronic", "jazz", "rock"],
+            venues=["Test Venue", "Another Venue"],
+        )
 
     def _parse_json(self, json_text: Any | None) -> dict[str, Any] | None:
         """
@@ -375,6 +444,9 @@ class Database:
         @rtype: FilterOptions
         @return: FilterOptions with unique values for each filter category, sorted by event count
         """
+        if self._visual_test_mode:
+            return self._get_mock_filter_options()
+
         async with self.pool.acquire() as conn:
             # Query compiled posters with search_blob data
             rows = await conn.fetch(
@@ -486,6 +558,11 @@ class Database:
         @rtype: List[EventSummary]
         @return: List of filtered event summaries with venue cities
         """
+        if self._visual_test_mode:
+            mock_events = self._get_mock_events()
+            logger.info(f"🧪 VISUAL_TEST_MODE: Returning {len(mock_events)} mock events")
+            return mock_events[:limit]
+
         async with self.pool.acquire() as conn:
             # Query posters with search_blob - no JOINs to events/entities
             # Keep vision_analysis JOIN for is_safe filter
