@@ -160,7 +160,9 @@ async def get_local_poster(poster_path: str):
         raise HTTPException(status_code=400, detail="Invalid poster path") from None
 
     file_path = (POSTER_STORAGE_DIR / safe_key).resolve()
-    if not str(file_path).startswith(str(POSTER_STORAGE_DIR)):
+    # Use is_relative_to() for proper path containment check.
+    # startswith() is vulnerable to prefix collision (e.g., /posters vs /posters2)
+    if not file_path.is_relative_to(POSTER_STORAGE_DIR):
         raise HTTPException(status_code=400, detail="Invalid poster path")
 
     if not file_path.exists():
