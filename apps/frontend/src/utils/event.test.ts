@@ -46,6 +46,16 @@ describe('getEventLocationLine', () => {
     expect(getEventLocationLine({ ...BASE_EVENT, venue_name: 'Venue' })).toBe('Venue');
     expect(getEventLocationLine({ ...BASE_EVENT, venue_city: 'City' })).toBe('City');
   });
+
+  it('decodes HTML entities in location fields', () => {
+    const result = getEventLocationLine({
+      ...BASE_EVENT,
+      venue_name: 'R&amp;B Hall',
+      venue_city: 'St. Paul',
+    });
+
+    expect(result).toBe('R&B Hall, St. Paul');
+  });
 });
 
 describe('isEventUpcoming', () => {

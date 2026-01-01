@@ -53,6 +53,14 @@ export function LocationIcon(props: IconProps): JSX.Element {
   );
 }
 
+export function SearchIcon(props: IconProps): JSX.Element {
+  return (
+    <svg class={props.class} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-4.35-4.35m1.85-5.65a7.5 7.5 0 11-15 0 7.5 7.5 0 0115 0z" />
+    </svg>
+  );
+}
+
 export function ImageIcon(props: IconProps): JSX.Element {
   return (
     <svg class={props.class} fill="none" stroke="currentColor" viewBox="0 0 24 24">
