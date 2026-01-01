@@ -5,6 +5,8 @@ const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
 const DEFAULT_SLUG_MAX_LENGTH = 50;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
+let htmlParser: DOMParser | null = null;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -60,10 +62,10 @@ export function createEventSummaryFromUserPoster(poster: UserPoster): EventSumma
 }
 
 export function getDisplayLocation(event: EventSummary): string | null {
-  if (event.venue_city) return event.venue_city.toUpperCase();
-  if (event.venue_name) return event.venue_name.toUpperCase();
+  if (event.venue_city) return decodeHtmlEntities(event.venue_city).toUpperCase();
+  if (event.venue_name) return decodeHtmlEntities(event.venue_name).toUpperCase();
   if (event.location) {
-    const parts = event.location.split(',');
+    const parts = decodeHtmlEntities(event.location).split(',');
     const city = parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
     return city.toUpperCase();
   }
@@ -72,12 +74,21 @@ export function getDisplayLocation(event: EventSummary): string | null {
 
 export function getEventLocationLine(event: EventSummary): string | null {
   if (event.venue_name && event.venue_city) {
-    return `${event.venue_name}, ${event.venue_city}`;
+    return `${decodeHtmlEntities(event.venue_name)}, ${decodeHtmlEntities(event.venue_city)}`;
   }
-  if (event.venue_name) return event.venue_name;
-  if (event.venue_city) return event.venue_city;
-  if (event.location) return event.location;
+  if (event.venue_name) return decodeHtmlEntities(event.venue_name);
+  if (event.venue_city) return decodeHtmlEntities(event.venue_city);
+  if (event.location) return decodeHtmlEntities(event.location);
   return null;
+}
+
+function decodeHtmlEntities(value: string): string {
+  if (!HTML_ENTITY_PATTERN.test(value)) return value;
+  if (!htmlParser) {
+    htmlParser = new DOMParser();
+  }
+  const decoded = htmlParser.parseFromString(value, 'text/html').documentElement.textContent;
+  return decoded ?? value;
 }
 
 export function getEventType(event: EventSummary): string | null {

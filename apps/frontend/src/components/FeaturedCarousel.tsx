@@ -3,6 +3,7 @@ import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
 import { extractPulseScriptSummary } from '@/utils/pulseScript';
 import { shareEventLink } from '@/utils/share';
+import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
 import { Button } from '@/components/ui';
@@ -119,11 +120,23 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
     props.onEventClick(props.event);
   };
 
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (!isActivationKey(event)) return;
+    if (isInteractiveElement(event.target as HTMLElement | null)) return;
+    event.preventDefault();
+    handleCardClick();
+  };
+
   return (
     <article
       class="featured-carousel-card"
       style={{ '--accent-color': accentColor() }}
       onClick={handleCardClick}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      role="button"
+      aria-label={`${props.event.title} details`}
+      aria-haspopup="dialog"
       ref={cardRef}
     >
       <div class="featured-card-poster">

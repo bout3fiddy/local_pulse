@@ -458,21 +458,21 @@ function Landing() {
             <div class="hero-bg" />
             <div class="landing-hero-content">
               <h1 class="hero-title">LOCAL PULSE</h1>
-              <p class="font-mono text-fg-secondary mb-10 leading-relaxed text-base sm:text-lg max-w-[600px]">
+              <p class="font-mono text-fg-primary mb-10 leading-relaxed text-base sm:text-lg max-w-[600px]">
                 Discover underground events, hidden venues, and the pulse of your city's creative scene.
               </p>
               <div class="landing-hero-actions">
                 <button
                   type="button"
                   onClick={scrollToEvents}
-                  class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-cyan border-2 border-accent-cyan bg-transparent shadow-brutal glow-cyan hover:bg-accent-cyan hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
+                  class="hero-cta hero-cta-primary"
                 >
                   Explore Events
                 </button>
                 <button
                   type="button"
                   onClick={handlePublishClick}
-                  class="inline-flex items-center justify-center px-8 py-4 font-mono font-bold uppercase tracking-widest cursor-pointer transition-all duration-300 text-accent-yellow border-2 border-accent-yellow bg-transparent shadow-brutal hover:bg-accent-yellow hover:text-bg-primary hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-brutal-sm"
+                  class="hero-cta hero-cta-secondary"
                 >
                   Publish Your Event
                 </button>
