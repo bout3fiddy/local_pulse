@@ -21,22 +21,22 @@
   --font-sans: "Berkeley Mono", ui-monospace, SFMono-Regular, monospace;
   --font-display: "Berkeley Mono", ui-monospace, monospace;
 
-  --color-bg: #0a0a0f;
-  --color-bg-subtle: #111118;
-  --color-bg-card: #16161f;
-  --color-bg-featured: #1a1a2e;
+  --color-bg: #0a0e14;
+  --color-bg-subtle: #151922;
+  --color-bg-card: #1f2430;
+  --color-bg-featured: #151922;
 
-  --color-text: #e8e8ed;
-  --color-text-muted: #8b8b9a;
+  --color-text: #e6e1cf;
+  --color-text-muted: #b8b4a3;
   --color-text-light: #ffffff;
 
-  --color-accent: #e85d04;
-  --color-accent-hover: #ff6b1a;
-  --color-accent-soft: rgba(232, 93, 4, 0.15);
-  --color-secondary: #5d7fa3;
+  --color-accent: #00ad43;
+  --color-accent-hover: #1bc25a;
+  --color-accent-soft: rgba(0, 173, 67, 0.15);
+  --color-secondary: #95e6cb;
 
-  --color-border: #2a2a35;
-  --color-border-subtle: #1f1f28;
+  --color-border: #2d3640;
+  --color-border-subtle: #232a35;
 
   --radius-sm: 2px;
   --radius-md: 4px;
@@ -44,8 +44,12 @@
 
   --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.4);
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.5);
-  --shadow-hover: 0 8px 30px rgba(232, 93, 4, 0.15);
-  --shadow-glow: 0 0 40px rgba(232, 93, 4, 0.1);
+  --shadow-hover: 0 8px 30px rgba(0, 173, 67, 0.2);
+  --shadow-glow: 0 0 40px rgba(0, 173, 67, 0.2);
+
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 220ms;
 
   --aspect-poster: 2 / 3;
 }
@@ -68,4 +72,42 @@
 
 @utility font-mono {
   font-family: var(--font-mono);
+}
+
+@layer utilities {
+  .masonry-grid {
+    column-gap: var(--masonry-gap, 24px);
+    column-count: var(--masonry-cols, 4);
+    column-width: var(--masonry-col-width, 260px);
+  }
+
+  .masonry-item {
+    break-inside: avoid;
+    margin-bottom: var(--masonry-gap, 24px);
+    width: 100%;
+  }
+
+  .filter-panel {
+    width: 0;
+    opacity: 0;
+    transform: translateX(-12px);
+    transition:
+      width var(--duration-normal) var(--ease-smooth),
+      opacity var(--duration-normal) var(--ease-smooth),
+      transform var(--duration-normal) var(--ease-smooth);
+  }
+
+  .filter-panel.is-open {
+    width: var(--panel-width, 240px);
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .filter-panel-content {
+    width: var(--panel-width, 240px);
+  }
+
+  .poster-anim {
+    will-change: transform;
+  }
 }
