@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from apps.frontend.api import edit_routes
@@ -25,6 +25,7 @@ from apps.frontend.database import db
 from apps.frontend.services.event_service import sort_events_by_recency
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
+    event_summary_to_dict,
     venue_to_dict,
 )
 from apps.shared.auth import get_current_user, get_optional_user
@@ -116,6 +117,11 @@ EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
 FILTERS_CACHE_MAX_AGE_SECONDS = 600
 FILTERS_CACHE_SWR_SECONDS = 3600
+SEARCH_QUERY_MIN_LENGTH = 2
+SEARCH_QUERY_MAX_LENGTH = 200
+SEARCH_LIMIT_DEFAULT = 30
+SEARCH_LIMIT_MAX = 50
+SEARCH_CACHE_CONTROL = "no-store"
 STATIC_CACHE_MAX_AGE_SECONDS = 31536000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
 STATIC_PATH_PREFIXES = ("/static/", "/fonts/", "/assets/")
@@ -517,6 +523,25 @@ class EventsQueryParams(BaseModel):
     offset: int = Field(0, ge=0, description="Offset for pagination")
 
 
+class SearchEventsRequest(BaseModel):
+    """Request body for SPA search endpoint."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    query: str = Field(
+        ...,
+        min_length=SEARCH_QUERY_MIN_LENGTH,
+        max_length=SEARCH_QUERY_MAX_LENGTH,
+        description="Full-text search query",
+    )
+    limit: int = Field(
+        SEARCH_LIMIT_DEFAULT,
+        ge=1,
+        le=SEARCH_LIMIT_MAX,
+        description="Maximum results to return",
+    )
+
+
 @app.get("/api/events")
 async def get_spa_events(
     city: str | None = Query(None),
@@ -583,39 +608,7 @@ async def get_spa_events(
             page_events = page_events[:limit]
         events = page_events
 
-        # Serialize events for JSON response
-        events_json = []
-        for event in events:
-            events_json.append(
-                {
-                    "poster_id": event.poster_id,
-                    "title": event.title,
-                    "schedule": event.schedule,
-                    "event_datetime": event.event_datetime.isoformat()
-                    if event.event_datetime
-                    else None,
-                    "event_datetimes": [dt.isoformat() for dt in event.event_datetimes if dt]
-                    if event.event_datetimes
-                    else None,
-                    "location": event.location,
-                    "venue_name": event.venue_name,
-                    "venue_city": event.venue_city,
-                    "performers": event.performers,
-                    "overall_theme": event.overall_theme,
-                    "atmosphere": event.atmosphere,
-                    "atmosphere_tags": event.atmosphere_tags,
-                    "event_type": event.event_type,
-                    "poster_url": event.poster_url,
-                    "is_recurring": event.is_recurring,
-                    "recurrence_pattern": event.recurrence_pattern,
-                    "is_multi_day": event.is_multi_day,
-                    "is_series_instance": event.is_series_instance,
-                    "series_name": event.series_name,
-                    "is_rejected": event.is_rejected,
-                    "rejection_reason": event.rejection_reason,
-                    "rejection_details": event.rejection_details,
-                }
-            )
+        events_json = [event_summary_to_dict(event) for event in events]
 
         logger.info(
             f"📡 SPA API: Returning {len(events_json)} events (offset={offset}, has_more={has_more})"
@@ -641,6 +634,35 @@ async def get_spa_events(
     except Exception as e:
         logger.error(f"Error in SPA events endpoint: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to load events: {str(e)}") from e
+
+
+@app.post("/api/events/search")
+async def search_spa_events(
+    request: SearchEventsRequest,
+    _user: dict = Depends(get_current_user),  # noqa: B008
+):
+    """
+    Search events for SPA landing page.
+
+    Requires authentication and performs full-text search on search_blob.full_text.
+    """
+    try:
+        events = await db.search_events(request.query, request.limit)
+        events_json = [event_summary_to_dict(event) for event in events]
+        has_more = len(events_json) >= request.limit
+
+        return JSONResponse(
+            content={
+                "events": events_json,
+                "count": len(events_json),
+                "has_more": has_more,
+            },
+            headers={"Cache-Control": SEARCH_CACHE_CONTROL},
+        )
+
+    except Exception as e:
+        logger.error(f"Error in SPA search endpoint: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to search events") from e
 
 
 @app.get("/api/events/{poster_id}")

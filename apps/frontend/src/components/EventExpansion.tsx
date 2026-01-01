@@ -1,7 +1,8 @@
 import { Show, createResource, onMount, onCleanup, createMemo, createSignal, createEffect } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
-import { createEventSlug, getDisplayLocation } from '@/utils/event';
+import { getDisplayLocation } from '@/utils/event';
+import { shareEventLink } from '@/utils/share';
 import { useAuth, getAccessToken } from '@/stores/auth';
 import PulseScriptRenderer from './PulseScriptRenderer';
 import PulseEditor from './PulseEditor';
@@ -59,17 +60,7 @@ function EventExpansion(props: EventExpansionProps) {
   });
 
   const handleShare = (): void => {
-    const slug = createEventSlug(props.event);
-    const url = `${window.location.origin}/#${slug}`;
-
-    if (navigator.share) {
-      navigator.share({
-        title: props.event.title,
-        url: url,
-      });
-    } else {
-      navigator.clipboard.writeText(url);
-    }
+    void shareEventLink(props.event);
   };
 
   const handleBackdropClick = (e: MouseEvent) => {

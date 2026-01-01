@@ -7,7 +7,9 @@ to JSON-serializable dictionaries.
 
 from typing import Any
 
-__all__ = ["entity_to_dict", "venue_to_dict"]
+from apps.frontend.models import EventSummary
+
+__all__ = ["entity_to_dict", "venue_to_dict", "event_summary_to_dict"]
 
 
 def entity_to_dict(entity: Any) -> dict[str, Any]:
@@ -64,4 +66,42 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
         }
         if gp
         else None,
+    }
+
+
+def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
+    """
+    Convert EventSummary model to dict for SPA responses.
+
+    @type event: EventSummary
+    @param event: Event summary object
+
+    @rtype: dict[str, Any]
+    @return: JSON-serializable dictionary
+    """
+    return {
+        "poster_id": event.poster_id,
+        "title": event.title,
+        "schedule": event.schedule,
+        "event_datetime": event.event_datetime.isoformat() if event.event_datetime else None,
+        "event_datetimes": [dt.isoformat() for dt in event.event_datetimes if dt]
+        if event.event_datetimes
+        else None,
+        "location": event.location,
+        "venue_name": event.venue_name,
+        "venue_city": event.venue_city,
+        "performers": event.performers,
+        "overall_theme": event.overall_theme,
+        "atmosphere": event.atmosphere,
+        "atmosphere_tags": event.atmosphere_tags,
+        "event_type": event.event_type,
+        "poster_url": event.poster_url,
+        "is_recurring": event.is_recurring,
+        "recurrence_pattern": event.recurrence_pattern,
+        "is_multi_day": event.is_multi_day,
+        "is_series_instance": event.is_series_instance,
+        "series_name": event.series_name,
+        "is_rejected": event.is_rejected,
+        "rejection_reason": event.rejection_reason,
+        "rejection_details": event.rejection_details,
     }

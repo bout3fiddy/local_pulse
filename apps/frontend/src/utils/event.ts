@@ -3,6 +3,8 @@ import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
+const DEFAULT_SLUG_MAX_LENGTH = 50;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -68,11 +70,25 @@ export function getDisplayLocation(event: EventSummary): string | null {
   return null;
 }
 
+export function getEventLocationLine(event: EventSummary): string | null {
+  if (event.venue_name && event.venue_city) {
+    return `${event.venue_name}, ${event.venue_city}`;
+  }
+  if (event.venue_name) return event.venue_name;
+  if (event.venue_city) return event.venue_city;
+  if (event.location) return event.location;
+  return null;
+}
+
 export function getEventType(event: EventSummary): string | null {
   return event.event_type || null;
 }
 
-export function createSlug(text: string, maxLength: number = 50): string {
+export function getEventAccentColor(event: EventSummary): string {
+  return getAccentColor(getEventType(event));
+}
+
+export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
   if (!text) return '';
   return text
     .toLowerCase()
@@ -110,6 +126,68 @@ export function getAccentColor(eventType: string | null): string {
   );
   const index = Math.abs(hash) % ACCENT_PALETTE.length;
   return ACCENT_PALETTE[index];
+}
+
+function parseLocalDate(value: string): Date | null {
+  if (!value) return null;
+
+  if (DATE_ONLY_PATTERN.test(value)) {
+    const [year, month, day] = value.split('-').map((part) => Number(part));
+    return new Date(year, month - 1, day);
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
+
+export function isEventUpcoming(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+
+  const dates: Date[] = [];
+  if (event.event_datetime) {
+    const parsed = parseLocalDate(event.event_datetime);
+    if (parsed) dates.push(parsed);
+  }
+  if (event.event_datetimes) {
+    event.event_datetimes.forEach((date) => {
+      const parsed = parseLocalDate(date);
+      if (parsed) dates.push(parsed);
+    });
+  }
+
+  if (dates.length === 0) return false;
+  return dates.some((date) => date >= today);
+}
+
+export function filterUpcomingEvents(
+  events: EventSummary[],
+  referenceDate: Date = new Date()
+): EventSummary[] {
+  return events.filter((event) => isEventUpcoming(event, referenceDate));
+}
+
+export function pickRandomEvents(
+  events: EventSummary[],
+  count: number,
+  randomSource: () => number = Math.random
+): EventSummary[] {
+  if (count <= 0 || events.length === 0) return [];
+
+  const shuffled = [...events];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(randomSource() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled.slice(0, count);
 }
 
 export function createEventSlug(event: EventSummary): string {
