@@ -175,7 +175,7 @@ class CostTrackerProtocol(Protocol):
 class RequestBuilder:
     """Builds HTTP requests for OpenRouter API."""
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str) -> None:
         """
         Initialize with API key.
 
@@ -289,7 +289,7 @@ class OpenRouterClient:
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         cost_tracker: CostTrackerProtocol | None = None,
         response_parser: ResponseParser | None = None,
-    ):
+    ) -> None:
         """
         Initialize OpenRouter client with API configuration.
 

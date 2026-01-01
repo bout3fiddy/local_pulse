@@ -99,7 +99,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         content_moderator: ContentModeratorProtocol | None = None,
         venue_resolver: VenueResolverProtocol | None = None,
         vision_storage: VisionStorageProtocol | None = None,
-    ):
+    ) -> None:
         """
         Initialize pre-enrichment processor.
 
@@ -429,8 +429,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         if event_type:
             await self.vision_storage.register_event_type(event_type)
 
-        # Update status to 'enriched'
-        await self.poster_repo.update_status(poster_id, "enriched")
 
     def _flatten_urls(self, user_urls: list[Any] | None) -> list[str] | None:
         """Flatten nested URL lists if needed."""

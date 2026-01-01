@@ -157,3 +157,25 @@ class TestExtractCityFromPlace:
 
         # Should find Amsterdam from the address
         assert city == "Amsterdam"
+
+    def test_extract_city_from_place_handles_missing_components(self, normalizer):
+        """Returns None when components exist but no locality is present."""
+        venue_result = {
+            "addressComponents": [
+                {"types": ["country"], "longText": "Netherlands"},
+            ],
+        }
+
+        city = normalizer.extract_city_from_place(venue_result)
+
+        assert city is None
+
+    def test_extract_city_from_place_handles_non_ascii(self, normalizer):
+        """Extracts non-ASCII city names from formatted addresses."""
+        venue_result = {
+            "formattedAddress": "Marienplatz 1, München, Germany",
+        }
+
+        city = normalizer.extract_city_from_place(venue_result)
+
+        assert city == "München"

@@ -126,7 +126,7 @@ class EnrichmentService:
         db_pool: asyncpg.Pool,
         config: Any,
         poster_repository: "PosterRepositoryProtocol | None" = None,
-    ):
+    ) -> None:
         """
         Initialize the enrichment service.
 

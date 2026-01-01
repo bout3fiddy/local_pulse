@@ -11,10 +11,14 @@ Example Usage:
 """
 
 from http import HTTPStatus
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from apps.enrichment.services.enrichment_service import PipelineResult, StageResult
+from apps.enrichment.services.pipeline_stage import PipelineStage
 
 # =============================================================================
 # Test: verify_pubsub_token
@@ -250,3 +254,103 @@ class TestGetPubsubServiceAccount:
             "PUBSUB_SERVICE_ACCOUNT_EMAIL environment variable not configured"
             in exc_info.value.detail
         )
+
+
+# =============================================================================
+# Test: pubsub_push_handler
+# =============================================================================
+
+
+@pytest.fixture
+def pubsub_client():
+    from apps.enrichment.api import app, get_enrichment_service, get_worker, verify_pubsub_token
+
+    service = MagicMock()
+    service.run_pipeline = AsyncMock()
+    service.mark_failed = AsyncMock()
+
+    worker = MagicMock()
+    worker.stats = {"successful": 0, "failed": 0}
+
+    app.dependency_overrides[verify_pubsub_token] = lambda: True
+    app.dependency_overrides[get_enrichment_service] = lambda: service
+    app.dependency_overrides[get_worker] = lambda: worker
+
+    client = TestClient(app, raise_server_exceptions=False)
+    yield client, service, worker
+
+    app.dependency_overrides.clear()
+
+
+class TestPubsubPushHandler:
+    def test_pubsub_push_handler_missing_poster_id_returns_ignored(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        response = client.post("/pubsub-push", json={"message": {"attributes": {}}})
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"status": "ignored", "reason": "missing_poster_id"}
+        assert worker.stats["failed"] == 0
+        assert worker.stats["successful"] == 0
+
+    def test_pubsub_push_handler_pipeline_failure_marks_failed(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        service.run_pipeline.return_value = PipelineResult(
+            poster_id="poster-1",
+            success=False,
+            stages_completed=[],
+            stage_results={
+                PipelineStage.VISION_ANALYSIS: StageResult(
+                    stage=PipelineStage.VISION_ANALYSIS,
+                    success=False,
+                    processing_time=0.1,
+                    error="Vision failed",
+                )
+            },
+            final_error="Vision failed",
+        )
+
+        response = client.post(
+            "/pubsub-push",
+            json={"message": {"attributes": {"poster_id": "poster-1"}}},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["status"] == "failed"
+        assert worker.stats["failed"] == 1
+        service.mark_failed.assert_awaited_once()
+
+    def test_pubsub_push_handler_partial_success_returns_partial(self, pubsub_client) -> None:
+        client, service, worker = pubsub_client
+
+        service.run_pipeline.return_value = PipelineResult(
+            poster_id="poster-2",
+            success=False,
+            stages_completed=[PipelineStage.VISION_ANALYSIS],
+            stage_results={
+                PipelineStage.VISION_ANALYSIS: StageResult(
+                    stage=PipelineStage.VISION_ANALYSIS,
+                    success=True,
+                    processing_time=0.2,
+                ),
+                PipelineStage.ENTITY_ENRICHMENT: StageResult(
+                    stage=PipelineStage.ENTITY_ENRICHMENT,
+                    success=False,
+                    processing_time=0.3,
+                    error="Enrichment failed",
+                ),
+            },
+            final_error="Enrichment failed",
+        )
+
+        response = client.post(
+            "/pubsub-push",
+            json={"message": {"attributes": {"poster_id": "poster-2"}}},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        payload = response.json()
+        assert payload["status"] == "partial"
+        assert worker.stats["failed"] == 1

@@ -54,7 +54,7 @@ class EnrichmentPoller:
         async with self.db_pool.acquire() as conn:
             while waited < self.timeout:
                 status_row = await conn.fetchrow(
-                    "SELECT status FROM posters WHERE poster_id = $1", poster_id
+                    "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1", poster_id
                 )
 
                 if status_row and status_row["status"] == "enriched":

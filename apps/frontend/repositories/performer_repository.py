@@ -9,6 +9,8 @@ import json
 import logging
 from typing import Any
 
+import asyncpg
+
 from apps.frontend.repositories.base import PartialUpdateBuilder
 
 logger = logging.getLogger(__name__)
@@ -61,7 +63,11 @@ class PerformerRepository:
         return None
 
     @staticmethod
-    async def get_existing_entity(conn, entity_id: Any, poster_id: str) -> dict[str, Any] | None:
+    async def get_existing_entity(
+        conn: asyncpg.Connection,
+        entity_id: Any,
+        poster_id: str,
+    ) -> dict[str, Any] | None:
         """
         Fetch existing entity data for partial updates.
 
@@ -99,7 +105,7 @@ class PerformerRepository:
 
     @staticmethod
     async def update_performer(
-        conn,
+        conn: asyncpg.Connection,
         entity_id: str,
         poster_id: str,
         performer_data: dict[str, Any],
@@ -237,7 +243,11 @@ class PerformerRepository:
         return False
 
     @staticmethod
-    async def upsert_performer(conn, poster_id: str, performer_data: dict[str, Any]) -> str:
+    async def upsert_performer(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        performer_data: dict[str, Any],
+    ) -> str:
         """
         Insert a new performer or update if exists (by name conflict).
 
@@ -295,7 +305,11 @@ class PerformerRepository:
         return name
 
     @staticmethod
-    async def insert_simple_performer(conn, poster_id: str, name: str) -> str:
+    async def insert_simple_performer(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        name: str,
+    ) -> str:
         """
         Insert a simple performer by name only (no additional data).
 
@@ -332,7 +346,11 @@ class PerformerRepository:
         return name
 
     @staticmethod
-    async def delete_performers(conn, poster_id: str, names: list[str]) -> int:
+    async def delete_performers(
+        conn: asyncpg.Connection,
+        poster_id: str,
+        names: list[str],
+    ) -> int:
         """
         Delete performers by name.
 

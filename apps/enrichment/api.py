@@ -38,6 +38,9 @@ import logging
 import os
 import secrets
 
+import google.auth.transport.requests
+from google.oauth2 import id_token
+
 from fastapi import Depends, Header, HTTPException, Request
 
 from apps.enrichment.config import load_config
@@ -177,9 +180,6 @@ async def verify_pubsub_token(
     token = authorization[7:]  # Remove "Bearer " prefix
 
     try:
-        import google.auth.transport.requests
-        from google.oauth2 import id_token
-
         expected_audience = _get_pubsub_audience()
 
         request = google.auth.transport.requests.Request()

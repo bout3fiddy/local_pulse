@@ -44,7 +44,7 @@ class PromptLoader:
     Single responsibility: file I/O for prompt loading.
     """
 
-    def __init__(self, prompt_path: Path = PROMPT_PATH):
+    def __init__(self, prompt_path: Path = PROMPT_PATH) -> None:
         """
         Initialize the prompt loader.
 
@@ -183,7 +183,7 @@ class PulseScriptCompiler:
         llm_client: OpenRouterClient | None = None,
         prompt_loader: PromptLoader | None = None,
         output_cleaner: OutputCleaner | None = None,
-    ):
+    ) -> None:
         """
         Initialize Pulse Script compiler.
 

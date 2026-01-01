@@ -9,6 +9,8 @@ import json
 import logging
 from typing import Any
 
+import asyncpg
+
 from apps.frontend.repositories.base import NOT_PROVIDED, PartialUpdateBuilder
 
 logger = logging.getLogger(__name__)
@@ -24,7 +26,7 @@ class EventRepository:
 
     @staticmethod
     async def update_event(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
         user_email: str,
         event_id: Any = NOT_PROVIDED,  # Optional event_id for multi-day events
@@ -140,7 +142,7 @@ class EventRepository:
 
     @staticmethod
     async def update_poster(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
         user_email: str,
         ticketing_url: Any = NOT_PROVIDED,
@@ -185,9 +187,9 @@ class EventRepository:
 
     @staticmethod
     async def update_performers_array(
-        conn,
+        conn: asyncpg.Connection,
         poster_id: str,
-        performer_names: list,
+        performer_names: list[str],
         action: str = "add",
         event_id: Any = NOT_PROVIDED,
     ) -> None:

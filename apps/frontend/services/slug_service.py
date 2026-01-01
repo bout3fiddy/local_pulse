@@ -10,11 +10,16 @@ import re
 import unicodedata
 from typing import Any
 
-from apps.shared.constants import MAX_SLUG_SUFFIX_ATTEMPTS
+from apps.shared.constants import (
+    HEX_ID_LENGTH,
+    MAX_SLUG_SUFFIX_ATTEMPTS,
+    SLUG_MIN_PARTS,
+    SLUG_MIN_PARTS_WITH_COUNTER,
+)
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["create_slug", "compute_resolved_slugs"]
+__all__ = ["create_slug", "compute_resolved_slugs", "parse_event_slug"]
 
 
 def create_slug(text: str, max_length: int = 50) -> str:
@@ -129,3 +134,44 @@ def compute_resolved_slugs(
         resolved_slugs[event.poster_id] = event_slug_unique
 
     return resolved_slugs, slug_usage
+
+
+def parse_event_slug(event_slug: str) -> tuple[str, str | None]:
+    """
+    Parse an event slug into base slug and optional poster_id suffix.
+
+    Handles slugs with collision suffixes:
+    - base-slug-12345678
+    - base-slug-12345678-1
+
+    @param event_slug: URL slug segment for the event
+    @return: Tuple of (base_event_slug, poster_id_suffix or None)
+    """
+    base_slug = event_slug
+    poster_suffix = None
+
+    if "-" not in event_slug:
+        return base_slug, poster_suffix
+
+    parts = event_slug.split("-")
+
+    if len(parts) >= SLUG_MIN_PARTS_WITH_COUNTER and parts[-1].isdigit():
+        candidate = parts[-2]
+        if _is_hex_suffix(candidate):
+            poster_suffix = candidate
+            base_slug = "-".join(parts[:-2])
+            return base_slug, poster_suffix
+
+    if len(parts) >= SLUG_MIN_PARTS:
+        candidate = parts[-1]
+        if _is_hex_suffix(candidate):
+            poster_suffix = candidate
+            base_slug = "-".join(parts[:-1])
+
+    return base_slug, poster_suffix
+
+
+def _is_hex_suffix(value: str) -> bool:
+    if len(value) != HEX_ID_LENGTH:
+        return False
+    return all(char in "0123456789abcdef" for char in value.lower())

@@ -78,7 +78,7 @@ class WorkerConfig:
     spotify_max_retries: int = 3
     spotify_timeout_seconds: int = 30
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate required configuration."""
         if not self.database_url:
             raise ValueError("DATABASE_URL is required")

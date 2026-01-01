@@ -26,7 +26,7 @@ class GCSStorageBackend:
         self,
         bucket_name: str,
         client: "Client | None" = None,
-    ):
+    ) -> None:
         """
         Initialize GCS storage backend.
 

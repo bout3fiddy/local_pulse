@@ -35,7 +35,7 @@ DEFAULT_CONTENT_TYPE = "image/jpeg"
 class SupabaseStorageBackend:
     """Supabase Storage backend for poster files."""
 
-    def __init__(self, bucket_name: str | None = None):
+    def __init__(self, bucket_name: str | None = None) -> None:
         """
         Initialize Supabase Storage backend.
 
@@ -150,5 +150,7 @@ class SupabaseStorageBackend:
 
             files = self.client.storage.from_(self.bucket_name).list(directory)
             return any(f["name"] == filename for f in files)
-        except Exception:
+        except Exception as e:
+            # Safe fallback: treat unknown errors as non-existent to avoid blocking uploads.
+            logger.error(f"Supabase Storage list failed: {e}")
             return False

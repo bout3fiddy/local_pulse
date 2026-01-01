@@ -17,6 +17,9 @@ import logging
 import os
 from functools import lru_cache
 
+from dotenv import load_dotenv
+from google.cloud import secretmanager
+
 from apps.shared.environment import get_gcp_project_id, is_cloud_run
 
 logger = logging.getLogger(__name__)
@@ -42,8 +45,6 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
         return _secret_cache[cache_key]
 
     try:
-        from google.cloud import secretmanager
-
         client = secretmanager.SecretManagerServiceClient()
         project = project_id or get_gcp_project_id()
         name = f"projects/{project}/secrets/{secret_name}/versions/latest"
@@ -58,7 +59,8 @@ def _get_secret_from_gcp(secret_name: str, project_id: str | None = None) -> str
         return secret_value
 
     except Exception as e:
-        logger.debug(f"Secret '{secret_name}' not in Secret Manager: {e}")
+        # Safe fallback: caller may try env/.env and raise if required.
+        logger.warning("Secret '%s' not in Secret Manager: %s", secret_name, e)
         return None
 
 
@@ -68,16 +70,12 @@ def _load_dotenv_once() -> None:
         return
 
     try:
-        from dotenv import load_dotenv
-
         load_dotenv()
         _load_dotenv_once._loaded = True  # type: ignore[attr-defined]
         logger.debug("Loaded .env file")
-    except ImportError:
-        # dotenv not installed is fine - we're in Cloud Run
-        pass
     except Exception as e:
-        logger.debug(f"Failed to load .env file: {e}")
+        # Safe fallback: .env is optional in local dev; continue with env only.
+        logger.debug("Failed to load .env file: %s", e)
 
 
 def get_secret(
@@ -143,7 +141,9 @@ def get_database_url() -> str:
     @raises ValueError: If database URL not found
     """
     url = get_secret("SUPABASE_DATABASE_URL", required=True)
-    return url  # type: ignore[return-value]
+    if url is None:
+        raise ValueError("SUPABASE_DATABASE_URL not found")
+    return url
 
 
 def clear_secret_cache() -> None:

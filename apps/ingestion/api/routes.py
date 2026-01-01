@@ -5,6 +5,7 @@ Purpose:
     API endpoints for poster ingestion service.
 """
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -15,6 +16,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Any
 
+import aiofiles
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
@@ -73,17 +75,19 @@ async def _temp_file_context(suffix: str, file_content: bytes) -> AsyncGenerator
     """
     temp_file_path = None
     try:
-        with tempfile.NamedTemporaryFile(
-            delete=False, suffix=suffix, dir=tempfile.gettempdir()
-        ) as temp_file:
-            temp_file.write(file_content)
-            temp_file_path = temp_file.name
+        fd, temp_file_path = await asyncio.to_thread(
+            tempfile.mkstemp, suffix=suffix, dir=tempfile.gettempdir()
+        )
+        await asyncio.to_thread(os.close, fd)
+
+        async with aiofiles.open(temp_file_path, "wb") as temp_file:
+            await temp_file.write(file_content)
 
         logger.info(f"Saved to temp file: {temp_file_path}")
         yield temp_file_path
     finally:
-        if temp_file_path and os.path.exists(temp_file_path):
-            os.remove(temp_file_path)
+        if temp_file_path and await asyncio.to_thread(os.path.exists, temp_file_path):
+            await asyncio.to_thread(os.remove, temp_file_path)
             logger.debug(f"Deleted temp file: {temp_file_path}")
 
 
@@ -286,7 +290,7 @@ async def upload_poster(
 
 
 @router.get("/health", response_model=HealthResponse)
-async def health_check(db_pool: Pool = Depends(get_db_pool)):  # noqa: B008
+async def health_check(db_pool: Pool = Depends(get_db_pool)) -> HealthResponse:  # noqa: B008
     """
     Health check endpoint.
 

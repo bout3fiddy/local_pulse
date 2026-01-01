@@ -12,6 +12,7 @@ Design Principles:
 """
 
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -28,7 +29,7 @@ class BaseRepository:
     pattern across repositories by providing simple execute/fetch methods.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool):
+    def __init__(self, db_pool: asyncpg.Pool) -> None:
         """
         Initialize repository with database pool.
 
@@ -94,7 +95,7 @@ class BaseRepository:
             return await conn.fetchval(query, *args)
 
     @asynccontextmanager
-    async def transaction(self):
+    async def transaction(self) -> AsyncIterator[asyncpg.Connection]:
         """
         Context manager for database transactions.
 
@@ -114,7 +115,7 @@ class BaseRepository:
             yield conn
 
     @asynccontextmanager
-    async def connection(self):
+    async def connection(self) -> AsyncIterator[asyncpg.Connection]:
         """
         Context manager for raw database connection access.
 
@@ -142,7 +143,7 @@ class StatusUpdater:
     Injected into repositories that need status update capability.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool):
+    def __init__(self, db_pool: asyncpg.Pool) -> None:
         """
         Initialize status updater with database pool.
 

@@ -85,7 +85,7 @@ class VenueResolver:
         places_extractor: Any | None = None,
         finder: VenueFinder | None = None,
         normalizer: VenueNameNormalizer | None = None,
-    ):
+    ) -> None:
         """
         Initialize venue resolver.
 
@@ -398,6 +398,7 @@ class VenueResolver:
             """
             SELECT entity_id, google_places FROM entities
             WHERE poster_id = $1 AND entity_type = $2 AND name = $3
+            LIMIT 1
             """,
             poster_id,
             "venue",

@@ -166,6 +166,105 @@ class TestValidateVenueProminence:
         assert result["name"] == "Obscure Place"
 
 
+class TestResolveVenueWithFallback:
+    """Tests for resolve_venue_with_fallback behavior."""
+
+    @pytest.mark.asyncio
+    async def test_resolve_venue_with_cached_google_places(self) -> None:
+        class StubPlaces:
+            async def search_places(self, query: str, *args, **kwargs):
+                if "Main Venue" in query:
+                    return [
+                        {
+                            "displayName": {"text": "Main Venue"},
+                            "formattedAddress": "Main Street 1",
+                        }
+                    ]
+                return []
+
+        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
+
+        venues = [
+            {"name": "Main Venue", "entity_type": "venue", "importance_score": 0.9},
+        ]
+
+        result = await resolver.resolve_venue_with_fallback(
+            venues,
+            location_hint=None,
+            poster_text="",
+            poster_id="poster-1",
+            run_id="run-1",
+            stage="stage",
+        )
+
+        assert result is not None
+        assert result["name"] == "Main Venue"
+
+    @pytest.mark.asyncio
+    async def test_resolve_venue_skips_generic_terms(self) -> None:
+        class StubPlaces:
+            async def search_places(self, query: str, *args, **kwargs):
+                if "Specific Venue" in query:
+                    return [
+                        {
+                            "displayName": {"text": "Specific Venue"},
+                            "formattedAddress": "Specific Street 2",
+                        }
+                    ]
+                return []
+
+        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
+
+        venues = [
+            {"name": "Venue", "entity_type": "venue", "importance_score": 0.95},
+            {"name": "Specific Venue", "entity_type": "venue", "importance_score": 0.9},
+        ]
+
+        result = await resolver.resolve_venue_with_fallback(
+            venues,
+            location_hint=None,
+            poster_text="",
+            poster_id="poster-2",
+            run_id="run-2",
+            stage="stage",
+        )
+
+        assert result is not None
+        assert result["name"] == "Specific Venue"
+
+    @pytest.mark.asyncio
+    async def test_resolve_venue_handles_google_places_failure(self) -> None:
+        class StubPlaces:
+            async def search_places(self, query: str, *args, **kwargs):
+                if "Broken Venue" in query:
+                    raise RuntimeError("Places API down")
+                return [
+                    {
+                        "displayName": {"text": "Fallback Venue"},
+                        "formattedAddress": "Fallback Road 3",
+                    }
+                ]
+
+        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
+
+        venues = [
+            {"name": "Broken Venue", "entity_type": "venue", "importance_score": 0.95},
+            {"name": "Fallback Venue", "entity_type": "venue", "importance_score": 0.9},
+        ]
+
+        result = await resolver.resolve_venue_with_fallback(
+            venues,
+            location_hint=None,
+            poster_text="",
+            poster_id="poster-3",
+            run_id="run-3",
+            stage="stage",
+        )
+
+        assert result is not None
+        assert result["name"] == "Fallback Venue"
+
+
 class TestExtractVenueFromFallbacks:
     """Test fallback venue extraction from handles and URLs."""
 

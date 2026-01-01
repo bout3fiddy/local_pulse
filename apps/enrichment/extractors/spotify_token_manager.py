@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from apps.enrichment.config import WorkerConfig
+from apps.enrichment.extractors.spotify_errors import SpotifyConfigurationError
 
 # Load environment variables
 load_dotenv()
@@ -47,12 +48,6 @@ def _get_default_config() -> WorkerConfig:
     return _DEFAULT_CONFIG
 
 
-class SpotifyConfigurationError(Exception):
-    """Raised when Spotify API configuration is invalid."""
-
-    pass
-
-
 class SpotifyTokenManager:
     """
     Manages Spotify API credentials and client initialization.
@@ -69,7 +64,7 @@ class SpotifyTokenManager:
         client_secret: str | None = None,
         timeout: int | None = None,
         config: WorkerConfig | None = None,
-    ):
+    ) -> None:
         """
         Initialize token manager with credentials.
 

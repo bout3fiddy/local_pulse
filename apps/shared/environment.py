@@ -46,9 +46,13 @@ def get_gcp_project_id() -> str:
     @return: GCP project ID
     @rtype: str
     """
-    return (
+    project_id = (
         os.getenv("GCP_PROJECT")
         or os.getenv("GCLOUD_PROJECT")
         or os.getenv("GOOGLE_CLOUD_PROJECT")
-        or "localpulse-469114"
     )
+    if project_id:
+        return project_id
+    if is_cloud_run():
+        raise RuntimeError("GCP project ID must be set in Cloud Run")
+    return "local-dev-project"

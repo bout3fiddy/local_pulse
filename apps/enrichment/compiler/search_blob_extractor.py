@@ -390,7 +390,7 @@ class SearchBlobBuilder:
         field_extractor: MarkdownFieldExtractor | None = None,
         date_parser: DateParser | None = None,
         recurrence_detector: RecurrenceDetector | None = None,
-    ):
+    ) -> None:
         """
         Initialize with optional dependency injection.
 

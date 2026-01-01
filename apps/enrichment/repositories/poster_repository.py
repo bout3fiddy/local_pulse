@@ -29,7 +29,11 @@ class PosterRepository:
     Uses composition (HAS-A db_pool) rather than inheritance for database access.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, status_updater: StatusUpdater | None = None):
+    def __init__(
+        self,
+        db_pool: asyncpg.Pool,
+        status_updater: StatusUpdater | None = None,
+    ) -> None:
         """
         Initialize repository with database pool and status updater.
 
@@ -115,6 +119,7 @@ class PosterRepository:
                 region
             FROM posters
             WHERE poster_id = $1
+            LIMIT 1
         """
 
         row = await self._fetch_one(query, poster_id)
