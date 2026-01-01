@@ -285,9 +285,12 @@ class Database:
         now = datetime.now(ZoneInfo("Europe/Amsterdam"))
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-        if event.is_recurring and date_bucket in {"today", "this_week"}:
-            if recurring_matches_bucket(event.recurrence_pattern, date_bucket, reference_time=now):
-                return True
+        if (
+            event.is_recurring
+            and date_bucket in {"today", "this_week"}
+            and recurring_matches_bucket(event.recurrence_pattern, date_bucket, reference_time=now)
+        ):
+            return True
 
         dates_to_check: list[datetime.date] = []
         if event.event_datetime:
