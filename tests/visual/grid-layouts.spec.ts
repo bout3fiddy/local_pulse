@@ -13,7 +13,7 @@ test.describe("Poster Grid Layouts", () => {
 
     const columns = await page.locator(".poster-masonry").evaluate((el) => {
       const style = getComputedStyle(el);
-      return Number(style.columnCount);
+      return style.gridTemplateColumns.split(" ").filter(Boolean).length;
     });
 
     expect(columns).toBe(5);
@@ -24,7 +24,7 @@ test.describe("Poster Grid Layouts", () => {
     await page.waitForTimeout(100); // Allow reflow
 
     const columns = await page.locator(".poster-masonry").evaluate((el) => {
-      return Number(getComputedStyle(el).columnCount);
+      return getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
     });
 
     expect(columns).toBe(1);
@@ -35,7 +35,7 @@ test.describe("Poster Grid Layouts", () => {
     await page.waitForTimeout(100);
 
     const columns = await page.locator(".poster-masonry").evaluate((el) => {
-      return Number(getComputedStyle(el).columnCount);
+      return getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
     });
 
     expect(columns).toBe(2);

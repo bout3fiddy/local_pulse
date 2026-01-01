@@ -102,6 +102,7 @@
   --aspect-poster: 2 / 3;
   --radius-tight: 2px;
   --masonry-gap: 16px;
+  --masonry-row-height: 8px;
   --masonry-column-min: 220px;
   --masonry-column-max: 320px;
   --hero-min-height: 50vh;
@@ -261,8 +262,7 @@
     transform: translateY(var(--translate-hover)) scale(var(--scale-hover));
     box-shadow:
       0 12px 40px rgba(0, 0, 0, 0.5),
-      0 0 0 2px var(--accent-color),
-      0 0 50px rgba(0, 173, 67, 0.35);
+      0 0 0 2px var(--accent-color);
     z-index: 20;
   }
 
@@ -333,39 +333,42 @@
      POSTER MASONRY LAYOUT
      ------------------------------------------ */
   .poster-masonry {
+    display: grid;
+    grid-template-columns: repeat(1, minmax(var(--masonry-column-min), 1fr));
     column-gap: var(--masonry-gap);
-    column-count: 1;
-    column-width: clamp(var(--masonry-column-min), 22vw, var(--masonry-column-max));
+    row-gap: var(--masonry-gap);
+    grid-auto-rows: var(--masonry-row-height);
+    grid-auto-flow: row;
   }
 
   .poster-card-wrapper {
-    break-inside: avoid;
-    margin-bottom: var(--masonry-gap);
+    --masonry-span: 1;
+    grid-row-end: span var(--masonry-span);
     width: 100%;
-    display: inline-block;
+    align-self: start;
   }
 
   @media (min-width: 640px) {
     .poster-masonry {
-      column-count: 2;
+      grid-template-columns: repeat(2, minmax(var(--masonry-column-min), 1fr));
     }
   }
 
   @media (min-width: 900px) {
     .poster-masonry {
-      column-count: 3;
+      grid-template-columns: repeat(3, minmax(var(--masonry-column-min), 1fr));
     }
   }
 
   @media (min-width: 1200px) {
     .poster-masonry {
-      column-count: 4;
+      grid-template-columns: repeat(4, minmax(var(--masonry-column-min), 1fr));
     }
   }
 
   @media (min-width: 1500px) {
     .poster-masonry {
-      column-count: 5;
+      grid-template-columns: repeat(5, minmax(var(--masonry-column-min), 1fr));
     }
   }
 
@@ -612,6 +615,7 @@
   }
 
   /* === TITLES === */
+  .event-title-display,
   .pulse-script-rendered .expanded-event-title {
     @apply font-mono font-bold uppercase tracking-wide mb-4 leading-tight break-words;
     font-size: 1.8em;
@@ -1420,6 +1424,7 @@
     color: #f97316;
   }
 
+  .event-title-display,
   .pulse-script-rendered .expanded-event-title {
     @apply text-2xl md:text-3xl;
   }
@@ -1724,7 +1729,8 @@
   }
 
   .featured-card-title {
-    @apply font-mono font-bold text-lg text-fg-primary leading-tight;
+    @apply leading-tight;
+    margin: 0;
   }
 
   .featured-card-description {
