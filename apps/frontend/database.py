@@ -129,29 +129,39 @@ class Database:
         Return mock events for visual testing.
 
         Provides minimal data needed to render the poster grid in visual tests.
+        Uses diverse international cities and venues for realistic testing.
         """
-        from datetime import datetime, timedelta
-        from zoneinfo import ZoneInfo
+        from datetime import datetime, timedelta, timezone
 
-        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
+        now = datetime.now(timezone.utc)
         mock_events: list[EventSummary] = []
 
-        for i in range(6):
+        # International mock data for varied testing
+        mock_data = [
+            ("Tokyo Jazz Night", "Blue Note Tokyo", "Tokyo", ["Hiromi Uehara"], "jazz"),
+            ("Berlin Techno Rave", "Berghain", "Berlin", ["Ellen Allien"], "electronic"),
+            ("São Paulo Samba", "Casa de Francisca", "São Paulo", ["Elza Soares"], "samba"),
+            ("London Indie Fest", "The Roundhouse", "London", ["Arctic Monkeys"], "rock"),
+            ("NYC Hip Hop", "Apollo Theater", "New York", ["Kendrick Lamar"], "hip-hop"),
+            ("Seoul K-Pop Live", "Olympic Gymnastics Arena", "Seoul", ["BTS"], "k-pop"),
+        ]
+
+        for i, (title, venue, city, artists, event_type) in enumerate(mock_data):
             mock_events.append(
                 EventSummary(
                     poster_id=f"mock-poster-{i}",
-                    title=f"Visual Test Event {i + 1}",
+                    title=title,
                     schedule=None,
                     event_datetime=now + timedelta(days=i),
                     event_datetimes=None,
-                    location="Test Venue, Amsterdam",
-                    venue_name="Test Venue",
-                    venue_city="Amsterdam",
-                    performers=["Test Artist"],
+                    location=f"{venue}, {city}",
+                    venue_name=venue,
+                    venue_city=city,
+                    performers=artists,
                     overall_theme="Music",
                     atmosphere="Energetic",
-                    atmosphere_tags=["electronic", "dance"],
-                    event_type="music",
+                    atmosphere_tags=["live", "concert"],
+                    event_type=event_type,
                     poster_url="/api/posters/mock-poster.jpg",
                     is_recurring=False,
                     recurrence_pattern=None,
@@ -167,12 +177,12 @@ class Database:
         return mock_events
 
     def _get_mock_filter_options(self) -> FilterOptions:
-        """Return mock filter options for visual testing."""
+        """Return mock filter options for visual testing with international cities."""
         return FilterOptions(
-            cities=["Amsterdam", "Utrecht", "Rotterdam"],
-            event_types=["music", "art", "workshop"],
-            genres=["electronic", "jazz", "rock"],
-            venues=["Test Venue", "Another Venue"],
+            cities=["Tokyo", "Berlin", "São Paulo", "London", "New York", "Seoul"],
+            event_types=["music", "art", "workshop", "festival", "performance"],
+            genres=["electronic", "jazz", "rock", "hip-hop", "samba", "k-pop"],
+            venues=["Blue Note Tokyo", "Berghain", "The Roundhouse", "Apollo Theater"],
         )
 
     def get_poster_url(self, file_path: str) -> str:
@@ -279,10 +289,9 @@ class Database:
         )
 
     def _matches_date_bucket(self, event: EventSummary, date_bucket: str) -> bool:
-        from datetime import datetime, timedelta
-        from zoneinfo import ZoneInfo
+        from datetime import datetime, timedelta, timezone
 
-        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
+        now = datetime.now(timezone.utc)
         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
         if (
@@ -613,11 +622,10 @@ class Database:
                         if len(word) <= CONST_MIN_CITY_NAME_LENGTH and word.isupper():
                             continue
                         city_words.append(word)
-                    if city_words and city_words[0].lower() not in {
-                        "nl",
-                        "nederland",
-                        "netherlands",
-                    }:
+                    # Check if extracted words aren't just country names
+                    from apps.shared.locale_data import is_country_name
+
+                    if city_words and not is_country_name(city_words[0]):
                         return " ".join(city_words)
 
         return None

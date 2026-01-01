@@ -19,6 +19,9 @@ from google.cloud import secretmanager
 # Load environment variables from .env file
 load_dotenv()
 
+# Configurable timezone - defaults to UTC for international compatibility
+DEFAULT_TZ = os.getenv("DEFAULT_TIMEZONE", "UTC")
+
 
 def get_secret_from_gcp(secret_name: str, project_id: str = "localpulse-469114") -> Optional[str]:
     """
@@ -104,9 +107,9 @@ async def update_event_date(poster_id: str, new_date_str: str = "2024-12-12"):
         database_url = parse_database_url_for_proxy(database_url)
         print("🔌 Using Cloud SQL Proxy connection: localhost:5433")
 
-    # Parse new date
+    # Parse new date with configurable timezone
     new_datetime = datetime.strptime(new_date_str, "%Y-%m-%d")
-    new_datetime = new_datetime.replace(tzinfo=ZoneInfo("Europe/Amsterdam"))
+    new_datetime = new_datetime.replace(tzinfo=ZoneInfo(DEFAULT_TZ))
 
     print("\n📊 Updating event date:")
     print(f"   Poster ID: {poster_id}")

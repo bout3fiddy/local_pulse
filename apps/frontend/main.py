@@ -151,9 +151,7 @@ def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
 
 
 # Initialize FastAPI app
-app = FastAPI(
-    title=settings.app_name, description="Event discovery platform for Utrecht", version="1.0.0"
-)
+app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
 
 # Add security headers middleware (must be added before routes)
 app.add_middleware(SecurityHeadersMiddleware)

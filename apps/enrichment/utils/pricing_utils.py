@@ -10,13 +10,30 @@ Functions:
     - normalize_pricing: Removes null values and normalizes pricing objects
 """
 
+import os
 import re
 from typing import Any
 
-CURRENCY_SYMBOL_MAP: dict[str, str] = {"€": "EUR", "$": "USD", "£": "GBP"}
-DEFAULT_CURRENCY = "EUR"
-DEFAULT_CURRENCY_SYMBOL = "€"
-PRICE_PATTERN = re.compile(r"([€$£]?)\s*(\d+\.?\d*)")
+from apps.shared.locale_data import CURRENCY_DATA
+
+# Build comprehensive symbol-to-currency map from locale_data
+CURRENCY_SYMBOL_MAP: dict[str, str] = {}
+for code, data in CURRENCY_DATA.items():
+    symbol = data["symbol"]
+    if symbol not in CURRENCY_SYMBOL_MAP:
+        CURRENCY_SYMBOL_MAP[symbol] = code
+
+# Default currency is configurable via environment variable
+# Falls back to USD as a neutral international default (not EUR which is region-specific)
+DEFAULT_CURRENCY = os.getenv("DEFAULT_CURRENCY", "USD")
+DEFAULT_CURRENCY_SYMBOL = CURRENCY_DATA.get(DEFAULT_CURRENCY, {}).get("symbol", "$")
+
+# Extended price pattern to match more currency symbols
+# Matches: €, $, £, ¥, ₩, ₹, R$, kr, CHF, etc.
+PRICE_PATTERN = re.compile(
+    r"([€$£¥₩₹₺₴₽₦₱฿₫₪﷼]|R\$|C\$|A\$|HK\$|S\$|NZ\$|MX\$|kr|CHF|Rp|RM|Kč|zł)?\s*(\d+[.,]?\d*)",
+    re.IGNORECASE,
+)
 
 
 def parse_raw_pricing(pricing: Any) -> dict[str, Any]:
@@ -62,7 +79,12 @@ def _parse_price_token(value: str) -> tuple[float | None, str | None]:
     match = PRICE_PATTERN.search(value)
     if not match:
         return None, None
-    return float(match.group(2)), match.group(1) or None
+    # Handle European decimal separator (comma instead of dot)
+    amount_str = match.group(2).replace(",", ".")
+    try:
+        return float(amount_str), match.group(1) or None
+    except ValueError:
+        return None, None
 
 
 def _parse_string_pricing(pricing_str: str) -> dict[str, Any]:

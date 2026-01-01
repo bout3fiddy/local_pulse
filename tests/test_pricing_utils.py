@@ -245,10 +245,12 @@ class TestParseRawPricing:
         assert result["currency"] == "GBP"
 
     def test_string_no_currency_symbol(self):
-        """String without currency symbol defaults to EUR."""
+        """String without currency symbol defaults to DEFAULT_CURRENCY (USD)."""
+        from apps.enrichment.utils.pricing_utils import DEFAULT_CURRENCY
+
         result = parse_raw_pricing("10")
         assert result["amount"] == 10.0
-        assert result["currency"] == "EUR"
+        assert result["currency"] == DEFAULT_CURRENCY
 
     def test_string_no_numeric_value(self):
         """String without numeric value becomes details-only."""

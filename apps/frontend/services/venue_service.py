@@ -52,10 +52,12 @@ async def lookup_and_update_venue(
 
     extractor = GooglePlacesExtractor(api_key=api_key)
 
+    # Region code is optional - Google Places will infer from query context
+    # This avoids biasing results to a hardcoded region
     places = await extractor.search_places(
         query=query,
         max_results=1,
-        region_code=DEFAULT_REGION,
+        region_code=DEFAULT_REGION,  # May be None - that's OK
     )
 
     if not places:

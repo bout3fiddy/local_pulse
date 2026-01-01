@@ -9,6 +9,8 @@ import hashlib
 import logging
 from typing import Any
 
+from apps.shared.locale_data import is_country_name
+
 logger = logging.getLogger(__name__)
 
 # Address parsing constants
@@ -125,10 +127,10 @@ def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None
                 parts_in = address.split(" in ", 1)
                 if len(parts_in) == ADDRESS_PARTS_COUNT:
                     city_part = parts_in[1].strip()
-                    # Remove country if present
+                    # Remove country if present (internationalized check)
                     city_words = []
                     for word in city_part.split():
-                        if word.lower() in ["netherlands", "nederland", "nl", "holland"]:
+                        if is_country_name(word):
                             continue
                         city_words.append(word)
                     if city_words:
@@ -166,8 +168,8 @@ def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None
                                 and word.isalpha()
                             ):
                                 continue
-                            # Skip country names
-                            if word.lower() in ["nl", "nederland", "netherlands"]:
+                            # Skip country names (internationalized check)
+                            if is_country_name(word):
                                 continue
                             city_words.append(word)
                         if city_words:
@@ -178,8 +180,8 @@ def extract_city_from_google_places(google_places: dict[str, Any]) -> str | None
                             break
                         continue
 
-                    # If it's a known country name, skip
-                    if first_word.lower() in ["nl", "nederland", "netherlands", "the"]:
+                    # If it's a known country name, skip (internationalized check)
+                    if is_country_name(first_word) or first_word.lower() == "the":
                         logger.debug(
                             f"extract_city_from_google_places: Strategy 3 - Skipping country name part: '{part}'"
                         )

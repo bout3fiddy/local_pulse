@@ -26,8 +26,9 @@ def create_slug(text: str, max_length: int = 50) -> str:
     """
     Create URL-friendly slug from text.
 
-    Converts text to lowercase, removes special characters, replaces spaces with hyphens.
-    Handles Unicode characters by normalizing them.
+    Converts text to lowercase, handles Unicode characters through transliteration,
+    replaces spaces with hyphens. Supports non-Latin scripts by keeping Unicode
+    characters when transliteration is not possible.
 
     @type text: str
     @param text: Text to convert to slug
@@ -41,17 +42,32 @@ def create_slug(text: str, max_length: int = 50) -> str:
     if not text:
         return ""
 
-    # Normalize Unicode characters (e.g., é -> e)
-    text = unicodedata.normalize("NFKD", text)
+    # Normalize Unicode to composed form first (NFC)
+    text = unicodedata.normalize("NFC", text)
 
-    # Convert to lowercase and remove non-ASCII characters
-    text = text.encode("ascii", "ignore").decode("ascii").lower()
+    # Convert to lowercase
+    text = text.lower()
 
-    # Replace spaces and underscores with hyphens
-    text = re.sub(r"[\s_]+", "-", text)
+    # Try transliteration for common diacritics (NFKD decomposition)
+    # This handles é -> e, ü -> u, etc.
+    decomposed = unicodedata.normalize("NFKD", text)
+    ascii_attempt = decomposed.encode("ascii", "ignore").decode("ascii")
 
-    # Remove all non-alphanumeric characters except hyphens
-    text = re.sub(r"[^a-z0-9\-]", "", text)
+    # If ASCII transliteration produces a reasonable result, use it
+    # Otherwise, keep Unicode characters (for CJK, Arabic, etc.)
+    if len(ascii_attempt) >= len(text) * 0.5:  # At least 50% survived
+        text = ascii_attempt
+    else:
+        # Keep Unicode but remove combining marks
+        text = "".join(char for char in decomposed if not unicodedata.combining(char))
+
+    # Replace spaces, underscores, and common separators with hyphens
+    text = re.sub(r"[\s_\-–—]+", "-", text)
+
+    # Remove characters that are problematic in URLs
+    # Keep: alphanumeric (any script), hyphens
+    # This regex keeps Unicode letters and numbers, not just ASCII
+    text = re.sub(r"[^\w\-]", "", text, flags=re.UNICODE)
 
     # Replace multiple hyphens with single hyphen
     text = re.sub(r"-+", "-", text)
@@ -59,7 +75,7 @@ def create_slug(text: str, max_length: int = 50) -> str:
     # Remove leading/trailing hyphens
     text = text.strip("-")
 
-    # Truncate to max_length
+    # Truncate to max_length (character-wise, not byte-wise)
     if len(text) > max_length:
         text = text[:max_length].rstrip("-")
 

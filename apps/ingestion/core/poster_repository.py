@@ -12,7 +12,7 @@ import numpy as np
 
 from apps.ingestion.core.storage_protocols import StorageBackendProtocol
 from apps.ingestion.core.types import IngestionMetadata
-from apps.shared.constants import DEFAULT_EMBEDDING_MODEL, DEFAULT_REGION
+from apps.shared.constants import DEFAULT_EMBEDDING_MODEL
 from apps.shared.database import register_pgvector
 
 logger = logging.getLogger(__name__)
@@ -67,8 +67,8 @@ class PosterRepository:
                     vision_model, enrichment_providers, status,
                     embedding_mobilenet, embedding_model, embedding_extracted_at,
                     user_provided_urls, location_hint, extra_context, ticketing_url,
-                    region, website_url, uploaded_by
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                    website_url, uploaded_by
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
                 ON CONFLICT (text_hash) DO UPDATE SET
                     file_path = EXCLUDED.file_path,
                     embedding_mobilenet = EXCLUDED.embedding_mobilenet,
@@ -97,7 +97,6 @@ class PosterRepository:
                 metadata.location_hint,
                 metadata.extra_context,
                 metadata.ticketing_url,
-                DEFAULT_REGION,
                 qr_url,
                 metadata.uploaded_by,
             )

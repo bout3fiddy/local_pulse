@@ -17,16 +17,17 @@ from apps.frontend.utils.search_blob import (
     parse_event_datetimes,
     safe_int,
 )
-from apps.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
+from apps.shared.constants import DEFAULT_TZ, SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 from apps.shared.entity_types import EntityType
 
-AMSTERDAM_TZ = ZoneInfo("Europe/Amsterdam")
+# Use configurable default timezone from constants
+LOCAL_TZ = ZoneInfo(DEFAULT_TZ)
 UTC_TZ = ZoneInfo("UTC")
 
 
 def build_mock_event_detail(poster_id: str) -> EventDetail:
     """Return mock event detail for visual testing."""
-    now = datetime.now(AMSTERDAM_TZ)
+    now = datetime.now(LOCAL_TZ)
 
     poster = Poster(
         poster_id=poster_id,
@@ -249,7 +250,7 @@ def _normalize_datetime(value: Any | None) -> datetime | None:
         return value
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC_TZ)
-    return value.astimezone(AMSTERDAM_TZ)
+    return value.astimezone(LOCAL_TZ)
 
 
 def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
@@ -261,7 +262,7 @@ def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
         if dt_value and hasattr(dt_value, "tzinfo"):
             if dt_value.tzinfo is None:
                 dt_value = dt_value.replace(tzinfo=UTC_TZ)
-            converted_datetimes.append(dt_value.astimezone(AMSTERDAM_TZ))
+            converted_datetimes.append(dt_value.astimezone(LOCAL_TZ))
         else:
             converted_datetimes.append(dt_value)
 
