@@ -124,10 +124,7 @@ def build_event_detail_from_search_blob(
     pricing_value = None
     price_str = search_blob.get("price")
     if isinstance(price_str, str) and price_str:
-        if "free" in price_str.lower():
-            pricing_value = {"free": True}
-        else:
-            pricing_value = {"details": price_str}
+        pricing_value = {"free": True} if "free" in price_str.lower() else {"details": price_str}
 
     event = Event(
         event_id=poster_id,

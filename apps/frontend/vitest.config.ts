@@ -4,7 +4,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
   mode: 'development',
-  plugins: [solidPlugin()],
+  plugins: [solidPlugin({ ssr: false })],
 
   test: {
     environment: 'jsdom',
@@ -27,13 +27,13 @@ export default defineConfig({
   },
 
   resolve: {
+    conditions: ['development', 'browser'],
     alias: {
       '@': resolve(__dirname, 'src'),
       '@components': resolve(__dirname, 'src/components'),
       '@pages': resolve(__dirname, 'src/pages'),
       '@stores': resolve(__dirname, 'src/stores'),
       '@lib': resolve(__dirname, 'src/lib'),
-      'solid-js/web': 'solid-js/web/dist/web.js',
     },
   },
 });

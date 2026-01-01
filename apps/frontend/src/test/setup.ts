@@ -8,6 +8,14 @@ import { vi } from 'vitest';
 // Mock fetch globally
 globalThis.fetch = vi.fn();
 
+// Mock URL APIs that jsdom doesn't implement
+if (typeof URL.createObjectURL !== 'function') {
+  URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+}
+if (typeof URL.revokeObjectURL !== 'function') {
+  URL.revokeObjectURL = vi.fn();
+}
+
 // Simplified UI component mocks to avoid client-only APIs in SSR
 const MockBadge = (props: { children?: unknown }) => props.children;
 const MockSpinner = () => null;
