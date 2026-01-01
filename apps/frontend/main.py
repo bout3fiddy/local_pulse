@@ -445,7 +445,8 @@ async def get_draft_image_url(
 
 @app.get("/api/events/{poster_id}/like")
 async def check_like(
-    poster_id: str, user: dict = Depends(get_optional_user)  # noqa: B008
+    poster_id: str,
+    user: dict = Depends(get_optional_user),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Check if current user has liked an event.
@@ -470,7 +471,8 @@ async def check_like(
 
 @app.post("/api/events/{poster_id}/like")
 async def toggle_like(
-    poster_id: str, user: dict = Depends(get_current_user)  # noqa: B008
+    poster_id: str,
+    user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Toggle like on an event (like if not liked, unlike if already liked).
@@ -496,7 +498,8 @@ async def toggle_like(
 
 @app.delete("/api/events/{poster_id}/like")
 async def remove_like(
-    poster_id: str, user: dict = Depends(get_current_user)  # noqa: B008
+    poster_id: str,
+    user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Remove like from an event.

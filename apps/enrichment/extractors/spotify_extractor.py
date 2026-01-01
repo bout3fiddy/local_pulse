@@ -38,6 +38,9 @@ logger = logging.getLogger(__name__)
 class SpotifyExtractor(BaseAPIExtractor):
     """Facade for Spotify API operations and enrichment helpers."""
 
+    _parser: SpotifyResultParser = SpotifyResultParser()
+    _profile_scorer: SpotifyProfileScorer = SpotifyProfileScorer(_parser)
+
     def __init__(
         self,
         client_id: str | None = None,
@@ -230,7 +233,9 @@ class SpotifyExtractor(BaseAPIExtractor):
         return self._query_service.get_related_artists(artist_id)
 
     @staticmethod
-    def _process_artist_data(artist: dict[str, Any], *, include_external: bool = False) -> dict[str, Any]:
+    def _process_artist_data(
+        artist: dict[str, Any], *, include_external: bool = False
+    ) -> dict[str, Any]:
         return SpotifyResultParser.process_artist_data(artist, include_external=include_external)
 
     def is_spotify_profile_valid(self, spotify_data: dict[str, Any] | None) -> bool:

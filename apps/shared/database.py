@@ -32,6 +32,7 @@ DEFAULT_POOL_MAX_SIZE = 10
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_APPLICATION_NAME = "local_pulse"
 
+
 def _is_supabase_url(url: str) -> bool:
     """
     Detect if URL points to Supabase (uses pgbouncer).

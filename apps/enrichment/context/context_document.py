@@ -11,7 +11,7 @@ from apps.enrichment.context.appenders import (
     append_google_places_section,
     append_spotify_section,
 )
-from apps.enrichment.context.sections import ContextDocumentInputs, SECTION_REGISTRY
+from apps.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
 from apps.enrichment.context.updater import update_with_enrichment
 
 logger = logging.getLogger(__name__)

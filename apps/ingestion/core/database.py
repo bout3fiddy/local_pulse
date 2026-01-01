@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from asyncpg import Pool, Connection
+from asyncpg import Connection, Pool
 
 from apps.shared.database import DatabasePool
 

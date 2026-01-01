@@ -35,8 +35,10 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
 
     genres = spotify_data.get("genres", [])
     followers = spotify_data.get("followers", {})
-    follower_count = followers.get("total", 0) if isinstance(followers, dict) else (
-        followers if isinstance(followers, int) else 0
+    follower_count = (
+        followers.get("total", 0)
+        if isinstance(followers, dict)
+        else (followers if isinstance(followers, int) else 0)
     )
     popularity = spotify_data.get("popularity", 0)
 
@@ -99,12 +101,8 @@ def append_google_places_section(
         "internationalPhoneNumber", ""
     )
     rating = places_data.get("rating", 0)
-    review_count = places_data.get("user_rating_count", 0) or places_data.get(
-        "userRatingCount", 0
-    )
-    google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get(
-        "googleMapsUri", ""
-    )
+    review_count = places_data.get("user_rating_count", 0) or places_data.get("userRatingCount", 0)
+    google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get("googleMapsUri", "")
     editorial_summary = places_data.get("editorial_summary", "")
     venue_types = places_data.get("types", [])
 

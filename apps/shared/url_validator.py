@@ -21,9 +21,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_SCHEMES = {"http", "https"}
 DEFAULT_TIMEOUT = 10
 DEFAULT_MAX_REDIRECTS = 3
-DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-)
+DEFAULT_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 
 BLOCKED_IP_NETWORKS = [
     ipaddress.ip_network("10.0.0.0/8"),
@@ -241,7 +239,9 @@ def _follow_redirects_sync(
 ) -> requests.Response:
     while True:
         validator(state.current_url)
-        logger.debug("Fetching URL (redirect %s): %s", state.redirect_count, state.current_url[:100])
+        logger.debug(
+            "Fetching URL (redirect %s): %s", state.redirect_count, state.current_url[:100]
+        )
 
         response = requests.get(
             state.current_url,

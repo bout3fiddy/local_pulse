@@ -3,6 +3,7 @@ import solidPlugin from 'vite-plugin-solid';
 import { resolve } from 'path';
 
 export default defineConfig({
+  mode: 'development',
   plugins: [solidPlugin()],
 
   test: {
@@ -10,6 +11,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    transformMode: {
+      web: [/\.[jt]sx?$/],
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -29,6 +33,7 @@ export default defineConfig({
       '@pages': resolve(__dirname, 'src/pages'),
       '@stores': resolve(__dirname, 'src/stores'),
       '@lib': resolve(__dirname, 'src/lib'),
+      'solid-js/web': 'solid-js/web/dist/web.js',
     },
   },
 });

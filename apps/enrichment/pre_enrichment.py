@@ -429,7 +429,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         if event_type:
             await self.vision_storage.register_event_type(event_type)
 
-
     def _flatten_urls(self, user_urls: list[Any] | None) -> list[str] | None:
         """Flatten nested URL lists if needed."""
         if not user_urls:

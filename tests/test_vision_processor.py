@@ -117,10 +117,13 @@ class TestVisionProcessorAnalyze:
             "Empty response"
         )
 
-        with patch(
-            "apps.enrichment.services.vision_processor.asyncio.to_thread",
-            new_callable=AsyncMock,
-            return_value="",
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="",
+            ),
         ):
             with pytest.raises(ResponseParseError):
                 await processor.analyze("path.jpg", context_doc="")
@@ -131,10 +134,13 @@ class TestVisionProcessorAnalyze:
             "Invalid JSON"
         )
 
-        with patch(
-            "apps.enrichment.services.vision_processor.asyncio.to_thread",
-            new_callable=AsyncMock,
-            return_value="not-json",
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="not-json",
+            ),
         ):
             with pytest.raises(ResponseParseError):
                 await processor.analyze("path.jpg", context_doc="")
@@ -144,10 +150,13 @@ class TestVisionProcessorAnalyze:
         expected = {"entities": [{"name": "Artist"}], "events": []}
         processor.response_parser.parse_vision_response.return_value = expected
 
-        with patch(
-            "apps.enrichment.services.vision_processor.asyncio.to_thread",
-            new_callable=AsyncMock,
-            return_value="{\"entities\": []}",
+        with (
+            patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
+            patch(
+                "apps.enrichment.services.vision_processor.asyncio.to_thread",
+                new_callable=AsyncMock,
+                return_value="{\"entities\": []}",
+            ),
         ):
             result = await processor.analyze("path.jpg", context_doc="")
 

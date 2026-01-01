@@ -83,6 +83,22 @@ def minimal_artist_data() -> dict:
     }
 
 
+def _build_extractor_stub() -> SpotifyExtractor:
+    return object.__new__(SpotifyExtractor)
+
+
+@pytest.fixture
+def extractor_for_validation_tests() -> SpotifyExtractor:
+    """Create a mock-friendly instance for testing validation logic."""
+    return _build_extractor_stub()
+
+
+@pytest.fixture
+def extractor_for_processing_tests() -> SpotifyExtractor:
+    """Create a mock-friendly instance for testing data processing."""
+    return _build_extractor_stub()
+
+
 @pytest.fixture
 def profile_with_top_tracks() -> dict:
     """Profile data with top tracks (should be valid)."""
@@ -228,12 +244,6 @@ class TestProfileValidation:
     - At least 10 followers AND popularity >= 5
     """
 
-    @pytest.fixture
-    def extractor_for_validation_tests(self):
-        """Create a mock-friendly instance for testing validation logic."""
-        instance = object.__new__(SpotifyExtractor)
-        return instance
-
     def test_profile_valid_with_top_tracks_list(self, extractor_for_validation_tests):
         """Profile with top_tracks as list is valid."""
         profile = {"top_tracks": [{"id": "track1"}, {"id": "track2"}]}
@@ -313,12 +323,6 @@ class TestArtistDataProcessing:
     - Include external URLs and embed URLs when requested
     - Handle missing optional fields gracefully
     """
-
-    @pytest.fixture
-    def extractor_for_processing_tests(self):
-        """Create a mock-friendly instance for testing data processing."""
-        instance = object.__new__(SpotifyExtractor)
-        return instance
 
     def test_process_artist_basic_fields(
         self, extractor_for_processing_tests, sample_artist_data

@@ -91,9 +91,7 @@ def get_settings() -> Settings:
         if settings.visual_test_mode:
             logger.warning("VISUAL_TEST_MODE: running without database")
             return settings
-        raise ValueError(
-            "SUPABASE_DATABASE_URL not found. Set it in env or Secret Manager."
-        )
+        raise ValueError("SUPABASE_DATABASE_URL not found. Set it in env or Secret Manager.")
 
     if "@" in settings.database_url:
         host_part = settings.database_url.split("@")[1].split("/")[0]

@@ -44,6 +44,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   let searchRequestId = 0;
 
   const focusSearchInput = () => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
     const input = document.getElementById('header-search-input');
     if (input instanceof HTMLInputElement) {
       input.focus();
@@ -103,6 +107,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   createEffect(() => {
     if (!searchMode()) {
       setDebouncedQuery('');
+      return;
+    }
+
+    if (typeof window === 'undefined') {
       return;
     }
 
@@ -169,6 +177,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
   createEffect(() => {
     if (!searchMode()) return;
+
+    if (typeof document === 'undefined') {
+      return;
+    }
 
     const handleOutsideClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;

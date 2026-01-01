@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any
 
 import sentry_sdk
 import spotipy
@@ -142,7 +143,9 @@ class SpotifyQueryService:
             raise SpotifyAPIError(f"Failed to get artist details: {exc}") from exc
         except Exception as exc:
             logger.exception("Unexpected error during artist details extraction: %s", exc)
-            raise SpotifyAPIError(f"Unexpected error during artist details extraction: {exc}") from exc
+            raise SpotifyAPIError(
+                f"Unexpected error during artist details extraction: {exc}"
+            ) from exc
 
     def get_artist_albums(
         self,
