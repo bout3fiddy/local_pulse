@@ -84,7 +84,8 @@ repos:
     hooks:
       - id: pip-audit
         name: "pip-audit - Python dependency scan"
-        entry: uv run pip-audit
+        # Ignore CVE-2025-53000 (nbconvert): Windows-only, no fix available, dev dependency only
+        entry: uv run pip-audit --ignore-vuln CVE-2025-53000
         language: system
         files: (pyproject\.toml|uv\.lock)$
         pass_filenames: false
