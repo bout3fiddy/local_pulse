@@ -8,42 +8,38 @@ Example Usage:
     uv run pytest tests/test_image_ingestor.py -v
 """
 
-import base64
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from apps.enrichment.core.openrouter import OpenRouterAPIError, OpenRouterClient
+from apps.shared.image_extractor import ImageExtractor
 from apps.shared.image_ingestor import ImageIngestor
+from apps.shared.image_errors import ImageLoadError, ImageProcessingError
 
 
 class TestImageIngestorMultimodal:
     """Tests for ImageIngestor._extract_text_with_multimodal integration."""
 
     @pytest.fixture
-    def mock_openrouter_client(self) -> MagicMock:
-        """Create mocked OpenRouterClient."""
-        mock_client = MagicMock(spec=OpenRouterClient)
-        mock_client.model = "test-model"
-        mock_client.timeout = 30.0
-        return mock_client
+    def mock_image_extractor(self) -> MagicMock:
+        """Create mocked ImageExtractor."""
+        return MagicMock(spec=ImageExtractor)
 
     @pytest.fixture
-    def ingestor(self, mock_openrouter_client: MagicMock) -> ImageIngestor:
-        """Create ImageIngestor with mocked client."""
-        with patch.dict(
-            "os.environ",
-            {"OPENROUTER_API_KEY": "test-key", "MULTIMODAL_MODEL": "test-model"},
-        ):
-            ingestor = ImageIngestor()
-            ingestor.openrouter_client = mock_openrouter_client
-            return ingestor
+    def ingestor(self, mock_image_extractor: MagicMock) -> ImageIngestor:
+        """Create ImageIngestor with mocked extractor."""
+        return ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_extractor=mock_image_extractor,
+        )
 
     def test_extract_text_delegates_to_generate_multimodal(
-        self, ingestor: ImageIngestor, mock_openrouter_client: MagicMock
+        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
     ) -> None:
-        """_extract_text_with_multimodal should delegate to OpenRouterClient.generate_multimodal."""
-        mock_openrouter_client.generate_multimodal.return_value = "Extracted text"
+        """_extract_text_with_multimodal should delegate to ImageExtractor.extract_text."""
+        mock_image_extractor.extract_text.return_value = "Extracted text"
 
         result = ingestor._extract_text_with_multimodal(
             base64_image="dGVzdGltYWdl",
@@ -56,7 +52,7 @@ class TestImageIngestorMultimodal:
         )
 
         assert result == "Extracted text"
-        mock_openrouter_client.generate_multimodal.assert_called_once_with(
+        mock_image_extractor.extract_text.assert_called_once_with(
             prompt="Extract text from this image",
             base64_image="dGVzdGltYWdl",
             max_tokens=100,
@@ -67,10 +63,10 @@ class TestImageIngestorMultimodal:
         )
 
     def test_extract_text_propagates_errors(
-        self, ingestor: ImageIngestor, mock_openrouter_client: MagicMock
+        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
     ) -> None:
-        """Errors from generate_multimodal should propagate up."""
-        mock_openrouter_client.generate_multimodal.side_effect = OpenRouterAPIError(
+        """Errors from ImageExtractor should propagate up."""
+        mock_image_extractor.extract_text.side_effect = OpenRouterAPIError(
             "API request failed"
         )
 
@@ -83,10 +79,10 @@ class TestImageIngestorMultimodal:
             )
 
     def test_extract_text_passes_none_for_optional_params(
-        self, ingestor: ImageIngestor, mock_openrouter_client: MagicMock
+        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
     ) -> None:
         """Optional parameters should be passed as None when not provided."""
-        mock_openrouter_client.generate_multimodal.return_value = "test"
+        mock_image_extractor.extract_text.return_value = "test"
 
         ingestor._extract_text_with_multimodal(
             base64_image="dGVzdA==",
@@ -95,7 +91,7 @@ class TestImageIngestorMultimodal:
             temperature=0.7,
         )
 
-        call_kwargs = mock_openrouter_client.generate_multimodal.call_args.kwargs
+        call_kwargs = mock_image_extractor.extract_text.call_args.kwargs
         assert call_kwargs["poster_id"] is None
         assert call_kwargs["run_id"] is None
         assert call_kwargs["stage"] is None
@@ -115,7 +111,7 @@ class TestImageIngestorNoPrivateAccess:
 
     def test_no_private_attribute_access_in_extract_text(self, ingestor: ImageIngestor) -> None:
         """_extract_text_with_multimodal should not access private attributes."""
-        with patch.object(ingestor.openrouter_client, "generate_multimodal", return_value="test"):
+        with patch.object(ImageExtractor, "extract_text", return_value="test"):
             ingestor._extract_text_with_multimodal(
                 base64_image="dGVzdA==",
                 prompt="Test",
@@ -151,3 +147,39 @@ class TestImageIngestorInitialization:
             ingestor = ImageIngestor()
 
         assert ingestor.openrouter_client.model == "custom-vision-model"
+
+
+class TestImageIngestorErrorHandling:
+    """Tests for ingest_and_extract error handling paths."""
+
+    def test_ingest_and_extract_blocks_redirect_chain(self) -> None:
+        loader = MagicMock()
+        loader.load.side_effect = ImageLoadError("URL not allowed: Too many redirects")
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=MagicMock(),
+            image_extractor=MagicMock(),
+        )
+
+        with pytest.raises(ImageLoadError, match="Too many redirects"):
+            ingestor.ingest_and_extract("https://example.com/redirect")
+
+    def test_ingest_and_extract_handles_invalid_image_bytes(self) -> None:
+        loader = MagicMock()
+        loader.load.return_value = MagicMock()
+        transformer = MagicMock()
+        transformer.encode_base64.side_effect = ImageProcessingError("Failed to encode image")
+
+        ingestor = ImageIngestor(
+            api_key="test-key",
+            model="test-model",
+            image_loader=loader,
+            image_transformer=transformer,
+            image_extractor=MagicMock(),
+        )
+
+        with pytest.raises(ImageProcessingError, match="Failed to encode image"):
+            ingestor.ingest_and_extract("invalid-bytes")

@@ -306,8 +306,7 @@ def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
             has_tracks = tracks_count > 0
             has_albums = albums_count > 0
             has_sufficient_followers = (
-                followers_int >= SPOTIFY_MIN_FOLLOWERS
-                and popularity_int >= SPOTIFY_MIN_POPULARITY
+                followers_int >= SPOTIFY_MIN_FOLLOWERS and popularity_int >= SPOTIFY_MIN_POPULARITY
             )
             has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
 

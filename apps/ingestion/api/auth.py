@@ -13,9 +13,9 @@ import os
 from fastapi import Header, HTTPException
 
 from apps.ingestion.api.email_whitelist import EmailWhitelistService
+from apps.shared import supabase_client
 from apps.shared.constants import BEARER_TOKEN_PARTS
 from apps.shared.error_messages import AuthErrorMessages
-from apps.shared.supabase_client import get_supabase_client
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ async def authenticate_token(
     token = parts[1]
 
     try:
-        supabase = get_supabase_client()
+        supabase = supabase_client.get_supabase_client()
         response = supabase.auth.get_user(token)
 
         if not response.user:

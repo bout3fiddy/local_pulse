@@ -47,9 +47,7 @@ def get_gcp_project_id() -> str:
     @rtype: str
     """
     project_id = (
-        os.getenv("GCP_PROJECT")
-        or os.getenv("GCLOUD_PROJECT")
-        or os.getenv("GOOGLE_CLOUD_PROJECT")
+        os.getenv("GCP_PROJECT") or os.getenv("GCLOUD_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT")
     )
     if project_id:
         return project_id

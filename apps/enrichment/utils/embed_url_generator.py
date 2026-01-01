@@ -34,14 +34,15 @@ Usage:
 """
 
 from collections.abc import Callable
+from typing import Any
 
-from apps.shared.url_validator import extract_spotify_id_and_type_from_url
 from apps.shared.constants import (
     GOOGLE_MAPS_API_BASE,
     GOOGLE_MAPS_BASE,
     SPOTIFY_EMBED_BASE,
     SPOTIFY_WEB_BASE,
 )
+from apps.shared.url_validator import extract_spotify_id_and_type_from_url
 
 # =============================================================================
 # Constants

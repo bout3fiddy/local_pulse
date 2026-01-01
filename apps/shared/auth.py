@@ -8,7 +8,7 @@ from google.auth import default
 from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
-from apps.shared.supabase_client import get_supabase_client
+from apps.shared import supabase_client
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ async def get_current_user(
     token = authorization[7:]  # Remove "Bearer "
 
     try:
-        supabase = get_supabase_client()
+        supabase = supabase_client.get_supabase_client()
         response = supabase.auth.get_user(token)
 
         if not response.user:

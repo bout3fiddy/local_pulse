@@ -4,6 +4,7 @@ import os
 
 from apps.shared.environment import is_cloud_run
 
+
 def _env_or_local_default(name: str, default: str) -> str:
     value = os.getenv(name)
     if value:

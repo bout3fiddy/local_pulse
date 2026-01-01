@@ -39,6 +39,7 @@ from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LE
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+
 class Database:
     """
     Database connection and query methods.
@@ -223,9 +224,7 @@ class Database:
 
             event_type_value = fields["event_type"]
             if event_type_value:
-                event_types_count[event_type_value] = (
-                    event_types_count.get(event_type_value, 0) + 1
-                )
+                event_types_count[event_type_value] = event_types_count.get(event_type_value, 0) + 1
 
         cities_sorted = sorted(cities_count.keys(), key=lambda x: (-cities_count[x], x.lower()))
         event_types_sorted = sorted(
@@ -569,7 +568,10 @@ class Database:
     ) -> str | None:
         if isinstance(search_blob, dict):
             venue_city = search_blob.get("venue_city")
-            if isinstance(venue_city, str) and len(venue_city.strip()) >= CONST_MIN_CITY_NAME_LENGTH:
+            if (
+                isinstance(venue_city, str)
+                and len(venue_city.strip()) >= CONST_MIN_CITY_NAME_LENGTH
+            ):
                 return venue_city.strip()
 
         venue_google_places_raw = row.get("venue_google_places_text")

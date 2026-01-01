@@ -346,9 +346,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         )
 
         if enrichments_added > 0:
-            logger.info(
-                "Context document updated with %s enrichment section(s)", enrichments_added
-            )
+            logger.info("Context document updated with %s enrichment section(s)", enrichments_added)
         else:
             logger.info("No enrichment sections to add to context document")
 

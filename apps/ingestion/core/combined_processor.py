@@ -175,7 +175,9 @@ class CombinedProcessor:
             min_similarity=float(self.config.similarity_threshold),
         )
 
-    async def _handle_duplicate(self, duplicate: DuplicateMatch, start_time: float) -> ProcessingResult:
+    async def _handle_duplicate(
+        self, duplicate: DuplicateMatch, start_time: float
+    ) -> ProcessingResult:
         poster_url = await self.poster_repository.get_public_url(duplicate.poster_id)
         existing_event_url = f"{SITE_URL}/event/{duplicate.poster_id}/"
 

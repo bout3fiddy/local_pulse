@@ -16,10 +16,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import cv2
-from fastapi import FastAPI, File, HTTPException, UploadFile, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from qreader import QReader
 
 from apps.model_service.config import load_config
 from apps.model_service.database import DatabaseManager
@@ -144,6 +143,8 @@ def _raise_http_500(message: str, exc: Exception) -> None:
 def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
     import os
     import tempfile
+
+    from qreader import QReader
 
     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
         tmp.write(image_bytes)

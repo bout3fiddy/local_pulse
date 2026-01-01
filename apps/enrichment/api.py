@@ -39,9 +39,8 @@ import os
 import secrets
 
 import google.auth.transport.requests
-from google.oauth2 import id_token
-
 from fastapi import Depends, Header, HTTPException, Request
+from google.oauth2 import id_token
 
 from apps.enrichment.config import load_config
 from apps.enrichment.main import EnrichmentWorker

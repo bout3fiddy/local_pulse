@@ -39,7 +39,7 @@ class ModelServiceConfig:
     port: int
 
     @classmethod
-    def from_env(cls) -> "ModelServiceConfig":
+    def from_env(cls) -> ModelServiceConfig:
         model_name = _env_or_default("MODEL_NAME", LOCAL_DEFAULT_MODEL_NAME)
         embedding_dim = int(_env_or_default("EMBEDDING_DIM", str(LOCAL_DEFAULT_EMBEDDING_DIM)))
         similarity_threshold = float(

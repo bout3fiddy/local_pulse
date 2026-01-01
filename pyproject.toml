@@ -138,7 +138,7 @@ markers = [
 
 # Coverage configuration
 [tool.coverage.run]
-source = ["src"]
+source = ["apps"]
 omit = [
     "*/tests/*",
     "*/test_*.py",

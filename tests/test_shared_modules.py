@@ -60,7 +60,7 @@ class TestEnvironment:
             from apps.shared.environment import get_gcp_project_id
 
             get_gcp_project_id.cache_clear()
-            assert get_gcp_project_id() == "localpulse-469114"
+            assert get_gcp_project_id() == "local-dev-project"
 
 
 class TestGcpSecrets:
@@ -105,6 +105,25 @@ class TestGcpSecrets:
             clear_secret_cache()
             result = get_secret("SECRET_NAME", env_var_name="CUSTOM_NAME")
             assert result == "custom-value"
+
+    def test_get_secret_falls_back_to_gcp_in_cloud_run(self):
+        env = os.environ.copy()
+        env.pop("CLOUD_SECRET", None)
+        with patch.dict(os.environ, env, clear=True):
+            from apps.shared.gcp_secrets import clear_secret_cache, get_secret
+
+            clear_secret_cache()
+            with (
+                patch("apps.shared.gcp_secrets.is_cloud_run", return_value=True),
+                patch(
+                    "apps.shared.gcp_secrets._get_secret_from_gcp",
+                    return_value="gcp-value",
+                ) as mock_get,
+            ):
+                result = get_secret("CLOUD_SECRET")
+
+            assert result == "gcp-value"
+            mock_get.assert_called_once_with("CLOUD_SECRET")
 
 
 class TestDatabasePool:

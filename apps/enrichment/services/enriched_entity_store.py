@@ -20,9 +20,7 @@ class EnrichedEntityStore:
     def __init__(self, db_pool: asyncpg.Pool) -> None:
         self._db_pool = db_pool
 
-    async def store_entities(
-        self, poster_id: str, enriched_entities: list[dict[str, Any]]
-    ) -> None:
+    async def store_entities(self, poster_id: str, enriched_entities: list[dict[str, Any]]) -> None:
         if not enriched_entities:
             return
 

@@ -51,7 +51,8 @@ function Landing() {
   const [prefetchedInitialDetails, setPrefetchedInitialDetails] = createSignal(false);
   const [prefetchedExpansionChunk, setPrefetchedExpansionChunk] = createSignal(false);
 
-  const cachedEvents = readEventListCache();
+  const isBrowser = typeof window !== 'undefined';
+  const cachedEvents = isBrowser ? readEventListCache() : null;
 
   const [eventsData, { refetch }] = createResource(
     async (): Promise<EventsResponse> => {
@@ -106,6 +107,10 @@ function Landing() {
   });
 
   createEffect(() => {
+    if (!isBrowser) {
+      return;
+    }
+
     if (prefetchedInitialDetails()) {
       return;
     }
@@ -135,6 +140,10 @@ function Landing() {
   });
 
   createEffect(() => {
+    if (!isBrowser) {
+      return;
+    }
+
     if (prefetchedExpansionChunk()) {
       return;
     }

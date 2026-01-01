@@ -184,3 +184,4 @@ docs/
 scripts/codebase_maintenance
 scripts/sandbox
 *.png
+.uv_cache/

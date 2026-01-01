@@ -23,6 +23,7 @@ DEFAULT_POOL_MAX_SIZE = 5
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_APPLICATION_NAME = "local_pulse_model_service"
 
+
 class SimilarityRepository:
     """Repository for pgvector similarity search operations."""
 

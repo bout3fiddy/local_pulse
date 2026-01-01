@@ -92,6 +92,7 @@ class EntityEnrichmentRunner:
                     "social_media": enriched_data.get("social_media", {}),
                     "google_places": enriched_data.get("google_places", {}),
                     "search_query": entity.get("search_query", entity_name),
+                    "from_cache": enriched_data["from_cache"],
                 }
             )
 

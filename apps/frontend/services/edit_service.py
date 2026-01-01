@@ -125,9 +125,7 @@ async def apply_update_request(
             )
 
     if payload.performers_add:
-        performer_names = await _process_performers_add(
-            conn, poster_id, payload.performers_add
-        )
+        performer_names = await _process_performers_add(conn, poster_id, payload.performers_add)
         if performer_names:
             await EventRepository.update_performers_array(
                 conn,
@@ -151,7 +149,11 @@ async def apply_update_request(
             event_id=payload.event_id if payload.event_id is not None else NOT_PROVIDED,
         )
 
-    if payload.event_type is not None or payload.genres is not None or payload.art_styles is not None:
+    if (
+        payload.event_type is not None
+        or payload.genres is not None
+        or payload.art_styles is not None
+    ):
         await _update_vision_context(conn, poster_id, payload)
 
 
