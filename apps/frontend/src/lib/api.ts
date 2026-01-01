@@ -194,6 +194,7 @@ export const api = {
 
 export {
   fetchEvents,
+  searchEvents,
   fetchEventDetail,
   fetchFilterOptions,
   checkCanEdit,

@@ -7,6 +7,26 @@ export async function fetchEvents(query: EventsQuery = {}): Promise<EventsRespon
   return api.get<EventsResponse>(`/events${queryString}`);
 }
 
+export interface SearchEventsRequest {
+  query: string;
+  limit?: number;
+}
+
+export async function searchEvents(
+  request: SearchEventsRequest,
+  token: string
+): Promise<EventsResponse> {
+  return api.post<EventsResponse>(
+    '/events/search',
+    request,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+}
+
 export async function fetchEventDetail(posterId: string): Promise<EventDetail | null> {
   return api.get<EventDetail>(`/events/${posterId}`);
 }

@@ -6,7 +6,8 @@ Database access layer.
 
 import json
 import logging
-from typing import Any
+from datetime import datetime
+from typing import Any, TypedDict
 
 import asyncpg
 
@@ -40,6 +41,7 @@ settings = get_settings()
 # but are still valid enriched entities (e.g., DJ MaHerrie, DJ Imadiddin)
 CONFIDENCE_THRESHOLD = 0.70
 POSTER_LOOKUP_LIMIT = 1
+TEXT_SEARCH_CONFIG = "english"
 POSTER_DELETE_QUERIES = (
     "DELETE FROM event_likes WHERE poster_id = $1",
     "DELETE FROM events WHERE poster_id = $1",
@@ -197,6 +199,124 @@ def _extract_atmosphere_tags(search_blob: dict[str, Any]) -> list[str]:
     if atmosphere_tags:
         return list(dict.fromkeys(atmosphere_tags))
     return _get_search_blob_list(search_blob, "tags")
+
+
+class SearchBlobFields(TypedDict):
+    title: str | None
+    venue_name: str | None
+    venue_city: str | None
+    performers: list[str] | None
+    genre_tags: list[str]
+    event_type: str | None
+    atmosphere_tags: list[str]
+    is_recurring: bool
+    recurrence_pattern: str | None
+    is_multi_day: bool
+
+
+def _extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
+    """Extract normalized fields from search_blob."""
+    performers = search_blob.get("artists", [])
+    return {
+        "title": search_blob.get("title"),
+        "venue_name": search_blob.get("venue_name"),
+        "venue_city": search_blob.get("venue_city"),
+        "performers": performers if performers else None,
+        "genre_tags": _get_search_blob_list(search_blob, "genre_tags"),
+        "event_type": _extract_event_type(search_blob),
+        "atmosphere_tags": _extract_atmosphere_tags(search_blob),
+        "is_recurring": search_blob.get("is_recurring", False),
+        "recurrence_pattern": search_blob.get("recurrence_pattern"),
+        "is_multi_day": search_blob.get("is_multi_day", False),
+    }
+
+
+def _parse_event_datetime(search_blob: dict[str, Any]) -> datetime | None:
+    """Parse event_datetime from search_blob into timezone-aware datetime."""
+    event_datetime_str = search_blob.get("event_datetime")
+    if not event_datetime_str:
+        return None
+
+    try:
+        from zoneinfo import ZoneInfo
+
+        event_datetime = datetime.fromisoformat(event_datetime_str.replace("Z", "+00:00"))
+        if event_datetime.tzinfo is None:
+            event_datetime = event_datetime.replace(tzinfo=ZoneInfo("UTC"))
+        return event_datetime.astimezone(ZoneInfo("Europe/Amsterdam"))
+    except (ValueError, TypeError) as e:
+        logger.debug(f"Could not parse event_datetime '{event_datetime_str}': {e}")
+        return None
+
+
+def _parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
+    """Parse event_datetimes array from search_blob into timezone-aware datetimes."""
+    event_datetimes_raw = search_blob.get("event_datetimes", [])
+    if not event_datetimes_raw:
+        return None
+
+    from zoneinfo import ZoneInfo
+
+    converted_datetimes = []
+    for date_str in event_datetimes_raw:
+        if not date_str:
+            continue
+        try:
+            dt_value = datetime.fromisoformat(date_str)
+            if hasattr(dt_value, "tzinfo") and dt_value.tzinfo is None:
+                dt_value = dt_value.replace(tzinfo=ZoneInfo("UTC"))
+            if hasattr(dt_value, "astimezone"):
+                dt_value = dt_value.astimezone(ZoneInfo("Europe/Amsterdam"))
+            converted_datetimes.append(dt_value)
+        except (ValueError, TypeError):
+            continue
+
+    if not converted_datetimes:
+        return None
+
+    deduped_datetimes = _deduplicate_datetimes_by_date(converted_datetimes)
+    return sorted(deduped_datetimes) if deduped_datetimes else None
+
+
+def _build_event_summary(
+    *,
+    poster_id: str,
+    poster_url: str,
+    fields: SearchBlobFields,
+    event_datetime: datetime | None,
+    event_datetimes: list[datetime] | None,
+    location: str | None,
+    overall_theme: str | None,
+    atmosphere: str | None,
+    is_rejected: bool,
+    rejection_reason: str | None,
+    rejection_details: str | None,
+) -> EventSummary:
+    """Build EventSummary object from extracted search_blob fields."""
+    return EventSummary(
+        poster_id=poster_id,
+        title=fields["title"] or "Event",
+        schedule=None,  # Not stored in search_blob
+        event_datetime=event_datetime,
+        event_datetimes=event_datetimes,
+        location=location,
+        venue_name=fields["venue_name"],
+        venue_city=fields["venue_city"],
+        performers=fields["performers"],
+        overall_theme=overall_theme,
+        atmosphere=atmosphere,
+        atmosphere_tags=fields["atmosphere_tags"] or None,
+        event_type=fields["event_type"],
+        poster_url=poster_url,
+        is_recurring=fields["is_recurring"],
+        recurrence_pattern=fields["recurrence_pattern"],
+        is_multi_day=fields["is_multi_day"],
+        is_series_instance=False,  # Not tracked in search_blob yet
+        series_name=None,  # Not tracked in search_blob yet
+        is_rejected=is_rejected,
+        rejection_reason=rejection_reason,
+        rejection_details=rejection_details,
+    )
 
 
 def _recurring_matches_bucket(recurrence_pattern: str | None, date_bucket: str) -> bool:
@@ -604,17 +724,17 @@ class Database:
 
                 poster_url = self.get_poster_url(row["file_path"])
 
-                # Extract fields from search_blob
-                title = search_blob.get("title")
+                fields = _extract_search_blob_fields(search_blob)
+                title = fields["title"]
                 if not title:
                     continue  # Skip posters without a title
 
-                venue_name = search_blob.get("venue_name")
-                venue_city = search_blob.get("venue_city")
-                performers = search_blob.get("artists", [])
-                genre_tags = _get_search_blob_list(search_blob, "genre_tags")
-                event_type_value = _extract_event_type(search_blob)
-                atmosphere_tags = _extract_atmosphere_tags(search_blob)
+                venue_name = fields["venue_name"]
+                venue_city = fields["venue_city"]
+                genre_tags = fields["genre_tags"]
+                event_type_value = fields["event_type"]
+                is_recurring = fields["is_recurring"]
+                recurrence_pattern = fields["recurrence_pattern"]
 
                 # Apply filters (case-insensitive matching)
                 # Filter by city
@@ -642,57 +762,8 @@ class Database:
                     if not any(req_genre in genre_tags_lower for req_genre in requested_genres):
                         continue
 
-                # Parse event_datetime from search_blob
-                from zoneinfo import ZoneInfo
-
-                event_datetime = None
-                event_datetime_str = search_blob.get("event_datetime")
-                if event_datetime_str:
-                    try:
-                        from datetime import datetime as dt_module
-
-                        # Parse ISO format datetime
-                        event_datetime = dt_module.fromisoformat(
-                            event_datetime_str.replace("Z", "+00:00")
-                        )
-                        if event_datetime.tzinfo is None:
-                            event_datetime = event_datetime.replace(tzinfo=ZoneInfo("UTC"))
-                        event_datetime = event_datetime.astimezone(ZoneInfo("Europe/Amsterdam"))
-                    except (ValueError, TypeError) as e:
-                        logger.debug(f"Could not parse event_datetime '{event_datetime_str}': {e}")
-
-                # Parse event_datetimes array (for multi-day events)
-                event_datetimes = None
-                event_datetimes_raw = search_blob.get("event_datetimes", [])
-                if event_datetimes_raw:
-                    from datetime import datetime as dt_module
-
-                    converted_datetimes = []
-                    for date_str in event_datetimes_raw:
-                        if date_str:
-                            try:
-                                # Parse date string (YYYY-MM-DD format)
-                                dt = dt_module.fromisoformat(date_str)
-                                if hasattr(dt, "tzinfo") and dt.tzinfo is None:
-                                    dt = dt.replace(tzinfo=ZoneInfo("UTC"))
-                                if hasattr(dt, "astimezone"):
-                                    dt = dt.astimezone(ZoneInfo("Europe/Amsterdam"))
-                                converted_datetimes.append(dt)
-                            except (ValueError, TypeError):
-                                continue
-                    # Deduplicate by date
-                    event_datetimes = (
-                        _deduplicate_datetimes_by_date(converted_datetimes)
-                        if converted_datetimes
-                        else None
-                    )
-                    if event_datetimes:
-                        event_datetimes = sorted(event_datetimes)
-
-                # Get recurring event fields from search_blob
-                is_recurring = search_blob.get("is_recurring", False)
-                recurrence_pattern = search_blob.get("recurrence_pattern")
-                is_multi_day = search_blob.get("is_multi_day", False)
+                event_datetime = _parse_event_datetime(search_blob)
+                event_datetimes = _parse_event_datetimes(search_blob)
 
                 # Get rejection info from vision_analysis
                 is_safe = row.get("is_safe", True)
@@ -716,6 +787,7 @@ class Database:
                     else:
                         # Regular date bucket filtering - check if ANY date matches
                         from datetime import datetime, timedelta
+                        from zoneinfo import ZoneInfo
 
                         now = datetime.now(ZoneInfo("Europe/Amsterdam"))
                         today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -761,28 +833,16 @@ class Database:
                         if not matches_bucket:
                             continue
 
-                # Build EventSummary from search_blob
                 events.append(
-                    EventSummary(
+                    _build_event_summary(
                         poster_id=str(row["poster_id"]),
-                        title=title,
-                        schedule=None,  # Not stored in search_blob
+                        poster_url=poster_url,
+                        fields=fields,
                         event_datetime=event_datetime,
                         event_datetimes=event_datetimes,
                         location=search_blob.get("venue_address"),
-                        venue_name=venue_name,
-                        venue_city=venue_city,
-                        performers=performers if performers else None,
                         overall_theme=row.get("overall_theme"),
                         atmosphere=row.get("atmosphere"),
-                        atmosphere_tags=atmosphere_tags or None,
-                        event_type=event_type_value,
-                        poster_url=poster_url,
-                        is_recurring=is_recurring,
-                        recurrence_pattern=recurrence_pattern,
-                        is_multi_day=is_multi_day,
-                        is_series_instance=False,  # Not tracked in search_blob yet
-                        series_name=None,  # Not tracked in search_blob yet
                         is_rejected=is_rejected,
                         rejection_reason=rejection_reason,
                         rejection_details=rejection_details,
@@ -796,6 +856,100 @@ class Database:
             logger.info(
                 f"📋 Loaded {len(events)} events from search_blob (filters: city={city}, event_type={event_type}, genre={genre}, venue={venue}, date_bucket={date_bucket})"
             )
+            return events
+
+    async def search_events(self, query: str, limit: int) -> list[EventSummary]:
+        """
+        Search events using full-text search on search_blob.full_text.
+
+        @type query: str
+        @param query: User search query (validated upstream)
+
+        @type limit: int
+        @param limit: Maximum number of results to return
+
+        @rtype: list[EventSummary]
+        @return: List of event summaries ranked by relevance
+        """
+        if self._visual_test_mode:
+            mock_events = self._get_mock_events()
+            logger.info(f"🧪 VISUAL_TEST_MODE: Returning {len(mock_events)} mock events")
+            return mock_events[:limit]
+
+        async with self.pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT
+                    p.poster_id,
+                    p.file_path,
+                    p.overall_theme,
+                    p.atmosphere,
+                    p.search_blob,
+                    v.is_safe,
+                    v.rejection_reason,
+                    v.rejection_details,
+                    ts_rank(
+                        to_tsvector($1::regconfig, p.search_blob->>'full_text'),
+                        websearch_to_tsquery($1::regconfig, $2)
+                    ) AS rank
+                FROM posters p
+                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+                WHERE p.status = 'compiled'
+                    AND p.search_blob IS NOT NULL
+                    AND p.search_blob->>'full_text' IS NOT NULL
+                    AND (v.is_safe IS NULL OR v.is_safe = true)
+                    AND to_tsvector($1::regconfig, p.search_blob->>'full_text')
+                        @@ websearch_to_tsquery($1::regconfig, $2)
+                ORDER BY rank DESC, p.enriched_at DESC NULLS LAST
+                LIMIT $3
+            """,
+                TEXT_SEARCH_CONFIG,
+                query,
+                limit,
+            )
+
+            events: list[EventSummary] = []
+            for row in rows:
+                search_blob = row.get("search_blob")
+                if not search_blob:
+                    continue
+
+                if isinstance(search_blob, str):
+                    search_blob = self._parse_json(search_blob)
+                if not search_blob:
+                    continue
+
+                poster_url = self.get_poster_url(row["file_path"])
+                fields = _extract_search_blob_fields(search_blob)
+                title = fields["title"]
+                if not title:
+                    continue
+
+                event_datetime = _parse_event_datetime(search_blob)
+                event_datetimes = _parse_event_datetimes(search_blob)
+
+                is_safe = row.get("is_safe", True)
+                is_rejected = not is_safe if is_safe is not None else False
+                rejection_reason = row.get("rejection_reason")
+                rejection_details = row.get("rejection_details")
+
+                events.append(
+                    _build_event_summary(
+                        poster_id=str(row["poster_id"]),
+                        poster_url=poster_url,
+                        fields=fields,
+                        event_datetime=event_datetime,
+                        event_datetimes=event_datetimes,
+                        location=search_blob.get("venue_address"),
+                        overall_theme=row.get("overall_theme"),
+                        atmosphere=row.get("atmosphere"),
+                        is_rejected=is_rejected,
+                        rejection_reason=rejection_reason,
+                        rejection_details=rejection_details,
+                    )
+                )
+
+            logger.info(f"🔎 Search returned {len(events)} events for query '{query}'")
             return events
 
     def _get_mock_event_detail(self, poster_id: str) -> EventDetail:

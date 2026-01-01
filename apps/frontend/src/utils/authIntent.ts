@@ -1,8 +1,9 @@
 const AUTH_INTENT_STORAGE_KEY = 'localpulse.auth-intent';
 const AUTH_INTENT_UPLOAD = 'upload';
+const AUTH_INTENT_SEARCH = 'search';
 const STORAGE_TEST_KEY = `${AUTH_INTENT_STORAGE_KEY}.storage-test`;
 
-export type AuthIntent = typeof AUTH_INTENT_UPLOAD;
+export type AuthIntent = typeof AUTH_INTENT_UPLOAD | typeof AUTH_INTENT_SEARCH;
 
 function storageAvailable(): boolean {
   if (typeof localStorage === 'undefined') {

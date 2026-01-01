@@ -14,14 +14,14 @@ interface PosterGridProps {
 /**
  * Responsive grid layout for poster cards.
  *
- * Uses CSS Grid with auto-fill and minmax for responsive columns.
+ * Uses CSS columns for a masonry-style layout with variable heights.
  * Shows skeleton cards while loading.
  */
 function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
 
   return (
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-0 w-full">
+    <div class="poster-masonry">
       <Show
         when={!props.loading}
         fallback={
@@ -31,7 +31,11 @@ function PosterGrid(props: PosterGridProps) {
         }
       >
         <For each={props.events}>
-          {(event) => <PosterCard event={event} onClick={props.onEventClick} />}
+          {(event) => (
+            <div class="poster-card-wrapper">
+              <PosterCard event={event} onClick={props.onEventClick} />
+            </div>
+          )}
         </For>
       </Show>
     </div>
