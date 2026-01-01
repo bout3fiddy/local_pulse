@@ -138,7 +138,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
           </Button>
         </div>
 
-        <h3 class="featured-card-title">{props.event.title}</h3>
+        <h3 class="featured-card-title event-title-display">{props.event.title}</h3>
 
         <div class="featured-card-description">
           <Show
