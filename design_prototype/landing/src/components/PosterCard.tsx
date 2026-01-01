@@ -1,12 +1,21 @@
 import { createSignal } from 'solid-js';
 import type { EventData } from '../data';
+import { handleImageError } from '../utils/imageFallback';
 
 interface PosterCardProps {
   event: EventData;
 }
 
+const POSTER_RATIOS: Record<NonNullable<EventData['posterSize']>, string> = {
+  tall: '2 / 3',
+  square: '1 / 1',
+  wide: '3 / 2',
+  panorama: '16 / 9',
+};
+
 export default function PosterCard(props: PosterCardProps) {
   const [liked, setLiked] = createSignal(false);
+  const posterRatio = () => POSTER_RATIOS[props.event.posterSize ?? 'tall'];
 
   const toggleLike = (e: MouseEvent) => {
     e.stopPropagation();
@@ -14,13 +23,14 @@ export default function PosterCard(props: PosterCardProps) {
   };
 
   return (
-    <article class="group bg-bg-card rounded-[--radius-md] overflow-hidden shadow-[--shadow-card] border border-border-subtle hover:shadow-[--shadow-hover] hover:border-border hover:-translate-y-1 transition-all duration-300 cursor-pointer">
-      <div class="relative aspect-poster overflow-hidden bg-bg-subtle">
+    <article class="group bg-bg-card rounded-[--radius-md] overflow-hidden shadow-[--shadow-card] border border-border-subtle hover:shadow-[--shadow-hover] hover:border-border transition-shadow duration-300 cursor-pointer">
+      <div class="relative overflow-hidden bg-bg-subtle" style={{ 'aspect-ratio': posterRatio() }}>
         <img
           src={props.event.image}
           alt={props.event.title}
           class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
           loading="lazy"
+          onError={handleImageError}
         />
 
         <button
