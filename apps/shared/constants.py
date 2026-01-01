@@ -17,9 +17,16 @@ def _env_or_local_default(name: str, default: str) -> str:
 # Site Configuration
 SITE_URL = _env_or_local_default("SITE_URL", "http://localhost:8000")
 INGESTION_API_URL = _env_or_local_default("INGESTION_API_URL", "http://localhost:8001")
-DEFAULT_REGION = _env_or_local_default("DEFAULT_REGION", "NL")
+# DEFAULT_REGION is intentionally optional - prefer inferring from location data
+# Set via DEFAULT_REGION env var if you need a fallback for your deployment
+DEFAULT_REGION: str | None = os.getenv("DEFAULT_REGION")
 DEFAULT_GCP_TOPIC = "poster-enrichment"
 DEFAULT_EMBEDDING_MODEL = _env_or_local_default("DEFAULT_EMBEDDING_MODEL", "mobilenet_v3_large")
+
+# Timezone Configuration
+# Default timezone for date/time operations. UTC is the neutral international default.
+# Set via DEFAULT_TIMEZONE env var if you need a specific timezone for your deployment.
+DEFAULT_TZ = os.getenv("DEFAULT_TIMEZONE", "UTC")
 
 # External Service Base URLs
 SPOTIFY_WEB_BASE = os.getenv("SPOTIFY_WEB_BASE_URL", "https://open.spotify.com")

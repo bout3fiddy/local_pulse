@@ -7,7 +7,13 @@ from datetime import datetime
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
+from apps.shared.constants import DEFAULT_TZ as DEFAULT_TZ_NAME
+from apps.shared.locale_data import get_weekday_number
+
 logger = logging.getLogger(__name__)
+
+# Use configured default timezone from shared constants
+DEFAULT_TZ = ZoneInfo(DEFAULT_TZ_NAME)
 
 
 def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
@@ -124,7 +130,9 @@ def parse_event_datetime(search_blob: dict[str, Any]) -> datetime | None:
         event_datetime = datetime.fromisoformat(event_datetime_str.replace("Z", "+00:00"))
         if event_datetime.tzinfo is None:
             event_datetime = event_datetime.replace(tzinfo=ZoneInfo("UTC"))
-        return event_datetime.astimezone(ZoneInfo("Europe/Amsterdam"))
+        # Convert to default timezone for display
+        # In production, this should ideally use the event's local timezone
+        return event_datetime.astimezone(DEFAULT_TZ)
     except (ValueError, TypeError) as exc:
         logger.debug("Could not parse event_datetime '%s': %s", event_datetime_str, exc)
         return None
@@ -144,7 +152,8 @@ def parse_event_datetimes(search_blob: dict[str, Any]) -> list[datetime] | None:
             if hasattr(dt_value, "tzinfo") and dt_value.tzinfo is None:
                 dt_value = dt_value.replace(tzinfo=ZoneInfo("UTC"))
             if hasattr(dt_value, "astimezone"):
-                dt_value = dt_value.astimezone(ZoneInfo("Europe/Amsterdam"))
+                # Convert to default timezone for display
+                dt_value = dt_value.astimezone(DEFAULT_TZ)
             converted_datetimes.append(dt_value)
         except (ValueError, TypeError):
             continue
@@ -161,44 +170,36 @@ def recurring_matches_bucket(
     date_bucket: str,
     reference_time: datetime | None = None,
 ) -> bool:
+    """
+    Check if a recurring event pattern matches a date bucket.
+
+    Supports weekday names in multiple languages via locale_data.
+    """
     if not recurrence_pattern:
         return False
 
     if reference_time is None:
-        reference_time = datetime.now(ZoneInfo("Europe/Amsterdam"))
+        reference_time = datetime.now(DEFAULT_TZ)
     today_weekday = reference_time.weekday()
 
     pattern_lower = recurrence_pattern.lower()
 
     if date_bucket == "today":
-        weekday_names = {
-            "monday": 0,
-            "tuesday": 1,
-            "wednesday": 2,
-            "thursday": 3,
-            "friday": 4,
-            "saturday": 5,
-            "sunday": 6,
-        }
-        for day_name, day_num in weekday_names.items():
-            if day_name in pattern_lower and today_weekday == day_num:
+        # Check each word in the pattern for weekday names (multilingual)
+        for word in pattern_lower.split():
+            weekday_num = get_weekday_number(word)
+            if weekday_num is not None and weekday_num == today_weekday:
                 return True
         if "weekly" in pattern_lower:
             return True
     elif date_bucket in {"this_week", "next_week"}:
-        if "weekly" in pattern_lower or any(
-            day in pattern_lower
-            for day in [
-                "monday",
-                "tuesday",
-                "wednesday",
-                "thursday",
-                "friday",
-                "saturday",
-                "sunday",
-            ]
-        ):
+        # Any weekday mention or "weekly" matches week buckets
+        if "weekly" in pattern_lower:
             return True
+        # Check for any weekday name in the pattern
+        for word in pattern_lower.split():
+            if get_weekday_number(word) is not None:
+                return True
 
     return False
 

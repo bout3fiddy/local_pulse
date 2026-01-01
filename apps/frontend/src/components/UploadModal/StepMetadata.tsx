@@ -304,7 +304,7 @@ function StepMetadata(props: StepMetadataProps) {
             markDirty();
             props.onUpdate({ locationHint: (e.target as HTMLInputElement).value });
           }}
-          placeholder="Amsterdam, NL"
+          placeholder="City, Country"
           hint="City or neighborhood to help find the venue"
         />
 
