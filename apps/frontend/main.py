@@ -6,13 +6,16 @@ Local Pulse Frontend Web Application.
 
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response
 
 from apps.frontend.api import edit_routes
 from apps.frontend.config import (
@@ -22,7 +25,6 @@ from apps.frontend.config import (
     get_supabase_browser_url,
 )
 from apps.frontend.database import db
-from apps.frontend.services.event_service import sort_events_by_recency
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
     event_summary_to_dict,
@@ -48,7 +50,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
               Referrer-Policy headers to all responses.
     """
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         """
         Process request and add security headers to response.
 
@@ -157,7 +163,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.get("/api/posters/{poster_path:path}")
-async def get_local_poster(poster_path: str):
+async def get_local_poster(poster_path: str) -> FileResponse:
     """
     Serve locally stored poster images during development.
 
@@ -184,7 +190,7 @@ async def get_local_poster(poster_path: str):
 
 
 @app.on_event("startup")
-async def startup_event():
+async def startup_event() -> None:
     """
     Initialize database connection on startup.
 
@@ -208,7 +214,7 @@ async def startup_event():
 
 
 @app.on_event("shutdown")
-async def shutdown_event():
+async def shutdown_event() -> None:
     """Close database connection on shutdown."""
     logger.info("🛑 Shutting down...")
     await db.disconnect()
@@ -229,7 +235,7 @@ class BatchEventsRequest(BaseModel):
 
 
 @app.post("/api/events/batch")
-async def get_events_batch(request: BatchEventsRequest):
+async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     """
     Batch fetch event details for multiple posters.
 
@@ -316,15 +322,13 @@ async def get_events_batch(request: BatchEventsRequest):
 
 
 @app.get("/favicon.ico")
-async def favicon():
+async def favicon() -> Response:
     """
     Favicon endpoint - returns 204 No Content to suppress 404 errors.
 
     @rtype: Response
     @return: 204 No Content response
     """
-    from fastapi.responses import Response
-
     return Response(status_code=204)
 
 
@@ -334,7 +338,7 @@ async def favicon():
 
 
 @app.get("/api/auth/config")
-async def get_auth_config():
+async def get_auth_config() -> dict[str, Any]:
     """
     Get authentication configuration for frontend.
 
@@ -356,7 +360,7 @@ async def get_auth_config():
 
 
 @app.get("/api/users/me")
-async def get_current_user_profile(user: dict = Depends(get_current_user)):  # noqa: B008
+async def get_current_user_profile(user: dict = Depends(get_current_user)) -> dict[str, Any]:  # noqa: B008
     """
     Get current user's profile.
 
@@ -382,7 +386,7 @@ async def get_current_user_profile(user: dict = Depends(get_current_user)):  # n
 async def get_draft_image_url(
     draft_id: UUID,
     user: dict = Depends(get_current_user),  # noqa: B008
-):
+) -> dict[str, Any]:
     """
     Get a signed URL for a user's draft image.
 
@@ -440,7 +444,9 @@ async def get_draft_image_url(
 
 
 @app.get("/api/events/{poster_id}/like")
-async def check_like(poster_id: str, user: dict = Depends(get_optional_user)):  # noqa: B008
+async def check_like(
+    poster_id: str, user: dict = Depends(get_optional_user)  # noqa: B008
+) -> dict[str, Any]:
     """
     Check if current user has liked an event.
 
@@ -463,7 +469,9 @@ async def check_like(poster_id: str, user: dict = Depends(get_optional_user)):  
 
 
 @app.post("/api/events/{poster_id}/like")
-async def toggle_like(poster_id: str, user: dict = Depends(get_current_user)):  # noqa: B008
+async def toggle_like(
+    poster_id: str, user: dict = Depends(get_current_user)  # noqa: B008
+) -> dict[str, Any]:
     """
     Toggle like on an event (like if not liked, unlike if already liked).
 
@@ -487,7 +495,9 @@ async def toggle_like(poster_id: str, user: dict = Depends(get_current_user)):  
 
 
 @app.delete("/api/events/{poster_id}/like")
-async def remove_like(poster_id: str, user: dict = Depends(get_current_user)):  # noqa: B008
+async def remove_like(
+    poster_id: str, user: dict = Depends(get_current_user)  # noqa: B008
+) -> dict[str, Any]:
     """
     Remove like from an event.
 
@@ -551,7 +561,7 @@ async def get_spa_events(
     date_bucket: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
-):
+) -> JSONResponse:
     """
     Get paginated events for SPA landing page.
 
@@ -583,12 +593,10 @@ async def get_spa_events(
     @return: JSON with events array, total count, and has_more flag
     """
     try:
-        # Fetch ALL matching events (no DB limit) because we need to sort in Python
-        # before pagination. The DB orders by event_datetime DESC, but we need
-        # upcoming events first (ASC) then past events (DESC). Applying a DB limit
-        # before Python sorting would return incorrect results for non-first pages.
+        # Fetch limit + 1 to detect pagination without full-table scans.
         events = await db.get_all_events(
-            limit=10000,  # High limit to get all matching events
+            limit=limit + 1,
+            offset=offset,
             city=city,
             event_type=event_type,
             genre=genre,
@@ -596,17 +604,9 @@ async def get_spa_events(
             date_bucket=date_bucket,
         )
 
-        # Sort events: upcoming first (ascending), then past (descending)
-        events = sort_events_by_recency(events)
-
-        # Now paginate the correctly sorted list
-        page_events = events[offset : offset + limit + 1]
-
-        # Check if there are more events beyond this page
-        has_more = len(page_events) > limit
+        has_more = len(events) > limit
         if has_more:
-            page_events = page_events[:limit]
-        events = page_events
+            events = events[:limit]
 
         events_json = [event_summary_to_dict(event) for event in events]
 
@@ -640,7 +640,7 @@ async def get_spa_events(
 async def search_spa_events(
     request: SearchEventsRequest,
     _user: dict = Depends(get_current_user),  # noqa: B008
-):
+) -> JSONResponse:
     """
     Search events for SPA landing page.
 
@@ -666,7 +666,7 @@ async def search_spa_events(
 
 
 @app.get("/api/events/{poster_id}")
-async def get_spa_event_detail(poster_id: str):
+async def get_spa_event_detail(poster_id: str) -> JSONResponse:
     """
     Get detailed event info for SPA event detail page.
 
@@ -819,7 +819,7 @@ async def get_spa_event_detail(poster_id: str):
 
 
 @app.get("/api/filters")
-async def get_spa_filter_options():
+async def get_spa_filter_options() -> JSONResponse:
     """
     Get available filter options for the SPA.
 
@@ -853,7 +853,7 @@ app.include_router(edit_routes.router)
 
 
 @app.get("/health")
-async def health_check():
+async def health_check() -> JSONResponse:
     """
     Health check endpoint.
 

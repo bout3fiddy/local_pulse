@@ -66,7 +66,7 @@ class VisionProcessor:
         self,
         image_ingestor: ImageIngestor,
         response_parser: ResponseParser | None = None,
-    ):
+    ) -> None:
         """
         Initialize vision processor with injected dependencies.
 

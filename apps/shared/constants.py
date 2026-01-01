@@ -2,8 +2,29 @@
 
 import os
 
+from apps.shared.environment import is_cloud_run
+
+def _env_or_local_default(name: str, default: str) -> str:
+    value = os.getenv(name)
+    if value:
+        return value
+    if is_cloud_run():
+        raise RuntimeError(f"{name} must be set in Cloud Run")
+    return default
+
+
 # Site Configuration
-SITE_URL = os.getenv("SITE_URL", "https://www.localpulse.nl")
+SITE_URL = _env_or_local_default("SITE_URL", "http://localhost:8000")
+INGESTION_API_URL = _env_or_local_default("INGESTION_API_URL", "http://localhost:8001")
+DEFAULT_REGION = _env_or_local_default("DEFAULT_REGION", "NL")
+DEFAULT_GCP_TOPIC = "poster-enrichment"
+DEFAULT_EMBEDDING_MODEL = _env_or_local_default("DEFAULT_EMBEDDING_MODEL", "mobilenet_v3_large")
+
+# External Service Base URLs
+SPOTIFY_WEB_BASE = os.getenv("SPOTIFY_WEB_BASE_URL", "https://open.spotify.com")
+SPOTIFY_EMBED_BASE = os.getenv("SPOTIFY_EMBED_BASE_URL", "https://open.spotify.com/embed")
+GOOGLE_MAPS_BASE = os.getenv("GOOGLE_MAPS_BASE_URL", "https://maps.google.com/maps")
+GOOGLE_MAPS_API_BASE = os.getenv("GOOGLE_MAPS_API_BASE_URL", "https://maps.googleapis.com/maps/api")
 
 # HTTP Status Codes
 HTTP_OK = 200

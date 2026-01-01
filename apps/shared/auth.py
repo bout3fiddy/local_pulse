@@ -4,6 +4,11 @@ import logging
 from typing import Any
 
 from fastapi import Header, HTTPException
+from google.auth import default
+from google.auth.transport.requests import Request
+from google.oauth2 import id_token
+
+from apps.shared.supabase_client import get_supabase_client
 
 logger = logging.getLogger(__name__)
 
@@ -19,12 +24,8 @@ def get_gcp_identity_token(audience: str) -> str | None:
     @return: Identity token or None if not in Cloud Run
     """
     try:
-        import google.auth.transport.requests
-        from google.auth import default
-        from google.oauth2 import id_token
-
-        credentials, _ = default()
-        request = google.auth.transport.requests.Request()
+        default()
+        request = Request()
 
         token = id_token.fetch_id_token(request, audience)
         return token
@@ -58,8 +59,6 @@ async def get_current_user(
     token = authorization[7:]  # Remove "Bearer "
 
     try:
-        from apps.shared.supabase_client import get_supabase_client
-
         supabase = get_supabase_client()
         response = supabase.auth.get_user(token)
 

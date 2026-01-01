@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Constants
 PROMPT_VERSION = "stage2_pre_enrichment_v2"
+MAX_EVENT_TYPES = 200
 
 
 @dataclass
@@ -51,7 +52,7 @@ class VisionResultStorage:
     in both successful and rejection cases.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool):
+    def __init__(self, db_pool: asyncpg.Pool) -> None:
         """
         Initialize vision storage service.
 
@@ -232,6 +233,8 @@ class VisionResultStorage:
             FROM vision_analysis
             WHERE event_type IS NOT NULL
             ORDER BY event_type
-            """
+            LIMIT $1
+            """,
+            MAX_EVENT_TYPES,
         )
         return [row["event_type"] for row in rows]

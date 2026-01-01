@@ -1,0 +1,52 @@
+"""Event summary serializers for frontend responses."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from apps.frontend.models import EventSummary
+from apps.frontend.utils.search_blob import SearchBlobFields
+
+
+def build_event_summary(
+    *,
+    poster_id: str,
+    poster_url: str,
+    fields: SearchBlobFields,
+    event_datetime: datetime | None,
+    event_datetimes: list[datetime] | None,
+    location: str | None,
+    overall_theme: str | None,
+    atmosphere: str | None,
+    is_rejected: bool,
+    rejection_reason: str | None,
+    rejection_details: str | None,
+) -> EventSummary:
+    """Build an EventSummary object from extracted search_blob fields."""
+    return EventSummary(
+        poster_id=poster_id,
+        title=fields["title"] or "Event",
+        schedule=None,
+        event_datetime=event_datetime,
+        event_datetimes=event_datetimes,
+        location=location,
+        venue_name=fields["venue_name"],
+        venue_city=fields["venue_city"],
+        performers=fields["performers"],
+        overall_theme=overall_theme,
+        atmosphere=atmosphere,
+        atmosphere_tags=fields["atmosphere_tags"] or None,
+        event_type=fields["event_type"],
+        poster_url=poster_url,
+        is_recurring=fields["is_recurring"],
+        recurrence_pattern=fields["recurrence_pattern"],
+        is_multi_day=fields["is_multi_day"],
+        is_series_instance=False,
+        series_name=None,
+        is_rejected=is_rejected,
+        rejection_reason=rejection_reason,
+        rejection_details=rejection_details,
+    )
+
+
+__all__ = ["build_event_summary"]

@@ -5,6 +5,7 @@ Tests the Supabase Storage backend for poster file uploads
 including initialization, file operations, and error handling.
 """
 
+import logging
 import os
 import tempfile
 from unittest.mock import MagicMock, patch
@@ -424,6 +425,21 @@ class TestSupabaseStorageBackendFileExists:
         result = backend.file_exists(TEST_FILE_PATH)
 
         assert result is False
+
+    def test_file_exists_logs_on_error(self, mock_supabase_client, env_with_credentials, caplog):
+        """Test file exists logs errors when listing fails."""
+        from apps.ingestion.core.supabase_storage import SupabaseStorageBackend
+
+        with patch.dict(os.environ, env_with_credentials, clear=True):
+            backend = SupabaseStorageBackend(bucket_name=TEST_BUCKET_NAME)
+
+        mock_supabase_client.storage.from_().list.side_effect = Exception("List failed")
+
+        with caplog.at_level(logging.ERROR):
+            result = backend.file_exists(TEST_FILE_PATH)
+
+        assert result is False
+        assert "Supabase Storage list failed" in caplog.text
 
     def test_file_exists_root_directory(self, mock_supabase_client, env_with_credentials):
         """Test file exists for file at root level."""

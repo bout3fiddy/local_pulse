@@ -19,13 +19,15 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
-from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
+from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from apps.frontend.api.auth import verify_auth_token
-from apps.frontend.config import get_google_places_api_key, get_settings
+from apps.frontend.config import get_settings
 from apps.frontend.database import db
-from apps.frontend.repositories import EventRepository, PerformerRepository
-from apps.frontend.repositories.base import NOT_PROVIDED
-from apps.frontend.validators import ValidationError, validate_datetime, validate_door_time
+from apps.frontend.services.edit_service import (
+    apply_update_request,
+    validate_update_fields,
+)
+from apps.frontend.validators import ValidationError
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
@@ -85,7 +87,9 @@ class UpdatePulseScriptRequest(BaseModel):
 
 
 @router.get("/api/poster/{poster_id}/can-edit")
-async def can_edit_poster(poster_id: str, user_email: str = Depends(verify_auth_token)):
+async def can_edit_poster(
+    poster_id: str, user_email: str = Depends(verify_auth_token)
+) -> JSONResponse:
     """
     Check if user can edit this poster.
 
@@ -115,7 +119,7 @@ async def can_edit_poster(poster_id: str, user_email: str = Depends(verify_auth_
 
 
 @router.get("/api/my-posters")
-async def get_my_posters(user_email: str = Depends(verify_auth_token)):
+async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONResponse:
     """
     Get all posters uploaded by the current user.
 
@@ -195,7 +199,9 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)):
 
 
 @router.get("/api/poster/{poster_id}/status")
-async def get_poster_status(poster_id: str, user_email: str = Depends(verify_auth_token)):
+async def get_poster_status(
+    poster_id: str, user_email: str = Depends(verify_auth_token)
+) -> JSONResponse:
     """
     Get the enrichment status of a poster.
 
@@ -225,6 +231,7 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
                 LEFT JOIN events e ON p.poster_id = e.poster_id
                 LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
                 WHERE p.poster_id = $1
+                LIMIT 1
                 """,
                 poster_id,
             )
@@ -262,7 +269,9 @@ async def get_poster_status(poster_id: str, user_email: str = Depends(verify_aut
 
 
 @router.delete("/api/poster/{poster_id}")
-async def delete_poster(poster_id: UUID, user_email: str = Depends(verify_auth_token)):
+async def delete_poster(
+    poster_id: UUID, user_email: str = Depends(verify_auth_token)
+) -> JSONResponse:
     """
     Delete a published poster and related event data.
 
@@ -308,127 +317,10 @@ async def delete_poster(poster_id: UUID, user_email: str = Depends(verify_auth_t
         raise HTTPException(status_code=500, detail=f"Failed to delete poster: {str(e)}") from e
 
 
-async def lookup_and_update_venue(
-    poster_id: str, venue_name: str, venue_address: str, conn, place_id: str | None = None
-) -> dict[str, Any] | None:
-    """
-    Lookup venue using Google Places API and update entities table.
-
-    @type poster_id: str
-    @param poster_id: UUID of the poster
-
-    @type venue_name: str
-    @param venue_name: Name of the venue
-
-    @type venue_address: str
-    @param venue_address: Address of the venue
-
-    @type conn: asyncpg.Connection
-    @param conn: Database connection
-
-    @type place_id: Optional[str]
-    @param place_id: Google Places place_id if available from autocomplete
-
-    @rtype: Optional[Dict[str, Any]]
-    @return: Google Places data if found, None otherwise
-    """
-    try:
-        # Initialize Google Places extractor
-        # Use centralized function that checks env vars and falls back to GCP Secret Manager
-        api_key = get_google_places_api_key()
-
-        if not api_key:
-            logger.warning("Google Places API key not configured, skipping venue lookup")
-            return None
-
-        extractor = GooglePlacesExtractor(api_key=api_key)
-
-        # Build search query - if place_id is provided, use venue_name/address for search
-        # (The place_id will be stored from autocomplete selection)
-        query = f"{venue_name}, {venue_address}" if venue_address else venue_name
-
-        if not query.strip():
-            logger.warning("No venue query provided")
-            return None
-
-        # Search for venue
-        places = await extractor.search_places(
-            query=query,
-            max_results=1,
-            region_code="NL",  # Netherlands
-        )
-
-        if not places:
-            logger.warning(f"No Google Places results for: {query}")
-            return None
-
-        place = places[0]
-
-        # If place_id was provided from autocomplete, prefer it over search result
-        if place_id:
-            place["id"] = place_id
-
-        # Parse Google Places response into our format
-        # Use place_id from parameter if provided (from autocomplete), otherwise use search result id
-        final_place_id = place_id or place.get("id")
-
-        google_places_data = {
-            "name": place.get("displayName", {}).get("text", venue_name)
-            if isinstance(place.get("displayName"), dict)
-            else (place.get("name") or venue_name),
-            "address": place.get("formattedAddress", venue_address)
-            if place.get("formattedAddress")
-            else (place.get("address") or venue_address),
-            "rating": place.get("rating"),
-            "website": place.get("websiteUri") or place.get("website"),
-            "phone": place.get("internationalPhoneNumber")
-            or place.get("nationalPhoneNumber")
-            or place.get("phone"),
-            "google_maps_uri": place.get("googleMapsUri") or place.get("google_maps_uri"),
-            "place_id": final_place_id,
-            "addressComponents": place.get("addressComponents", [])
-            or place.get("address_components", []),
-        }
-
-        # Update or create venue entity atomically
-        # Use CTE to delete old venue entities and insert new one in single transaction
-        # Use google_places_data["name"] instead of venue_name to ensure we use the name
-        # extracted from Google Places API (which has fallback to venue_name if API doesn't return one)
-        entity_name = google_places_data["name"]
-        await conn.execute(
-            """
-            WITH deleted AS (
-                DELETE FROM entities
-                WHERE poster_id = $1
-                AND entity_type IN ('Venue', 'venue', 'VENUE')
-                RETURNING poster_id
-            )
-            INSERT INTO entities (
-                poster_id, name, entity_type, confidence,
-                google_places, enriched_at, enrichment_version
-            ) VALUES ($1, $2, $3, $4, $5, NOW(), 'v3_manual_edit')
-        """,
-            poster_id,
-            entity_name,
-            "Venue",
-            0.95,
-            json.dumps(google_places_data),
-        )
-
-        logger.info(f"✅ Updated venue entity for poster {poster_id}: {entity_name}")
-        return google_places_data
-
-    except Exception as e:
-        # Re-raise exceptions to properly abort the transaction
-        # This prevents "transaction is aborted" errors from subsequent SQL commands
-        logger.error(f"Error looking up venue: {e}", exc_info=True)
-        raise
-
-
 @router.patch("/api/poster/{poster_id}")
 async def update_poster(
     poster_id: str, request: UpdatePosterRequest, user_email: str = Depends(verify_auth_token)
-):
+) -> JSONResponse:
     """
     Update event data. Only the poster uploader can edit.
 
@@ -449,184 +341,20 @@ async def update_poster(
                 status_code=403, detail="You do not have permission to edit this poster"
             )
 
+        try:
+            event_datetime_val, door_time_val = validate_update_fields(request)
+        except ValidationError as e:
+            raise HTTPException(status_code=400, detail=e.message) from e
+
         async with db.pool.acquire() as conn, conn.transaction():
-            # Prepare validated values for event update
-            event_datetime_val = NOT_PROVIDED
-            door_time_val = NOT_PROVIDED
-
-            # Validate datetime if provided
-            if request.event_datetime is not None:
-                try:
-                    event_datetime_val = validate_datetime(request.event_datetime)
-                except ValidationError as e:
-                    raise HTTPException(status_code=400, detail=e.message) from e
-
-            # Validate door_time if provided
-            if request.door_time is not None:
-                try:
-                    door_time_val = validate_door_time(request.door_time)
-                except ValidationError as e:
-                    raise HTTPException(status_code=400, detail=e.message) from e
-
-            # Update events table using repository
-            await EventRepository.update_event(
+            await apply_update_request(
                 conn=conn,
                 poster_id=poster_id,
                 user_email=user_email,
-                event_id=request.event_id if request.event_id is not None else NOT_PROVIDED,
-                title=request.title if request.title is not None else NOT_PROVIDED,
-                description=request.description
-                if request.description is not None
-                else NOT_PROVIDED,
-                event_datetime=event_datetime_val,
-                door_time=door_time_val,
-                pricing=request.pricing if request.pricing is not None else NOT_PROVIDED,
-                is_cancelled=request.is_cancelled
-                if request.is_cancelled is not None
-                else NOT_PROVIDED,
-                is_sold_out=request.is_sold_out
-                if request.is_sold_out is not None
-                else NOT_PROVIDED,
-                is_postponed=request.is_postponed
-                if request.is_postponed is not None
-                else NOT_PROVIDED,
-                location=request.location if request.location is not None else NOT_PROVIDED,
-                event_page_url=request.event_page_url
-                if request.event_page_url is not None
-                else NOT_PROVIDED,
+                payload=request,
+                event_datetime_val=event_datetime_val,
+                door_time_val=door_time_val,
             )
-
-            # Update posters table using repository
-            if request.ticketing_url is not None:
-                await EventRepository.update_poster(
-                    conn=conn,
-                    poster_id=poster_id,
-                    user_email=user_email,
-                    ticketing_url=request.ticketing_url,
-                )
-
-            # Handle venue lookup if venue_name, venue_address, or venue_place_id provided
-            if request.venue_place_id or request.venue_name or request.venue_address:
-                venue_data = await lookup_and_update_venue(
-                    poster_id,
-                    request.venue_name or "",
-                    request.venue_address or "",
-                    conn,
-                    place_id=request.venue_place_id,
-                )
-
-                location_value = (
-                    venue_data["address"]
-                    if venue_data and venue_data.get("address")
-                    else request.venue_name
-                )
-
-                if (venue_data and venue_data.get("address")) or request.venue_name:
-                    if request.event_id is not None:
-                        event_id = request.event_id
-                        try:
-                            if isinstance(event_id, str) and event_id.isdigit():
-                                event_id = int(event_id)
-                        except (ValueError, TypeError):
-                            pass
-                        await conn.execute(
-                            "UPDATE events SET location = $1 WHERE poster_id = $2 AND event_id = $3",
-                            location_value,
-                            poster_id,
-                            event_id,
-                        )
-                    else:
-                        await conn.execute(
-                            "UPDATE events SET location = $1 WHERE poster_id = $2",
-                            location_value,
-                            poster_id,
-                        )
-
-            # Handle performers using repository
-            if request.performers_add:
-                performer_names = await _process_performers_add(
-                    conn, poster_id, request.performers_add
-                )
-
-                # Update events.performers array
-                if performer_names:
-                    await EventRepository.update_performers_array(
-                        conn,
-                        poster_id,
-                        performer_names,
-                        action="add",
-                        event_id=request.event_id if request.event_id is not None else NOT_PROVIDED,
-                    )
-
-            if request.performers_remove:
-                # Remove from entities
-                await PerformerRepository.delete_performers(
-                    conn, poster_id, request.performers_remove
-                )
-
-                # Update events.performers array
-                await EventRepository.update_performers_array(
-                    conn,
-                    poster_id,
-                    request.performers_remove,
-                    action="remove",
-                    event_id=request.event_id if request.event_id is not None else NOT_PROVIDED,
-                )
-
-            # Handle vision_context updates (event_type, genres, art_styles)
-            if (
-                request.event_type is not None
-                or request.genres is not None
-                or request.art_styles is not None
-            ):
-                # Fetch existing vision_context - only update if row exists
-                # We cannot create new vision_analysis rows without vision_model (NOT NULL constraint)
-                existing_vc = await conn.fetchrow(
-                    """
-                        SELECT vision_context FROM vision_analysis WHERE poster_id = $1
-                    """,
-                    poster_id,
-                )
-
-                if existing_vc:
-                    # Parse existing vision_context safely using database helper
-                    vc_raw = existing_vc["vision_context"]
-                    vc_data = db._parse_json(vc_raw) or {}
-
-                    # Ensure we have a dict to work with (if _parse_json returned a list)
-                    if not isinstance(vc_data, dict):
-                        logger.warning(
-                            f"vision_context for poster {poster_id} is not a dict: {type(vc_data)}"
-                        )
-                        vc_data = {}
-
-                    # Update only provided fields
-                    if request.event_type is not None:
-                        vc_data["event_type"] = request.event_type if request.event_type else None
-                    if request.genres is not None:
-                        vc_data["genre_hints"] = request.genres if request.genres else []
-                    if request.art_styles is not None:
-                        vc_data["art_style_tags"] = request.art_styles if request.art_styles else []
-
-                    # Update existing row (don't create new one - requires vision_model)
-                    await conn.execute(
-                        """
-                            UPDATE vision_analysis
-                            SET vision_context = $1::jsonb,
-                                updated_at = NOW()
-                            WHERE poster_id = $2
-                        """,
-                        json.dumps(vc_data),
-                        poster_id,
-                    )
-
-                    logger.info(f"✅ Updated vision_context for poster {poster_id}")
-                else:
-                    # No existing vision_analysis row - log warning but don't fail
-                    # Manual edits can't create vision_analysis rows without vision_model
-                    logger.warning(
-                        f"⚠️  Cannot update vision_context for poster {poster_id}: no existing vision_analysis row"
-                    )
 
         logger.info(f"✅ Updated poster {poster_id} by {user_email}")
         return JSONResponse(content={"status": "success", "poster_id": poster_id})
@@ -638,81 +366,12 @@ async def update_poster(
         raise HTTPException(status_code=500, detail=f"Failed to update poster: {str(e)}") from e
 
 
-async def _process_performers_add(
-    conn, poster_id: str, performers: list[dict[str, Any] | str]
-) -> list[str]:
-    """
-    Process performer additions - handles both dict and string formats.
-
-    @type conn: asyncpg.Connection
-    @param conn: Database connection
-
-    @type poster_id: str
-    @param poster_id: UUID of the poster
-
-    @type performers: List[Union[Dict[str, Any], str]]
-    @param performers: List of performers (dicts with rich data or simple name strings)
-
-    @rtype: List[str]
-    @return: List of performer names that were processed
-    """
-    performer_names = []
-
-    for performer in performers:
-        if isinstance(performer, dict):
-            # Rich performer data
-            name = performer.get("name", "").strip()
-            if not name:
-                continue
-
-            entity_id = performer.get("entity_id")
-
-            if entity_id:
-                # Update existing performer (preserves data not in request)
-                success = await PerformerRepository.update_performer(
-                    conn=conn,
-                    entity_id=entity_id,
-                    poster_id=poster_id,
-                    performer_data=performer,
-                    preserve_missing=True,
-                )
-                if success:
-                    performer_names.append(name)
-            else:
-                # Insert new performer (uses COALESCE to preserve existing on conflict)
-                try:
-                    name = await PerformerRepository.upsert_performer(
-                        conn=conn, poster_id=poster_id, performer_data=performer
-                    )
-                    performer_names.append(name)
-                except ValueError as e:
-                    logger.warning(f"Skipping invalid performer: {e}")
-                    continue
-
-        elif isinstance(performer, str):
-            # Simple string name
-            name = performer.strip()
-            if not name:
-                continue
-
-            try:
-                name = await PerformerRepository.insert_simple_performer(
-                    conn=conn, poster_id=poster_id, name=name
-                )
-                performer_names.append(name)
-            except ValueError as e:
-                logger.warning(f"Skipping invalid performer: {e}")
-                continue
-
-    return performer_names
-
-
 @router.post("/api/poster/{poster_id}/replace-image")
 async def replace_poster_image(
     poster_id: str,
     file: UploadFile = File(...),  # noqa: B008 - FastAPI pattern for required file upload
     user_email: str = Depends(verify_auth_token),  # noqa: B008
-):
+) -> JSONResponse:
     """
     Replace poster image while keeping all event data intact.
 
@@ -784,7 +443,7 @@ async def replace_poster_image(
                 )
 
             # Generate signed URL
-            poster_url = db.get_signed_url(new_file_path)
+            poster_url = db.get_poster_url(new_file_path)
 
             logger.info(f"✅ Replaced image for poster {poster_id} by {user_email}")
             return JSONResponse(
@@ -811,7 +470,7 @@ async def update_pulse_script(
     poster_id: str,
     request: UpdatePulseScriptRequest,
     user_email: str = Depends(verify_auth_token),
-):
+) -> JSONResponse:
     """
     Update the Pulse Script for a poster.
 
@@ -904,7 +563,7 @@ async def update_pulse_script(
 
 
 @router.get("/api/spotify/search")
-async def search_spotify_artists(query: str, limit: int = 10):
+async def search_spotify_artists(query: str, limit: int = 10) -> JSONResponse:
     """
     Search for artists on Spotify.
 
@@ -918,8 +577,6 @@ async def search_spotify_artists(query: str, limit: int = 10):
     @return: List of matching artists with metadata
     """
     try:
-        from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
-
         if not query or not query.strip():
             raise HTTPException(status_code=400, detail="Query parameter is required")
 
@@ -959,9 +616,6 @@ async def search_spotify_artists(query: str, limit: int = 10):
 
         return JSONResponse(content={"artists": results})
 
-    except ImportError as e:
-        logger.error("SpotifyExtractor not available")
-        raise HTTPException(status_code=503, detail="Spotify search service not available") from e
     except Exception as e:
         logger.error(f"Error searching Spotify: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to search Spotify: {str(e)}") from e

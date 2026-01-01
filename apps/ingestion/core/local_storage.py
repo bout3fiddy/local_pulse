@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 class LocalStorageBackend:
     """Local filesystem storage."""
 
-    def __init__(self, base_dir: str):
+    def __init__(self, base_dir: str) -> None:
         self.base_dir = Path(base_dir)
         self.base_dir.mkdir(parents=True, exist_ok=True)
 

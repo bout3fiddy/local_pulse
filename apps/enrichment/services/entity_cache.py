@@ -39,7 +39,7 @@ class EntityCache:
     Follows SRP - only handles cache operations, no enrichment logic.
     """
 
-    def __init__(self, db_pool: asyncpg.Pool, ttl_days: int):
+    def __init__(self, db_pool: asyncpg.Pool, ttl_days: int) -> None:
         """
         Initialize entity cache service.
 
@@ -88,6 +88,7 @@ class EntityCache:
             SELECT id, data, last_enriched_at, hit_count
             FROM entity_cache
             WHERE normalized_name = $1 AND entity_type = $2 AND region = $3
+            LIMIT 1
         """
 
         row = await self._fetch_one(query, normalized_name, entity_type, region)

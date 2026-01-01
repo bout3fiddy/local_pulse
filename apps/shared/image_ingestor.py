@@ -1,70 +1,15 @@
-"""
-Image Ingestion and OCR Utility - Multimodal Text Extraction from Posters
+"""Image ingestion and OCR extraction utilities."""
 
-Purpose:
-    Standalone utility for ingesting images (from URLs or file paths) and using
-    OpenRouter's multimodal models to perform OCR and extract text from posters.
-    Provides a simple interface for poster text extraction with comprehensive
-    error handling and image processing capabilities.
+from __future__ import annotations
 
-Critical Components:
-    - ImageIngestor: Main class handling image loading and multimodal processing
-    - ingest_and_extract(): Primary method for image ingestion and OCR
-    - Image processing utilities for URL downloads and file loading
-    - Base64 encoding for multimodal API compatibility
-    - OCR-optimized prompts for poster text extraction
-
-Navigation Guide:
-    1. Start with ImageIngestor.ingest_and_extract() for main functionality
-    2. Image loading in _load_image_from_url() and _load_image_from_path()
-    3. Base64 encoding in _encode_image_to_base64()
-    4. Multimodal API calls in _extract_text_with_multimodal()
-    5. OCR prompt optimization in DEFAULT_OCR_PROMPT
-
-Design Decisions:
-    - Uses Pillow for robust image processing and format support
-    - Base64 encoding for multimodal API compatibility
-    - Extends OpenRouter client for multimodal message support
-    - OCR-specific prompts optimized for poster text extraction
-    - Comprehensive error handling for various image sources
-    - Memory-efficient image processing with size optimization
-    - Lightweight core with optional Rich display via utilities
-
-Dependencies:
-    - Used by: Poster analysis pipelines, OCR workflows
-    - Depends on: Pillow, requests, base64, OpenRouter client
-    - External: OpenRouter API with multimodal model support
-
-Example Usage:
-    from apps.enrichment.ingest_image import ImageIngestor
-
-    # From URL
-    ingestor = ImageIngestor()
-    text = ingestor.ingest_and_extract("https://example.com/poster.jpg")
-
-    # From file path
-    text = ingestor.ingest_and_extract("/path/to/poster.jpg")
-
-Performance Notes:
-    - Image processing: <1 second for typical poster images
-    - API response time: 3-10 seconds depending on image complexity
-    - Memory usage: ~10-50MB depending on image size
-    - Automatic image resizing for API limits (max 20MB)
-"""
-
-import base64
-import io
 import logging
 import os
-from urllib.parse import urlparse
+from typing import Any
 
-import requests
 from dotenv import load_dotenv
 from PIL import Image
 
-from apps.enrichment.core.openrouter import (
-    OpenRouterClient,
-)
+from apps.enrichment.core.openrouter import OpenRouterClient
 from apps.enrichment.utils.rich_utils import (
     format_file_size,
     print_error,
@@ -74,21 +19,22 @@ from apps.enrichment.utils.rich_utils import (
     print_warning,
     progress_context,
 )
-from apps.shared.url_validator import URLValidationError, validate_url_safe
+from apps.shared.image_errors import ImageIngestionError
+from apps.shared.image_extractor import ImageExtractor
+from apps.shared.image_loader import ImageLoader
+from apps.shared.image_transformer import (
+    DEFAULT_MAX_IMAGE_SIZE_BYTES,
+    DEFAULT_RESIZE_MAX_DIMENSION,
+    ImageTransformer,
+)
 
 # Load environment variables
 load_dotenv()
 
-# Configure logging
 logger = logging.getLogger(__name__)
 
-# Constants
-DEFAULT_MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB - OpenRouter limit
-DEFAULT_RESIZE_MAX_DIMENSION = 2048  # Max width/height for resizing
-SUPPORTED_FORMATS = {"JPEG", "PNG", "GIF", "BMP", "TIFF", "WEBP"}
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
-# OCR-optimized prompt for poster text extraction
 DEFAULT_OCR_PROMPT = """
 Look at this image and identify the main, central poster. Extract ONLY text from that main poster.
 
@@ -106,62 +52,37 @@ Extract only the core poster content, nothing else.
 """
 
 
-class ImageIngestionError(Exception):
-    """Base exception for image ingestion related errors."""
-
-    pass
-
-
-class ImageLoadError(ImageIngestionError):
-    """Raised when image loading fails."""
-
-    pass
-
-
-class ImageProcessingError(ImageIngestionError):
-    """Raised when image processing fails."""
-
-    pass
-
-
 class ImageIngestor:
-    """
-    Image ingestion and OCR processor using multimodal models.
-
-    Handles loading images from URLs or file paths, processing them for
-    multimodal API compatibility, and extracting text using OCR capabilities.
-    """
+    """Image ingestion and OCR processor using multimodal models."""
 
     def __init__(
         self,
         api_key: str | None = None,
         model: str | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
-        max_image_size: int = DEFAULT_MAX_IMAGE_SIZE,
-    ):
-        """
-        Initialize image ingestor with multimodal capabilities.
-
-        @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
-        @type api_key: Optional[str]
-        @param model: Model name (defaults to MULTIMODAL_MODEL env var)
-        @type model: Optional[str]
-        @param timeout: Request timeout in seconds
-        @type timeout: float
-        @param max_image_size: Maximum image size in bytes
-        @type max_image_size: int
-        @raises: OpenRouterConfigurationError if configuration is invalid
-        """
-        # ImageIngestor requires a multimodal model for vision tasks
-        # Fall back to MULTIMODAL_MODEL env var, not TEXT_MODEL
+        max_image_size: int = DEFAULT_MAX_IMAGE_SIZE_BYTES,
+        resize_max_dimension: int = DEFAULT_RESIZE_MAX_DIMENSION,
+        image_loader: ImageLoader | None = None,
+        image_transformer: ImageTransformer | None = None,
+        image_extractor: ImageExtractor | None = None,
+    ) -> None:
         effective_model = model or os.getenv("MULTIMODAL_MODEL")
-        self.openrouter_client = OpenRouterClient(
-            api_key=api_key, model=effective_model, timeout=timeout
+        openrouter_client = OpenRouterClient(
+            api_key=api_key,
+            model=effective_model,
+            timeout=timeout,
         )
-        self.max_image_size = max_image_size
+
+        self.image_loader = image_loader or ImageLoader(timeout=timeout)
+        self.image_transformer = image_transformer or ImageTransformer(
+            max_image_size=max_image_size,
+            resize_max_dimension=resize_max_dimension,
+        )
+        self.image_extractor = image_extractor or ImageExtractor(client=openrouter_client)
+        self.openrouter_client = openrouter_client
         self.timeout = timeout
 
-        logger.info(f"Image ingestor initialized with model: {self.openrouter_client.model}")
+        logger.info("Image ingestor initialized with model: %s", self.openrouter_client.model)
 
     def ingest_and_extract(
         self,
@@ -175,23 +96,7 @@ class ImageIngestor:
         run_id: str | None = None,
         stage: str | None = None,
     ) -> str:
-        """
-        Ingest image and extract text using multimodal OCR.
-
-        @param image_source: Image URL or file path
-        @type image_source: str
-        @param custom_prompt: Custom OCR prompt (defaults to optimized poster prompt)
-        @type custom_prompt: Optional[str]
-        @param max_tokens: Maximum tokens to generate (None = no limit)
-        @type max_tokens: Optional[int]
-        @param temperature: Sampling temperature (low for OCR accuracy)
-        @type temperature: float
-        @param display_progress: Whether to show progress indicators
-        @type display_progress: bool
-        @return: Extracted text content
-        @rtype: str
-        @raises: ImageIngestionError if processing fails
-        """
+        """Ingest an image and extract text using multimodal OCR."""
         if not image_source or not image_source.strip():
             print_warning("Empty image source provided")
             return ""
@@ -200,54 +105,24 @@ class ImageIngestor:
             print_panel(f"🖼️  Processing Image: {image_source}", style="bold blue")
 
         try:
-            if display_progress:
-                with progress_context("📥 Loading image...") as (progress, task):
-                    image = self._load_image(image_source)
-                    if progress and task:
-                        progress.update(task, description="✅ Image loaded successfully")
-            else:
-                image = self._load_image(image_source)
-
-            # Display image info if requested
+            image = self._load_image_with_progress(image_source, display_progress)
             if display_progress:
                 self._display_image_info(image, image_source)
 
-            if display_progress:
-                with progress_context("🔄 Processing image for API...") as (progress, task):
-                    base64_image = self._encode_image_to_base64(image)
-                    if progress and task:
-                        progress.update(task, description="✅ Image encoded successfully")
-            else:
-                base64_image = self._encode_image_to_base64(image)
-
-            # Extract text using multimodal model
+            base64_image = self._encode_image_with_progress(image, display_progress)
             prompt = custom_prompt or DEFAULT_OCR_PROMPT
 
-            if display_progress:
-                with progress_context("🤖 Extracting text with AI model...") as (progress, task):
-                    extracted_text = self._extract_text_with_multimodal(
-                        base64_image,
-                        prompt,
-                        max_tokens,
-                        temperature,
-                        poster_id=poster_id,
-                        run_id=run_id,
-                        stage=stage,
-                    )
-                    if progress and task:
-                        progress.update(task, description="✅ Text extraction complete")
-            else:
-                extracted_text = self._extract_text_with_multimodal(
-                    base64_image,
-                    prompt,
-                    max_tokens,
-                    temperature,
-                    poster_id=poster_id,
-                    run_id=run_id,
-                    stage=stage,
-                )
+            extracted_text = self._extract_text_with_progress(
+                base64_image,
+                prompt,
+                max_tokens,
+                temperature,
+                display_progress=display_progress,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
 
-            # Display results if requested
             if display_progress:
                 print_extraction_summary(extracted_text, image_source)
 
@@ -255,24 +130,76 @@ class ImageIngestor:
 
         except ImageIngestionError:
             raise
-        except Exception as e:
-            error_msg = f"Failed to process image '{image_source[:50]}...': {e}"
-            print_error(str(e))
+        except Exception as exc:
+            error_msg = f"Failed to process image '{image_source[:50]}...': {exc}"
+            print_error(str(exc))
             logger.exception(error_msg)
-            raise ImageIngestionError(error_msg) from e
+            raise ImageIngestionError(error_msg) from exc
+
+    def _load_image_with_progress(self, image_source: str, display_progress: bool) -> Image.Image:
+        if not display_progress:
+            return self._load_image(image_source)
+
+        with progress_context("📥 Loading image...") as (progress, task):
+            image = self._load_image(image_source)
+            if progress and task:
+                progress.update(task, description="✅ Image loaded successfully")
+            return image
+
+    def _encode_image_with_progress(self, image: Image.Image, display_progress: bool) -> str:
+        if not display_progress:
+            return self._encode_image(image)
+
+        with progress_context("🔄 Processing image for API...") as (progress, task):
+            encoded = self._encode_image(image)
+            if progress and task:
+                progress.update(task, description="✅ Image encoded successfully")
+            return encoded
+
+    def _extract_text_with_progress(
+        self,
+        base64_image: str,
+        prompt: str,
+        max_tokens: int | None,
+        temperature: float,
+        *,
+        display_progress: bool,
+        poster_id: str | None,
+        run_id: str | None,
+        stage: str | None,
+    ) -> str:
+        if not display_progress:
+            return self._extract_text_with_multimodal(
+                base64_image=base64_image,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+
+        with progress_context("🤖 Extracting text with AI model...") as (progress, task):
+            extracted = self._extract_text_with_multimodal(
+                base64_image=base64_image,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+            )
+            if progress and task:
+                progress.update(task, description="✅ Text extraction complete")
+            return extracted
 
     def _display_image_info(self, image: Image.Image, source: str) -> None:
-        """Display image information."""
-        # Determine source type
-        source_type = "URL" if self._is_url(source) else "File"
-
-        # Calculate file size if it's a local file
+        source_type = "URL" if self.image_loader.is_url(source) else "File"
         file_size = "N/A"
         if source_type == "File" and os.path.exists(source):
-            size_bytes = os.path.getsize(source)
-            file_size = format_file_size(size_bytes)
+            file_size = format_file_size(os.path.getsize(source))
 
-        image_info = {
+        image_info: dict[str, Any] = {
             "Source Type": source_type,
             "Format": image.format or "Unknown",
             "Mode": image.mode,
@@ -283,247 +210,25 @@ class ImageIngestor:
         print_key_value_pairs(image_info, "📊 Image Information")
 
     def _load_image(self, image_source: str) -> Image.Image:
-        """
-        Load image from URL or file path.
+        return self.image_loader.load(image_source)
 
-        @param image_source: Image URL or file path
-        @return: PIL Image object
-        @raises: ImageLoadError if loading fails
-        """
-        try:
-            if self._is_url(image_source):
-                return self._load_image_from_url(image_source)
-            else:
-                return self._load_image_from_path(image_source)
-        except Exception as e:
-            raise ImageLoadError(f"Failed to load image from '{image_source}': {e}") from e
-
-    def _is_url(self, source: str) -> bool:
-        """Check if source is a URL."""
-        try:
-            result = urlparse(source)
-            return all([result.scheme, result.netloc])
-        except Exception:
-            return False
-
-    def _load_image_from_url(self, url: str) -> Image.Image:
-        """
-        Load image from URL with SSRF protection.
-
-        Security: This method validates URLs before fetching to prevent SSRF attacks.
-        It blocks private/loopback/link-local IPs, cloud metadata endpoints,
-        and validates each redirect hop.
-
-        @param url: Image URL
-        @return: PIL Image object
-        @raises: ImageLoadError if download fails or URL is blocked
-        """
-        logger.info(f"Loading image from URL: {url[:100]}...")
-
-        try:
-            # SSRF Protection: Validate URL before making any request
-            # This blocks private IPs, cloud metadata endpoints, and non-HTTP(S) schemes
-            validate_url_safe(url)
-        except URLValidationError as e:
-            logger.warning(f"SSRF protection blocked URL: {url[:100]} - {e}")
-            raise ImageLoadError(f"URL not allowed: {e}") from e
-
-        try:
-            # Disable automatic redirects to prevent SSRF via redirect chains
-            # Each redirect must be explicitly validated
-            response = requests.get(
-                url,
-                timeout=self.timeout,
-                stream=True,
-                allow_redirects=False,
-            )
-
-            # Handle redirects manually with validation
-            redirect_count = 0
-            max_redirects = 3
-
-            while response.is_redirect or response.is_permanent_redirect:
-                redirect_count += 1
-                if redirect_count > max_redirects:
-                    raise ImageLoadError(
-                        f"Too many redirects (max {max_redirects}). Possible redirect loop."
-                    )
-
-                redirect_url = response.headers.get("Location")
-                if not redirect_url:
-                    raise ImageLoadError("Redirect response missing Location header")
-
-                # Handle relative redirects
-                if redirect_url.startswith("/"):
-                    from urllib.parse import urlparse
-
-                    parsed = urlparse(url)
-                    redirect_url = f"{parsed.scheme}://{parsed.netloc}{redirect_url}"
-
-                # Validate redirect target before following
-                try:
-                    validate_url_safe(redirect_url)
-                except URLValidationError as e:
-                    logger.warning(f"SSRF protection blocked redirect to: {redirect_url[:100]}")
-                    raise ImageLoadError(f"Redirect URL not allowed: {e}") from e
-
-                logger.info(
-                    f"Following redirect {redirect_count}/{max_redirects}: {redirect_url[:100]}"
-                )
-                response = requests.get(
-                    redirect_url,
-                    timeout=self.timeout,
-                    stream=True,
-                    allow_redirects=False,
-                )
-
-            response.raise_for_status()
-
-            # Check content type
-            content_type = response.headers.get("content-type", "").lower()
-            if not content_type.startswith("image/"):
-                logger.warning(f"Unexpected content type: {content_type}")
-
-            # Load image from response content
-            image = Image.open(io.BytesIO(response.content))
-            logger.info(f"Successfully loaded image: {image.format} {image.size}")
-            return image
-
-        except requests.exceptions.RequestException as e:
-            raise ImageLoadError(f"Failed to download image from URL: {e}") from e
-        except ImageLoadError:
-            raise
-        except Exception as e:
-            raise ImageLoadError(f"Failed to process downloaded image: {e}") from e
-
-    def _load_image_from_path(self, file_path: str) -> Image.Image:
-        """
-        Load image from file path.
-
-        @param file_path: Local file path
-        @return: PIL Image object
-        @raises: ImageLoadError if file loading fails
-        """
-        logger.info(f"Loading image from path: {file_path}")
-
-        if not os.path.exists(file_path):
-            raise ImageLoadError(f"File not found: {file_path}")
-
-        if not os.path.isfile(file_path):
-            raise ImageLoadError(f"Path is not a file: {file_path}")
-
-        try:
-            image = Image.open(file_path)
-            logger.info(f"Successfully loaded image: {image.format} {image.size}")
-            return image
-        except Exception as e:
-            raise ImageLoadError(f"Failed to open image file: {e}") from e
-
-    def _encode_image_to_base64(self, image: Image.Image) -> str:
-        """
-        Encode PIL Image to base64 string for API compatibility.
-
-        @param image: PIL Image object
-        @return: Base64 encoded image string
-        @raises: ImageProcessingError if encoding fails
-        """
-        try:
-            # Convert to RGB if necessary (for JPEG compatibility)
-            if image.mode in ("RGBA", "LA", "P"):
-                # Create white background for transparency
-                background = Image.new("RGB", image.size, (255, 255, 255))
-                if image.mode == "P":
-                    image = image.convert("RGBA")
-                background.paste(image, mask=image.split()[-1] if image.mode == "RGBA" else None)
-                image = background
-            elif image.mode != "RGB":
-                image = image.convert("RGB")
-
-            # Resize if too large
-            image = self._resize_if_needed(image)
-
-            # Save to bytes buffer
-            buffer = io.BytesIO()
-            image.save(buffer, format="JPEG", quality=85, optimize=True)
-            buffer.seek(0)
-
-            # Check size limit
-            image_bytes = buffer.getvalue()
-            if len(image_bytes) > self.max_image_size:
-                logger.warning(
-                    f"Image size {len(image_bytes)} exceeds limit {self.max_image_size}, compressing further"
-                )
-                # Try lower quality
-                buffer = io.BytesIO()
-                image.save(buffer, format="JPEG", quality=60, optimize=True)
-                image_bytes = buffer.getvalue()
-
-                if len(image_bytes) > self.max_image_size:
-                    raise ImageProcessingError(
-                        f"Image too large even after compression: {len(image_bytes)} bytes"
-                    )
-
-            # Encode to base64
-            base64_string = base64.b64encode(image_bytes).decode("utf-8")
-            logger.info(f"Successfully encoded image to base64: {len(base64_string)} characters")
-            return base64_string
-
-        except Exception as e:
-            raise ImageProcessingError(f"Failed to encode image to base64: {e}") from e
-
-    def _resize_if_needed(self, image: Image.Image) -> Image.Image:
-        """
-        Resize image if it exceeds maximum dimensions.
-
-        @param image: PIL Image object
-        @return: Resized PIL Image object
-        """
-        width, height = image.size
-        max_dim = max(width, height)
-
-        if max_dim > DEFAULT_RESIZE_MAX_DIMENSION:
-            # Calculate new dimensions maintaining aspect ratio
-            ratio = DEFAULT_RESIZE_MAX_DIMENSION / max_dim
-            new_width = int(width * ratio)
-            new_height = int(height * ratio)
-
-            logger.info(f"Resizing image from {width}x{height} to {new_width}x{new_height}")
-            image = image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-
-        return image
+    def _encode_image(self, image: Image.Image) -> str:
+        return self.image_transformer.encode_base64(image)
 
     def _extract_text_with_multimodal(
         self,
+        *,
         base64_image: str,
         prompt: str,
         max_tokens: int | None,
         temperature: float,
-        *,
         poster_id: str | None = None,
         run_id: str | None = None,
         stage: str | None = None,
     ) -> str:
-        """
-        Extract text using multimodal model with image input.
-
-        Delegates to OpenRouterClient.generate_multimodal() which handles
-        HTTP requests, response parsing, and cost tracking.
-
-        @param base64_image: Base64 encoded image
-        @param prompt: OCR prompt
-        @param max_tokens: Maximum tokens to generate (None = no limit)
-        @param temperature: Sampling temperature
-        @param poster_id: Optional poster ID for cost tracking
-        @param run_id: Optional run ID for cost tracking
-        @param stage: Optional stage name for cost tracking
-        @return: Extracted text
-        @raises: OpenRouterAPIError if API call fails
-        """
-        logger.info(f"Extracting text using multimodal model: {self.openrouter_client.model}")
-
-        return self.openrouter_client.generate_multimodal(
-            prompt=prompt,
+        return self.image_extractor.extract_text(
             base64_image=base64_image,
+            prompt=prompt,
             max_tokens=max_tokens,
             temperature=temperature,
             poster_id=poster_id,

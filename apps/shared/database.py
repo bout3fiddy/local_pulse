@@ -13,16 +13,24 @@ Features:
 @summary: Shared database connection utilities
 """
 
+from __future__ import annotations
+
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import asyncpg
 from asyncpg import Pool
+from pgvector.asyncpg import register_vector
 
 from apps.shared.gcp_secrets import get_database_url
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_POOL_MIN_SIZE = 1
+DEFAULT_POOL_MAX_SIZE = 10
+DEFAULT_COMMAND_TIMEOUT = 30.0
+DEFAULT_APPLICATION_NAME = "local_pulse"
 
 def _is_supabase_url(url: str) -> bool:
     """
@@ -62,11 +70,11 @@ class DatabasePool:
     def __init__(
         self,
         database_url: str | None = None,
-        min_size: int = 1,
-        max_size: int = 10,
-        command_timeout: float = 30.0,
-        application_name: str = "local_pulse",
-    ):
+        min_size: int = DEFAULT_POOL_MIN_SIZE,
+        max_size: int = DEFAULT_POOL_MAX_SIZE,
+        command_timeout: float = DEFAULT_COMMAND_TIMEOUT,
+        application_name: str = DEFAULT_APPLICATION_NAME,
+    ) -> None:
         """
         Initialize database pool manager.
 
@@ -169,8 +177,6 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
     @param conn: asyncpg connection
     """
     try:
-        from pgvector.asyncpg import register_vector
-
         # Find which schema the vector type is in (Supabase uses 'extensions')
         vector_schema = await conn.fetchval(
             """
@@ -193,7 +199,7 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
 
 
 @asynccontextmanager
-async def database_transaction(pool: Pool):
+async def database_transaction(pool: Pool) -> AsyncIterator[asyncpg.Connection]:
     """
     Context manager for database transactions.
 
@@ -206,9 +212,9 @@ async def database_transaction(pool: Pool):
 
 # Convenience function for simple use cases
 async def create_database_pool(
-    application_name: str = "local_pulse",
-    min_size: int = 1,
-    max_size: int = 10,
+    application_name: str = DEFAULT_APPLICATION_NAME,
+    min_size: int = DEFAULT_POOL_MIN_SIZE,
+    max_size: int = DEFAULT_POOL_MAX_SIZE,
 ) -> DatabasePool:
     """
     Create and initialize a database pool.

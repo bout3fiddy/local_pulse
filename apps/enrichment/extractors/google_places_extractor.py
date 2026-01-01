@@ -132,7 +132,7 @@ class GooglePlacesExtractor(BaseAPIExtractor):
 
     def __init__(
         self, api_key: str | None = None, timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
-    ):
+    ) -> None:
         """
         Initialize Google Places extractor.
 

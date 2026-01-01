@@ -12,11 +12,14 @@ Endpoints:
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import cv2
+from fastapi import FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from qreader import QReader
 
 from apps.model_service.config import load_config
 from apps.model_service.database import DatabaseManager
@@ -35,7 +38,7 @@ db_manager: DatabaseManager | None = None
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan manager."""
     global extractor, db_manager
 
@@ -139,10 +142,8 @@ def _raise_http_500(message: str, exc: Exception) -> None:
 
 
 def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
+    import os
     import tempfile
-
-    import cv2
-    from qreader import QReader
 
     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
         tmp.write(image_bytes)
@@ -159,8 +160,6 @@ def _decode_qr_sync(image_bytes: bytes) -> tuple[bool, str | None]:
         url = result[0] if result and result[0] else None
         return True, url
     finally:
-        import os
-
         os.unlink(tmp_path)
 
 
@@ -184,7 +183,7 @@ async def read_image_upload(file: UploadFile) -> bytes:
 
 
 @app.post("/embed", response_model=EmbedResponse)
-async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
+async def extract_embedding(file: UploadFile = File(...)) -> EmbedResponse:  # noqa: B008
     """
     Extract embedding from uploaded image and find similar posters.
 
@@ -236,7 +235,7 @@ async def extract_embedding(file: UploadFile = File(...)):  # noqa: B008
 
 
 @app.post("/decode-qr", response_model=QRDecodeResponse)
-async def decode_qr(file: UploadFile = File(...)):  # noqa: B008
+async def decode_qr(file: UploadFile = File(...)) -> QRDecodeResponse:  # noqa: B008
     """
     Decode QR code from uploaded image using QReader (YOLOv8 + pyzbar).
 
@@ -255,16 +254,14 @@ async def decode_qr(file: UploadFile = File(...)):  # noqa: B008
 
     except HTTPException:
         raise
-    except ImportError as e:
-        logger.warning(f"QReader import failed: {e}")
-        return build_qr_response(start_time, success=False)
     except Exception as e:
+        # QR decode failures should return a safe response for optional QR usage.
         _log_unexpected_error(f"QR decode failed: {e}")
         return build_qr_response(start_time, success=False)
 
 
 @app.get("/health", response_model=HealthResponse)
-async def health_check():
+async def health_check() -> HealthResponse:
     """Health check endpoint."""
     db_connected = False
     if db_manager:
@@ -279,14 +276,14 @@ async def health_check():
 
 
 @app.get("/")
-async def root():
+async def root() -> dict[str, str]:
     """Root endpoint."""
     return {"service": "model-service", "status": "running"}
 
 
 # Error handlers
 @app.exception_handler(Exception)
-async def global_exception_handler(_request, exc):
+async def global_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
     """Global exception handler."""
     logger.error(f"Unhandled exception: {exc}", exc_info=True)
     return JSONResponse(

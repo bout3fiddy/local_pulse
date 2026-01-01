@@ -1,0 +1,191 @@
+"""Entity enrichment runner with caching and provider orchestration."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from apps.enrichment.protocols import EnrichmentProviderRegistry
+from apps.enrichment.services.entity_cache import EntityCache
+from apps.enrichment.services.entity_validator import EntityValidator
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_IMPORTANCE_SCORE = 0.5
+DEFAULT_CONFIDENCE = 0.9
+
+
+class EntityEnrichmentRunner:
+    """Run enrichment providers with cache tracking."""
+
+    def __init__(
+        self,
+        *,
+        entity_cache: EntityCache,
+        entity_validator: EntityValidator,
+        provider_registry: EnrichmentProviderRegistry,
+    ) -> None:
+        self._entity_cache = entity_cache
+        self._entity_validator = entity_validator
+        self._provider_registry = provider_registry
+
+    async def enrich_entities(
+        self,
+        entities: list[dict[str, Any]],
+        *,
+        region: str,
+        location_hint: str | None = None,
+        user_provided_urls: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        force: bool = False,
+        search_context: str = "",
+    ) -> tuple[list[dict[str, Any]], int, int]:
+        enriched_entities: list[dict[str, Any]] = []
+        cache_hits = 0
+        cache_misses = 0
+
+        for entity in entities:
+            entity_name = entity["name"]
+            entity_type = entity["entity_type"]
+            importance_score = entity.get("importance_score", DEFAULT_IMPORTANCE_SCORE)
+
+            logger.info(
+                "Processing: %s (%s, importance=%.2f)",
+                entity_name,
+                entity_type,
+                float(importance_score),
+            )
+
+            enriched_data = await self._enrich_with_cache(
+                entity,
+                region,
+                location_hint=location_hint,
+                user_provided_urls=user_provided_urls,
+                poster_id=poster_id,
+                run_id=run_id,
+                stage=stage,
+                force=force,
+                search_context=search_context,
+            )
+
+            if enriched_data.get("from_cache"):
+                cache_hits += 1
+                logger.info("Cache HIT")
+            else:
+                cache_misses += 1
+                logger.info("Cache MISS - enriched")
+
+            if not self._entity_validator.has_useful_content(enriched_data):
+                logger.info("Filtered out low-quality enrichment")
+                continue
+
+            enriched_entities.append(
+                {
+                    "name": entity_name,
+                    "entity_type": entity_type,
+                    "importance_score": importance_score,
+                    "confidence": entity.get("confidence", DEFAULT_CONFIDENCE),
+                    "description": enriched_data.get("description", ""),
+                    "spotify": enriched_data.get("spotify", {}),
+                    "social_media": enriched_data.get("social_media", {}),
+                    "google_places": enriched_data.get("google_places", {}),
+                    "search_query": entity.get("search_query", entity_name),
+                }
+            )
+
+        return enriched_entities, cache_hits, cache_misses
+
+    async def _enrich_with_cache(
+        self,
+        entity: dict[str, Any],
+        region: str,
+        *,
+        location_hint: str | None = None,
+        user_provided_urls: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        force: bool = False,
+        search_context: str = "",
+    ) -> dict[str, Any]:
+        normalized_name = entity["name"].lower().strip()
+        entity_type = entity["entity_type"]
+
+        if not force:
+            cached = await self._entity_cache.get(normalized_name, entity_type, region)
+            if cached and self._entity_cache.is_fresh(cached.last_enriched_at):
+                await self._entity_cache.increment_hit_count(cached.id)
+                enriched_data = self._entity_cache.parse_cached_data(cached).copy()
+                enriched_data["from_cache"] = True
+                return enriched_data
+
+        if force:
+            logger.info("Force mode - bypassing cache for: %s", entity["name"])
+
+        enriched_data = await self._run_enrichment_providers(
+            entity,
+            region,
+            location_hint=location_hint,
+            user_provided_urls=user_provided_urls,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+            search_context=search_context,
+        )
+        enriched_data["from_cache"] = False
+
+        await self._entity_cache.store(normalized_name, entity_type, region, enriched_data)
+
+        return enriched_data
+
+    async def _run_enrichment_providers(
+        self,
+        entity: dict[str, Any],
+        region: str,
+        *,
+        location_hint: str | None = None,
+        user_provided_urls: list[str] | None = None,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+        search_context: str = "",
+    ) -> dict[str, Any]:
+        _ = region, location_hint, user_provided_urls, search_context
+        entity_type = entity.get("entity_type", "")
+        enriched: dict[str, Any] = {
+            "description": "",
+            "spotify": {},
+            "social_media": {},
+            "google_places": {},
+        }
+
+        providers = self._provider_registry.get_providers_for(entity_type)
+
+        for provider in providers:
+            try:
+                result = await provider.enrich(
+                    entity,
+                    poster_id=poster_id,
+                    run_id=run_id,
+                    stage=stage,
+                )
+
+                if result is None:
+                    continue
+
+                if result.provider_name == "spotify":
+                    enriched["spotify"] = result.provider_data
+                elif result.provider_name == "bandcamp":
+                    enriched["social_media"]["bandcamp"] = result.provider_data
+                elif result.provider_name == "soundcloud":
+                    enriched["social_media"]["soundcloud"] = result.provider_data
+
+                if result.description:
+                    enriched["description"] = result.description
+
+            except Exception as exc:
+                logger.warning("Provider %s failed: %s", provider.provider_name, exc)
+
+        return enriched
