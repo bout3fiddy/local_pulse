@@ -2,13 +2,13 @@
   .auth-popover-content {
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
+    border-radius: var(--radius-lg);
     padding: 1.5rem;
     width: 280px;
     box-shadow: var(--shadow-soft-md);
     z-index: var(--z-dropdown);
     animation: auth-popover-enter 0.15s ease-out;
-    transform-origin: top center;
+    transform-origin: top right;
   }
 
   @keyframes auth-popover-enter {
@@ -79,23 +79,73 @@
     background: var(--color-border);
   }
 
-  .auth-providers {
-    display: grid;
-    gap: 0.6rem;
+  .auth-providers-icons {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
   }
 
-  .auth-provider-button {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 0.6rem;
-    text-transform: none;
-    letter-spacing: 0.08em;
-    font-size: 0.75rem;
+  .auth-provider-icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-default);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-primary);
+    cursor: pointer;
+    transition: transform var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth),
+      border-color var(--duration-fast) var(--ease-smooth);
   }
 
-  .auth-provider-icon {
-    width: 1.1rem;
-    height: 1.1rem;
+  .auth-provider-icon-btn:hover {
+    transform: scale(1.05);
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .auth-provider-icon-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .auth-provider-icon-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .auth-provider-icon-svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Google - brand colors */
+  .auth-provider-icon-btn--google .auth-provider-icon-svg {
+    color: #4285F4;
+  }
+
+  .auth-provider-icon-btn--google:hover {
+    border-color: #4285F4;
+  }
+
+  /* Spotify - brand green */
+  .auth-provider-icon-btn--spotify .auth-provider-icon-svg {
+    color: #1DB954;
+  }
+
+  .auth-provider-icon-btn--spotify:hover {
+    border-color: #1DB954;
+  }
+
+  /* Apple - black */
+  .auth-provider-icon-btn--apple .auth-provider-icon-svg {
+    color: #000000;
+  }
+
+  .auth-provider-icon-btn--apple:hover {
+    border-color: #000000;
   }
 
   .auth-intro {

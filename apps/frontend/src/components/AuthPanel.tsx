@@ -69,34 +69,34 @@ function AuthPanel() {
         <span>or continue with</span>
       </div>
 
-      <div class="auth-providers">
-        <Button
-          variant="ghost"
-          class="auth-provider-button"
+      <div class="auth-providers-icons">
+        <button
+          type="button"
+          class="auth-provider-icon-btn auth-provider-icon-btn--google"
           onClick={() => handleOAuth('google')}
           disabled={loading() || signingIn() !== null}
+          aria-label="Sign in with Google"
         >
-          <GoogleIcon class="auth-provider-icon" />
-          {signingIn() === 'google' ? 'Signing in...' : 'Google'}
-        </Button>
-        <Button
-          variant="ghost"
-          class="auth-provider-button"
+          <GoogleIcon class="auth-provider-icon-svg" />
+        </button>
+        <button
+          type="button"
+          class="auth-provider-icon-btn auth-provider-icon-btn--spotify"
           onClick={() => handleOAuth('spotify')}
           disabled={loading() || signingIn() !== null}
+          aria-label="Sign in with Spotify"
         >
-          <SpotifyIcon class="auth-provider-icon" />
-          {signingIn() === 'spotify' ? 'Signing in...' : 'Spotify'}
-        </Button>
-        <Button
-          variant="ghost"
-          class="auth-provider-button"
+          <SpotifyIcon class="auth-provider-icon-svg" />
+        </button>
+        <button
+          type="button"
+          class="auth-provider-icon-btn auth-provider-icon-btn--apple"
           onClick={() => handleOAuth('apple')}
           disabled={loading() || signingIn() !== null}
+          aria-label="Sign in with Apple"
         >
-          <AppleIcon class="auth-provider-icon" />
-          {signingIn() === 'apple' ? 'Signing in...' : 'Apple'}
-        </Button>
+          <AppleIcon class="auth-provider-icon-svg" />
+        </button>
       </div>
     </div>
   );
