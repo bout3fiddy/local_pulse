@@ -3,7 +3,7 @@ import { useNavigate } from '@solidjs/router';
 import { PageContainer, PageHeader, Section } from '@/components/layout';
 import { Button, ErrorMessage, Input } from '@/components/ui';
 import { UserIcon } from '@/components/icons';
-import { ONBOARDING_CITIES, ONBOARDING_MIN_SELECTION } from '@/constants/onboarding';
+import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
 
@@ -16,7 +16,8 @@ function Profile() {
   const { user, profile, refreshProfile, initialized } = useAuth();
 
   const [displayName, setDisplayName] = createSignal('');
-  const [selectedCities, setSelectedCities] = createSignal<string[]>([]);
+  const [cities, setCities] = createSignal<string[]>([]);
+  const [cityInput, setCityInput] = createSignal('');
   const [avatarFile, setAvatarFile] = createSignal<File | null>(null);
   const [avatarPreview, setAvatarPreview] = createSignal<string | null>(null);
   const [cropperActive, setCropperActive] = createSignal(false);
@@ -27,6 +28,7 @@ function Profile() {
   let imageRef: HTMLImageElement | undefined;
   let cropper: CropperType | undefined;
   let previewUrl: string | null = null;
+  let cityInputRef: HTMLInputElement | undefined;
 
   // Redirect to home if not authenticated
   createEffect(() => {
@@ -40,7 +42,7 @@ function Profile() {
     const currentProfile = profile();
     if (currentProfile) {
       setDisplayName(currentProfile.display_name ?? '');
-      setSelectedCities(currentProfile.cities ?? []);
+      setCities(currentProfile.cities ?? []);
       setAvatarPreview(currentProfile.avatar_url ?? null);
     }
   });
@@ -114,17 +116,34 @@ function Profile() {
     }
   };
 
-  const toggleCity = (city: string) => {
-    setSelectedCities((prev) => {
-      if (prev.includes(city)) {
-        return prev.filter((item) => item !== city);
-      }
-      return [...prev, city];
-    });
+  const addCity = (city: string) => {
+    const trimmed = city.trim();
+    if (!trimmed) return;
+    if (cities().length >= MAX_CITIES) return;
+    if (cities().some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
+
+    setCities((prev) => [...prev, trimmed]);
+    setCityInput('');
+    cityInputRef?.focus();
+  };
+
+  const removeCity = (city: string) => {
+    setCities((prev) => prev.filter((c) => c !== city));
+    cityInputRef?.focus();
+  };
+
+  const handleCityKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCity(cityInput());
+    } else if (e.key === 'Backspace' && !cityInput() && cities().length > 0) {
+      const currentCities = cities();
+      removeCity(currentCities[currentCities.length - 1]);
+    }
   };
 
   const canSave = () =>
-    displayName().trim().length > 0 && selectedCities().length >= ONBOARDING_MIN_SELECTION;
+    displayName().trim().length > 0 && cities().length >= MIN_CITIES;
 
   const getCroppedAvatarFile = async (): Promise<File | null> => {
     if (!cropper || !avatarFile()) return avatarFile();
@@ -168,7 +187,7 @@ function Profile() {
       await updateUserProfile(
         {
           display_name: displayName().trim(),
-          cities: selectedCities(),
+          cities: cities(),
           avatar_path: avatarPath,
         },
         token
@@ -234,23 +253,37 @@ function Profile() {
         </Section>
 
         <Section>
-          <h2 class="profile-section-title">Cities</h2>
+          <h2 class="profile-section-title">Cities <span class="text-fg-tertiary font-normal">({cities().length}/{MAX_CITIES})</span></h2>
           <p class="text-fg-tertiary text-sm mb-4">
-            Select at least {ONBOARDING_MIN_SELECTION} {ONBOARDING_MIN_SELECTION === 1 ? 'city' : 'cities'} you want to see events from.
+            Add up to {MAX_CITIES} cities you want to see events from.
           </p>
-          <div class="profile-cities">
-            <For each={ONBOARDING_CITIES}>
+          <div class="profile-tags-input">
+            <For each={cities()}>
               {(city) => (
-                <label class="profile-city">
-                  <input
-                    type="checkbox"
-                    checked={selectedCities().includes(city)}
-                    onInput={() => toggleCity(city)}
-                  />
-                  <span>{city}</span>
-                </label>
+                <span class="profile-tag">
+                  {city}
+                  <button
+                    type="button"
+                    class="profile-tag-remove"
+                    onClick={() => removeCity(city)}
+                    aria-label={`Remove ${city}`}
+                  >
+                    ×
+                  </button>
+                </span>
               )}
             </For>
+            <Show when={cities().length < MAX_CITIES}>
+              <input
+                ref={cityInputRef}
+                type="text"
+                class="profile-tags-field"
+                value={cityInput()}
+                placeholder={cities().length === 0 ? "Type a city and press Enter" : "Add another..."}
+                onInput={(e) => setCityInput(e.currentTarget.value)}
+                onKeyDown={handleCityKeyDown}
+              />
+            </Show>
           </div>
         </Section>
 

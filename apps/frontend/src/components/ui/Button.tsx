@@ -1,7 +1,7 @@
 import { Show, type JSX, splitProps } from 'solid-js';
 import Spinner from './Spinner';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'action';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps {
@@ -21,6 +21,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost: 'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
   danger: 'border border-accent-red text-accent-red rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
   warning: 'border border-accent-gold text-accent-gold rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-gold hover:text-bg-primary',
+  action: 'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
