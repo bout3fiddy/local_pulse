@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import asyncpg
@@ -36,6 +37,10 @@ class SearchTelemetryRepository:
                 $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12
             )
         """
+        # asyncpg requires JSON string for jsonb cast, not a dict
+        location = payload.get("location")
+        location_json = json.dumps(location) if location else None
+
         async with self._pool.acquire() as conn:
             await conn.execute(
                 query,
@@ -49,6 +54,6 @@ class SearchTelemetryRepository:
                 payload.get("device_type"),
                 payload.get("browser"),
                 payload.get("language"),
-                payload.get("location"),
+                location_json,
                 payload.get("ip_region"),
             )
