@@ -6,7 +6,7 @@
 --
 -- See DATABASE.md for full documentation.
 --
--- Last updated: 2024-12-30
+-- Last updated: 2026-01-02
 -- ============================================================================
 
 -- ============================================================================
@@ -354,6 +354,30 @@ CREATE TABLE IF NOT EXISTS poster_costs (
 COMMENT ON TABLE poster_costs IS 'Aggregated costs per poster for cost tracking';
 
 -- ----------------------------------------------------------------------------
+-- SEARCH_TELEMETRY: Anonymized search analytics
+-- Written by: frontend (via backend)
+-- Read by: (admin only)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS search_telemetry (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    user_id UUID,
+    anon_id TEXT,
+    query TEXT NOT NULL,
+    results_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK (status IN ('success', 'error')),
+    error_message TEXT,
+    timezone TEXT,
+    device_type TEXT,
+    browser TEXT,
+    language TEXT,
+    location JSONB,
+    ip_region TEXT
+);
+
+COMMENT ON TABLE search_telemetry IS 'Anonymized search telemetry for analytics and audit (admin-only)';
+
+-- ----------------------------------------------------------------------------
 -- ENTITY_CACHE: Cache enrichment lookups
 -- Written by: enrichment
 -- Read by: enrichment
@@ -418,6 +442,11 @@ CREATE INDEX IF NOT EXISTS idx_vision_analysis_event_type ON vision_analysis(eve
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_poster_id ON api_call_metrics(poster_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_run_id ON api_call_metrics(run_id);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_provider ON api_call_metrics(provider, created_at DESC);
+
+-- Search telemetry
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_created_at ON search_telemetry(created_at);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_user_id ON search_telemetry(user_id);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_anon_id ON search_telemetry(anon_id);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_stage ON api_call_metrics(stage, created_at DESC);
 
 -- Poster costs
@@ -447,6 +476,7 @@ ALTER TABLE poster_drafts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE event_likes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE api_call_metrics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE poster_costs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;
 ALTER TABLE entity_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE event_types_registry ENABLE ROW LEVEL SECURITY;
 
@@ -545,6 +575,23 @@ CREATE POLICY "Users can insert own likes" ON event_likes
 CREATE POLICY "Users can delete own likes" ON event_likes
     FOR DELETE USING (auth.uid() = user_id);
 
+-- Search telemetry: admin-only (no public policies; service_role bypasses RLS)
+
+-- ============================================================================
+-- STORAGE BUCKETS
+-- ============================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('posters', 'posters', true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('drafts', 'drafts', false)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('user-avatars', 'user-avatars', false)
+ON CONFLICT (id) DO NOTHING;
+
 -- ============================================================================
 -- STORAGE BUCKET POLICIES
 -- ============================================================================
@@ -581,6 +628,34 @@ CREATE POLICY "Users can delete own draft files" ON storage.objects
     FOR DELETE TO authenticated
     USING (
         bucket_id = 'drafts'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can view own avatar files" ON storage.objects
+    FOR SELECT TO authenticated
+    USING (
+        bucket_id = 'user-avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can upload own avatar files" ON storage.objects
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'user-avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can update own avatar files" ON storage.objects
+    FOR UPDATE TO authenticated
+    USING (
+        bucket_id = 'user-avatars'
+        AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
+    );
+
+CREATE POLICY "Users can delete own avatar files" ON storage.objects
+    FOR DELETE TO authenticated
+    USING (
+        bucket_id = 'user-avatars'
         AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
     );
 

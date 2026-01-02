@@ -61,6 +61,14 @@ export function SearchIcon(props: IconProps): JSX.Element {
   );
 }
 
+export function ArrowRightIcon(props: IconProps): JSX.Element {
+  return (
+    <svg class={props.class} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 export function ImageIcon(props: IconProps): JSX.Element {
   return (
     <svg class={props.class} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -143,6 +151,14 @@ export function SpotifyIcon(props: IconProps): JSX.Element {
   return (
     <svg class={props.class} fill="currentColor" viewBox="0 0 24 24">
       <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
+    </svg>
+  );
+}
+
+export function AppleIcon(props: IconProps): JSX.Element {
+  return (
+    <svg class={props.class} fill="currentColor" viewBox="0 0 24 24">
+      <path d="M16.365 1.43c0 1.14-.46 2.26-1.25 3.08-.86.9-2.27 1.6-3.47 1.5-.14-1.16.46-2.34 1.18-3.14.79-.9 2.28-1.58 3.54-1.44zM20.58 17.33c-.51 1.18-.75 1.71-1.41 2.75-.92 1.44-2.22 3.23-3.84 3.23-1.43 0-1.8-.92-3.75-.92-1.95 0-2.36.9-3.79.92-1.62.02-2.86-1.63-3.78-3.07-2.12-3.33-2.34-7.24-1.03-9.48.93-1.6 2.4-2.54 3.77-2.54 1.42 0 2.32.94 3.74.94 1.38 0 2.22-.94 3.73-.94 1.21 0 2.49.66 3.42 1.8-2.99 1.64-2.5 5.92.94 7.31z"/>
     </svg>
   );
 }

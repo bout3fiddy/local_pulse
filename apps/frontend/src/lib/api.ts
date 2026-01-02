@@ -195,11 +195,13 @@ export const api = {
 export {
   fetchEvents,
   searchEvents,
+  trackSearchTelemetry,
   fetchEventDetail,
   fetchFilterOptions,
   checkCanEdit,
   savePulseScript,
   fetchUserPosters,
+  type SearchTelemetryRequest,
   type CanEditResponse,
   type SavePulseScriptResponse,
   type UserPoster,

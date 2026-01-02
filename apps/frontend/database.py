@@ -20,6 +20,7 @@ from apps.frontend.repositories.event_query_repository import EventQueryReposito
 from apps.frontend.repositories.like_repository import LikeRepository
 from apps.frontend.repositories.poster_repository import PosterRepository
 from apps.frontend.repositories.profile_repository import ProfileRepository
+from apps.frontend.repositories.search_telemetry_repository import SearchTelemetryRepository
 from apps.frontend.serializers.event_detail import (
     build_event_detail_from_search_blob,
     build_mock_event_detail,
@@ -56,6 +57,7 @@ class Database:
         self._poster_repo: PosterRepository | None = None
         self._like_repo: LikeRepository | None = None
         self._profile_repo: ProfileRepository | None = None
+        self._search_telemetry_repo: SearchTelemetryRepository | None = None
 
     def _initialize_repositories(self) -> None:
         if self.pool is None:
@@ -64,6 +66,7 @@ class Database:
         self._poster_repo = PosterRepository(self.pool)
         self._like_repo = LikeRepository(self.pool)
         self._profile_repo = ProfileRepository(self.pool)
+        self._search_telemetry_repo = SearchTelemetryRepository(self.pool)
 
     def _ensure_repositories(self) -> None:
         if self.pool is None:
@@ -73,6 +76,7 @@ class Database:
             or self._poster_repo is None
             or self._like_repo is None
             or self._profile_repo is None
+            or self._search_telemetry_repo is None
         ):
             self._initialize_repositories()
 
@@ -122,6 +126,7 @@ class Database:
             self._poster_repo = None
             self._like_repo = None
             self._profile_repo = None
+            self._search_telemetry_repo = None
             logger.info("Database connection pool closed")
 
     def _get_mock_events(self) -> list[EventSummary]:
@@ -705,6 +710,7 @@ class Database:
         user_id: str,
         email: str,
         display_name: str | None = None,
+        avatar_url: str | None = None,
     ) -> dict[str, Any]:
         """Create or update user profile (upsert)."""
         self._ensure_repositories()
@@ -712,7 +718,13 @@ class Database:
             user_id,
             email,
             display_name,
+            avatar_url,
         )
+
+    async def record_search_telemetry(self, payload: dict[str, Any]) -> None:
+        """Persist anonymized search telemetry payload."""
+        self._ensure_repositories()
+        await self._search_telemetry_repo.insert_telemetry(payload)  # type: ignore[union-attr]
 
 
 # Global database instance

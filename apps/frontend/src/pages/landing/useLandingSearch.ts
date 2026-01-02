@@ -1,41 +1,42 @@
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
-import { ApiError } from '@/lib/api/client';
 import { getAccessToken } from '@/stores/auth';
 import type { EventSummary } from '@/types/event';
-
-const SEARCH_DEBOUNCE_MS = 300;
-const SEARCH_QUERY_MIN_LENGTH = 2;
-const SEARCH_RESULTS_LIMIT = 30;
-
-export const SEARCH_EMPTY_MESSAGE = 'No events match your search yet.';
+import {
+  SEARCH_INPUT_ID,
+  SEARCH_ERROR_MESSAGE,
+  SEARCH_QUERY_MIN_LENGTH,
+  SEARCH_RESULTS_LIMIT,
+} from './searchConstants';
+import { submitSearchTelemetry } from '@/lib/telemetry';
+import type { ConsentPreferences } from '@/lib/consent';
 
 interface UseLandingSearchOptions {
-  user: Accessor<unknown | null>;
-  onRequireAuth: () => void;
+  consent: Accessor<ConsentPreferences | null>;
 }
 
 export interface LandingSearchState {
-  searchMode: () => boolean;
+  searchFocus: () => boolean;
+  searchActive: () => boolean;
   searchQuery: () => string;
   searchResults: () => EventSummary[];
   searchLoading: () => boolean;
   searchError: () => string | null;
   searchReady: () => boolean;
-  showSearchPlaceholder: () => boolean;
-  handleSearchFocus: () => void;
+  handleSearchOpen: () => void;
+  handleSearchClose: () => void;
   handleSearchInput: (value: string) => void;
   handleSearchClear: () => void;
+  handleSearchSubmit: () => void;
   handleSearchRetry: () => void;
-  exitSearchMode: () => void;
-  activateSearchMode: () => void;
+  setSearchFocus: (open: boolean) => void;
 }
 
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
-  const [searchMode, setSearchMode] = createSignal(false);
+  const [searchFocus, setSearchFocus] = createSignal(false);
+  const [searchActive, setSearchActive] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal('');
-  const [debouncedQuery, setDebouncedQuery] = createSignal('');
   const [searchResults, setSearchResults] = createSignal<EventSummary[]>([]);
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [searchError, setSearchError] = createSignal<string | null>(null);
@@ -48,7 +49,7 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
       return;
     }
 
-    const input = document.getElementById('header-search-input');
+    const input = document.getElementById(SEARCH_INPUT_ID);
     if (input instanceof HTMLInputElement) {
       input.focus();
     }
@@ -57,179 +58,131 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   const resetSearchState = () => {
     searchRequestId += 1;
     setSearchQuery('');
-    setDebouncedQuery('');
     setSearchResults([]);
     setSearchError(null);
     setSearchLoading(false);
+    setSearchActive(false);
   };
 
-  const exitSearchMode = () => {
-    if (!searchMode()) return;
-    setSearchMode(false);
-    resetSearchState();
+  const handleSearchOpen = () => {
+    setSearchFocus(true);
   };
 
-  const activateSearchMode = () => {
-    if (!options.user()) {
-      options.onRequireAuth();
-      return;
-    }
-
-    if (!searchMode()) {
-      setSearchMode(true);
-    }
-    focusSearchInput();
-  };
-
-  const handleSearchFocus = () => {
-    activateSearchMode();
+  const handleSearchClose = () => {
+    setSearchFocus(false);
   };
 
   const handleSearchInput = (value: string) => {
-    if (!searchMode()) return;
     setSearchQuery(value);
+    setSearchError(null);
   };
 
   const handleSearchClear = () => {
     resetSearchState();
+    if (searchFocus()) {
+      focusSearchInput();
+    }
   };
 
   const handleSearchRetry = () => {
     setSearchRetryNonce((prev) => prev + 1);
   };
 
-  createEffect(() => {
-    if (!options.user() && searchMode()) {
-      exitSearchMode();
-    }
-  });
-
-  createEffect(() => {
-    if (!searchMode()) {
-      setDebouncedQuery('');
+  const normalizedSearchQuery = createMemo(() => searchQuery().trim());
+  const searchReady = createMemo(
+    () => normalizedSearchQuery().length >= SEARCH_QUERY_MIN_LENGTH
+  );
+  const focusOnOpen = () => {
+    if (!searchFocus()) return;
+    if (typeof queueMicrotask === 'function') {
+      queueMicrotask(() => focusSearchInput());
       return;
     }
+    setTimeout(() => focusSearchInput(), 0);
+  };
 
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    const currentQuery = searchQuery();
-    const timeoutId = window.setTimeout(() => {
-      setDebouncedQuery(currentQuery);
-    }, SEARCH_DEBOUNCE_MS);
-
-    onCleanup(() => {
-      window.clearTimeout(timeoutId);
-    });
-  });
-
-  createEffect(() => {
-    if (!searchMode()) return;
-
-    const retrySignal = searchRetryNonce();
-    void retrySignal;
-
-    const query = debouncedQuery().trim();
-    if (query.length < SEARCH_QUERY_MIN_LENGTH) {
-      setSearchResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      return;
-    }
-
-    const token = getAccessToken();
-    if (!token) {
-      setSearchResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      return;
-    }
-
+  const performSearch = async (query: string) => {
     searchRequestId += 1;
     const requestId = searchRequestId;
     setSearchLoading(true);
     setSearchError(null);
+    setSearchResults([]);
 
-    searchEvents({ query, limit: SEARCH_RESULTS_LIMIT }, token)
-      .then((response) => {
-        if (requestId !== searchRequestId || !searchMode()) return;
-        setSearchResults(response.events ?? []);
-      })
-      .catch((err) => {
-        if (requestId !== searchRequestId || !searchMode()) return;
+    const token = getAccessToken();
 
-        if (err instanceof ApiError && err.status === 401) {
-          options.onRequireAuth();
-          exitSearchMode();
-          return;
-        }
+    try {
+      const response = await searchEvents({ query, limit: SEARCH_RESULTS_LIMIT }, token ?? undefined);
+      if (requestId !== searchRequestId) return;
+      const results = response.events ?? [];
+      setSearchResults(results);
+      await submitSearchTelemetry(
+        {
+          query,
+          resultsCount: results.length,
+          status: 'success',
+        },
+        options.consent()
+      );
+    } catch (err) {
+      if (requestId !== searchRequestId) return;
 
-        const message = err instanceof Error ? err.message : 'Failed to search events.';
-        setSearchError(message);
-      })
-      .finally(() => {
-        if (requestId === searchRequestId && searchMode()) {
-          setSearchLoading(false);
-        }
-      });
+      const message = err instanceof Error ? err.message : SEARCH_ERROR_MESSAGE;
+      setSearchError(SEARCH_ERROR_MESSAGE);
+      await submitSearchTelemetry(
+        {
+          query,
+          resultsCount: 0,
+          status: 'error',
+          errorMessage: message,
+        },
+        options.consent()
+      );
+    } finally {
+      if (requestId === searchRequestId) {
+        setSearchLoading(false);
+      }
+    }
+  };
+
+  const handleSearchSubmit = () => {
+    if (!searchReady()) return;
+    const query = normalizedSearchQuery();
+    setSearchActive(true);
+    setSearchFocus(false);
+    void performSearch(query);
+  };
+
+  const handleSearchRetryInternal = () => {
+    const query = normalizedSearchQuery();
+    if (!searchReady()) return;
+    void performSearch(query);
+  };
+
+  createEffect(() => {
+    const retrySignal = searchRetryNonce();
+    if (!retrySignal) return;
+    if (!searchActive()) return;
+    handleSearchRetryInternal();
   });
 
   createEffect(() => {
-    if (!searchMode()) return;
-
-    if (typeof document === 'undefined') {
-      return;
-    }
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-
-      if (target.closest('.header-search')) return;
-      if (target.closest('.landing-search-results')) return;
-      if (target.closest('.modal-backdrop')) return;
-
-      exitSearchMode();
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        exitSearchMode();
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-
-    onCleanup(() => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleKeyDown);
-    });
+    focusOnOpen();
   });
 
-  const normalizedSearchQuery = createMemo(() => searchQuery().trim());
-  const debouncedSearchQuery = createMemo(() => debouncedQuery().trim());
-  const searchReady = createMemo(
-    () => debouncedSearchQuery().length >= SEARCH_QUERY_MIN_LENGTH
-  );
-  const showSearchPlaceholder = createMemo(
-    () => searchMode() && normalizedSearchQuery().length < SEARCH_QUERY_MIN_LENGTH
-  );
-
   return {
-    searchMode,
+    searchFocus,
+    searchActive,
     searchQuery,
     searchResults,
     searchLoading,
     searchError,
     searchReady,
-    showSearchPlaceholder,
-    handleSearchFocus,
+    handleSearchOpen,
+    handleSearchClose,
     handleSearchInput,
     handleSearchClear,
+    handleSearchSubmit,
     handleSearchRetry,
-    exitSearchMode,
-    activateSearchMode,
+    setSearchFocus,
   };
 }

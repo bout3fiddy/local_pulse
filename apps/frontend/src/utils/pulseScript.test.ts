@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractPulseScriptSummary } from './pulseScript';
+import { buildFeaturedSummary, extractPulseScriptSummary } from './pulseScript';
 
 describe('extractPulseScriptSummary', () => {
   it('removes entity sections and event details from the script', () => {
@@ -34,5 +34,18 @@ describe('extractPulseScriptSummary', () => {
     const result = extractPulseScriptSummary(script);
 
     expect(result).toBe('Line one.\nLine two.');
+  });
+
+  it('falls back to the event description when the summary is empty', () => {
+    const script = [
+      '# Only Title',
+      '',
+      '## Event Details',
+      '- **Date:** 2026-01-15',
+    ].join('\n');
+
+    const result = buildFeaturedSummary(script, 'Short description.');
+
+    expect(result).toBe('Short description.');
   });
 });

@@ -1,0 +1,94 @@
+@layer components {
+  .auth-popover-content {
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    padding: 1.5rem;
+    min-width: 280px;
+    box-shadow: var(--shadow-soft-md);
+    z-index: var(--z-dropdown);
+  }
+
+  .auth-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .auth-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .auth-section-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--color-fg-tertiary);
+    margin-bottom: 0.5rem;
+  }
+
+  .auth-email-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .auth-divider {
+    position: relative;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--color-fg-tertiary);
+  }
+
+  .auth-divider::before,
+  .auth-divider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 40%;
+    height: 1px;
+    background: var(--color-border);
+  }
+
+  .auth-divider::before {
+    left: 0;
+  }
+
+  .auth-divider::after {
+    right: 0;
+  }
+
+  .auth-providers {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .auth-provider-button {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.6rem;
+    text-transform: none;
+    letter-spacing: 0.08em;
+    font-size: 0.75rem;
+  }
+
+  .auth-provider-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .auth-intro {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--color-fg-tertiary);
+    text-align: center;
+    margin-bottom: 0.5rem;
+  }
+}

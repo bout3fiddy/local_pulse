@@ -10,10 +10,20 @@ import {
   Suspense,
 } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
+import {
+  buildConsentPreferences,
+  readConsentPreferences,
+  writeConsentPreferences,
+  type ConsentPreferences,
+} from '@/lib/consent';
+import { requestLocationSnapshot } from '@/lib/location';
 import type { EventsResponse, EventSummary } from '@/types/event';
 import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
+import ConsentModal from '@/components/ConsentModal';
+import OnboardingModal from '@/components/OnboardingModal';
+import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
 import { useAuth } from '@/stores/auth';
 import {
@@ -31,7 +41,8 @@ import { Spinner } from '@/components/ui';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useFeaturedDetails } from './landing/useFeaturedDetails';
-import { SEARCH_EMPTY_MESSAGE, useLandingSearch } from './landing/useLandingSearch';
+import { useLandingSearch } from './landing/useLandingSearch';
+import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 
 const INITIAL_PREFETCH_COUNT = 8;
 const EVENTS_PAGE_LIMIT = 50;
@@ -44,7 +55,12 @@ const loadEventExpansion = () => import('@/components/EventExpansion');
 const EventExpansion = lazy(loadEventExpansion);
 
 function Landing() {
-  const { user } = useAuth();
+  const { user, profile, initialized } = useAuth();
+  const [showConsentModal, setShowConsentModal] = createSignal(false);
+  const [consentPreferences, setConsentPreferences] = createSignal<ConsentPreferences | null>(null);
+  const [hasStoredConsent, setHasStoredConsent] = createSignal(false);
+  const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
+  const [onboardingDismissed, setOnboardingDismissed] = createSignal(false);
   const [expandedEvent, setExpandedEvent] = createSignal<EventSummary | null>(null);
   const [showLoginModal, setShowLoginModal] = createSignal(false);
   const [showUploadModal, setShowUploadModal] = createSignal(false);
@@ -73,11 +89,79 @@ function Landing() {
   );
 
   const search = useLandingSearch({
-    user,
-    onRequireAuth: () => {
-      setAuthIntent('search');
-      setShowLoginModal(true);
-    },
+    consent: () => consentPreferences(),
+  });
+
+  const consentForModal = createMemo(
+    () => consentPreferences() ?? buildConsentPreferences(false, false)
+  );
+
+  const applyConsent = (preferences: ConsentPreferences) => {
+    setConsentPreferences(preferences);
+    writeConsentPreferences(preferences);
+    setHasStoredConsent(true);
+    setShowConsentModal(false);
+    if (preferences.location) {
+      void requestLocationSnapshot();
+    }
+  };
+
+  const handleConsentSave = (preferences: ConsentPreferences) => {
+    applyConsent(buildConsentPreferences(preferences.analytics, preferences.location));
+  };
+
+  const handleConsentOpenChange = (open: boolean) => {
+    if (open) {
+      setShowConsentModal(true);
+      return;
+    }
+
+    if (!hasStoredConsent()) {
+      applyConsent(buildConsentPreferences(false, false));
+      return;
+    }
+
+    setShowConsentModal(false);
+  };
+
+  const handleOnboardingOpenChange = (open: boolean) => {
+    setShowOnboardingModal(open);
+    if (!open) {
+      setOnboardingDismissed(true);
+    }
+  };
+
+  onMount(() => {
+    const stored = readConsentPreferences();
+    if (stored) {
+      setConsentPreferences(stored);
+      setHasStoredConsent(true);
+    } else {
+      setShowConsentModal(true);
+    }
+  });
+
+  createEffect(() => {
+    if (!initialized()) {
+      return;
+    }
+
+    if (!user()) {
+      setShowOnboardingModal(false);
+      setOnboardingDismissed(false);
+      return;
+    }
+
+    if (onboardingDismissed()) {
+      return;
+    }
+
+    const currentProfile = profile();
+    const needsProfile =
+      !currentProfile?.display_name ||
+      (currentProfile?.cities?.length ?? 0) === 0;
+
+    setShowOnboardingModal(needsProfile);
   });
 
   const openEventFromHash = (): void => {
@@ -227,52 +311,50 @@ function Landing() {
     if (intent === 'upload') {
       setShowUploadModal(true);
     }
-    if (intent === 'search') {
-      search.activateSearchMode();
-    }
   });
 
-  const visibleEvents = createMemo(() => {
-    if (search.searchMode()) {
-      return search.searchReady() ? search.searchResults() : [];
-    }
-    return events();
-  });
+  const visibleEvents = createMemo(() =>
+    search.searchActive() ? search.searchResults() : events()
+  );
 
   const gridLoading = createMemo(() =>
-    search.searchMode() ? search.searchLoading() : isLoading()
+    search.searchActive() ? search.searchLoading() : isLoading()
   );
-  const gridErrorMessage = createMemo(() => {
-    if (search.searchMode()) {
-      return search.searchError();
-    }
-    return error()?.message ?? null;
-  });
+  const gridErrorMessage = createMemo(() =>
+    search.searchActive() ? search.searchError() : error()?.message ?? null
+  );
   const showEmptyState = createMemo(() => {
-    if (gridLoading()) return false;
-    if (search.searchMode()) {
-      return search.searchReady() && visibleEvents().length === 0;
-    }
+    if (gridLoading() || gridErrorMessage()) return false;
     return visibleEvents().length === 0;
   });
 
+  const trimmedQuery = createMemo(() => search.searchQuery().trim());
+  const showHero = createMemo(() => !search.searchActive());
+
   return (
-    <div class={`landing-page ${search.searchMode() ? 'landing-page--search' : ''}`}>
+    <div
+      class={`landing-page ${search.searchActive() ? 'landing-page--search' : ''}`}
+    >
       <Header
-        showSearch
         searchQuery={search.searchQuery()}
-        isSearchMode={search.searchMode()}
-        onSearchFocus={search.handleSearchFocus}
-        onSearchInput={search.handleSearchInput}
+        searchActive={search.searchActive()}
+        searchOpen={search.searchFocus()}
+        onSearchOpen={search.handleSearchOpen}
         onSearchClear={search.handleSearchClear}
       />
 
-      <Show when={search.searchMode()}>
-        <div class="search-backdrop" />
-      </Show>
+      <SearchModal
+        open={search.searchFocus()}
+        query={search.searchQuery()}
+        onOpenChange={search.setSearchFocus}
+        onInput={search.handleSearchInput}
+        onClear={search.handleSearchClear}
+        onSubmit={search.handleSearchSubmit}
+        submitDisabled={!search.searchReady()}
+      />
 
-      <main class={`landing-main ${search.searchMode() ? 'landing-main--search' : ''}`}>
-        <Show when={!search.searchMode()}>
+      <main class={`landing-main ${search.searchActive() ? 'landing-main--search' : ''}`}>
+        <Show when={showHero()}>
           <LandingHero onExplore={scrollToEvents} onPublish={handlePublishClick} />
 
           <Show when={featuredEvents().length > 0}>
@@ -289,18 +371,18 @@ function Landing() {
           gridLoading={gridLoading()}
           gridErrorMessage={gridErrorMessage()}
           showEmptyState={showEmptyState()}
-          showSearchPlaceholder={search.showSearchPlaceholder()}
-          searchMode={search.searchMode()}
-          emptyMessage={search.searchMode() ? SEARCH_EMPTY_MESSAGE : undefined}
+          searchActive={search.searchActive()}
+          searchQuery={trimmedQuery()}
+          searchCount={visibleEvents().length}
+          onClearSearch={search.handleSearchClear}
+          emptyMessage={search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleEventClick}
-          onRetry={search.searchMode() ? search.handleSearchRetry : refetch}
+          onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
         />
       </main>
 
-      <Show when={!search.searchMode()}>
-        <Footer />
-      </Show>
+      <Footer onPrivacySettings={() => setShowConsentModal(true)} />
 
       <Show when={expandedEvent()}>
         <Suspense
@@ -319,6 +401,18 @@ function Landing() {
         </Suspense>
       </Show>
 
+      <ConsentModal
+        open={showConsentModal()}
+        preferences={consentForModal()}
+        onOpenChange={handleConsentOpenChange}
+        onSave={handleConsentSave}
+        onAcceptAll={() => applyConsent(buildConsentPreferences(true, true))}
+        onReject={() => applyConsent(buildConsentPreferences(false, false))}
+      />
+      <OnboardingModal
+        open={showOnboardingModal()}
+        onOpenChange={handleOnboardingOpenChange}
+      />
       <LoginModal open={showLoginModal()} onOpenChange={handleLoginModalChange} />
       <UploadModal open={showUploadModal()} onOpenChange={setShowUploadModal} />
     </div>

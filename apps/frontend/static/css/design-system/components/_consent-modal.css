@@ -1,0 +1,47 @@
+@layer components {
+  .consent-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: flex-end;
+  }
+
+  .consent-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .consent-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .consent-row:last-child {
+    border-bottom: none;
+  }
+
+  .consent-title {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-fg-primary);
+    margin-bottom: 0.25rem;
+  }
+
+  .consent-description {
+    font-size: 0.85rem;
+    color: var(--color-fg-tertiary);
+  }
+
+  .consent-row input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-accent-blue-green);
+  }
+}

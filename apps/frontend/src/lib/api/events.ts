@@ -14,17 +14,47 @@ export interface SearchEventsRequest {
 
 export async function searchEvents(
   request: SearchEventsRequest,
-  token: string
+  token?: string
 ): Promise<EventsResponse> {
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   return api.post<EventsResponse>(
     '/events/search',
     request,
     {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
     }
   );
+}
+
+export interface SearchTelemetryRequest {
+  query: string;
+  results_count: number;
+  status: 'success' | 'error';
+  error_message?: string | null;
+  anon_id?: string | null;
+  timezone?: string | null;
+  device_type?: string | null;
+  browser?: string | null;
+  language?: string | null;
+  location?: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number;
+  } | null;
+}
+
+export async function trackSearchTelemetry(
+  request: SearchTelemetryRequest,
+  token?: string
+): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  await api.post<void>('/events/search/telemetry', request, { headers });
 }
 
 export async function fetchEventDetail(posterId: string): Promise<EventDetail | null> {

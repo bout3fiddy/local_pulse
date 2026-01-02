@@ -6,7 +6,7 @@ Uses service role key for backend operations (bypasses RLS).
 
 import logging
 import urllib.parse
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
@@ -86,3 +86,45 @@ async def create_signed_storage_url(
         raise ValueError(f"Supabase signed URL response missing signedURL: {payload}")
     # signedURL is a relative path, prepend base URL
     return f"{base_url}/storage/v1{signed_path}"
+
+
+async def upload_storage_object(
+    bucket: str,
+    object_path: str,
+    content: bytes,
+    content_type: str,
+) -> None:
+    safe_path = normalize_storage_key(object_path)
+    base_url = get_supabase_url().rstrip("/")
+    secret_key = get_supabase_secret_key()
+    encoded_path = urllib.parse.quote(safe_path, safe="/")
+    url = f"{base_url}/storage/v1/object/{bucket}/{encoded_path}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+        "Content-Type": content_type,
+        "x-upsert": "true",
+    }
+
+    async with httpx.AsyncClient(timeout=SUPABASE_STORAGE_TIMEOUT_SECONDS) as client:
+        response = await client.post(url, headers=headers, content=content)
+
+    response.raise_for_status()
+
+
+async def update_user_metadata(
+    user_id: str,
+    user_metadata: dict[str, Any],
+) -> None:
+    base_url = get_supabase_url().rstrip("/")
+    secret_key = get_supabase_secret_key()
+    url = f"{base_url}/auth/v1/admin/users/{user_id}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+    }
+
+    async with httpx.AsyncClient(timeout=SUPABASE_STORAGE_TIMEOUT_SECONDS) as client:
+        response = await client.put(url, headers=headers, json={"user_metadata": user_metadata})
+
+    response.raise_for_status()
