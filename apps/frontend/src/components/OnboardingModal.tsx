@@ -1,12 +1,10 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
-import { BaseModal, Button, ErrorMessage, Input } from '@/components/ui';
+import { createEffect, createSignal, For, on, Show } from 'solid-js';
+import { Dialog as KobalteDialog } from '@kobalte/core/dialog';
+import { BaseModal, Button, ErrorMessage } from '@/components/ui';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
-
-type CropperType = import('cropperjs').default;
-
-const AVATAR_PREVIEW_SIZE = 512;
+import { useAvatarCrop } from '@/hooks/useAvatarCrop';
 
 interface OnboardingModalProps {
   open: boolean;
@@ -18,89 +16,47 @@ function OnboardingModal(props: OnboardingModalProps) {
   const [displayName, setDisplayName] = createSignal('');
   const [cities, setCities] = createSignal<string[]>([]);
   const [cityInput, setCityInput] = createSignal('');
-  const [avatarFile, setAvatarFile] = createSignal<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = createSignal<string | null>(null);
-  const [cropperActive, setCropperActive] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
+  const [avatarRemoved, setAvatarRemoved] = createSignal(false);
 
-  let imageRef: HTMLImageElement | undefined;
-  let cropper: CropperType | undefined;
-  let previewUrl: string | null = null;
+  // Use the tested avatar crop hook
+  const avatarCrop = useAvatarCrop();
+
+  let cropImageRef: HTMLImageElement | undefined;
   let cityInputRef: HTMLInputElement | undefined;
 
-  const resetAvatar = () => {
-    if (cropper) {
-      cropper.destroy();
-      cropper = undefined;
-    }
-    setCropperActive(false);
-    setAvatarFile(null);
-    setAvatarPreview(null);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-    }
+  // Reset form state when modal opens - use `on` to only track props.open explicitly
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) return;
+        const currentProfile = profile();
+        setDisplayName(currentProfile?.display_name ?? '');
+        setCities(currentProfile?.cities ?? []);
+        setCityInput('');
+        setErrorMessage(null);
+        // Reset avatar state when modal opens
+        avatarCrop.removeAvatar();
+        setAvatarRemoved(false);
+      }
+    )
+  );
+
+  // Get the avatar URL to display - prefer newly cropped, then existing profile (unless removed)
+  const displayAvatarUrl = () => {
+    // If user cropped a new avatar, show that
+    if (avatarCrop.croppedAvatarUrl()) return avatarCrop.croppedAvatarUrl();
+    // If user explicitly removed avatar, show nothing
+    if (avatarRemoved()) return null;
+    // Otherwise show existing profile avatar
+    return profile()?.avatar_url || null;
   };
 
-  onCleanup(() => {
-    resetAvatar();
-  });
-
-  createEffect(() => {
-    if (!props.open) return;
-    const currentProfile = profile();
-    setDisplayName(currentProfile?.display_name ?? '');
-    setCities(currentProfile?.cities ?? []);
-    setCityInput('');
-    setErrorMessage(null);
-  });
-
-  createEffect(() => {
-    const file = avatarFile();
-    if (!file) {
-      resetAvatar();
-      return;
-    }
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    previewUrl = URL.createObjectURL(file);
-    setAvatarPreview(previewUrl);
-  });
-
-  const initCropper = async () => {
-    if (!imageRef || cropper || !avatarPreview()) return;
-
-    const [{ default: Cropper }] = await Promise.all([
-      import('cropperjs'),
-      import('cropperjs/dist/cropper.css'),
-    ]);
-
-    if (!imageRef) return;
-
-    cropper = new Cropper(imageRef, {
-      aspectRatio: 1,
-      viewMode: 1,
-      autoCropArea: 1,
-      responsive: true,
-      guides: false,
-      center: true,
-      background: false,
-      dragMode: 'move',
-      cropBoxMovable: true,
-      cropBoxResizable: true,
-    });
-
-    setCropperActive(true);
-  };
-
-  const handleAvatarChange = (event: Event) => {
-    const target = event.currentTarget as HTMLInputElement;
-    const file = target.files?.[0] ?? null;
-    if (file) {
-      setAvatarFile(file);
-    }
+  const handleRemoveAvatar = () => {
+    avatarCrop.removeAvatar();
+    setAvatarRemoved(true);
   };
 
   const addCity = (city: string) => {
@@ -124,7 +80,6 @@ function OnboardingModal(props: OnboardingModalProps) {
       e.preventDefault();
       addCity(cityInput());
     } else if (e.key === 'Backspace' && !cityInput() && cities().length > 0) {
-      // Remove last city on backspace when input is empty
       const currentCities = cities();
       removeCity(currentCities[currentCities.length - 1]);
     }
@@ -132,28 +87,6 @@ function OnboardingModal(props: OnboardingModalProps) {
 
   const canSave = () =>
     displayName().trim().length > 0 && cities().length >= MIN_CITIES;
-
-  const getCroppedAvatarFile = async (): Promise<File | null> => {
-    if (!cropper || !avatarFile()) return avatarFile();
-
-    const canvas = cropper.getCroppedCanvas({
-      width: AVATAR_PREVIEW_SIZE,
-      height: AVATAR_PREVIEW_SIZE,
-      imageSmoothingEnabled: true,
-      imageSmoothingQuality: 'high',
-    });
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (result) => resolve(result),
-        'image/jpeg',
-        0.92
-      );
-    });
-
-    if (!blob) return null;
-    return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
-  };
 
   const handleSave = async () => {
     if (!canSave()) return;
@@ -166,20 +99,28 @@ function OnboardingModal(props: OnboardingModalProps) {
         throw new Error('Not authenticated');
       }
 
-      let avatarPath: string | null = null;
-      if (avatarFile()) {
-        const croppedFile = await getCroppedAvatarFile();
-        if (croppedFile) {
-          const uploadResponse = await uploadUserAvatar(croppedFile, token);
-          avatarPath = uploadResponse.avatar_path;
-        }
+      // Determine avatar_path value:
+      // - undefined: no change (keep existing)
+      // - null: user removed avatar
+      // - string: new avatar uploaded
+      let avatarPath: string | null | undefined = undefined;
+
+      const avatarFile = avatarCrop.croppedAvatarFile();
+      if (avatarFile) {
+        // User uploaded a new avatar
+        const uploadResponse = await uploadUserAvatar(avatarFile, token);
+        avatarPath = uploadResponse.avatar_path;
+      } else if (avatarRemoved()) {
+        // User explicitly removed their avatar
+        avatarPath = null;
       }
+      // Otherwise avatarPath stays undefined (no change)
 
       await updateUserProfile(
         {
           display_name: displayName().trim(),
           cities: cities(),
-          avatar_path: avatarPath,
+          ...(avatarPath !== undefined && { avatar_path: avatarPath }),
         },
         token
       );
@@ -194,110 +135,228 @@ function OnboardingModal(props: OnboardingModalProps) {
     }
   };
 
+  const handleCropSave = async () => {
+    try {
+      await avatarCrop.saveCrop();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to crop image';
+      setErrorMessage(message);
+      // Also close the crop modal on error so user can see the error message
+      avatarCrop.cancelCrop();
+    }
+  };
+
   return (
-    <BaseModal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title="Tell us about you"
-      description="Add your name, cities you're interested in, and an optional avatar."
-      size="md"
-      scrollable
-      footer={(
-        <div class="onboarding-actions">
-          <Button variant="ghost" onClick={() => props.onOpenChange(false)} disabled={saving()}>
-            Not now
-          </Button>
-          <Button variant="action" onClick={handleSave} loading={saving()} disabled={!canSave() || saving()}>
-            Save profile
-          </Button>
-        </div>
-      )}
-    >
-      <div class="onboarding-body">
-        <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
+    <>
+      <BaseModal
+        open={props.open}
+        onOpenChange={(open) => {
+          // Don't close if crop modal is open (prevents closing when interacting with crop modal)
+          if (!open && avatarCrop.cropModalOpen()) return;
+          props.onOpenChange(open);
+        }}
+        title="Tell us about you"
+        description="Add your name, cities you're interested in, and an optional avatar."
+        size="md"
+        scrollable
+        footer={
+          <div class="onboarding-actions">
+            <Button variant="ghost" onClick={() => props.onOpenChange(false)} disabled={saving()}>
+              Not now
+            </Button>
+            <Button variant="action" onClick={handleSave} loading={saving()} disabled={!canSave() || saving()}>
+              Save profile
+            </Button>
+          </div>
+        }
+      >
+        <div class="onboarding-body">
+          <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
 
-        <div class="onboarding-field">
-          <label class="onboarding-label" for="display-name">
-            Display name <span class="onboarding-required">*</span>
-          </label>
-          <input
-            id="display-name"
-            type="text"
-            class="onboarding-input"
-            value={displayName()}
-            placeholder="Your name"
-            onInput={(e) => setDisplayName(e.currentTarget.value)}
-          />
-        </div>
-
-        <div class="onboarding-field">
-          <label class="onboarding-label">
-            Cities <span class="onboarding-hint">({cities().length}/{MAX_CITIES})</span>
-          </label>
-          <div class="onboarding-tags-input">
-            <For each={cities()}>
-              {(city) => (
-                <span class="onboarding-tag">
-                  {city}
-                  <button
-                    type="button"
-                    class="onboarding-tag-remove"
-                    onClick={() => removeCity(city)}
-                    aria-label={`Remove ${city}`}
-                  >
-                    ×
-                  </button>
+          <div class="onboarding-profile-row">
+            <button
+              type="button"
+              class="onboarding-avatar-clickable"
+              onClick={() => avatarCrop.openFilePicker()}
+              aria-label={displayAvatarUrl() ? 'Change avatar' : 'Upload avatar'}
+            >
+              <div class="onboarding-avatar-preview">
+                <Show
+                  when={displayAvatarUrl()}
+                  fallback={
+                    <span class="onboarding-avatar-placeholder">
+                      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+                      </svg>
+                      <span class="onboarding-avatar-hint">Upload</span>
+                    </span>
+                  }
+                >
+                  <img
+                    src={displayAvatarUrl()!}
+                    alt="Avatar preview"
+                    class="onboarding-avatar-image"
+                  />
+                  <div class="onboarding-avatar-overlay" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" />
+                      <path d="M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z" />
+                    </svg>
+                  </div>
+                </Show>
+              </div>
+              <Show when={displayAvatarUrl()}>
+                <span
+                  class="onboarding-avatar-remove"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleRemoveAvatar();
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Remove avatar"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleRemoveAvatar();
+                    }
+                  }}
+                >
+                  ×
                 </span>
-              )}
-            </For>
-            <Show when={cities().length < MAX_CITIES}>
-              <input
-                ref={cityInputRef}
-                type="text"
-                class="onboarding-tags-field"
-                value={cityInput()}
-                placeholder={cities().length === 0 ? "Type a city and press Enter" : "Add another..."}
-                onInput={(e) => setCityInput(e.currentTarget.value)}
-                onKeyDown={handleCityKeyDown}
-              />
-            </Show>
-          </div>
-        </div>
+              </Show>
+            </button>
 
-        <div class="onboarding-field">
-          <label class="onboarding-label">Avatar <span class="onboarding-optional">(optional)</span></label>
-          <div class="onboarding-avatar">
-            <div class="onboarding-avatar-preview">
-              <Show when={avatarPreview()} fallback={<span class="onboarding-avatar-placeholder">?</span>}>
-                <img
-                  ref={imageRef}
-                  src={avatarPreview()!}
-                  alt="Avatar preview"
-                  onLoad={() => void initCropper()}
-                  class="onboarding-avatar-image"
-                />
-              </Show>
-            </div>
-            <div class="onboarding-avatar-actions">
-              <label class="onboarding-upload-btn">
+            <div class="onboarding-profile-fields">
+              <div class="onboarding-field">
+                <label class="onboarding-label" for="display-name">
+                  Display name <span class="onboarding-required">*</span>
+                </label>
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarChange}
-                  class="sr-only"
+                  id="display-name"
+                  type="text"
+                  class="onboarding-input"
+                  value={displayName()}
+                  placeholder="Your name"
+                  onInput={(e) => setDisplayName(e.currentTarget.value)}
                 />
-                {avatarPreview() ? 'Change' : 'Upload'}
-              </label>
-              <Show when={cropperActive()}>
-                <button type="button" class="onboarding-remove-btn" onClick={resetAvatar}>
-                  Remove
-                </button>
-              </Show>
+              </div>
+
+              <div class="onboarding-field">
+                <label class="onboarding-label">
+                  Cities <span class="onboarding-hint">({cities().length}/{MAX_CITIES})</span>
+                </label>
+                <div class="onboarding-tags-input">
+                  <For each={cities()}>
+                    {(city) => (
+                      <span class="onboarding-tag">
+                        {city}
+                        <button
+                          type="button"
+                          class="onboarding-tag-remove"
+                          onClick={() => removeCity(city)}
+                          aria-label={`Remove ${city}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
+                  </For>
+                  <Show when={cities().length < MAX_CITIES}>
+                    <input
+                      ref={cityInputRef}
+                      type="text"
+                      class="onboarding-tags-field"
+                      value={cityInput()}
+                      placeholder={cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'}
+                      onInput={(e) => setCityInput(e.currentTarget.value)}
+                      onKeyDown={handleCityKeyDown}
+                    />
+                  </Show>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </BaseModal>
+      </BaseModal>
+
+      {/* Avatar Crop Modal - using Kobalte Dialog for proper focus management */}
+      <KobalteDialog
+        open={avatarCrop.cropModalOpen()}
+        onOpenChange={() => {
+          // Don't use onOpenChange to close - it interferes with saveCrop.
+          // The modal is closed explicitly via cancelCrop() or saveCrop().
+        }}
+        modal={true}
+      >
+        <KobalteDialog.Portal>
+          <KobalteDialog.Overlay
+            class="avatar-crop-modal"
+            onClick={() => avatarCrop.cancelCrop()}
+          />
+          <div class="avatar-crop-modal-positioner">
+            <KobalteDialog.Content
+              class="avatar-crop-dialog"
+              onKeyDown={(e: KeyboardEvent) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  avatarCrop.cancelCrop();
+                }
+              }}
+            >
+              <div class="avatar-crop-header">
+                <KobalteDialog.Title class="avatar-crop-title">Crop Avatar</KobalteDialog.Title>
+                <button
+                  type="button"
+                  class="avatar-crop-close"
+                  onClick={() => avatarCrop.cancelCrop()}
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div class="avatar-crop-body">
+                <div class="avatar-crop-container">
+                  <Show when={avatarCrop.cropImageUrl()}>
+                    <img
+                      ref={cropImageRef}
+                      src={avatarCrop.cropImageUrl()!}
+                      alt="Image to crop"
+                      onLoad={() => {
+                        if (cropImageRef) {
+                          void avatarCrop.initCropper(cropImageRef);
+                        }
+                      }}
+                    />
+                  </Show>
+                </div>
+              </div>
+
+              <div class="avatar-crop-footer">
+                <button
+                  type="button"
+                  class="avatar-crop-btn avatar-crop-btn--ghost"
+                  onClick={() => avatarCrop.openFilePicker()}
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  class="avatar-crop-btn avatar-crop-btn--primary"
+                  onClick={() => void handleCropSave()}
+                  disabled={!avatarCrop.cropperReady()}
+                >
+                  Save
+                </button>
+              </div>
+            </KobalteDialog.Content>
+          </div>
+        </KobalteDialog.Portal>
+      </KobalteDialog>
+    </>
   );
 }
 

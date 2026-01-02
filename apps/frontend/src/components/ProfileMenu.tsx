@@ -4,29 +4,25 @@ import type { JSX } from 'solid-js';
 interface ProfileMenuProps {
   displayName: string;
   avatarUrl?: string | null;
+  onProfile: () => void;
   onSignOut: () => void;
 }
 
 function ProfileMenu(props: ProfileMenuProps): JSX.Element {
-  const initial = () => props.displayName.charAt(0).toUpperCase();
-
   return (
-    <DropdownMenu>
-      <DropdownMenu.Trigger class="profile-trigger">
-        <span class="profile-avatar" aria-hidden="true">
-          {props.avatarUrl ? (
-            <img src={props.avatarUrl} alt="" class="profile-avatar-image" />
-          ) : (
-            <span class="profile-avatar-fallback">{initial()}</span>
-          )}
-        </span>
-        <span class="profile-name">{props.displayName}</span>
+    <DropdownMenu gutter={20}>
+      <DropdownMenu.Trigger class="profile-trigger" aria-label={`Profile menu for ${props.displayName}`}>
+        {props.avatarUrl ? (
+          <img src={props.avatarUrl} alt="" class="profile-avatar-image" />
+        ) : (
+          <span class="profile-avatar-fallback">?</span>
+        )}
       </DropdownMenu.Trigger>
 
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="profile-menu">
-          <DropdownMenu.Item class="profile-menu-item">
-            <a href="/profile" class="profile-menu-link">Profile</a>
+          <DropdownMenu.Item class="profile-menu-item" onSelect={props.onProfile}>
+            Profile
           </DropdownMenu.Item>
           <DropdownMenu.Item class="profile-menu-item" onSelect={props.onSignOut}>
             Sign out

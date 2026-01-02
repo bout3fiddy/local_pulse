@@ -323,3 +323,97 @@ async def test_update_profile_accepts_own_avatar_path() -> None:
         result = await update_user_profile(request, user)
 
     assert result["avatar_url"] == "https://signed.example/avatar.webp"
+
+
+@pytest.mark.asyncio
+async def test_update_profile_clears_avatar_when_explicitly_null() -> None:
+    """
+    When avatar_path is explicitly set to null in the request body,
+    the avatar should be cleared from the database.
+
+    This tests the distinction between:
+    - avatar_path not provided: keep existing avatar
+    - avatar_path = null: clear avatar
+    """
+    user = {"id": "user-123", "email": "user@example.com", "user_metadata": {}}
+
+    # Create request with avatar_path explicitly set to None
+    request = UpdateProfileRequest(
+        display_name="User",
+        cities=["Amsterdam"],
+        avatar_path=None,  # Explicitly null
+    )
+
+    # Verify avatar_path is in model_fields_set (was explicitly provided)
+    assert "avatar_path" in request.model_fields_set
+
+    with (
+        patch(
+            "apps.frontend.main.db.create_or_update_profile",
+            new=AsyncMock(return_value={"display_name": "User", "avatar_url": None}),
+        ) as mock_create_profile,
+        patch(
+            "apps.frontend.main.update_user_metadata",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        result = await update_user_profile(request, user)
+
+    # Verify clear_avatar=True was passed to the database layer
+    assert mock_create_profile.await_args is not None
+    call_kwargs = mock_create_profile.await_args.kwargs
+    assert call_kwargs["clear_avatar"] is True
+    assert call_kwargs["avatar_url"] is None
+    assert result["avatar_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_update_profile_keeps_avatar_when_not_provided() -> None:
+    """
+    When avatar_path is not provided in the request body at all,
+    the existing avatar should be preserved.
+
+    Note: In Pydantic v2, when a field with a default value is not provided in the
+    request body, it will NOT appear in model_fields_set. We use model_validate to
+    simulate JSON parsing where avatar_path is simply not present.
+    """
+    user = {"id": "user-123", "email": "user@example.com", "user_metadata": {}}
+
+    # Simulate JSON request body without avatar_path field at all
+    # This is how FastAPI parses incoming JSON - fields not present won't be in model_fields_set
+    request = UpdateProfileRequest.model_validate(
+        {
+            "display_name": "User",
+            "cities": ["Amsterdam"],
+            # avatar_path intentionally NOT in the dict
+        }
+    )
+
+    # Verify avatar_path is NOT in model_fields_set (was not provided in JSON)
+    assert "avatar_path" not in request.model_fields_set
+
+    existing_avatar_url = "avatars/user-123/existing-avatar.webp"
+    with (
+        patch(
+            "apps.frontend.main.db.create_or_update_profile",
+            new=AsyncMock(return_value={"display_name": "User", "avatar_url": existing_avatar_url}),
+        ) as mock_create_profile,
+        patch(
+            "apps.frontend.main.update_user_metadata",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "apps.frontend.main.create_signed_storage_url",
+            new=AsyncMock(return_value="https://signed.example/existing-avatar.webp"),
+        ),
+    ):
+        result = await update_user_profile(request, user)
+
+    # Verify clear_avatar=False was passed (avatar should be kept)
+    assert mock_create_profile.await_args is not None
+    call_kwargs = mock_create_profile.await_args.kwargs
+    assert call_kwargs["clear_avatar"] is False
+    # The avatar_url passed should be None (no new avatar), but clear_avatar=False means keep existing
+    assert call_kwargs["avatar_url"] is None
+    # Result should have the signed URL for the existing avatar
+    assert result["avatar_url"] == "https://signed.example/existing-avatar.webp"

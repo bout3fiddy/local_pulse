@@ -492,14 +492,24 @@ async def update_user_profile(
     Update the current user's profile and onboarding metadata.
     """
     try:
+        # Check if avatar_path was explicitly provided in the request
+        # This distinguishes between "not provided" (keep existing) vs "explicitly null" (clear avatar)
+        avatar_explicitly_provided = "avatar_path" in request.model_fields_set
+
         # Validate avatar_path belongs to authenticated user to prevent IDOR
         validated_avatar_path = validate_avatar_path_ownership(request.avatar_path, user["id"])
+
+        # Determine if we should clear the avatar:
+        # - avatar_path was explicitly provided AND
+        # - avatar_path is None (user wants to remove avatar)
+        clear_avatar = avatar_explicitly_provided and validated_avatar_path is None
 
         profile = await db.create_or_update_profile(
             user_id=user["id"],
             email=user["email"],
             display_name=request.display_name,
             avatar_url=validated_avatar_path,
+            clear_avatar=clear_avatar,
         )
 
         await update_user_metadata(user["id"], {"cities": request.cities})

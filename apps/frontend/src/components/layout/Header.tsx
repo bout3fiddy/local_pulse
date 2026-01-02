@@ -3,6 +3,7 @@ import { createSignal, Show } from 'solid-js';
 import { useAuth, signOut } from '@stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
+import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
 
@@ -14,6 +15,7 @@ interface HeaderProps {
 function Header(props: HeaderProps) {
   const { user, profile, loading, initialized } = useAuth();
   const [showAuthModal, setShowAuthModal] = createSignal(false);
+  const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const isMobile = useMobile();
 
   const displayName = () => {
@@ -86,6 +88,7 @@ function Header(props: HeaderProps) {
                 <ProfileMenu
                   displayName={displayName()}
                   avatarUrl={avatarUrl()}
+                  onProfile={() => setShowOnboardingModal(true)}
                   onSignOut={() => void signOut()}
                 />
               </Show>
@@ -95,6 +98,9 @@ function Header(props: HeaderProps) {
       </header>
       <Show when={isMobile() && !user()}>
         <AuthModal open={showAuthModal()} onOpenChange={setShowAuthModal} />
+      </Show>
+      <Show when={user()}>
+        <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />
       </Show>
     </>
   );

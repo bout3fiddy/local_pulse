@@ -711,14 +711,38 @@ class Database:
         email: str,
         display_name: str | None = None,
         avatar_url: str | None = None,
+        *,
+        clear_avatar: bool = False,
     ) -> dict[str, Any]:
-        """Create or update user profile (upsert)."""
+        """
+        Create or update user profile (upsert).
+
+        Args:
+            user_id: User's unique identifier
+            email: User's email address
+            display_name: Display name (None keeps existing)
+            avatar_url: New avatar URL path (None with clear_avatar=False keeps existing)
+            clear_avatar: If True and avatar_url is None, explicitly clears the avatar
+        """
         self._ensure_repositories()
+        from apps.frontend.repositories.profile_repository import _UNSET
+
+        # Determine what to pass to the repository
+        if avatar_url is not None:
+            # Setting a new avatar
+            avatar_param = avatar_url
+        elif clear_avatar:
+            # Explicitly clearing the avatar
+            avatar_param = None
+        else:
+            # Keep existing avatar (don't update)
+            avatar_param = _UNSET
+
         return await self._profile_repo.upsert_profile(  # type: ignore[union-attr]
             user_id,
             email,
             display_name,
-            avatar_url,
+            avatar_param,
         )
 
     async def record_search_telemetry(self, payload: dict[str, Any]) -> None:

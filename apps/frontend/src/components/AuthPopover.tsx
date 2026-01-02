@@ -8,7 +8,7 @@ interface AuthPopoverProps {
 
 function AuthPopover(props: AuthPopoverProps) {
   return (
-    <Popover gutter={8} placement="bottom-end">
+    <Popover gutter={20} placement="bottom-end">
       <Popover.Trigger class="auth-popover-trigger" as="div">
         {props.trigger}
       </Popover.Trigger>
