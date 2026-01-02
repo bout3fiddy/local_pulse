@@ -1,2 +1,3 @@
-export const ONBOARDING_CITIES = ['Amsterdam', 'Rotterdam', 'Utrecht', 'The Hague'] as const;
-export const ONBOARDING_MIN_SELECTION = 1;
+// City input constraints - no hardcoded locations
+export const MAX_CITIES = 3;
+export const MIN_CITIES = 1;

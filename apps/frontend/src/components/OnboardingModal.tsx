@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { BaseModal, Button, ErrorMessage, Input } from '@/components/ui';
-import { ONBOARDING_CITIES, ONBOARDING_MIN_SELECTION } from '@/constants/onboarding';
+import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
 
@@ -16,7 +16,8 @@ interface OnboardingModalProps {
 function OnboardingModal(props: OnboardingModalProps) {
   const { profile, refreshProfile } = useAuth();
   const [displayName, setDisplayName] = createSignal('');
-  const [selectedCities, setSelectedCities] = createSignal<string[]>([]);
+  const [cities, setCities] = createSignal<string[]>([]);
+  const [cityInput, setCityInput] = createSignal('');
   const [avatarFile, setAvatarFile] = createSignal<File | null>(null);
   const [avatarPreview, setAvatarPreview] = createSignal<string | null>(null);
   const [cropperActive, setCropperActive] = createSignal(false);
@@ -26,6 +27,7 @@ function OnboardingModal(props: OnboardingModalProps) {
   let imageRef: HTMLImageElement | undefined;
   let cropper: CropperType | undefined;
   let previewUrl: string | null = null;
+  let cityInputRef: HTMLInputElement | undefined;
 
   const resetAvatar = () => {
     if (cropper) {
@@ -49,7 +51,8 @@ function OnboardingModal(props: OnboardingModalProps) {
     if (!props.open) return;
     const currentProfile = profile();
     setDisplayName(currentProfile?.display_name ?? '');
-    setSelectedCities(currentProfile?.cities ?? []);
+    setCities(currentProfile?.cities ?? []);
+    setCityInput('');
     setErrorMessage(null);
   });
 
@@ -100,17 +103,35 @@ function OnboardingModal(props: OnboardingModalProps) {
     }
   };
 
-  const toggleCity = (city: string) => {
-    setSelectedCities((prev) => {
-      if (prev.includes(city)) {
-        return prev.filter((item) => item !== city);
-      }
-      return [...prev, city];
-    });
+  const addCity = (city: string) => {
+    const trimmed = city.trim();
+    if (!trimmed) return;
+    if (cities().length >= MAX_CITIES) return;
+    if (cities().some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
+
+    setCities((prev) => [...prev, trimmed]);
+    setCityInput('');
+    cityInputRef?.focus();
+  };
+
+  const removeCity = (city: string) => {
+    setCities((prev) => prev.filter((c) => c !== city));
+    cityInputRef?.focus();
+  };
+
+  const handleCityKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCity(cityInput());
+    } else if (e.key === 'Backspace' && !cityInput() && cities().length > 0) {
+      // Remove last city on backspace when input is empty
+      const currentCities = cities();
+      removeCity(currentCities[currentCities.length - 1]);
+    }
   };
 
   const canSave = () =>
-    displayName().trim().length > 0 && selectedCities().length >= ONBOARDING_MIN_SELECTION;
+    displayName().trim().length > 0 && cities().length >= MIN_CITIES;
 
   const getCroppedAvatarFile = async (): Promise<File | null> => {
     if (!cropper || !avatarFile()) return avatarFile();
@@ -157,7 +178,7 @@ function OnboardingModal(props: OnboardingModalProps) {
       await updateUserProfile(
         {
           display_name: displayName().trim(),
-          cities: selectedCities(),
+          cities: cities(),
           avatar_path: avatarPath,
         },
         token
@@ -178,61 +199,76 @@ function OnboardingModal(props: OnboardingModalProps) {
       open={props.open}
       onOpenChange={props.onOpenChange}
       title="Tell us about you"
-      description="Add a name, choose cities, and optionally upload an avatar."
-      size="lg"
+      description="Add your name, cities you're interested in, and an optional avatar."
+      size="md"
       scrollable
       footer={(
         <div class="onboarding-actions">
           <Button variant="ghost" onClick={() => props.onOpenChange(false)} disabled={saving()}>
             Not now
           </Button>
-          <Button onClick={handleSave} loading={saving()} disabled={!canSave() || saving()}>
+          <Button variant="action" onClick={handleSave} loading={saving()} disabled={!canSave() || saving()}>
             Save profile
           </Button>
         </div>
       )}
     >
       <div class="onboarding-body">
-        <ErrorMessage message={errorMessage()} variant="banner" color="magenta" class="mb-4" />
+        <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
 
-        <div class="onboarding-section">
-          <Input
-            label="Display name"
+        <div class="onboarding-field">
+          <label class="onboarding-label" for="display-name">
+            Display name <span class="onboarding-required">*</span>
+          </label>
+          <input
+            id="display-name"
+            type="text"
+            class="onboarding-input"
             value={displayName()}
             placeholder="Your name"
-            onInput={(event) => {
-              const target = event.currentTarget as HTMLInputElement | null;
-              if (target) {
-                setDisplayName(target.value);
-              }
-            }}
-            required
+            onInput={(e) => setDisplayName(e.currentTarget.value)}
           />
         </div>
 
-        <div class="onboarding-section">
-          <p class="onboarding-label">Cities you want to see</p>
-          <div class="onboarding-cities">
-            <For each={ONBOARDING_CITIES}>
+        <div class="onboarding-field">
+          <label class="onboarding-label">
+            Cities <span class="onboarding-hint">({cities().length}/{MAX_CITIES})</span>
+          </label>
+          <div class="onboarding-tags-input">
+            <For each={cities()}>
               {(city) => (
-                <label class="onboarding-city">
-                  <input
-                    type="checkbox"
-                    checked={selectedCities().includes(city)}
-                    onInput={() => toggleCity(city)}
-                  />
-                  <span>{city}</span>
-                </label>
+                <span class="onboarding-tag">
+                  {city}
+                  <button
+                    type="button"
+                    class="onboarding-tag-remove"
+                    onClick={() => removeCity(city)}
+                    aria-label={`Remove ${city}`}
+                  >
+                    ×
+                  </button>
+                </span>
               )}
             </For>
+            <Show when={cities().length < MAX_CITIES}>
+              <input
+                ref={cityInputRef}
+                type="text"
+                class="onboarding-tags-field"
+                value={cityInput()}
+                placeholder={cities().length === 0 ? "Type a city and press Enter" : "Add another..."}
+                onInput={(e) => setCityInput(e.currentTarget.value)}
+                onKeyDown={handleCityKeyDown}
+              />
+            </Show>
           </div>
         </div>
 
-        <div class="onboarding-section">
-          <p class="onboarding-label">Avatar (optional)</p>
+        <div class="onboarding-field">
+          <label class="onboarding-label">Avatar <span class="onboarding-optional">(optional)</span></label>
           <div class="onboarding-avatar">
             <div class="onboarding-avatar-preview">
-              <Show when={avatarPreview()} fallback={<div class="onboarding-avatar-placeholder">No image</div>}>
+              <Show when={avatarPreview()} fallback={<span class="onboarding-avatar-placeholder">?</span>}>
                 <img
                   ref={imageRef}
                   src={avatarPreview()!}
@@ -242,15 +278,20 @@ function OnboardingModal(props: OnboardingModalProps) {
                 />
               </Show>
             </div>
-            <div class="onboarding-avatar-controls">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                class="onboarding-avatar-input"
-              />
+            <div class="onboarding-avatar-actions">
+              <label class="onboarding-upload-btn">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarChange}
+                  class="sr-only"
+                />
+                {avatarPreview() ? 'Change' : 'Upload'}
+              </label>
               <Show when={cropperActive()}>
-                <Button variant="secondary" onClick={resetAvatar}>Remove image</Button>
+                <button type="button" class="onboarding-remove-btn" onClick={resetAvatar}>
+                  Remove
+                </button>
               </Show>
             </div>
           </div>
