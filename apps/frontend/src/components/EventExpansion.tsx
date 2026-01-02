@@ -113,7 +113,7 @@ function EventExpansion(props: EventExpansionProps) {
               />
 
               <Show when={displayLocation()}>
-                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-cyan text-bg-primary shadow-brutal-sm">
+                <div class="absolute bottom-4 left-4 z-[2] px-4 py-2 font-mono text-sm font-bold uppercase tracking-wide bg-accent-gold text-bg-primary rounded shadow-soft-sm">
                   <span>{displayLocation()}</span>
                 </div>
               </Show>

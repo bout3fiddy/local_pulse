@@ -16,8 +16,8 @@ const colorClasses: Record<ErrorColor, Record<ErrorVariant, string>> = {
     banner: 'border-accent-red bg-accent-red/10 text-accent-red',
   },
   magenta: {
-    inline: 'text-accent-magenta',
-    banner: 'border-accent-magenta bg-accent-magenta/10 text-accent-magenta',
+    inline: 'text-accent-red',
+    banner: 'border-accent-red bg-accent-red/10 text-accent-red',
   },
 };
 

@@ -35,7 +35,7 @@ function BaseModal(props: BaseModalProps) {
   };
 
   const contentClasses = () => {
-    const base = `w-full border-2 border-accent-cyan bg-bg-primary shadow-brutal ${sizeClasses[size()]}`;
+    const base = `w-full border border-border bg-bg-primary shadow-soft-lg rounded ${sizeClasses[size()]}`;
     if (scrollable()) {
       return `${base} max-h-[90vh] flex flex-col`;
     }
@@ -53,17 +53,17 @@ function BaseModal(props: BaseModalProps) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="fixed inset-0 bg-black/70 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
+        <Dialog.Overlay class="fixed inset-0 bg-bg-primary/60 backdrop-blur-sm" style={{ "z-index": "var(--z-modal)" }} />
 
         <div class="fixed inset-0 flex items-center justify-center p-4" style={{ "z-index": "var(--z-modal)" }}>
           <Dialog.Content class={contentClasses()}>
             <div class={headerClasses()}>
-              <Dialog.Title class="font-mono text-lg font-bold uppercase tracking-wider text-accent-cyan">
+              <Dialog.Title class="font-mono text-lg font-bold uppercase tracking-wider text-accent-gold">
                 {props.title}
               </Dialog.Title>
               <Dialog.CloseButton
                 onClick={handleClose}
-                class="text-fg-secondary transition-colors hover:text-accent-magenta"
+                class="text-fg-secondary transition-colors hover:text-accent-red"
               >
                 <CloseIcon class="h-5 w-5" />
               </Dialog.CloseButton>

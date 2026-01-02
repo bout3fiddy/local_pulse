@@ -32,7 +32,7 @@ function LoginModal(props: LoginModalProps) {
           type="button"
           onClick={() => handleSignIn('google')}
           disabled={loading() || signingIn()}
-          class="flex w-full items-center justify-center gap-3 border-2 border-fg-primary bg-transparent px-4 py-3 font-mono text-sm font-bold uppercase tracking-wider text-fg-primary transition-all hover:border-accent-cyan hover:bg-accent-cyan/10 hover:text-accent-cyan disabled:cursor-not-allowed disabled:opacity-50"
+          class="flex w-full items-center justify-center gap-3 rounded border border-border bg-bg-secondary px-4 py-3 font-mono text-sm font-bold uppercase tracking-wider text-fg-primary shadow-soft-sm transition-all hover:border-accent-gold hover:bg-accent-gold/10 hover:text-accent-gold hover:shadow-soft-md disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GoogleIcon class="h-5 w-5" />
           {signingIn() ? 'Signing in...' : 'Continue with Google'}
