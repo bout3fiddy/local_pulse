@@ -331,11 +331,10 @@ class RecurrenceDetector:
         words = content_lower.split()
 
         # Look for recurrence keywords in any language
-        for word in words:
+        for word_index, word in enumerate(words):
             normalized = normalize_recurrence_keyword(word)
             if normalized == "every":
                 # Look for weekday name after "every" equivalent
-                word_index = words.index(word)
                 for following_word in words[word_index + 1 : word_index + 3]:
                     weekday_num = get_weekday_number(following_word)
                     if weekday_num is not None:

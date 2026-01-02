@@ -190,6 +190,7 @@ Return JSON array with one object per entity:
     "is_relevant": true/false,
     "confidence": 0.0-1.0,
     "consolidated_description": "2-3 sentence description using actual facts",
+    "key_facts": ["fact1", "fact2", "fact3"],
     "event_role": "Optional role at this event",
     "filtered_data": {
       "spotify": {"url": "https://open.spotify.com/artist/..."},
