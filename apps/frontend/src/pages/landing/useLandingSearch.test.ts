@@ -33,7 +33,7 @@ describe('useLandingSearch', () => {
     mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
 
     let search!: ReturnType<typeof useLandingSearch>;
-    let dispose = () => undefined;
+    let dispose: () => void = () => {};
 
     createRoot((cleanup) => {
       dispose = cleanup;
@@ -65,7 +65,7 @@ describe('useLandingSearch', () => {
     mockSearchEvents.mockResolvedValue({ events: [], count: 0, has_more: false });
 
     let search!: ReturnType<typeof useLandingSearch>;
-    let dispose = () => undefined;
+    let dispose: () => void = () => {};
 
     createRoot((cleanup) => {
       dispose = cleanup;
@@ -87,7 +87,7 @@ describe('useLandingSearch', () => {
     mockSearchEvents.mockRejectedValue(new Error('boom'));
 
     let search!: ReturnType<typeof useLandingSearch>;
-    let dispose = () => undefined;
+    let dispose: () => void = () => {};
 
     createRoot((cleanup) => {
       dispose = cleanup;

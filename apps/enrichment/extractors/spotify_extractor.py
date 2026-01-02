@@ -26,6 +26,7 @@ from apps.enrichment.utils.cost_calculator import APIProvider
 from apps.shared.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
     SPOTIFY_MAX_SEARCH_LIMIT,
 )
@@ -84,7 +85,7 @@ class SpotifyExtractor(BaseAPIExtractor):
     def search_artists(
         self,
         query: str,
-        limit: int = SPOTIFY_MAX_SEARCH_LIMIT,
+        limit: int = SPOTIFY_DEFAULT_SEARCH_LIMIT,
         market: str = SPOTIFY_DEFAULT_MARKET,
         *,
         include_external: bool = False,

@@ -200,7 +200,12 @@ function OnboardingModal(props: OnboardingModalProps) {
             label="Display name"
             value={displayName()}
             placeholder="Your name"
-            onInput={(event) => setDisplayName(event.currentTarget.value)}
+            onInput={(event) => {
+              const target = event.currentTarget as HTMLInputElement | null;
+              if (target) {
+                setDisplayName(target.value);
+              }
+            }}
             required
           />
         </div>

@@ -7,7 +7,7 @@ import {
 } from './consent';
 
 describe('consent utilities', () => {
-  const mockAnonId = 'anon-123';
+  const mockAnonId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 
   beforeEach(() => {
     localStorage.clear();
@@ -17,7 +17,7 @@ describe('consent utilities', () => {
         configurable: true,
       });
     } else {
-      vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(mockAnonId);
+      vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(mockAnonId as `${string}-${string}-${string}-${string}-${string}`);
     }
   });
 
@@ -55,7 +55,7 @@ describe('consent utilities', () => {
     const first = getOrCreateAnonId(withAnalytics);
     const second = getOrCreateAnonId(withAnalytics);
 
-    expect(first).toBe(mockAnonId);
-    expect(second).toBe(mockAnonId);
+    expect(first).toBe('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
+    expect(second).toBe('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
   });
 });

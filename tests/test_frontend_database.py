@@ -18,6 +18,7 @@ async def test_get_all_events_filters_city_and_genre() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     await db.get_all_events(
         limit=3,
@@ -57,6 +58,7 @@ async def test_get_all_events_skips_missing_titles() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     events = await db.get_all_events()
 
@@ -82,6 +84,7 @@ async def test_get_event_by_slug_matches_exact_slug() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
     db.get_event_detail = AsyncMock(return_value=detail)
@@ -109,6 +112,7 @@ async def test_get_event_by_slug_handles_collision_suffix() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     detail = MagicMock()
     db.get_event_detail = AsyncMock(return_value=detail)
@@ -130,6 +134,7 @@ async def test_get_event_by_slug_returns_none_when_not_found() -> None:
     db._poster_repo = MagicMock()
     db._like_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     result = await db.get_event_by_slug("utrecht", "missing-event")
 
@@ -143,6 +148,7 @@ async def test_toggle_like_inserts_when_not_liked() -> None:
     db._event_queries = MagicMock()
     db._poster_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     like_repo = MagicMock()
     like_repo.toggle_like = AsyncMock(return_value=(True, {"poster_id": "p1"}))
@@ -161,6 +167,7 @@ async def test_toggle_like_deletes_when_liked() -> None:
     db._event_queries = MagicMock()
     db._poster_repo = MagicMock()
     db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
 
     like_repo = MagicMock()
     like_repo.toggle_like = AsyncMock(return_value=(False, None))
