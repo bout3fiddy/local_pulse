@@ -2,7 +2,6 @@ import { For, Show, createMemo } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
 import { extractPulseScriptSummary } from '@/utils/pulseScript';
-import { shareEventLink } from '@/utils/share';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
@@ -32,7 +31,6 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
     <section class="featured-carousel">
       <div class="featured-carousel-header">
         <h2 class="featured-carousel-title">Featured Events</h2>
-        <p class="featured-carousel-subtitle">Upcoming highlights</p>
       </div>
 
       <div class="featured-carousel-viewport">
@@ -84,18 +82,6 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
     return extractPulseScriptSummary(script);
   });
 
-  const handleShare = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    void shareEventLink(props.event);
-  };
-
-  const handleSeeMore = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    props.onEventClick(props.event);
-  };
-
   const handleCardClick = () => {
     if (!cardRef) {
       props.onEventClick(props.event);
@@ -144,14 +130,12 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       </div>
 
       <div class="featured-card-body">
-        <div class="featured-card-actions">
-          <Button variant="ghost" size="sm" onClick={handleShare} class="featured-card-share">
-            <span>📤</span>
-            <span>SHARE</span>
-          </Button>
+        <div class="featured-card-title-marquee">
+          <div class="featured-card-title-marquee-inner">
+            <h3 class="featured-card-title-item event-title-display">{props.event.title}</h3>
+            <h3 class="featured-card-title-item event-title-display" aria-hidden="true">{props.event.title}</h3>
+          </div>
         </div>
-
-        <h3 class="featured-card-title event-title-display">{props.event.title}</h3>
 
         <div class="featured-card-description">
           <Show
@@ -160,14 +144,8 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
               <p class="featured-card-fallback">Description unavailable.</p>
             )}
           >
-            <PulseScriptRenderer markdown={summary()} class="featured-card-script" />
+            <PulseScriptRenderer markdown={summary()} class="featured-card-script" compact={true} />
           </Show>
-        </div>
-
-        <div class="featured-card-footer">
-          <Button variant="secondary" size="sm" onClick={handleSeeMore}>
-            See more
-          </Button>
         </div>
       </div>
     </article>

@@ -1,10 +1,17 @@
 import { createMemo, onMount } from 'solid-js';
 import DOMPurify from 'dompurify';
-import { renderDocument } from '@/lib/pulse-script/interpreter';
+import { renderDocument, type RenderOptions } from '@/lib/pulse-script/interpreter';
 
 interface PulseScriptRendererProps {
   markdown: string;
   class?: string;
+  /**
+   * Compact mode for featured cards:
+   * - Only renders the first Spotify embed
+   * - Uses smaller player height (80px)
+   * - Skips entity cards
+   */
+  compact?: boolean;
 }
 
 const DOMPURIFY_CONFIG = {
@@ -33,7 +40,8 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return '';
-    const rawHtml = renderDocument(props.markdown);
+    const options: RenderOptions = { compact: props.compact };
+    const rawHtml = renderDocument(props.markdown, options);
     return DOMPurify.sanitize(rawHtml, DOMPURIFY_CONFIG);
   });
 

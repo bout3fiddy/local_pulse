@@ -5,6 +5,7 @@ interface DateBadgeProps {
   datetime: string | null;
   datetimes: string[] | null;
   showTba?: boolean;
+  size?: 'default' | 'sm';
 }
 
 function DateBadge(props: DateBadgeProps) {
@@ -21,7 +22,7 @@ function DateBadge(props: DateBadgeProps) {
         </Show>
       }
     >
-      <div class={`date-badge ${data().isMultiDate ? 'has-multiple-dates' : ''}`}>
+      <div class={`date-badge ${props.size === 'sm' ? 'date-badge--sm' : ''} ${data().isMultiDate ? 'has-multiple-dates' : ''}`}>
         <div class="flex flex-col items-center">
           <span class="date-badge-day">{data().dates[0].day}</span>
           <span class="date-badge-month">{data().dates[0].month}</span>

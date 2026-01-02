@@ -14,10 +14,7 @@ function PosterCard(props: PosterCardProps) {
   const locationLine = createMemo(() => getEventLocationLine(props.event));
   const eventSlug = createMemo(() => createEventSlug(props.event));
 
-  const handleCardClick = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.like-button')) {
-      return;
-    }
+  const handleCardClick = () => {
     props.onClick?.(props.event);
   };
 
@@ -41,7 +38,7 @@ function PosterCard(props: PosterCardProps) {
       data-poster-id={props.event.poster_id}
       data-slug={eventSlug()}
     >
-      <PosterImage event={props.event} />
+      <PosterImage event={props.event} dateBadgeSize="sm" />
 
       <div class="poster-card-footer">
         <h3 class="poster-card-title">{props.event.title}</h3>

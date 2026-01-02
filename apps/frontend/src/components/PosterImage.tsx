@@ -8,21 +8,15 @@ import DateBadge from '@/components/ui/DateBadge';
 interface PosterImageProps {
   event: EventSummary;
   class?: string;
+  dateBadgeSize?: 'default' | 'sm';
 }
 
 function PosterImage(props: PosterImageProps) {
   const image = useImageLoader();
-  const [isLiked, setIsLiked] = createSignal(false);
   const [aspectRatio, setAspectRatio] = createSignal<number | null>(null);
 
   const eventType = createMemo(() => getEventType(props.event));
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
-
-  const handleLikeClick = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsLiked(!isLiked());
-  };
 
   const handleImageLoad = (e: Event) => {
     image.onLoad();
@@ -65,6 +59,7 @@ function PosterImage(props: PosterImageProps) {
           datetime={props.event.event_datetime}
           datetimes={props.event.event_datetimes}
           showTba
+          size={props.dateBadgeSize}
         />
 
         <Show when={displayLocation()}>
@@ -72,15 +67,6 @@ function PosterImage(props: PosterImageProps) {
             <span class="venue-badge-city">{displayLocation()}</span>
           </div>
         </Show>
-
-        <button
-          type="button"
-          class={`like-button ${isLiked() ? 'liked' : ''}`}
-          onClick={handleLikeClick}
-          aria-label={isLiked() ? 'Unlike event' : 'Like event'}
-        >
-          <span class="pixel-heart" />
-        </button>
 
         <Show when={eventType() || props.event.is_multi_day || props.event.is_recurring}>
           <div class="type-badge">
