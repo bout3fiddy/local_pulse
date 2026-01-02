@@ -518,6 +518,8 @@ async def update_user_profile(
             "cities": request.cities,
         }
 
+    except HTTPException:
+        raise  # Re-raise HTTP exceptions (e.g., 403 from avatar validation)
     except Exception as e:
         logger.error("Failed to update user profile: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to update profile") from e

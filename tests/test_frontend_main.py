@@ -10,12 +10,16 @@ from pydantic import ValidationError
 from starlette.datastructures import Headers, UploadFile
 from starlette.requests import Request
 
+from fastapi import HTTPException
+
 from apps.frontend.main import (
     SearchTelemetryRequest,
     UpdateProfileRequest,
     get_spa_events,
     record_search_telemetry,
+    update_user_profile,
     upload_user_avatar,
+    validate_avatar_path_ownership,
 )
 from apps.frontend.models import EventSummary
 from apps.frontend.services.avatar_service import AvatarProcessingResult
@@ -23,7 +27,9 @@ from apps.shared.constants import AVATAR_STORAGE_PREFIX
 
 
 def _make_event_summary(poster_id: str) -> EventSummary:
-    return EventSummary(poster_id=poster_id, title=f"Event {poster_id}", poster_url="/api/posters/x.jpg")
+    return EventSummary(
+        poster_id=poster_id, title=f"Event {poster_id}", poster_url="/api/posters/x.jpg"
+    )
 
 
 def _build_request(headers: dict[str, str]) -> Request:
@@ -145,15 +151,19 @@ async def test_upload_user_avatar_stores_processed_image() -> None:
     )
     user = {"id": "user-123"}
 
-    with patch(
-        "apps.frontend.main.process_avatar_upload",
-        return_value=processed,
-    ) as mock_process, patch(
-        "apps.frontend.main.upload_storage_object",
-        new=AsyncMock(return_value=None),
-    ) as mock_upload, patch(
-        "apps.frontend.main.create_signed_storage_url",
-        new=AsyncMock(return_value="https://signed.example/avatar.jpg"),
+    with (
+        patch(
+            "apps.frontend.main.process_avatar_upload",
+            return_value=processed,
+        ) as mock_process,
+        patch(
+            "apps.frontend.main.upload_storage_object",
+            new=AsyncMock(return_value=None),
+        ) as mock_upload,
+        patch(
+            "apps.frontend.main.create_signed_storage_url",
+            new=AsyncMock(return_value="https://signed.example/avatar.jpg"),
+        ),
     ):
         response = await upload_user_avatar(file, user)
 
@@ -164,3 +174,152 @@ async def test_upload_user_avatar_stores_processed_image() -> None:
     uploaded_args = mock_upload.await_args.args
     assert uploaded_args[1].startswith(f"{AVATAR_STORAGE_PREFIX}/{user['id']}/")
     assert uploaded_args[2] == processed.content
+
+
+# =============================================================================
+# IDOR Prevention Tests for Avatar Path Validation (CVE mitigation)
+# =============================================================================
+
+
+class TestValidateAvatarPathOwnership:
+    """
+    Tests for validate_avatar_path_ownership function.
+
+    Security: These tests verify that IDOR attacks are prevented where an attacker
+    could set avatar_path to another user's avatar key to obtain signed URLs to
+    unauthorized storage objects.
+    """
+
+    def test_allows_valid_path_for_authenticated_user(self) -> None:
+        """Avatar path matching user's prefix is allowed."""
+        user_id = "user-123"
+        valid_path = f"{AVATAR_STORAGE_PREFIX}/{user_id}/abc123.webp"
+
+        result = validate_avatar_path_ownership(valid_path, user_id)
+
+        assert result == valid_path
+
+    def test_allows_none_avatar_path(self) -> None:
+        """None avatar_path is allowed (user clearing their avatar)."""
+        result = validate_avatar_path_ownership(None, "user-123")
+
+        assert result is None
+
+    def test_rejects_another_users_avatar_path(self) -> None:
+        """IDOR: Setting avatar_path to another user's key returns 403."""
+        attacker_id = "attacker-456"
+        victim_id = "victim-789"
+        victim_avatar_path = f"{AVATAR_STORAGE_PREFIX}/{victim_id}/secret-avatar.webp"
+
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership(victim_avatar_path, attacker_id)
+
+        assert exc_info.value.status_code == 403
+        assert "does not belong to the authenticated user" in exc_info.value.detail
+
+    def test_rejects_path_without_user_prefix(self) -> None:
+        """IDOR: Path traversal that escapes user prefix is rejected."""
+        attacker_id = "attacker-456"
+        # Path that doesn't include the user's prefix at all (simulating normalized traversal)
+        malicious_path = f"{AVATAR_STORAGE_PREFIX}/victim-789/avatar.webp"
+
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership(malicious_path, attacker_id)
+
+        assert exc_info.value.status_code == 403
+
+    def test_rejects_different_bucket_path(self) -> None:
+        """IDOR: Paths outside the avatar prefix are rejected."""
+        user_id = "user-123"
+        # Attempt to access a completely different storage location
+        malicious_path = "other-bucket/sensitive-data.json"
+
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership(malicious_path, user_id)
+
+        assert exc_info.value.status_code == 403
+
+    def test_rejects_partial_user_id_match(self) -> None:
+        """IDOR: Partial user ID prefix match is not sufficient."""
+        attacker_id = "user-1"
+        # attacker_id is a prefix of the victim's path, but should still be rejected
+        victim_path = f"{AVATAR_STORAGE_PREFIX}/user-123/avatar.webp"
+
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership(victim_path, attacker_id)
+
+        assert exc_info.value.status_code == 403
+
+    def test_rejects_empty_string_avatar_path(self) -> None:
+        """Empty string avatar_path is rejected (not a valid path)."""
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership("", "user-123")
+
+        assert exc_info.value.status_code == 403
+
+    def test_rejects_prefix_only_without_filename(self) -> None:
+        """Path with only prefix but no filename is rejected."""
+        user_id = "user-123"
+        # Missing the trailing slash and filename
+        incomplete_path = f"{AVATAR_STORAGE_PREFIX}/{user_id}"
+
+        with pytest.raises(HTTPException) as exc_info:
+            validate_avatar_path_ownership(incomplete_path, user_id)
+
+        assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_update_profile_rejects_other_users_avatar_path() -> None:
+    """
+    Integration test: PUT /api/users/profile rejects avatar_path belonging to another user.
+
+    This tests the full endpoint flow to ensure IDOR protection is enforced.
+    """
+    attacker = {"id": "attacker-456", "email": "attacker@example.com", "user_metadata": {}}
+    victim_avatar_path = f"{AVATAR_STORAGE_PREFIX}/victim-789/stolen-avatar.webp"
+
+    request = UpdateProfileRequest(
+        display_name="Attacker",
+        cities=["Amsterdam"],
+        avatar_path=victim_avatar_path,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await update_user_profile(request, attacker)
+
+    assert exc_info.value.status_code == 403
+    assert "does not belong to the authenticated user" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_update_profile_accepts_own_avatar_path() -> None:
+    """
+    Integration test: PUT /api/users/profile accepts avatar_path belonging to the user.
+    """
+    user = {"id": "user-123", "email": "user@example.com", "user_metadata": {}}
+    own_avatar_path = f"{AVATAR_STORAGE_PREFIX}/user-123/my-avatar.webp"
+
+    request = UpdateProfileRequest(
+        display_name="User",
+        cities=["Amsterdam"],
+        avatar_path=own_avatar_path,
+    )
+
+    with (
+        patch(
+            "apps.frontend.main.db.create_or_update_profile",
+            new=AsyncMock(return_value={"display_name": "User", "avatar_url": own_avatar_path}),
+        ),
+        patch(
+            "apps.frontend.main.update_user_metadata",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "apps.frontend.main.create_signed_storage_url",
+            new=AsyncMock(return_value="https://signed.example/avatar.webp"),
+        ),
+    ):
+        result = await update_user_profile(request, user)
+
+    assert result["avatar_url"] == "https://signed.example/avatar.webp"
