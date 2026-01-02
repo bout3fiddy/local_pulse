@@ -5,6 +5,7 @@
 @import "../static/css/design-system/components/_consent-modal.css";
 @import "../static/css/design-system/components/_onboarding-modal.css";
 @import "../static/css/design-system/components/_search-results.css";
+@import "../static/css/design-system/views/_legal.css";
 
 @theme {
   /* ============================================
@@ -2197,6 +2198,16 @@ html {
 
 body {
   @apply bg-bg-primary text-fg-primary font-mono antialiased min-h-screen;
+}
+
+/* Remove default browser focus outline - components handle their own focus styles */
+button:focus,
+button:focus-visible,
+a:focus,
+a:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible {
+  outline: none;
 }
 
 body.modal-open {

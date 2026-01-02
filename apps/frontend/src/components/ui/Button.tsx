@@ -46,7 +46,7 @@ function Button(props: ButtonProps): JSX.Element {
   const isDisabled = () => local.disabled || local.loading;
 
   const classes = () => {
-    const base = 'inline-flex items-center justify-center gap-2 font-mono font-bold uppercase tracking-wider transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue-green/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary disabled:opacity-50 disabled:cursor-not-allowed';
+    const base = 'inline-flex items-center justify-center gap-2 font-mono font-bold uppercase tracking-wider transition-all duration-200 focus:outline-none focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed';
     const variantClass = variantClasses[variant()];
     const sizeClass = sizeClasses[size()];
     const custom = local.class ?? '';
