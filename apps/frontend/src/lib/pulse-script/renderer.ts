@@ -67,12 +67,12 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
       }
 
       const content = this.parser.parseInline(token.tokens);
-      
+
       // Check if paragraph contains only social icon links (for inline display)
       if (content.includes('expanded-social-icon-link') && !content.replace(/<a[^>]*class="[^"]*expanded-social-icon-link[^"]*"[^>]*>.*?<\/a>/g, '').trim()) {
         return content; // Return social links without wrapper div
       }
-      
+
       const longClass = token.text.length > 200 ? ' expanded-event-description--long' : '';
       return `<div class="expanded-event-description${longClass}">${content}</div>`;
     },
@@ -138,7 +138,7 @@ export function createRenderer(context?: RenderContext): Partial<Renderer> {
             const genreTags = allTags.filter(t => t.category === 'genre');
             const vibeTags = allTags.filter(t => t.category === 'vibe');
             const otherTags = allTags.filter(t => t.category !== 'genre' && t.category !== 'vibe');
-            
+
             const interleavedTags: typeof allTags = [];
             const maxLen = Math.max(genreTags.length, vibeTags.length);
             for (let i = 0; i < maxLen; i++) {

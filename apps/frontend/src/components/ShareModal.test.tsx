@@ -41,7 +41,7 @@ vi.mock('@kobalte/core/dialog', () => {
     Description: typeof Description;
     CloseButton: typeof CloseButton;
   };
-  
+
   DialogComponent.Portal = Portal;
   DialogComponent.Overlay = Overlay;
   DialogComponent.Content = Content;
@@ -111,8 +111,8 @@ describe('ShareModal', () => {
     window.open = vi.fn();
 
     delete (window as { location?: Location }).location;
-    window.location = { 
-      ...originalLocation, 
+    window.location = {
+      ...originalLocation,
       origin: 'https://localpulse.app',
       href: 'https://localpulse.app',
     } as Location;
