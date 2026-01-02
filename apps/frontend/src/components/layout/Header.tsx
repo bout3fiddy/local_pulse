@@ -37,8 +37,8 @@ function Header(props: HeaderProps) {
         <div class="header-inner">
           <div class="header-brand">
             <A href="/" class="header-logo">
-              <span class="header-logo-primary">LOCAL</span>
-              <span class="header-logo-accent">PULSE</span>
+              <span class="header-logo-primary">local</span>
+              <span class="header-logo-accent">Pulse</span>
             </A>
           </div>
 
