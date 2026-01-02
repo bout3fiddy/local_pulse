@@ -162,6 +162,12 @@ Always ask: "What happens if two requests execute this simultaneously?"
 - Use transactions for multi-step operations
 - Prefer atomic database operations
 
+### 14. Bug Fix Testing Required
+
+Every bug fix MUST include a test that:
+1. Reproduces the original bug (would fail before the fix)
+2. Passes after the fix is applied
+
 ## Project Structure
 
 - `apps/` - Application modules

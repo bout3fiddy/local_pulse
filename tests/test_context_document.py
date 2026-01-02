@@ -361,6 +361,32 @@ class TestContextDocumentBuilder:
         assert "## ADDITIONAL CONTEXT (from event page)" in updated_doc
         assert "More details from the event page." in updated_doc
 
+    def test_update_with_enrichment_preserves_header_when_entities_first(self) -> None:
+        """Header prefix is preserved when ENTITIES is the first section."""
+        builder = ContextDocumentBuilder()
+
+        # Create a document where ENTITIES is the first section
+        initial_doc = "## ENTITIES\n- name: Old Artist\n  entity_type: performer"
+
+        enriched_entities = [
+            {
+                "name": "New Artist",
+                "entity_type": "musical_performer",
+                "confidence": 0.95,
+            }
+        ]
+
+        updated_doc = builder.update_with_enrichment(
+            existing_context_doc=initial_doc,
+            enriched_entities=enriched_entities,
+        )
+
+        # Document should start with "## " prefix, not just "ENTITIES"
+        assert updated_doc.startswith("## ENTITIES"), (
+            f"Document should start with '## ENTITIES' but got: {updated_doc[:50]!r}"
+        )
+        assert "New Artist" in updated_doc
+
 
 class TestAppendSpotifySection:
     """Tests for append_spotify_section function."""

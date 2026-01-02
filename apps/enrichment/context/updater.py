@@ -52,7 +52,13 @@ def update_with_enrichment(
     if additional_scraped_content:
         updated_sections.append(f"{ADDITIONAL_CONTEXT_HEADER}\n{additional_scraped_content}")
 
-    result = updated_sections[0] if updated_sections else ""
+    if not updated_sections:
+        return ""
+
+    # Ensure first section has "## " prefix (it may have been stripped or replaced)
+    first_section = updated_sections[0]
+    result = f"## {first_section}" if not first_section.startswith("## ") else first_section
+
     for section in updated_sections[1:]:
         if not section.startswith("## "):
             result += f"\n\n## {section}"
