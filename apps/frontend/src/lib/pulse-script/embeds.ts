@@ -31,8 +31,8 @@ export interface SpotifyEmbedOptions {
   compact?: boolean;
 }
 
-/** Height for compact Spotify embed (single-track player with prev/next controls) */
-export const SPOTIFY_COMPACT_HEIGHT = 152;
+/** Height for compact Spotify embed (mini player view) */
+export const SPOTIFY_COMPACT_HEIGHT = 80;
 /** Height for full Spotify embed (track list view) */
 export const SPOTIFY_FULL_HEIGHT = 352;
 
