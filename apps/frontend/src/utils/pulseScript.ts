@@ -20,3 +20,14 @@ export function extractPulseScriptSummary(pulseScript: string): string {
 
   return content;
 }
+
+export function buildFeaturedSummary(
+  pulseScript: string | null | undefined,
+  fallbackDescription: string | null | undefined
+): string {
+  const summary = extractPulseScriptSummary(pulseScript ?? '');
+  if (summary) {
+    return summary;
+  }
+  return fallbackDescription?.trim() ?? '';
+}

@@ -8,12 +8,12 @@ import logging
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
-from uuid import UUID
+from typing import Any, Literal
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -25,18 +25,30 @@ from apps.frontend.config import (
     get_supabase_browser_url,
 )
 from apps.frontend.database import db
+from apps.frontend.services.avatar_service import process_avatar_upload
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
     event_summary_to_dict,
     venue_to_dict,
 )
 from apps.shared.auth import get_current_user, get_optional_user
-from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS
+from apps.shared.constants import (
+    AVATAR_BUCKET_NAME,
+    AVATAR_SIGNED_URL_TTL_SECONDS,
+    AVATAR_STORAGE_PREFIX,
+    DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
+    DRAFT_SIGNED_URL_TTL_SECONDS,
+)
 from apps.shared.fastapi_app import configure_logging
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.path_utils import normalize_storage_key
 from apps.shared.sentry_config import init_sentry
-from apps.shared.supabase_client import create_signed_storage_url
+from apps.shared.supabase_client import (
+    create_signed_storage_url,
+    update_user_metadata,
+    upload_storage_object,
+)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -128,10 +140,22 @@ SEARCH_QUERY_MAX_LENGTH = 200
 SEARCH_LIMIT_DEFAULT = 30
 SEARCH_LIMIT_MAX = 50
 SEARCH_CACHE_CONTROL = "no-store"
+SEARCH_TELEMETRY_ERROR_MAX_LENGTH = 500
+SEARCH_TELEMETRY_FIELD_MAX_LENGTH = 120
+SEARCH_TELEMETRY_REGION_HEADERS = (
+    "X-Geo-Country",
+    "CF-IPCountry",
+    "X-Appengine-Country",
+    "X-Region",
+)
 STATIC_CACHE_MAX_AGE_SECONDS = 31536000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
 STATIC_PATH_PREFIXES = ("/static/", "/fonts/", "/assets/")
 POSTER_STORAGE_DIR = Path(get_poster_storage_dir()).resolve()
+AVATAR_FILE_EXTENSION = ".jpg"
+AVATAR_PATH_MAX_LENGTH = 256
+ONBOARDING_CITIES = ("Amsterdam", "Rotterdam", "Utrecht", "The Hague")
+ONBOARDING_CITIES_MAX = len(ONBOARDING_CITIES)
 
 
 def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
@@ -357,6 +381,47 @@ async def get_auth_config() -> dict[str, Any]:
 # =============================================================================
 
 
+class UpdateProfileRequest(BaseModel):
+    """Request body for updating user profile and onboarding metadata."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    display_name: str = Field(
+        ...,
+        min_length=DISPLAY_NAME_MIN_LENGTH,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        description="User display name",
+    )
+    cities: list[str] = Field(
+        ...,
+        min_length=1,
+        max_length=ONBOARDING_CITIES_MAX,
+        description="Preferred cities",
+    )
+    avatar_path: str | None = Field(
+        None,
+        max_length=AVATAR_PATH_MAX_LENGTH,
+        description="Storage path for uploaded avatar",
+    )
+
+    @field_validator("cities")
+    @classmethod
+    def validate_cities(cls, cities: list[str]) -> list[str]:
+        allowed = set(ONBOARDING_CITIES)
+        normalized: list[str] = []
+        for city in cities:
+            if city not in allowed:
+                raise ValueError(f"Unsupported city selection: {city}")
+            if city not in normalized:
+                normalized.append(city)
+        return normalized
+
+
+class UploadAvatarResponse(BaseModel):
+    avatar_path: str
+    avatar_url: str
+
+
 @app.get("/api/users/me")
 async def get_current_user_profile(user: dict = Depends(get_current_user)) -> dict[str, Any]:  # noqa: B008
     """
@@ -370,14 +435,102 @@ async def get_current_user_profile(user: dict = Depends(get_current_user)) -> di
     """
     profile = await db.get_user_profile(user["id"])
     likes = await db.get_user_likes(user["id"])
+    user_metadata = user.get("user_metadata") or {}
+
+    avatar_path = profile.get("avatar_url") if profile else None
+    avatar_url = None
+    if avatar_path:
+        try:
+            avatar_url = await create_signed_storage_url(
+                AVATAR_BUCKET_NAME,
+                avatar_path,
+                AVATAR_SIGNED_URL_TTL_SECONDS,
+            )
+        except Exception as exc:
+            # Avatar rendering is optional; failures should not block profile fetches.
+            logger.warning("Failed to create avatar signed URL: %s", exc)
 
     return {
         "id": user["id"],
         "email": user["email"],
         "display_name": profile.get("display_name") if profile else None,
+        "avatar_url": avatar_url,
+        "cities": user_metadata.get("cities") or [],
         "likes_count": len(likes),
         "likes": likes,
     }
+
+
+@app.put("/api/users/profile")
+async def update_user_profile(
+    request: UpdateProfileRequest,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Update the current user's profile and onboarding metadata.
+    """
+    try:
+        profile = await db.create_or_update_profile(
+            user_id=user["id"],
+            email=user["email"],
+            display_name=request.display_name,
+            avatar_url=request.avatar_path,
+        )
+
+        await update_user_metadata(user["id"], {"cities": request.cities})
+
+        avatar_url = None
+        if profile.get("avatar_url"):
+            avatar_url = await create_signed_storage_url(
+                AVATAR_BUCKET_NAME,
+                profile["avatar_url"],
+                AVATAR_SIGNED_URL_TTL_SECONDS,
+            )
+
+        return {
+            "display_name": profile.get("display_name"),
+            "avatar_url": avatar_url,
+            "cities": request.cities,
+        }
+
+    except Exception as e:
+        logger.error("Failed to update user profile: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update profile") from e
+
+
+@app.post("/api/users/avatar")
+async def upload_user_avatar(
+    file: UploadFile = File(...),  # noqa: B008
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> UploadAvatarResponse:
+    """
+    Upload and process a user avatar image.
+    """
+    try:
+        file_bytes = await file.read()
+        processed = process_avatar_upload(file_bytes)
+        avatar_key = f"{AVATAR_STORAGE_PREFIX}/{user['id']}/{uuid4().hex}{AVATAR_FILE_EXTENSION}"
+
+        await upload_storage_object(
+            AVATAR_BUCKET_NAME,
+            avatar_key,
+            processed.content,
+            "image/jpeg",
+        )
+
+        avatar_url = await create_signed_storage_url(
+            AVATAR_BUCKET_NAME,
+            avatar_key,
+            AVATAR_SIGNED_URL_TTL_SECONDS,
+        )
+
+        return UploadAvatarResponse(avatar_path=avatar_key, avatar_url=avatar_url)
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except Exception as e:
+        logger.error("Failed to upload avatar: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to upload avatar") from e
 
 
 @app.get("/api/drafts/{draft_id}/image-url")
@@ -553,6 +706,70 @@ class SearchEventsRequest(BaseModel):
     )
 
 
+class SearchTelemetryLocation(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy: float | None = None
+
+
+class SearchTelemetryRequest(BaseModel):
+    """Request body for anonymized search telemetry."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    query: str = Field(
+        ...,
+        min_length=SEARCH_QUERY_MIN_LENGTH,
+        max_length=SEARCH_QUERY_MAX_LENGTH,
+        description="Search query text",
+    )
+    results_count: int = Field(0, ge=0, description="Number of results returned")
+    status: Literal["success", "error"] = Field(..., description="Search status")
+    error_message: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_ERROR_MAX_LENGTH,
+        description="Error detail when search fails",
+    )
+    anon_id: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_FIELD_MAX_LENGTH,
+        description="Anonymous client id",
+    )
+    timezone: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_FIELD_MAX_LENGTH,
+        description="Client timezone",
+    )
+    device_type: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_FIELD_MAX_LENGTH,
+        description="Client device type",
+    )
+    browser: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_FIELD_MAX_LENGTH,
+        description="Client browser label",
+    )
+    language: str | None = Field(
+        None,
+        max_length=SEARCH_TELEMETRY_FIELD_MAX_LENGTH,
+        description="Client language",
+    )
+    location: SearchTelemetryLocation | None = Field(
+        None,
+        description="Optional precise location",
+    )
+
+
+def extract_ip_region(headers: dict[str, str]) -> str | None:
+    # Starlette lowercases header names, so check both original and lowercase variants
+    for header_name in SEARCH_TELEMETRY_REGION_HEADERS:
+        region = headers.get(header_name) or headers.get(header_name.lower())
+        if region:
+            return region
+    return None
+
+
 @app.get("/api/events")
 async def get_spa_events(
     city: str | None = Query(None),
@@ -640,12 +857,12 @@ async def get_spa_events(
 @app.post("/api/events/search")
 async def search_spa_events(
     request: SearchEventsRequest,
-    _user: dict = Depends(get_current_user),  # noqa: B008
+    _user: dict | None = Depends(get_optional_user),  # noqa: B008
 ) -> JSONResponse:
     """
     Search events for SPA landing page.
 
-    Requires authentication and performs full-text search on search_blob.full_text.
+    Authentication optional; performs full-text search on search_blob.full_text.
     """
     try:
         events = await db.search_events(request.query, request.limit)
@@ -664,6 +881,39 @@ async def search_spa_events(
     except Exception as e:
         logger.error(f"Error in SPA search endpoint: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to search events") from e
+
+
+@app.post("/api/events/search/telemetry", status_code=204)
+async def record_search_telemetry(
+    request: SearchTelemetryRequest,
+    http_request: Request,
+    user: dict | None = Depends(get_optional_user),  # noqa: B008
+) -> Response:
+    """
+    Record anonymized search telemetry for analytics and audit.
+    """
+    payload: dict[str, Any] = {
+        "user_id": user.get("id") if user else None,
+        "anon_id": request.anon_id,
+        "query": request.query,
+        "results_count": request.results_count,
+        "status": request.status,
+        "error_message": request.error_message,
+        "timezone": request.timezone,
+        "device_type": request.device_type,
+        "browser": request.browser,
+        "language": request.language,
+        "location": request.location.model_dump() if request.location else None,
+        "ip_region": extract_ip_region(dict(http_request.headers)),
+    }
+
+    try:
+        await db.record_search_telemetry(payload)
+    except Exception as exc:
+        # Telemetry collection should never block user search results.
+        logger.error("Failed to record search telemetry: %s", exc, exc_info=True)
+
+    return Response(status_code=204)
 
 
 @app.get("/api/events/{poster_id}")

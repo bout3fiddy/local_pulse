@@ -9,8 +9,12 @@ const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
-  searchEvents: (args: { query: string; limit: number }, token: string) =>
+  searchEvents: (args: { query: string; limit: number }, token?: string) =>
     mockSearchEvents(args, token),
+}));
+
+vi.mock('@/lib/telemetry', () => ({
+  submitSearchTelemetry: vi.fn(),
 }));
 
 vi.mock('@/lib/cache/eventList', () => ({
@@ -59,23 +63,53 @@ vi.mock('@/components/UploadModal', () => ({
 vi.mock('@/components/layout', () => ({
   Header: (props: {
     searchQuery?: string;
-    onSearchInput?: (value: string) => void;
-    onSearchFocus?: () => void;
+    onSearchOpen?: () => void;
     onSearchClear?: () => void;
   }) => (
     <header>
       <input
         aria-label="Search events"
         value={props.searchQuery ?? ''}
-        onInput={(event) => props.onSearchInput?.(event.currentTarget.value)}
-        onFocus={() => props.onSearchFocus?.()}
+        onFocus={() => props.onSearchOpen?.()}
       />
+      <button type="button" onClick={() => props.onSearchOpen?.()}>
+        Open
+      </button>
       <button type="button" onClick={() => props.onSearchClear?.()}>
         Clear
       </button>
     </header>
   ),
   Footer: () => <footer data-testid="footer" />,
+}));
+
+vi.mock('@/components/SearchModal', () => ({
+  default: (props: {
+    open: boolean;
+    query: string;
+    onInput: (value: string) => void;
+    onSubmit: () => void;
+  }) =>
+    props.open ? (
+      <div>
+        <input
+          aria-label="Search modal input"
+          value={props.query}
+          onInput={(event) => props.onInput(event.currentTarget.value)}
+        />
+        <button type="button" onClick={() => props.onSubmit()}>
+          Submit search
+        </button>
+      </div>
+    ) : null,
+}));
+
+vi.mock('@/components/ConsentModal', () => ({
+  default: () => <div data-testid="consent-modal" />,
+}));
+
+vi.mock('@/components/OnboardingModal', () => ({
+  default: () => <div data-testid="onboarding-modal" />,
 }));
 
 vi.mock('./landing/LandingEventsSection', () => ({
@@ -152,8 +186,6 @@ describe.skip('Landing', () => {
   });
 
   it('applies filter and requests new data', async () => {
-    vi.useFakeTimers();
-
     const response: EventsResponse = {
       events: [buildEvent('1', 'Event One')],
       count: 1,
@@ -171,12 +203,14 @@ describe.skip('Landing', () => {
 
     await screen.findByText('Event One');
 
-    const input = screen.getByLabelText('Search events');
-    fireEvent.focus(input);
-    fireEvent.input(input, { target: { value: 'art' } });
+    const openButton = screen.getByText('Open');
+    fireEvent.click(openButton);
 
-    vi.advanceTimersByTime(300);
-    await vi.runAllTimersAsync();
+    const modalInput = screen.getByLabelText('Search modal input');
+    fireEvent.input(modalInput, { target: { value: 'art' } });
+
+    const submitButton = screen.getByText('Submit search');
+    fireEvent.click(submitButton);
 
     await waitFor(() => {
       expect(mockSearchEvents).toHaveBeenCalledWith(

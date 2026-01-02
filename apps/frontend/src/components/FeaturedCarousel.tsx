@@ -1,7 +1,7 @@
 import { For, Show, createMemo } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
-import { extractPulseScriptSummary } from '@/utils/pulseScript';
+import { buildFeaturedSummary } from '@/utils/pulseScript';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
@@ -77,10 +77,12 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   let cardRef: HTMLElement | undefined;
 
   const accentColor = createMemo(() => getEventAccentColor(props.event));
-  const summary = createMemo(() => {
-    const script = props.detail?.poster?.compiled_pulse_script ?? '';
-    return extractPulseScriptSummary(script);
-  });
+  const summary = createMemo(() =>
+    buildFeaturedSummary(
+      props.detail?.poster?.compiled_pulse_script,
+      props.detail?.event?.description
+    )
+  );
 
   const handleCardClick = () => {
     if (!cardRef) {
