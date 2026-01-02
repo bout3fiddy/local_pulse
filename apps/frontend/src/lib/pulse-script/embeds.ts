@@ -26,16 +26,30 @@ export function buildSpotifyEmbedUrl(url: string, theme: '0' | '1' = '0'): strin
   return `https://open.spotify.com/embed/${type}/${id}?utm_source=generator&theme=${theme}`;
 }
 
-export function renderSpotifyEmbed(url: string): string {
+export interface SpotifyEmbedOptions {
+  /** Compact mode: native compact player (152px) with prev/next controls vs full tracklist (352px) */
+  compact?: boolean;
+}
+
+/** Height for compact Spotify embed (single-track player with prev/next controls) */
+export const SPOTIFY_COMPACT_HEIGHT = 152;
+/** Height for full Spotify embed (track list view) */
+export const SPOTIFY_FULL_HEIGHT = 352;
+
+export function renderSpotifyEmbed(url: string, options: SpotifyEmbedOptions = {}): string {
   const embedUrl = buildSpotifyEmbedUrl(url);
   if (!embedUrl) return '';
 
+  const { compact = false } = options;
+  const height = compact ? SPOTIFY_COMPACT_HEIGHT : SPOTIFY_FULL_HEIGHT;
+  const compactClass = compact ? ' expanded-spotify-embed--compact' : '';
+
   return `
-    <div class="expanded-spotify-embed">
+    <div class="expanded-spotify-embed${compactClass}">
       <iframe
         src="${escapeHtml(embedUrl)}"
         width="100%"
-        height="352"
+        height="${height}"
         frameborder="0"
         allowfullscreen=""
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
@@ -73,6 +87,19 @@ export const SOCIAL_PATTERNS: Record<string, RegExp> = {
   bandcamp: /bandcamp\.com/,
 };
 
+/** Icon paths for social platforms - use these with <img> tags */
+export const SOCIAL_ICONS: Record<string, string> = {
+  instagram: '/icons/social/instagram.svg',
+  facebook: '/icons/social/facebook.svg',
+  twitter: '/icons/social/x-twitter.svg',
+  spotify: '/icons/social/spotify.svg',
+  youtube: '/icons/social/youtube.svg',
+  soundcloud: '/icons/social/soundcloud.svg',
+  bandcamp: '/icons/social/bandcamp.svg',
+  website: '/icons/social/website.svg',
+};
+
+/** @deprecated Use SOCIAL_ICONS instead */
 export const SOCIAL_EMOJIS: Record<string, string> = {
   instagram: '📷',
   facebook: '📘',
@@ -83,6 +110,7 @@ export const SOCIAL_EMOJIS: Record<string, string> = {
   bandcamp: '🎶',
 };
 
+/** @deprecated Use SOCIAL_ICONS instead */
 export const PLATFORM_EMOJIS: Record<string, string> = {
   youtube: '📺',
   soundcloud: '☁️',

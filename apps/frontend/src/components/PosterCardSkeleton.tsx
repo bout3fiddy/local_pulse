@@ -16,10 +16,6 @@ function PosterCardSkeleton() {
                 style={{ background: 'var(--color-bg-tertiary)' }}
               />
             </div>
-
-            <button class="like-button opacity-50" type="button" disabled>
-              <span class="pixel-heart" style={{ opacity: 0.3 }} />
-            </button>
           </div>
         </div>
 

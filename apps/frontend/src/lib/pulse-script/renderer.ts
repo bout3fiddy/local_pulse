@@ -1,9 +1,32 @@
 import type { Tokens, Renderer } from 'marked';
 import { escapeHtml, highlightNumbers, isCTA, isTagKey, KEY_VALUE_PATTERN, sanitizeUrl, EXTERNAL_LINK_REL } from './utils';
-import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_EMOJIS, PLATFORM_EMOJIS } from './embeds';
+import { detectEmbed, renderSpotifyEmbed, renderYouTubeEmbed, EMBED_PATTERNS, SOCIAL_PATTERNS, SOCIAL_ICONS } from './embeds';
 import { renderTags, renderInlineVenueCard } from './entities';
 
-export function createRenderer(): Partial<Renderer> {
+export interface RenderOptions {
+  /**
+   * Compact mode for featured cards:
+   * - Only renders the first Spotify embed
+   * - Uses native compact player (152px) with prev/next track controls
+   */
+  compact?: boolean;
+}
+
+export interface RenderContext {
+  options: RenderOptions;
+  /** Track whether a Spotify embed has been rendered (for compact mode) */
+  spotifyRendered: boolean;
+}
+
+export function createRenderContext(options: RenderOptions = {}): RenderContext {
+  return {
+    options,
+    spotifyRendered: false,
+  };
+}
+
+export function createRenderer(context?: RenderContext): Partial<Renderer> {
+  const ctx = context ?? createRenderContext();
   return {
     heading(this: { parser: { parseInline: (tokens: Tokens.Generic[]) => string } }, token: Tokens.Heading): string {
       const content = this.parser.parseInline(token.tokens);
@@ -30,13 +53,26 @@ export function createRenderer(): Partial<Renderer> {
       if (bareUrlPattern.test(trimmed)) {
         const embed = detectEmbed(trimmed);
         if (embed) {
-          if (embed.type === 'spotify') return renderSpotifyEmbed(trimmed);
+          if (embed.type === 'spotify') {
+            // In compact mode, only render the first Spotify embed
+            if (ctx.options.compact && ctx.spotifyRendered) {
+              return ''; // Skip subsequent Spotify embeds
+            }
+            ctx.spotifyRendered = true;
+            return renderSpotifyEmbed(trimmed, { compact: ctx.options.compact });
+          }
           if (embed.type === 'youtube') return renderYouTubeEmbed(trimmed);
         }
         return `<div class="url-marquee"><a href="${escapeHtml(sanitizeUrl(trimmed))}" target="_blank" rel="${EXTERNAL_LINK_REL}">${escapeHtml(trimmed)}</a></div>`;
       }
 
       const content = this.parser.parseInline(token.tokens);
+      
+      // Check if paragraph contains only social icon links (for inline display)
+      if (content.includes('expanded-social-icon-link') && !content.replace(/<a[^>]*class="[^"]*expanded-social-icon-link[^"]*"[^>]*>.*?<\/a>/g, '').trim()) {
+        return content; // Return social links without wrapper div
+      }
+      
       const longClass = token.text.length > 200 ? ' expanded-event-description--long' : '';
       return `<div class="expanded-event-description${longClass}">${content}</div>`;
     },
@@ -81,6 +117,47 @@ export function createRenderer(): Partial<Renderer> {
         const isTagOnlyList = keys.every(k => isTagKey(k));
 
         if (isTagOnlyList) {
+          // In compact mode, interleave all tags into a single marquee row
+          if (ctx.options.compact) {
+            // Collect all tags from all categories
+            const allTags: Array<{ value: string; category: string }> = [];
+            items.forEach(item => {
+              const text = (item.text || '').trim();
+              const match = text.match(KEY_VALUE_PATTERN);
+              if (match) {
+                const [, key, value] = match;
+                const keyLower = key.toLowerCase().trim();
+                const values = value.split(',').map(v => v.trim()).filter(Boolean);
+                values.forEach(v => {
+                  allTags.push({ value: v, category: keyLower });
+                });
+              }
+            });
+
+            // Interleave tags from different categories for visual variety
+            const genreTags = allTags.filter(t => t.category === 'genre');
+            const vibeTags = allTags.filter(t => t.category === 'vibe');
+            const otherTags = allTags.filter(t => t.category !== 'genre' && t.category !== 'vibe');
+            
+            const interleavedTags: typeof allTags = [];
+            const maxLen = Math.max(genreTags.length, vibeTags.length);
+            for (let i = 0; i < maxLen; i++) {
+              if (i < genreTags.length) interleavedTags.push(genreTags[i]);
+              if (i < vibeTags.length) interleavedTags.push(vibeTags[i]);
+            }
+            interleavedTags.push(...otherTags);
+
+            // Build marquee with duplicated content for seamless loop
+            let tagsHtml = '';
+            interleavedTags.forEach(tag => {
+              const categoryClass = `expanded-tag--${tag.category}`;
+              tagsHtml += `<span class="expanded-tag ${categoryClass}">${escapeHtml(tag.value.toUpperCase())}</span>`;
+            });
+
+            return `<div class="expanded-tags-marquee"><div class="expanded-tags-marquee-inner">${tagsHtml}${tagsHtml}</div></div>`;
+          }
+
+          // Normal mode: separate tag headers per category
           let html = '';
           items.forEach(item => {
             const text = (item.text || '').trim();
@@ -200,27 +277,29 @@ export function createRenderer(): Partial<Renderer> {
 
       const spotifyMatch = href.match(EMBED_PATTERNS.spotify);
       if (spotifyMatch && token.text.toLowerCase() === 'spotify') {
-        return renderSpotifyEmbed(href);
+        // In compact mode, only render the first Spotify embed
+        if (ctx.options.compact && ctx.spotifyRendered) {
+          return ''; // Skip subsequent Spotify embeds
+        }
+        ctx.spotifyRendered = true;
+        return renderSpotifyEmbed(href, { compact: ctx.options.compact });
       }
 
       const embed = detectEmbed(href);
-      if (embed) {
-        if (PLATFORM_EMOJIS[embed.type]) {
-          return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(embed.type)}"><span class="social-icon">${PLATFORM_EMOJIS[embed.type]}</span></a>`;
+      if (embed && SOCIAL_ICONS[embed.type]) {
+        return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(embed.type)}"><img src="${SOCIAL_ICONS[embed.type]}" alt="${escapeHtml(embed.type)}" class="social-icon" /></a>`;
+      }
+
+      for (const [platform, pattern] of Object.entries(SOCIAL_PATTERNS)) {
+        if (pattern.test(href) && SOCIAL_ICONS[platform]) {
+          return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(platform)}"><img src="${SOCIAL_ICONS[platform]}" alt="${escapeHtml(platform)}" class="social-icon" /></a>`;
         }
       }
 
-      const socialPatternsForLink: Record<string, RegExp> = {
-        instagram: /instagram\.com/,
-        facebook: /facebook\.com/,
-        twitter: /twitter\.com|x\.com/
-      };
-      const socialEmojisForLink: Record<string, string> = { instagram: '📷', facebook: '📘', twitter: '🐦' };
-
-      for (const [platform, pattern] of Object.entries(socialPatternsForLink)) {
-        if (pattern.test(href)) {
-          return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="${escapeHtml(platform)}"><span class="social-icon">${socialEmojisForLink[platform]}</span></a>`;
-        }
+      // Check if this is a website/official site link (use globe icon)
+      const websiteLinkPattern = /^(official\s*site|website|site|homepage|home\s*page|official)$/i;
+      if (websiteLinkPattern.test(token.text.trim()) && SOCIAL_ICONS.website) {
+        return `<a href="${escapeHtml(sanitizeUrl(href))}" target="_blank" rel="${EXTERNAL_LINK_REL}" class="expanded-social-icon-link" title="website"><img src="${SOCIAL_ICONS.website}" alt="website" class="social-icon" /></a>`;
       }
 
       if (isCTA(token.text)) {
