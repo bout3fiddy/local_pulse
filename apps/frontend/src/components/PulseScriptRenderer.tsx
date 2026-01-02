@@ -76,9 +76,9 @@ function setupEntityHandlers(container: HTMLElement): void {
         if (targetCard) {
           targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-          targetCard.classList.add('ring-2', 'ring-accent-cyan');
+          targetCard.classList.add('ring-2', 'ring-accent-gold');
           setTimeout(() => {
-            targetCard.classList.remove('ring-2', 'ring-accent-cyan');
+            targetCard.classList.remove('ring-2', 'ring-accent-gold');
           }, 2000);
         }
       }

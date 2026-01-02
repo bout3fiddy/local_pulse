@@ -80,7 +80,7 @@ function PulseEditor(props: PulseEditorProps) {
   const statusDisplay = () => {
     switch (saveStatus()) {
       case 'saving':
-        return { text: 'SAVING...', class: 'text-accent-yellow' };
+        return { text: 'SAVING...', class: 'text-accent-gold' };
       case 'saved':
         return { text: 'SAVED', class: 'text-accent-green' };
       case 'error':
@@ -115,7 +115,7 @@ function PulseEditor(props: PulseEditorProps) {
           </span>
           <button
             type="button"
-            class="px-4 py-2 bg-accent-cyan text-bg-primary font-mono text-sm font-semibold hover:bg-accent-cyan/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            class="px-4 py-2 bg-accent-gold text-bg-primary rounded font-mono text-sm font-semibold hover:bg-accent-gold/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={() => {
               if (saveTimeout) clearTimeout(saveTimeout);
               handleSave(content());

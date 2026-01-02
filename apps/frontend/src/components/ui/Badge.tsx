@@ -11,8 +11,8 @@ interface BadgeProps {
 const colorClasses: Record<BadgeColor, string> = {
   red: 'bg-accent-red/10 text-accent-red border-accent-red/20',
   amber: 'bg-accent-amber/10 text-accent-amber border-accent-amber/20',
-  purple: 'bg-palette-purple/10 text-palette-purple border-palette-purple/20',
-  cyan: 'bg-accent-cyan/10 text-accent-cyan border-accent-cyan/20',
+  purple: 'bg-accent-teal/10 text-accent-teal border-accent-teal/20',
+  cyan: 'bg-accent-blue-green/10 text-accent-blue-green border-accent-blue-green/20',
   green: 'bg-accent-green/10 text-accent-green border-accent-green/20',
   gray: 'bg-fg-tertiary/10 text-fg-tertiary border-fg-tertiary/20',
 };

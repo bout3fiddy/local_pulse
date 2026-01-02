@@ -41,7 +41,7 @@ function UploadFlow(props: UploadFlowProps) {
   return (
     <div class="flex flex-col h-full">
       <div class="px-6 py-4 border-b border-border bg-bg-secondary/50">
-        <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-cyan">
+        <h3 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-gold">
           {STEP_TITLES[props.step]}
         </h3>
       </div>

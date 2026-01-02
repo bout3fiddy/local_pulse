@@ -34,7 +34,7 @@ function UploadModal(props: UploadModalProps) {
               class="fixed inset-0 flex items-center justify-center p-4"
               style={{ 'z-index': 'var(--z-modal)' }}
             >
-              <Dialog.Content class="w-full max-w-4xl h-[85vh] max-h-[700px] border-2 border-accent-cyan bg-bg-primary shadow-brutal flex flex-col overflow-hidden">
+              <Dialog.Content class="w-full max-w-4xl h-[85vh] max-h-[700px] border border-border bg-bg-primary shadow-soft-lg rounded flex flex-col overflow-hidden">
                 <UploadModalHeader onClose={modal.handleClose} />
 
                 <Show
