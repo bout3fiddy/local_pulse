@@ -99,6 +99,7 @@
   .profile-menu-item {
     padding: 0.45rem 0.6rem;
     border-radius: var(--radius-default);
+    cursor: pointer;
   }
 
   .profile-menu-item:hover,
