@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from apps.enrichment.extractors.spotify_token_manager import (
+    SpotifyConfig,
     SpotifyConfigurationError,
     SpotifyTokenManager,
 )
@@ -241,6 +242,94 @@ class TestSpotifyTokenManagerWithEnvVars:
 
         # Assert
         assert manager.timeout == CUSTOM_TIMEOUT
+
+
+class TestSpotifyConfigStandalone:
+    """Tests for SpotifyConfig standalone usage without DATABASE_URL."""
+
+    def test_spotify_config_does_not_require_database_url(self) -> None:
+        """SpotifyConfig can be created without DATABASE_URL environment variable.
+
+        This test verifies the fix for the bug where SpotifyTokenManager
+        required DATABASE_URL even for standalone usage (e.g., frontend search).
+        """
+        # Act - should not raise ValueError
+        config = SpotifyConfig()
+
+        # Assert
+        assert config.spotify_max_retries == 3
+        assert config.spotify_timeout_seconds == 30
+
+    def test_spotify_config_accepts_custom_values(self) -> None:
+        """SpotifyConfig accepts custom timeout and retry values."""
+        # Act
+        config = SpotifyConfig(spotify_max_retries=5, spotify_timeout_seconds=60)
+
+        # Assert
+        assert config.spotify_max_retries == 5
+        assert config.spotify_timeout_seconds == 60
+
+    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    def test_token_manager_works_without_database_url(
+        self,
+        _mock_credentials_class: Mock,
+        mock_spotify_class: Mock,
+        mock_spotify_client: MagicMock,
+    ) -> None:
+        """SpotifyTokenManager works without DATABASE_URL when using SpotifyConfig.
+
+        This test verifies the fix for the bug where instantiating SpotifyExtractor()
+        in apps/frontend/api/edit_routes.py failed because _get_default_config()
+        tried to create a WorkerConfig with empty DATABASE_URL.
+        """
+        # Arrange
+        mock_spotify_class.return_value = mock_spotify_client
+        spotify_config = SpotifyConfig()
+
+        # Act - should not raise ValueError about DATABASE_URL
+        manager = SpotifyTokenManager(
+            client_id=VALID_CLIENT_ID,
+            client_secret=VALID_CLIENT_SECRET,
+            config=spotify_config,
+        )
+
+        # Assert
+        assert manager.client is mock_spotify_client
+        assert manager.timeout == 30  # Default from SpotifyConfig
+
+    @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
+    @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")
+    @patch.dict("os.environ", {}, clear=True)
+    def test_token_manager_default_config_without_database_url(
+        self,
+        _mock_credentials_class: Mock,
+        mock_spotify_class: Mock,
+        mock_spotify_client: MagicMock,
+    ) -> None:
+        """SpotifyTokenManager with no config uses SpotifyConfig defaults (no DATABASE_URL needed).
+
+        This is the critical test for the bug fix - when config=None is passed,
+        _get_default_config() should return a SpotifyConfig, not a WorkerConfig.
+        """
+        # Arrange
+        mock_spotify_class.return_value = mock_spotify_client
+
+        # Clear the cached default config to ensure fresh creation
+        import apps.enrichment.extractors.spotify_token_manager as stm
+
+        stm._DEFAULT_CONFIG = None
+
+        # Act - should not raise ValueError about DATABASE_URL
+        manager = SpotifyTokenManager(
+            client_id=VALID_CLIENT_ID,
+            client_secret=VALID_CLIENT_SECRET,
+            config=None,  # Explicitly pass None to trigger default config
+        )
+
+        # Assert
+        assert manager.client is mock_spotify_client
+        assert manager.timeout == 30  # Default from SpotifyConfig
 
 
 if __name__ == "__main__":

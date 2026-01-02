@@ -14,6 +14,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import NoReturn
 
 import cv2
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -135,7 +136,7 @@ def _log_unexpected_error(message: str) -> None:
     logger.error(message, exc_info=True)
 
 
-def _raise_http_500(message: str, exc: Exception) -> None:
+def _raise_http_500(message: str, exc: Exception) -> NoReturn:
     _log_unexpected_error(message)
     raise HTTPException(status_code=500, detail=message) from exc
 
@@ -244,21 +245,13 @@ async def decode_qr(file: UploadFile = File(...)) -> QRDecodeResponse:  # noqa: 
     """
     start_time = time.time()
 
-    try:
-        image_bytes = await read_image_upload(file)
+    image_bytes = await read_image_upload(file)
 
-        success, url = await asyncio.to_thread(_decode_qr_sync, image_bytes)
-        if url:
-            logger.info(f"✅ QR decoded: {url}")
+    success, url = await asyncio.to_thread(_decode_qr_sync, image_bytes)
+    if url:
+        logger.info(f"QR decoded: {url}")
 
-        return build_qr_response(start_time, url=url, success=success)
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        # QR decode failures should return a safe response for optional QR usage.
-        _log_unexpected_error(f"QR decode failed: {e}")
-        return build_qr_response(start_time, success=False)
+    return build_qr_response(start_time, url=url, success=success)
 
 
 @app.get("/health", response_model=HealthResponse)

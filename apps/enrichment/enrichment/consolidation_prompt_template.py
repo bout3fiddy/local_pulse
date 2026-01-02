@@ -193,8 +193,28 @@ Return JSON array with one object per entity:
     "key_facts": ["fact1", "fact2", "fact3"],
     "event_role": "Optional role at this event",
     "filtered_data": {
-      "spotify": {"url": "https://open.spotify.com/artist/..."},
-      "social_media": {"website": "https://..."}
+      "spotify": {
+        "url": "https://open.spotify.com/artist/...",
+        "genres": ["genre1", "genre2"],
+        "followers": 12345,
+        "popularity": 75,
+        "top_tracks": [{"name": "Track Name", "url": "https://..."}],
+        "albums": [{"name": "Album Name", "url": "https://..."}]
+      },
+      "social_media": {
+        "website": "https://...",
+        "instagram": "https://instagram.com/...",
+        "facebook": "https://facebook.com/..."
+      },
+      "google_places": {
+        "name": "Venue Name",
+        "address": "Street Address",
+        "phone": "+31...",
+        "website": "https://...",
+        "rating": 4.5,
+        "user_rating_count": 123,
+        "google_maps_uri": "https://maps.google.com/..."
+      }
     },
     "rejection_reason": "why data was rejected (if not relevant)",
     "domain_match": "music|venue|activism|art|wrong_domain"
