@@ -289,6 +289,15 @@ function Landing() {
     document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handleHeroExplore = (query: string): void => {
+    if (query.trim()) {
+      search.handleSearchInput(query);
+      search.handleSearchSubmit();
+    } else {
+      scrollToEvents();
+    }
+  };
+
   const handlePublishClick = (): void => {
     if (user()) {
       setShowUploadModal(true);
@@ -336,11 +345,8 @@ function Landing() {
       class={`landing-page ${search.searchActive() ? 'landing-page--search' : ''}`}
     >
       <Header
-        searchQuery={search.searchQuery()}
         searchActive={search.searchActive()}
-        searchOpen={search.searchFocus()}
-        onSearchOpen={search.handleSearchOpen}
-        onSearchClear={search.handleSearchClear}
+        onPublish={handlePublishClick}
       />
 
       <SearchModal
@@ -355,7 +361,7 @@ function Landing() {
 
       <main class={`landing-main ${search.searchActive() ? 'landing-main--search' : ''}`}>
         <Show when={showHero()}>
-          <LandingHero onExplore={scrollToEvents} onPublish={handlePublishClick} />
+          <LandingHero onExplore={handleHeroExplore} onPublish={handlePublishClick} />
 
           <Show when={featuredEvents().length > 0}>
             <FeaturedCarousel
