@@ -1,10 +1,10 @@
 import { createSignal } from 'solid-js';
+import { A } from '@solidjs/router';
 import { Button, ErrorMessage, Input } from '@/components/ui';
 import { AppleIcon, GoogleIcon, SpotifyIcon } from '@/components/icons';
 import { signInWithMagicLink, signInWithOAuth, useAuth } from '@/stores/auth';
 import type { OAuthProvider } from '@/types/auth';
 
-const AUTH_INTRO_COPY = 'By continuing, you accept our privacy policy and terms.';
 const MAGIC_LINK_HINT = 'We will email you a sign-in link.';
 
 function AuthPanel() {
@@ -34,7 +34,12 @@ function AuthPanel() {
     <div class="auth-panel">
       <ErrorMessage message={error()} variant="banner" color="magenta" class="mb-4" />
 
-      <p class="auth-intro">{AUTH_INTRO_COPY}</p>
+      <p class="auth-intro">
+        By continuing, you accept our{' '}
+        <A href="/privacy" class="auth-intro-link">Privacy Policy</A>
+        {' '}and{' '}
+        <A href="/terms" class="auth-intro-link">Terms</A>.
+      </p>
 
       <div class="auth-section">
         <Input
