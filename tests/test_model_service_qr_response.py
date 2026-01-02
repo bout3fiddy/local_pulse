@@ -32,7 +32,8 @@ def test_build_qr_response_handles_none_url() -> None:
 
 
 @pytest.mark.asyncio
-async def test_decode_qr_handles_missing_qreader() -> None:
+async def test_decode_qr_raises_on_missing_qreader() -> None:
+    """ImportError must propagate - silent failures cause data loss."""
     file = UploadFile(
         BytesIO(b"data" * 200),
         filename="poster.jpg",
@@ -48,11 +49,9 @@ async def test_decode_qr_handles_missing_qreader() -> None:
             "apps.model_service.main.asyncio.to_thread",
             new=AsyncMock(side_effect=ImportError("qreader missing")),
         ),
+        pytest.raises(ImportError, match="qreader missing"),
     ):
-        response = await decode_qr(file)
-
-    assert response.success is False
-    assert response.url is None
+        await decode_qr(file)
 
 
 @pytest.mark.asyncio
