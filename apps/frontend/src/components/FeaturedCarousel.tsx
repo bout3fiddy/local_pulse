@@ -128,7 +128,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
       ref={cardRef}
     >
       <div class="featured-card-poster">
-        <PosterImage event={props.event} class="featured-card-poster-image" />
+        <PosterImage event={props.event} class="featured-card-poster-image" dateBadgeSize="sm" />
       </div>
 
       <div class="featured-card-body">

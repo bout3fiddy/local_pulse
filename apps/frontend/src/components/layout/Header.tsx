@@ -1,19 +1,14 @@
 import { A } from '@solidjs/router';
 import { createSignal, Show } from 'solid-js';
 import { useAuth, signOut } from '@stores/auth';
-import { SearchIcon } from '@/components/icons';
-import { SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
 
 interface HeaderProps {
-  searchQuery?: string;
   searchActive?: boolean;
-  searchOpen?: boolean;
-  onSearchOpen?: () => void;
-  onSearchClear?: () => void;
+  onPublish?: () => void;
 }
 
 function Header(props: HeaderProps) {
@@ -31,12 +26,11 @@ function Header(props: HeaderProps) {
   };
 
   const avatarUrl = () => profile()?.avatar_url ?? null;
-  const hasQuery = () => (props.searchQuery ?? '').length > 0;
 
   return (
     <>
       <header
-        class={`site-header ${props.searchActive ? 'site-header--search-active' : ''} ${props.searchOpen ? 'site-header--search-open' : ''}`}
+        class={`site-header ${props.searchActive ? 'site-header--search-active' : ''}`}
       >
         <div class="header-inner">
           <div class="header-brand">
@@ -46,44 +40,19 @@ function Header(props: HeaderProps) {
             </A>
           </div>
 
-          <div class="header-search" role="search">
-            <label class="sr-only" for="header-search-input">Search events</label>
-            <div class="header-search-field">
-              <span class="header-search-icon" aria-hidden="true">
-                <SearchIcon class="header-search-icon-svg" />
-              </span>
-              <input
-                id="header-search-input"
-                type="search"
-                class="header-search-input"
-                placeholder={SEARCH_PLACEHOLDER}
-                value={props.searchQuery ?? ''}
-                readOnly
-                onFocus={() => props.onSearchOpen?.()}
-                onClick={() => props.onSearchOpen?.()}
-              />
-              <Show when={hasQuery()}>
-                <button
-                  type="button"
-                  class="header-search-clear"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    props.onSearchClear?.();
-                  }}
-                  aria-label="Clear search"
-                >
-                  ✕
-                </button>
-              </Show>
-            </div>
-          </div>
-
           <div class="header-actions">
+            <button
+              type="button"
+              class="header-publish-btn"
+              onClick={() => props.onPublish?.()}
+            >
+              Publish
+            </button>
+
             <Show
               when={initialized()}
               fallback={(
-                <div class="header-action-button opacity-50">
+                <div class="header-cta opacity-50">
                   <span>...</span>
                 </div>
               )}
