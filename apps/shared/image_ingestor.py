@@ -105,11 +105,13 @@ class ImageIngestor:
             print_panel(f"🖼️  Processing Image: {image_source}", style="bold blue")
 
         try:
-            image = self._load_image_with_progress(image_source, display_progress)
+            image = self._load_image_with_progress(image_source, display_progress=display_progress)
             if display_progress:
                 self._display_image_info(image, image_source)
 
-            base64_image = self._encode_image_with_progress(image, display_progress)
+            base64_image = self._encode_image_with_progress(
+                image, display_progress=display_progress
+            )
             prompt = custom_prompt or DEFAULT_OCR_PROMPT
 
             extracted_text = self._extract_text_with_progress(
@@ -136,7 +138,9 @@ class ImageIngestor:
             logger.exception(error_msg)
             raise ImageIngestionError(error_msg) from exc
 
-    def _load_image_with_progress(self, image_source: str, display_progress: bool) -> Image.Image:
+    def _load_image_with_progress(
+        self, image_source: str, *, display_progress: bool
+    ) -> Image.Image:
         if not display_progress:
             return self._load_image(image_source)
 
@@ -146,7 +150,7 @@ class ImageIngestor:
                 progress.update(task, description="✅ Image loaded successfully")
             return image
 
-    def _encode_image_with_progress(self, image: Image.Image, display_progress: bool) -> str:
+    def _encode_image_with_progress(self, image: Image.Image, *, display_progress: bool) -> str:
         if not display_progress:
             return self._encode_image(image)
 

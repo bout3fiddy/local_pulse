@@ -3,10 +3,10 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import UploadModal from './index';
 
 vi.mock('@kobalte/core/dialog', () => {
-  const Dialog = (props: { children: unknown }) => <div>{props.children}</div>;
-  const Portal = (props: { children: unknown }) => <>{props.children}</>;
-  const Overlay = (props: { children: unknown }) => <div>{props.children}</div>;
-  const Content = (props: { children: unknown }) => <div>{props.children}</div>;
+  const Dialog = (props: { children: import('solid-js').JSX.Element }) => <div>{props.children}</div>;
+  const Portal = (props: { children: import('solid-js').JSX.Element }) => <>{props.children}</>;
+  const Overlay = (props: { children: import('solid-js').JSX.Element }) => <div>{props.children}</div>;
+  const Content = (props: { children: import('solid-js').JSX.Element }) => <div>{props.children}</div>;
 
   (Dialog as typeof Dialog & { Portal: typeof Portal; Overlay: typeof Overlay; Content: typeof Content }).Portal = Portal;
   (Dialog as typeof Dialog & { Portal: typeof Portal; Overlay: typeof Overlay; Content: typeof Content }).Overlay = Overlay;

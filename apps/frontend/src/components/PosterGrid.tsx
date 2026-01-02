@@ -79,17 +79,17 @@ function MasonryItem(props: MasonryItemProps) {
   onMount(() => {
     updateSpan();
 
-    if ('ResizeObserver' in window) {
+    if ('ResizeObserver' in window && itemRef) {
       resizeObserver = new ResizeObserver(() => {
         updateSpan();
       });
 
-      resizeObserver.observe(itemRef as Element);
-      const container = itemRef?.parentElement;
+      resizeObserver.observe(itemRef);
+      const container = itemRef.parentElement;
       if (container) {
         resizeObserver.observe(container);
       }
-    } else {
+    } else if (typeof window !== 'undefined') {
       window.addEventListener('resize', updateSpan);
     }
   });
