@@ -417,6 +417,28 @@ class UpdateProfileRequest(BaseModel):
         return normalized
 
 
+def validate_avatar_path_ownership(avatar_path: str | None, user_id: str) -> str | None:
+    """
+    Validate that the avatar_path belongs to the authenticated user.
+
+    Security: Prevents IDOR attacks where a user could set avatar_path to another
+    user's avatar key and obtain signed URLs to unauthorized objects.
+    """
+    if avatar_path is None:
+        return None
+
+    # Avatar paths must follow the format: {AVATAR_STORAGE_PREFIX}/{user_id}/{filename}
+    expected_prefix = f"{AVATAR_STORAGE_PREFIX}/{user_id}/"
+
+    if not avatar_path.startswith(expected_prefix):
+        raise HTTPException(
+            status_code=403,
+            detail="Avatar path does not belong to the authenticated user",
+        )
+
+    return avatar_path
+
+
 class UploadAvatarResponse(BaseModel):
     avatar_path: str
     avatar_url: str
@@ -470,11 +492,14 @@ async def update_user_profile(
     Update the current user's profile and onboarding metadata.
     """
     try:
+        # Validate avatar_path belongs to authenticated user to prevent IDOR
+        validated_avatar_path = validate_avatar_path_ownership(request.avatar_path, user["id"])
+
         profile = await db.create_or_update_profile(
             user_id=user["id"],
             email=user["email"],
             display_name=request.display_name,
-            avatar_url=request.avatar_path,
+            avatar_url=validated_avatar_path,
         )
 
         await update_user_metadata(user["id"], {"cities": request.cities})

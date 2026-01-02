@@ -25,13 +25,14 @@ describe('submitSearchTelemetry', () => {
     mockTrackSearchTelemetry.mockReset();
     localStorage.clear();
 
+    const mockUUID = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
     if (!globalThis.crypto) {
       Object.defineProperty(globalThis, 'crypto', {
-        value: { randomUUID: () => 'anon-123' },
+        value: { randomUUID: () => mockUUID },
         configurable: true,
       });
     } else {
-      vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('anon-123');
+      vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(mockUUID as `${string}-${string}-${string}-${string}-${string}`);
     }
   });
 
@@ -68,7 +69,7 @@ describe('submitSearchTelemetry', () => {
         query: 'design',
         results_count: 3,
         status: 'success',
-        anon_id: 'anon-123',
+        anon_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
       }),
       undefined
     );

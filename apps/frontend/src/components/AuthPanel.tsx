@@ -37,15 +37,17 @@ function AuthPanel() {
       <p class="auth-intro">{AUTH_INTRO_COPY}</p>
 
       <div class="auth-section">
-        <p class="auth-section-label">Email</p>
         <Input
           type="email"
           value={email()}
           placeholder="Enter your email"
           hint={MAGIC_LINK_HINT}
           onInput={(event) => {
-            setEmail(event.currentTarget.value);
-            setMagicLinkSent(false);
+            const target = event.currentTarget as HTMLInputElement | null;
+            if (target) {
+              setEmail(target.value);
+              setMagicLinkSent(false);
+            }
           }}
         />
         <Button
