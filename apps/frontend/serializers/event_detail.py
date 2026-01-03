@@ -92,61 +92,9 @@ def build_event_detail_from_search_blob(
     """
     poster_id = str(poster_row["poster_id"])
 
-    search_blob_raw = poster_row.get("search_blob")
-    search_blob = parse_json_field(search_blob_raw)
-    if not isinstance(search_blob, dict):
-        search_blob = {}
-
-    user_provided_urls = flatten_url_list(poster_row.get("user_provided_urls"))
-
-    poster = Poster(
-        poster_id=poster_id,
-        file_path=poster_row["file_path"],
-        status=poster_row["status"],
-        poster_text=poster_row.get("poster_text"),
-        overall_theme=poster_row.get("overall_theme"),
-        visual_style=poster_row.get("visual_style"),
-        atmosphere=poster_row.get("atmosphere"),
-        atmosphere_tags=extract_atmosphere_tags(search_blob) or None,
-        target_audience=poster_row.get("target_audience"),
-        audience_tags=poster_row.get("audience_tags"),
-        website_url=poster_row.get("website_url"),
-        website_source=poster_row.get("website_source"),
-        user_provided_urls=user_provided_urls,
-        ticketing_url=poster_row.get("ticketing_url") or search_blob.get("ticketing_url"),
-        enriched_at=poster_row.get("enriched_at"),
-        uploaded_by=poster_row.get("uploaded_by"),
-        compiled_pulse_script=poster_row.get("compiled_pulse_script"),
-    )
-
-    event_datetime = parse_event_datetime(search_blob)
-    event_datetimes = parse_event_datetimes(search_blob)
-
-    pricing_value = None
-    price_str = search_blob.get("price")
-    if isinstance(price_str, str) and price_str:
-        pricing_value = {"free": True} if "free" in price_str.lower() else {"details": price_str}
-
-    event = Event(
-        event_id=poster_id,
-        title=search_blob.get("title") or "Event",
-        description=None,
-        schedule=None,
-        event_datetime=event_datetime,
-        event_datetimes=event_datetimes,
-        location=search_blob.get("venue_address"),
-        performers=search_blob.get("artists", []),
-        pricing=pricing_value,
-        event_page_url=None,
-        is_recurring=search_blob.get("is_recurring", False),
-        recurrence_pattern=search_blob.get("recurrence_pattern"),
-        is_multi_day=search_blob.get("is_multi_day", False),
-        is_series_instance=False,
-        series_name=None,
-        is_cancelled=False,
-        is_sold_out=False,
-        is_postponed=False,
-    )
+    search_blob = _normalize_search_blob(poster_row)
+    poster = _build_poster_from_row(poster_row, poster_id=poster_id, search_blob=search_blob)
+    event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
 
     entities = _build_entities(entity_rows)
     venues, performers = _split_venues_and_performers(entities)
@@ -169,69 +117,8 @@ def build_event_detail_from_rows(
     """Build EventDetail object from database rows."""
     poster_id = str(event_row["poster_id"])
 
-    user_provided_urls = flatten_url_list(event_row.get("user_provided_urls"))
-
-    poster = Poster(
-        poster_id=poster_id,
-        file_path=event_row["file_path"],
-        status=event_row["status"],
-        poster_text=event_row.get("poster_text"),
-        overall_theme=event_row.get("overall_theme"),
-        visual_style=event_row.get("visual_style"),
-        atmosphere=event_row.get("atmosphere"),
-        atmosphere_tags=event_row.get("atmosphere_tags"),
-        target_audience=event_row.get("target_audience"),
-        audience_tags=event_row.get("audience_tags"),
-        website_url=event_row.get("website_url"),
-        website_source=event_row.get("website_source"),
-        user_provided_urls=user_provided_urls,
-        ticketing_url=event_row.get("ticketing_url"),
-        enriched_at=event_row.get("enriched_at"),
-        uploaded_by=event_row.get("uploaded_by"),
-        compiled_pulse_script=event_row.get("compiled_pulse_script"),
-    )
-
-    pricing_value = parse_json_field(event_row.get("pricing"))
-
-    if event_row.get("event_id") is not None and event_row.get("title") is not None:
-        event_datetime = _normalize_datetime(event_row.get("event_datetime"))
-        event_datetimes = _normalize_event_datetimes(
-            event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
-        )
-
-        event = Event(
-            event_id=str(event_row["event_id"]),
-            title=event_row["title"],
-            description=event_row.get("description"),
-            schedule=event_row.get("schedule"),
-            event_datetime=event_datetime,
-            event_datetimes=event_datetimes,
-            location=event_row.get("location"),
-            performers=event_row.get("performers"),
-            pricing=pricing_value,
-            event_page_url=event_row.get("event_page_url"),
-            is_recurring=event_row.get("is_recurring", False),
-            recurrence_pattern=event_row.get("recurrence_pattern"),
-            is_multi_day=event_row.get("is_multi_day", False),
-            is_series_instance=event_row.get("is_series_instance", False),
-            series_name=event_row.get("series_name"),
-            is_cancelled=event_row.get("is_cancelled", False),
-            is_sold_out=event_row.get("is_sold_out", False),
-            is_postponed=event_row.get("is_postponed", False),
-        )
-    else:
-        event = Event(
-            event_id="placeholder",
-            title="Event Information Pending",
-            description="Event details are being processed.",
-            schedule=None,
-            event_datetime=None,
-            event_datetimes=None,
-            location=None,
-            performers=None,
-            pricing=None,
-            event_page_url=None,
-        )
+    poster = _build_poster_from_row(event_row, poster_id=poster_id)
+    event = _build_event_from_rows(event_row)
 
     entities = _build_entities(entity_rows)
     venues, performers = _split_venues_and_performers(entities)
@@ -268,6 +155,129 @@ def _normalize_event_datetimes(value: Any | None) -> list[datetime] | None:
 
     deduped = deduplicate_datetimes_by_date(converted_datetimes) if converted_datetimes else None
     return sorted(deduped) if deduped else None
+
+
+def _normalize_search_blob(row: asyncpg.Record) -> dict[str, Any]:
+    search_blob_raw = row.get("search_blob")
+    search_blob = parse_json_field(search_blob_raw)
+    if not isinstance(search_blob, dict):
+        return {}
+    return search_blob
+
+
+def _build_poster_from_row(
+    row: asyncpg.Record,
+    *,
+    poster_id: str,
+    search_blob: dict[str, Any] | None = None,
+) -> Poster:
+    user_provided_urls = flatten_url_list(row.get("user_provided_urls"))
+
+    atmosphere_tags = row.get("atmosphere_tags")
+    ticketing_url = row.get("ticketing_url")
+
+    if search_blob is not None:
+        atmosphere_tags = extract_atmosphere_tags(search_blob) or atmosphere_tags
+        ticketing_url = ticketing_url or search_blob.get("ticketing_url")
+
+    return Poster(
+        poster_id=poster_id,
+        file_path=row["file_path"],
+        status=row["status"],
+        poster_text=row.get("poster_text"),
+        overall_theme=row.get("overall_theme"),
+        visual_style=row.get("visual_style"),
+        atmosphere=row.get("atmosphere"),
+        atmosphere_tags=atmosphere_tags,
+        target_audience=row.get("target_audience"),
+        audience_tags=row.get("audience_tags"),
+        website_url=row.get("website_url"),
+        website_source=row.get("website_source"),
+        user_provided_urls=user_provided_urls,
+        ticketing_url=ticketing_url,
+        enriched_at=row.get("enriched_at"),
+        uploaded_by=row.get("uploaded_by"),
+        compiled_pulse_script=row.get("compiled_pulse_script"),
+    )
+
+
+def _build_event_from_search_blob(
+    search_blob: dict[str, Any],
+    *,
+    poster_id: str,
+) -> Event:
+    event_datetime = parse_event_datetime(search_blob)
+    event_datetimes = parse_event_datetimes(search_blob)
+
+    pricing_value = None
+    price_str = search_blob.get("price")
+    if isinstance(price_str, str) and price_str:
+        pricing_value = {"free": True} if "free" in price_str.lower() else {"details": price_str}
+
+    return Event(
+        event_id=poster_id,
+        title=search_blob.get("title") or "Event",
+        description=None,
+        schedule=None,
+        event_datetime=event_datetime,
+        event_datetimes=event_datetimes,
+        location=search_blob.get("venue_address"),
+        performers=search_blob.get("artists", []),
+        pricing=pricing_value,
+        event_page_url=None,
+        is_recurring=search_blob.get("is_recurring", False),
+        recurrence_pattern=search_blob.get("recurrence_pattern"),
+        is_multi_day=search_blob.get("is_multi_day", False),
+        is_series_instance=False,
+        series_name=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+    )
+
+
+def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
+    pricing_value = parse_json_field(event_row.get("pricing"))
+
+    if event_row.get("event_id") is not None and event_row.get("title") is not None:
+        event_datetime = _normalize_datetime(event_row.get("event_datetime"))
+        event_datetimes = _normalize_event_datetimes(
+            event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
+        )
+
+        return Event(
+            event_id=str(event_row["event_id"]),
+            title=event_row["title"],
+            description=event_row.get("description"),
+            schedule=event_row.get("schedule"),
+            event_datetime=event_datetime,
+            event_datetimes=event_datetimes,
+            location=event_row.get("location"),
+            performers=event_row.get("performers"),
+            pricing=pricing_value,
+            event_page_url=event_row.get("event_page_url"),
+            is_recurring=event_row.get("is_recurring", False),
+            recurrence_pattern=event_row.get("recurrence_pattern"),
+            is_multi_day=event_row.get("is_multi_day", False),
+            is_series_instance=event_row.get("is_series_instance", False),
+            series_name=event_row.get("series_name"),
+            is_cancelled=event_row.get("is_cancelled", False),
+            is_sold_out=event_row.get("is_sold_out", False),
+            is_postponed=event_row.get("is_postponed", False),
+        )
+
+    return Event(
+        event_id="placeholder",
+        title="Event Information Pending",
+        description="Event details are being processed.",
+        schedule=None,
+        event_datetime=None,
+        event_datetimes=None,
+        location=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+    )
 
 
 def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:

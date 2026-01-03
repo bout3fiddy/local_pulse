@@ -48,6 +48,19 @@ const INITIAL_STATE: UploadState = {
 
 const FLOW_STEPS: FlowStep[] = ['crop', 'metadata', 'progress', 'success'];
 
+interface FilePickerControls {
+  registerFileInput: (el: HTMLInputElement) => void;
+  triggerFilePicker: () => void;
+  handleFileInputChange: (event: Event) => void;
+}
+
+interface UploadResources {
+  drafts: Resource<Draft[]>;
+  publishedPosters: Resource<UserPoster[]>;
+  refetchDrafts: () => void;
+  refetchPublishedPosters: () => void;
+}
+
 interface UploadModalState {
   isAuthenticated: () => boolean;
   isMobile: () => boolean;
@@ -85,6 +98,80 @@ interface UploadModalState {
   setSidebarExpandedSection: (section: 'drafts' | 'published' | null) => void;
 }
 
+function useFilePicker(onFileSelected: (file: File) => void): FilePickerControls {
+  let fileInputRef: HTMLInputElement | undefined;
+
+  const registerFileInput = (el: HTMLInputElement) => {
+    fileInputRef = el;
+  };
+
+  const triggerFilePicker = () => {
+    fileInputRef?.click();
+  };
+
+  const handleFileInputChange = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      onFileSelected(file);
+    }
+    input.value = '';
+  };
+
+  return {
+    registerFileInput,
+    triggerFilePicker,
+    handleFileInputChange,
+  };
+}
+
+function useUploadResources(open: () => boolean, isAuthenticated: () => boolean): UploadResources {
+  const [drafts, { refetch: refetchDrafts }] = createResource(
+    () => open() && isAuthenticated(),
+    async () => {
+      try {
+        return await fetchDrafts();
+      } catch {
+        return [];
+      }
+    }
+  );
+
+  const [publishedPosters, { refetch: refetchPublishedPosters }] = createResource(
+    () => {
+      const token = getAccessToken();
+      return open() && isAuthenticated() && token ? token : null;
+    },
+    async (token) => {
+      try {
+        return await fetchUserPosters(token);
+      } catch {
+        return [];
+      }
+    }
+  );
+
+  return {
+    drafts,
+    publishedPosters,
+    refetchDrafts,
+    refetchPublishedPosters,
+  };
+}
+
+function buildDraftState(draft: Draft, previewUrl: string | null): UploadState {
+  return {
+    ...INITIAL_STATE,
+    previewUrl,
+    urls: draft.urls ?? [],
+    ticketUrl: draft.ticket_url ?? '',
+    locationHint: draft.location_hint ?? '',
+    extraContext: draft.extra_context ?? '',
+    draftId: draft.id,
+    imageStoragePath: draft.image_storage_path,
+  };
+}
+
 export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const { isAuthenticated, user } = useAuth();
   const isMobile = useMobile();
@@ -100,40 +187,12 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     'drafts' | 'published' | null
   >('drafts');
 
-  let fileInputRef: HTMLInputElement | undefined;
-
-  const registerFileInput = (el: HTMLInputElement) => {
-    fileInputRef = el;
-  };
-
-  const triggerFilePicker = () => {
-    fileInputRef?.click();
-  };
-
-  const [drafts, { refetch: refetchDrafts }] = createResource(
-    () => props.open && isAuthenticated(),
-    async () => {
-      try {
-        return await fetchDrafts();
-      } catch {
-        return [];
-      }
-    }
-  );
-
-  const [publishedPosters, { refetch: refetchPublishedPosters }] = createResource(
-    () => {
-      const token = getAccessToken();
-      return props.open && isAuthenticated() && token ? token : null;
-    },
-    async (token) => {
-      try {
-        return await fetchUserPosters(token);
-      } catch {
-        return [];
-      }
-    }
-  );
+  const {
+    drafts,
+    publishedPosters,
+    refetchDrafts,
+    refetchPublishedPosters,
+  } = useUploadResources(() => props.open, isAuthenticated);
 
   const resetState = () => {
     revokeObjectUrl(state().previewUrl);
@@ -188,10 +247,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setStep('metadata');
   };
 
-  const handleChangeImage = () => {
-    triggerFilePicker();
-  };
-
   const handleFileSelected = (file: File) => {
     const validationError = validateImageFile(file);
     if (validationError) {
@@ -213,13 +268,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     setStep('crop');
   };
 
-  const handleFileInputChange = (event: Event) => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      handleFileSelected(file);
-    }
-    input.value = '';
+  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(handleFileSelected);
+
+  const handleChangeImage = () => {
+    triggerFilePicker();
   };
 
   const handleNewUpload = () => {
@@ -244,21 +296,7 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
       }
     }
 
-    setState({
-      file: null,
-      croppedBlob: null,
-      previewUrl,
-      urls: draft.urls ?? [],
-      ticketUrl: draft.ticket_url ?? '',
-      locationHint: draft.location_hint ?? '',
-      extraContext: draft.extra_context ?? '',
-      uploading: false,
-      progress: 0,
-      error: null,
-      posterId: null,
-      draftId: draft.id,
-      imageStoragePath: draft.image_storage_path,
-    });
+    setState(buildDraftState(draft, previewUrl));
 
     if (previewUrl) {
       setStep('metadata');

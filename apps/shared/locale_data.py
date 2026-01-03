@@ -749,6 +749,137 @@ for _lang, weekdays in WEEKDAY_NAMES.items():
     for name, num in weekdays.items():
         _WEEKDAY_LOOKUP[name.lower()] = num
 
+# Combined set of all weekday names for quick lookup
+ALL_WEEKDAY_NAMES = frozenset(_WEEKDAY_LOOKUP.keys())
+
+
+# =============================================================================
+# Month Names by Language (for date detection)
+# =============================================================================
+
+MONTH_NAMES: dict[str, frozenset[str]] = {
+    "en": frozenset(
+        {
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+        }
+    ),
+    "nl": frozenset(
+        {
+            "januari",
+            "februari",
+            "maart",
+            "april",
+            "mei",
+            "juni",
+            "juli",
+            "augustus",
+            "september",
+            "oktober",
+            "november",
+            "december",
+        }
+    ),
+    "fr": frozenset(
+        {
+            "janvier",
+            "février",
+            "fevrier",
+            "mars",
+            "avril",
+            "mai",
+            "juin",
+            "juillet",
+            "août",
+            "aout",
+            "septembre",
+            "octobre",
+            "novembre",
+            "décembre",
+            "decembre",
+        }
+    ),
+    "de": frozenset(
+        {
+            "januar",
+            "februar",
+            "märz",
+            "marz",
+            "april",
+            "mai",
+            "juni",
+            "juli",
+            "august",
+            "september",
+            "oktober",
+            "november",
+            "dezember",
+        }
+    ),
+    "es": frozenset(
+        {
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        }
+    ),
+    "it": frozenset(
+        {
+            "gennaio",
+            "febbraio",
+            "marzo",
+            "aprile",
+            "maggio",
+            "giugno",
+            "luglio",
+            "agosto",
+            "settembre",
+            "ottobre",
+            "novembre",
+            "dicembre",
+        }
+    ),
+    "pt": frozenset(
+        {
+            "janeiro",
+            "fevereiro",
+            "março",
+            "marco",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro",
+        }
+    ),
+}
+
+# Combined set of all month names for quick lookup
+ALL_MONTH_NAMES = frozenset().union(*MONTH_NAMES.values())
+
 
 # =============================================================================
 # Recurrence Keywords by Language
@@ -946,6 +1077,9 @@ __all__ = [
     "ARTICLES",
     "ALL_ARTICLES",
     "WEEKDAY_NAMES",
+    "ALL_WEEKDAY_NAMES",
+    "MONTH_NAMES",
+    "ALL_MONTH_NAMES",
     "RECURRENCE_KEYWORDS",
     # Functions
     "get_country_code",

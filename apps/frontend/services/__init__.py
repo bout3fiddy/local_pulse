@@ -24,6 +24,8 @@ from apps.frontend.services.event_service import (
 )
 from apps.frontend.services.serialization_service import (
     entity_to_dict,
+    event_summary_to_dict,
+    serialize_event_detail,
     venue_to_dict,
 )
 from apps.frontend.services.slug_service import compute_resolved_slugs, create_slug
@@ -56,6 +58,8 @@ __all__ = [
     "ActiveFilters",
     # Serialization service
     "entity_to_dict",
+    "event_summary_to_dict",
+    "serialize_event_detail",
     "venue_to_dict",
     # Slug service
     "create_slug",

@@ -4,6 +4,7 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
+import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -13,7 +14,7 @@ from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -25,11 +26,11 @@ from apps.frontend.config import (
     get_supabase_browser_url,
 )
 from apps.frontend.database import db
+from apps.frontend.repositories.base import PartialUpdateBuilder
 from apps.frontend.services.avatar_service import process_avatar_upload
 from apps.frontend.services.serialization_service import (
-    entity_to_dict,
     event_summary_to_dict,
-    venue_to_dict,
+    serialize_event_detail,
 )
 from apps.shared.auth import get_current_user, get_optional_user
 from apps.shared.constants import (
@@ -39,13 +40,19 @@ from apps.shared.constants import (
     DISPLAY_NAME_MAX_LENGTH,
     DISPLAY_NAME_MIN_LENGTH,
     DRAFT_SIGNED_URL_TTL_SECONDS,
+    DRAFTS_BUCKET_NAME,
+    DRAFTS_PAGE_LIMIT,
+    MAX_EXTRA_CONTEXT_LENGTH,
+    MAX_LOCATION_HINT_LENGTH,
+    MAX_URL_LENGTH,
 )
 from apps.shared.fastapi_app import configure_logging
-from apps.shared.html_sanitizer import sanitize_pulse_script
+from apps.shared.image_validator import ImageValidationError, validate_image_upload
 from apps.shared.path_utils import normalize_storage_key
 from apps.shared.sentry_config import init_sentry
 from apps.shared.supabase_client import (
     create_signed_storage_url,
+    delete_storage_object,
     update_user_metadata,
     upload_storage_object,
 )
@@ -273,56 +280,14 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     try:
         events = await db.get_events_batch(request.poster_ids)
 
-        # Serialize each event using the same logic as get_event_json
-        result = {}
+        result: dict[str, dict[str, Any]] = {}
         for poster_id, event_detail in events.items():
-            # Filter performers (exclude organizations/venues)
-            filtered_performers = [
-                p
-                for p in event_detail.performers
-                if "organization" not in (p.entity_type or "").lower()
-                and "venue" not in (p.entity_type or "").lower()
-            ]
-
-            # Format event_datetimes array for JSON serialization
-            event_datetimes_iso = None
-            if event_detail.event.event_datetimes:
-                event_datetimes_iso = [
-                    dt.isoformat() for dt in event_detail.event.event_datetimes if dt
-                ]
-
-            # Sanitize compiled_pulse_script on output for defense-in-depth (CWE-79)
-            sanitized_pulse_script = sanitize_pulse_script(
-                event_detail.poster.compiled_pulse_script,
+            if not event_detail:
+                continue
+            result[poster_id] = serialize_event_detail(
+                event_detail,
                 log_context=f"POST /api/events/batch poster_id={poster_id}",
             )
-
-            result[poster_id] = {
-                "poster_id": poster_id,
-                "poster": {
-                    "poster_id": poster_id,
-                    "compiled_pulse_script": sanitized_pulse_script,
-                },
-                "event": {
-                    "title": event_detail.event.title,
-                    "description": event_detail.event.description,
-                    "event_datetime": event_detail.event.event_datetime.isoformat()
-                    if event_detail.event.event_datetime
-                    else None,
-                    "event_datetimes": event_datetimes_iso,
-                    "pricing": event_detail.event.pricing,
-                    "location": event_detail.event.location,
-                    "schedule": event_detail.event.schedule,
-                    "event_page_url": event_detail.event.event_page_url,
-                    "is_cancelled": event_detail.event.is_cancelled or False,
-                    "is_sold_out": event_detail.event.is_sold_out or False,
-                    "is_postponed": event_detail.event.is_postponed or False,
-                    "ticketing_url": event_detail.poster.ticketing_url,
-                },
-                "venue": venue_to_dict(event_detail.venue),
-                "performers": [entity_to_dict(p) for p in filtered_performers],
-                "poster_url": event_detail.poster_url,
-            }
 
         logger.info(f"📦 Batch API: Returning {len(result)} events")
         return JSONResponse(
@@ -442,6 +407,80 @@ def validate_avatar_path_ownership(avatar_path: str | None, user_id: str) -> str
 class UploadAvatarResponse(BaseModel):
     avatar_path: str
     avatar_url: str
+
+
+class DraftRequest(BaseModel):
+    """Request body for creating/updating drafts."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    image_storage_path: str | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    urls: list[HttpUrl] | None = None
+    ticket_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    location_hint: str | None = Field(default=None, max_length=MAX_LOCATION_HINT_LENGTH)
+    extra_context: str | None = Field(default=None, max_length=MAX_EXTRA_CONTEXT_LENGTH)
+
+    @field_validator(
+        "image_storage_path",
+        "ticket_url",
+        "location_hint",
+        "extra_context",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_optional_strings(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        return value
+
+
+def _require_user_email(user: dict) -> str:
+    user_email = user.get("email")
+    if not user_email:
+        raise HTTPException(status_code=401, detail="Token missing email claim")
+    return user_email
+
+
+def _require_user_id(user: dict) -> str:
+    user_id = user.get("id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Token missing user id")
+    return user_id
+
+
+def _normalize_draft_urls(urls: list[HttpUrl] | None) -> list[str]:
+    if not urls:
+        return []
+    return [str(url) for url in urls]
+
+
+def _validate_draft_image_path(path: str | None, user_id: str) -> str | None:
+    if not path:
+        return None
+    try:
+        normalized = normalize_storage_key(path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not normalized.startswith(f"{user_id}/"):
+        raise HTTPException(status_code=403, detail="Draft image does not belong to user")
+    return normalized
+
+
+def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str, Any]:
+    data = request.model_dump(exclude_unset=True)
+    if "urls" in data:
+        data["urls"] = _normalize_draft_urls(data.get("urls"))
+    if "ticket_url" in data and data.get("ticket_url") is not None:
+        data["ticket_url"] = str(data["ticket_url"])
+    if "image_storage_path" in data:
+        data["image_storage_path"] = _validate_draft_image_path(
+            data.get("image_storage_path"),
+            user_id,
+        )
+    return data
 
 
 @app.get("/api/users/me")
@@ -570,6 +609,201 @@ async def upload_user_avatar(
         raise HTTPException(status_code=500, detail="Failed to upload avatar") from e
 
 
+@app.get("/api/drafts")
+async def list_drafts(
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """
+    List draft uploads for the current user.
+    """
+    user_email = _require_user_email(user)
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, user_email, image_storage_path, urls, ticket_url,
+                   location_hint, extra_context, created_at, updated_at
+            FROM poster_drafts
+            WHERE user_email = $1
+            ORDER BY updated_at DESC
+            LIMIT $2
+            """,
+            user_email,
+            DRAFTS_PAGE_LIMIT,
+        )
+
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/drafts")
+async def create_draft(
+    request: DraftRequest,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Create a new draft for the current user.
+    """
+    user_email = _require_user_email(user)
+    user_id = _require_user_id(user)
+    data = _build_draft_update_fields(request, user_id)
+    urls_payload = json.dumps(data.get("urls", []))
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO poster_drafts (
+                user_email, image_storage_path, urls, ticket_url,
+                location_hint, extra_context, created_at, updated_at
+            )
+            VALUES ($1, $2, $3::jsonb, $4, $5, $6, NOW(), NOW())
+            RETURNING id, user_email, image_storage_path, urls, ticket_url,
+                      location_hint, extra_context, created_at, updated_at
+            """,
+            user_email,
+            data.get("image_storage_path"),
+            urls_payload,
+            data.get("ticket_url"),
+            data.get("location_hint"),
+            data.get("extra_context"),
+        )
+
+    if not row:
+        raise HTTPException(status_code=500, detail="Failed to create draft")
+
+    return dict(row)
+
+
+@app.patch("/api/drafts/{draft_id}")
+async def update_draft(
+    draft_id: UUID,
+    request: DraftRequest,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Update an existing draft for the current user.
+    """
+    user_email = _require_user_email(user)
+    user_id = _require_user_id(user)
+    update_fields = _build_draft_update_fields(request, user_id)
+
+    if not update_fields:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    builder = PartialUpdateBuilder("poster_drafts")
+    for key, value in update_fields.items():
+        if key == "urls":
+            builder.add_field(key, json.dumps(value), cast_type="::jsonb")
+        else:
+            builder.add_field(key, value)
+    builder.add_always_update("updated_at", "NOW()")
+    builder.add_where("id", draft_id)
+    builder.add_where("user_email", user_email)
+
+    sql, params = builder.build()
+    if not sql:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        await conn.execute(sql, *params)
+        row = await conn.fetchrow(
+            """
+            SELECT id, user_email, image_storage_path, urls, ticket_url,
+                   location_hint, extra_context, created_at, updated_at
+            FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            LIMIT 1
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    return dict(row)
+
+
+@app.delete("/api/drafts/{draft_id}")
+async def delete_draft(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Delete a draft and its associated storage image.
+    """
+    user_email = _require_user_email(user)
+
+    if not db.pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            DELETE FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            RETURNING image_storage_path
+            """,
+            draft_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    image_path = row.get("image_storage_path")
+    if image_path:
+        try:
+            await delete_storage_object(DRAFTS_BUCKET_NAME, image_path)
+        except Exception as exc:
+            logger.error("Failed to delete draft image: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Failed to delete draft image") from exc
+
+    return {"status": "success", "draft_id": str(draft_id)}
+
+
+@app.post("/api/drafts/image")
+async def upload_draft_image(
+    file: UploadFile = File(...),  # noqa: B008
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Upload a draft image to Supabase storage.
+    """
+    user_id = _require_user_id(user)
+
+    try:
+        suffix, content = await validate_image_upload(file)
+    except ImageValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    object_path = f"{user_id}/{uuid4().hex}{suffix}"
+    content_type = file.content_type or "application/octet-stream"
+
+    try:
+        await upload_storage_object(
+            DRAFTS_BUCKET_NAME,
+            object_path,
+            content,
+            content_type,
+        )
+    except Exception as exc:
+        logger.error("Failed to upload draft image: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to upload draft image") from exc
+
+    return {"image_storage_path": object_path}
+
+
 @app.get("/api/drafts/{draft_id}/image-url")
 async def get_draft_image_url(
     draft_id: UUID,
@@ -587,9 +821,7 @@ async def get_draft_image_url(
     @rtype: dict
     @return: Signed URL payload
     """
-    user_email = user.get("email")
-    if not user_email:
-        raise HTTPException(status_code=401, detail="Token missing email claim")
+    user_email = _require_user_email(user)
 
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
@@ -611,7 +843,10 @@ async def get_draft_image_url(
         raise HTTPException(status_code=404, detail="Draft image not found")
 
     try:
-        signed_url = await create_signed_storage_url("drafts", row["image_storage_path"])
+        signed_url = await create_signed_storage_url(
+            DRAFTS_BUCKET_NAME,
+            row["image_storage_path"],
+        )
     except Exception as e:
         logger.error(
             "Failed to create signed draft URL for %s",
@@ -710,18 +945,6 @@ async def remove_like(
 # =============================================================================
 # SPA API Endpoints (for Solid.js frontend)
 # =============================================================================
-
-
-class EventsQueryParams(BaseModel):
-    """Query parameters for SPA events endpoint."""
-
-    city: str | None = Field(None, description="Filter by city name")
-    event_type: str | None = Field(None, description="Filter by event type")
-    genre: str | None = Field(None, description="Filter by genre(s) - comma-separated")
-    venue: str | None = Field(None, description="Filter by venue name")
-    date_bucket: str | None = Field(None, description="Filter by date bucket")
-    limit: int = Field(50, ge=1, le=100, description="Maximum events to return")
-    offset: int = Field(0, ge=0, description="Offset for pagination")
 
 
 class SearchEventsRequest(BaseModel):
@@ -902,9 +1125,10 @@ async def search_spa_events(
     Authentication optional; performs full-text search on search_blob.full_text.
     """
     try:
-        events = await db.search_events(request.query, request.limit)
-        events_json = [event_summary_to_dict(event) for event in events]
-        has_more = len(events_json) >= request.limit
+        fetch_limit = min(request.limit + 1, SEARCH_LIMIT_MAX + 1)
+        events = await db.search_events(request.query, fetch_limit)
+        has_more = len(events) > request.limit
+        events_json = [event_summary_to_dict(event) for event in events[: request.limit]]
 
         return JSONResponse(
             content={
@@ -971,117 +1195,14 @@ async def get_spa_event_detail(poster_id: str) -> JSONResponse:
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
-        # Filter performers (exclude organizations/venues)
-        filtered_performers = [
-            p
-            for p in event_detail.performers
-            if "organization" not in (p.entity_type or "").lower()
-            and "venue" not in (p.entity_type or "").lower()
-        ]
-
-        # Serialize performers
-        performers_json = []
-        for p in filtered_performers:
-            performers_json.append(
-                {
-                    "entity_id": str(p.entity_id),
-                    "name": p.name,
-                    "entity_type": p.entity_type,
-                    "confidence": p.confidence,
-                    "is_musical": p.is_musical,
-                    "description": p.description,
-                    "event_role": p.event_role,
-                    "social_media": p.social_media,
-                    "google_places": p.google_places,
-                    "spotify": p.spotify,
-                    "google_kg": p.google_kg,
-                    "enriched_at": p.enriched_at.isoformat() if p.enriched_at else None,
-                }
-            )
-
-        # Serialize venue
-        venue_json = None
-        if event_detail.venue:
-            v = event_detail.venue
-            venue_json = {
-                "entity_id": str(v.entity_id),
-                "name": v.name,
-                "entity_type": v.entity_type,
-                "confidence": v.confidence,
-                "is_musical": v.is_musical,
-                "description": v.description,
-                "event_role": v.event_role,
-                "social_media": v.social_media,
-                "google_places": v.google_places,
-                "spotify": v.spotify,
-                "google_kg": v.google_kg,
-                "enriched_at": v.enriched_at.isoformat() if v.enriched_at else None,
-            }
-
-        # Sanitize pulse script
-        sanitized_pulse_script = sanitize_pulse_script(
-            event_detail.poster.compiled_pulse_script,
+        response_data = serialize_event_detail(
+            event_detail,
             log_context=f"GET /api/events/{poster_id}",
         )
 
-        # Build response
-        response_data = {
-            "poster": {
-                "poster_id": str(event_detail.poster.poster_id),
-                "file_path": event_detail.poster.file_path,
-                "status": event_detail.poster.status,
-                "poster_text": event_detail.poster.poster_text,
-                "overall_theme": event_detail.poster.overall_theme,
-                "visual_style": event_detail.poster.visual_style,
-                "atmosphere": event_detail.poster.atmosphere,
-                "atmosphere_tags": event_detail.poster.atmosphere_tags,
-                "target_audience": event_detail.poster.target_audience,
-                "audience_tags": event_detail.poster.audience_tags,
-                "website_url": event_detail.poster.website_url,
-                "website_source": event_detail.poster.website_source,
-                "user_provided_urls": event_detail.poster.user_provided_urls,
-                "ticketing_url": event_detail.poster.ticketing_url,
-                "vision_status": None,
-                "vision_completed_at": None,
-                "enriched_at": event_detail.poster.enriched_at.isoformat()
-                if event_detail.poster.enriched_at
-                else None,
-                "uploaded_by": event_detail.poster.uploaded_by,
-                "compiled_pulse_script": sanitized_pulse_script,
-            },
-            "event": {
-                "event_id": str(event_detail.event.event_id),
-                "title": event_detail.event.title,
-                "description": event_detail.event.description,
-                "schedule": event_detail.event.schedule,
-                "event_datetime": event_detail.event.event_datetime.isoformat()
-                if event_detail.event.event_datetime
-                else None,
-                "event_datetimes": [
-                    dt.isoformat() for dt in event_detail.event.event_datetimes if dt
-                ]
-                if event_detail.event.event_datetimes
-                else None,
-                "location": event_detail.event.location,
-                "performers": event_detail.event.performers,
-                "pricing": event_detail.event.pricing,
-                "event_page_url": event_detail.event.event_page_url,
-                "is_recurring": event_detail.event.is_recurring,
-                "recurrence_pattern": event_detail.event.recurrence_pattern,
-                "is_cancelled": event_detail.event.is_cancelled or False,
-                "is_sold_out": event_detail.event.is_sold_out or False,
-                "is_postponed": event_detail.event.is_postponed or False,
-                "is_multi_day": event_detail.event.is_multi_day,
-                "is_series_instance": event_detail.event.is_series_instance,
-                "series_name": event_detail.event.series_name,
-            },
-            "performers": performers_json,
-            "venue": venue_json,
-            "poster_url": event_detail.poster_url,
-        }
-
         logger.info(
-            f"📡 SPA API: Returning event detail for {poster_id} ({len(performers_json)} performers)"
+            f"📡 SPA API: Returning event detail for {poster_id} "
+            f"({len(response_data.get('performers', []))} performers)"
         )
 
         return JSONResponse(

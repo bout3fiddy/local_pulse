@@ -17,6 +17,32 @@ interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   timeout?: number;
+  params?: Record<string, string>;
+}
+
+function buildUrl(endpoint: string, params?: Record<string, string>): string {
+  const base = endpoint.startsWith(API_BASE) ? endpoint : `${API_BASE}${endpoint}`;
+  if (!params || Object.keys(params).length === 0) {
+    return base;
+  }
+  const url = new URL(base, window.location.origin);
+  Object.entries(params).forEach(([key, value]) => {
+    url.searchParams.append(key, value);
+  });
+  return url.toString();
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = response.headers.get('content-type');
+  if (!contentType || !contentType.includes('application/json')) {
+    return {} as T;
+  }
+
+  return await response.json();
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
@@ -25,9 +51,10 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     body,
     headers = {},
     timeout = DEFAULT_TIMEOUT_MS,
+    params,
   } = options;
 
-  const url = `${API_BASE}${endpoint}`;
+  const url = buildUrl(endpoint, params);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
@@ -37,7 +64,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     ...headers,
   };
 
-  if (body !== undefined) {
+  if (body !== undefined && !(body instanceof FormData)) {
     requestHeaders['Content-Type'] = 'application/json';
   }
 
@@ -45,7 +72,12 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     const response = await fetch(url, {
       method,
       headers: requestHeaders,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
       signal: controller.signal,
     });
 
@@ -65,12 +97,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
       );
     }
 
-    const contentType = response.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      return {} as T;
-    }
-
-    return await response.json();
+    return await handleResponse<T>(response);
   } catch (error) {
     clearTimeout(timeoutId);
 
@@ -108,5 +135,9 @@ export const api = {
 
   delete<T>(endpoint: string, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
     return request<T>(endpoint, { ...options, method: 'DELETE' });
+  },
+
+  upload<T>(endpoint: string, formData: FormData, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+    return request<T>(endpoint, { ...options, method: 'POST', body: formData });
   },
 };

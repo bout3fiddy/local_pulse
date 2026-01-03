@@ -7,16 +7,17 @@ manage performers, and set status flags.
 Uses abstracted validators and repositories for clean, maintainable code.
 """
 
+import asyncio
 import json
 import logging
 import os
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from apps.enrichment.compiler.search_blob_extractor import extract_search_blob
 from apps.enrichment.extractors.spotify_extractor import SpotifyExtractor
@@ -28,6 +29,20 @@ from apps.frontend.services.edit_service import (
     validate_update_fields,
 )
 from apps.frontend.validators import ValidationError
+from apps.shared.constants import (
+    MAX_EVENT_DESCRIPTION_LENGTH,
+    MAX_EVENT_TITLE_LENGTH,
+    MAX_EVENT_TYPE_LENGTH,
+    MAX_LOCATION_HINT_LENGTH,
+    MAX_PERFORMER_NAME_LENGTH,
+    MAX_PULSE_SCRIPT_LENGTH,
+    MAX_TAG_LENGTH,
+    MAX_URL_LENGTH,
+    MAX_VENUE_ADDRESS_LENGTH,
+    MAX_VENUE_NAME_LENGTH,
+    SPOTIFY_DEFAULT_SEARCH_LIMIT,
+    SPOTIFY_MAX_SEARCH_LIMIT,
+)
 from apps.shared.html_sanitizer import sanitize_pulse_script
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
 
@@ -36,54 +51,115 @@ router = APIRouter()
 settings = get_settings()
 PUBLISHED_POSTER_STATUSES = ("compiled",)
 USER_POSTERS_LIMIT = 50
+OWNERSHIP_ERROR_MESSAGE = "You do not have permission to edit this poster"
+TagValue = Annotated[str, Field(min_length=1, max_length=MAX_TAG_LENGTH)]
+PerformerName = Annotated[str, Field(min_length=1, max_length=MAX_PERFORMER_NAME_LENGTH)]
 
 
 class PerformerData(BaseModel):
     """Performer data model for rich editing."""
 
-    name: str
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=MAX_PERFORMER_NAME_LENGTH)
     entity_id: str | None = (
         None  # Entity ID for updating existing performers (handles name changes)
     )
-    entity_type: str | None = "Performer"
-    description: str | None = None
-    instagram_url: str | None = None
-    facebook_url: str | None = None
-    website_url: str | None = None
-    spotify_url: str | None = None
+    entity_type: str | None = Field(default="Performer", max_length=MAX_EVENT_TYPE_LENGTH)
+    description: str | None = Field(default=None, max_length=MAX_EVENT_DESCRIPTION_LENGTH)
+    instagram_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    facebook_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    website_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    spotify_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+
+    @field_validator(
+        "entity_id",
+        "entity_type",
+        "description",
+        "instagram_url",
+        "facebook_url",
+        "website_url",
+        "spotify_url",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_optional_fields(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class UpdatePosterRequest(BaseModel):
     """Request model for updating poster data."""
 
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     event_id: str | None = None  # Target specific event for multi-day posters
-    title: str | None = None
-    description: str | None = None
+    title: str | None = Field(default=None, max_length=MAX_EVENT_TITLE_LENGTH)
+    description: str | None = Field(default=None, max_length=MAX_EVENT_DESCRIPTION_LENGTH)
     event_datetime: str | None = None
     door_time: str | None = None
     pricing: dict[str, Any] | None = None
     is_cancelled: bool | None = None
     is_sold_out: bool | None = None
     is_postponed: bool | None = None
-    venue_name: str | None = None
-    venue_address: str | None = None
+    venue_name: str | None = Field(default=None, max_length=MAX_VENUE_NAME_LENGTH)
+    venue_address: str | None = Field(default=None, max_length=MAX_VENUE_ADDRESS_LENGTH)
     venue_place_id: str | None = None
-    location: str | None = None
-    ticketing_url: str | None = None
-    event_page_url: str | None = None
-    performers_add: list[dict[str, Any] | str] | None = (
+    location: str | None = Field(default=None, max_length=MAX_LOCATION_HINT_LENGTH)
+    ticketing_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    event_page_url: HttpUrl | None = Field(default=None, max_length=MAX_URL_LENGTH)
+    performers_add: list[PerformerData | PerformerName] | None = (
         None  # Can be PerformerData objects or simple name strings
     )
-    performers_remove: list[str] | None = None
-    event_type: str | None = None
-    genres: list[str] | None = None
-    art_styles: list[str] | None = None
+    performers_remove: list[PerformerName] | None = None
+    event_type: str | None = Field(default=None, max_length=MAX_EVENT_TYPE_LENGTH)
+    genres: list[TagValue] | None = None
+    art_styles: list[TagValue] | None = None
+
+    @field_validator(
+        "title",
+        "description",
+        "event_datetime",
+        "door_time",
+        "venue_name",
+        "venue_address",
+        "location",
+        "ticketing_url",
+        "event_page_url",
+        "event_type",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_optional_strings(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        return value
 
 
 class UpdatePulseScriptRequest(BaseModel):
     """Request model for updating Pulse Script."""
 
-    compiled_pulse_script: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    compiled_pulse_script: str = Field(max_length=MAX_PULSE_SCRIPT_LENGTH)
+
+
+async def require_poster_owner(poster_id: str, user_email: str) -> None:
+    """
+    Ensure the user owns the poster, otherwise raise 403.
+
+    @param poster_id: Poster UUID
+    @param user_email: Authenticated user email
+    """
+    can_edit = await db.verify_poster_ownership(poster_id, user_email)
+    if not can_edit:
+        raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
 
 
 @router.get("/api/poster/{poster_id}/can-edit")
@@ -334,12 +410,7 @@ async def update_poster(
     @return: Success status
     """
     try:
-        # Verify ownership
-        can_edit = await db.verify_poster_ownership(poster_id, user_email)
-        if not can_edit:
-            raise HTTPException(
-                status_code=403, detail="You do not have permission to edit this poster"
-            )
+        await require_poster_owner(poster_id, user_email)
 
         try:
             event_datetime_val, door_time_val = validate_update_fields(request)
@@ -388,12 +459,7 @@ async def replace_poster_image(
     @return: New poster URL
     """
     try:
-        # Verify ownership
-        can_edit = await db.verify_poster_ownership(poster_id, user_email)
-        if not can_edit:
-            raise HTTPException(
-                status_code=403, detail="You do not have permission to edit this poster"
-            )
+        await require_poster_owner(poster_id, user_email)
 
         # Validate image upload (filename sanitization, extension allowlist, content verification)
         try:
@@ -490,12 +556,7 @@ async def update_pulse_script(
     @return: Success status
     """
     try:
-        # Verify ownership
-        can_edit = await db.verify_poster_ownership(poster_id, user_email)
-        if not can_edit:
-            raise HTTPException(
-                status_code=403, detail="You do not have permission to edit this poster"
-            )
+        await require_poster_owner(poster_id, user_email)
 
         # Sanitize input to prevent stored XSS (CWE-79)
         sanitized_script = sanitize_pulse_script(
@@ -563,7 +624,10 @@ async def update_pulse_script(
 
 
 @router.get("/api/spotify/search")
-async def search_spotify_artists(query: str, limit: int = 10) -> JSONResponse:
+async def search_spotify_artists(
+    query: str = Query(..., min_length=1),
+    limit: int = Query(SPOTIFY_DEFAULT_SEARCH_LIMIT, ge=1, le=SPOTIFY_MAX_SEARCH_LIMIT),
+) -> JSONResponse:
     """
     Search for artists on Spotify.
 
@@ -580,14 +644,20 @@ async def search_spotify_artists(query: str, limit: int = 10) -> JSONResponse:
         if not query or not query.strip():
             raise HTTPException(status_code=400, detail="Query parameter is required")
 
-        # Limit maximum results
-        limit = min(limit, 20)
+        # Clamp limit for safety when called outside FastAPI validation
+        if limit < 1:
+            raise HTTPException(status_code=400, detail="Limit must be at least 1")
+        limit = min(limit, SPOTIFY_MAX_SEARCH_LIMIT)
 
         # Initialize Spotify extractor
         extractor = SpotifyExtractor()
 
-        # Search for artists
-        artists = extractor.search_artists(query.strip(), limit=limit)
+        # Search for artists without blocking the event loop
+        artists = await asyncio.to_thread(
+            extractor.search_artists,
+            query.strip(),
+            limit=limit,
+        )
 
         if not artists:
             return JSONResponse(content={"artists": []})
@@ -616,6 +686,8 @@ async def search_spotify_artists(query: str, limit: int = 10) -> JSONResponse:
 
         return JSONResponse(content={"artists": results})
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error searching Spotify: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to search Spotify: {str(e)}") from e

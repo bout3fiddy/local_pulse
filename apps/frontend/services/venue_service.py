@@ -10,10 +10,9 @@ import asyncpg
 
 from apps.enrichment.extractors.google_places_extractor import GooglePlacesExtractor
 from apps.frontend.config import get_google_places_api_key
-from apps.shared.constants import DEFAULT_REGION
+from apps.shared.constants import DEFAULT_REGION, DEFAULT_VENUE_CONFIDENCE, VENUE_ENTITY_TYPES
 
 logger = logging.getLogger(__name__)
-DEFAULT_VENUE_CONFIDENCE = 0.95
 
 
 def _build_places_query(venue_name: str, venue_address: str) -> str:
@@ -95,15 +94,16 @@ async def lookup_and_update_venue(
         WITH deleted AS (
             DELETE FROM entities
             WHERE poster_id = $1
-                AND entity_type IN ('Venue', 'venue', 'VENUE')
+                AND entity_type = ANY($2)
             RETURNING poster_id
         )
         INSERT INTO entities (
             poster_id, name, entity_type, confidence,
             google_places, enriched_at, enrichment_version
-        ) VALUES ($1, $2, $3, $4, $5, NOW(), 'v3_manual_edit')
+        ) VALUES ($1, $3, $4, $5, $6, NOW(), 'v3_manual_edit')
         """,
         poster_id,
+        list(VENUE_ENTITY_TYPES),
         entity_name,
         "Venue",
         DEFAULT_VENUE_CONFIDENCE,

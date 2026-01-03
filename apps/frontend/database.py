@@ -26,6 +26,7 @@ from apps.frontend.serializers.event_detail import (
     build_mock_event_detail,
 )
 from apps.frontend.serializers.event_summary import build_event_summary
+from apps.frontend.services.event_service import matches_date_bucket
 from apps.frontend.services.poster_urls import build_poster_url
 from apps.frontend.services.slug_service import create_slug, parse_event_slug
 from apps.frontend.utils.json_utils import parse_json_field
@@ -33,7 +34,6 @@ from apps.frontend.utils.search_blob import (
     extract_search_blob_fields,
     parse_event_datetime,
     parse_event_datetimes,
-    recurring_matches_bucket,
 )
 from apps.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
 
@@ -294,46 +294,7 @@ class Database:
         )
 
     def _matches_date_bucket(self, event: EventSummary, date_bucket: str) -> bool:
-        from datetime import datetime, timedelta, timezone
-
-        now = datetime.now(timezone.utc)
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-
-        if (
-            event.is_recurring
-            and date_bucket in {"today", "this_week"}
-            and recurring_matches_bucket(event.recurrence_pattern, date_bucket, reference_time=now)
-        ):
-            return True
-
-        dates_to_check: list[datetime.date] = []
-        if event.event_datetime:
-            dates_to_check.append(event.event_datetime.date())
-        if event.event_datetimes:
-            for dt_value in event.event_datetimes:
-                if dt_value and hasattr(dt_value, "date"):
-                    dates_to_check.append(dt_value.date())
-
-        if not dates_to_check:
-            return False
-
-        if date_bucket == "today":
-            return any(d == today_start.date() for d in dates_to_check)
-
-        if date_bucket == "this_week":
-            week_start = today_start
-            week_end = today_start + timedelta(days=6)
-            return any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
-
-        if date_bucket == "next_week":
-            week_start = today_start + timedelta(days=7)
-            week_end = today_start + timedelta(days=13)
-            return any(week_start.date() <= d <= week_end.date() for d in dates_to_check)
-
-        if date_bucket == "past":
-            return all(d < today_start.date() for d in dates_to_check)
-
-        return True
+        return matches_date_bucket(event, date_bucket)
 
     async def get_all_events(
         self,
@@ -396,6 +357,7 @@ class Database:
             )
             if not rows:
                 break
+            is_last_batch = len(rows) < EVENT_LIST_BATCH_SIZE
 
             for row in rows:
                 event = self._build_event_summary_from_row(row)
@@ -411,6 +373,8 @@ class Database:
                     return events
 
             current_offset += EVENT_LIST_BATCH_SIZE
+            if is_last_batch:
+                break
 
         return events
 

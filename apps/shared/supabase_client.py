@@ -112,6 +112,26 @@ async def upload_storage_object(
     response.raise_for_status()
 
 
+async def delete_storage_object(
+    bucket: str,
+    object_path: str,
+) -> None:
+    safe_path = normalize_storage_key(object_path)
+    base_url = get_supabase_url().rstrip("/")
+    secret_key = get_supabase_secret_key()
+    encoded_path = urllib.parse.quote(safe_path, safe="/")
+    url = f"{base_url}/storage/v1/object/{bucket}/{encoded_path}"
+    headers = {
+        "apikey": secret_key,
+        "Authorization": f"Bearer {secret_key}",
+    }
+
+    async with httpx.AsyncClient(timeout=SUPABASE_STORAGE_TIMEOUT_SECONDS) as client:
+        response = await client.delete(url, headers=headers)
+
+    response.raise_for_status()
+
+
 async def update_user_metadata(
     user_id: str,
     user_metadata: dict[str, Any],

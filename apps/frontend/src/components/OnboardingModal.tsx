@@ -5,6 +5,7 @@ import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
 import { useAvatarCrop } from '@/hooks/useAvatarCrop';
+import { useCityInput } from '@/hooks/useCityInput';
 
 interface OnboardingModalProps {
   open: boolean;
@@ -14,11 +15,13 @@ interface OnboardingModalProps {
 function OnboardingModal(props: OnboardingModalProps) {
   const { profile, refreshProfile } = useAuth();
   const [displayName, setDisplayName] = createSignal('');
-  const [cities, setCities] = createSignal<string[]>([]);
-  const [cityInput, setCityInput] = createSignal('');
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = createSignal(false);
+  const cityInput = useCityInput({
+    maxCities: MAX_CITIES,
+    onFocusInput: () => cityInputRef?.focus(),
+  });
 
   // Use the tested avatar crop hook
   const avatarCrop = useAvatarCrop();
@@ -34,8 +37,8 @@ function OnboardingModal(props: OnboardingModalProps) {
         if (!open) return;
         const currentProfile = profile();
         setDisplayName(currentProfile?.display_name ?? '');
-        setCities(currentProfile?.cities ?? []);
-        setCityInput('');
+        cityInput.setCities(currentProfile?.cities ?? []);
+        cityInput.setCityInput('');
         setErrorMessage(null);
         // Reset avatar state when modal opens
         avatarCrop.removeAvatar();
@@ -59,34 +62,8 @@ function OnboardingModal(props: OnboardingModalProps) {
     setAvatarRemoved(true);
   };
 
-  const addCity = (city: string) => {
-    const trimmed = city.trim();
-    if (!trimmed) return;
-    if (cities().length >= MAX_CITIES) return;
-    if (cities().some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
-
-    setCities((prev) => [...prev, trimmed]);
-    setCityInput('');
-    cityInputRef?.focus();
-  };
-
-  const removeCity = (city: string) => {
-    setCities((prev) => prev.filter((c) => c !== city));
-    cityInputRef?.focus();
-  };
-
-  const handleCityKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addCity(cityInput());
-    } else if (e.key === 'Backspace' && !cityInput() && cities().length > 0) {
-      const currentCities = cities();
-      removeCity(currentCities[currentCities.length - 1]);
-    }
-  };
-
   const canSave = () =>
-    displayName().trim().length > 0 && cities().length >= MIN_CITIES;
+    displayName().trim().length > 0 && cityInput.cities().length >= MIN_CITIES;
 
   const handleSave = async () => {
     if (!canSave()) return;
@@ -119,7 +96,7 @@ function OnboardingModal(props: OnboardingModalProps) {
       await updateUserProfile(
         {
           display_name: displayName().trim(),
-          cities: cities(),
+          cities: cityInput.cities(),
           ...(avatarPath !== undefined && { avatar_path: avatarPath }),
         },
         token
@@ -246,17 +223,17 @@ function OnboardingModal(props: OnboardingModalProps) {
 
               <div class="onboarding-field">
                 <label class="onboarding-label">
-                  Cities <span class="onboarding-hint">({cities().length}/{MAX_CITIES})</span>
+                  Cities <span class="onboarding-hint">({cityInput.cities().length}/{MAX_CITIES})</span>
                 </label>
                 <div class="onboarding-tags-input">
-                  <For each={cities()}>
+                  <For each={cityInput.cities()}>
                     {(city) => (
                       <span class="onboarding-tag">
                         {city}
                         <button
                           type="button"
                           class="onboarding-tag-remove"
-                          onClick={() => removeCity(city)}
+                          onClick={() => cityInput.removeCity(city)}
                           aria-label={`Remove ${city}`}
                         >
                           ×
@@ -264,15 +241,15 @@ function OnboardingModal(props: OnboardingModalProps) {
                       </span>
                     )}
                   </For>
-                  <Show when={cities().length < MAX_CITIES}>
+                  <Show when={cityInput.cities().length < MAX_CITIES}>
                     <input
                       ref={cityInputRef}
                       type="text"
                       class="onboarding-tags-field"
-                      value={cityInput()}
-                      placeholder={cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'}
-                      onInput={(e) => setCityInput(e.currentTarget.value)}
-                      onKeyDown={handleCityKeyDown}
+                      value={cityInput.cityInput()}
+                      placeholder={cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'}
+                      onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
+                      onKeyDown={cityInput.handleCityKeyDown}
                     />
                   </Show>
                 </div>

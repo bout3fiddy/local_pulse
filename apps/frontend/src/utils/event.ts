@@ -7,6 +7,11 @@ const DEFAULT_SLUG_MAX_LENGTH = 50;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
 let htmlParser: DOMParser | null = null;
+const COMBINING_MARKS_REGEX = /\p{M}/gu;
+const NON_SLUG_CHARS_REGEX = /[^\p{L}\p{N}_-]+/gu;
+const SEPARATOR_REGEX = /[\s_\-–—]+/g;
+const MULTI_DASH_REGEX = /-+/g;
+const TRIM_DASH_REGEX = /^-+|-+$/g;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
@@ -101,13 +106,26 @@ export function getEventAccentColor(event: EventSummary): string {
 
 export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
   if (!text) return '';
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, maxLength);
+
+  let normalized = text.normalize('NFC').toLowerCase();
+  const decomposed = normalized.normalize('NFKD');
+  const asciiAttempt = decomposed.replace(/[^\x00-\x7F]/g, '');
+
+  if (asciiAttempt.length >= normalized.length * 0.5) {
+    normalized = asciiAttempt;
+  } else {
+    normalized = decomposed.replace(COMBINING_MARKS_REGEX, '');
+  }
+
+  normalized = normalized.replace(SEPARATOR_REGEX, '-');
+  normalized = normalized.replace(NON_SLUG_CHARS_REGEX, '');
+  normalized = normalized.replace(MULTI_DASH_REGEX, '-').replace(TRIM_DASH_REGEX, '');
+
+  if (normalized.length > maxLength) {
+    normalized = normalized.slice(0, maxLength).replace(TRIM_DASH_REGEX, '');
+  }
+
+  return normalized;
 }
 
 const ACCENT_PALETTE = [

@@ -1,6 +1,6 @@
 """Tests for frontend database accessors."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -139,6 +139,42 @@ async def test_get_event_by_slug_returns_none_when_not_found() -> None:
     result = await db.get_event_by_slug("utrecht", "missing-event")
 
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_all_events_filters_using_matches_date_bucket() -> None:
+    db = Database()
+    db.pool = MagicMock()
+
+    rows = [
+        {
+            "poster_id": "1",
+            "file_path": "storage/posters/one.jpg",
+            "search_blob": {"title": "Event One", "venue_city": "Amsterdam"},
+        },
+        {
+            "poster_id": "2",
+            "file_path": "storage/posters/two.jpg",
+            "search_blob": {"title": "Event Two", "venue_city": "Amsterdam"},
+        },
+    ]
+
+    event_queries = MagicMock()
+    event_queries.fetch_event_rows = AsyncMock(return_value=rows)
+    db._event_queries = event_queries
+    db._poster_repo = MagicMock()
+    db._like_repo = MagicMock()
+    db._profile_repo = MagicMock()
+    db._search_telemetry_repo = MagicMock()
+
+    def _fake_match(event, _bucket, reference_time=None):  # noqa: ANN001
+        return event.poster_id == "1"
+
+    with patch("apps.frontend.database.matches_date_bucket", side_effect=_fake_match) as mock_match:
+        events = await db.get_all_events(limit=10, date_bucket="today")
+
+    assert [event.poster_id for event in events] == ["1"]
+    assert mock_match.call_count == 2
 
 
 @pytest.mark.asyncio

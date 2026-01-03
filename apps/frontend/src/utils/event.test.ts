@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import {
+  createSlug,
   getEventLocationLine,
   isEventUpcoming,
   pickRandomEvents,
@@ -89,5 +90,16 @@ describe('pickRandomEvents', () => {
     ];
     const result = pickRandomEvents(events, 2, () => 0.999);
     expect(result.map((event) => event.poster_id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('createSlug', () => {
+  it('transliterates accented characters when possible', () => {
+    expect(createSlug('Beyoncé')).toBe('beyonce');
+    expect(createSlug('São Paulo')).toBe('sao-paulo');
+  });
+
+  it('preserves non-latin characters when transliteration fails', () => {
+    expect(createSlug('東京 ナイト')).toBe('東京-ナイト');
   });
 });

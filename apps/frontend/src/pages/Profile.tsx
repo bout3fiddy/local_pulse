@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { PageContainer, PageHeader, Section } from '@/components/layout';
 import { Button, ErrorMessage, Input } from '@/components/ui';
@@ -6,8 +6,8 @@ import { UserIcon } from '@/components/icons';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
-
-type CropperType = import('cropperjs').default;
+import { useAvatarCrop } from '@/hooks/useAvatarCrop';
+import { useCityInput } from '@/hooks/useCityInput';
 
 const AVATAR_PREVIEW_SIZE = 512;
 
@@ -16,18 +16,18 @@ function Profile() {
   const { user, profile, refreshProfile, initialized } = useAuth();
 
   const [displayName, setDisplayName] = createSignal('');
-  const [cities, setCities] = createSignal<string[]>([]);
-  const [cityInput, setCityInput] = createSignal('');
-  const [avatarFile, setAvatarFile] = createSignal<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = createSignal<string | null>(null);
-  const [cropperActive, setCropperActive] = createSignal(false);
+  const [selectedAvatarFile, setSelectedAvatarFile] = createSignal<File | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [successMessage, setSuccessMessage] = createSignal<string | null>(null);
 
+  const avatarCrop = useAvatarCrop({ outputSize: AVATAR_PREVIEW_SIZE });
+  const cityInput = useCityInput({
+    maxCities: MAX_CITIES,
+    onFocusInput: () => cityInputRef?.focus(),
+  });
+
   let imageRef: HTMLImageElement | undefined;
-  let cropper: CropperType | undefined;
-  let previewUrl: string | null = null;
   let cityInputRef: HTMLInputElement | undefined;
 
   // Redirect to home if not authenticated
@@ -42,125 +42,36 @@ function Profile() {
     const currentProfile = profile();
     if (currentProfile) {
       setDisplayName(currentProfile.display_name ?? '');
-      setCities(currentProfile.cities ?? []);
-      setAvatarPreview(currentProfile.avatar_url ?? null);
+      cityInput.setCities(currentProfile.cities ?? []);
+      cityInput.setCityInput('');
+      avatarCrop.cancelCrop();
+      avatarCrop.removeAvatar();
+      setSelectedAvatarFile(null);
     }
   });
 
   const resetAvatar = () => {
-    if (cropper) {
-      cropper.destroy();
-      cropper = undefined;
-    }
-    setCropperActive(false);
-    setAvatarFile(null);
-    // Reset to current profile avatar
-    setAvatarPreview(profile()?.avatar_url ?? null);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-    }
-  };
-
-  onCleanup(() => {
-    if (cropper) {
-      cropper.destroy();
-    }
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-  });
-
-  createEffect(() => {
-    const file = avatarFile();
-    if (!file) return;
-
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    previewUrl = URL.createObjectURL(file);
-    setAvatarPreview(previewUrl);
-  });
-
-  const initCropper = async () => {
-    if (!imageRef || cropper || !avatarFile()) return;
-
-    const [{ default: Cropper }] = await Promise.all([
-      import('cropperjs'),
-      import('cropperjs/dist/cropper.css'),
-    ]);
-
-    if (!imageRef) return;
-
-    cropper = new Cropper(imageRef, {
-      aspectRatio: 1,
-      viewMode: 1,
-      autoCropArea: 1,
-      responsive: true,
-      guides: false,
-      center: true,
-      background: false,
-      dragMode: 'move',
-      cropBoxMovable: true,
-      cropBoxResizable: true,
-    });
-
-    setCropperActive(true);
+    avatarCrop.cancelCrop();
+    avatarCrop.removeAvatar();
+    setSelectedAvatarFile(null);
   };
 
   const handleAvatarChange = (event: Event) => {
     const target = event.currentTarget as HTMLInputElement;
     const file = target.files?.[0] ?? null;
     if (file) {
-      setAvatarFile(file);
-    }
-  };
-
-  const addCity = (city: string) => {
-    const trimmed = city.trim();
-    if (!trimmed) return;
-    if (cities().length >= MAX_CITIES) return;
-    if (cities().some((c) => c.toLowerCase() === trimmed.toLowerCase())) return;
-
-    setCities((prev) => [...prev, trimmed]);
-    setCityInput('');
-    cityInputRef?.focus();
-  };
-
-  const removeCity = (city: string) => {
-    setCities((prev) => prev.filter((c) => c !== city));
-    cityInputRef?.focus();
-  };
-
-  const handleCityKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addCity(cityInput());
-    } else if (e.key === 'Backspace' && !cityInput() && cities().length > 0) {
-      const currentCities = cities();
-      removeCity(currentCities[currentCities.length - 1]);
+      setSelectedAvatarFile(file);
+      avatarCrop.handleFileSelect(file);
     }
   };
 
   const canSave = () =>
-    displayName().trim().length > 0 && cities().length >= MIN_CITIES;
+    displayName().trim().length > 0 && cityInput.cities().length >= MIN_CITIES;
 
-  const getCroppedAvatarFile = async (): Promise<File | null> => {
-    if (!cropper || !avatarFile()) return avatarFile();
-
-    const canvas = cropper.getCroppedCanvas({
-      width: AVATAR_PREVIEW_SIZE,
-      height: AVATAR_PREVIEW_SIZE,
-      imageSmoothingEnabled: true,
-      imageSmoothingQuality: 'high',
-    });
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.92);
-    });
-
-    if (!blob) return null;
-    return new File([blob], 'avatar.jpg', { type: 'image/jpeg' });
+  const displayAvatarUrl = () => {
+    if (avatarCrop.cropImageUrl()) return avatarCrop.cropImageUrl();
+    if (avatarCrop.croppedAvatarUrl()) return avatarCrop.croppedAvatarUrl();
+    return profile()?.avatar_url ?? null;
   };
 
   const handleSave = async () => {
@@ -175,33 +86,35 @@ function Profile() {
         throw new Error('Not authenticated');
       }
 
-      let avatarPath: string | null = null;
-      if (avatarFile()) {
-        const croppedFile = await getCroppedAvatarFile();
-        if (croppedFile) {
-          const uploadResponse = await uploadUserAvatar(croppedFile, token);
-          avatarPath = uploadResponse.avatar_path;
-        }
+      let avatarFile = avatarCrop.croppedAvatarFile();
+      if (!avatarFile && avatarCrop.cropImageUrl() && avatarCrop.cropperReady()) {
+        await avatarCrop.saveCrop();
+        avatarFile = avatarCrop.croppedAvatarFile();
       }
 
-      await updateUserProfile(
-        {
-          display_name: displayName().trim(),
-          cities: cities(),
-          avatar_path: avatarPath,
-        },
-        token
-      );
+      const fallbackFile = selectedAvatarFile();
+      const fileToUpload = avatarFile ?? fallbackFile;
+
+      let avatarPath: string | undefined;
+      if (fileToUpload) {
+        const uploadResponse = await uploadUserAvatar(fileToUpload, token);
+        avatarPath = uploadResponse.avatar_path;
+      }
+
+      const payload: { display_name: string; cities: string[]; avatar_path?: string } = {
+        display_name: displayName().trim(),
+        cities: cityInput.cities(),
+      };
+      if (avatarPath) {
+        payload.avatar_path = avatarPath;
+      }
+
+      await updateUserProfile(payload, token);
 
       await refreshProfile();
       setSuccessMessage('Profile updated successfully!');
       // Clear the file input after successful save
-      setAvatarFile(null);
-      if (cropper) {
-        cropper.destroy();
-        cropper = undefined;
-      }
-      setCropperActive(false);
+      resetAvatar();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save profile';
       setErrorMessage(message);
@@ -253,19 +166,19 @@ function Profile() {
         </Section>
 
         <Section>
-          <h2 class="profile-section-title">Cities <span class="text-fg-tertiary font-normal">({cities().length}/{MAX_CITIES})</span></h2>
+          <h2 class="profile-section-title">Cities <span class="text-fg-tertiary font-normal">({cityInput.cities().length}/{MAX_CITIES})</span></h2>
           <p class="text-fg-tertiary text-sm mb-4">
             Add up to {MAX_CITIES} cities you want to see events from.
           </p>
           <div class="profile-tags-input">
-            <For each={cities()}>
+            <For each={cityInput.cities()}>
               {(city) => (
                 <span class="profile-tag">
                   {city}
                   <button
                     type="button"
                     class="profile-tag-remove"
-                    onClick={() => removeCity(city)}
+                    onClick={() => cityInput.removeCity(city)}
                     aria-label={`Remove ${city}`}
                   >
                     ×
@@ -273,15 +186,15 @@ function Profile() {
                 </span>
               )}
             </For>
-            <Show when={cities().length < MAX_CITIES}>
+            <Show when={cityInput.cities().length < MAX_CITIES}>
               <input
                 ref={cityInputRef}
                 type="text"
                 class="profile-tags-field"
-                value={cityInput()}
-                placeholder={cities().length === 0 ? "Type a city and press Enter" : "Add another..."}
-                onInput={(e) => setCityInput(e.currentTarget.value)}
-                onKeyDown={handleCityKeyDown}
+                value={cityInput.cityInput()}
+                placeholder={cityInput.cities().length === 0 ? "Type a city and press Enter" : "Add another..."}
+                onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
+                onKeyDown={cityInput.handleCityKeyDown}
               />
             </Show>
           </div>
@@ -292,7 +205,7 @@ function Profile() {
           <div class="profile-avatar-section">
             <div class="profile-avatar-preview">
               <Show
-                when={avatarPreview()}
+                when={displayAvatarUrl()}
                 fallback={(
                   <div class="profile-avatar-placeholder">
                     <UserIcon class="profile-avatar-icon" />
@@ -301,11 +214,11 @@ function Profile() {
               >
                 <img
                   ref={imageRef}
-                  src={avatarPreview()!}
+                  src={displayAvatarUrl()!}
                   alt="Avatar preview"
                   onLoad={() => {
-                    if (avatarFile()) {
-                      void initCropper();
+                    if (imageRef && avatarCrop.cropImageUrl()) {
+                      void avatarCrop.initCropper(imageRef);
                     }
                   }}
                   class="profile-avatar-image"
@@ -321,10 +234,10 @@ function Profile() {
                   class="sr-only"
                 />
                 <span class="profile-avatar-upload-btn">
-                  {avatarPreview() ? 'Change photo' : 'Upload photo'}
+                  {displayAvatarUrl() ? 'Change photo' : 'Upload photo'}
                 </span>
               </label>
-              <Show when={cropperActive()}>
+              <Show when={avatarCrop.cropModalOpen()}>
                 <Button variant="secondary" size="sm" onClick={resetAvatar}>
                   Cancel
                 </Button>

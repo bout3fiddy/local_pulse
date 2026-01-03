@@ -98,21 +98,3 @@ export const SOCIAL_ICONS: Record<string, string> = {
   bandcamp: '/icons/social/bandcamp.svg',
   website: '/icons/social/website.svg',
 };
-
-/** @deprecated Use SOCIAL_ICONS instead */
-export const SOCIAL_EMOJIS: Record<string, string> = {
-  instagram: '📷',
-  facebook: '📘',
-  twitter: '🐦',
-  spotify: '🎵',
-  youtube: '📺',
-  soundcloud: '☁️',
-  bandcamp: '🎶',
-};
-
-/** @deprecated Use SOCIAL_ICONS instead */
-export const PLATFORM_EMOJIS: Record<string, string> = {
-  youtube: '📺',
-  soundcloud: '☁️',
-  bandcamp: '🎶',
-};
