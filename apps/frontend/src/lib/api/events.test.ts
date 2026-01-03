@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   searchEvents,
-  trackSearchTelemetry,
+  trackProductTelemetry,
+  deleteTelemetry,
   checkCanEdit,
   fetchUserPosters,
   deleteUserPoster,
@@ -38,20 +39,33 @@ describe('events api', () => {
     );
   });
 
-  it('attaches auth header for search telemetry', async () => {
+  it('attaches auth header for telemetry', async () => {
     apiMock.post.mockResolvedValueOnce(undefined);
 
-    await trackSearchTelemetry({
-      query: 'art',
-      results_count: 1,
-      status: 'success',
+    await trackProductTelemetry({
+      event_name: 'search_submitted',
+      route: '/',
     }, 'token-456');
 
     expect(apiMock.post).toHaveBeenCalledWith(
-      '/events/search/telemetry',
-      expect.objectContaining({ query: 'art' }),
+      '/events/telemetry',
+      expect.objectContaining({ event_name: 'search_submitted' }),
       expect.objectContaining({
         headers: { Authorization: 'Bearer token-456' },
+      })
+    );
+  });
+
+  it('attaches auth header for telemetry delete', async () => {
+    apiMock.post.mockResolvedValueOnce(undefined);
+
+    await deleteTelemetry({ anon_id: 'anon-123' }, 'token-delete');
+
+    expect(apiMock.post).toHaveBeenCalledWith(
+      '/events/telemetry/delete',
+      { anon_id: 'anon-123' },
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer token-delete' },
       })
     );
   });

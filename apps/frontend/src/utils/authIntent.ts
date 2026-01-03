@@ -1,4 +1,5 @@
 const AUTH_INTENT_STORAGE_KEY = 'localpulse.auth-intent';
+const LIKE_INTENT_STORAGE_KEY = 'localpulse.like-intent';
 const AUTH_INTENT_UPLOAD = 'upload';
 const AUTH_INTENT_SEARCH = 'search';
 const STORAGE_TEST_KEY = `${AUTH_INTENT_STORAGE_KEY}.storage-test`;
@@ -35,4 +36,22 @@ export function consumeAuthIntent(): AuthIntent | null {
 export function clearAuthIntent(): void {
   if (!storageAvailable()) return;
   localStorage.removeItem(AUTH_INTENT_STORAGE_KEY);
+}
+
+export function setLikeIntent(eventId: string): void {
+  if (!storageAvailable()) return;
+  localStorage.setItem(LIKE_INTENT_STORAGE_KEY, eventId);
+}
+
+export function consumeLikeIntent(): string | null {
+  if (!storageAvailable()) return null;
+  const eventId = localStorage.getItem(LIKE_INTENT_STORAGE_KEY);
+  if (!eventId) return null;
+  localStorage.removeItem(LIKE_INTENT_STORAGE_KEY);
+  return eventId;
+}
+
+export function clearLikeIntent(): void {
+  if (!storageAvailable()) return;
+  localStorage.removeItem(LIKE_INTENT_STORAGE_KEY);
 }

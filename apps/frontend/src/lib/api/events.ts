@@ -27,12 +27,14 @@ export async function searchEvents(
   );
 }
 
-export interface SearchTelemetryRequest {
-  query: string;
-  results_count: number;
-  status: 'success' | 'error';
-  error_message?: string | null;
+export interface ProductTelemetryRequest {
+  event_name: string;
+  route: string;
   anon_id?: string | null;
+  query?: string | null;
+  results_count?: number | null;
+  status?: 'success' | 'error' | null;
+  error_message?: string | null;
   timezone?: string | null;
   device_type?: string | null;
   browser?: string | null;
@@ -42,14 +44,33 @@ export interface SearchTelemetryRequest {
     longitude: number;
     accuracy?: number;
   } | null;
+  referrer?: string | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_term?: string | null;
+  utm_content?: string | null;
+  event_properties?: Record<string, unknown> | null;
 }
 
-export async function trackSearchTelemetry(
-  request: SearchTelemetryRequest,
+export async function trackProductTelemetry(
+  request: ProductTelemetryRequest,
   token?: string
 ): Promise<void> {
   const headers = buildAuthHeaders(token);
-  await api.post<void>('/events/search/telemetry', request, { headers });
+  await api.post<void>('/events/telemetry', request, { headers });
+}
+
+export interface DeleteTelemetryRequest {
+  anon_id: string;
+}
+
+export async function deleteTelemetry(
+  request: DeleteTelemetryRequest,
+  token?: string
+): Promise<void> {
+  const headers = buildAuthHeaders(token);
+  await api.post<void>('/events/telemetry/delete', request, { headers });
 }
 
 export async function fetchEventDetail(posterId: string): Promise<EventDetail | null> {

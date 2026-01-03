@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2026-01-02
+> Last updated: 2026-01-03
 
 ## Table of Contents
 
@@ -123,7 +123,7 @@ USER UPLOADS POSTER IMAGE
 | `poster_costs` | Cost per poster | enrichment | - |
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
-| `search_telemetry` | Search analytics (admin-only) | frontend | admin |
+| `search_telemetry` | Product analytics (admin-only) | frontend | admin |
 
 ### Foreign Key Relationships
 
@@ -405,10 +405,10 @@ user_profiles (id)
 
 ### `search_telemetry`
 
-> **Search analytics (admin-only).** Anonymized search metadata for audit/compliance.
+> **Product analytics (admin-only).** Anonymized product telemetry for audit/compliance.
 
 **Written by:**
-- `apps/frontend/main.py`
+- `apps/frontend/api/event_routes.py`
 
 **Read by:**
 - Admin tooling only (service role)
@@ -418,19 +418,28 @@ user_profiles (id)
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | UUID (PK) | Telemetry record ID |
-| `created_at` | TIMESTAMPTZ | When the search occurred |
-| `user_id` | UUID | Supabase auth user ID (nullable) |
-| `anon_id` | TEXT | Anonymous client id (nullable) |
-| `query` | TEXT | Search query text |
-| `results_count` | INTEGER | Number of results returned |
-| `status` | TEXT | `success` or `error` |
-| `error_message` | TEXT | Error details if failed |
-| `timezone` | TEXT | Client timezone |
-| `device_type` | TEXT | Client device type |
-| `browser` | TEXT | Client browser label |
-| `language` | TEXT | Client language |
-| `location` | JSONB | Optional precise location |
+| `created_at` | TIMESTAMPTZ | When the event was recorded |
+| `event_name` | TEXT | Event name (`search_submitted`, `event_viewed`, `event_liked`, etc.) |
+| `route` | TEXT | Client route (path + hash) |
+| `user_id` | UUID | Legacy/unused (no user association) |
+| `anon_id` | TEXT | Anonymous client id (nullable; opt-in only) |
+| `query` | TEXT | Search query text (opt-in only; empty for non-search events) |
+| `results_count` | INTEGER | Number of results returned (search only) |
+| `status` | TEXT | `success` or `error` (search only) |
+| `error_message` | TEXT | Error details if failed (search only) |
+| `timezone` | TEXT | Client timezone (opt-in only) |
+| `device_type` | TEXT | Client device type (opt-in only) |
+| `browser` | TEXT | Client browser label (opt-in only) |
+| `language` | TEXT | Client language (opt-in only) |
+| `location` | JSONB | Optional precise location (opt-in + location enabled) |
 | `ip_region` | TEXT | IP-derived region (coarse) |
+| `referrer` | TEXT | Document referrer (opt-in only) |
+| `utm_source` | TEXT | UTM source (opt-in only) |
+| `utm_medium` | TEXT | UTM medium (opt-in only) |
+| `utm_campaign` | TEXT | UTM campaign (opt-in only) |
+| `utm_term` | TEXT | UTM term (opt-in only) |
+| `utm_content` | TEXT | UTM content (opt-in only) |
+| `event_properties` | JSONB | Optional event metadata (opt-in only) |
 
 ---
 
@@ -592,7 +601,7 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `event_likes` | Forever | User can unlike |
 | `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
-| `search_telemetry` | Forever | Manual deletion only |
+| `search_telemetry` | 12 months (raw) | Scheduled purge + manual deletion |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 
 ### Cascade Deletes
@@ -678,8 +687,9 @@ Key indexes for query performance:
 | `idx_entities_poster_id` | entities | poster_id | Join with posters |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
 | `idx_search_telemetry_created_at` | search_telemetry | created_at | Admin queries by time |
-| `idx_search_telemetry_user_id` | search_telemetry | user_id | User-linked telemetry |
+| `idx_search_telemetry_user_id` | search_telemetry | user_id | Legacy (unused) |
 | `idx_search_telemetry_anon_id` | search_telemetry | anon_id | Anonymous telemetry |
+| `idx_search_telemetry_event_name` | search_telemetry | event_name | Rollups by event type |
 
 ---
 

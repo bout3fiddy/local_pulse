@@ -4,10 +4,10 @@ set -euo pipefail
 DEVCONTAINER_CMD=()
 if command -v devcontainer >/dev/null 2>&1; then
   DEVCONTAINER_CMD=(devcontainer)
-elif command -v npx >/dev/null 2>&1; then
-  DEVCONTAINER_CMD=(npx -y @devcontainers/cli)
+elif command -v bunx >/dev/null 2>&1; then
+  DEVCONTAINER_CMD=(bunx -p @devcontainers/cli devcontainer)
 else
-  echo "devcontainer CLI not found. Install with: npm install -g @devcontainers/cli"
+  echo "devcontainer CLI not found. Install with: bun add -g @devcontainers/cli"
   exit 1
 fi
 
