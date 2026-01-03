@@ -7,9 +7,16 @@ to JSON-serializable dictionaries.
 
 from typing import Any
 
-from apps.frontend.models import EventSummary
+from apps.frontend.models import EventDetail, EventSummary
+from apps.shared.entity_types import EntityType
+from apps.shared.html_sanitizer import sanitize_pulse_script
 
-__all__ = ["entity_to_dict", "venue_to_dict", "event_summary_to_dict"]
+__all__ = [
+    "entity_to_dict",
+    "venue_to_dict",
+    "event_summary_to_dict",
+    "serialize_event_detail",
+]
 
 
 def entity_to_dict(entity: Any) -> dict[str, Any]:
@@ -27,11 +34,14 @@ def entity_to_dict(entity: Any) -> dict[str, Any]:
         "name": entity.name,
         "entity_type": entity.entity_type,
         "confidence": entity.confidence,
+        "is_musical": entity.is_musical,
         "description": entity.description,
         "event_role": entity.event_role,
         "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
+        "google_places": entity.google_places if isinstance(entity.google_places, dict) else None,
         "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
         "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
+        "enriched_at": entity.enriched_at.isoformat() if entity.enriched_at else None,
     }
 
 
@@ -47,26 +57,7 @@ def venue_to_dict(venue: Any) -> dict[str, Any] | None:
     """
     if not venue:
         return None
-    gp = venue.google_places if isinstance(venue.google_places, dict) else {}
-    return {
-        "name": venue.name,
-        "confidence": venue.confidence,
-        "google_places": {
-            "address": gp.get("address") or gp.get("formattedAddress"),
-            "rating": gp.get("rating"),
-            "user_rating_count": gp.get("user_rating_count") or gp.get("userRatingCount"),
-            "website": gp.get("website") or gp.get("websiteUri"),
-            "phone": gp.get("phone")
-            or gp.get("phone_international")
-            or gp.get("internationalPhoneNumber"),
-            "phone_international": gp.get("phone_international")
-            or gp.get("internationalPhoneNumber"),
-            "editorial_summary": gp.get("editorial_summary") or gp.get("editorialSummary"),
-            "google_maps_uri": gp.get("google_maps_uri") or gp.get("googleMapsUri"),
-        }
-        if gp
-        else None,
-    }
+    return entity_to_dict(venue)
 
 
 def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
@@ -104,4 +95,90 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "is_rejected": event.is_rejected,
         "rejection_reason": event.rejection_reason,
         "rejection_details": event.rejection_details,
+    }
+
+
+def serialize_event_detail(
+    event_detail: EventDetail,
+    *,
+    include_private: bool = False,
+    log_context: str = "",
+) -> dict[str, Any]:
+    """
+    Serialize EventDetail to a JSON-ready dictionary.
+
+    @param event_detail: EventDetail domain object
+    @param include_private: Include sensitive fields like uploaded_by
+    @param log_context: Log context for pulse script sanitization
+    """
+    sanitized_pulse_script = sanitize_pulse_script(
+        event_detail.poster.compiled_pulse_script,
+        log_context=log_context,
+    )
+
+    poster_payload = {
+        "poster_id": str(event_detail.poster.poster_id),
+        "file_path": event_detail.poster.file_path,
+        "status": event_detail.poster.status,
+        "poster_text": event_detail.poster.poster_text,
+        "overall_theme": event_detail.poster.overall_theme,
+        "visual_style": event_detail.poster.visual_style,
+        "atmosphere": event_detail.poster.atmosphere,
+        "atmosphere_tags": event_detail.poster.atmosphere_tags,
+        "target_audience": event_detail.poster.target_audience,
+        "audience_tags": event_detail.poster.audience_tags,
+        "website_url": event_detail.poster.website_url,
+        "website_source": event_detail.poster.website_source,
+        "user_provided_urls": event_detail.poster.user_provided_urls,
+        "ticketing_url": event_detail.poster.ticketing_url,
+        "vision_status": event_detail.poster.vision_status,
+        "vision_completed_at": event_detail.poster.vision_completed_at.isoformat()
+        if event_detail.poster.vision_completed_at
+        else None,
+        "enriched_at": event_detail.poster.enriched_at.isoformat()
+        if event_detail.poster.enriched_at
+        else None,
+        "compiled_pulse_script": sanitized_pulse_script,
+    }
+
+    if include_private:
+        poster_payload["uploaded_by"] = event_detail.poster.uploaded_by
+
+    event_payload = {
+        "event_id": str(event_detail.event.event_id),
+        "title": event_detail.event.title,
+        "description": event_detail.event.description,
+        "schedule": event_detail.event.schedule,
+        "event_datetime": event_detail.event.event_datetime.isoformat()
+        if event_detail.event.event_datetime
+        else None,
+        "event_datetimes": [dt.isoformat() for dt in event_detail.event.event_datetimes if dt]
+        if event_detail.event.event_datetimes
+        else None,
+        "location": event_detail.event.location,
+        "performers": event_detail.event.performers,
+        "pricing": event_detail.event.pricing,
+        "event_page_url": event_detail.event.event_page_url,
+        "is_recurring": event_detail.event.is_recurring,
+        "recurrence_pattern": event_detail.event.recurrence_pattern,
+        "is_cancelled": event_detail.event.is_cancelled or False,
+        "is_sold_out": event_detail.event.is_sold_out or False,
+        "is_postponed": event_detail.event.is_postponed or False,
+        "is_multi_day": event_detail.event.is_multi_day,
+        "is_series_instance": event_detail.event.is_series_instance,
+        "series_name": event_detail.event.series_name,
+    }
+
+    performers = [
+        entity_to_dict(entity)
+        for entity in event_detail.performers
+        if EntityType.normalize(entity.entity_type).is_performer
+    ]
+
+    return {
+        "poster": poster_payload,
+        "event": event_payload,
+        "performers": performers,
+        "venue": venue_to_dict(event_detail.venue),
+        "poster_url": event_detail.poster_url,
     }

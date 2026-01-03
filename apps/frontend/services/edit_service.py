@@ -9,6 +9,7 @@ from datetime import time as dt_time
 from typing import Any, Protocol
 
 import asyncpg
+from pydantic import BaseModel
 
 from apps.frontend.repositories import EventRepository, PerformerRepository
 from apps.frontend.repositories.base import NOT_PROVIDED
@@ -44,6 +45,35 @@ class PosterUpdatePayload(Protocol):
     art_styles: list[str] | None
 
 
+def _coerce_optional_str(value: Any | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    return str(value)
+
+
+def _normalize_performer_payload(
+    performer: dict[str, Any] | str | BaseModel,
+) -> dict[str, Any] | str:
+    if isinstance(performer, BaseModel):
+        payload = performer.model_dump(exclude_unset=True)
+        return _coerce_performer_urls(payload)
+    if isinstance(performer, dict):
+        return _coerce_performer_urls(performer)
+    return performer
+
+
+def _coerce_performer_urls(payload: dict[str, Any]) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+    for key, value in payload.items():
+        if key.endswith("_url") and value is not None:
+            normalized[key] = str(value)
+        else:
+            normalized[key] = value
+    return normalized
+
+
 def validate_update_fields(
     payload: PosterUpdatePayload,
 ) -> tuple[datetime | object, dt_time | object]:
@@ -64,7 +94,7 @@ def validate_update_fields(
     return event_datetime_val, door_time_val
 
 
-async def apply_update_request(
+async def _update_event_fields(
     *,
     conn: asyncpg.Connection,
     poster_id: str,
@@ -73,7 +103,6 @@ async def apply_update_request(
     event_datetime_val: datetime | object,
     door_time_val: dt_time | object,
 ) -> None:
-    """Apply update request data within an existing transaction."""
     await EventRepository.update_event(
         conn=conn,
         poster_id=poster_id,
@@ -88,44 +117,72 @@ async def apply_update_request(
         is_sold_out=payload.is_sold_out if payload.is_sold_out is not None else NOT_PROVIDED,
         is_postponed=payload.is_postponed if payload.is_postponed is not None else NOT_PROVIDED,
         location=payload.location if payload.location is not None else NOT_PROVIDED,
-        event_page_url=payload.event_page_url
-        if payload.event_page_url is not None
-        else NOT_PROVIDED,
+        event_page_url=(
+            _coerce_optional_str(payload.event_page_url)
+            if payload.event_page_url is not None
+            else NOT_PROVIDED
+        ),
     )
 
-    if payload.ticketing_url is not None:
-        await EventRepository.update_poster(
-            conn=conn,
-            poster_id=poster_id,
-            user_email=user_email,
-            ticketing_url=payload.ticketing_url,
+
+async def _update_poster_fields(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    user_email: str,
+    payload: PosterUpdatePayload,
+) -> None:
+    if payload.ticketing_url is None:
+        return
+    await EventRepository.update_poster(
+        conn=conn,
+        poster_id=poster_id,
+        user_email=user_email,
+        ticketing_url=_coerce_optional_str(payload.ticketing_url),
+    )
+
+
+async def _update_venue_fields(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    payload: PosterUpdatePayload,
+) -> None:
+    if not (payload.venue_place_id or payload.venue_name or payload.venue_address):
+        return
+
+    venue_data = await lookup_and_update_venue(
+        conn=conn,
+        poster_id=poster_id,
+        venue_name=payload.venue_name or "",
+        venue_address=payload.venue_address or "",
+        place_id=payload.venue_place_id,
+    )
+
+    location_value = (
+        venue_data.get("address")
+        if venue_data and venue_data.get("address")
+        else payload.venue_name
+    )
+
+    if (venue_data and venue_data.get("address")) or payload.venue_name:
+        await _update_event_location(
+            conn,
+            poster_id,
+            payload.event_id,
+            location_value,
         )
 
-    if payload.venue_place_id or payload.venue_name or payload.venue_address:
-        venue_data = await lookup_and_update_venue(
-            conn=conn,
-            poster_id=poster_id,
-            venue_name=payload.venue_name or "",
-            venue_address=payload.venue_address or "",
-            place_id=payload.venue_place_id,
-        )
 
-        location_value = (
-            venue_data.get("address")
-            if venue_data and venue_data.get("address")
-            else payload.venue_name
-        )
-
-        if (venue_data and venue_data.get("address")) or payload.venue_name:
-            await _update_event_location(
-                conn,
-                poster_id,
-                payload.event_id,
-                location_value,
-            )
-
+async def _update_performers(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    payload: PosterUpdatePayload,
+) -> None:
     if payload.performers_add:
-        performer_names = await _process_performers_add(conn, poster_id, payload.performers_add)
+        normalized = [_normalize_performer_payload(item) for item in payload.performers_add]
+        performer_names = await _process_performers_add(conn, poster_id, normalized)
         if performer_names:
             await EventRepository.update_performers_array(
                 conn,
@@ -149,12 +206,60 @@ async def apply_update_request(
             event_id=payload.event_id if payload.event_id is not None else NOT_PROVIDED,
         )
 
+
+async def _update_vision_context_if_needed(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    payload: PosterUpdatePayload,
+) -> None:
     if (
         payload.event_type is not None
         or payload.genres is not None
         or payload.art_styles is not None
     ):
         await _update_vision_context(conn, poster_id, payload)
+
+
+async def apply_update_request(
+    *,
+    conn: asyncpg.Connection,
+    poster_id: str,
+    user_email: str,
+    payload: PosterUpdatePayload,
+    event_datetime_val: datetime | object,
+    door_time_val: dt_time | object,
+) -> None:
+    """Apply update request data within an existing transaction."""
+    await _update_event_fields(
+        conn=conn,
+        poster_id=poster_id,
+        user_email=user_email,
+        payload=payload,
+        event_datetime_val=event_datetime_val,
+        door_time_val=door_time_val,
+    )
+    await _update_poster_fields(
+        conn=conn,
+        poster_id=poster_id,
+        user_email=user_email,
+        payload=payload,
+    )
+    await _update_venue_fields(
+        conn=conn,
+        poster_id=poster_id,
+        payload=payload,
+    )
+    await _update_performers(
+        conn=conn,
+        poster_id=poster_id,
+        payload=payload,
+    )
+    await _update_vision_context_if_needed(
+        conn=conn,
+        poster_id=poster_id,
+        payload=payload,
+    )
 
 
 def _normalize_event_id(event_id: str | None) -> int | str | None:
@@ -190,12 +295,15 @@ async def _update_event_location(
 async def _process_performers_add(
     conn: asyncpg.Connection,
     poster_id: str,
-    performers: list[dict[str, Any] | str],
+    performers: list[dict[str, Any] | str | BaseModel],
 ) -> list[str]:
     """Process performer additions - handles both dict and string formats."""
     performer_names: list[str] = []
 
     for performer in performers:
+        if isinstance(performer, BaseModel):
+            performer = _coerce_performer_urls(performer.model_dump(exclude_unset=True))
+
         if isinstance(performer, dict):
             name = performer.get("name", "").strip()
             if not name:

@@ -4,6 +4,7 @@ import AuthPanel from '@/components/AuthPanel';
 interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  variant?: 'full' | 'compact';
 }
 
 function AuthModal(props: AuthModalProps) {
@@ -14,7 +15,7 @@ function AuthModal(props: AuthModalProps) {
       title="Sign in"
       size="md"
     >
-      <AuthPanel />
+      <AuthPanel variant={props.variant} />
     </BaseModal>
   );
 }

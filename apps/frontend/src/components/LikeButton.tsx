@@ -1,5 +1,7 @@
-import { createSignal } from 'solid-js';
+import { createEffect, createResource, createSignal } from 'solid-js';
 import { Button } from '@/components/ui';
+import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
+import { getAccessToken, useAuth } from '@/stores/auth';
 
 interface LikeButtonProps {
   eventId: string;
@@ -25,11 +27,46 @@ function HeartIcon(props: { filled?: boolean }) {
 }
 
 function LikeButton(props: LikeButtonProps) {
+  const { isAuthenticated } = useAuth();
   const [isLiked, setIsLiked] = createSignal(false);
+  const [likeCount, setLikeCount] = createSignal(0);
+  const [isSaving, setIsSaving] = createSignal(false);
 
-  const handleClick = () => {
-    setIsLiked(!isLiked());
-    // TODO: Persist like state to backend
+  const [likeState] = createResource(
+    () => props.eventId,
+    async (posterId) => fetchLikeStatus(posterId, getAccessToken())
+  );
+
+  createEffect(() => {
+    const state = likeState();
+    if (!state) return;
+    setIsLiked(state.liked);
+    setLikeCount(state.count);
+  });
+
+  const handleClick = async () => {
+    if (!isAuthenticated() || isSaving()) return;
+    const token = getAccessToken();
+    if (!token) return;
+
+    const previousLiked = isLiked();
+    const previousCount = likeCount();
+    const nextLiked = !previousLiked;
+
+    setIsLiked(nextLiked);
+    setLikeCount(previousCount + (nextLiked ? 1 : -1));
+    setIsSaving(true);
+
+    try {
+      const response = await toggleLike(props.eventId, token);
+      setIsLiked(response.liked);
+      setLikeCount(response.count);
+    } catch {
+      setIsLiked(previousLiked);
+      setLikeCount(previousCount);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -39,6 +76,7 @@ function LikeButton(props: LikeButtonProps) {
       onClick={handleClick}
       aria-label={isLiked() ? 'Unlike event' : 'Like event'}
       aria-pressed={isLiked()}
+      disabled={!isAuthenticated() || isSaving()}
     >
       <HeartIcon filled={isLiked()} />
       <span>LIKE</span>

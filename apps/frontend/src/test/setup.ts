@@ -34,6 +34,8 @@ Object.defineProperty(globalThis, 'localStorage', {
   writable: true,
 });
 
+globalThis.scrollTo = vi.fn();
+
 // Mock URL APIs that jsdom doesn't implement
 if (typeof URL.createObjectURL !== 'function') {
   URL.createObjectURL = vi.fn(() => 'blob:mock-url');
@@ -46,10 +48,14 @@ if (typeof URL.revokeObjectURL !== 'function') {
 const MockBadge = (props: { children?: unknown }) => props.children;
 const MockSpinner = () => null;
 
-vi.mock('@/components/ui', () => ({
-  Badge: MockBadge,
-  Spinner: MockSpinner,
-}));
+vi.mock('@/components/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui')>();
+  return {
+    ...actual,
+    Badge: MockBadge,
+    Spinner: MockSpinner,
+  };
+});
 
 // Clean up after each test
 afterEach(() => {

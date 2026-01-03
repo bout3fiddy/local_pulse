@@ -13,10 +13,18 @@ from starlette.requests import Request
 from fastapi import HTTPException
 
 from apps.frontend.main import (
+    BatchEventsRequest,
     SearchTelemetryRequest,
+    SearchEventsRequest,
     UpdateProfileRequest,
+    check_like,
+    get_events_batch,
     get_spa_events,
+    get_spa_event_detail,
+    remove_like,
     record_search_telemetry,
+    search_spa_events,
+    toggle_like,
     update_user_profile,
     upload_user_avatar,
     validate_avatar_path_ownership,
@@ -115,6 +123,96 @@ async def test_record_search_telemetry_persists_payload() -> None:
     assert payload["anon_id"] == "anon-123"
     assert payload["query"] == "live jazz"
     assert payload["ip_region"] == "NL"
+
+
+@pytest.mark.asyncio
+async def test_search_spa_events_sets_has_more_when_over_limit() -> None:
+    events = [_make_event_summary("1"), _make_event_summary("2"), _make_event_summary("3")]
+    request = SearchEventsRequest(query="music", limit=2)
+
+    with patch(
+        "apps.frontend.main.db.search_events",
+        new=AsyncMock(return_value=events),
+    ):
+        response = await search_spa_events(request)
+
+    payload = json.loads(response.body)
+    assert payload["has_more"] is True
+    assert payload["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_search_spa_events_sets_has_more_false_when_under_limit() -> None:
+    events = [_make_event_summary("1")]
+    request = SearchEventsRequest(query="music", limit=3)
+
+    with patch(
+        "apps.frontend.main.db.search_events",
+        new=AsyncMock(return_value=events),
+    ):
+        response = await search_spa_events(request)
+
+    payload = json.loads(response.body)
+    assert payload["has_more"] is False
+    assert payload["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_check_like_returns_false_for_guest() -> None:
+    with (
+        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=2)),
+    ):
+        result = await check_like("poster-1", user=None)
+
+    assert result["liked"] is False
+    assert result["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_toggle_like_creates_and_removes_like() -> None:
+    with (
+        patch("apps.frontend.main.db.toggle_like", new=AsyncMock(return_value=(True, {}))),
+        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=5)),
+    ):
+        result = await toggle_like("poster-2", user={"id": "user-1"})
+
+    assert result["liked"] is True
+    assert result["count"] == 5
+
+
+@pytest.mark.asyncio
+async def test_remove_like_returns_count() -> None:
+    with (
+        patch("apps.frontend.main.db.delete_like", new=AsyncMock(return_value=True)),
+        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=4)),
+    ):
+        result = await remove_like("poster-3", user={"id": "user-1"})
+
+    assert result["deleted"] is True
+    assert result["count"] == 4
+
+
+@pytest.mark.asyncio
+async def test_event_detail_serializer_used_by_batch_and_single() -> None:
+    detail = object()
+
+    with (
+        patch(
+            "apps.frontend.main.db.get_events_batch",
+            new=AsyncMock(return_value={"poster-1": detail}),
+        ),
+        patch(
+            "apps.frontend.main.db.get_event_detail",
+            new=AsyncMock(return_value=detail),
+        ),
+        patch("apps.frontend.main.serialize_event_detail", return_value={"marker": "ok"}) as mock_serialize,
+    ):
+        batch_response = await get_events_batch(BatchEventsRequest(poster_ids=["poster-1"]))
+        single_response = await get_spa_event_detail("poster-1")
+
+    assert json.loads(batch_response.body) == {"poster-1": {"marker": "ok"}}
+    assert json.loads(single_response.body) == {"marker": "ok"}
+    assert mock_serialize.call_count == 2
 
 
 def test_update_profile_rejects_unknown_city() -> None:

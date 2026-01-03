@@ -1,0 +1,216 @@
+import { render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventSummary, EventsResponse } from '@/types/event';
+import Landing from './Landing';
+
+const fetchEventsMock = vi.fn();
+const prefetchEventDetailsBatchMock = vi.fn();
+
+vi.mock('@/lib/api', () => ({
+  fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+}));
+
+vi.mock('@/lib/consent', () => ({
+  buildConsentPreferences: (analytics: boolean, location: boolean) => ({ analytics, location }),
+  readConsentPreferences: () => null,
+  writeConsentPreferences: vi.fn(),
+}));
+
+vi.mock('@/lib/location', () => ({
+  requestLocationSnapshot: vi.fn(),
+}));
+
+vi.mock('@/lib/cache/eventDetails', () => ({
+  prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+  fetchEventDetailCached: vi.fn().mockResolvedValue(null),
+  getCachedEventDetail: vi.fn(() => null),
+}));
+
+vi.mock('@/lib/cache/eventList', () => ({
+  readEventListCache: () => null,
+  writeEventListCache: vi.fn(),
+}));
+
+vi.mock('@/lib/prefetch/network', () => ({
+  getNavigatorConnection: () => ({ effectiveType: '4g' }),
+  shouldPrefetch: () => true,
+}));
+
+vi.mock('@/utils/posterEvents', () => ({
+  onPosterPublished: () => () => undefined,
+}));
+
+vi.mock('@/utils/authIntent', () => ({
+  consumeAuthIntent: () => null,
+  setAuthIntent: vi.fn(),
+  clearAuthIntent: vi.fn(),
+}));
+
+vi.mock('@/utils/event', () => ({
+  createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
+  updateUrlHash: vi.fn(),
+  getUrlHash: () => 'slug-1',
+  findEventBySlug: (_events: EventSummary[], slug: string) =>
+    slug === 'slug-1' ? _events[0] : null,
+  getDisplayLocation: () => '',
+}));
+
+vi.mock('./landing/useFeaturedDetails', () => ({
+  useFeaturedDetails: () => ({
+    featuredEvents: () => [],
+    featuredDetails: () => null,
+  }),
+}));
+
+vi.mock('./landing/useLandingSearch', () => ({
+  useLandingSearch: () => ({
+    searchActive: () => false,
+    searchResults: () => [],
+    searchLoading: () => false,
+    searchError: () => null,
+    searchQuery: () => '',
+    searchReady: () => false,
+    searchFocus: () => false,
+    setSearchFocus: vi.fn(),
+    handleSearchInput: vi.fn(),
+    handleSearchSubmit: vi.fn(),
+    handleSearchClear: vi.fn(),
+    handleSearchRetry: vi.fn(),
+  }),
+}));
+
+vi.mock('@/components/layout', () => ({
+  Header: () => <header />,
+  Footer: () => <footer />,
+}));
+
+vi.mock('@/components/FeaturedCarousel', () => ({
+  default: () => <div data-testid="featured-carousel" />,
+}));
+
+vi.mock('@/components/ConsentModal', () => ({
+  default: (props: { open: boolean }) => (
+    <div data-testid="consent-modal" data-open={props.open} />
+  ),
+}));
+
+vi.mock('@/components/OnboardingModal', () => ({
+  default: () => <div data-testid="onboarding-modal" />,
+}));
+
+vi.mock('@/components/SearchModal', () => ({
+  default: () => <div data-testid="search-modal" />,
+}));
+
+vi.mock('@/components/LoginModal', () => ({
+  default: () => <div data-testid="login-modal" />,
+}));
+
+vi.mock('@/components/UploadModal', () => ({
+  default: () => <div data-testid="upload-modal" />,
+}));
+
+vi.mock('@/components/LikeButton', () => ({
+  default: () => <div data-testid="like-button" />,
+}));
+
+vi.mock('./landing/LandingEventsSection', () => ({
+  default: () => <section data-testid="events-section" />,
+}));
+
+vi.mock('@/stores/auth', () => {
+  const [user] = createSignal({ id: 'user-1', email: 'user@example.com' });
+  const [profile] = createSignal({ display_name: 'User', cities: ['Amsterdam'] });
+  const [initialized] = createSignal(true);
+  const [isAuthenticated] = createSignal(false);
+
+  return {
+    useAuth: () => ({
+      user,
+      profile,
+      initialized,
+      isAuthenticated,
+    }),
+    getAccessToken: () => null,
+  };
+});
+
+const buildEvent = (posterId: string, title: string): EventSummary => ({
+  poster_id: posterId,
+  title,
+  schedule: null,
+  event_datetime: null,
+  event_datetimes: null,
+  location: null,
+  venue_name: null,
+  venue_city: null,
+  performers: null,
+  overall_theme: null,
+  atmosphere: null,
+  atmosphere_tags: null,
+  event_type: null,
+  poster_url: `/api/posters/${posterId}.jpg`,
+  is_recurring: false,
+  recurrence_pattern: null,
+  is_multi_day: false,
+  is_series_instance: false,
+  series_name: null,
+  is_rejected: false,
+  rejection_reason: null,
+  rejection_details: null,
+});
+
+describe('Landing behavior', () => {
+  beforeEach(() => {
+    fetchEventsMock.mockReset();
+    prefetchEventDetailsBatchMock.mockReset();
+    if ('requestIdleCallback' in window) {
+      delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
+    }
+    (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback = (cb) => cb();
+  });
+
+  it('opens consent modal when no stored preferences', async () => {
+    const response: EventsResponse = { events: [], count: 0, has_more: false };
+    fetchEventsMock.mockResolvedValueOnce(response);
+
+    render(() => <Landing />);
+
+    const consentModal = await screen.findByTestId('consent-modal');
+    expect(consentModal.getAttribute('data-open')).toBe('true');
+  });
+
+  it('opens event expansion when hash matches an event', async () => {
+    const response: EventsResponse = {
+      events: [buildEvent('1', 'Event One')],
+      count: 1,
+      has_more: false,
+    };
+    fetchEventsMock.mockResolvedValueOnce(response);
+
+    render(() => <Landing />);
+
+    const closeButton = await screen.findByRole('button', { name: /close/i });
+    expect(closeButton).toBeInTheDocument();
+  });
+
+  it('prefetches event details when network allows', async () => {
+    const response: EventsResponse = {
+      events: [
+        buildEvent('1', 'Event One'),
+        buildEvent('2', 'Event Two'),
+        buildEvent('3', 'Event Three'),
+      ],
+      count: 3,
+      has_more: false,
+    };
+    fetchEventsMock.mockResolvedValueOnce(response);
+
+    render(() => <Landing />);
+
+    await waitFor(() => {
+      expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['1', '2', '3']);
+    });
+  });
+});

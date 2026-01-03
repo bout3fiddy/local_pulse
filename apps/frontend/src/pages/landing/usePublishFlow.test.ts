@@ -1,0 +1,79 @@
+import { createRoot, createSignal } from 'solid-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePublishFlow } from './usePublishFlow';
+
+const setAuthIntentMock = vi.fn();
+const clearAuthIntentMock = vi.fn();
+const consumeAuthIntentMock = vi.fn();
+
+vi.mock('@/utils/authIntent', () => ({
+  setAuthIntent: (intent: string) => setAuthIntentMock(intent),
+  clearAuthIntent: () => clearAuthIntentMock(),
+  consumeAuthIntent: () => consumeAuthIntentMock(),
+}));
+
+describe('usePublishFlow', () => {
+  beforeEach(() => {
+    setAuthIntentMock.mockReset();
+    clearAuthIntentMock.mockReset();
+    consumeAuthIntentMock.mockReset();
+  });
+
+  it('opens login modal and sets intent for guests', () => {
+    createRoot((dispose) => {
+      const [user] = createSignal(null);
+      const flow = usePublishFlow(user);
+
+      flow.handlePublishClick();
+
+      expect(setAuthIntentMock).toHaveBeenCalledWith('upload');
+      expect(flow.showLoginModal()).toBe(true);
+      expect(flow.showUploadModal()).toBe(false);
+
+      dispose();
+    });
+  });
+
+  it('opens upload modal for authenticated users', () => {
+    createRoot((dispose) => {
+      const [user] = createSignal({ id: 'user-1' });
+      const flow = usePublishFlow(user);
+
+      flow.handlePublishClick();
+
+      expect(flow.showUploadModal()).toBe(true);
+      expect(setAuthIntentMock).not.toHaveBeenCalled();
+
+      dispose();
+    });
+  });
+
+  it('clears intent when login modal closes for guests', () => {
+    createRoot((dispose) => {
+      const [user] = createSignal(null);
+      const flow = usePublishFlow(user);
+
+      flow.handleLoginModalChange(false);
+
+      expect(clearAuthIntentMock).toHaveBeenCalled();
+
+      dispose();
+    });
+  });
+
+  it('opens upload modal when upload intent is consumed after login', async () => {
+    consumeAuthIntentMock.mockReturnValue('upload');
+
+    await createRoot(async (dispose) => {
+      const [user, setUser] = createSignal<{ id: string } | null>(null);
+      const flow = usePublishFlow(user);
+
+      setUser({ id: 'user-1' });
+      await Promise.resolve();
+
+      expect(flow.showUploadModal()).toBe(true);
+
+      dispose();
+    });
+  });
+});

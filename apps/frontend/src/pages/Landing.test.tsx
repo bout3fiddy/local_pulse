@@ -24,6 +24,8 @@ vi.mock('@/lib/cache/eventList', () => ({
 
 vi.mock('@/lib/cache/eventDetails', () => ({
   prefetchEventDetailsBatch: vi.fn(),
+  fetchEventDetailCached: vi.fn().mockResolvedValue(null),
+  getCachedEventDetail: vi.fn(() => null),
 }));
 
 vi.mock('@/lib/prefetch/network', () => ({

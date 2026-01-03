@@ -1,9 +1,9 @@
 export { api, ApiError } from './client';
+export { fetchLikeStatus, toggleLike, removeLike } from './likes';
 export {
   fetchEvents,
   searchEvents,
   fetchEventDetail,
-  fetchFilterOptions,
   checkCanEdit,
   savePulseScript,
   type CanEditResponse,
