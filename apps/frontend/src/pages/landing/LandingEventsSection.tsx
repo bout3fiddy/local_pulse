@@ -30,6 +30,12 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => (
     <div
       class={`landing-events-inner ${props.searchActive ? 'landing-events-inner--search' : ''}`}
     >
+      <Show when={!props.searchActive}>
+        <header class="events-section-header">
+          <h2 class="events-section-title">Browse Events</h2>
+          <p class="events-section-subtitle">Explore these fun upcoming events happenings</p>
+        </header>
+      </Show>
       <Show when={props.searchActive && props.searchQuery}>
         <SearchResultsHeader
           query={props.searchQuery ?? ''}

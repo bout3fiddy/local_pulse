@@ -106,13 +106,6 @@ function EventExpansion(props: EventExpansionProps) {
       onClick={handleBackdropClick}
     >
       <div class="relative w-full h-full bg-bg-primary overflow-hidden">
-        <button
-          type="button"
-          class="close-btn"
-          onClick={props.onClose}
-          aria-label="Close"
-        />
-
         <div class="expansion-grid">
           <div class="relative overflow-hidden bg-bg-secondary">
             <div class="relative w-full h-full">
@@ -164,6 +157,12 @@ function EventExpansion(props: EventExpansionProps) {
                   </Button>
                 </Show>
 
+                <button
+                  type="button"
+                  class="close-btn ml-auto"
+                  onClick={props.onClose}
+                  aria-label="Close"
+                />
               </div>
 
               <div class="flex-1">
