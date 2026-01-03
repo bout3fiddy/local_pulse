@@ -46,7 +46,13 @@ class TestEnvironment:
             assert is_cloud_run() is False
 
     def test_get_gcp_project_id_returns_env_var_when_set(self):
-        with patch.dict(os.environ, {"GCP_PROJECT": "my-project"}):
+        env = os.environ.copy()
+        # Remove all GCP project ID aliases first
+        for key in ["GCP_PROJECT_ID", "GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
+            env.pop(key, None)
+        # Then set only the one we want to test
+        env["GCP_PROJECT"] = "my-project"
+        with patch.dict(os.environ, env, clear=True):
             from apps.shared.environment import get_gcp_project_id
 
             get_gcp_project_id.cache_clear()
@@ -54,7 +60,8 @@ class TestEnvironment:
 
     def test_get_gcp_project_id_falls_back_to_default(self):
         env = os.environ.copy()
-        for key in ["GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
+        # Remove ALL GCP project ID aliases (including GCP_PROJECT_ID from CI)
+        for key in ["GCP_PROJECT_ID", "GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
             env.pop(key, None)
         with patch.dict(os.environ, env, clear=True):
             from apps.shared.environment import get_gcp_project_id
