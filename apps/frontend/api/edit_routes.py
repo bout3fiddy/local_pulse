@@ -621,6 +621,7 @@ async def update_pulse_script(
 async def search_spotify_artists(
     query: str = Query(..., min_length=1),
     limit: int = Query(SPOTIFY_DEFAULT_SEARCH_LIMIT, ge=1, le=SPOTIFY_MAX_SEARCH_LIMIT),
+    user_email: str = Depends(verify_auth_token),  # noqa: ARG001, B008 - auth enforcement
 ) -> JSONResponse:
     """
     Search for artists on Spotify.
