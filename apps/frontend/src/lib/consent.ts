@@ -95,7 +95,7 @@ export function readConsentPreferences(): ConsentPreferences | null {
       } as ConsentPreferences;
     }
     if (parsed.version === 1) {
-      const migrated = migrateLegacyPreferences(parsed);
+      const migrated = migrateLegacyPreferences(parsed as LegacyConsentPreferencesV1);
       writeConsentPreferences(migrated);
       return migrated;
     }
