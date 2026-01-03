@@ -119,13 +119,35 @@ RETRY_DELAY_SECONDS = 30
 await asyncio.sleep(RETRY_DELAY_SECONDS)
 ```
 
+### 9. Centralized Settings Only
+
+All configuration and environment variables MUST be defined in `apps/shared/settings.py`. Never scatter `os.getenv()` or `os.environ` calls across the codebase.
+
+```python
+# BAD - scattered env access
+api_key = os.getenv("OPENROUTER_API_KEY")
+timeout = int(os.getenv("TIMEOUT", "30"))
+
+# GOOD - use centralized settings
+from apps.shared.settings import settings
+api_key = settings.openrouter_api_key
+timeout = settings.my_timeout_seconds
+```
+
+**Required pattern:**
+1. Add new settings to `apps/shared/settings.py` with type, default, and description
+2. Import and use `from apps.shared.settings import settings`
+3. For secrets, use `default_factory=lambda: get_secret("KEY")`
+
+**Exceptions:** Test files mocking env vars, scripts with `--prod` flags.
+
 ## High Priority Rules
 
-### 9. No Client-Side Console Logging (JavaScript)
+### 10. No Client-Side Console Logging (JavaScript)
 
 Never add `console.log`, `console.warn`, `console.error` to client-side JavaScript.
 
-### 10. Input Validation at Boundaries
+### 11. Input Validation at Boundaries
 
 All external input MUST be validated using Pydantic models or equivalent:
 ```python
@@ -135,13 +157,13 @@ class CreateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 ```
 
-### 11. No Circular Imports
+### 12. No Circular Imports
 
 Structure code with clear, one-directional dependencies:
 - routes → services → repositories → models
 - Never import from a module that imports from you
 
-### 12. Async Consistency
+### 13. Async Consistency
 
 If a function is async, ALL I/O within it must be async:
 ```python
@@ -155,14 +177,14 @@ async def fetch_data(url: str):
         response = await client.get(url)
 ```
 
-### 13. Race Condition Prevention
+### 14. Race Condition Prevention
 
 Always ask: "What happens if two requests execute this simultaneously?"
 - Use database constraints and ON CONFLICT clauses
 - Use transactions for multi-step operations
 - Prefer atomic database operations
 
-### 14. Bug Fix Testing Required
+### 15. Bug Fix Testing Required
 
 Every bug fix MUST include a test that:
 1. Reproduces the original bug (would fail before the fix)

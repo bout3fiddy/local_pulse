@@ -5,6 +5,7 @@ import LoginModal from '@/components/LoginModal';
 import UploadModal from '@/components/UploadModal';
 import FeaturedCarousel from '@/components/FeaturedCarousel';
 import ConsentModal from '@/components/ConsentModal';
+import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
 import SearchModal from '@/components/SearchModal';
 import { Footer, Header } from '@/components/layout';
@@ -174,6 +175,14 @@ function Landing() {
 
       <Footer onPrivacySettings={consent.openConsentModal} />
 
+      <ConsentBanner
+        open={consent.showConsentBanner()}
+        onKeepMinimal={consent.keepMinimal}
+        onEnableRicher={consent.enableRicher}
+        onOptOut={consent.optOut}
+        onDismiss={consent.dismissBanner}
+      />
+
       <Show when={expandedEvent()}>
         <Suspense
           fallback={(
@@ -198,6 +207,7 @@ function Landing() {
         onSave={consent.handleConsentSave}
         onAcceptAll={consent.acceptAll}
         onReject={consent.rejectAll}
+        onDeleteAnalytics={consent.deleteAnalytics}
       />
       <OnboardingModal
         open={onboarding.showOnboardingModal()}

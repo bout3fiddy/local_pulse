@@ -17,6 +17,10 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
+vi.mock('@/lib/telemetry', () => ({
+  submitLikeTelemetry: vi.fn(),
+}));
+
 describe('LikeButton', () => {
   beforeEach(() => {
     mockFetch.mockReset();

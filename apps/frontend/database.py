@@ -709,10 +709,15 @@ class Database:
             avatar_param,
         )
 
-    async def record_search_telemetry(self, payload: dict[str, Any]) -> None:
-        """Persist anonymized search telemetry payload."""
+    async def record_product_telemetry(self, payload: dict[str, Any]) -> None:
+        """Persist anonymized product telemetry payload."""
         self._ensure_repositories()
         await self._search_telemetry_repo.insert_telemetry(payload)  # type: ignore[union-attr]
+
+    async def delete_telemetry_by_anon_id(self, anon_id: str) -> None:
+        """Delete telemetry rows for a given anonymous id."""
+        self._ensure_repositories()
+        await self._search_telemetry_repo.delete_by_anon_id(anon_id)  # type: ignore[union-attr]
 
 
 # Global database instance
