@@ -12,19 +12,19 @@ from starlette.requests import Request
 
 from fastapi import HTTPException
 
-from apps.frontend.main import (
+from apps.frontend.api.event_routes import (
     BatchEventsRequest,
-    SearchTelemetryRequest,
     SearchEventsRequest,
-    UpdateProfileRequest,
-    check_like,
+    SearchTelemetryRequest,
     get_events_batch,
-    get_spa_events,
     get_spa_event_detail,
-    remove_like,
+    get_spa_events,
     record_search_telemetry,
     search_spa_events,
-    toggle_like,
+)
+from apps.frontend.api.like_routes import check_like, remove_like, toggle_like
+from apps.frontend.api.user_routes import (
+    UpdateProfileRequest,
     update_user_profile,
     upload_user_avatar,
     validate_avatar_path_ownership,
@@ -63,7 +63,7 @@ async def test_get_spa_events_paginates_with_offset() -> None:
     events = [_make_event_summary("1"), _make_event_summary("2"), _make_event_summary("3")]
 
     with patch(
-        "apps.frontend.main.db.get_all_events",
+        "apps.frontend.api.event_routes.db.get_all_events",
         new=AsyncMock(return_value=events),
     ) as mock_get_all:
         response = await get_spa_events(limit=2, offset=5)
@@ -83,7 +83,7 @@ async def test_get_spa_events_returns_has_more_false_when_under_limit() -> None:
     events = [_make_event_summary("1"), _make_event_summary("2")]
 
     with patch(
-        "apps.frontend.main.db.get_all_events",
+        "apps.frontend.api.event_routes.db.get_all_events",
         new=AsyncMock(return_value=events),
     ):
         response = await get_spa_events(limit=3, offset=0)
@@ -98,7 +98,7 @@ async def test_get_spa_events_returns_has_more_false_when_under_limit() -> None:
 @pytest.mark.asyncio
 async def test_get_spa_events_returns_generic_error_on_failure() -> None:
     with patch(
-        "apps.frontend.main.db.get_all_events",
+        "apps.frontend.api.event_routes.db.get_all_events",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -125,7 +125,7 @@ async def test_record_search_telemetry_persists_payload() -> None:
     request = _build_request({"X-Geo-Country": "NL"})
 
     with patch(
-        "apps.frontend.main.db.record_search_telemetry",
+        "apps.frontend.api.event_routes.db.record_search_telemetry",
         new=AsyncMock(return_value=None),
     ) as mock_record:
         response = await record_search_telemetry(telemetry, request, user=None)
@@ -144,7 +144,7 @@ async def test_search_spa_events_sets_has_more_when_over_limit() -> None:
     request = SearchEventsRequest(query="music", limit=2)
 
     with patch(
-        "apps.frontend.main.db.search_events",
+        "apps.frontend.api.event_routes.db.search_events",
         new=AsyncMock(return_value=events),
     ):
         response = await search_spa_events(request)
@@ -160,7 +160,7 @@ async def test_search_spa_events_sets_has_more_false_when_under_limit() -> None:
     request = SearchEventsRequest(query="music", limit=3)
 
     with patch(
-        "apps.frontend.main.db.search_events",
+        "apps.frontend.api.event_routes.db.search_events",
         new=AsyncMock(return_value=events),
     ):
         response = await search_spa_events(request)
@@ -173,7 +173,10 @@ async def test_search_spa_events_sets_has_more_false_when_under_limit() -> None:
 @pytest.mark.asyncio
 async def test_check_like_returns_false_for_guest() -> None:
     with (
-        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=2)),
+        patch(
+            "apps.frontend.api.like_routes.db.get_poster_like_count",
+            new=AsyncMock(return_value=2),
+        ),
     ):
         result = await check_like("poster-1", user=None)
 
@@ -184,8 +187,14 @@ async def test_check_like_returns_false_for_guest() -> None:
 @pytest.mark.asyncio
 async def test_toggle_like_creates_and_removes_like() -> None:
     with (
-        patch("apps.frontend.main.db.toggle_like", new=AsyncMock(return_value=(True, {}))),
-        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=5)),
+        patch(
+            "apps.frontend.api.like_routes.db.toggle_like",
+            new=AsyncMock(return_value=(True, {})),
+        ),
+        patch(
+            "apps.frontend.api.like_routes.db.get_poster_like_count",
+            new=AsyncMock(return_value=5),
+        ),
     ):
         result = await toggle_like("poster-2", user={"id": "user-1"})
 
@@ -196,8 +205,14 @@ async def test_toggle_like_creates_and_removes_like() -> None:
 @pytest.mark.asyncio
 async def test_remove_like_returns_count() -> None:
     with (
-        patch("apps.frontend.main.db.delete_like", new=AsyncMock(return_value=True)),
-        patch("apps.frontend.main.db.get_poster_like_count", new=AsyncMock(return_value=4)),
+        patch(
+            "apps.frontend.api.like_routes.db.delete_like",
+            new=AsyncMock(return_value=True),
+        ),
+        patch(
+            "apps.frontend.api.like_routes.db.get_poster_like_count",
+            new=AsyncMock(return_value=4),
+        ),
     ):
         result = await remove_like("poster-3", user={"id": "user-1"})
 
@@ -211,14 +226,17 @@ async def test_event_detail_serializer_used_by_batch_and_single() -> None:
 
     with (
         patch(
-            "apps.frontend.main.db.get_events_batch",
+            "apps.frontend.api.event_routes.db.get_events_batch",
             new=AsyncMock(return_value={"poster-1": detail}),
         ),
         patch(
-            "apps.frontend.main.db.get_event_detail",
+            "apps.frontend.api.event_routes.db.get_event_detail",
             new=AsyncMock(return_value=detail),
         ),
-        patch("apps.frontend.main.serialize_event_detail", return_value={"marker": "ok"}) as mock_serialize,
+        patch(
+            "apps.frontend.api.event_routes.serialize_event_detail",
+            return_value={"marker": "ok"},
+        ) as mock_serialize,
     ):
         batch_response = await get_events_batch(BatchEventsRequest(poster_ids=["poster-1"]))
         single_response = await get_spa_event_detail("poster-1")
@@ -231,7 +249,7 @@ async def test_event_detail_serializer_used_by_batch_and_single() -> None:
 @pytest.mark.asyncio
 async def test_get_spa_event_detail_returns_generic_error_on_failure() -> None:
     with patch(
-        "apps.frontend.main.db.get_event_detail",
+        "apps.frontend.api.event_routes.db.get_event_detail",
         new=AsyncMock(side_effect=RuntimeError("boom")),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -244,7 +262,7 @@ async def test_get_spa_event_detail_returns_generic_error_on_failure() -> None:
 @pytest.mark.asyncio
 async def test_get_events_batch_returns_generic_error_on_failure() -> None:
     with patch(
-        "apps.frontend.main.db.get_events_batch",
+        "apps.frontend.api.event_routes.db.get_events_batch",
         new=AsyncMock(side_effect=RuntimeError("db blew up")),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -290,15 +308,15 @@ async def test_upload_user_avatar_stores_processed_image() -> None:
 
     with (
         patch(
-            "apps.frontend.main.process_avatar_upload",
+            "apps.frontend.api.user_routes.process_avatar_upload",
             return_value=processed,
         ) as mock_process,
         patch(
-            "apps.frontend.main.upload_storage_object",
+            "apps.frontend.api.user_routes.upload_storage_object",
             new=AsyncMock(return_value=None),
         ) as mock_upload,
         patch(
-            "apps.frontend.main.create_signed_storage_url",
+            "apps.frontend.api.user_routes.create_signed_storage_url",
             new=AsyncMock(return_value="https://signed.example/avatar.jpg"),
         ),
     ):
@@ -323,7 +341,7 @@ async def test_upload_user_avatar_returns_safe_error_message() -> None:
     user = {"id": "user-123"}
 
     with patch(
-        "apps.frontend.main.process_avatar_upload",
+        "apps.frontend.api.user_routes.process_avatar_upload",
         side_effect=ValueError("bad image"),
     ):
         with pytest.raises(HTTPException) as exc_info:
@@ -465,15 +483,15 @@ async def test_update_profile_accepts_own_avatar_path() -> None:
 
     with (
         patch(
-            "apps.frontend.main.db.create_or_update_profile",
+            "apps.frontend.api.user_routes.db.create_or_update_profile",
             new=AsyncMock(return_value={"display_name": "User", "avatar_url": own_avatar_path}),
         ),
         patch(
-            "apps.frontend.main.update_user_metadata",
+            "apps.frontend.api.user_routes.update_user_metadata",
             new=AsyncMock(return_value=None),
         ),
         patch(
-            "apps.frontend.main.create_signed_storage_url",
+            "apps.frontend.api.user_routes.create_signed_storage_url",
             new=AsyncMock(return_value="https://signed.example/avatar.webp"),
         ),
     ):
@@ -506,11 +524,11 @@ async def test_update_profile_clears_avatar_when_explicitly_null() -> None:
 
     with (
         patch(
-            "apps.frontend.main.db.create_or_update_profile",
+            "apps.frontend.api.user_routes.db.create_or_update_profile",
             new=AsyncMock(return_value={"display_name": "User", "avatar_url": None}),
         ) as mock_create_profile,
         patch(
-            "apps.frontend.main.update_user_metadata",
+            "apps.frontend.api.user_routes.update_user_metadata",
             new=AsyncMock(return_value=None),
         ),
     ):
@@ -552,15 +570,15 @@ async def test_update_profile_keeps_avatar_when_not_provided() -> None:
     existing_avatar_url = "avatars/user-123/existing-avatar.webp"
     with (
         patch(
-            "apps.frontend.main.db.create_or_update_profile",
+            "apps.frontend.api.user_routes.db.create_or_update_profile",
             new=AsyncMock(return_value={"display_name": "User", "avatar_url": existing_avatar_url}),
         ) as mock_create_profile,
         patch(
-            "apps.frontend.main.update_user_metadata",
+            "apps.frontend.api.user_routes.update_user_metadata",
             new=AsyncMock(return_value=None),
         ),
         patch(
-            "apps.frontend.main.create_signed_storage_url",
+            "apps.frontend.api.user_routes.create_signed_storage_url",
             new=AsyncMock(return_value="https://signed.example/existing-avatar.webp"),
         ),
     ):

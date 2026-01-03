@@ -96,47 +96,41 @@ class TestSpotifyTokenManagerInit:
         )
         mock_spotify_client.search.assert_called_once()
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.os.getenv")
     def test_init_missing_client_id_raises(
         self,
-        mock_getenv: Mock,
         mock_config: Mock,
     ) -> None:
         """SpotifyTokenManager raises SpotifyConfigurationError when client_id is missing."""
-        # Arrange - simulate missing SPOTIFY_CLIENT_ID env var
-        mock_getenv.return_value = None
+        import apps.enrichment.extractors.spotify_token_manager as stm
 
-        # Act & Assert
-        with pytest.raises(SpotifyConfigurationError, match="Spotify Client ID is required"):
-            SpotifyTokenManager(
-                client_id=None,
-                client_secret=VALID_CLIENT_SECRET,
-                config=mock_config,
-            )
+        with (
+            patch.object(stm.settings, "spotify_client_id", None, create=True),
+            patch.object(stm.settings, "spotify_client_secret", VALID_CLIENT_SECRET, create=True),
+        ):
+            with pytest.raises(SpotifyConfigurationError, match="Spotify Client ID is required"):
+                SpotifyTokenManager(
+                    client_id=None,
+                    client_secret=VALID_CLIENT_SECRET,
+                    config=mock_config,
+                )
 
-    @patch("apps.enrichment.extractors.spotify_token_manager.os.getenv")
     def test_init_missing_client_secret_raises(
         self,
-        mock_getenv: Mock,
         mock_config: Mock,
     ) -> None:
         """SpotifyTokenManager raises SpotifyConfigurationError when client_secret is missing."""
+        import apps.enrichment.extractors.spotify_token_manager as stm
 
-        # Arrange - simulate missing SPOTIFY_CLIENT_SECRET env var
-        def getenv_side_effect(key: str, default: str | None = None) -> str | None:
-            if key == "SPOTIFY_CLIENT_ID":
-                return VALID_CLIENT_ID
-            return default
-
-        mock_getenv.side_effect = getenv_side_effect
-
-        # Act & Assert
-        with pytest.raises(SpotifyConfigurationError, match="Spotify Client Secret is required"):
-            SpotifyTokenManager(
-                client_id=VALID_CLIENT_ID,
-                client_secret=None,
-                config=mock_config,
-            )
+        with (
+            patch.object(stm.settings, "spotify_client_id", VALID_CLIENT_ID, create=True),
+            patch.object(stm.settings, "spotify_client_secret", None, create=True),
+        ):
+            with pytest.raises(SpotifyConfigurationError, match="Spotify Client Secret is required"):
+                SpotifyTokenManager(
+                    client_id=VALID_CLIENT_ID,
+                    client_secret=None,
+                    config=mock_config,
+                )
 
     @patch("apps.enrichment.extractors.spotify_token_manager.spotipy.Spotify")
     @patch("apps.enrichment.extractors.spotify_token_manager.SpotifyClientCredentials")

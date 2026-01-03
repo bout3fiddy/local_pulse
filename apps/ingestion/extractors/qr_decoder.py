@@ -6,17 +6,16 @@ QReader (heavy ML) moved to model service for lightweight ingestion.
 """
 
 import logging
-import os
 
 import aiofiles
 import httpx
 
 from apps.shared.http_client import async_http_client, upload_file_with_auth
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
 # Configurable timeout for QR decode requests (default: 30 seconds)
-QR_DECODE_TIMEOUT_SECONDS = float(os.getenv("QR_DECODE_TIMEOUT", "30.0"))
 QR_DECODE_UPLOAD_FILENAME = "poster.jpg"
 QR_DECODE_CONTENT_TYPE = "image/jpeg"
 
@@ -35,7 +34,7 @@ async def decode_qr_code(
     @return: Decoded URL or None
     @rtype: Optional[str]
     """
-    base_url = model_service_url or os.getenv("MODEL_SERVICE_URL")
+    base_url = model_service_url or settings.model_service_url
 
     if not base_url:
         logger.warning("MODEL_SERVICE_URL not configured - QR decode skipped")
@@ -45,7 +44,7 @@ async def decode_qr_code(
     logger.info("Calling model service for QR decode...")
 
     try:
-        async with async_http_client(timeout=QR_DECODE_TIMEOUT_SECONDS) as client:
+        async with async_http_client(timeout=settings.qr_decode_timeout_seconds) as client:
             async with aiofiles.open(image_path, "rb") as f:
                 content = await f.read()
             response = await upload_file_with_auth(

@@ -3,23 +3,22 @@
 from __future__ import annotations
 
 import logging
-import os
 
 from google.cloud import pubsub_v1
 
-from apps.shared.constants import DEFAULT_GCP_TOPIC
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
 
 def publish_to_pubsub(poster_id: str, *, timeout_seconds: float) -> str | None:
     """Publish a message to Pub/Sub for enrichment triggering."""
-    project_id = os.getenv("GCP_PROJECT_ID")
+    project_id = settings.gcp_project_id_raw
     if not project_id:
-        logger.error("GCP_PROJECT_ID environment variable not set")
+        logger.error("GCP project ID not configured")
         return None
 
-    topic_name = os.getenv("ENRICHMENT_TOPIC", DEFAULT_GCP_TOPIC)
+    topic_name = settings.enrichment_topic
 
     try:
         publisher = pubsub_v1.PublisherClient()

@@ -5,7 +5,14 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from apps.shared.http_client import async_http_client, upload_file_with_auth
+from apps.shared.http_client import (
+    HttpRequestError,
+    HttpStatusError,
+    async_http_client,
+    get_gcp_auth_headers,
+    handle_http_error,
+    upload_file_with_auth,
+)
 
 
 @pytest.mark.asyncio
@@ -56,3 +63,41 @@ async def test_async_http_client_respects_follow_redirects() -> None:
     async with async_http_client(timeout=1.0, follow_redirects=False) as client:
         assert isinstance(client, httpx.AsyncClient)
         assert client.follow_redirects is False
+
+
+def test_get_gcp_auth_headers_returns_empty_when_no_token() -> None:
+    with patch("apps.shared.http_client.get_gcp_identity_token", return_value=None):
+        assert get_gcp_auth_headers("https://service.example") == {}
+
+
+def test_get_gcp_auth_headers_includes_token() -> None:
+    with patch("apps.shared.http_client.get_gcp_identity_token", return_value="token"):
+        assert get_gcp_auth_headers("https://service.example") == {"Authorization": "Bearer token"}
+
+
+def test_handle_http_error_wraps_request_error() -> None:
+    request = httpx.Request("GET", "https://service.example")
+    error = httpx.RequestError("boom", request=request)
+
+    with pytest.raises(HttpRequestError) as exc_info:
+        handle_http_error(error, "fetch data")
+
+    assert "fetch data" in str(exc_info.value)
+
+
+def test_handle_http_error_wraps_status_error() -> None:
+    request = httpx.Request("GET", "https://service.example")
+    response = httpx.Response(500, request=request)
+    error = httpx.HTTPStatusError("bad", request=request, response=response)
+
+    with pytest.raises(HttpStatusError) as exc_info:
+        handle_http_error(error, "fetch data")
+
+    assert exc_info.value.status_code == 500
+
+
+def test_handle_http_error_reraises_unknown_error() -> None:
+    error = RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        handle_http_error(error, "fetch data")

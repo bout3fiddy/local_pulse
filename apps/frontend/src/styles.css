@@ -2210,54 +2210,6 @@
     @apply mt-auto;
   }
 
-  .featured-carousel-nav {
-    @apply absolute top-1/2 -translate-y-1/2;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-default);
-    background: var(--color-bg-tertiary);
-    color: var(--color-fg-primary);
-    border: 1px solid var(--color-border);
-    transition: all 0.2s ease;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .featured-carousel-nav--prev {
-    left: -12px;
-  }
-
-  .featured-carousel-nav--next {
-    right: -12px;
-  }
-
-  .featured-carousel-viewport:hover .featured-carousel-nav {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .featured-carousel-viewport:focus-within .featured-carousel-nav {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .featured-carousel-nav:focus-visible {
-    outline: 2px solid var(--color-accent-cyan);
-    outline-offset: 2px;
-  }
-
-  .featured-carousel-nav:hover {
-    border-color: var(--color-accent-cyan);
-    color: var(--color-accent-cyan);
-  }
-
-  @media (hover: none) {
-    .featured-carousel-nav {
-      opacity: 1;
-      pointer-events: auto;
-    }
-  }
-
   @media (max-width: 640px) {
     .featured-carousel {
       --featured-card-min-width: 92vw;

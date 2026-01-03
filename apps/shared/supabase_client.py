@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from apps.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS
-from apps.shared.gcp_secrets import get_secret
 from apps.shared.path_utils import normalize_storage_key
+from apps.shared.settings import settings
 
 if TYPE_CHECKING:
     from supabase import Client
@@ -26,7 +26,7 @@ _supabase_client: "Client | None" = None
 
 def get_supabase_url() -> str:
     """Get Supabase URL from env or Secret Manager."""
-    url = get_secret("SUPABASE_URL")
+    url = settings.supabase_url
     if not url:
         raise ValueError("SUPABASE_URL not found in environment or Secret Manager")
     return url
@@ -34,7 +34,7 @@ def get_supabase_url() -> str:
 
 def get_supabase_secret_key() -> str:
     """Get Supabase service role key from env or Secret Manager."""
-    key = get_secret("SUPABASE_SECRET_KEY")
+    key = settings.supabase_secret_key
     if not key:
         raise ValueError("SUPABASE_SECRET_KEY not found in environment or Secret Manager")
     return key

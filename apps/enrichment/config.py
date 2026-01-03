@@ -11,11 +11,10 @@ Purpose:
 """
 
 import logging
-import os
 from dataclasses import dataclass
 
-from apps.enrichment.secrets import load_all_secrets
 from apps.shared.constants import ENTITY_CACHE_TTL_DAYS
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +30,8 @@ GCS_URI_PREFIX = "gs://"
 GCS_PUBLIC_URL_PREFIX = "https://storage.googleapis.com/"
 
 # External API URL constants (configurable via environment)
-GOOGLE_PLACES_API_URL = os.environ.get(
-    "GOOGLE_PLACES_API_URL", "https://places.googleapis.com/v1/places:searchText"
-)
-OPENROUTER_API_URL = os.environ.get(
-    "OPENROUTER_API_URL", "https://openrouter.ai/api/v1/chat/completions"
-)
+GOOGLE_PLACES_API_URL = settings.google_places_api_url
+OPENROUTER_API_URL = settings.openrouter_api_url
 
 
 @dataclass
@@ -119,22 +114,20 @@ def load_config() -> WorkerConfig:
     @raises ValueError: If required environment variables are missing
     """
     # Load all secrets using automatic detection
-    secrets = load_all_secrets()
-
     config = WorkerConfig(
-        database_url=secrets.get("DATABASE_URL", ""),
-        polling_interval=int(os.getenv("POLLING_INTERVAL", "60")),
-        batch_size=int(secrets.get("BATCH_SIZE", "1")),
-        storage_dir=os.getenv("STORAGE_DIR", "/app/storage/posters"),
+        database_url=settings.supabase_database_url or "",
+        polling_interval=settings.polling_interval_seconds,
+        batch_size=settings.batch_size,
+        storage_dir=settings.storage_dir,
         # API keys and models from Secret Manager or .env (no hardcoded defaults)
-        openrouter_api_key=secrets.get("OPENROUTER_API_KEY"),
-        text_model=secrets.get("TEXT_MODEL"),
-        multimodal_model=secrets.get("MULTIMODAL_MODEL"),
-        google_places_api_key=secrets.get("GOOGLE_PLACES_API_KEY"),
-        spotify_client_id=secrets.get("SPOTIFY_CLIENT_ID"),
-        spotify_client_secret=secrets.get("SPOTIFY_CLIENT_SECRET"),
+        openrouter_api_key=settings.openrouter_api_key,
+        text_model=settings.text_model,
+        multimodal_model=settings.multimodal_model,
+        google_places_api_key=settings.google_places_api_key,
+        spotify_client_id=settings.spotify_client_id,
+        spotify_client_secret=settings.spotify_client_secret,
         # Spotify API timeouts (configurable via environment)
-        spotify_timeout_seconds=int(os.getenv("SPOTIFY_TIMEOUT_SECONDS", "30")),
+        spotify_timeout_seconds=settings.spotify_timeout_seconds,
     )
 
     enabled_providers = config.enabled_providers

@@ -15,6 +15,8 @@ from apps.ingestion.core.storage_utils import (
 )
 from supabase import Client, create_client
 
+from apps.shared.settings import settings
+
 logger = logging.getLogger(__name__)
 
 # OCP-compliant content type mapping - add new formats without modifying code
@@ -45,7 +47,7 @@ class SupabaseStorageBackend:
         if bucket_name is not None:
             self.bucket_name = bucket_name
         else:
-            env_bucket = os.getenv("SUPABASE_STORAGE_BUCKET")
+            env_bucket = settings.supabase_storage_bucket
             if not env_bucket:
                 raise ValueError(
                     "SUPABASE_STORAGE_BUCKET environment variable is required when bucket_name not provided"
@@ -54,8 +56,8 @@ class SupabaseStorageBackend:
         self._client: Client | None = None
 
         # Get Supabase credentials from environment
-        self.supabase_url = os.getenv("SUPABASE_URL", "")
-        self.supabase_key = os.getenv("SUPABASE_SECRET_KEY", "")
+        self.supabase_url = settings.supabase_url or ""
+        self.supabase_key = settings.supabase_secret_key or ""
 
         if not self.supabase_url or not self.supabase_key:
             raise ValueError(

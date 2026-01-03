@@ -11,6 +11,9 @@ Purpose:
 These tests focus on pure business logic (no database mocking for core logic tests).
 """
 
+import json
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 
 from apps.enrichment.services.venue_resolver import VenueResolver
@@ -494,3 +497,122 @@ class TestBuildVenueResult:
         result = resolver._build_venue_result(place, venue_entity)
 
         assert result["name"] == "Simple Name"
+
+
+class TestVenueResolverStorage:
+    """Tests for venue storage and caching behavior."""
+
+    @pytest.mark.asyncio
+    async def test_get_cached_google_places_skips_generic_terms(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._fetch_one = AsyncMock()
+
+        result = await resolver._get_cached_google_places("The Venue", '{"name": "Provided"}')
+
+        assert result == '{"name": "Provided"}'
+        resolver._fetch_one.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_get_cached_google_places_uses_cached_dict(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._fetch_one = AsyncMock(return_value={"google_places": {"name": "Cached"}})
+
+        result = await resolver._get_cached_google_places("The Paradise", None)
+
+        assert result == json.dumps({"name": "Cached"})
+
+    @pytest.mark.asyncio
+    async def test_update_existing_venue_entity_with_google_places(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._execute = AsyncMock()
+
+        existing = {"entity_id": "entity-1", "google_places": None}
+
+        await resolver._update_existing_venue_entity(existing, {"confidence": 0.7}, "{}")
+
+        assert resolver._execute.await_count == 1
+        assert "google_places" in resolver._execute.await_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_update_existing_venue_entity_without_google_places(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._execute = AsyncMock()
+
+        existing = {"entity_id": "entity-2", "google_places": {"name": "Old"}}
+
+        await resolver._update_existing_venue_entity(existing, {"confidence": 0.8}, None)
+
+        assert resolver._execute.await_count == 1
+        assert "google_places" not in resolver._execute.await_args.args[0]
+
+    @pytest.mark.asyncio
+    async def test_insert_new_venue_entity_uses_cached_google_places(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._execute = AsyncMock()
+        resolver._get_cached_google_places = AsyncMock(return_value="cached-json")
+
+        await resolver._insert_new_venue_entity(
+            "poster-1",
+            "Paradise",
+            {"confidence": 0.9},
+            "{}",
+        )
+
+        assert resolver._execute.await_count == 1
+        assert resolver._execute.await_args.args[5] == "cached-json"
+
+    @pytest.mark.asyncio
+    async def test_store_venue_entity_updates_existing(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._delete_existing_venue_entities = AsyncMock()
+        resolver._fetch_existing_venue_entity = AsyncMock(return_value={"entity_id": "1"})
+        resolver._update_existing_venue_entity = AsyncMock()
+        resolver._insert_new_venue_entity = AsyncMock()
+
+        await resolver.store_venue_entity(
+            "poster-1",
+            {"name": "Venue", "confidence": 0.8},
+            {"name": "Venue"},
+        )
+
+        resolver._update_existing_venue_entity.assert_awaited_once()
+        resolver._insert_new_venue_entity.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_store_venue_entity_inserts_when_missing(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        resolver._delete_existing_venue_entities = AsyncMock()
+        resolver._fetch_existing_venue_entity = AsyncMock(return_value=None)
+        resolver._update_existing_venue_entity = AsyncMock()
+        resolver._insert_new_venue_entity = AsyncMock()
+
+        await resolver.store_venue_entity(
+            "poster-2",
+            {"name": "Venue", "confidence": 0.8},
+            None,
+        )
+
+        resolver._insert_new_venue_entity.assert_awaited_once()
+        resolver._update_existing_venue_entity.assert_not_awaited()
+
+
+class TestVenueResolverHelpers:
+    def test_get_place_name_prefers_display_name_dict(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        place = {"displayName": {"text": "Display"}, "name": "Fallback"}
+
+        assert resolver._get_place_name(place) == "Display"
+
+    def test_get_place_name_falls_back_to_name(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        place = {"displayName": "", "name": "Fallback"}
+
+        assert resolver._get_place_name(place) == "Fallback"
+
+    def test_determine_venue_name_prefers_venue_data(self) -> None:
+        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
+        venue_name = resolver._determine_venue_name(
+            {"name": "Original"}, {"name": "Resolved"}
+        )
+
+        assert venue_name == "Resolved"

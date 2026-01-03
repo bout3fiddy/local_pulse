@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import {
   createSlug,
+  getEarliestEventDate,
   getEventLocationLine,
   isEventUpcoming,
   pickRandomEvents,
+  sortEventsByDate,
 } from './event';
 
 const BASE_EVENT: EventSummary = {
@@ -110,5 +112,97 @@ describe('createSlug', () => {
 
   it('trims trailing hyphens after truncation', () => {
     expect(createSlug('Hello world', 6)).toBe('hello');
+  });
+});
+
+describe('getEarliestEventDate', () => {
+  it('returns null for events with no dates', () => {
+    expect(getEarliestEventDate(BASE_EVENT)).toBe(null);
+  });
+
+  it('returns the date when event_datetime is set', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-02-15' };
+    const result = getEarliestEventDate(event);
+    expect(result).toEqual(new Date(2026, 1, 15));
+  });
+
+  it('returns the earliest date from event_datetimes', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-02-20', '2026-02-15', '2026-02-25'],
+    };
+    const result = getEarliestEventDate(event);
+    expect(result).toEqual(new Date(2026, 1, 15));
+  });
+
+  it('considers both event_datetime and event_datetimes', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetime: '2026-02-20',
+      event_datetimes: ['2026-02-15', '2026-02-25'],
+    };
+    const result = getEarliestEventDate(event);
+    expect(result).toEqual(new Date(2026, 1, 15));
+  });
+});
+
+describe('sortEventsByDate', () => {
+  it('sorts events by earliest date ascending', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'late', event_datetime: '2026-02-20' },
+      { ...BASE_EVENT, poster_id: 'early', event_datetime: '2026-02-15' },
+      { ...BASE_EVENT, poster_id: 'middle', event_datetime: '2026-02-17' },
+    ];
+
+    const sorted = sortEventsByDate(events);
+    expect(sorted.map((e) => e.poster_id)).toEqual(['early', 'middle', 'late']);
+  });
+
+  it('places events without dates at the end', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'no-date' },
+      { ...BASE_EVENT, poster_id: 'has-date', event_datetime: '2026-02-15' },
+    ];
+
+    const sorted = sortEventsByDate(events);
+    expect(sorted.map((e) => e.poster_id)).toEqual(['has-date', 'no-date']);
+  });
+
+  it('preserves order for events without dates', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'no-date-1' },
+      { ...BASE_EVENT, poster_id: 'no-date-2' },
+    ];
+
+    const sorted = sortEventsByDate(events);
+    expect(sorted.map((e) => e.poster_id)).toEqual(['no-date-1', 'no-date-2']);
+  });
+
+  it('does not mutate the original array', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'b', event_datetime: '2026-02-20' },
+      { ...BASE_EVENT, poster_id: 'a', event_datetime: '2026-02-15' },
+    ];
+
+    sortEventsByDate(events);
+    expect(events[0].poster_id).toBe('b');
+  });
+
+  it('uses earliest date from event_datetimes for sorting', () => {
+    const events = [
+      {
+        ...BASE_EVENT,
+        poster_id: 'multi-later',
+        event_datetimes: ['2026-02-20', '2026-02-25'],
+      },
+      {
+        ...BASE_EVENT,
+        poster_id: 'multi-earlier',
+        event_datetimes: ['2026-02-17', '2026-02-15'],
+      },
+    ];
+
+    const sorted = sortEventsByDate(events);
+    expect(sorted.map((e) => e.poster_id)).toEqual(['multi-earlier', 'multi-later']);
   });
 });

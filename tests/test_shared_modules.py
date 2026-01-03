@@ -81,7 +81,7 @@ class TestGcpSecrets:
             from apps.shared.gcp_secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
-            with patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False):
+            with patch("apps.shared.gcp_secrets._is_cloud_run", return_value=False):
                 result = get_secret("NONEXISTENT_SECRET")
                 assert result is None
 
@@ -93,7 +93,7 @@ class TestGcpSecrets:
 
             clear_secret_cache()
             with (
-                patch("apps.shared.gcp_secrets.is_cloud_run", return_value=False),
+                patch("apps.shared.gcp_secrets._is_cloud_run", return_value=False),
                 pytest.raises(ValueError, match="Required secret"),
             ):
                 get_secret("REQUIRED_SECRET", required=True)
@@ -114,7 +114,7 @@ class TestGcpSecrets:
 
             clear_secret_cache()
             with (
-                patch("apps.shared.gcp_secrets.is_cloud_run", return_value=True),
+                patch("apps.shared.gcp_secrets._is_cloud_run", return_value=True),
                 patch(
                     "apps.shared.gcp_secrets._get_secret_from_gcp",
                     return_value="gcp-value",

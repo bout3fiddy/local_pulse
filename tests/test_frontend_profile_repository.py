@@ -1,0 +1,76 @@
+"""Tests for ProfileRepository behavior."""
+
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
+
+import pytest
+
+from apps.frontend.repositories.profile_repository import ProfileRepository
+
+USER_ID = "user-123"
+
+
+class DummyPool:
+    def __init__(self, conn: object) -> None:
+        self._conn = conn
+
+    @asynccontextmanager
+    async def acquire(self):
+        yield self._conn
+
+
+@pytest.fixture
+def conn() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def repo(conn: AsyncMock) -> ProfileRepository:
+    return ProfileRepository(DummyPool(conn))
+
+
+@pytest.mark.asyncio
+async def test_fetch_profile_returns_dict(repo: ProfileRepository, conn: AsyncMock) -> None:
+    conn.fetchrow = AsyncMock(return_value={"id": USER_ID})
+
+    result = await repo.fetch_profile(USER_ID)
+
+    assert result == {"id": USER_ID}
+
+
+@pytest.mark.asyncio
+async def test_fetch_profile_returns_none(repo: ProfileRepository, conn: AsyncMock) -> None:
+    conn.fetchrow = AsyncMock(return_value=None)
+
+    assert await repo.fetch_profile(USER_ID) is None
+
+
+@pytest.mark.asyncio
+async def test_upsert_profile_skips_avatar_when_unset(
+    repo: ProfileRepository, conn: AsyncMock
+) -> None:
+    conn.fetchrow = AsyncMock(return_value={"id": USER_ID})
+
+    result = await repo.upsert_profile(USER_ID, "user@example.com", display_name="User")
+
+    args = conn.fetchrow.await_args.args
+    assert args[1:] == (USER_ID, "user@example.com", "User")
+    assert result == {"id": USER_ID}
+
+
+@pytest.mark.asyncio
+async def test_upsert_profile_sets_avatar_when_provided(
+    repo: ProfileRepository, conn: AsyncMock
+) -> None:
+    conn.fetchrow = AsyncMock(return_value={"id": USER_ID})
+
+    result = await repo.upsert_profile(
+        USER_ID,
+        "user@example.com",
+        display_name="User",
+        avatar_url="/avatars/user.png",
+    )
+
+    args = conn.fetchrow.await_args.args
+    assert args[1:] == (USER_ID, "user@example.com", "User", "/avatars/user.png")
+    assert result == {"id": USER_ID}

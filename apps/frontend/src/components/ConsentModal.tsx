@@ -43,8 +43,8 @@ function ConsentModal(props: ConsentModalProps) {
       scrollable
       footer={(
         <div class="consent-actions">
-          <Button variant="ghost" onClick={props.onReject}>Reject non-essential</Button>
-          <Button variant="secondary" onClick={handleSave}>Save choices</Button>
+          <Button variant="text" onClick={props.onReject}>Reject non-essential</Button>
+          <Button variant="ghost" onClick={handleSave}>Save choices</Button>
           <Button onClick={props.onAcceptAll}>Accept all</Button>
         </div>
       )}

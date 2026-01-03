@@ -1,7 +1,7 @@
 import { Show, type JSX, splitProps } from 'solid-js';
 import Spinner from './Spinner';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'action';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning' | 'action' | 'text';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps {
@@ -16,11 +16,19 @@ interface ButtonProps {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
+  // Primary: Gold outline, fills on hover (default for important actions)
   primary: 'border border-accent-gold text-accent-gold rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-gold hover:text-bg-primary disabled:hover:bg-transparent disabled:hover:text-accent-gold',
-  secondary: 'text-fg-secondary hover:text-fg-primary',
+  // Secondary: Gray outline, highlights gold on hover (for secondary actions)
+  secondary: 'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-accent-gold hover:text-accent-gold',
+  // Ghost: Gray outline, darkens on hover (for cancel/dismiss)
   ghost: 'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
+  // Text: No border, just text (for tertiary/skip actions)
+  text: 'text-fg-tertiary hover:text-fg-primary hover:underline underline-offset-2',
+  // Danger: Red outline, fills red on hover (for destructive actions)
   danger: 'border border-accent-red text-accent-red rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
+  // Warning: Gold outline, fills gold on hover (same visual as primary, semantic difference)
   warning: 'border border-accent-gold text-accent-gold rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-gold hover:text-bg-primary',
+  // Action: Solid blue fill (for hero CTAs like "Publish", "Sign In")
   action: 'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',
 };
 

@@ -26,10 +26,7 @@ from apps.ingestion.api.dependencies import (
     get_db_pool,
     verify_upload_token,
 )
-from apps.ingestion.api.enrichment_poller import (
-    ENRICHMENT_TIMEOUT_SECONDS,
-    EnrichmentPoller,
-)
+from apps.ingestion.api.enrichment_poller import EnrichmentPoller
 from apps.ingestion.api.models import (
     HealthResponse,
     UploadRequest,
@@ -38,6 +35,7 @@ from apps.ingestion.api.models import (
 from apps.ingestion.core.combined_processor import CombinedProcessor
 from apps.shared.constants import SITE_URL
 from apps.shared.image_validator import ImageValidationError, validate_image_upload
+from apps.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +103,7 @@ async def _poll_enrichment_if_local_mode(
     @param venue_name: Original venue name from processing result
     @return: EnrichmentResult with potentially updated title/venue
     """
-    if os.getenv("LOCAL_MODE") != "true":
+    if not settings.local_mode:
         return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
@@ -121,7 +119,11 @@ async def _poll_enrichment_if_local_mode(
             venue_name=enrichment_result.venue_name,
         )
 
-    logger.warning(f"Enrichment timeout for {poster_id} after {ENRICHMENT_TIMEOUT_SECONDS}s")
+    logger.warning(
+        "Enrichment timeout for %s after %.1fs",
+        poster_id,
+        settings.enrichment_timeout_seconds,
+    )
     return EnrichmentResult(event_title=event_title, venue_name=venue_name)
 
 
