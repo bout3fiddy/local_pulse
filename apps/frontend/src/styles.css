@@ -2012,11 +2012,32 @@
   }
 
   .landing-events-inner {
-    @apply max-w-7xl mx-auto px-4 py-8;
+    @apply max-w-7xl mx-auto px-4 pt-4 pb-8;
   }
 
   .landing-events-inner--search {
     padding-top: 2rem;
+  }
+
+  .events-section-header {
+    @apply mb-8;
+  }
+
+  .events-section-title {
+    font-family: var(--font-mono);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+    line-height: 1.2;
+    margin-bottom: 0.5rem;
+  }
+
+  .events-section-subtitle {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--color-fg-secondary);
+    line-height: 1.5;
   }
 
   /* ------------------------------------------
