@@ -84,4 +84,39 @@ describe('consent utilities', () => {
     expect(shouldTrackBaselineAnalytics(null)).toBe(true);
     expect(shouldTrackFullAnalytics(null)).toBe(false);
   });
+
+  it('returns cleared anon id when downgrading from full analytics', () => {
+    const storedAnonId = 'stored-anon-id-12345';
+    localStorage.setItem(
+      'localpulse.anon-id',
+      JSON.stringify({ id: storedAnonId, created_at: new Date().toISOString() })
+    );
+
+    const minimalConsent = buildConsentPreferences('minimal', false);
+    const clearedId = writeConsentPreferences(minimalConsent);
+
+    expect(clearedId).toBe(storedAnonId);
+    expect(localStorage.getItem('localpulse.anon-id')).toBeNull();
+  });
+
+  it('returns null when staying on full analytics', () => {
+    const storedAnonId = 'stored-anon-id-12345';
+    localStorage.setItem(
+      'localpulse.anon-id',
+      JSON.stringify({ id: storedAnonId, created_at: new Date().toISOString() })
+    );
+
+    const fullConsent = buildConsentPreferences('full', false);
+    const clearedId = writeConsentPreferences(fullConsent);
+
+    expect(clearedId).toBeNull();
+    expect(localStorage.getItem('localpulse.anon-id')).not.toBeNull();
+  });
+
+  it('returns null when no anon id was stored before downgrading', () => {
+    const minimalConsent = buildConsentPreferences('none', false);
+    const clearedId = writeConsentPreferences(minimalConsent);
+
+    expect(clearedId).toBeNull();
+  });
 });
