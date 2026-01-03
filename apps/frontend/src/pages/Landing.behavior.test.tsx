@@ -11,12 +11,16 @@ vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
 }));
 
-vi.mock('@/lib/consent', () => ({
-  buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
-  readConsentPreferences: () => null,
-  writeConsentPreferences: vi.fn(),
-  clearAnonId: vi.fn(),
-}));
+vi.mock('@/lib/consent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/consent')>();
+  return {
+    ...actual,
+    buildConsentPreferences: (analytics: string, location: boolean) => ({ analytics, location }),
+    readConsentPreferences: () => null,
+    writeConsentPreferences: vi.fn(),
+    clearAnonId: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/location', () => ({
   requestLocationSnapshot: vi.fn(),
